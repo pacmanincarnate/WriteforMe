@@ -534,9 +534,7 @@ export async function synthesizeDrama3SegmentChunk({
                           reference_text: anchor.referenceText || RAIN_SENTENCE
                       }
                     : {}),
-                instruction: turnStyle,
                 instruct: turnStyle,
-                instructions: turnStyle,
                 temperature: 0.35,
                 seed: getDeterministicVoiceSeed(spk, story) || chunk.baseSeed || 42,
                 response_format: 'wav'
@@ -844,8 +842,6 @@ export async function _rawSynthesizeAudioDramaChunk({
                             }
                           : {}),
                       instruct: promptInstruction,
-                      instructions: promptInstruction,
-                      instruction: promptInstruction,
                       max_tokens: tokenCap,
                       max_new_tokens: tokenCap,
                       ...(speakerSeed !== undefined ? { seed: speakerSeed } : {}),

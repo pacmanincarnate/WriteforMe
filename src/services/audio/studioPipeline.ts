@@ -584,9 +584,7 @@ export async function runStudioRenderJob({
                               reference_text: anchor.referenceText || RAIN_SENTENCE
                           }
                         : {}),
-                    instruction: soloStyle,
                     instruct: soloStyle,
-                    instructions: soloStyle,
                     temperature: 0.35,
                     seed: getDeterministicVoiceSeed(primarySpk, story) || ch.baseSeed || 42,
                     response_format: 'wav'
@@ -897,9 +895,7 @@ export async function runStudioRenderJob({
                                           reference_text: anchor.referenceText || RAIN_SENTENCE
                                       }
                                     : {}),
-                                instruction: turnStyle,
                                 instruct: turnStyle,
-                                instructions: turnStyle,
                                 temperature: 0.35,
                                 seed: getDeterministicVoiceSeed(spk, story) || ch.baseSeed || 42,
                                 response_format: 'wav'
