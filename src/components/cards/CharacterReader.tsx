@@ -11,6 +11,7 @@ import { cornerRoleLabel } from '@/config';
 import { parseMarkdown } from '@/utils';
 import { EditButton } from '../common/EditButton';
 import type { CharacterCardCharacter } from './CharacterCard';
+import { ReaderPortrait, ReaderPortraitZoom } from './CharacterReaderPortrait';
 import {
     characterReaderSections,
     defaultReaderSection,
@@ -57,6 +58,12 @@ export function CharacterReader({
     const rootRef = useRef<HTMLDivElement | null>(null);
     const closeRef = useRef<HTMLButtonElement | null>(null);
     const bodyRef = useRef<HTMLDivElement | null>(null);
+    const [zoomed, setZoomed] = useState(false);
+    const zoomOpener = useRef<HTMLElement | null>(null);
+    const zoom = () => {
+        zoomOpener.current = document.activeElement as HTMLElement | null;
+        setZoomed(true);
+    };
     const pick = (id: ReaderSectionId) => {
         setActiveId(id);
         onSectionChange?.(id);
@@ -73,6 +80,13 @@ export function CharacterReader({
         if (bodyRef.current) bodyRef.current.scrollTop = 0;
     }, [active?.id, character]);
 
+    useEffect(() => setZoomed(false), [character.name]);
+
+    // Focus goes back to the portrait that opened the full-size view.
+    useEffect(() => {
+        if (!zoomed) zoomOpener.current?.focus?.();
+    }, [zoomed]);
+
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             // Keys pressed in something stacked above the reader (the edit modal) are not ours.
@@ -80,6 +94,11 @@ export function CharacterReader({
             const outside =
                 target && target !== document.body && !rootRef.current?.contains(target);
             if (outside || isTyping(target)) return;
+            // The full-size portrait closes first, and holds the arrows while it is up.
+            if (zoomed) {
+                if (e.key === 'Escape') setZoomed(false);
+                return;
+            }
             if (e.key === 'Escape') onClose();
             if (target?.getAttribute('role') === 'tab') return;
             if (e.key === 'ArrowLeft' && hasPrevious) onStep?.(-1);
@@ -87,8 +106,9 @@ export function CharacterReader({
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [onClose, onStep, hasPrevious, hasNext]);
+    }, [onClose, onStep, hasPrevious, hasNext, zoomed]);
 
+    const name = character.name || 'character';
     const tags = [character.role, cornerRoleLabel(character.corner_role)].filter(Boolean);
 
     // Portalled to the body: the page column is a containing block, so `fixed` would stop at it.
@@ -103,13 +123,15 @@ export function CharacterReader({
                 if (e.target === e.currentTarget) onClose();
             }}
         >
-            <div className="bg-surface w-full h-full md:max-w-4xl md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden">
+            <div className="bg-surface w-full h-full md:max-w-5xl md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden">
                 <header className="flex items-center gap-3 px-4 md:px-6 py-3 border-b border-edge">
+                    {/* Beside the text on a wide screen; below that a thumbnail here, large on Profile. */}
                     {portraitSrc && (
-                        <img
+                        <ReaderPortrait
                             src={portraitSrc}
-                            alt=""
-                            className="w-10 h-[52px] rounded-lg object-cover border border-edge shrink-0"
+                            name={name}
+                            className="lg:hidden w-10 h-[52px] rounded-lg"
+                            onZoom={zoom}
                         />
                     )}
                     <div className="min-w-0 flex-1">
@@ -185,40 +207,69 @@ export function CharacterReader({
                     </div>
                 )}
 
-                <div
-                    ref={bodyRef}
-                    role="tabpanel"
-                    className="flex-1 overflow-y-auto custom-scrollbar"
-                >
-                    <div className="max-w-[40rem] mx-auto px-5 md:px-8 py-6 md:py-8 space-y-6">
-                        {active?.parts.map((part) => (
-                            <section key={part.field}>
-                                {!single && (
-                                    <div className="flex items-center justify-between gap-2 mb-1">
-                                        <h3 className="text-sm font-semibold text-ink-500">
-                                            {part.label}
-                                        </h3>
-                                        {onEdit && (
-                                            <EditButton
-                                                className="w-10 h-10 -mr-2 shrink-0"
-                                                title={part.label}
-                                                value={part.text}
-                                                onSave={() =>
-                                                    onEdit(part.field, part.label, part.text)
-                                                }
-                                            />
-                                        )}
-                                    </div>
-                                )}
-                                <div
-                                    className="prose max-w-none font-serif [&_p]:leading-[1.7]"
-                                    dangerouslySetInnerHTML={{ __html: parseMarkdown(part.text) }}
+                <div className="flex-1 min-h-0 flex">
+                    {portraitSrc && (
+                        <aside className="hidden lg:block w-80 h-full shrink-0 px-6 py-8 pr-0">
+                            <ReaderPortrait
+                                src={portraitSrc}
+                                name={name}
+                                className="w-full max-h-full aspect-[3/4] rounded-2xl shadow-sm"
+                                onZoom={zoom}
+                            />
+                        </aside>
+                    )}
+                    <div
+                        ref={bodyRef}
+                        role="tabpanel"
+                        className="flex-1 min-w-0 overflow-y-auto custom-scrollbar"
+                    >
+                        <div className="max-w-[40rem] mx-auto px-5 md:px-8 py-6 md:py-8 space-y-6">
+                            {portraitSrc && active?.id === 'profile' && (
+                                <ReaderPortrait
+                                    src={portraitSrc}
+                                    name={name}
+                                    className="lg:hidden w-56 mx-auto aspect-[3/4] rounded-2xl shadow-sm"
+                                    onZoom={zoom}
                                 />
-                            </section>
-                        ))}
+                            )}
+                            {active?.parts.map((part) => (
+                                <section key={part.field}>
+                                    {!single && (
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <h3 className="text-sm font-semibold text-ink-500">
+                                                {part.label}
+                                            </h3>
+                                            {onEdit && (
+                                                <EditButton
+                                                    className="w-10 h-10 -mr-2 shrink-0"
+                                                    title={part.label}
+                                                    value={part.text}
+                                                    onSave={() =>
+                                                        onEdit(part.field, part.label, part.text)
+                                                    }
+                                                />
+                                            )}
+                                        </div>
+                                    )}
+                                    <div
+                                        className="prose max-w-none font-serif [&_p]:leading-[1.7]"
+                                        dangerouslySetInnerHTML={{
+                                            __html: parseMarkdown(part.text)
+                                        }}
+                                    />
+                                </section>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </div>
+            {zoomed && portraitSrc && (
+                <ReaderPortraitZoom
+                    src={portraitSrc}
+                    name={name}
+                    onClose={() => setZoomed(false)}
+                />
+            )}
         </div>,
         document.body
     );

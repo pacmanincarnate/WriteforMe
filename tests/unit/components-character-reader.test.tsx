@@ -139,4 +139,48 @@ describe('CharacterReader', () => {
         );
         expect(onEdit).toHaveBeenCalledWith('details.history', 'Backstory', 'Never owe anyone.');
     });
+
+    it('shows the portrait large, and at full size on a click', () => {
+        const onClose = vi.fn();
+        const onStep = vi.fn();
+        act(() =>
+            root.render(
+                <CharacterReader
+                    character={KIT}
+                    section="profile"
+                    portraitSrc="data:image/png;base64,AAAA"
+                    onClose={onClose}
+                    onStep={onStep}
+                />
+            )
+        );
+        const portrait = dialog().querySelector('aside .reader-portrait') as HTMLButtonElement;
+        expect(portrait.getAttribute('aria-label')).toBe(
+            'View portrait of Kit Hardcastle at full size'
+        );
+        act(() => portrait.focus());
+        act(() => portrait.click());
+        expect(dialog().querySelector('.reader-portrait-zoom img')?.getAttribute('src')).toBe(
+            'data:image/png;base64,AAAA'
+        );
+        // Escape closes the picture first, and the arrows do not change character under it.
+        act(() => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        });
+        expect(dialog().querySelector('.reader-portrait-zoom')).toBeNull();
+        expect(document.activeElement).toBe(portrait);
+        expect(onStep).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        act(() => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        });
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no portrait area for a character without one', () => {
+        act(() => root.render(<CharacterReader character={KIT} onClose={() => {}} />));
+        expect(dialog().querySelector('.reader-portrait')).toBeNull();
+        expect(dialog().querySelector('aside')).toBeNull();
+    });
 });
