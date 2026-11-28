@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     CACHE_POINT,
     cacheOrderProblems,
-    splitAtCachePoint,
+    cacheSegments,
     takeCachePoint
 } from '@/domain/prompt/cacheLayout';
 import { dispatchAI } from '@/pipeline/aiDispatch';
@@ -34,11 +34,22 @@ describe('the cache point', () => {
 
     it('splits text only at a usable position', () => {
         const text = long('x', 1000);
-        expect(splitAtCachePoint(text, 1500)).toEqual([text.slice(0, 1500), text.slice(1500)]);
-        expect(splitAtCachePoint(text, 100)).toBeNull();
-        expect(splitAtCachePoint(text, text.length)).toBeNull();
-        expect(splitAtCachePoint(text, null)).toBeNull();
-        expect(splitAtCachePoint(text, Number.NaN)).toBeNull();
+        expect(cacheSegments(text, [1500])).toEqual([text.slice(0, 1500), text.slice(1500)]);
+        expect(cacheSegments(text, [100])).toBeNull();
+        expect(cacheSegments(text, [text.length])).toBeNull();
+        expect(cacheSegments(text, [null, undefined, Number.NaN])).toBeNull();
+        // Several points come back in order, without repeats; past three, the last three are kept.
+        expect(cacheSegments(text, [1800, 1500, 1800])).toEqual([
+            text.slice(0, 1500),
+            text.slice(1500, 1800),
+            text.slice(1800)
+        ]);
+        expect(cacheSegments(text, [1100, 1200, 1300, 1400])).toEqual([
+            text.slice(0, 1200),
+            text.slice(1200, 1300),
+            text.slice(1300, 1400),
+            text.slice(1400)
+        ]);
     });
 });
 
@@ -137,6 +148,19 @@ describe('what the services are told', () => {
         expect(req.messages[2].content).toEqual([{ type: 'text', text: 'Go on.' }]);
         const plain = buildAnthropicRequest('claude-opus-5-5', '', 'System', { messages: history });
         expect(plain.messages[0].content).toEqual([{ type: 'text', text: opening }]);
+    });
+
+    it('Claude: a point shared with the last prompt is marked ahead of the builder mark', () => {
+        const req = buildAnthropicRequest('claude-opus-5-5', opening, 'System', {
+            cacheSharedPoints: [1200, 2000],
+            cacheSplitIndex: 3200
+        });
+        expect(req.messages[0].content).toEqual([
+            { type: 'text', text: opening.slice(0, 1200), cache_control: { type: 'ephemeral' } },
+            { type: 'text', text: opening.slice(1200, 2000), cache_control: { type: 'ephemeral' } },
+            { type: 'text', text: opening.slice(2000, 3200), cache_control: { type: 'ephemeral' } },
+            { type: 'text', text: opening.slice(3200) }
+        ]);
     });
 
     it('OpenRouter: the same, for a model that takes cache marks', async () => {

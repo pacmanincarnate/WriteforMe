@@ -5,7 +5,7 @@
  * cache_control breakpoints, and automatic 400/404 fallback retries.
  */
 
-import { splitAtCachePoint } from '@/domain/prompt/cacheLayout';
+import { cacheMarkedBlocks, cacheSegments } from '@/domain/prompt/cacheLayout';
 import {
     APP_HTTP_HEADERS,
     CACHE_TTLS_MS,
@@ -933,16 +933,13 @@ export async function callOpenRouter(
                 }
                 const parts =
                     idx === openingIndex && typeof m.content === 'string'
-                        ? splitAtCachePoint(m.content, options.cacheSplitIndex)
+                        ? cacheSegments(m.content, [...(options.cacheSharedPoints || []), options.cacheSplitIndex])
                         : null;
                 if (parts) {
                     appliedExplicitCacheControl = true;
                     return {
                         ...m,
-                        content: [
-                            { type: 'text', text: parts[0], cache_control: { type: 'ephemeral' } },
-                            { type: 'text', text: parts[1] }
-                        ]
+                        content: cacheMarkedBlocks(parts)
                     };
                 }
                 return m;

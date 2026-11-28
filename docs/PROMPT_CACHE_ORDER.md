@@ -44,7 +44,7 @@ Any other prompt builder can use the same mark: put `CACHE_POINT` where the repe
 ## Prompts without a mark
 
 Most prompts are built once per step and carry no mark. For those, the dispatcher
-(`pipeline/aiDispatch.ts`) finds the cache point by itself, with `sharedPrefixSplit()` in
+(`pipeline/aiDispatch.ts`) finds the cache point by itself, with `sharedPrefixPoints()` in
 `src/domain/prompt/sharedPrefix.ts`. It remembers the last prompt of each step (per story and
 model). When the same step runs again within five minutes and its prompt starts with the same
 text, the end of that shared start becomes the cache point: written on the second call, read
@@ -56,6 +56,25 @@ back from the third on.
   smallest cacheable size) and ends at a line break.
 - A point that still fits is reused letter for letter, because a provider only reads back a
   start that ends in the same place.
+- When the shared start has grown by 4,000 characters or more past that point, a second point
+  goes at its new end. The first is read, the second is written for the next call.
+
+## Marked prompts that also share a start
+
+The scene writer and its reviewer mark the end of the scene's own context, which pays off
+inside one scene (a second turn, a rewrite). Across scenes that mark never matches: the next
+scene's prompt differs before it. But scene after scene those prompts open with the same
+voices, profiles and most of the story so far, about two thirds of the prompt. So the shared
+points above are added to marked prompts as well, ahead of the builder's mark. Each scene reads
+the start it shares with the last one and writes only what is new.
+
+Both the dispatcher and the writing agent's loop (`services/llm/agenticLoop.ts`) do this. The
+points travel as `cacheSharedPoints` next to `cacheSplitIndex`; `cacheSegments()` cuts the
+prompt at all of them. Claude takes four marks a request: the system prompt has one, the
+prompt gets at most three.
+
+The Style & Sensory Polish prompt opened with the act, sequence and scene blueprint, so two
+scenes shared nothing. It now opens with the character voices, which are most of it.
 
 This covers a retry that adds a note to the end of the same prompt, a review that runs again
 after a fix, and a loop whose prompts open with the same story context. It cannot help a prompt

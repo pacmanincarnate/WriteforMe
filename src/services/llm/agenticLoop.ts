@@ -6,6 +6,7 @@
  */
 
 import { takeCachePoint } from '@/domain/prompt/cacheLayout';
+import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
 import {
     CLOUD_API_URLS,
     DEFAULT_SERVICE_URLS,
@@ -150,6 +151,12 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                 systemPrompt.includes('MANDATORY OVERRIDE: AUDIO DRAMA SCRIPT'))
     );
     const baseLogName = options?.logName || 'Writing Agent (Agentic Loop)';
+    // Scene after scene the prompt opens with the same cast and story so far. A builder that
+    // marks its prompt wants caching, so the start shared with the last scene is marked too.
+    const cacheSharedPoints =
+        cacheSplitIndex !== null
+            ? sharedPrefixPoints(`${context?.story?.id || 'global'}:${model}:${baseLogName}`, prompt, cacheSplitIndex)
+            : [];
     const defaultMaxTokens =
         effectiveProvider === 'openrouter'
             ? 65536
@@ -168,6 +175,7 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
     const enrichedOptions: LlmCallOptions = {
         ...options,
         ...(cacheSplitIndex !== null ? { cacheSplitIndex } : {}),
+        ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
         isWritingAgent: options?.isWritingAgent !== undefined ? options.isWritingAgent : true,
         agentType: options?.agentType || 'writing',
         isAudioDrama: isAudioDramaMode,
