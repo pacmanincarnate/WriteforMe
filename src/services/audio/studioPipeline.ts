@@ -40,6 +40,7 @@ import {
     extractPersonalizedReferenceTextFromInterview,
     extractSpokenAndTags,
     generatePinkNoiseRoomTone,
+    hasAudibleSpeech,
     getDeterministicVoiceSeed,
     getLiveStoryForAudio,
     getVoiceReferenceTextForCharacter,
@@ -955,20 +956,11 @@ export async function runStudioRenderJob({
                 });
             }
         } else if (!synthBlob) {
-            console.warn(
-                `[Hybrid Studio] Chunk ${i + 1}/${
-                    allChunks.length
-                } failed synthesis completely — using temporary silence placeholder (NOT caching to IndexedDB).`
+            // A silence placeholder here used to master into a scene of room tone that was
+            // stored and exported as if it were finished. Chunks rendered so far stay cached.
+            throw new Error(
+                `The voice backend returned no audio for segment ${i + 1} of ${allChunks.length}.`
             );
-            const silenceSamples = Math.round(
-                (ch.turns.reduce((acc, t) => acc + (Number(t.wordCount) || 10), 0) / 2.6) * 24000
-            );
-            const silencePcm = new Float32Array(Math.max(24000, silenceSamples));
-            try {
-                synthBlob = await encodeFloat32PcmToMp3Blob(silencePcm, 24000, 128);
-            } catch {
-                synthBlob = encodeFloat32PcmToWavBlob(silencePcm, 24000);
-            }
         }
 
         synthesizedBlobs.push({ chunk: ch, blob: synthBlob, transcript: null });
@@ -1020,6 +1012,18 @@ export async function runStudioRenderJob({
                 sampleRate: decoded.sampleRate || targetRate,
                 duration: decoded.duration
             });
+        }
+
+        const voicedChunkCount = decodedChunks.filter((dc) => hasAudibleSpeech(dc.samples)).length;
+        if (decodedChunks.length > 0 && voicedChunkCount === 0) {
+            throw new Error(
+                `None of the ${decodedChunks.length} synthesized segments has a voice in it, so there is nothing to master.`
+            );
+        }
+        if (voicedChunkCount < decodedChunks.length) {
+            console.warn(
+                `[Hybrid Studio] ${decodedChunks.length - voicedChunkCount} of ${decodedChunks.length} segments are silent.`
+            );
         }
 
         let totalTimelineSamples = 0;
