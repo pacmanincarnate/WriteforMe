@@ -6,7 +6,7 @@
  * to server-side refusal fallbacks.
  */
 
-import { splitAtCachePoint } from '@/domain/prompt/cacheLayout';
+import { cacheMarkedBlocks, cacheSegments } from '@/domain/prompt/cacheLayout';
 import Anthropic from '@anthropic-ai/sdk';
 import { ANTHROPIC_DEFAULT_MODELS, DEFAULT_LLM_MODELS } from '@/config';
 import type { ModelDescriptor } from '@/types';
@@ -207,6 +207,7 @@ export function buildAnthropicRequest(
 
     let system = systemPrompt && String(systemPrompt).trim() ? String(systemPrompt) : '';
     let messages: BetaMessageParam[];
+    const cachePoints = [...(options.cacheSharedPoints || []), options.cacheSplitIndex];
     if (Array.isArray(options.messages) && options.messages.length > 0) {
         const converted = toAnthropicMessages(options.messages);
         messages = converted.messages;
@@ -219,23 +220,12 @@ export function buildAnthropicRequest(
         const opening = messages.find((m) => m.role === 'user');
         const first = opening && Array.isArray(opening.content) ? opening.content[0] : null;
         if (opening && Array.isArray(opening.content) && first && first.type === 'text' && !first.cache_control) {
-            const parts = splitAtCachePoint(first.text, options.cacheSplitIndex);
-            if (parts) {
-                opening.content = [
-                    { type: 'text', text: parts[0], cache_control: { type: 'ephemeral' } },
-                    { type: 'text', text: parts[1] },
-                    ...opening.content.slice(1)
-                ];
-            }
+            const parts = cacheSegments(first.text, cachePoints);
+            if (parts) opening.content = [...cacheMarkedBlocks(parts), ...opening.content.slice(1)];
         }
     } else {
-        const parts = splitAtCachePoint(prompt, options.cacheSplitIndex);
-        const content: BetaTextBlockParam[] = parts
-            ? [
-                  { type: 'text', text: parts[0], cache_control: { type: 'ephemeral' } },
-                  { type: 'text', text: parts[1] }
-              ]
-            : [{ type: 'text', text: prompt }];
+        const parts = cacheSegments(prompt, cachePoints);
+        const content: BetaTextBlockParam[] = parts ? cacheMarkedBlocks(parts) : [{ type: 'text', text: prompt }];
         messages = [{ role: 'user', content }];
     }
 

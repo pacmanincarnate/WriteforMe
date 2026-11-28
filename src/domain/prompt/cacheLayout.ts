@@ -38,6 +38,47 @@ export function takeCachePoint(raw: string): PromptWithCachePoint {
     return { prompt, cacheSplitIndex: usable ? index : null };
 }
 
+/** Claude takes four cache marks a request; the system prompt has one, the prompt gets the rest. */
+export const MAX_PROMPT_CACHE_POINTS = 3;
+
+/**
+ * Cuts text at each usable cache point, in order. Every piece but the last ends at a point and
+ * gets a cache mark from the service. Null when no point is usable. With more points than a
+ * service takes, the last ones are kept: the longest starts save the most.
+ */
+export function cacheSegments(text: string, points: ReadonlyArray<number | null | undefined>): string[] | null {
+    const usable = [...new Set(points)]
+        .filter(
+            (point): point is number =>
+                typeof point === 'number' &&
+                Number.isFinite(point) &&
+                point >= MIN_CACHE_PREFIX_CHARS &&
+                point < text.length
+        )
+        .sort((a, b) => a - b)
+        .slice(-MAX_PROMPT_CACHE_POINTS);
+    if (usable.length === 0) return null;
+    const pieces: string[] = [];
+    let from = 0;
+    for (const point of usable) {
+        pieces.push(text.slice(from, point));
+        from = point;
+    }
+    pieces.push(text.slice(from));
+    return pieces;
+}
+
+/** The pieces as message blocks, each but the last carrying a cache mark. */
+export function cacheMarkedBlocks(
+    pieces: string[]
+): Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> {
+    return pieces.map((text, i) =>
+        i < pieces.length - 1
+            ? { type: 'text' as const, text, cache_control: { type: 'ephemeral' as const } }
+            : { type: 'text' as const, text }
+    );
+}
+
 export const CACHE_TIERS = ['story', 'cast', 'scene', 'call'] as const;
 export type CacheTier = (typeof CACHE_TIERS)[number];
 
@@ -95,11 +136,4 @@ export function cacheOrderProblems(
         }
     }
     return problems;
-}
-
-/** Splits text at a cache point into the repeated start and the rest; null when the point is unusable. */
-export function splitAtCachePoint(text: string, cacheSplitIndex: number | null | undefined): [string, string] | null {
-    if (typeof cacheSplitIndex !== 'number' || !Number.isFinite(cacheSplitIndex)) return null;
-    if (cacheSplitIndex < MIN_CACHE_PREFIX_CHARS || cacheSplitIndex >= text.length) return null;
-    return [text.slice(0, cacheSplitIndex), text.slice(cacheSplitIndex)];
 }

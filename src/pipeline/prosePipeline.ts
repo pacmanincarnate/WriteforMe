@@ -1909,7 +1909,9 @@ ${rawInterview}
                         : undefined
                 );
 
+                // The voices are the same scene after scene, so they open the prompt and stay cached.
                 const polishPrompt = `
+${canonicalInterviews ? `<canonical_character_interview_voice>\n${canonicalInterviews}\n</canonical_character_interview_voice>\n` : ''}
 ${polishActAndSeqXml}
 
 ${
@@ -1929,7 +1931,6 @@ Scene Pacing Tempo: ${asString(scene.scene_pacing_tempo) || 'Melodic sentence rh
 Value Shift: ${asString(scene.start_valence || vsObj?.start_state) || 'Start'} -> ${asString(scene.end_valence || vsObj?.end_state) || 'End'}
 </scene_blueprint>
 
-${canonicalInterviews ? `<canonical_character_interview_voice>\n${canonicalInterviews}\n</canonical_character_interview_voice>\n` : ''}
 ${prePolishSlopBlock}<draft_prose>
 ${finalProseText}
 </draft_prose>
