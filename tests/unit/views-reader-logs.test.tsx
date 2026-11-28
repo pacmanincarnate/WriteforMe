@@ -241,6 +241,11 @@ describe('views/reader, views/logs, and recoverOrphanedLogs', () => {
         const usagePart = (part: string): string | null | undefined =>
             container.querySelector(`[data-testid="log-usage-${part}"]`)?.textContent;
         expect(container.textContent).toContain('800 tokens in 1 call');
+        act(() =>
+            container
+                .querySelector('[data-testid="log-usage-toggle"]')
+                ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        );
         expect(usagePart('input')).toBe('500');
         expect(usagePart('thinking')).toBe('120');
         expect(usagePart('output')).toBe('180');
