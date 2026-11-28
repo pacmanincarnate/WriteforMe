@@ -222,6 +222,13 @@ async function main() {
         console.log(`[Web] Ready at ${appUrl}`);
     }
 
+    // Keep the presets of a locally installed Audio.cpp server in step with audiocpp/*.json.
+    try {
+        require('./scripts/setup-audiocpp.cjs').refreshConfigs(ROOT_DIR);
+    } catch (cfgErr) {
+        console.warn(`[Audio.cpp] Could not refresh local presets: ${cfgErr.message}`);
+    }
+
     // 2. Audio Studio Bridge (audio-studio-bridge.js)
     let bridgeHealth = null;
     if (opts.startBridge) {
@@ -283,7 +290,7 @@ async function main() {
                 console.warn(`[Audio.cpp] Pre-warm notice: ${warmErr.message}`);
             }
         } else {
-            console.log('[Audio.cpp] Executable not detected automatically; skipping Wave 1 pre-warm (set AUDIOCPP_DIR in backends.local.cmd if needed).');
+            console.log('[Audio.cpp] The voice server is not installed, so audio drama will not work. Run "Download Audio Models.bat" to install it.');
         }
     }
 
