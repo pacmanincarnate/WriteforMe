@@ -128,6 +128,8 @@ export interface LlmCallOptions {
     top_p?: number;
     min_p?: number;
     cacheSplitIndex?: number;
+    /** Earlier points, found by comparing with the step's last prompt, that also get a cache mark. */
+    cacheSharedPoints?: number[];
     sessionId?: string;
     disableSmartRouting?: boolean;
     provider?: string;

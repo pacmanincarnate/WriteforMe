@@ -6,6 +6,11 @@
  * prompt, and from the second call on reports where the shared start ends, so the dispatcher
  * can ask the provider to cache it: written on the second call, read back from the third.
  *
+ * A provider reads a cached start only when this call marks the exact place the last call
+ * marked. A start that grows with every call (the story so far) therefore gets two points:
+ * the last call's point, which is read, and the new end of the shared start, which is written
+ * for the next call to read.
+ *
  * Nothing is marked on a step's first call, so a prompt that is sent once never pays the
  * provider's extra charge for writing a cache entry.
  */
@@ -18,7 +23,8 @@ const REMEMBERED_STEPS = 64;
 
 interface Remembered {
     prompt: string;
-    split: number | null;
+    /** Every point the last call marked, the builder's own mark included. */
+    points: number[];
     at: number;
 }
 
@@ -33,36 +39,42 @@ export function commonPrefixLength(a: string, b: string): number {
 }
 
 /**
- * Where this prompt's shared start ends, in characters, or null when the step has not run in
- * the last five minutes or shares too little with its last prompt. The point sits just after a
- * line break, so the prompt is never cut inside a word or a tag. A point that still fits is
- * reused exactly, because a provider only reads back a start that ends in the same place.
+ * The points to mark inside the start this prompt shares with the step's last prompt, in
+ * order; empty when the step has not run in the last five minutes or shares too little.
+ *
+ * First the furthest point the last call marked that still fits: the provider has that start
+ * cached and reads it back. Then the end of the shared start, when it reaches well past the
+ * first point, so the next call can read that much more. A new point sits just after a line
+ * break, so the prompt is never cut inside a word or a tag.
+ *
+ * `markedIndex` is the builder's own mark, if the prompt has one. It is sent as well, so the
+ * points returned all sit before it, and it is remembered with them.
  */
-export function sharedPrefixSplit(stepKey: string, prompt: string, now: number = Date.now()): number | null {
+export function sharedPrefixPoints(
+    stepKey: string,
+    prompt: string,
+    markedIndex: number | null = null,
+    now: number = Date.now()
+): number[] {
     const previous = remembered.get(stepKey);
-    let split: number | null = null;
+    const end = markedIndex ?? prompt.length;
+    const points: number[] = [];
 
     if (previous && now - previous.at <= SHARED_PREFIX_WINDOW_MS) {
-        if (
-            previous.split !== null &&
-            prompt.length > previous.split &&
-            commonPrefixLength(previous.prompt, prompt) >= previous.split
-        ) {
-            split = previous.split;
-        } else {
-            const shared = commonPrefixLength(previous.prompt, prompt);
-            const lineEnd = prompt.lastIndexOf('\n', shared - 1) + 1;
-            if (lineEnd >= SHARED_PREFIX_MIN_CHARS && lineEnd < prompt.length) split = lineEnd;
-        }
+        const shared = commonPrefixLength(previous.prompt, prompt);
+        const read = Math.max(0, ...previous.points.filter((point) => point <= shared && point < end));
+        if (read > 0) points.push(read);
+        const lineEnd = prompt.lastIndexOf('\n', shared - 1) + 1;
+        if (lineEnd < end && lineEnd - read >= SHARED_PREFIX_MIN_CHARS) points.push(lineEnd);
     }
 
     remembered.delete(stepKey);
-    remembered.set(stepKey, { prompt, split, at: now });
+    remembered.set(stepKey, { prompt, points: markedIndex === null ? points : [...points, markedIndex], at: now });
     if (remembered.size > REMEMBERED_STEPS) {
         const oldest = remembered.keys().next().value;
         if (oldest !== undefined) remembered.delete(oldest);
     }
-    return split;
+    return points;
 }
 
 export function forgetSharedPrefixes(): void {

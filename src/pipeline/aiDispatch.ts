@@ -5,7 +5,7 @@
  */
 
 import { takeCachePoint } from '@/domain/prompt/cacheLayout';
-import { sharedPrefixSplit } from '@/domain/prompt/sharedPrefix';
+import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
 import { stepNameOf } from '@/domain/story/usageSummary';
 import {
     CLOUD_API_URLS,
@@ -351,12 +351,14 @@ export async function dispatchAI(
         .slice(0, 48);
     const openRouterSessionId = `ep:${storyKeyForCache}:${activeRole}:${modelKeyForCache}`;
 
-    // Where the builder marked nothing, mark the start this step's last prompt also had.
-    const cacheSplitIndex =
-        markedSplitIndex ??
-        (getFeatureOptions().promptCacheMarks
-            ? sharedPrefixSplit(`${storyKeyForCache}:${modelKeyForCache}:${stepNameOf(logName)}`, prompt)
-            : null);
+    // Mark the start this step's last prompt also had, so the provider reads it back.
+    const cacheSharedPoints = getFeatureOptions().promptCacheMarks
+        ? sharedPrefixPoints(
+              `${storyKeyForCache}:${modelKeyForCache}:${stepNameOf(logName)}`,
+              prompt,
+              markedSplitIndex
+          )
+        : [];
 
     console.log(
         `[AI Call - "${logName}"] Starting request... Model: ${currentModelToUse} | Role: ${activeRole} | Provider: ${targetProvider} | JSON: ${isJson} | MaxTok: ${agentMaxTokens}`
@@ -373,7 +375,8 @@ export async function dispatchAI(
         timeout: timeoutMs,
         ...(targetProvider === 'openrouter' ? { sessionId: openRouterSessionId } : {}),
         ...(isCliBridgeProvider(targetProvider) ? { provider: targetProvider } : {}),
-        ...(cacheSplitIndex !== null ? { cacheSplitIndex } : {}),
+        ...(markedSplitIndex !== null ? { cacheSplitIndex: markedSplitIndex } : {}),
+        ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
         onSuccess: (metadata: LlmSuccessMetadata) => {
             noteModelUsageFrom(metadata);
             const durationSec = ((performance.now() - startTime) / 1000).toFixed(2);
