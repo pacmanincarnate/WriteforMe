@@ -86,9 +86,22 @@ export function spokenSample(interviewText: unknown, maxChars = SPOKEN_SAMPLE_MA
     return `${sample.slice(0, maxChars).replace(/\s+\S*$/, '')}…`;
 }
 
-/** True when a stored sample is the old kind: the raw opening of the interview, cut short. */
+const plain = (value: string): string =>
+    value
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/[*_#>`]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+/**
+ * True when a stored sample is the old kind: a piece of the interview cut off with an ellipsis,
+ * which is the scene setting or the interviewer's question. Compared without Markdown or line
+ * breaks, since the sample and the stored interview were not always cleaned the same way.
+ */
 export function isLegacyInterviewSample(sample: unknown, interviewText: unknown): boolean {
     if (typeof sample !== 'string' || typeof interviewText !== 'string') return false;
-    const head = sample.replace(/\.{3}$/, '').trim();
-    return head.length > 0 && interviewText.trim().startsWith(head);
+    if (!/(\.{3}|…)\s*$/.test(sample)) return false;
+    const head = plain(sample.replace(/(\.{3}|…)\s*$/, ''));
+    return head.length > 0 && plain(interviewText).includes(head);
 }

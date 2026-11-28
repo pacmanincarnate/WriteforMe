@@ -79,6 +79,11 @@ describe('spokenSample', () => {
     it('recognises the old kind of sample so it can be replaced', () => {
         const old = `${INTERVIEW.split('.')[0].substring(0, 100)}...`;
         expect(isLegacyInterviewSample(old, INTERVIEW)).toBe(true);
+        expect(isLegacyInterviewSample(old.replace('...', '…'), INTERVIEW)).toBe(true);
         expect(isLegacyInterviewSample('I carry things.', INTERVIEW)).toBe(false);
+        const cleaned =
+            'What do you do, and what does a typical day look like for you? Kit props one trainer on the bench and re-ties a l...';
+        const questionFirst = INTERVIEW.slice(INTERVIEW.indexOf('**What do you do'));
+        expect(isLegacyInterviewSample(cleaned, questionFirst)).toBe(true);
     });
 });
