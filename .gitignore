@@ -15,6 +15,7 @@ coverage/
 .vite/
 /Logs/
 audiocpp/models/
+/backends/
 *.gguf
 
 desktop/node_modules/

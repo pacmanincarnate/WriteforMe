@@ -30,9 +30,36 @@ const ROOT_DIR = __dirname;
 const CACHE_DIR = process.env.ELLIPSISPROSE_BRIDGE_CACHE_DIR
     ? path.resolve(process.env.ELLIPSISPROSE_BRIDGE_CACHE_DIR)
     : path.join(ROOT_DIR, 'cache', 'voices');
+/**
+ * A server installed by "Download Audio Models.bat" (scripts/setup-audiocpp.cjs): the program
+ * under backends/audiocpp, with wave presets rewritten for this PC beside it. Null when absent.
+ */
+function findLocalInstall() {
+    const configDir = path.join(ROOT_DIR, 'backends', 'audiocpp-configs');
+    if (!fs.existsSync(path.join(configDir, 'config_wave1_breeze.json'))) return null;
+    const names = ['audiocpp_server.exe', 'audiocpp_server'];
+    const walk = (dir, depth) => {
+        let entries;
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return null; }
+        for (const e of entries) {
+            if (e.isFile() && names.includes(e.name)) return dir;
+        }
+        if (depth <= 0) return null;
+        for (const e of entries) {
+            const hit = e.isDirectory() ? walk(path.join(dir, e.name), depth - 1) : null;
+            if (hit) return hit;
+        }
+        return null;
+    };
+    const binDir = walk(path.join(ROOT_DIR, 'backends', 'audiocpp'), 4);
+    return binDir ? { binDir, configDir } : null;
+}
+const LOCAL_INSTALL = findLocalInstall();
 const AUDIOCPP_CONFIGS_DIR = process.env.ELLIPSISPROSE_AUDIOCPP_CONFIG_DIR
     ? path.resolve(process.env.ELLIPSISPROSE_AUDIOCPP_CONFIG_DIR)
-    : path.join(ROOT_DIR, 'audiocpp');
+    : LOCAL_INSTALL
+        ? LOCAL_INSTALL.configDir
+        : path.join(ROOT_DIR, 'audiocpp');
 const RUNTIME_WAVE2_CONFIG_PATH = path.join(path.dirname(CACHE_DIR), 'runtime_wave2_drama3.json');
 const DRAMA3_LOG_FILE = process.env.ELLIPSISPROSE_DRAMA3_LOG_FILE
     ? path.resolve(process.env.ELLIPSISPROSE_DRAMA3_LOG_FILE)
@@ -172,6 +199,10 @@ function resolveLocalCfgDir() {
     return '';
 }
 
+const AUDIOCPP_NOT_INSTALLED = process.env.ELLIPSISPROSE_AUDIOCPP_CONFIG_DIR
+    ? 'The Audio.cpp voice server is not installed. Install audio.cpp in the Backends window.'
+    : 'The Audio.cpp voice server is not installed. Run "Download Audio Models.bat" to install it.';
+
 function findAudioCppExecutable() {
     if (settings.audiocppBin && fs.existsSync(settings.audiocppBin)) {
         return settings.audiocppBin;
@@ -180,6 +211,7 @@ function findAudioCppExecutable() {
     const candidateDirs = [
         settings.audiocppDir,
         resolveLocalCfgDir(),
+        LOCAL_INSTALL ? LOCAL_INSTALL.binDir : '',
         'D:\\AI_Projects\\Audiocpp\\audio.cpp\\build\\windows-cuda-release\\bin',
         'D:\\AI_Projects\\Audiocpp\\audio.cpp',
         'D:\\AI_Projects\\Audiocpp\\audio.cpp\\build',
@@ -719,7 +751,7 @@ async function activateWave(waveNumber, overrides = {}) {
 
     const bin = findAudioCppExecutable();
     if (!bin) {
-        throw new Error('Audio.cpp executable not found. Install audiocpp_server or configure ELLIPSISPROSE_AUDIOCPP_DIR.');
+        throw new Error(AUDIOCPP_NOT_INSTALLED);
     }
 
     let configFile = WAVE_CONFIGS[wave];
@@ -1804,7 +1836,9 @@ function forwardProxyRequest(req, res, targetUrl, headers, bodyBuffer = null, te
         finished = true;
         pushLog(`Proxy error to ${targetUrl}: ${err.message}`);
         sendJson(res, 502, {
-            error: `Audio.cpp server on port ${settings.daemonPort} is not reachable`,
+            error: findAudioCppExecutable()
+                ? `Audio.cpp server on port ${settings.daemonPort} is not reachable`
+                : AUDIOCPP_NOT_INSTALLED,
             details: err.message
         });
     });
