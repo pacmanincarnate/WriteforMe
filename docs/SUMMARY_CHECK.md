@@ -1,5 +1,11 @@
 # Story so far check
 
+> Not in use since the 2026-11-28 merge of upstream `dev`. The "story so far" is no longer rewritten by a
+> model on every scene: it is rendered in code from stored scene, sequence and act summaries
+> (`src/domain/continuity/storyMemory.ts`), so there is no rewrite to check. The check's code and tests in
+> `src/domain/story/summaryCheck.ts` are kept; the setting is gone. The rest of this page describes the check as
+> it ran before.
+
 The "story so far" is rewritten by a model as scenes are drafted. The only check on a rewrite used to be its
 length. Over a long novel a rewrite can drop a name, a sum of money or a promise that the earlier summary held, and
 later scenes are planned from the summary.

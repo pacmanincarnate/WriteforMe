@@ -19,8 +19,6 @@ import { readStorageJson, writeStorageValue } from './storageHelpers';
 export interface FeatureOptions {
     /** After a scene is written, one extra call reads it for unrevealed secrets told in other words. */
     secretLeakCheck: boolean;
-    /** A rewritten "story so far" must keep the names, numbers and quotes the one before it held. */
-    summaryCheck: boolean;
     /** Tell the writer which phrases the last few scenes keep reusing, so it stops. */
     phraseHabitWatch: boolean;
     /** When a new scene names someone the record holds dead, have those paragraphs checked and put right. */
@@ -41,7 +39,6 @@ export interface FeatureOptions {
 
 export const DEFAULT_FEATURE_OPTIONS: FeatureOptions = {
     secretLeakCheck: true,
-    summaryCheck: true,
     phraseHabitWatch: true,
     deadCharacterCheck: true,
     promptCacheMarks: true,
