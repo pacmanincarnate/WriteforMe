@@ -106,7 +106,7 @@ export function LiveCreationIsland({
     return (
         <div
             onClick={openControlCenter}
-            className="live-creation-island flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-surface/90 hover:bg-surface border border-gold-edge/70 shadow-md backdrop-blur-md transition-all cursor-pointer group active:scale-[0.99] max-w-full shrink-0 animate-fade-in"
+            className="live-creation-island flex items-center gap-2.5 px-3 py-1 rounded-2xl bg-surface/90 hover:bg-surface border border-gold-edge/70 shadow-2xs backdrop-blur-md transition-all cursor-pointer group active:scale-[0.99] max-w-full shrink-0 animate-fade-in"
             title="Click to view Live Progress Control Center"
             role="status"
             aria-live="polite"
@@ -125,7 +125,7 @@ export function LiveCreationIsland({
                     {headline}
                 </span>
                 <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[10px] text-ink-500 font-sans truncate">{subtext}</span>
+                    <span className="text-[10px] leading-none text-ink-500 font-sans truncate">{subtext}</span>
                     <div className="hidden md:block w-14 h-1 bg-mist-200 rounded-full overflow-hidden shrink-0">
                         <div
                             className="h-full bg-gold rounded-full transition-all duration-700 ease-out"
