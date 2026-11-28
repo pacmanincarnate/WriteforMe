@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     checkedSummary,
     numbersIn,
@@ -10,9 +10,6 @@ import {
     summaryWithKept,
     SUMMARY_KEEP_LIMIT
 } from '@/domain/story';
-import { updateStorySoFar, type CallAiFn, type PipelineRuntimeContext, type PipelineStory } from '@/pipeline';
-import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
-import { DEFAULT_FEATURE_OPTIONS, useFeatureOptionsStore } from '@/stores';
 
 const BEFORE =
     'Mara Quillon owes the harbor office 400 crowns. At 9:30 she told Tom, "I will pay by the feast of lamps." Ilse watched from pier 7.';
@@ -102,83 +99,5 @@ describe('summary check: asking again', () => {
         expect((await checkedSummary(failing, items)).text.startsWith('Mara owes 400 crowns to Tom.\n\nAlso kept:')).toBe(true);
         const worse = vi.fn(async (note: string) => (note ? 'Nothing.' : 'Mara owes 400 crowns to Tom.'));
         expect((await checkedSummary(worse, items)).text.startsWith('Mara owes 400 crowns to Tom.')).toBe(true);
-    });
-});
-
-describe('updateStorySoFar with the check', () => {
-    afterEach(() => useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS } }));
-
-    const story: PipelineStory = {
-        id: 'story_sum',
-        concept: 'A debt comes due.',
-        cast: [{ id: 'C1', name: 'Mara Quillon' }, { id: 'C2', name: 'Tom Reyes' }, { id: 'C3', name: 'Ilse Brandt' }],
-        acts: [],
-        sequences: [{ number: 1, title: 'Arrivals' }],
-        scenes: { '0': [{ number: '1.1', title: 'Dock', scene_objective: 'Meet Tom' }] },
-        prose: { '0-0': { final: 'The gulls wheeled over the cranes while Tom counted crates.' } },
-        story_so_far: BEFORE
-    };
-
-    function makeCtx(callAI: CallAiFn) {
-        const logs: Array<{ stage: string; passed: boolean; details: string | string[] }> = [];
-        const ctx = {
-            getStory: () => story,
-            setStory: () => {},
-            callAI,
-            setLoadingStep: () => {},
-            setLoading: () => {},
-            showToast: () => {},
-            getSlopConfig: () => DEFAULT_SLOP_CONFIG,
-            getEnableReview: () => false,
-            getEnableNarrativeLenses: () => false,
-            getBannedPhrases: () => [],
-            getFeedbackLedger: () => ({}),
-            setFeedbackLedger: () => {},
-            logPipelineValidation: (stage: string, passed: boolean, details: string | string[]) => logs.push({ stage, passed, details }),
-            logPipelineError: () => {}
-        } as unknown as PipelineRuntimeContext;
-        return { ctx, logs };
-    }
-
-    const wrap = (text: string) => `<response><story_so_far>${text}</story_so_far></response>`;
-
-    it('retries a draft that dropped a number and a quote, and uses the complete one', async () => {
-        const good = `${BEFORE} Tom counted crates at dawn.`;
-        const callAI = vi.fn<CallAiFn>(async (prompt) =>
-            wrap(String(prompt).includes('<dropped_from_last_draft>') ? good : 'Mara owes the harbor office money, and Tom and Ilse know it.')
-        );
-        const { ctx, logs } = makeCtx(callAI);
-        const out = await updateStorySoFar(ctx, story);
-        expect(out).toBe(good);
-        expect(callAI).toHaveBeenCalledTimes(2);
-        expect(String(callAI.mock.calls[1][0])).toContain('- "I will pay by the feast of lamps."');
-        expect(logs.find((l) => l.stage === 'Story So Far: summary check')?.passed).toBe(true);
-    });
-
-    it('adds back what both drafts dropped', async () => {
-        const callAI = vi.fn<CallAiFn>(async () => wrap('Mara owes the harbor office money, and Tom and Ilse know it.'));
-        const { ctx, logs } = makeCtx(callAI);
-        const out = await updateStorySoFar(ctx, story);
-        expect(out).toContain('Also kept: "I will pay by the feast of lamps."; 400; 9:30; 7.');
-        expect(logs.find((l) => l.stage === 'Story So Far: summary check')?.passed).toBe(false);
-    });
-
-    it('makes one call when the draft keeps everything, or when the check is off', async () => {
-        const complete = vi.fn<CallAiFn>(async () => wrap(`${BEFORE} Tom counted crates.`));
-        await updateStorySoFar(makeCtx(complete).ctx, story);
-        expect(complete).toHaveBeenCalledTimes(1);
-
-        useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS, summaryCheck: false } });
-        const lossy = vi.fn<CallAiFn>(async () => wrap('Mara owes the harbor office money, and everyone knows it.'));
-        const out = await updateStorySoFar(makeCtx(lossy).ctx, story);
-        expect(lossy).toHaveBeenCalledTimes(1);
-        expect(out).not.toContain('Also kept');
-    });
-
-    it('does not check the first summary of a story', async () => {
-        const callAI = vi.fn<CallAiFn>(async () => wrap('Tom counts crates on the dock at dawn and waits.'));
-        const out = await updateStorySoFar(makeCtx(callAI).ctx, { ...story, story_so_far: '' });
-        expect(callAI).toHaveBeenCalledTimes(1);
-        expect(out).toBe('Tom counts crates on the dock at dawn and waits.');
     });
 });

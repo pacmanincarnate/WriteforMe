@@ -360,12 +360,6 @@ export async function callKoboldCPP(
         let response: Response;
         const koboldTimeout =
             typeof opts.timeout === 'number' && opts.timeout > 0 ? opts.timeout : 15 * 60 * 1000;
-        // Dropping the request ends a bridge's process, but a real KoboldCPP keeps generating
-        // until it is told to stop.
-        const forgetStop = onModelStop(() => {
-            if (isCliBridgeProvider(opts.provider)) return;
-            void fetch(`${cleanBaseUrl}/api/extra/abort`, { method: 'POST' }).catch(() => {});
-        });
         const useLocalGpuLease = !isCliBridgeProvider(opts.provider) && isLocalKoboldUrl(cleanBaseUrl);
         const executeKoboldFetch = async (): Promise<Response> => {
             if (
@@ -389,6 +383,12 @@ export async function callKoboldCPP(
                 koboldTimeout
             );
         };
+        // Dropping the request ends a bridge's process, but a real KoboldCPP keeps generating
+        // until it is told to stop.
+        const forgetStop = onModelStop(() => {
+            if (isCliBridgeProvider(opts.provider)) return;
+            void fetch(`${cleanBaseUrl}/api/extra/abort`, { method: 'POST' }).catch(() => {});
+        });
         try {
             response = useLocalGpuLease
                 ? await withLocalGpuLease('llm', { koboldUrl: cleanBaseUrl }, executeKoboldFetch)

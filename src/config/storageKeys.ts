@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
     anthropicModel: 'ellipsisprose_anthropic_model',
     apiProvider: 'ellipsisprose_api_provider',
     apiTimeout: 'ellipsisprose_api_timeout',
+    apiTimeoutMigratedV2: 'ellipsisprose_api_timeout_migrated_v2',
     audioDramaSettings: 'ellipsisprose_audio_drama_settings',
     bannedPhrases: 'ellipsisprose_banned_phrases',
     claudeModel: 'ellipsisprose_claude_model',
