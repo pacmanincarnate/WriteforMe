@@ -150,11 +150,17 @@ test('wave presets are pointed at the models folder and the installed compute ba
     };
     const out = rewriteConfig(cfg, { modelsDir, backend: 'cpu', aliases });
     assert.equal(out.backend, 'cpu');
-    assert.equal(out.models[0].path, path.join(modelsDir, 'breeze2', 'breeze-tts-2-q8_0.gguf'));
+    assert.equal(out.models[0].path, path.join(modelsDir, 'Breeze-TTS-2-GGUF', 'breeze-tts-2-q8_0.gguf'));
     assert.equal(out.models[1].path, path.join(modelsDir, 'Drama-3-GGUF', 'drama-3-backbone-8bit-experts-Q4_K_S.gguf'));
     assert.equal(out.models[2].weights, path.join(modelsDir, 'whisper', 'whisper-base.en-q8_0.gguf'));
     assert.equal(out.models[2].vad_weights, path.join(modelsDir, 'vad', 'earshot-vad-f16.gguf'));
     assert.equal(out.models[2].device, 'CPU');
     assert.equal(out.models[3].path, 'E:/somewhere/unknown.gguf');
     assert.equal(cfg.backend, 'cuda', 'the template is not modified');
+});
+
+test('Breeze 2 comes from the audio.cpp package, the only build its server can load', () => {
+    const wave1 = AUDIO_MODEL_PACKS.find((p) => p.id === 'wave1');
+    assert.deepEqual(wave1.files.map((f) => f.to), ['Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf']);
+    assert.match(wave1.files[0].url, /^https:\/\/huggingface\.co\/audio-cpp\/audio\.cpp-gguf\/resolve\/main\/Breeze-TTS-2-GGUF\//);
 });
