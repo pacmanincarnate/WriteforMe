@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computePeakDb, generatePinkNoiseRoomTone, hasAudibleSpeech } from '@/domain/audio';
-import { SilentAudioError, stitchAudioBlobsToMp3 } from '@/services/audio';
+import {
+    removeSilentSequenceAudio,
+    SilentAudioError,
+    stitchAudioBlobsToMp3,
+    storedAudioHasVoice
+} from '@/services/audio';
 
 const RATE = 24000;
 
@@ -95,5 +100,35 @@ describe('silent audio export', () => {
 
         expect(mp3.type).toBe('audio/mpeg');
         expect(mp3.size).toBeGreaterThan(1000);
+    });
+
+    it('hears a voice that starts after a long quiet opening', async () => {
+        stubDecoder();
+        // Longer than the sampled opening, with the voice only at the very end.
+        const samples = new Float32Array(300_000);
+        samples.set(voicedClip().subarray(0, 1000), samples.length - 1000);
+
+        expect(await storedAudioHasVoice(clipBlob(samples))).toBe(true);
+        expect(await storedAudioHasVoice(clipBlob(roomToneOnlyClip()))).toBe(false);
+        expect(await storedAudioHasVoice(null)).toBe(false);
+    });
+
+    it('removes voiceless sequence audio and keeps the rest', async () => {
+        stubDecoder();
+        const deleted: number[] = [];
+        const store = {
+            getAllStorySequenceAudioRecords: async () => [
+                { seqIdx: 0, blob: clipBlob(voicedClip()) },
+                { seqIdx: 1, blob: clipBlob(roomToneOnlyClip()) },
+                { seqIdx: 2, blob: new Blob([new Uint8Array(7)]) }
+            ],
+            deleteSequenceAudio: async (_storyId: string, seqIdx: number) => {
+                deleted.push(seqIdx);
+            }
+        };
+
+        expect(await removeSilentSequenceAudio(store, 'story-1')).toEqual([1]);
+        expect(deleted).toEqual([1]);
+        expect(await removeSilentSequenceAudio(store, '')).toEqual([]);
     });
 });
