@@ -342,11 +342,20 @@ if !MISSING! equ 0 (
     echo Note: !MISSING! model file^(s^) are not present. Run this script again to download them.
 )
 
+rem The models need the Audio.cpp server program to run them. Install it if it is missing.
+echo.
+where node >nul 2>nul
+if errorlevel 1 (
+    echo [WARNING] Node.js was not found, so the Audio.cpp server could not be installed.
+    echo Install Node 20.19+ from https://nodejs.org and run this script again.
+) else (
+    node "%~dp0scripts\setup-audiocpp.cjs"
+)
+
 echo.
 echo Next steps:
-echo   1. If using Audio.cpp server, make sure audiocpp_server.exe is in "%TARGET_DIR%".
-echo   2. Start backends by running "Start Backends.bat".
-echo   3. In EllipsisProse Settings, select Audio Drama backend: "Audio.cpp (Local Hybrid Studio)".
+echo   1. Launch the app with "Launch EllipsisProse.bat".
+echo   2. In EllipsisProse Settings, select Audio Drama backend: "Audio.cpp (Local Hybrid Studio)".
 echo.
 
 :done

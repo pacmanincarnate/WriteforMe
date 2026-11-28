@@ -170,8 +170,9 @@ function writeInstalled(backendsDir, data) {
 /**
  * Downloads and unpacks one backend. Progress events: { phase, file, received, total }.
  * A previous install of the same backend is replaced only after the new one unpacked cleanly.
+ * `extractArchive(archive, destDir)` replaces 7-Zip where it is not installed (the folder launcher).
  */
-async function installBackend({ backendsDir, backendId, variantId, onProgress = () => {}, signal, fetchRelease = latestRelease, sevenZip }) {
+async function installBackend({ backendsDir, backendId, variantId, onProgress = () => {}, signal, fetchRelease = latestRelease, sevenZip, extractArchive = null }) {
     const backend = getBackend(backendId);
     const variant = getVariant(backend, variantId);
     onProgress({ phase: 'release', file: backend.repo });
@@ -216,7 +217,8 @@ async function installBackend({ backendsDir, backendId, variantId, onProgress = 
             fs.copyFileSync(f.path, path.join(stagingDir, f.name));
         } else {
             onProgress({ phase: 'extract', file: f.name });
-            await extract(f.path, stagingDir, sevenZip ? { sevenZip } : undefined);
+            if (extractArchive) await extractArchive(f.path, stagingDir);
+            else await extract(f.path, stagingDir, sevenZip ? { sevenZip } : undefined);
         }
     }
 

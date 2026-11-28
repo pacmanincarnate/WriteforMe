@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { downloadFile } = require('../lib/download.cjs');
 const { installBackend, findInstallLayout, findInstallLayoutFromPath, readInstalled, sevenZipPath } = require('../lib/install.cjs');
+const { AUDIO_MODEL_PACKS } = require('../lib/backends.cjs');
 const { Controller } = require('../lib/controller.cjs');
 const { Supervisor } = require('../lib/supervisor.cjs');
 const { DesktopSettings } = require('../lib/settings.cjs');
@@ -468,4 +469,40 @@ test('the Launch button starts ComfyUI even with autostart switched off', async 
     assert.equal(asked.ready, true);
     assert.equal(startCalls.length, 1);
     assert.ok(startCalls[0].spec.args.includes('--enable-cors-header'));
+});
+
+test('downloading a voice model pack installs the audio.cpp server when it is missing', async () => {
+    const work = tmp();
+    const audioSrc = path.join(work, 'audio-src', 'bin');
+    fs.mkdirSync(audioSrc, { recursive: true });
+    fs.writeFileSync(path.join(audioSrc, 'audiocpp_server.exe'), 'exe');
+    const zip = makeArchive(path.join(work, 'audio-src'), path.join(work, 'a.zip'));
+    const { server, base } = await serve({ '/a.zip': sendBytes(zip) });
+
+    const settings = new DesktopSettings(path.join(work, 'userdata'));
+    settings.update({ backendsDir: path.join(work, 'backends') });
+    const ctl = new Controller({
+        settings,
+        supervisor: new Supervisor(),
+        appFilesDir: path.resolve(__dirname, '..', '..'),
+        dataDir: path.join(work, 'data'),
+        node: { command: process.execPath, env: {} },
+        fetchRelease: async () => ({
+            tag_name: 'v2.0.0',
+            assets: [{ name: 'audio-v2.0.0-bin-windows-x64-cuda12.4.zip', browser_download_url: `${base}/a.zip` }]
+        })
+    });
+    // The pack's own files are already on disk, so only the server is fetched.
+    for (const f of AUDIO_MODEL_PACKS.find((p) => p.id === 'wave3').files) {
+        const dest = path.join(settings.audioModelsDir, f.to);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, 'model');
+    }
+    assert.equal(ctl.layout('audiocpp'), null);
+
+    await ctl.downloadPack('wave3');
+
+    assert.ok(ctl.layout('audiocpp').exe.endsWith('audiocpp_server.exe'));
+    assert.equal(readInstalled(settings.backendsDir).audiocpp.tag, 'v2.0.0');
+    server.close();
 });
