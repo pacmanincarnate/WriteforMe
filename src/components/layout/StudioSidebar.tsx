@@ -11,6 +11,7 @@ import {
     ChevronDown,
     ChevronLeft,
     ChevronRight,
+    Feather,
     Headphones,
     History,
     Layers,
@@ -24,6 +25,11 @@ import {
 import { APP_VERSION } from '@/config';
 import { actForSequence, parseActNumber } from '@/domain/story';
 import type { Act, ProseEntry, SceneBlueprint, Sequence, Story } from '@/types';
+
+export interface SidebarAudioSummary {
+    readyCount: number;
+    totalDrafted: number;
+}
 
 export interface SidebarSceneAudioStatus {
     status: string;
@@ -47,7 +53,11 @@ export interface StudioSidebarProps {
     loading: boolean;
     continuousAutopilot: boolean;
     isAudioAutopilotRunning: boolean;
+    isAudioAutopilotQueued: boolean;
+    storyAudioSummary: SidebarAudioSummary;
     refreshLibrary: () => void | Promise<void>;
+    handleAutopilot: (opts?: { fromSetup?: boolean }) => void | Promise<void>;
+    handleToggleAudioAutopilot: () => void;
     enterReaderMode: (seqIdx?: number, sceneIdx?: number) => void;
     getSceneProseText: (story: Story, seqIdx: number, sceneIdx: number) => string;
     getSceneAudioStatus: (seqIdx: number, sceneIdx: number) => SidebarSceneAudioStatus;
@@ -75,7 +85,11 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
     loading,
     continuousAutopilot,
     isAudioAutopilotRunning,
+    isAudioAutopilotQueued,
+    storyAudioSummary,
     refreshLibrary,
+    handleAutopilot,
+    handleToggleAudioAutopilot,
     enterReaderMode,
     getSceneProseText,
     getSceneAudioStatus,
@@ -169,7 +183,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 <div
                     className="sidebar-nav flex-1 overflow-y-auto p-3 space-y-4"
                     onClick={(e) => {
-                        // On a phone the sidebar is a drawer over the page: picking a place closes it.
+                        // On a phone the sidebar is a drawer over the page: picking a place or starting a run closes it.
                         if ((e.target as HTMLElement).closest('.nav-btn')) setIsSidebarOpen(false);
                     }}
                 >
@@ -253,6 +267,48 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                             title="Reading & Listening Room"
                         >
                             <BookOpen size={15} /> <span className="nav-label">Reading Room</span>
+                        </button>
+                    </div>
+
+                    {/* Runs, not places: each row says what a click does. Autopilot asks before it starts. */}
+                    <div className="space-y-0.5">
+                        <button
+                            type="button"
+                            onClick={() => handleAutopilot({ fromSetup: view === 'setup' })}
+                            className={`nav-btn ${continuousAutopilot ? 'active' : ''}`}
+                            title={continuousAutopilot ? 'Stop Autopilot' : 'Start Autopilot'}
+                        >
+                            <Feather size={15} />
+                            <span className="nav-label flex items-center justify-between flex-1 gap-2">
+                                <span>Autopilot</span>
+                                <span className="text-xs font-normal text-ink-500">
+                                    {continuousAutopilot ? 'Stop' : 'Start'}
+                                </span>
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleToggleAudioAutopilot}
+                            className={`nav-btn ${isAudioAutopilotRunning ? 'active' : ''}`}
+                            title={
+                                isAudioAutopilotRunning
+                                    ? `Stop Audio Autopilot (${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} scenes have audio)`
+                                    : isAudioAutopilotQueued
+                                      ? 'Audio Autopilot starts when Autopilot finishes. Click to cancel.'
+                                      : 'Start Audio Autopilot'
+                            }
+                        >
+                            <Headphones size={15} />
+                            <span className="nav-label flex items-center justify-between flex-1 gap-2 min-w-0">
+                                <span className="truncate">Audio Autopilot</span>
+                                <span className="text-xs font-normal text-ink-500 tabular-nums shrink-0">
+                                    {isAudioAutopilotRunning
+                                        ? `${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} · Stop`
+                                        : isAudioAutopilotQueued
+                                          ? 'Queued'
+                                          : 'Start'}
+                                </span>
+                            </span>
                         </button>
                     </div>
 
