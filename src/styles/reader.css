@@ -548,3 +548,8 @@
                 transform: scaleY(1.2);
             }
         }
+
+        /* The passage being edited or rewritten in the Writer (PassageSelectionPopover). */
+        ::highlight(passage-target) {
+            background-color: rgba(201, 169, 110, 0.32);
+        }

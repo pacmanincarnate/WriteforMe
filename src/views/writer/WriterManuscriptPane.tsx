@@ -29,6 +29,8 @@ import {
     HumanStructuredValue
 } from '@/components';
 import { PassageRewriteBar } from './PassageRewriteBar';
+import { PassageSelectionPopover } from './PassageSelectionPopover';
+import { withSceneProseEdited } from '@/domain/story';
 import { storyStore } from '@/services/storage';
 import { countWords, formatReaderProse, readingMinutes } from '@/utils';
 import type {
@@ -146,24 +148,9 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
               ? { final: rawSceneProse }
               : null;
 
-    const commitInlineProse = () => {
+    const saveSceneProse = (text: string) => {
         setStory((prev) => {
-            const existing = prev.prose?.[writerBeatKey];
-            const baseObj: WriterProseRecord =
-                existing && typeof existing === 'object' ? { ...(existing as WriterProseRecord) } : {};
-            const updatedEntry: WriterProseRecord = {
-                ...baseObj,
-                final: inlineProseDraft,
-                user_edited: true
-            };
-            delete updatedEntry.stale;
-            const nextState = {
-                ...prev,
-                prose: {
-                    ...(prev.prose || {}),
-                    [writerBeatKey]: updatedEntry
-                }
-            };
+            const nextState = withSceneProseEdited(prev, writerBeatKey, text);
             storyRef.current = nextState;
             if (storyStore?.saveStory && prev.id) {
                 storyStore.saveStory(prev.id, nextState).catch(console.warn);
@@ -173,6 +160,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
         setIsEditingProseInline(false);
         showToast('Scene prose updated and saved.', 'success');
     };
+    const commitInlineProse = () => saveSceneProse(inlineProseDraft);
 
     return (
         <div className={isVisible ? 'block min-w-0' : 'hidden'}>
@@ -1100,16 +1088,19 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="relative group/prose">
-                                                <div
-                                                    className="prose prose-stone max-w-3xl mx-auto font-serif text-[18px] leading-[1.85] text-ink-800 tracking-normal reader-prose select-text cursor-text"
-                                                    onDoubleClick={() => {
-                                                        setInlineProseDraft(proseText);
-                                                        setIsEditingProseInline(true);
-                                                    }}
-                                                    dangerouslySetInnerHTML={{ __html: formatReaderProse(proseText) }}
-                                                />
-                                            </div>
+                                            <PassageSelectionPopover
+                                                seqIdx={selectedSequence}
+                                                sceneIdx={selectedScene}
+                                                text={proseText}
+                                                html={formatReaderProse(proseText)}
+                                                onSave={saveSceneProse}
+                                                onRewrite={handleRewritePassage}
+                                                rewriteDisabled={loading}
+                                                onDoubleClick={() => {
+                                                    setInlineProseDraft(proseText);
+                                                    setIsEditingProseInline(true);
+                                                }}
+                                            />
                                         )}
                                     </div>
                                 </div>
