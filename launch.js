@@ -15,6 +15,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { buildStaleReason } = require('./build-freshness');
 
 (function ensureModernNode() {
     if (process.env.ELLIPSISPROSE_REEXEC_NODE === '1') return;
@@ -188,9 +189,13 @@ async function main() {
     }
 
     // 1. Ensure dist/ is built before launching server.js
-    const distIndex = path.join(ROOT_DIR, 'dist', 'index.html');
-    if (!fs.existsSync(distIndex)) {
-        console.log('[Build] dist/index.html not found — running Vite production build...');
+    const staleReason = buildStaleReason(ROOT_DIR);
+    if (staleReason) {
+        console.log(
+            staleReason === 'missing'
+                ? '[Build] dist/index.html not found — running Vite production build...'
+                : '[Build] The code is newer than the build — rebuilding...'
+        );
         const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
         const buildRes = spawnSync(npmCmd, ['run', 'build'], {
             cwd: ROOT_DIR,
