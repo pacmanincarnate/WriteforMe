@@ -10,6 +10,7 @@ import { migrateAudioDramaSettings } from '@/config';
 import type { AudioDramaSettings } from '@/config';
 import { resolveCharacter } from '@/domain/story';
 import { parseAudioDramaScript } from './scriptParser';
+import { extractSpokenLines, stripInterviewQuestions } from './spokenLines';
 
 export interface VoiceCastMember extends Partial<CastMember> {
     name?: string;
@@ -986,6 +987,15 @@ export function extractPersonalizedReferenceTextFromInterview(
             ? options.minSeconds
             : VOICE_REFERENCE_MIN_SECONDS;
 
+    // The character's own quoted speech first. Narration and the interviewer's questions are
+    // only used when the interview has too little quoted speech to calibrate a voice from.
+    const spoken = extractSpokenLines(interviewText);
+    const fromSpoken = takeSentencesUntil(spoken, minSeconds);
+    if (fromSpoken) return fromSpoken;
+    if (estimateReferenceTextSeconds(spoken) >= minSeconds * SPOKEN_ONLY_MIN_SHARE) {
+        return sanitizeVoiceReferenceText(spoken);
+    }
+
     const selectSentencesFrom = (sentences: string[], startIndex: number): string => {
         let reachedMin = false;
         const selected: string[] = [];
@@ -1008,7 +1018,7 @@ export function extractPersonalizedReferenceTextFromInterview(
         }
     }
 
-    const sentences = splitReferenceTextIntoSentences(interviewText);
+    const sentences = splitReferenceTextIntoSentences(stripInterviewQuestions(interviewText));
     if (sentences.length === 0) return '';
 
     const rawName = String(options?.characterName || '').trim();
@@ -1046,6 +1056,20 @@ export function extractPersonalizedReferenceTextFromInterview(
     }
 
     return selectSentencesFrom(sentences, 0);
+}
+
+/** Below the full length, quoted speech is still used alone once it reaches this share of it. */
+const SPOKEN_ONLY_MIN_SHARE = 0.6;
+
+function takeSentencesUntil(text: string, minSeconds: number): string {
+    const selected: string[] = [];
+    for (const sentence of splitReferenceTextIntoSentences(text)) {
+        selected.push(sentence);
+        if (estimateReferenceTextSeconds(selected.join(' ')) >= minSeconds) {
+            return selected.join(' ').trim();
+        }
+    }
+    return '';
 }
 
 /**
