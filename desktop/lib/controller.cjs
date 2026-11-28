@@ -253,6 +253,18 @@ class Controller {
         const pack = AUDIO_MODEL_PACKS.find((p) => p.id === packId);
         if (!pack) throw new Error(`Unknown model pack ${packId}`);
         return this.runJob(`pack:${packId}`, async (report, signal) => {
+            // Voice models are useless without the program that runs them, and a missing one
+            // only shows up later as failed synthesis. Fetch it with the first pack.
+            if (!this.layout('audiocpp')) {
+                await installBackend({
+                    backendsDir: this.settings.backendsDir,
+                    backendId: 'audiocpp',
+                    variantId: this.settings.data.audiocpp?.variant,
+                    onProgress: report,
+                    signal,
+                    ...(this.fetchRelease ? { fetchRelease: this.fetchRelease } : {})
+                });
+            }
             for (const f of pack.files) {
                 const dest = path.join(this.settings.audioModelsDir, f.to);
                 if (fs.existsSync(dest)) continue;
