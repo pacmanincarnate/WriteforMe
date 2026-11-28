@@ -12,6 +12,7 @@ import {
     computeSceneProseHash,
     computeSceneVoiceSignatureHash,
     generatePinkNoiseRoomTone,
+    hasAudibleSpeech,
     getLiveStoryForAudio,
     levelSamplesToLufs,
     parseAudioDramaScript,
@@ -1165,6 +1166,22 @@ export async function exportSequenceAudioMp3({
     };
 }
 
+/** Thrown when stored clips hold room tone but no voice, so the export would be silent. */
+export class SilentAudioError extends Error {
+    readonly silentLabels: string[];
+
+    constructor(silentLabels: string[], totalClips: number) {
+        const shown = silentLabels.slice(0, 5).join(', ');
+        const rest = silentLabels.length > 5 ? ` and ${silentLabels.length - 5} more` : '';
+        super(
+            `${silentLabels.length} of ${totalClips} audio clips have no voice in them (${shown}${rest}). ` +
+                'The voice backend returned nothing when they were generated. Regenerate their audio, then export again.'
+        );
+        this.name = 'SilentAudioError';
+        this.silentLabels = silentLabels;
+    }
+}
+
 /**
  * Stitches an ordered list of existing audio Blobs (scene/sequence MP3/WAV blobs)
  * into a single MP3 Blob using streaming frame-aligned LAME encoding.
@@ -1254,6 +1271,7 @@ export async function stitchAudioBlobsToMp3(
 
     try {
         let encodedClipCount = 0;
+        const silentLabels: string[] = [];
         for (let i = 0; i < list.length; i++) {
             const item = list[i];
             if (onProgress) {
@@ -1289,6 +1307,13 @@ export async function stitchAudioBlobsToMp3(
                 }
             }
 
+            if (!hasAudibleSpeech(monoSamples)) {
+                silentLabels.push(item.label || `Clip ${i + 1}`);
+            }
+            // Once one clip is known to be silent the export is going to fail, so the
+            // remaining clips are only measured, not encoded.
+            if (silentLabels.length > 0) continue;
+
             if (audioBuf.sampleRate === targetSampleRate) {
                 for (let s = 0; s < monoSamples.length; s++) {
                     pushFloatSample(monoSamples[s]);
@@ -1320,6 +1345,9 @@ export async function stitchAudioBlobsToMp3(
             await new Promise((r) => setTimeout(r, 0));
         }
 
+        if (silentLabels.length > 0) {
+            throw new SilentAudioError(silentLabels, list.length);
+        }
         if (encodedClipCount === 0 || !mp3encoder) {
             throw new Error('Failed to decode stored audio clips for MP3 stitching.');
         }
