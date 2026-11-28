@@ -8,8 +8,7 @@
     {
       "id": "breeze_director",
       "family": "breeze_tts",
-      "weights": "./models/breeze2/breeze-tts-2-q8_0.gguf",
-      "codec_weights": "./models/breeze2/breeze-codec-f16.gguf",
+      "weights": "./models/Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf",
       "device": "CUDA0"
     },
     {
