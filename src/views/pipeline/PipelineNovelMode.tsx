@@ -20,9 +20,9 @@ import {
     Pause,
     PenTool,
     Sparkles,
-    Users,
     Feather
 } from '@/components';
+import { LatestCastCard } from './LatestCastCard';
 import type { ExtendedCastArtifact, PipelineNextUp, PipelineNovelModeProps } from './types';
 
 export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
@@ -908,56 +908,10 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
 
                     {/* Artifact 2: Newest Cast Member Profile */}
                     {latestChar && (
-                        <div className="p-5 rounded-2xl bg-surface border border-edge shadow-sm space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-bold shrink-0">
-                                        Cast Member
-                                    </span>
-                                    <span className="font-serif font-bold text-ink-900 text-sm truncate">
-                                        {latestChar.name}
-                                    </span>
-                                </div>
-                                <span className="text-xs text-ink-500 font-mono truncate">
-                                    {latestChar.role || latestChar.story_role || 'Character'}
-                                </span>
-                            </div>
-
-                            {(latestChar.corner_role || latestChar.archetype) && (
-                                <div className="text-xs text-ink-600">
-                                    <strong className="text-ink-800 font-semibold">Role / Archetype:</strong>{' '}
-                                    {latestChar.corner_role || latestChar.archetype}
-                                </div>
-                            )}
-
-                            {(latestChar.voice_sample || latestChar.sample_dialogue || latestChar.vocal_cadence) && (
-                                <div className="p-3.5 rounded-xl bg-canvas border border-edge-subtle">
-                                    <div className="text-[10px] uppercase font-mono text-ink-400 mb-1">
-                                        {latestChar.voice_sample || latestChar.sample_dialogue
-                                            ? 'Dramatized Voice Sample'
-                                            : 'Vocal Cadence Profile'}
-                                    </div>
-                                    <p className="font-serif text-ink-800 text-xs italic leading-relaxed">
-                                        &ldquo;
-                                        {latestChar.voice_sample ||
-                                            latestChar.sample_dialogue ||
-                                            latestChar.vocal_cadence}
-                                        &rdquo;
-                                    </p>
-                                </div>
-                            )}
-
-                            <div className="flex items-center justify-end pt-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setView('cast')}
-                                    className="px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-700 bg-surface hover:bg-wash border border-edge-strong flex items-center gap-1.5 transition-colors cursor-pointer"
-                                >
-                                    <Users size={12} />
-                                    <span>View All Characters ({artifacts.totalCharacters})</span>
-                                </button>
-                            </div>
-                        </div>
+                        <LatestCastCard
+                            character={latestChar}
+                            onOpenCast={() => setView('cast')}
+                        />
                     )}
 
                     {/* Artifact 3: Newest Sequence Blueprint */}

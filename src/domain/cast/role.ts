@@ -4,7 +4,7 @@
  * about the character; that paragraph is worth keeping, so it moves to `summary`.
  */
 
-import { CORNER_DEFAULT_STORY_ROLE, STORY_ROLE_PRESETS } from '@/config';
+import { CORNER_DEFAULT_STORY_ROLE, CORNER_ROLE_OPTIONS, STORY_ROLE_PRESETS } from '@/config';
 
 export const SHORT_ROLE_LIMITS = { words: 4, chars: 40 } as const;
 
@@ -70,13 +70,35 @@ interface RoleHolder {
 }
 
 /**
- * The same character with a short role. A long role moves to `summary` unless the character
- * already has one. Returns the object it was given when nothing needs to change.
+ * The same character with a short role and a known corner. A long role moves to `summary`
+ * unless the character already has one. Returns the object it was given when nothing needs to change.
  */
 export function withShortRole<T extends RoleHolder>(member: T): T {
-    if (!member || isShortRole(member.role)) return member;
-    const split = splitCharacterRole(member.role, member.corner_role);
-    return { ...member, role: split.role, summary: text(member.summary) || split.summary };
+    if (!member) return member;
+    const corner = normalizeCornerRole(member.corner_role);
+    const tidy = corner === member.corner_role ? member : { ...member, corner_role: corner };
+    if (isShortRole(tidy.role)) return tidy;
+    const split = splitCharacterRole(tidy.role, corner);
+    return { ...tidy, role: split.role, summary: text(tidy.summary) || split.summary };
+}
+
+const CORNER_VALUES = CORNER_ROLE_OPTIONS.map((option) => option.value);
+
+/**
+ * The closed corner value for what a model wrote ("SUPPORTING_CAST", "The Comforter"). The
+ * pipeline compares these exactly, so a near miss is read as no corner at all. Unknown text is
+ * returned as written.
+ */
+export function normalizeCornerRole(value: unknown): unknown {
+    if (typeof value !== 'string' || !value.trim()) return value;
+    const key = value
+        .trim()
+        .toUpperCase()
+        .replace(/[\s-]+/g, '_');
+    if (CORNER_VALUES.includes(key)) return key;
+    if (/SUPPORT/.test(key)) return 'SUPPORTING';
+    if (/MAIN|PROTAGONIST/.test(key)) return 'MAIN_CHARACTER';
+    return CORNER_VALUES.find((known) => key.includes(known.replace(/^THE_/, ''))) || value;
 }
 
 /** Repairs every character in a stored cast. Returns the same array when none needed it. */
