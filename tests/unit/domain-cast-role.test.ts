@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isShortRole, shortenCastRoles, splitCharacterRole, withShortRole } from '@/domain/cast';
+import {
+    isShortRole,
+    normalizeCornerRole,
+    shortenCastRoles,
+    splitCharacterRole,
+    withShortRole
+} from '@/domain/cast';
 import { hydrateStoredStory } from '@/domain/lifecycle';
 
 const REST =
@@ -54,6 +60,25 @@ describe('withShortRole', () => {
     it('does not overwrite a summary the character already has', () => {
         const fixed = withShortRole({ role: PARAGRAPH, summary: 'Owns the launderette.' });
         expect(fixed).toEqual({ role: 'Supporting', summary: 'Owns the launderette.' });
+    });
+});
+
+describe('normalizeCornerRole', () => {
+    it('maps what a model writes to the closed values', () => {
+        expect(normalizeCornerRole('SUPPORTING_CAST')).toBe('SUPPORTING');
+        expect(normalizeCornerRole('The Comforter')).toBe('THE_COMFORTER');
+        expect(normalizeCornerRole('challenger')).toBe('THE_CHALLENGER');
+        expect(normalizeCornerRole('Protagonist')).toBe('MAIN_CHARACTER');
+        expect(normalizeCornerRole('THE_WARNING')).toBe('THE_WARNING');
+        expect(normalizeCornerRole('Trickster')).toBe('Trickster');
+        expect(normalizeCornerRole(undefined)).toBeUndefined();
+    });
+
+    it('is applied with the role', () => {
+        expect(withShortRole({ role: 'Side', corner_role: 'SUPPORTING_CAST' })).toEqual({
+            role: 'Side',
+            corner_role: 'SUPPORTING'
+        });
     });
 });
 
