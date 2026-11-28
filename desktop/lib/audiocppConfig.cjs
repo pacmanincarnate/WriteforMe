@@ -31,8 +31,6 @@ function modelAliases(packs) {
             out[path.basename(f.to).toLowerCase()] = rel;
         }
     }
-    // The wave 1 preset names the codec by its upstream name; the downloader renames it.
-    out['breeze-tts-2-f16.gguf'] = out['breeze-codec-f16.gguf'];
     return out;
 }
 

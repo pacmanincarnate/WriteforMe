@@ -108,12 +108,13 @@ const AUDIO_MODEL_PACKS = Object.freeze([
     {
         id: 'wave1',
         name: 'Breeze 2 TTS (voice design and narration)',
-        sizeHint: '5.4 GB',
+        sizeHint: '5.1 GB',
+        // audio.cpp's own package: one file with the tokenizer, codec and config inside. Files of
+        // the same name made for other Breeze runtimes fail to load ("missing ... config.json").
         files: [
-            { url: 'https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp/resolve/main/breeze-tts-2-q8_0.gguf', to: 'breeze2/breeze-tts-2-q8_0.gguf' },
-            { url: 'https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp/resolve/main/breeze-tts-2-f16.gguf', to: 'breeze2/breeze-codec-f16.gguf' }
+            { url: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf', to: 'Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf' }
         ],
-        licenseUrl: 'https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp'
+        licenseUrl: 'https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/main/Breeze-TTS-2-GGUF'
     },
     {
         id: 'wave2',

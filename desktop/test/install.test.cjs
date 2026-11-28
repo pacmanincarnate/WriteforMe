@@ -156,7 +156,7 @@ test('installs ComfyUI (7z) and audio.cpp (zip + CUDA runtime) and records what 
     const spec = ctl.serviceSpec('audiocpp');
     assert.equal(spec.env.ELLIPSISPROSE_AUDIOCPP_DIR, audio.layout.binDir);
     const wave1 = JSON.parse(fs.readFileSync(path.join(spec.env.ELLIPSISPROSE_AUDIOCPP_CONFIG_DIR, 'config_wave1_breeze.json'), 'utf8'));
-    assert.equal(wave1.models[0].path, path.join(settings.audioModelsDir, 'breeze2', 'breeze-tts-2-q8_0.gguf'));
+    assert.equal(wave1.models[0].path, path.join(settings.audioModelsDir, 'Breeze-TTS-2-GGUF', 'breeze-tts-2-q8_0.gguf'));
     const listed = ctl.list();
     assert.equal(listed.backends.find((b) => b.id === 'comfyui').installed.tag, 'v0.9.9');
     assert.equal(listed.backends.find((b) => b.id === 'koboldcpp').installed, null);

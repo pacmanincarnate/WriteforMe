@@ -93,12 +93,12 @@ if defined CLI_CHOICE (
 echo -------------------------------------------------------------------------------
 echo Select download option:
 echo.
-echo   [1] Download ALL Models (~28.5 GB total - Full Audio Drama Studio)
-echo       - Wave 1: Breeze 2 TTS Q8_0 + F16 Codec (~5.4 GB)
+echo   [1] Download ALL Models (~28.3 GB total - Full Audio Drama Studio)
+echo       - Wave 1: Breeze 2 TTS Q8_0 (~5.1 GB)
 echo       - Wave 2: Fish Audio Drama-3 MoE Backbone Q4_K_S (~23.0 GB)
 echo       - Wave 3: Whisper Base ASR Q8_0 + VAD (~155 MB)
 echo.
-echo   [2] Wave 1 Only: Breeze 2 TTS (Voice Design + Narration, ~5.4 GB)
+echo   [2] Wave 1 Only: Breeze 2 TTS (Voice Design + Narration, ~5.1 GB)
 echo   [3] Wave 2 Only: Fish Audio Drama-3 Q4_K_S (Default Dialogue Engine, ~23.0 GB)
 echo   [4] Wave 3 Only: Whisper Verifier + VAD (Silence Trimming ^& ASR, ~155 MB)
 echo   [5] Wave 2 Alt:  Fish Audio Drama-3 Q3_K_S (~19.0 GB - Faster on 12-16 GB VRAM)
@@ -170,14 +170,12 @@ echo.
 echo ===============================================================================
 echo [WAVE 1] Downloading Breeze 2 TTS Models
 echo ===============================================================================
-set "W1_DIR=%TARGET_DIR%\models\breeze2"
+set "W1_DIR=%TARGET_DIR%\models\Breeze-TTS-2-GGUF"
 if not exist "%W1_DIR%" mkdir "%W1_DIR%"
 
-rem 1. Breeze 2 Backbone Q8_0
-call :download_file "https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp/resolve/main/breeze-tts-2-q8_0.gguf" "%W1_DIR%\breeze-tts-2-q8_0.gguf" "Breeze 2 TTS Backbone (Q8_0, ~5.1 GB)"
-
-rem 2. Breeze 2 Codec F16
-call :download_file "https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp/resolve/main/breeze-tts-2-f16.gguf" "%W1_DIR%\breeze-codec-f16.gguf" "Breeze 2 Audio Codec (F16, ~320 MB)"
+rem Audio.cpp's own Breeze 2 package: one file holding the model, codec and config.
+rem Files of the same name built for other Breeze runtimes do not load in Audio.cpp.
+call :download_file "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf" "%W1_DIR%\breeze-tts-2-q8_0.gguf" "Breeze 2 TTS (Q8_0, ~5.1 GB)"
 
 exit /b 0
 
@@ -294,16 +292,10 @@ echo.
 set "MISSING=0"
 
 rem Check Wave 1
-if exist "%TARGET_DIR%\models\breeze2\breeze-tts-2-q8_0.gguf" (
-    echo [OK] Wave 1: models\breeze2\breeze-tts-2-q8_0.gguf
+if exist "%TARGET_DIR%\models\Breeze-TTS-2-GGUF\breeze-tts-2-q8_0.gguf" (
+    echo [OK] Wave 1: models\Breeze-TTS-2-GGUF\breeze-tts-2-q8_0.gguf
 ) else (
-    echo [MISSING] Wave 1: models\breeze2\breeze-tts-2-q8_0.gguf
-    set /a MISSING+=1
-)
-if exist "%TARGET_DIR%\models\breeze2\breeze-codec-f16.gguf" (
-    echo [OK] Wave 1: models\breeze2\breeze-codec-f16.gguf
-) else (
-    echo [MISSING] Wave 1: models\breeze2\breeze-codec-f16.gguf
+    echo [MISSING] Wave 1: models\Breeze-TTS-2-GGUF\breeze-tts-2-q8_0.gguf
     set /a MISSING+=1
 )
 
