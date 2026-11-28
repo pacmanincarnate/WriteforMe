@@ -745,14 +745,14 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         </span>
                                     )}
                                 </button>
-                                {hasSceneProse && hasSavedAudio && (
+                                {hasSceneProse && (
                                     <button
                                         type="button"
                                         onClick={() => {
                                             setActiveSceneDropdown(null);
                                             handleRegenerateSceneAudio(selectedSequence, selectedScene);
                                         }}
-                                        disabled={isExportingSceneAudio || isRegeneratingSceneAudio}
+                                        disabled={isExportingSceneAudio || isRegeneratingSceneAudio || isAnyAudioPlaying}
                                         className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-ink-800 hover:bg-wash flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
                                     >
                                         {isRegeneratingSceneAudio ? (

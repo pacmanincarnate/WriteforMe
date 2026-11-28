@@ -157,6 +157,9 @@ interface HarnessOptions {
     onAutoGenerate?: (seqIdx: number, sceneIdx: number, opts?: { forceFullRewrite?: boolean }) => void;
     onSetSelectedScene?: (sceneIdx: number | null) => void;
     onToast?: (msg: string, type?: string) => void;
+    onRegenerateAudio?: (seqIdx: number, sceneIdx: number) => void;
+    audioStatus?: 'none' | 'ready' | 'stale';
+    isAnyAudioPlaying?: boolean;
 }
 
 const WriterHarness: React.FC<HarnessOptions> = ({
@@ -168,7 +171,10 @@ const WriterHarness: React.FC<HarnessOptions> = ({
     onEnterReader = vi.fn(),
     onAutoGenerate = vi.fn(),
     onSetSelectedScene = vi.fn(),
-    onToast = vi.fn()
+    onToast = vi.fn(),
+    onRegenerateAudio = vi.fn(),
+    audioStatus = 'ready',
+    isAnyAudioPlaying = false
 }) => {
     const [story, setStory] = useState<WriterStory>(() => buildSampleWriterStory());
     const storyRef = useRef<WriterStory>(story);
@@ -229,7 +235,7 @@ const WriterHarness: React.FC<HarnessOptions> = ({
             isExportingSceneAudio={false}
             isRegeneratingSceneAudio={false}
             isDirectingVoices={false}
-            isAnyAudioPlaying={false}
+            isAnyAudioPlaying={isAnyAudioPlaying}
             isRunningEditorialHarness={false}
             isRunningManualSlopClean={false}
             writerSlopAudit={sampleSlopAudit}
@@ -239,14 +245,14 @@ const WriterHarness: React.FC<HarnessOptions> = ({
             setSlopAuditFilter={setSlopAuditFilter}
             slopAllowlistExpanded={slopAllowlistExpanded}
             setSlopAllowlistExpanded={setSlopAllowlistExpanded}
-            getSceneAudioStatus={() => ({ status: 'ready' })}
+            getSceneAudioStatus={() => ({ status: audioStatus })}
             updateSceneBlueprint={onUpdateSceneBlueprint}
             updateCharacterStateForScene={vi.fn()}
             handleAutoGenerateScene={onAutoGenerate}
             handleCascadeSceneToProse={onCascade}
             handleDismissStaleProse={vi.fn()}
             handleDownloadSceneAudio={vi.fn()}
-            handleRegenerateSceneAudio={vi.fn()}
+            handleRegenerateSceneAudio={onRegenerateAudio}
             handleDirectSceneVoices={vi.fn()}
             handleAddBeat={vi.fn()}
             handleBeatChange={vi.fn()}
@@ -365,6 +371,31 @@ describe('Phase 5F: WriterView and PipelineView', () => {
             })
         );
         expect(showToast).toHaveBeenCalledWith('Scene Blueprint saved.', 'success');
+    });
+
+    it('offers Regen Audio when a scene has prose but no finished audio, and holds it while audio plays', () => {
+        const handleRegenerateSceneAudio = vi.fn();
+
+        // A run that stopped part-way leaves no saved audio: Regen Audio is still there.
+        renderIntoRoot(<WriterHarness audioStatus="none" onRegenerateAudio={handleRegenerateSceneAudio} />);
+        act(() => {
+            findButton('Audio').click();
+        });
+        expect(findButton('Regen Audio').disabled).toBe(false);
+        act(() => {
+            findButton('Regen Audio').click();
+        });
+        expect(handleRegenerateSceneAudio).toHaveBeenCalledWith(0, 0);
+
+        // While audio is playing or being made, it waits for Pause Audio.
+        renderIntoRoot(
+            <WriterHarness audioStatus="none" isAnyAudioPlaying onRegenerateAudio={handleRegenerateSceneAudio} />
+        );
+        act(() => {
+            findButton('Audio').click();
+        });
+        expect(findButton('Pause Audio').disabled).toBe(false);
+        expect(findButton('Regen Audio').disabled).toBe(true);
     });
 
     it('handles WriterView Manuscript Slop Audit drawer, Allowlist, Surgical Clean, and Inline Serif Editor', () => {
