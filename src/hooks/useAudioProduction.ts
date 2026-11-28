@@ -20,7 +20,9 @@ import { formatAudioDuration, mapAudioStageToCanonical } from '@/domain/story';
 import {
     ensureAudioDramaVoicesRegistered,
     exportSceneAudioMp3,
+    removeSilentSequenceAudio,
     stitchAudioBlobsToMp3,
+    storedAudioHasVoice,
     type DeferredSceneExportResult,
     type ExportedSceneAudioResult,
     type KokoroWorkerHandle
@@ -1596,6 +1598,13 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     }
                 };
 
+                // Voiceless scenes are redone below; stitched sequences made from them go first.
+                await removeSilentSequenceAudio(activeAudioStore, getFreshStory()?.id).catch(
+                    (cleanupErr: unknown) => {
+                        console.warn('[Audio Autopilot] Could not check sequence audio:', cleanupErr);
+                    }
+                );
+
                 const liveSeqCount = (getFreshStory()?.sequences || []).length;
                 for (let sIdx = 0; sIdx < liveSeqCount; sIdx++) {
                     if (
@@ -1663,7 +1672,8 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                         if (
                             existingMeta &&
                             existingMeta.textHash === currentProseHash &&
-                            apFreshness.fresh
+                            apFreshness.fresh &&
+                            (await storedAudioHasVoice(existingMeta.blob).catch(() => true))
                         ) {
                             skippedScenes++;
                             setAudioAutopilotProgressRef.current((prev) =>
