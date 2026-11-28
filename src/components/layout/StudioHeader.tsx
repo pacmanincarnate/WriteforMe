@@ -55,9 +55,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     if (view === 'reader') return null;
 
     return (
-        <header className="studio-top-header border-b border-edge backdrop-blur-md z-30 sticky top-0 shadow-2xs flex flex-col justify-center transition-all">
+        <header className="studio-top-header border-b border-edge backdrop-blur-md z-30 sticky top-0 shadow-2xs flex flex-col justify-center">
             <div
-                className="w-full flex items-center justify-between gap-3 overflow-x-auto overflow-y-hidden no-scrollbar touch-scroll touch-scroll-x py-2 px-2 md:px-6 min-w-0"
+                className="w-full flex items-center justify-between gap-3 overflow-x-auto overflow-y-hidden no-scrollbar touch-scroll touch-scroll-x py-2 md:py-0 md:h-full px-2 md:px-6 min-w-0"
                 style={{
                     WebkitOverflowScrolling: 'touch',
                     touchAction: 'pan-x pan-y',
