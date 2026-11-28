@@ -31,7 +31,18 @@ variable overrides them. `launch.js` rewrites the presets on every launch, so a 
 Run it by hand with `node scripts/setup-audiocpp.cjs`, add `--force` to reinstall, or
 `--variant cuda|vulkan|cpu` to choose the build.
 
-## Not yet run on real Windows
+## Which model files
 
-The install has only run against a fake release server. The names of audio.cpp's Windows CUDA
-and Vulkan zips are matched by pattern and were not confirmed against a live release.
+The server only loads packages built for audio.cpp. Breeze 2 comes from
+[audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/main/Breeze-TTS-2-GGUF)
+as one 5.1 GB file with the tokenizer, codec and config inside, saved to
+`models/Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf`. A file of the same name made for another Breeze
+runtime fails with `missing model package file 'config_json'`.
+
+Before this was fixed the downloaders fetched such files into `models/breeze2`. That folder is no
+longer read and can be deleted (about 9.8 GB).
+
+## Checked on real Windows
+
+The CUDA install of v0.9.6 ran on a real Windows PC. The Vulkan and CPU zips are matched by pattern
+and were not confirmed against a live release.

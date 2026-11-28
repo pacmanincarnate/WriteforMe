@@ -80,7 +80,7 @@ describe('scripts/setup-audiocpp', () => {
         const cfg = JSON.parse(
             fs.readFileSync(path.join(root, 'backends', 'audiocpp-configs', 'config_wave1_breeze.json'), 'utf8')
         ) as { models: Array<{ path: string }> };
-        expect(cfg.models[0].path).toBe(path.join(root, 'audiocpp', 'models', 'breeze2', 'breeze-tts-2-q8_0.gguf'));
+        expect(cfg.models[0].path).toBe(path.join(root, 'audiocpp', 'models', 'Breeze-TTS-2-GGUF', 'breeze-tts-2-q8_0.gguf'));
 
         const again = await setup.ensureAudioCpp({ root, env: {}, hasNvidia: true, fetchRelease: () => Promise.reject(new Error('no network')) });
         expect(again.status).toBe('present');
