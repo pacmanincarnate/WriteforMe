@@ -7,3 +7,4 @@ export * from './drama3RequestLog';
 export * from './studioPipeline';
 export * from './synthesizer';
 export * from './exporter';
+export * from './silentAudio';
