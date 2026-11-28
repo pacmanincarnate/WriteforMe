@@ -679,9 +679,9 @@ export const WriterView: React.FC<WriterViewProps> = ({
                             </div>
                         )}
 
-                        {/* Audio Popover */}
+                        {/* Audio Popover. Centred by margin: animate-fade-in owns `transform`, so a translate is ignored. */}
                         {activeSceneDropdown === 'audio' && (
-                            <div className="absolute left-1/2 -translate-x-1/2 top-[62px] w-56 z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
+                            <div className="absolute inset-x-0 mx-auto top-[62px] w-56 max-w-full z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -737,10 +737,10 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         <span>Download MP3</span>
                                     </span>
                                     {writerAudioState.status === 'ready' && (
-                                        <span className="font-mono text-[10px] font-bold text-sage-700">READY ✓</span>
+                                        <span className="font-mono text-[10px] font-bold text-sage-700 whitespace-nowrap shrink-0">READY ✓</span>
                                     )}
                                     {writerAudioState.status === 'stale' && (
-                                        <span className="font-mono text-[10px] font-bold text-amber-600">
+                                        <span className="font-mono text-[10px] font-bold text-amber-600 whitespace-nowrap shrink-0">
                                             STALE ↻
                                         </span>
                                     )}
