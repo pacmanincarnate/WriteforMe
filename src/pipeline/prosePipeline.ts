@@ -108,6 +108,7 @@ import { buildProseContext, type ProseContextCastMember } from './proseContext';
 import { markRestorePoint } from './restorePoint';
 import { generateScenes } from './sceneBlueprints';
 import { auditTextAgainstContract } from './series';
+import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
 import { tagScenePerformance } from './performanceSheet';
@@ -2346,7 +2347,10 @@ ${auditLines}
             const nextCharStates = { ...asRecord(prev.character_states) };
             if (Array.isArray(characterStateUpdates)) {
                 characterStateUpdates.forEach((u) => {
-                    const charName = asString(u?.character_name || u?.character || u?.name);
+                    const charName = resolveStateName(
+                        asString(u?.character_name || u?.character || u?.name),
+                        asArray<StateCastLike>(prev.cast)
+                    );
                     if (charName) {
                         nextCharStates[charName] = {
                             ...asRecord(nextCharStates[charName]),
