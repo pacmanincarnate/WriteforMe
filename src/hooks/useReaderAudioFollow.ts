@@ -43,6 +43,8 @@ interface ReaderAudioFollowOptions {
 const PAUSED_OR_LOADING = ['paused', 'generating', 'loading-model', 'loading-library'];
 /** Longest a smooth scroll is given before scrolling counts as the reader's own again. */
 const PROGRAMMATIC_SCROLL_MS = 900;
+/** After the reader's own wheel or touch, the page is left alone for this long. */
+const HANDS_OFF_MS = 1000;
 
 function prefersReducedMotion(): boolean {
     return (
@@ -105,12 +107,48 @@ export function useReaderAudioFollow({
         };
     }, [readerScrollContainerRef, activeSpokenLocationRef]);
 
-    useEffect(
-        () => () => {
+    const touchingRef = useRef(false);
+    const lastHandScrollAtRef = useRef(0);
+
+    // The reader's own wheel and touch: the page never moves under their hand, and a
+    // scroll they start while the page is still gliding counts as theirs.
+    useEffect(() => {
+        const scrollEl = readerScrollContainerRef?.current;
+        if (!scrollEl) return;
+        const endProgrammatic = (): void => {
             if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
-        },
-        []
-    );
+            programmaticTimerRef.current = null;
+            if (isProgrammaticScrollRef) isProgrammaticScrollRef.current = false;
+        };
+        const onHand = (): void => {
+            lastHandScrollAtRef.current = Date.now();
+            endProgrammatic();
+        };
+        const onTouchStart = (): void => {
+            touchingRef.current = true;
+            onHand();
+        };
+        const onTouchEnd = (): void => {
+            touchingRef.current = false;
+            lastHandScrollAtRef.current = Date.now();
+        };
+        const passive = { passive: true } as const;
+        scrollEl.addEventListener('wheel', onHand, passive);
+        scrollEl.addEventListener('touchstart', onTouchStart, passive);
+        scrollEl.addEventListener('touchmove', onHand, passive);
+        scrollEl.addEventListener('touchend', onTouchEnd, passive);
+        scrollEl.addEventListener('touchcancel', onTouchEnd, passive);
+        scrollEl.addEventListener('scrollend', endProgrammatic);
+        return () => {
+            scrollEl.removeEventListener('wheel', onHand);
+            scrollEl.removeEventListener('touchstart', onTouchStart);
+            scrollEl.removeEventListener('touchmove', onHand);
+            scrollEl.removeEventListener('touchend', onTouchEnd);
+            scrollEl.removeEventListener('touchcancel', onTouchEnd);
+            scrollEl.removeEventListener('scrollend', endProgrammatic);
+            endProgrammatic();
+        };
+    }, [readerScrollContainerRef, isProgrammaticScrollRef, readingMode]);
 
     // Deliberately not keyed on isFollowingAudio: when following picks up again mid-scroll
     // the page waits for the next spoken line instead of pulling against the reader's hand.
@@ -137,6 +175,9 @@ export function useReaderAudioFollow({
             return;
         }
 
+        const handsOn =
+            touchingRef.current || Date.now() - lastHandScrollAtRef.current < HANDS_OFF_MS;
+        if (handsOn && !returnForced) return;
         const scrollEl = readerScrollContainerRef?.current;
         const geometry = measure();
         if (!scrollEl || !geometry) return;
@@ -174,7 +215,7 @@ export function useReaderAudioFollow({
     const noteManualScroll = useCallback(() => {
         if (!setIsFollowingAudio) return;
         const geometry = measure();
-        const following = geometry ? isWithSpokenLine(geometry) : false;
+        const following = geometry ? isWithSpokenLine(geometry, isFollowingRef.current) : false;
         if (following !== isFollowingRef.current) {
             isFollowingRef.current = following;
             setIsFollowingAudio(following);

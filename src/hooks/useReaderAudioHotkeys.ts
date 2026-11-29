@@ -17,7 +17,10 @@ function pressableOf(el: EventTarget | null): Element | null {
     return el instanceof Element ? el.closest('button, a[href], [role="button"]') : null;
 }
 
-export function useReaderAudioHotkeys(handlers: Record<ReaderAudioAction, () => void>): void {
+/** An action without a handler leaves its key to the page. */
+export function useReaderAudioHotkeys(
+    handlers: Partial<Record<ReaderAudioAction, () => void>>
+): void {
     const handlersRef = useRef(handlers);
     handlersRef.current = handlers;
     /** The button the pointer last pressed: it holds focus, but nobody tabbed to it. */
@@ -31,7 +34,8 @@ export function useReaderAudioHotkeys(handlers: Record<ReaderAudioAction, () => 
             if (e.key === 'Tab') clickedRef.current = null;
             if (e.defaultPrevented) return;
             const action = readerAudioActionForKey(e);
-            if (!action) return;
+            const run = action ? handlersRef.current[action] : undefined;
+            if (!action || !run) return;
             const target = e.target as HTMLElement | null;
             if (isTypingTarget(target)) return;
             const pressable = action === 'toggle' ? pressableOf(target) : null;
@@ -46,8 +50,8 @@ export function useReaderAudioHotkeys(handlers: Record<ReaderAudioAction, () => 
             // Capture phase, so the page-turn handler never sees a key the player took.
             e.preventDefault();
             e.stopPropagation();
-            if (e.repeat && action === 'toggle') return;
-            handlersRef.current[action]();
+            if (e.repeat) return;
+            run();
         };
         window.addEventListener('keydown', onKeyDown, true);
         window.addEventListener('pointerdown', onPointerDown, true);

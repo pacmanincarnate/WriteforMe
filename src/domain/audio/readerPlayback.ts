@@ -59,8 +59,13 @@ const TALL_PASSAGE_SHARE = 0.7;
 const TALL_PASSAGE_TOP_SHARE = 0.15;
 /** Moves smaller than this are not worth a scroll. */
 const FOLLOW_DEAD_ZONE_PX = 6;
-/** While the spoken line is within this share of the screen from the middle, the reader is still with the audio. */
-const WITH_AUDIO_BAND_SHARE = 0.3;
+/**
+ * How far from the middle (as a share of the screen) the spoken line may be scrolled by
+ * hand before the page stops following, and how close it must come back to start again.
+ * Leaving is easier than rejoining, so scrolling back a paragraph to reread is respected.
+ */
+const LEAVE_BAND_SHARE = 0.12;
+const REJOIN_BAND_SHARE = 0.06;
 
 /**
  * How far to scroll (px, positive is down) so the spoken line sits in the middle of the
@@ -78,14 +83,15 @@ export function followScrollDelta(g: FollowGeometry): number {
 }
 
 /**
- * Whether the reader is still looking at the spoken line after scrolling by hand. A small
- * nudge keeps the page following; scrolling the line away stops it, and scrolling it back
- * to the middle picks it up again.
+ * Whether the page should follow the voice after the reader scrolled by hand. A small
+ * nudge keeps it following; scrolling the line away stops it, and only bringing the line
+ * back to the middle picks it up again.
  */
-export function isWithSpokenLine(g: FollowGeometry): boolean {
+export function isWithSpokenLine(g: FollowGeometry, wasFollowing: boolean): boolean {
     const viewHeight = g.viewBottom - g.viewTop;
     if (!(viewHeight > 0)) return false;
     const lineMid = (g.lineTop + g.lineBottom) / 2;
     const viewMid = (g.viewTop + g.viewBottom) / 2;
-    return Math.abs(lineMid - viewMid) <= viewHeight * WITH_AUDIO_BAND_SHARE;
+    const band = wasFollowing ? LEAVE_BAND_SHARE : REJOIN_BAND_SHARE;
+    return Math.abs(lineMid - viewMid) <= viewHeight * band;
 }

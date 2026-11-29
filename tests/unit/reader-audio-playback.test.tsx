@@ -61,10 +61,12 @@ describe('follow geometry', () => {
         expect(followScrollDelta({ ...view, lineTop: 500, lineBottom: 1300 })).toBe(380);
     });
 
-    it('counts a nudge as still with the audio and a long scroll as away', () => {
-        expect(isWithSpokenLine({ ...view, lineTop: 500, lineBottom: 560 })).toBe(true);
-        expect(isWithSpokenLine({ ...view, lineTop: 720, lineBottom: 780 })).toBe(false);
-        expect(isWithSpokenLine({ ...view, lineTop: -400, lineBottom: -340 })).toBe(false);
+    it('leaves on a scroll of a paragraph and rejoins only near the middle', () => {
+        // Readable area 0..800: leaving past 96px from the middle, rejoining within 48px.
+        expect(isWithSpokenLine({ ...view, lineTop: 430, lineBottom: 490 }, true)).toBe(true);
+        expect(isWithSpokenLine({ ...view, lineTop: 500, lineBottom: 560 }, true)).toBe(false);
+        expect(isWithSpokenLine({ ...view, lineTop: 430, lineBottom: 490 }, false)).toBe(false);
+        expect(isWithSpokenLine({ ...view, lineTop: 380, lineBottom: 440 }, false)).toBe(true);
     });
 });
 
@@ -87,8 +89,8 @@ describe('hooks', () => {
         const handlers = { toggle: vi.fn(), back: vi.fn(), forward: vi.fn() };
         const pageTurn = vi.fn();
         window.addEventListener('keydown', pageTurn);
-        function Player() {
-            useReaderAudioHotkeys(handlers);
+        function Player({ arrows = true }: { arrows?: boolean }) {
+            useReaderAudioHotkeys(arrows ? handlers : { toggle: handlers.toggle });
             return (
                 <>
                     <input />
@@ -125,6 +127,13 @@ describe('hooks', () => {
         button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
         press(' ', button);
         expect(handlers.toggle).toHaveBeenCalledTimes(2);
+
+        // Without a handler the arrows stay with the page.
+        pageTurn.mockClear();
+        act(() => root.render(<Player arrows={false} />));
+        press('ArrowRight');
+        expect(handlers.forward).toHaveBeenCalledTimes(1);
+        expect(pageTurn).toHaveBeenCalledTimes(1);
 
         act(() => root.unmount());
         root = createRoot(host);

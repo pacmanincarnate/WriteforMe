@@ -245,10 +245,17 @@ export function ReaderAudioPlayer({
             stopAllAudioPlayback();
             return;
         }
-        if (ttsStatus === 'paused') rejoinAudio();
         toggleTtsPlayPause();
     };
-    useReaderAudioHotkeys({ toggle: togglePlayback, back: stepBack, forward: stepForward });
+    // The arrows belong to the page until the voice is running.
+    const arrowsSeek = ttsStatus === 'playing';
+    useReaderAudioHotkeys({
+        toggle: togglePlayback,
+        back: arrowsSeek ? stepBack : undefined,
+        forward: arrowsSeek ? stepForward : undefined
+    });
+    const backKey = arrowsSeek ? ` (${READER_AUDIO_KEY_LABELS.back})` : '';
+    const forwardKey = arrowsSeek ? ` (${READER_AUDIO_KEY_LABELS.forward})` : '';
 
     const hasPrevScene = playingPlayableIdx > 0;
     const hasNextScene =
@@ -464,7 +471,7 @@ export function ReaderAudioPlayer({
                         type="button"
                         onClick={() => jumpToRelativeScene(-1)}
                         disabled={!hasPrevScene}
-                        className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+                        className="p-2 sm:p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
                         title="Previous Scene"
                     >
                         <SkipBack size={14} />
@@ -474,9 +481,9 @@ export function ReaderAudioPlayer({
                         type="button"
                         onClick={stepBack}
                         disabled={!canStepBack}
-                        className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
-                        title={`${isStoredAudio ? 'Rewind 15s' : 'Previous line'} (${READER_AUDIO_KEY_LABELS.back})`}
-                        aria-keyshortcuts="ArrowLeft"
+                        className="p-2 sm:p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+                        title={`${isStoredAudio ? 'Rewind 15s' : 'Previous line'}${backKey}`}
+                        aria-keyshortcuts={arrowsSeek ? 'ArrowLeft' : undefined}
                     >
                         {isStoredAudio ? <RotateCcw size={13} /> : <ChevronLeft size={14} />}
                     </button>
@@ -485,7 +492,7 @@ export function ReaderAudioPlayer({
                         type="button"
                         onClick={togglePlayback}
                         aria-keyshortcuts="Space"
-                        className="w-8 h-8 rounded-full bg-gold text-white flex items-center justify-center shadow-sm hover:opacity-90 active:scale-95 transition-all cursor-pointer mx-0.5"
+                        className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-gold text-white flex items-center justify-center shadow-sm hover:opacity-90 active:scale-95 transition-all cursor-pointer mx-0.5"
                         title={`${
                             ttsStatus === 'playing'
                                 ? 'Pause'
@@ -507,9 +514,9 @@ export function ReaderAudioPlayer({
                         type="button"
                         onClick={stepForward}
                         disabled={!canStepForward}
-                        className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
-                        title={`${isStoredAudio ? 'Forward 15s' : 'Next line'} (${READER_AUDIO_KEY_LABELS.forward})`}
-                        aria-keyshortcuts="ArrowRight"
+                        className="p-2 sm:p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+                        title={`${isStoredAudio ? 'Forward 15s' : 'Next line'}${forwardKey}`}
+                        aria-keyshortcuts={arrowsSeek ? 'ArrowRight' : undefined}
                     >
                         {isStoredAudio ? <RotateCw size={13} /> : <ChevronRight size={14} />}
                     </button>
@@ -518,7 +525,7 @@ export function ReaderAudioPlayer({
                         type="button"
                         onClick={() => jumpToRelativeScene(1)}
                         disabled={!hasNextScene}
-                        className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+                        className="p-2 sm:p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
                         title="Next Scene (Fast-Forward)"
                     >
                         <SkipForward size={14} />
@@ -526,7 +533,7 @@ export function ReaderAudioPlayer({
                 </div>
 
                 <div className="flex-1 min-w-0 px-1 sm:px-2 text-center">
-                    <div className="text-[11px] font-serif font-semibold truncate flex items-center justify-center gap-1.5">
+                    <div className="hidden sm:flex text-[11px] font-serif font-semibold truncate items-center justify-center gap-1.5">
                         <span className="truncate">{playingTitle}</span>
                         {ttsStatus === 'playing' && (
                             <span
@@ -539,7 +546,9 @@ export function ReaderAudioPlayer({
                             </span>
                         )}
                     </div>
-                    <div className="text-[10px] font-mono opacity-65 truncate">{statusSubtitle}</div>
+                    <div className="hidden sm:block text-[10px] font-mono opacity-65 truncate">
+                        {statusSubtitle}
+                    </div>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -548,11 +557,11 @@ export function ReaderAudioPlayer({
                             type="button"
                             onClick={returnToActiveAudio}
                             className="px-2 py-1 rounded-full bg-gold-tint hover:bg-gold-tint/80 border border-gold-edge text-[10.5px] font-mono font-bold text-gold-ink flex items-center gap-1 cursor-pointer transition-all shadow-2xs"
-                            title="Jump back to currently spoken passage"
+                            title="Return to audio"
+                            aria-label="Return to audio"
                         >
                             <Headphones size={11} />
                             <span className="hidden sm:inline">Return to audio</span>
-                            <span className="sm:hidden">Sync</span>
                         </button>
                     )}
 
@@ -563,6 +572,7 @@ export function ReaderAudioPlayer({
                         }
                         className="min-w-[3.25rem] px-2 py-1 rounded-xl bg-wash hover:bg-wash-strong border reader-ui-border text-[11px] font-mono font-bold tabular-nums transition-colors cursor-pointer"
                         title="Playback speed"
+                        aria-label={`Playback speed, ${playbackSpeed}×`}
                     >
                         {playbackSpeed}×
                     </button>
@@ -571,7 +581,7 @@ export function ReaderAudioPlayer({
                         type="button"
                         onClick={() => setIsAudioSettingsOpen((prev) => !prev)}
                         aria-expanded={isAudioSettingsOpen}
-                        className={`p-1.5 rounded-lg transition-colors cursor-pointer border ${
+                        className={`p-2 sm:p-1.5 rounded-lg transition-colors cursor-pointer border ${
                             isAudioSettingsOpen
                                 ? 'bg-gold-tint border-gold-edge text-gold-ink font-bold'
                                 : 'hover:bg-wash border-transparent text-ink-500 hover:text-ink-800'
@@ -584,7 +594,7 @@ export function ReaderAudioPlayer({
                     <button
                         type="button"
                         onClick={stopTtsPlayback}
-                        className="p-1.5 rounded-lg hover:bg-wash text-ink-400 hover:text-ink-800 transition-colors cursor-pointer"
+                        className="p-2 sm:p-1.5 rounded-lg hover:bg-wash text-ink-400 hover:text-ink-800 transition-colors cursor-pointer"
                         title="Close Audio Player"
                     >
                         <X size={14} />
