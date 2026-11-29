@@ -388,7 +388,9 @@ export function useVoiceManagement(
                               ? 1
                               : val === 'breeze'
                                 ? 2
-                                : 3;
+                                : val === 'drama3_lines' || val === 'drama3'
+                                  ? 3
+                                  : 4;
                 }
                 audioDramaSettingsRef.current = next;
                 return next;
@@ -837,7 +839,12 @@ export function useVoiceManagement(
             let wasFreshCalibration = false;
             let calibratedSigHash = '';
             try {
-                if (backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze') {
+                if (
+                    backend === 'hybrid' ||
+                    backend === 'drama3_lines' ||
+                    backend === 'audiocpp' ||
+                    backend === 'breeze'
+                ) {
                     const effectiveSettings = migrateAudioDramaSettings(effAudioSettings);
                     let targetUrl = String(
                         effectiveSettings.studioBridgeUrl ||

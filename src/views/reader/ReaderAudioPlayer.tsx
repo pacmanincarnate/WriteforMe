@@ -169,15 +169,17 @@ export function ReaderAudioPlayer({
         ttsStatus === 'loading-model' ||
         ttsStatus === 'generating';
     const isStoredAudio = isPlayingMasterSceneMp3 || ttsResolvedSource?.mode === 'stored';
-    const tierIdx = ttsResolvedSource?.tier ?? (audioDramaSettings?.pipelineTier ?? 3);
+    const tierIdx = ttsResolvedSource?.tier ?? (audioDramaSettings?.pipelineTier ?? 4);
     const defaultTierLabel =
-        tierIdx === 3
+        tierIdx === 4
             ? 'Drama-3'
-            : tierIdx === 2
-              ? 'Breeze 2'
-              : tierIdx === 1
-                ? 'Kokoro'
-                : 'Device Voice';
+            : tierIdx === 3
+              ? 'Drama-3 Per-Line'
+              : tierIdx === 2
+                ? 'Breeze 2'
+                : tierIdx === 1
+                  ? 'Kokoro'
+                  : 'Device Voice';
     const engineLabel = ttsResolvedSource?.engineLabel || defaultTierLabel;
     const activeSpeaker =
         activeQueueItem?.speaker ||

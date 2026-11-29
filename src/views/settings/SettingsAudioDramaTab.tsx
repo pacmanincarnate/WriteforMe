@@ -1,6 +1,6 @@
 /**
  * @module views/settings/SettingsAudioDramaTab
- * Audio Drama tab (`settingsTab === 'audio_drama'`): 4-tier TTS slider, Audio.cpp hybrid studio,
+ * Audio Drama tab (`settingsTab === 'audio_drama'`): 5-tier TTS slider, Audio.cpp hybrid studio,
  * Gemini/OpenRouter/Kokoro/System configuration panels, cadence timing, and Cast Voice Roster & Auditions.
  */
 
@@ -47,7 +47,7 @@ function formatBackendBadge(
     voiceDesc: string,
     speakerName: string
 ): string {
-    if (backend === 'hybrid' || backend === 'audiocpp') return '';
+    if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') return '';
     if (backend === 'breeze') return 'Breeze 2 Instruct Profile';
     if (backend === 'system') return 'Device System Voice';
     if (backend === 'openrouter') return `ElevenLabs: ${mapCharacterToElevenLabsVoice(voiceDesc, speakerName)}`;
@@ -101,13 +101,19 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
               ? 0
               : currentBackend === 'breeze'
                 ? 2
-                : currentBackend === 'browser' || currentBackend === 'kokoro'
-                  ? 1
-                  : 3;
-    const activeTier = TTS_PIPELINE_TIERS[currentTierIndex] || TTS_PIPELINE_TIERS[3];
+                : currentBackend === 'drama3_lines' || currentBackend === 'drama3'
+                  ? 3
+                  : currentBackend === 'browser' || currentBackend === 'kokoro'
+                    ? 1
+                    : 4;
+    const activeTier =
+        TTS_PIPELINE_TIERS[currentTierIndex] || TTS_PIPELINE_TIERS[TTS_PIPELINE_TIERS.length - 1];
     const isDeterministic = audioDramaSettings.enableDeterministicSeed !== false;
     const isLocalStudioBackend =
-        currentBackend === 'hybrid' || currentBackend === 'breeze' || currentBackend === 'audiocpp';
+        currentBackend === 'hybrid' ||
+        currentBackend === 'drama3_lines' ||
+        currentBackend === 'breeze' ||
+        currentBackend === 'audiocpp';
 
     // Narrator identity computation
     const narratorDesc = getVoiceDescriptionForCharacter('Narrator', story);
@@ -223,7 +229,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                 </div>
             </div>
 
-            {/* TTS Generation Pipeline Slider */}
+            {/* TTS Generation Pipeline */}
             <div className="p-4 sm:p-5 rounded-2xl border border-edge-strong bg-wash space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-edge pb-3">
                     <div>
@@ -240,58 +246,51 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                     </div>
                 </div>
 
-                {/* Slider Track and Discrete Stops */}
+                {/* One segment per tier, so the label is the control */}
                 <div className="space-y-4 pt-1">
-                    <div className="relative px-2">
-                        <input
-                            type="range"
-                            min="0"
-                            max="3"
-                            step="1"
-                            value={currentTierIndex}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                updateAudioDramaSetting('pipelineTier', val);
-                            }}
-                            className="w-full accent-[#C9A96E] cursor-pointer h-2 bg-mist-200 rounded-lg appearance-none"
-                            aria-label="TTS Generation Pipeline Slider"
-                        />
-                        <div className="flex justify-between items-center text-[10px] font-mono font-semibold text-ink-500 mt-2 px-1">
-                            {TTS_PIPELINE_TIERS.map((t) => (
+                    <div
+                        role="radiogroup"
+                        aria-label="TTS Generation Pipeline"
+                        className="flex flex-col sm:flex-row gap-1.5 bg-mist-100 p-1 rounded-xl border border-edge-strong"
+                    >
+                        {TTS_PIPELINE_TIERS.map((t) => {
+                            const selected = t.tier === currentTierIndex;
+                            return (
                                 <button
                                     key={t.id}
                                     type="button"
+                                    role="radio"
+                                    aria-checked={selected}
                                     onClick={() => updateAudioDramaSetting('pipelineTier', t.tier)}
-                                    className={`flex flex-col items-center transition-colors cursor-pointer text-center max-w-[85px] sm:max-w-[140px] ${
-                                        t.tier === currentTierIndex
-                                            ? 'text-gold-ink font-bold'
-                                            : 'text-ink-500 hover:text-ink-800'
+                                    className={`sm:flex-1 flex flex-col items-center px-3 py-2 rounded-lg whitespace-nowrap cursor-pointer transition-all ${
+                                        selected
+                                            ? 'bg-btn text-btn-ink shadow-2xs'
+                                            : 'text-ink-600 hover:text-ink-900'
                                     }`}
                                 >
-                                    <span className="text-[11px] font-sans font-bold">{t.label.split(':')[0]}</span>
-                                    <span className="text-[9px] text-ink-400 font-mono hidden sm:inline">
+                                    <span className="text-xs font-bold">{t.label.split(':')[0]}</span>
+                                    <span
+                                        className={`text-[10px] font-mono ${selected ? 'opacity-70' : 'text-ink-400'}`}
+                                    >
                                         {t.shortLabel}
                                     </span>
                                 </button>
-                            ))}
-                        </div>
+                            );
+                        })}
                     </div>
 
                     {/* Active Tier Summary Card */}
                     <div className="p-3.5 rounded-xl border border-gold-edge bg-gold-tint/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-ink-900 font-serif">{activeTier.label}</span>
-                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold">
-                                    {activeTier.badge}
-                                </span>
-                            </div>
                             <p className="text-[11px] text-ink-600">{activeTier.desc}</p>
                         </div>
                         <div className="text-[10px] font-mono text-gold-ink shrink-0 bg-surface/80 px-2 py-1 rounded-md border border-gold-edge/60">
                             {activeTier.tier === 0
                                 ? 'Zero setup required'
-                                : `Smart fallback → ${TTS_PIPELINE_TIERS[activeTier.tier - 1]?.shortLabel || 'System'}`}
+                                : `Smart fallback → ${
+                                      TTS_PIPELINE_TIERS.find((t) => t.id === activeTier.fallbackTo)
+                                          ?.shortLabel || 'System'
+                                  }`}
                         </div>
                     </div>
                 </div>

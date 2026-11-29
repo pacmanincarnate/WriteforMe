@@ -150,6 +150,7 @@ const getExportFallbackBackend = (backend: string): string | undefined => {
     const map: Record<string, string> = {
         hybrid: 'breeze',
         audiocpp: 'breeze',
+        drama3_lines: 'breeze',
         breeze: 'kokoro'
     };
     return map[backend];
@@ -437,7 +438,7 @@ export async function exportSceneAudioMp3({
     };
     const backend = String(runSettings.backend || 'audiocpp');
 
-    if (backend === 'hybrid' || backend === 'audiocpp') {
+    if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') {
         if (onProgress) {
             onProgress({
                 current: 0,
@@ -940,7 +941,7 @@ export async function exportSequenceAudioMp3({
         { cachedCount: initialCachedCount, uncachedCount: allChunks.length - initialCachedCount }
     );
 
-    if (backend === 'hybrid' || backend === 'audiocpp') {
+    if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') {
         if (onProgress) {
             onProgress({
                 current: 0,

@@ -597,7 +597,7 @@ export async function _rawSynthesizeAudioDramaChunk({
     }
 
     if (chunk.engine === 'drama3_multi' && Array.isArray(chunk.turns) && chunk.turns.length > 0) {
-        if (backend === 'hybrid' || backend === 'audiocpp') {
+        if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') {
             return synthesizeDrama3SegmentChunk({
                 chunk,
                 chunkIndex,
@@ -661,7 +661,10 @@ export async function _rawSynthesizeAudioDramaChunk({
     const breezeSpokenText = String(chunk.breezeText || tagData?.breezeText || cleanText).trim();
 
     const isAudioCppOrBreeze =
-        backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze';
+        backend === 'hybrid' ||
+        backend === 'drama3_lines' ||
+        backend === 'audiocpp' ||
+        backend === 'breeze';
     const hasSpeakableWords = Boolean(spokenTextOnly && /[a-zA-Z0-9]/.test(spokenTextOnly));
     const hasVocalEvents = Boolean(breezeSpokenText && /\([a-z\s]+\)/i.test(breezeSpokenText));
 
@@ -675,7 +678,12 @@ export async function _rawSynthesizeAudioDramaChunk({
     const effSettingsRec = settings as Partial<AudioDramaSettings> & Record<string, unknown>;
 
     // Backend 1: Audio.cpp (Breeze 2 Single-Line Previews / Expressive Narration / Drama-3 Previews)
-    if (backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze') {
+    if (
+        backend === 'hybrid' ||
+        backend === 'drama3_lines' ||
+        backend === 'audiocpp' ||
+        backend === 'breeze'
+    ) {
         const effectiveSettings = migrateAudioDramaSettings(settings) as Partial<AudioDramaSettings> &
             Record<string, unknown>;
         let targetUrl = String(
