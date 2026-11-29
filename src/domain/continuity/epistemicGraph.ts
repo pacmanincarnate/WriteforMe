@@ -15,6 +15,9 @@ import {
     parseSceneCoordinates
 } from './ledger';
 import type { BeliefEdgeLike, ContinuityStoryState } from './ledger';
+import { findCastMember, normalizeEntityId, repairEntityIds, resolveEntityId } from './entityIds';
+
+export { findCastMember, normalizeEntityId, resolveEntityId } from './entityIds';
 
 export interface EpistemicEntity {
     id: string;
@@ -106,18 +109,6 @@ export type EpistemicCallAIFn = (
     tier: string
 ) => Promise<string>;
 
-/** Normalizes any entity name or ID into a canonical `char_*` / `obj_*` / `loc_*` / `meta_*` ID. */
-export function normalizeEntityId(rawIdOrName: unknown): string {
-    if (!rawIdOrName) return 'entity_unknown';
-    const clean = String(rawIdOrName).trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
-    return clean.startsWith('char_') ||
-        clean.startsWith('obj_') ||
-        clean.startsWith('loc_') ||
-        clean.startsWith('meta_')
-        ? clean
-        : `char_${clean}`;
-}
-
 /** Resolves a graph entity ID back to its human-readable character or Reader name. */
 export function resolveEntityDisplayName(
     entityIdOrName: unknown,
@@ -133,12 +124,7 @@ export function resolveEntityDisplayName(
         return graphEntities[cleanId].name;
     }
     const castList = Array.isArray(storyState?.cast) ? storyState.cast : [];
-    const foundCast = castList.find(
-        (c) =>
-            c &&
-            (normalizeEntityId(c.id || c.name) === cleanId ||
-                (c.name && c.name.toLowerCase() === raw.toLowerCase()))
-    );
+    const foundCast = findCastMember(raw, castList);
     if (foundCast && foundCast.name) return foundCast.name;
     if (!raw.startsWith('char_') && !raw.startsWith('obj_') && !raw.startsWith('loc_')) return raw;
     return raw
@@ -260,8 +246,8 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
     const graph = initEpistemicGraph(storyState);
     const entities = graph.entities || {};
     const propositions = graph.propositions || {};
-    const holds = Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
-    const secondOrder = Array.isArray(graph.second_order_edges) ? graph.second_order_edges : [];
+    let holds = Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
+    let secondOrder = Array.isArray(graph.second_order_edges) ? graph.second_order_edges : [];
 
     if (!entities.meta_reader) {
         entities.meta_reader = {
@@ -294,6 +280,9 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
         }
     });
 
+    const toId = (rawIdOrName: unknown) => resolveEntityId(rawIdOrName, castList);
+    ({ holds, secondOrder } = repairEntityIds({ entities, propositions, holds, secondOrder }, castList));
+
     const arcs = Array.isArray(storyState.character_arcs)
         ? (storyState.character_arcs as Array<Record<string, unknown>>)
         : [];
@@ -301,7 +290,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
         const charNameOrId =
             arc.char_id || arc.id || arc.character_name || castList[aIdx]?.name;
         if (!charNameOrId) return;
-        const cId = normalizeEntityId(charNameOrId);
+        const cId = toId(charNameOrId);
         const lieText = String(arc.lie_believed || arc.believed_truth || '').trim();
         const truthNeeded = String(arc.truth_needed || arc.revealed_truth || '').trim();
 
@@ -384,7 +373,8 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                   ? sec.known_by
                   : []
         ) as unknown[];
-        const primaryHolder = knownChars[0] ? normalizeEntityId(knownChars[0]) : 'entity_world';
+        const knownIds = new Set(knownChars.map(toId));
+        const primaryHolder = knownChars[0] ? toId(knownChars[0]) : 'entity_world';
 
         const propTruthId = `prop_${sId}_truth`;
         const propCoverId = `prop_${sId}_cover`;
@@ -436,7 +426,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
         }
 
         knownChars.forEach((ch) => {
-            const cId = normalizeEntityId(ch);
+            const cId = toId(ch);
             if (!holds.some((e) => e.holder_id === cId && e.proposition_id === propTruthId)) {
                 holds.push({
                     id: `hb_${sId}_truth_${cId}`,
@@ -464,10 +454,10 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
             rawConcealed.length > 0
                 ? rawConcealed
                 : castList
-                      .filter((c) => !knownChars.includes(c.id) && !knownChars.includes(c.name))
+                      .filter((c) => !knownIds.has(normalizeEntityId(c.id || c.name)))
                       .map((c) => c.id || c.name);
         concealedChars.forEach((ch) => {
-            const cId = normalizeEntityId(ch);
+            const cId = toId(ch);
             if (!holds.some((e) => e.holder_id === cId && e.proposition_id === propCoverId)) {
                 holds.push({
                     id: `hb_${sId}_cover_${cId}`,
@@ -504,9 +494,9 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
         }
 
         knownChars.forEach((kCh) => {
-            const kId = normalizeEntityId(kCh);
+            const kId = toId(kCh);
             concealedChars.forEach((cCh) => {
-                const cId = normalizeEntityId(cCh);
+                const cId = toId(cCh);
                 if (
                     !secondOrder.some(
                         (so) =>
@@ -543,7 +533,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
             entry.from_character ||
             castList[0]?.name ||
             'Protagonist';
-        const holderId = normalizeEntityId(rawHolder);
+        const holderId = toId(rawHolder);
         const slug = String(entry.key || `op_${lIdx}`)
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '_')
@@ -561,7 +551,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                 id: propOpId,
                 subject_id: holderId,
                 predicate: 'HOLDS_OPINION',
-                object_id: entry.to_character ? normalizeEntityId(entry.to_character) : 'entity_world',
+                object_id: entry.to_character ? toId(entry.to_character) : 'entity_world',
                 claim_text: claimText,
                 benign_behavioral_tell: '',
                 benign_cover_interpretation: '',
@@ -662,8 +652,8 @@ export function cascadeInvalidateSourceAgent(
     storyState: ContinuityStoryState = {}
 ): Array<Record<string, unknown>> {
     if (!epistemicGraph || !holderId || !liarAgentId) return [];
-    const cleanHolder = normalizeEntityId(holderId);
-    const cleanLiar = normalizeEntityId(liarAgentId);
+    const cleanHolder = resolveEntityId(holderId, storyState.cast);
+    const cleanLiar = resolveEntityId(liarAgentId, storyState.cast);
     const holds = Array.isArray(epistemicGraph.holds_belief_edges)
         ? epistemicGraph.holds_belief_edges
         : [];
@@ -774,12 +764,12 @@ export function projectFocalizedSubgraph(
     } = {}
 ): FocalizedSubgraphProjection {
     const graph = ensureEpistemicGraph(storyState);
-    const cleanPov = normalizeEntityId(povCharId);
-    const cleanPartners = (partnerCharIds || []).map((p) => normalizeEntityId(p));
+    const cleanPov = resolveEntityId(povCharId, storyState.cast);
+    const cleanPartners = (partnerCharIds || []).map((p) => resolveEntityId(p, storyState.cast));
     const allSceneEntities = new Set([
         cleanPov,
         ...cleanPartners,
-        ...(sceneEntityIds || []).map((e) => normalizeEntityId(e))
+        ...(sceneEntityIds || []).map((e) => resolveEntityId(e, storyState.cast))
     ]);
 
     const holds = Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
@@ -1166,7 +1156,7 @@ export function findIntersectingBeliefsForConsolidation(
     sharedEntity: string | undefined;
 }> {
     if (!epistemicGraph || !charId || !newPropIds.length) return [];
-    const cleanChar = normalizeEntityId(charId);
+    const cleanChar = resolveEntityId(charId, storyState.cast);
     const props = epistemicGraph.propositions || {};
     const holds = Array.isArray(epistemicGraph.holds_belief_edges)
         ? epistemicGraph.holds_belief_edges
@@ -1221,7 +1211,7 @@ export async function runEpistemicSleepCycle(
 ): Promise<Record<string, unknown> | null> {
     if (!storyState || !charId || !newPropIds.length) return null;
     const graph = ensureEpistemicGraph(storyState);
-    const cleanChar = normalizeEntityId(charId);
+    const cleanChar = resolveEntityId(charId, storyState.cast);
 
     const intersections = findIntersectingBeliefsForConsolidation(
         graph,
@@ -1374,7 +1364,7 @@ export async function commitEpistemicSceneDeltas(
     const newlyAcquiredPropsByChar: Record<string, string[]> = {};
 
     for (const t of activeTransitions) {
-        const holderId = normalizeEntityId(t.holder_id || scene.pov_character || 'Protagonist');
+        const holderId = resolveEntityId(t.holder_id || scene.pov_character || 'Protagonist', storyState.cast);
         const matchedProp = resolvePropositionMatch(t.proposition_id || t.new_claim_text, graph);
 
         let propId = matchedProp ? matchedProp.id : null;
@@ -1415,7 +1405,7 @@ export async function commitEpistemicSceneDeltas(
             stance: String(t.stance || 'BELIEVES_TRUE'),
             confidence: Number(t.confidence ?? (t.stance === 'BELIEVES_TRUE' ? 0.9 : 0.5)),
             source_type: String(t.source_type || 'DIRECT_OBSERVATION'),
-            source_agent_id: t.source_agent_id ? normalizeEntityId(t.source_agent_id) : null,
+            source_agent_id: t.source_agent_id ? resolveEntityId(t.source_agent_id, storyState.cast) : null,
             acquired_at_scene: sceneCoord,
             invalidated_at_scene: null,
             emotional_charge: Number(t.emotional_charge ?? 0.5)

@@ -8,7 +8,7 @@
 import {
     ensureEpistemicGraph,
     ensureEpistemicGraphAccessors,
-    normalizeEntityId,
+    resolveEntityId,
     normalizeEpistemicPropositionsMap,
     type EpistemicBeliefEdge,
     type EpistemicGraph,
@@ -65,9 +65,9 @@ export function saveProposition<T extends ContinuityStoryState>(
     const nextProp = {
         id: propId,
         claim_text: draft.claim_text || 'Unspecified proposition',
-        subject_id: normalizeEntityId(draft.subject_id || 'world'),
+        subject_id: resolveEntityId(draft.subject_id || 'world', story.cast),
         predicate: (draft.predicate || 'FACT').toUpperCase().trim(),
-        object_id: normalizeEntityId(draft.object_id || ''),
+        object_id: resolveEntityId(draft.object_id || '', story.cast),
         objective_truth: draft.objective_truth || 'TRUE',
         world_valid_from_scene: draft.world_valid_from_scene || '0.0',
         world_valid_to_scene: draft.world_valid_to_scene || null
@@ -97,7 +97,7 @@ export function deleteProposition<T extends ContinuityStoryState>(story: T, prop
  */
 export function saveBelief<T extends ContinuityStoryState>(story: T, draft: BeliefDraft): T {
     const graph = ensureEpistemicGraph(story);
-    const holderId = normalizeEntityId(draft.holder_id || 'meta_reader');
+    const holderId = resolveEntityId(draft.holder_id || 'meta_reader', story.cast);
     const propId = draft.proposition_id;
     const acquiredAt = draft.acquired_at_scene || '1.1';
     const stance = draft.stance || 'BELIEVES_TRUE';
@@ -120,7 +120,7 @@ export function saveBelief<T extends ContinuityStoryState>(story: T, draft: Beli
             stance,
             confidence,
             source_type: draft.source_type || 'DIRECT_OBSERVATION',
-            source_agent_id: draft.source_agent_id ? normalizeEntityId(draft.source_agent_id) : null,
+            source_agent_id: draft.source_agent_id ? resolveEntityId(draft.source_agent_id, story.cast) : null,
             acquired_at_scene: acquiredAt,
             invalidated_at_scene: draft.invalidated_at_scene || null,
             emotional_charge: 0.5
