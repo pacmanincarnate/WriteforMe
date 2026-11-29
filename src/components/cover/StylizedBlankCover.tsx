@@ -47,13 +47,18 @@ export function StylizedBlankCover(props: StylizedBlankCoverProps) {
             if (live) el.querySelectorAll<HTMLElement>('h2').forEach(fitCoverTitle);
         };
         fit();
-        document.fonts?.ready.then(fit);
+        // The cover fonts are fetched on demand, so they can land after `ready` has resolved,
+        // and the real face is wider than the fallback the title was first fitted in.
+        const fonts = document.fonts;
+        fonts?.ready.then(fit);
+        fonts?.addEventListener?.('loadingdone', fit);
         const host = el.parentElement;
         const observer =
             host && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
         if (observer && host) observer.observe(host);
         return () => {
             live = false;
+            fonts?.removeEventListener?.('loadingdone', fit);
             observer?.disconnect();
         };
     }, [title, story?.coverStyle, story?.id, isLarge]);

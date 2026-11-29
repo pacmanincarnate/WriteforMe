@@ -233,7 +233,7 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                                 >
                                     {check.severity === 'warn' ? 'Check' : 'Note'}
                                 </span>
-                                <span>
+                                <span className="min-w-0 break-words">
                                     {check.message} <span className="text-ink-500">{check.fix}</span>
                                 </span>
                             </li>

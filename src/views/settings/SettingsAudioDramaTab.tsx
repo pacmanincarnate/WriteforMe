@@ -251,7 +251,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                     <div
                         role="radiogroup"
                         aria-label="TTS Generation Pipeline"
-                        className="flex flex-col sm:flex-row gap-1.5 bg-mist-100 p-1 rounded-xl border border-edge-strong"
+                        className="flex flex-col xl:flex-row gap-1.5 bg-mist-100 p-1 rounded-xl border border-edge-strong"
                     >
                         {TTS_PIPELINE_TIERS.map((t) => {
                             const selected = t.tier === currentTierIndex;
@@ -262,7 +262,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     role="radio"
                                     aria-checked={selected}
                                     onClick={() => updateAudioDramaSetting('pipelineTier', t.tier)}
-                                    className={`sm:flex-1 flex flex-col items-center px-3 py-2 rounded-lg whitespace-nowrap cursor-pointer transition-all ${
+                                    className={`xl:flex-1 flex flex-col items-center px-3 py-2 rounded-lg whitespace-nowrap cursor-pointer transition-all ${
                                         selected
                                             ? 'bg-btn text-btn-ink shadow-2xs'
                                             : 'text-ink-600 hover:text-ink-900'
@@ -280,7 +280,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                     </div>
 
                     {/* Active Tier Summary Card */}
-                    <div className="p-3.5 rounded-xl border border-gold-edge bg-gold-tint/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="p-3.5 rounded-xl border border-gold-edge bg-gold-tint/20 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                         <div className="space-y-0.5">
                             <p className="text-[11px] text-ink-600">{activeTier.desc}</p>
                         </div>
@@ -1037,7 +1037,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                            <span className="text-xs font-bold text-ink-900 font-serif">
+                                            <span className="min-w-0 break-words text-xs font-bold text-ink-900 font-serif">
                                                 {charName}
                                             </span>
                                             {char.role && (

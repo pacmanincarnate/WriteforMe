@@ -358,6 +358,7 @@ export function RelationshipsView({
                                         ref={matrixScrollRef}
                                         onScroll={measureMatrixScroll}
                                         className="rel-matrix-scroll custom-scrollbar"
+                                        data-overflow-ok="the matrix scrolls both ways under pinned names"
                                         tabIndex={0}
                                         role="region"
                                         aria-label="Character relationship grid"

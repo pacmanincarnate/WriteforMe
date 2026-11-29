@@ -72,7 +72,7 @@ export const SettingsAutopilotLimits: React.FC = () => {
                 </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
                 <label className="space-y-1 text-xs text-ink-700">
                     <span className="block font-bold">Pause</span>
                     <select

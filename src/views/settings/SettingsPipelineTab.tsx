@@ -1113,8 +1113,9 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                             }
                                                                         }
                                                                     }}
-                                                                    placeholder={`Add term to ${entry.title}...`}
-                                                                    className="flex-1 bg-inset border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold outline-none"
+                                                                    placeholder="Add term"
+                                                                    aria-label={`Add term to ${entry.title}`}
+                                                                    className="flex-1 min-w-0 bg-inset border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold outline-none"
                                                                 />
                                                                 <button
                                                                     type="button"

@@ -40,7 +40,7 @@ const Segments: React.FC<SegmentsProps> = ({ label, options, value, onPick }) =>
             role="radiogroup"
             aria-label={label}
             onKeyDown={onKeyDown}
-            className="flex gap-1 bg-inset p-1 rounded-xl border border-edge"
+            className="flex flex-wrap gap-1 bg-inset p-1 rounded-xl border border-edge"
         >
             {options.map((option) => {
                 const selected = option.value === value;

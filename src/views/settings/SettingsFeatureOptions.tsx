@@ -67,8 +67,8 @@ export const SettingsFeatureOptions: React.FC = () => {
                     </button>
                 </div>
             ))}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-inset border border-edge-strong rounded-xl">
-                <div className="space-y-0.5 pr-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 bg-inset border border-edge-strong rounded-xl">
+                <div className="space-y-0.5 pr-4 min-w-0">
                     <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
                         Characters Write Their Own Lines
                     </span>
@@ -84,7 +84,7 @@ export const SettingsFeatureOptions: React.FC = () => {
                         if (isCharacterLinesMode(e.target.value)) setOption('characterLines', e.target.value);
                     }}
                     aria-label="Characters write their own lines"
-                    className="px-2.5 py-1.5 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none sm:max-w-xs"
+                    className="self-start lg:self-auto w-auto max-w-full lg:max-w-xs shrink-0 px-2.5 py-1.5 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none"
                 >
                     {CHARACTER_LINES_CHOICES.map((choice) => (
                         <option key={choice.value} value={choice.value}>

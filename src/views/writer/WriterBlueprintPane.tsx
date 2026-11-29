@@ -191,8 +191,8 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
     return (
         <div className={isVisible ? 'block min-w-0' : 'hidden'}>
             {/* 4-Tab Blueprint Sub-Navigation + Inline Edit */}
-            <div className="px-3 sm:px-5 pt-2.5 border-b border-edge bg-mist-50/30 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar min-w-0">
+            <div className="px-3 sm:px-5 pt-2.5 border-b border-edge bg-mist-50/30 flex flex-wrap items-center justify-between gap-x-2">
+                <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
                     {[
                         { id: 'narrative', label: '1. Narrative' },
                         { id: 'sandbox', label: '2. Hearts' },

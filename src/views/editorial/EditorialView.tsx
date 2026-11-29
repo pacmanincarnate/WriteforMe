@@ -331,11 +331,11 @@ export function EditorialView({
 
                 {/* Scope & Mode Controls Strip */}
                 <div className="pt-4 border-t border-edge-soft flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
+                        <div className="flex items-center gap-2 min-w-0 max-w-full">
                             <label
                                 htmlFor="editorial-scope-select"
-                                className="text-xs font-bold uppercase font-mono text-ink-500"
+                                className="shrink-0 text-xs font-bold uppercase font-mono text-ink-500"
                             >
                                 Target Scope:
                             </label>
@@ -344,7 +344,7 @@ export function EditorialView({
                                 value={editorialScopeSceneId}
                                 onChange={(e) => setEditorialScopeSceneId(e.target.value)}
                                 disabled={isRunningEditorialHarness}
-                                className="bg-inset border border-edge-strong rounded-xl px-3 py-1.5 text-xs font-mono text-ink-800 outline-none focus:border-gold cursor-pointer"
+                                className="min-w-0 max-w-full sm:max-w-sm text-ellipsis bg-inset border border-edge-strong rounded-xl px-3 py-1.5 text-xs font-mono text-ink-800 outline-none focus:border-gold cursor-pointer"
                             >
                                 <option value="ALL">
                                     Full Manuscript ({draftedList.length} Drafted Scene
@@ -658,11 +658,11 @@ export function EditorialView({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div className="bg-inset p-3 rounded-xl border border-edge-soft">
+                            <div className="min-w-0 bg-inset p-3 rounded-xl border border-edge-soft">
                                 <span className="text-[10px] font-mono uppercase text-ink-500 block">
                                     Genre Contract
                                 </span>
-                                <span className="font-bold text-ink-900">
+                                <span className="block font-bold text-ink-900 break-words">
                                     {constitution.genreAndSubgenre?.primary ||
                                         constitution.genreContract?.primaryGenre ||
                                         'Literary Fiction'}{' '}
@@ -673,7 +673,7 @@ export function EditorialView({
                                 <span className="text-[10px] font-mono uppercase text-ink-500 block">
                                     POV &amp; Psychic Distance
                                 </span>
-                                <span className="font-bold text-ink-900">
+                                <span className="block font-bold text-ink-900 break-words">
                                     {constitution.narrativePOVContract?.globalType} (PD{' '}
                                     {constitution.narrativePOVContract?.psychicDistanceRange?.min ??
                                         1.5}
