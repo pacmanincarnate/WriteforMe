@@ -350,10 +350,11 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
             findButton('Audio Drama').click();
         });
         expect(container.textContent).toContain('Audio Drama Multi-Voice Production');
-        const pipelineSlider = container.querySelector(
-            'input[aria-label="TTS Generation Pipeline Slider"]'
-        ) as HTMLInputElement;
-        expect(pipelineSlider.max).toBe('4');
+        const tierButtons = Array.from(
+            container.querySelectorAll('[aria-label="TTS Generation Pipeline"] [role="radio"]')
+        );
+        expect(tierButtons.length).toBe(5);
+        expect(tierButtons.filter((b) => b.getAttribute('aria-checked') === 'true').length).toBe(1);
         expect(container.textContent).toContain('Drama-3 Per-Line');
         expect(container.textContent).toContain('Nora Vale');
         act(() => {
