@@ -16,6 +16,7 @@ import {
     getLiveStoryForAudio,
     levelSamplesToLufs,
     parseAudioDramaScript,
+    sceneAudioText,
     type AudioStoryLike
 } from '@/domain/audio';
 import { downloadBlob } from '@/services/browser';
@@ -412,7 +413,6 @@ export async function exportSceneAudioMp3({
     }
     const story = (getLiveStoryForAudio(initialStory) || initialStory) as AudioStoryLike;
     const sceneAudioStartTime = performance.now();
-    const sId = `${seqIdx}-${sceneIdx}`;
     logAudioStageStart(
         'scene_audio_export',
         `[Running] Export Scene Audio: Stage 1/5 Parsing Script & Dialogue Cues (Scene ${
@@ -421,11 +421,7 @@ export async function exportSceneAudioMp3({
         { seqIdx, sceneIdx }
     );
 
-    const proseObj = story?.prose?.[sId];
-    const proseText =
-        typeof proseObj === 'object' && proseObj !== null
-            ? proseObj.final || proseObj.draft || ''
-            : String(proseObj || '');
+    const proseText = sceneAudioText(story, Number(seqIdx), Number(sceneIdx));
 
     if (!proseText.trim()) {
         throw new Error('No drafted prose or script found for this scene.');
@@ -840,12 +836,7 @@ export async function exportSequenceAudioMp3({
         proseText: string;
     }> = [];
     sceneList.forEach((sceneItem, sIdx) => {
-        const sId = `${safeSeq}-${sIdx}`;
-        const proseObj = story?.prose?.[sId];
-        const proseText =
-            typeof proseObj === 'object' && proseObj !== null
-                ? proseObj.final || proseObj.draft || ''
-                : String(proseObj || '');
+        const proseText = sceneAudioText(story, Number(safeSeq), Number(sIdx));
         if (proseText && proseText.trim()) {
             validScenes.push({
                 sceneItem,

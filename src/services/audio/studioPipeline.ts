@@ -58,6 +58,7 @@ import {
     normalizeDirectionKey,
     ordinalToEnglishWords,
     parseAudioDramaScript,
+    sceneAudioText,
     resolveSpeakerVoiceIdentity,
     sanitizeVoiceReferenceText,
     splitIntoSpokenSubTurns,
@@ -202,23 +203,13 @@ export async function runStudioRenderJob({
 
     const proseTexts: Array<{ seq: number; scene: number; text: string }> = [];
     if (scope === 'scene') {
-        const sId = `${targetSeq}-${targetScene}`;
-        const pObj = story?.prose?.[sId];
-        const pText =
-            typeof pObj === 'object' && pObj !== null
-                ? pObj.final || pObj.draft || ''
-                : String(pObj || '');
+        const pText = sceneAudioText(story, targetSeq, targetScene);
         if (pText.trim()) proseTexts.push({ seq: targetSeq, scene: targetScene, text: pText });
     } else {
         const scenesMap = story?.scenes as Record<string, unknown[]> | undefined;
         const rawScenes = (scenesMap && (scenesMap[String(targetSeq)] || scenesMap[targetSeq])) || [];
         rawScenes.forEach((_, sIdx) => {
-            const sId = `${targetSeq}-${sIdx}`;
-            const pObj = story?.prose?.[sId];
-            const pText =
-                typeof pObj === 'object' && pObj !== null
-                    ? pObj.final || pObj.draft || ''
-                    : String(pObj || '');
+            const pText = sceneAudioText(story, targetSeq, sIdx);
             if (pText.trim()) proseTexts.push({ seq: targetSeq, scene: sIdx, text: pText });
         });
     }

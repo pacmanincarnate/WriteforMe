@@ -766,7 +766,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         <span>Regen Audio</span>
                                     </button>
                                 )}
-                                {story?.writing_mode === 'audio_drama' && hasSceneProse && (
+                                {(story?.writing_mode === 'audio_drama' || story?.writing_mode === 'full_cast') &&
+                                    hasSceneProse && (
                                     <button
                                         type="button"
                                         onClick={() => {

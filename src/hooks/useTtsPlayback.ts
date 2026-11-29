@@ -28,6 +28,7 @@ import {
     getDeterministicVoiceSeed,
     getHumanReadableTtsError,
     parseAudioDramaScript,
+    sceneAudioText,
     type HumanReadableTtsError
 } from '@/domain/audio';
 import {
@@ -1824,6 +1825,7 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
             typeof sceneOverride?.sceneIdx === 'number'
                 ? sceneOverride.sceneIdx
                 : (selectedScene ?? 0);
+        textToUse = sceneAudioText(storyRef.current || story || null, targetSeq, targetSc, textToUse);
         const myReqToken = ttsSessionIdRef.current + 1;
         ttsSessionIdRef.current = myReqToken;
         abortPendingTtsRequests();

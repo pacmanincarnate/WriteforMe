@@ -10,12 +10,10 @@ import { ContentDialPanel } from './ContentDialPanel';
 import {
     CollapsibleProse,
     FoldedSection,
-    Book,
     CheckCircle2,
     Edit3,
     EditButton,
     EditorialSubNav,
-    Headphones,
     Loader2,
     Plus,
     RefreshCw,
@@ -23,9 +21,16 @@ import {
     Sparkles,
     Trash2,
     Workflow,
+    WRITING_MODE_ICONS,
     type EditorialSubNavProps
 } from '@/components';
-import { WRITING_MODE_LABELS, WRITING_MODE_TITLE, writingModeLabel } from '@/config';
+import {
+    WRITING_MODE_LABELS,
+    WRITING_MODE_ORDER,
+    WRITING_MODE_TITLE,
+    writingModeId,
+    writingModeLabel
+} from '@/config';
 import {
     STORY_SO_FAR_BLOATED_WORD_THRESHOLD,
     ensureStoryMemory
@@ -525,102 +530,59 @@ export function DashboardView({
                         summary={writingModeLabel(story.writing_mode)}
                     >
                         <div
-                            className="grid grid-cols-2 p-1 bg-inset rounded-xl border border-edge gap-1"
+                            className="flex flex-col sm:flex-row p-1 bg-inset rounded-xl border border-edge gap-1"
                             role="radiogroup"
                             aria-label={WRITING_MODE_TITLE}
                         >
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked={story.writing_mode !== 'audio_drama'}
-                                onClick={() => {
-                                    if (story.writing_mode === 'novel') return;
-                                    setStory((prev) => {
-                                        const updated = { ...prev, writing_mode: 'novel' };
-                                        if (storyStore?.saveStory && updated.id) {
-                                            storyStore
-                                                .saveStory(
-                                                    updated.id,
-                                                    updated as unknown as Parameters<
-                                                        typeof storyStore.saveStory
-                                                    >[1]
-                                                )
-                                                .catch((err) =>
-                                                    console.warn(
-                                                        'Failed saving writing mode change:',
-                                                        err
-                                                    )
-                                                );
-                                        }
-                                        return updated;
-                                    });
-                                    showToast(`${WRITING_MODE_TITLE} switched to ${WRITING_MODE_LABELS.novel}`, 'info');
-                                }}
-                                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                    story.writing_mode !== 'audio_drama'
-                                        ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
-                                        : 'text-ink-500 hover:text-ink-800'
-                                }`}
-                            >
-                                <Book
-                                    size={14}
-                                    className={
-                                        story.writing_mode !== 'audio_drama'
-                                            ? 'text-gold-ink'
-                                            : 'text-ink-400'
-                                    }
-                                />
-                                <span>{WRITING_MODE_LABELS.novel}</span>
-                            </button>
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked={story.writing_mode === 'audio_drama'}
-                                onClick={() => {
-                                    if (story.writing_mode === 'audio_drama') return;
-                                    setStory((prev) => {
-                                        const updated = {
-                                            ...prev,
-                                            writing_mode: 'audio_drama'
-                                        };
-                                        if (storyStore?.saveStory && updated.id) {
-                                            storyStore
-                                                .saveStory(
-                                                    updated.id,
-                                                    updated as unknown as Parameters<
-                                                        typeof storyStore.saveStory
-                                                    >[1]
-                                                )
-                                                .catch((err) =>
-                                                    console.warn(
-                                                        'Failed saving writing mode change:',
-                                                        err
-                                                    )
-                                                );
-                                        }
-                                        return updated;
-                                    });
-                                    showToast(
-                                        `${WRITING_MODE_TITLE} switched to ${WRITING_MODE_LABELS.audio_drama}`,
-                                        'info'
-                                    );
-                                }}
-                                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                    story.writing_mode === 'audio_drama'
-                                        ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
-                                        : 'text-ink-500 hover:text-ink-800'
-                                }`}
-                            >
-                                <Headphones
-                                    size={14}
-                                    className={
-                                        story.writing_mode === 'audio_drama'
-                                            ? 'text-gold-ink'
-                                            : 'text-ink-400'
-                                    }
-                                />
-                                <span>{WRITING_MODE_LABELS.audio_drama}</span>
-                            </button>
+                            {WRITING_MODE_ORDER.map((mode) => {
+                                const picked = writingModeId(story.writing_mode) === mode;
+                                const Icon = WRITING_MODE_ICONS[mode];
+                                return (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={picked}
+                                        onClick={() => {
+                                            if (picked) return;
+                                            setStory((prev) => {
+                                                const updated = { ...prev, writing_mode: mode };
+                                                if (storyStore?.saveStory && updated.id) {
+                                                    storyStore
+                                                        .saveStory(
+                                                            updated.id,
+                                                            updated as unknown as Parameters<
+                                                                typeof storyStore.saveStory
+                                                            >[1]
+                                                        )
+                                                        .catch((err) =>
+                                                            console.warn(
+                                                                'Failed saving writing mode change:',
+                                                                err
+                                                            )
+                                                        );
+                                                }
+                                                return updated;
+                                            });
+                                            showToast(
+                                                `${WRITING_MODE_TITLE} switched to ${WRITING_MODE_LABELS[mode]}`,
+                                                'info'
+                                            );
+                                        }}
+                                        className={`flex-1 whitespace-nowrap py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                                            picked
+                                                ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
+                                                : 'text-ink-500 hover:text-ink-800'
+                                        }`}
+                                    >
+                                        <Icon
+                                            size={14}
+                                            className={`shrink-0 ${picked ? 'text-gold-ink' : 'text-ink-400'}`}
+                                        />
+                                        <span>{WRITING_MODE_LABELS[mode]}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </FoldedSection>
 
