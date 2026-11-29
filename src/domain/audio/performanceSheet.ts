@@ -10,6 +10,8 @@
  * the Audio Drama parser and every voice tier already read.
  */
 
+import { speakAs } from './pronunciation';
+
 export const FULL_CAST_MODE = 'full_cast';
 
 /** True when the story is a novel whose audio gives each character their own voice. */
@@ -557,6 +559,7 @@ export interface SceneAudioStory {
     cast?: unknown;
     prose?: Record<string, unknown> | null;
     performance_sheets?: Record<string, unknown> | null;
+    pronunciations?: unknown;
 }
 
 /** A scene's stored words, whichever shape the entry has. */
@@ -571,8 +574,9 @@ export function sceneProseText(story: SceneAudioStory | null | undefined, seqIdx
 
 /**
  * The text the voice tiers are given for a scene: the prose itself, or for a Full-Cast Novel
- * the performance script made from it. Every audio path reads a scene through here, so the
- * stored-audio hash changes whenever the sheet does.
+ * the performance script made from it, with the story's pronunciation list applied last.
+ * Every audio path reads a scene through here, so the stored-audio hash changes whenever the
+ * sheet or the list does.
  */
 export function sceneAudioText(
     story: SceneAudioStory | null | undefined,
@@ -584,8 +588,13 @@ export function sceneAudioText(
         typeof proseOverride === 'string' && proseOverride.trim()
             ? proseOverride.trim()
             : sceneProseText(story, seqIdx, sceneIdx);
-    if (!prose || !isFullCastStory(story)) return prose;
+    if (!prose) return prose;
+    const list = story?.pronunciations;
+    if (!isFullCastStory(story)) {
+        return speakAs(prose, list, { script: story?.writing_mode === 'audio_drama' });
+    }
     const cast = Array.isArray(story?.cast) ? (story.cast as SheetCastMember[]) : [];
     const sheet = readPerformanceSheet(story?.performance_sheets?.[`${seqIdx}-${sceneIdx}`]);
-    return toPerformanceScript(prose, sheet, cast) || prose;
+    const script = toPerformanceScript(prose, sheet, cast);
+    return script ? speakAs(script, list, { script: true }) : speakAs(prose, list);
 }

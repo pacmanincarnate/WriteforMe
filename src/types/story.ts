@@ -192,6 +192,11 @@ export interface Story {
      * See `src/domain/audio/performanceSheet.ts`.
      */
     performance_sheets?: Record<string, { version: 1; lines: Record<string, unknown> }>;
+    /**
+     * How written terms are said aloud ("602" as "six-oh-two"). Only the text handed to the
+     * voices changes. See `src/domain/audio/pronunciation.ts`.
+     */
+    pronunciations?: Array<{ term: string; spoken: string }>;
     lore?: LoreItem[];
     /** Keyed by `"<from>-><to>"` (see `createDefaultStoryTemplate`). */
     relationships?: Record<string, Relationship>;

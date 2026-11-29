@@ -7,3 +7,4 @@ export * from './spokenLines';
 export * from './dsp';
 export * from './readerPlayback';
 export * from './performanceSheet';
+export * from './pronunciation';

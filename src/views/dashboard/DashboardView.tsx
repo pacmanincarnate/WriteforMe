@@ -48,10 +48,12 @@ import {
     translateLoadingStepToHuman,
     narrationSummary
 } from '@/domain/story';
+import { pronunciationSummary } from '@/domain/audio';
 import { storyStore } from '@/services/storage';
 import { countWords, parseMarkdown } from '@/utils';
 import { DashboardEpistemicPanel } from './DashboardEpistemicPanel';
 import { NarrationPicker } from './NarrationPicker';
+import { PronunciationList } from './PronunciationList';
 import { DashboardFolioSidebar } from './DashboardFolioSidebar';
 import { DashboardSerialPanel } from './DashboardSerialPanel';
 import { DashboardSeriesPanel } from './DashboardSeriesPanel';
@@ -1954,6 +1956,13 @@ export function DashboardView({
                                 })}
                             </div>
                         )}
+                    </FoldedSection>
+
+                    <FoldedSection title="Pronunciation" summary={pronunciationSummary(story.pronunciations)}>
+                        <PronunciationList
+                            list={story.pronunciations}
+                            onChange={(pronunciations) => setStory((prev) => ({ ...prev, pronunciations }))}
+                        />
                     </FoldedSection>
                 </div>
             </div>
