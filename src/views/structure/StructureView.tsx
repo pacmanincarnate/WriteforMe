@@ -821,7 +821,7 @@ export function StructureView({
                                                                     scene={s}
                                                                     sceneIdx={si}
                                                                     seqIdx={seqIdx}
-                                                                    totalScenes={seqScenes.length}
+                                                                    siblings={seqScenes}
                                                                     proseStale={getStaleMeta(
                                                                         story.prose?.[
                                                                             `${seqIdx}-${si}`
@@ -1181,7 +1181,7 @@ export function StructureView({
                                     scene={s}
                                     sceneIdx={si}
                                     seqIdx={selectedSequence}
-                                    totalScenes={dashScenes.length}
+                                    siblings={dashScenes}
                                     proseStale={getStaleMeta(
                                         story.prose?.[`${selectedSequence}-${si}`]
                                     )}

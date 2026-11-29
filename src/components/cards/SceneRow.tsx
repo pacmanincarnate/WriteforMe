@@ -16,11 +16,12 @@ import {
     Plus,
     Trash2
 } from '@/components/icons';
-import { groupNarrativeModesForSelect, resolveNarrativeModeId } from '@/config';
-import { parseValueShiftInput } from '@/domain/story';
-import { isSerializationPlaceholder } from '@/utils';
+import { useRef, useState } from 'react';
 import { EditButton } from '../common/EditButton';
 import { InlineChoiceField } from '../common/InlineChoiceField';
+import { SceneLensSelect } from './SceneLensSelect';
+import { SceneReader } from './SceneReader';
+import { isProactiveScene, sceneCastNames, valueShiftLabel } from './sceneReaderParts';
 
 export interface SceneRowData {
     number?: string | number;
@@ -53,15 +54,13 @@ export interface SceneRowProps {
     sceneIdx: number;
     seqIdx: number;
     totalScenes?: number;
+    /** Every scene of the sequence, in order, so the reader can step to the ones beside this. */
+    siblings?: SceneRowData[];
     sequence: { number?: number };
     proseStale?: { reason?: string } | null;
     getModeIcon: (modeKey: string) => string;
     allNarrativeModes?: Record<string, unknown>;
-    openEditModal?: (
-        title: string,
-        initialValue: string,
-        onSave: (val: string) => void
-    ) => void;
+    openEditModal?: (title: string, initialValue: string, onSave: (val: string) => void) => void;
     onUpdateField?: (seqIdx: number, sceneIdx: number, patch: Record<string, unknown>) => void;
     onMoveScene?: (seqIdx: number, sceneIdx: number, delta: number) => void;
     onAddSceneAfter?: (seqIdx: number, insertIdx: number) => void;
@@ -97,31 +96,13 @@ export interface SceneRowProps {
     stopAllAudioPlayback?: () => void;
 }
 
-function extractCleanCastList(rawCast: unknown): string[] {
-    if (Array.isArray(rawCast)) {
-        return rawCast
-            .map((n) => {
-                if (typeof n === 'string') return n.trim();
-                const obj = n as { name?: unknown } | null;
-                return String(obj?.name || n || '').trim();
-            })
-            .filter((n) => Boolean(n) && !isSerializationPlaceholder(n));
-    }
-    if (typeof rawCast === 'string') {
-        return rawCast
-            .split(/[,;\n]+/)
-            .map((n) => n.trim().replace(/^-\s*/, ''))
-            .filter((n) => Boolean(n) && !isSerializationPlaceholder(n));
-    }
-    return [];
-}
-
 export function SceneRow({
     variant,
     scene: s,
     sceneIdx: si,
     seqIdx,
-    totalScenes = 1,
+    siblings,
+    totalScenes = siblings?.length || 1,
     sequence,
     proseStale,
     getModeIcon,
@@ -147,26 +128,20 @@ export function SceneRow({
     stopAllAudioPlayback
 }: SceneRowProps) {
     const isStructure = variant === 'structure';
-    const isProactive =
-        String(s.scene_type || '').toLowerCase().includes('proactive') ||
-        s.scene_type === 'scene';
-    const parsedVS = parseValueShiftInput(s.value_shift);
-    const vsLabel =
-        parsedVS.start_state && parsedVS.end_state
-            ? `${parsedVS.start_state} ➔ ${parsedVS.end_state}`
-            : parsedVS.start_state || parsedVS.end_state || '';
+    const isProactive = isProactiveScene(s);
+    const vsLabel = valueShiftLabel(s.value_shift);
     const objectiveText = s.objective || s.goal || '';
     const eventsText = s.scene_events || '';
 
-    const applyPatch = (patch: Record<string, unknown>, toastMsg?: string) => {
+    const patchScene = (idx: number, patch: Record<string, unknown>, toastMsg?: string) => {
         if (typeof onUpdateField === 'function') {
-            onUpdateField(seqIdx, si, patch);
+            onUpdateField(seqIdx, idx, patch);
         } else if (typeof setStory === 'function') {
             setStory((prev) => {
                 const newScenes = { ...prev.scenes };
                 newScenes[`${seqIdx}`] = [...(newScenes[`${seqIdx}`] || [])];
-                newScenes[`${seqIdx}`][si] = {
-                    ...(newScenes[`${seqIdx}`][si] || {}),
+                newScenes[`${seqIdx}`][idx] = {
+                    ...(newScenes[`${seqIdx}`][idx] || {}),
                     ...patch,
                     user_edited: true
                 };
@@ -174,6 +149,29 @@ export function SceneRow({
             });
         }
         if (toastMsg && typeof showToast === 'function') showToast(toastMsg);
+    };
+    const applyPatch = (patch: Record<string, unknown>, toastMsg?: string) =>
+        patchScene(si, patch, toastMsg);
+    const openWriter = (idx: number) => {
+        if (setSelectedSequence) setSelectedSequence(seqIdx);
+        setSelectedScene(idx);
+        setView('writer');
+    };
+
+    // The reader opens on this scene and can step to its neighbours.
+    const [reading, setReading] = useState<number | null>(null);
+    const scenes = siblings || [s];
+    const readIdx = reading === null ? null : Math.min(reading, scenes.length - 1);
+    const editingInline = useRef(false);
+    const titleRef = useRef<HTMLButtonElement | null>(null);
+    const openReader = (e: React.MouseEvent<HTMLElement>) => {
+        const target = e.target as HTMLElement;
+        // Clicks inside the reader reach here through React; they are not clicks on the card.
+        if (!e.currentTarget.contains(target)) return;
+        if (target.closest('button, a, input, select, textarea, label, [role="listbox"]')) return;
+        // The click that ends an inline edit, or a text selection, is not a request to read.
+        if (editingInline.current || window.getSelection()?.toString()) return;
+        setReading(siblings ? si : 0);
     };
 
     const openFieldEdit = (
@@ -187,15 +185,18 @@ export function SceneRow({
         });
     };
 
-    const presList = extractCleanCastList(s.characters_present);
-    const castList = presList.length > 0 ? presList : extractCleanCastList(s.cast_names);
+    const castList = sceneCastNames(s);
 
     return (
         <div
+            onPointerDownCapture={(e) => {
+                editingInline.current = Boolean(e.currentTarget.querySelector('[role="combobox"]'));
+            }}
+            onClick={openReader}
             className={
                 isStructure
-                    ? 'p-5 hover:bg-inset group transition-colors'
-                    : 'p-4 sm:p-5 hover:bg-lift transition-colors group'
+                    ? 'scene-row p-5 hover:bg-inset group transition-colors cursor-pointer'
+                    : 'scene-row p-4 sm:p-5 hover:bg-lift transition-colors group cursor-pointer'
             }
         >
             <div
@@ -219,7 +220,9 @@ export function SceneRow({
                         <div className="flex flex-wrap items-center gap-2">
                             <h4 className="font-bold font-serif text-base text-ink-900 flex items-center gap-2">
                                 <Icon
-                                    name={getModeIcon(s.dominant_narrative_mode || 'BASELINE_NEUTRAL')}
+                                    name={getModeIcon(
+                                        s.dominant_narrative_mode || 'BASELINE_NEUTRAL'
+                                    )}
                                     className={`w-4 h-4 shrink-0 ${
                                         enableNarrativeLenses ? 'text-gold-ink' : 'text-ink-400'
                                     }`}
@@ -230,17 +233,14 @@ export function SceneRow({
                                     onCommit={(val) => applyPatch({ title: val }, 'Updated Title')}
                                     renderResting={(edit) => (
                                         <>
-                                            <span
-                                                onClick={() => {
-                                                    if (setSelectedSequence) setSelectedSequence(seqIdx);
-                                                    setSelectedScene(si);
-                                                    setView('writer');
-                                                }}
-                                                className="cursor-pointer hover:text-gold-ink transition-colors"
-                                                title="Open Scene View"
+                                            <button
+                                                ref={titleRef}
+                                                type="button"
+                                                onClick={() => setReading(siblings ? si : 0)}
+                                                className="text-left cursor-pointer hover:text-gold-ink transition-colors"
                                             >
                                                 {s.title || `Scene ${si + 1}`}
-                                            </span>
+                                            </button>
                                             {openEditModal && (
                                                 <EditButton
                                                     title={`Scene ${s.number || si + 1} Title`}
@@ -282,7 +282,9 @@ export function SceneRow({
                                     )
                                 }
                                 className={`text-xs font-bold uppercase px-2.5 py-0.5 cursor-pointer transition-opacity hover:opacity-80 ${
-                                    isStructure ? 'rounded-md border font-mono' : 'rounded-full border'
+                                    isStructure
+                                        ? 'rounded-md border font-mono'
+                                        : 'rounded-full border'
                                 } ${
                                     isProactive
                                         ? 'bg-sage-tint border-sage-edge text-sage-800'
@@ -306,9 +308,15 @@ export function SceneRow({
                                         value={s.pov_character || ''}
                                         placeholder="Unset"
                                         allowEmpty
-                                        options={castList.map((name) => ({ value: name, label: name }))}
+                                        options={castList.map((name) => ({
+                                            value: name,
+                                            label: name
+                                        }))}
                                         onCommit={(val) =>
-                                            applyPatch({ pov_character: val }, 'Updated POV Character')
+                                            applyPatch(
+                                                { pov_character: val },
+                                                'Updated POV Character'
+                                            )
                                         }
                                     />
                                 ) : (
@@ -323,7 +331,9 @@ export function SceneRow({
                                         value={s.setting || ''}
                                         placeholder="Unset"
                                         allowEmpty
-                                        onCommit={(val) => applyPatch({ setting: val }, 'Updated Setting')}
+                                        onCommit={(val) =>
+                                            applyPatch({ setting: val }, 'Updated Setting')
+                                        }
                                         className="[&>span]:truncate"
                                     />
                                 ) : (
@@ -361,84 +371,28 @@ export function SceneRow({
                             )}
                         </div>
 
-                        {allNarrativeModes && Object.keys(allNarrativeModes).length > 0 && (() => {
-                            const resolvedLens = resolveNarrativeModeId(
-                                s.dominant_narrative_mode || 'BASELINE_NEUTRAL',
-                                allNarrativeModes
-                            );
-                            const activeModeMeta = allNarrativeModes[resolvedLens] as
-                                | { context?: string }
-                                | undefined;
-                            const { grouped, uncategorized, hasCategories } =
-                                groupNarrativeModesForSelect(allNarrativeModes);
-                            const hasMissingCurrent =
-                                Boolean(resolvedLens) &&
-                                !Object.prototype.hasOwnProperty.call(allNarrativeModes, resolvedLens);
-                            return (
-                                <div
-                                    className={`flex items-center gap-1.5 text-xs text-ink-600 ${
-                                        enableNarrativeLenses ? '' : 'opacity-80'
-                                    }`}
-                                >
-                                    <span className="text-xs font-mono uppercase text-ink-500 font-bold">
-                                        Lens:
-                                    </span>
-                                    <select
-                                        value={resolvedLens}
-                                        title={activeModeMeta?.context || undefined}
-                                        onChange={(e) =>
-                                            applyPatch(
-                                                { dominant_narrative_mode: e.target.value },
-                                                `Scene lens set to ${e.target.value}`
-                                            )
-                                        }
-                                        className="bg-surface border border-edge-strong text-ink-800 rounded px-2.5 py-0.5 text-xs font-mono focus:border-gold outline-none cursor-pointer"
-                                    >
-                                        {hasMissingCurrent && (
-                                            <option value={resolvedLens}>
-                                                {resolvedLens.replace(/_/g, ' ')}
-                                            </option>
-                                        )}
-                                        {hasCategories ? (
-                                            <>
-                                                {grouped.map((grp) => (
-                                                    <optgroup key={grp.category} label={grp.category}>
-                                                        {grp.keys.map((modeKey) => (
-                                                            <option key={modeKey} value={modeKey}>
-                                                                {modeKey.replace(/_/g, ' ')}
-                                                            </option>
-                                                        ))}
-                                                    </optgroup>
-                                                ))}
-                                                {uncategorized.length > 0 && (
-                                                    <optgroup label="Custom Modes">
-                                                        {uncategorized.map((modeKey) => (
-                                                            <option key={modeKey} value={modeKey}>
-                                                                {modeKey.replace(/_/g, ' ')}
-                                                            </option>
-                                                        ))}
-                                                    </optgroup>
-                                                )}
-                                            </>
-                                        ) : (
-                                            Object.keys(allNarrativeModes).map((modeKey) => (
-                                                <option key={modeKey} value={modeKey}>
-                                                    {modeKey.replace(/_/g, ' ')}
-                                                </option>
-                                            ))
-                                        )}
-                                    </select>
-                                    {!enableNarrativeLenses && (
-                                        <span
-                                            className="text-xs font-mono text-ink-400 italic bg-mist-100 px-1.5 py-0.5 rounded border border-edge"
-                                            title="Narrative lenses are temporarily disabled for generation in Settings / Writer header"
-                                        >
-                                            bypassed
-                                        </span>
-                                    )}
-                                </div>
-                            );
-                        })()}
+                        {Object.keys(allNarrativeModes).length > 0 && (
+                            <div
+                                className={`flex items-center gap-1.5 text-xs text-ink-600 ${
+                                    enableNarrativeLenses ? '' : 'opacity-80'
+                                }`}
+                            >
+                                <span className="text-xs font-mono uppercase text-ink-500 font-bold">
+                                    Lens:
+                                </span>
+                                <SceneLensSelect
+                                    value={s.dominant_narrative_mode}
+                                    modes={allNarrativeModes}
+                                    enabled={enableNarrativeLenses}
+                                    onChange={(mode) =>
+                                        applyPatch(
+                                            { dominant_narrative_mode: mode },
+                                            `Scene lens set to ${mode}`
+                                        )
+                                    }
+                                />
+                            </div>
+                        )}
 
                         <div className="flex items-start gap-1.5 text-xs text-ink-800 font-medium">
                             <div className="flex-1 min-w-0">
@@ -536,7 +490,9 @@ export function SceneRow({
                                         <span className="font-bold text-gold-ink font-mono text-[10px] uppercase mr-1">
                                             Hinge Moment:
                                         </span>
-                                        <span className="font-serif italic">{s.the_hinge_moment}</span>
+                                        <span className="font-serif italic">
+                                            {s.the_hinge_moment}
+                                        </span>
                                     </div>
                                 )}
                             </div>
@@ -592,7 +548,10 @@ export function SceneRow({
                                             }
                                         >
                                             {isAnyAudioPlaying ? (
-                                                <Pause size={12} className="fill-current text-gold-ink" />
+                                                <Pause
+                                                    size={12}
+                                                    className="fill-current text-gold-ink"
+                                                />
                                             ) : (
                                                 <Play
                                                     size={12}
@@ -631,7 +590,10 @@ export function SceneRow({
                                             }
                                         >
                                             {isExportingSceneAudio ? (
-                                                <Loader2 size={12} className="animate-spin text-gold-ink" />
+                                                <Loader2
+                                                    size={12}
+                                                    className="animate-spin text-gold-ink"
+                                                />
                                             ) : (
                                                 <Download
                                                     size={12}
@@ -685,11 +647,7 @@ export function SceneRow({
                         </button>
                     )}
                     <button
-                        onClick={() => {
-                            if (setSelectedSequence) setSelectedSequence(seqIdx);
-                            setSelectedScene(si);
-                            setView('writer');
-                        }}
+                        onClick={() => openWriter(si)}
                         className={
                             isStructure
                                 ? 'text-ink-800 hover:text-ink-900 flex items-center gap-1.5 bg-surface border border-edge-strong hover:border-edge-300 px-3 py-1.5 rounded-xl text-xs font-bold shadow-2xs hover:shadow-xs transition-all cursor-pointer'
@@ -708,6 +666,30 @@ export function SceneRow({
                     </button>
                 </div>
             </div>
+            {readIdx !== null && (
+                <SceneReader
+                    scene={scenes[readIdx]}
+                    number={
+                        scenes[readIdx].number || `${sequence.number || seqIdx + 1}.${readIdx + 1}`
+                    }
+                    allNarrativeModes={allNarrativeModes}
+                    enableNarrativeLenses={enableNarrativeLenses}
+                    // Opened by a click on the card body, focus has nowhere to return to: the
+                    // title takes it once the reader is gone.
+                    onClose={() => {
+                        setReading(null);
+                        requestAnimationFrame(() => {
+                            if (document.activeElement === document.body) titleRef.current?.focus();
+                        });
+                    }}
+                    onStep={scenes.length > 1 ? (delta) => setReading(readIdx + delta) : undefined}
+                    hasPrevious={readIdx > 0}
+                    hasNext={readIdx < scenes.length - 1}
+                    onPatch={(patch, toast) => patchScene(readIdx, patch, toast)}
+                    openEditModal={openEditModal}
+                    onWrite={() => openWriter(readIdx)}
+                />
+            )}
         </div>
     );
 }
