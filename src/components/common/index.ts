@@ -13,3 +13,4 @@ export * from './UniversalModelSearch';
 export * from './InlineChoiceField';
 export * from './ClippedText';
 export * from './Switch';
+export * from './ReaderDialog';
