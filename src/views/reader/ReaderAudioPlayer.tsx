@@ -25,8 +25,13 @@ import {
     X
 } from '@/components/icons';
 import { KOKORO_VOICE_GROUPS } from '@/config';
-import { getHumanReadableTtsError } from '@/domain/audio';
+import {
+    getHumanReadableTtsError,
+    nextTtsSpeed,
+    READER_AUDIO_KEY_LABELS
+} from '@/domain/audio';
 import { useReaderAudioClearance } from '@/hooks/useReaderAudioClearance';
+import { useReaderAudioHotkeys } from '@/hooks/useReaderAudioHotkeys';
 import { formatPlaybackTime } from './measureReaderPages';
 import type {
     ReaderPlaySceneAudioFn,
@@ -211,6 +216,39 @@ export function ReaderAudioPlayer({
             playStoredOrLiveSceneAudio(target.seqIdx, target.sceneIdx, 'story');
         }
     };
+
+    // A deliberate audio action brings the page back to the voice.
+    const rejoinAudio = () => {
+        if (!isFollowingAudio && readerSettings.ttsAutoFollow !== false) returnToActiveAudio?.();
+    };
+    const seekStored = (deltaSec: number) => {
+        const audio = ttsAudioRef?.current;
+        if (!audio) return;
+        const limit = Number.isFinite(ttsDuration) && ttsDuration > 0 ? ttsDuration : 99999;
+        const nextT = Math.min(limit, Math.max(0, (audio.currentTime || 0) + deltaSec));
+        audio.currentTime = nextT;
+        setTtsCurrentTime?.(nextT);
+    };
+    const canStepBack = isStoredAudio || ttsCurrentChunkIndex > 0;
+    const canStepForward =
+        isStoredAudio || (ttsQueue.length > 0 && ttsCurrentChunkIndex < ttsQueue.length - 1);
+    const step = (direction: -1 | 1) => {
+        if (!(direction < 0 ? canStepBack : canStepForward)) return;
+        if (isStoredAudio) seekStored(direction * 15);
+        else skipTtsChunk(direction);
+        rejoinAudio();
+    };
+    const stepBack = () => step(-1);
+    const stepForward = () => step(1);
+    const togglePlayback = () => {
+        if (isAuditioningVoice && stopAllAudioPlayback) {
+            stopAllAudioPlayback();
+            return;
+        }
+        if (ttsStatus === 'paused') rejoinAudio();
+        toggleTtsPlayPause();
+    };
+    useReaderAudioHotkeys({ toggle: togglePlayback, back: stepBack, forward: stepForward });
 
     const hasPrevScene = playingPlayableIdx > 0;
     const hasNextScene =
@@ -432,51 +470,29 @@ export function ReaderAudioPlayer({
                         <SkipBack size={14} />
                     </button>
 
-                    {isStoredAudio ? (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (ttsAudioRef?.current) {
-                                    const nextT = Math.max(
-                                        0,
-                                        (ttsAudioRef.current.currentTime || 0) - 15
-                                    );
-                                    ttsAudioRef.current.currentTime = nextT;
-                                    if (setTtsCurrentTime) setTtsCurrentTime(nextT);
-                                }
-                            }}
-                            className="p-1.5 rounded-lg hover:bg-wash active:scale-95 transition-all cursor-pointer"
-                            title="Rewind 15s"
-                        >
-                            <RotateCcw size={13} />
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => skipTtsChunk(-1)}
-                            disabled={ttsCurrentChunkIndex === 0}
-                            className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
-                            title="Previous Line"
-                        >
-                            <ChevronLeft size={14} />
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={stepBack}
+                        disabled={!canStepBack}
+                        className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+                        title={`${isStoredAudio ? 'Rewind 15s' : 'Previous line'} (${READER_AUDIO_KEY_LABELS.back})`}
+                        aria-keyshortcuts="ArrowLeft"
+                    >
+                        {isStoredAudio ? <RotateCcw size={13} /> : <ChevronLeft size={14} />}
+                    </button>
 
                     <button
                         type="button"
-                        onClick={() =>
-                            isAuditioningVoice && stopAllAudioPlayback
-                                ? stopAllAudioPlayback()
-                                : toggleTtsPlayPause()
-                        }
+                        onClick={togglePlayback}
+                        aria-keyshortcuts="Space"
                         className="w-8 h-8 rounded-full bg-gold text-white flex items-center justify-center shadow-sm hover:opacity-90 active:scale-95 transition-all cursor-pointer mx-0.5"
-                        title={
+                        title={`${
                             ttsStatus === 'playing'
                                 ? 'Pause'
                                 : isBusy || isAuditioningVoice
                                   ? 'Stop'
                                   : 'Play'
-                        }
+                        } (${READER_AUDIO_KEY_LABELS.toggle})`}
                     >
                         {isBusy ? (
                             <Loader2 size={15} className="animate-spin" />
@@ -487,39 +503,16 @@ export function ReaderAudioPlayer({
                         )}
                     </button>
 
-                    {isStoredAudio ? (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (ttsAudioRef?.current) {
-                                    const durLimit =
-                                        Number.isFinite(ttsDuration) && ttsDuration > 0
-                                            ? ttsDuration
-                                            : 99999;
-                                    const nextT = Math.min(
-                                        durLimit,
-                                        (ttsAudioRef.current.currentTime || 0) + 15
-                                    );
-                                    ttsAudioRef.current.currentTime = nextT;
-                                    if (setTtsCurrentTime) setTtsCurrentTime(nextT);
-                                }
-                            }}
-                            className="p-1.5 rounded-lg hover:bg-wash active:scale-95 transition-all cursor-pointer"
-                            title="Forward 15s"
-                        >
-                            <RotateCw size={13} />
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => skipTtsChunk(1)}
-                            disabled={!ttsQueue.length || ttsCurrentChunkIndex >= ttsQueue.length - 1}
-                            className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
-                            title="Next Line"
-                        >
-                            <ChevronRight size={14} />
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={stepForward}
+                        disabled={!canStepForward}
+                        className="p-1.5 rounded-lg hover:bg-wash active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+                        title={`${isStoredAudio ? 'Forward 15s' : 'Next line'} (${READER_AUDIO_KEY_LABELS.forward})`}
+                        aria-keyshortcuts="ArrowRight"
+                    >
+                        {isStoredAudio ? <RotateCw size={13} /> : <ChevronRight size={14} />}
+                    </button>
 
                     <button
                         type="button"
@@ -565,15 +558,11 @@ export function ReaderAudioPlayer({
 
                     <button
                         type="button"
-                        onClick={() => {
-                            const speeds = [1.0, 1.25, 1.5, 0.8];
-                            const nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.length;
-                            const nextSpeed = speeds[nextIdx];
-                            updateReaderSetting('ttsSpeed', nextSpeed);
-                            if (showToast) showToast(`Playback speed: ${nextSpeed}×`, 'info');
-                        }}
-                        className="px-2 py-1 rounded-xl bg-wash hover:bg-wash-strong border reader-ui-border text-[11px] font-mono font-bold text-ink-800 transition-colors cursor-pointer"
-                        title="Cycle playback speed"
+                        onClick={() =>
+                            updateReaderSetting('ttsSpeed', nextTtsSpeed(playbackSpeed))
+                        }
+                        className="min-w-[3.25rem] px-2 py-1 rounded-xl bg-wash hover:bg-wash-strong border reader-ui-border text-[11px] font-mono font-bold tabular-nums transition-colors cursor-pointer"
+                        title="Playback speed"
                     >
                         {playbackSpeed}×
                     </button>
