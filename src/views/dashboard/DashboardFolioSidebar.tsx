@@ -2,16 +2,13 @@
  * @module views/dashboard/DashboardFolioSidebar
  * Left sticky folio column on the Dashboard view: book cover artwork & upload/generate
  * actions, manuscript stats telemetry, reading mode launcher, editorial review launcher,
- * EPUB/MP3/script exports, Audio Autopilot status bar, and Story Reset dropdown.
+ * the Export menu, Audio Autopilot status bar, and Story Reset dropdown.
  */
 
 import React, { useState } from 'react';
 import {
-    Book,
     BookCoverAudioArt,
     BookOpen,
-    Download,
-    FileText,
     Globe,
     Headphones,
     Image,
@@ -28,6 +25,7 @@ import type { StoryResetStageKey } from '@/domain/lifecycle';
 import { findNextUnwrittenScene, getCoverStyleIndex } from '@/domain/story';
 import { useUiStore } from '@/stores';
 import { storyStore } from '@/services/storage';
+import { ExportMenu } from './ExportMenu';
 import { GeneratedWorldModal } from './GeneratedWorldModal';
 import type { DashboardAudioSummary, DashboardStory } from './types';
 
@@ -388,72 +386,30 @@ export function DashboardFolioSidebar({
 
                 {/* Manuscript & Audio Export Actions */}
                 <div className="pt-2 border-t border-edge-soft space-y-2.5">
-                    <div className="flex flex-wrap gap-2">
-                        <button
-                            onClick={handleExportEpub}
-                            className="flex-1 min-w-[115px] py-2 px-3 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-                            title={
-                                storyAudioSummary.readyCount > 0
-                                    ? `Export Formatted EPUB (${storyAudioSummary.readyCount} audio scenes bundled)`
-                                    : 'Export Formatted EPUB'
-                            }
-                        >
-                            <Book size={13} className="text-gold-ink" />
-                            <span>Export EPUB</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleExportPdf}
-                            className="flex-1 min-w-[115px] py-2 px-3 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-                            title="Print the manuscript, or save it as a PDF from the print window"
-                        >
-                            <FileText size={13} className="text-gold-ink" />
-                            <span>Export PDF</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleExportMarkdown}
-                            className="flex-1 min-w-[115px] py-2 px-3 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-                            title="Export the manuscript as Markdown (.md)"
-                        >
-                            <FileText size={13} className="text-gold-ink" />
-                            <span>Export Markdown</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleDownloadStoryAudio}
-                            disabled={
-                                isExportingStoryAudio ||
-                                isExportingSequenceAudio ||
-                                isExportingSceneAudio
-                            }
-                            data-testid="export-story-mp3-btn"
-                            className="flex-1 min-w-[115px] py-2 px-3 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer disabled:opacity-40"
-                            title="Stitch generated scene audio into a full story MP3"
-                        >
-                            {isExportingStoryAudio ? (
-                                <>
-                                    <Loader2 size={13} className="animate-spin text-gold-ink" />
-                                    <span>Exporting MP3…</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Download size={13} className="text-gold-ink" />
-                                    <span>Export MP3</span>
-                                </>
-                            )}
-                        </button>
-                        {story.writing_mode === 'audio_drama' && (
-                            <button
-                                onClick={handleExportAudioDramaTxt}
-                                className="w-full py-1.5 px-3 rounded-xl bg-surface hover:bg-wash border border-edge-strong text-ink-700 hover:text-ink-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-                                title="Export Full Audio Drama Script (.txt) formatted for Qwen 3 TTS"
-                            >
-                                <FileText size={13} className="text-ink-500" />
-                                <span>Script (.txt)</span>
-                            </button>
-                        )}
-                    </div>
+                    <ExportMenu
+                        items={[
+                            { id: 'epub', label: 'EPUB', onSelect: handleExportEpub },
+                            { id: 'pdf', label: 'PDF', onSelect: handleExportPdf },
+                            { id: 'markdown', label: 'Markdown', onSelect: handleExportMarkdown },
+                            {
+                                id: 'mp3',
+                                label: 'MP3',
+                                onSelect: handleDownloadStoryAudio,
+                                busy: isExportingStoryAudio,
+                                disabled: isExportingSequenceAudio || isExportingSceneAudio,
+                                testId: 'export-story-mp3-btn'
+                            },
+                            ...(story.writing_mode === 'audio_drama'
+                                ? [
+                                      {
+                                          id: 'script',
+                                          label: 'Script',
+                                          onSelect: handleExportAudioDramaTxt
+                                      }
+                                  ]
+                                : [])
+                        ]}
+                    />
 
                     {(storyAudioSummary.totalDrafted > 0 || storyAudioSummary.readyCount > 0) && (
                         <div className="bg-inset p-2.5 rounded-xl border border-edge-soft space-y-1.5">

@@ -48,12 +48,13 @@ function openFirstScene() {
 /**
  * One entry per screen. `view` is the id `setView` takes. `before` runs in the page once the
  * screen is up. `each` names controls to click one at a time (tabs, mostly), auditing after each
- * click, so every tab's content is checked.
+ * click, so every tab's content is checked. `open` names one control that opens a menu, audited
+ * while it is open.
  */
 const SCREENS = [
     { view: 'library' },
     { view: 'setup' },
-    { view: 'dashboard' },
+    { view: 'dashboard', open: '[data-testid="export-menu-trigger"]' },
     { view: 'cast' },
     { view: 'relationships' },
     { view: 'lore' },
@@ -202,6 +203,11 @@ async function auditViewport(browser, baseUrl, viewport, opts) {
             return closed.length;
         });
         if (unfolded) await audit(`${screen.view} / unfolded`);
+        if (screen.open) {
+            await page.locator(screen.open).first().click();
+            await audit(`${screen.view} / menu`);
+            await page.keyboard.press('Escape');
+        }
         if (!screen.each) continue;
         const count = await page.locator(screen.each).count();
         for (let i = 1; i < count; i += 1) {

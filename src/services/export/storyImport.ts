@@ -22,11 +22,21 @@ export interface ImportedAudioManifestEntry {
     cueTimeline?: unknown[] | null;
 }
 
+export interface ImportedSequenceAudioManifestEntry {
+    href?: string;
+    durationSec?: number;
+    includedSceneIndices?: number[];
+    totalScenesInStructure?: number;
+    sceneHashes?: Record<string, string>;
+}
+
 export interface ParsedStoryImportPayload {
     story: Record<string, unknown>;
     images: Record<string, string> | null;
     zipInstance: JSZipArchive | null;
     audioManifest: Record<string, ImportedAudioManifestEntry> | null;
+    /** Sequence MP3s by sequence index. Absent in EPUBs exported before they were packed. */
+    sequenceAudioManifest?: Record<string, ImportedSequenceAudioManifestEntry> | null;
 }
 
 export interface ConfirmOverwriteParams {
@@ -38,7 +48,8 @@ export interface PersistImportedStoryOptions {
     confirmOverwrite: (params: ConfirmOverwriteParams) => Promise<boolean>;
     storyStore?: Pick<StoryStore, 'loadStory' | 'saveStory'>;
     imageStore?: Pick<ImageStore, 'saveImage' | 'getImage'>;
-    audioStore?: Pick<AudioStore, 'deleteStoryAudio' | 'saveSceneAudio' | 'getSceneAudio'>;
+    audioStore?: Pick<AudioStore, 'deleteStoryAudio' | 'saveSceneAudio' | 'getSceneAudio'> &
+        Partial<Pick<AudioStore, 'saveSequenceAudio'>>;
     onAfterAudioImport?: (storyId: string) => Promise<void> | void;
 }
 
@@ -92,6 +103,7 @@ export async function parseStoryImportFile(file: File): Promise<ParsedStoryImpor
             story?: Record<string, unknown>;
             images?: Record<string, string> | null;
             audioManifest?: Record<string, ImportedAudioManifestEntry> | null;
+            sequenceAudioManifest?: Record<string, ImportedSequenceAudioManifestEntry> | null;
         } | null;
 
         if (!dbData || !dbData.story || typeof dbData.story !== 'object') {
@@ -102,7 +114,8 @@ export async function parseStoryImportFile(file: File): Promise<ParsedStoryImpor
             story: dbData.story,
             images: dbData.images || null,
             zipInstance,
-            audioManifest: dbData.audioManifest || null
+            audioManifest: dbData.audioManifest || null,
+            sequenceAudioManifest: dbData.sequenceAudioManifest || null
         };
     }
 
@@ -295,6 +308,28 @@ export async function persistImportedStory(
                             importedAudioCount++;
                         }
                     }
+                }
+            }
+
+            if (typeof targetAudioStore.saveSequenceAudio === 'function') {
+                for (const [key, meta] of Object.entries(payload.sequenceAudioManifest || {})) {
+                    const seqIdx = parseInt(key, 10);
+                    if (!Number.isFinite(seqIdx)) continue;
+                    const href = meta?.href || `Audio/sequence_${seqIdx}.mp3`;
+                    const audioFile =
+                        payload.zipInstance.file(href.startsWith('OEBPS/') ? href : `OEBPS/${href}`) ||
+                        payload.zipInstance.file(href);
+                    if (!audioFile) continue;
+                    await targetAudioStore.saveSequenceAudio({
+                        storyId: newId,
+                        seqIdx,
+                        blob: new Blob([await audioFile.async('arraybuffer')], { type: 'audio/mpeg' }),
+                        mimeType: 'audio/mpeg',
+                        durationSec: meta?.durationSec || 0,
+                        includedSceneIndices: meta?.includedSceneIndices || [],
+                        totalScenesInStructure: meta?.totalScenesInStructure || 0,
+                        sceneHashes: meta?.sceneHashes || {}
+                    });
                 }
             }
 
