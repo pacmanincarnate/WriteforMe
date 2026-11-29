@@ -7,6 +7,7 @@ import React, { useMemo, useState } from 'react';
 import { RotateCcw, Search } from '@/components';
 import { usePromptOverrides } from '@/hooks';
 import type { EditablePromptView } from '@/prompts/overrides';
+import { downloadBlob } from '@/services/browser';
 
 interface PromptEditorProps {
     prompt: EditablePromptView;
@@ -111,9 +112,57 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ prompt, onSave, onReset }) 
 };
 
 export const SettingsPromptsTab: React.FC = () => {
-    const { prompts, savePrompt, resetPrompt } = usePromptOverrides();
+    const { prompts, savePrompt, resetPrompt, exportPrompts, importPrompts } = usePromptOverrides();
     const [query, setQuery] = useState('');
     const [openKey, setOpenKey] = useState<string | null>(null);
+    const [notice, setNotice] = useState<{ text: string; warning?: string; failed?: boolean } | null>(null);
+    /** A picked file that would replace saved wordings, held until the user says so. */
+    const [pending, setPending] = useState<{ fileText: string; names: string[] } | null>(null);
+    // Editors keep their own draft, so they are remounted when an import replaces the wording under them.
+    const [importCount, setImportCount] = useState(0);
+
+    const exportFile = () => {
+        const file = exportPrompts();
+        downloadBlob(
+            new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }),
+            `ellipsisprose-prompts-${file.exportedAt.slice(0, 10)}.json`
+        );
+    };
+
+    const runImport = (fileText: string, replace: boolean) => {
+        const result = importPrompts(fileText, replace);
+        setPending(null);
+        if ('error' in result) {
+            setNotice({ text: result.error, failed: true });
+            return;
+        }
+        const { imported, replaced, notInUse, unknown } = result.report;
+        if (result.pending) {
+            setNotice(null);
+            setPending({ fileText, names: replaced });
+            return;
+        }
+        const parts = [`Imported ${imported.length} ${imported.length === 1 ? 'prompt' : 'prompts'}.`];
+        if (unknown.length > 0) parts.push(`${unknown.length} skipped, not in this version.`);
+        setNotice({
+            text: parts.join(' '),
+            warning: notInUse.length > 0 ? `Not in use, tag missing: ${notInUse.join(', ')}.` : undefined
+        });
+        setImportCount((n) => n + 1);
+    };
+
+    const importFile = async (file: File) => {
+        try {
+            runImport(await file.text(), false);
+        } catch {
+            setNotice({ text: 'That file could not be read.', failed: true });
+        }
+    };
+
+    const saveAndClear = (key: string, wording: string) => {
+        setNotice(null);
+        return savePrompt(key, wording);
+    };
 
     const groups = useMemo(() => {
         const needle = query.trim().toLowerCase();
@@ -138,17 +187,72 @@ export const SettingsPromptsTab: React.FC = () => {
                     the app reads replies by is refused.{edited > 0 ? ` ${edited} edited.` : ''}
                 </p>
             </div>
-            <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
-                <input
-                    type="search"
-                    aria-label="Search prompts"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search prompts"
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-edge-strong bg-surface text-xs text-ink-900"
-                />
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative basis-full sm:basis-0 sm:flex-1">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+                    <input
+                        type="search"
+                        aria-label="Search prompts"
+                        value={query}
+                        onChange={(e) => {
+                            setQuery(e.target.value);
+                            setNotice(null);
+                        }}
+                        placeholder="Search prompts"
+                        className="w-full pl-9 pr-3 py-2 rounded-xl border border-edge-strong bg-surface text-xs text-ink-900"
+                    />
+                </div>
+                <label className="py-2 px-3 rounded-xl text-xs font-bold border border-edge-strong text-ink-800 hover:bg-lift flex items-center justify-center cursor-pointer whitespace-nowrap max-sm:flex-1 max-sm:min-h-11 focus-within:ring-2 focus-within:ring-edge-strong">
+                    Import
+                    <input
+                        type="file"
+                        accept=".json,application/json"
+                        className="sr-only"
+                        data-testid="prompts-import-input"
+                        onChange={(e) => {
+                            const picked = e.target.files?.[0];
+                            if (picked) void importFile(picked);
+                            e.target.value = '';
+                        }}
+                    />
+                </label>
+                <button
+                    type="button"
+                    onClick={exportFile}
+                    disabled={edited === 0}
+                    className="py-2 px-3 rounded-xl text-xs font-bold border border-edge-strong text-ink-800 hover:bg-lift flex items-center justify-center cursor-pointer whitespace-nowrap max-sm:flex-1 max-sm:min-h-11 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default"
+                >
+                    Export
+                </button>
             </div>
+            {pending && (
+                <div role="alertdialog" aria-label="Replace edited prompts" className="flex flex-wrap items-center gap-2 text-[11px] text-ink-700">
+                    <span className="basis-full sm:basis-0 sm:flex-1">
+                        Replace {pending.names.length} edited {pending.names.length === 1 ? 'prompt' : 'prompts'}?{' '}
+                        {pending.names.join(', ')}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setPending(null)}
+                        className="py-1.5 px-3 rounded-lg text-xs font-bold border border-edge-strong text-ink-700 cursor-pointer"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => runImport(pending.fileText, true)}
+                        className="py-1.5 px-3 rounded-lg text-xs font-bold bg-btn text-btn-ink cursor-pointer"
+                    >
+                        Replace
+                    </button>
+                </div>
+            )}
+            {notice && (
+                <p role={notice.failed ? 'alert' : 'status'} className={`text-[11px] ${notice.failed ? 'text-blush-700' : 'text-ink-500'}`}>
+                    {notice.text}
+                    {notice.warning && <span className="text-blush-700"> {notice.warning}</span>}
+                </p>
+            )}
             {groups.length === 0 && <p className="text-xs text-ink-500">No prompt matches.</p>}
             {groups.map(([group, items]) => (
                 <div key={group} className="space-y-1.5">
@@ -182,7 +286,14 @@ export const SettingsPromptsTab: React.FC = () => {
                                         )}
                                     </span>
                                 </button>
-                                {open && <PromptEditor prompt={prompt} onSave={savePrompt} onReset={resetPrompt} />}
+                                {open && (
+                                    <PromptEditor
+                                        key={importCount}
+                                        prompt={prompt}
+                                        onSave={saveAndClear}
+                                        onReset={resetPrompt}
+                                    />
+                                )}
                             </div>
                         );
                     })}
