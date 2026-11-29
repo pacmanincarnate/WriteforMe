@@ -266,7 +266,7 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     requestConfirm={vi.fn()}
                     story={story}
                     setStory={setStory}
-                    audioDramaSettings={{ ...DEFAULT_AUDIO_DRAMA_SETTINGS, backend: 'hybrid', pipelineTier: 3 } as AudioDramaSettings}
+                    audioDramaSettings={{ ...DEFAULT_AUDIO_DRAMA_SETTINGS, backend: 'hybrid', pipelineTier: 4 } as AudioDramaSettings}
                     updateAudioDramaSetting={updateAudioDramaSetting}
                     ttsActiveDevice="wasm"
                     isAuditioningVoice={false}
@@ -350,6 +350,12 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
             findButton('Audio Drama').click();
         });
         expect(container.textContent).toContain('Audio Drama Multi-Voice Production');
+        const tierButtons = Array.from(
+            container.querySelectorAll('[aria-label="TTS Generation Pipeline"] [role="radio"]')
+        );
+        expect(tierButtons.length).toBe(5);
+        expect(tierButtons.filter((b) => b.getAttribute('aria-checked') === 'true').length).toBe(1);
+        expect(container.textContent).toContain('Drama-3 Per-Line');
         expect(container.textContent).toContain('Nora Vale');
         act(() => {
             findButton('Audition Voice').click();
@@ -613,7 +619,7 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     requestConfirm={vi.fn()}
                     story={story}
                     setStory={setStory}
-                    audioDramaSettings={{ ...DEFAULT_AUDIO_DRAMA_SETTINGS, backend: 'hybrid', pipelineTier: 3 } as AudioDramaSettings}
+                    audioDramaSettings={{ ...DEFAULT_AUDIO_DRAMA_SETTINGS, backend: 'hybrid', pipelineTier: 4 } as AudioDramaSettings}
                     updateAudioDramaSetting={vi.fn()}
                     ttsActiveDevice="wasm"
                     isAuditioningVoice={false}

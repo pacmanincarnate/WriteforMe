@@ -53,7 +53,14 @@ describe('Config Banks & Audio Settings Migration', () => {
     it('exports complete voice catalogs and migrates legacy audio drama settings cleanly', () => {
         expect(KOKORO_VOICES.length).toBeGreaterThanOrEqual(29);
         expect(KOKORO_VOICE_GROUPS).toHaveLength(5);
-        expect(TTS_PIPELINE_TIERS).toHaveLength(4);
+        expect(TTS_PIPELINE_TIERS).toHaveLength(5);
+        expect(TTS_PIPELINE_TIERS.map((t) => t.id)).toEqual([
+            'system',
+            'kokoro',
+            'breeze',
+            'drama3_lines',
+            'hybrid'
+        ]);
         expect(ELEVENLABS_VOICES).toHaveLength(21);
         expect(GEMINI_PREBUILT_VOICES).toHaveLength(30);
 
@@ -64,17 +71,36 @@ describe('Config Banks & Audio Settings Migration', () => {
             dramaCpuExpertLayers: 99,
             mossModelId: 'legacy'
         });
-        expect(migrated.pipelineTier).toBe(3);
+        expect(migrated.pipelineTier).toBe(4);
         expect(migrated.backend).toBe('hybrid');
         expect(migrated.audioCppUrl).toBe('http://127.0.0.1:8080');
         expect(migrated.breezeModelId).toBe('breeze-tts');
         expect(migrated.dramaCpuExpertLayers).toBe(40);
         expect('mossModelId' in migrated).toBe(false);
-        expect(DEFAULT_AUDIO_DRAMA_SETTINGS.pipelineTier).toBe(3);
+        expect(DEFAULT_AUDIO_DRAMA_SETTINGS.pipelineTier).toBe(4);
         expect(DEFAULT_AUDIO_DRAMA_SETTINGS.dramaAudioTemperature).toBe(1.0);
         expect(DEFAULT_AUDIO_DRAMA_SETTINGS.dramaAudioTopP).toBe(0.9);
         expect(DEFAULT_AUDIO_DRAMA_SETTINGS.dramaAudioTopK).toBe(30);
         expect(migrated.dramaAudioTemperature).toBe(1.0);
+
+        const migratedLegacyHybrid = migrateAudioDramaSettings({
+            pipelineTier: 3,
+            backend: 'hybrid'
+        });
+        expect(migratedLegacyHybrid.pipelineTier).toBe(4);
+        expect(migratedLegacyHybrid.backend).toBe('hybrid');
+
+        const migratedDrama3LinesByBackend = migrateAudioDramaSettings({
+            backend: 'drama3_lines'
+        });
+        expect(migratedDrama3LinesByBackend.pipelineTier).toBe(3);
+        expect(migratedDrama3LinesByBackend.backend).toBe('drama3_lines');
+
+        const migratedDrama3LinesByTier = migrateAudioDramaSettings({
+            pipelineTier: 3
+        });
+        expect(migratedDrama3LinesByTier.pipelineTier).toBe(3);
+        expect(migratedDrama3LinesByTier.backend).toBe('drama3_lines');
 
         const migratedLegacyDefault = migrateAudioDramaSettings({ dramaAudioTemperature: 0.9 });
         expect(migratedLegacyDefault.dramaAudioTemperature).toBe(1.0);

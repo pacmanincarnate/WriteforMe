@@ -24,7 +24,9 @@ import {
     bisectChunk,
     checkBoundaryTruncation,
     chunkAudioDramaTurns,
+    chunkAudioDramaTurnsLineByLine,
     chunkNovelProseForDrama3,
+    chunkNovelProseForDrama3LineByLine,
     classifyParentheticalTag,
     computeRmsDb,
     computeSceneVoiceSignatureHash,
@@ -251,6 +253,8 @@ export async function runStudioRenderJob({
         }
         return (h >>> 0).toString(36);
     };
+    const isLineByLineDrama3 =
+        effectiveSettings.backend === 'drama3_lines' || effectiveSettings.pipelineTier === 3;
     const allChunks: ExtendedDramaSegment[] = [];
     for (let itemIdx = 0; itemIdx < proseTexts.length; itemIdx++) {
         const item = proseTexts[itemIdx];
@@ -264,15 +268,21 @@ export async function runStudioRenderJob({
                 collapseNarrator: false
             }) as unknown as DramaTurnLike[];
             if (rawParsed && rawParsed.length > 0) {
-                sceneChunks = chunkAudioDramaTurns(rawParsed, {
-                    maxSpeakersPerChunk: 4,
-                    sceneSeed
-                }) as ExtendedDramaSegment[];
+                sceneChunks = (
+                    isLineByLineDrama3
+                        ? chunkAudioDramaTurnsLineByLine(rawParsed, { sceneSeed })
+                        : chunkAudioDramaTurns(rawParsed, {
+                              maxSpeakersPerChunk: 4,
+                              sceneSeed
+                          })
+                ) as ExtendedDramaSegment[];
             }
         } else {
-            sceneChunks = chunkNovelProseForDrama3(item.text, {
-                sceneSeed
-            }) as unknown as ExtendedDramaSegment[];
+            sceneChunks = (
+                isLineByLineDrama3
+                    ? chunkNovelProseForDrama3LineByLine(item.text, { sceneSeed })
+                    : chunkNovelProseForDrama3(item.text, { sceneSeed })
+            ) as unknown as ExtendedDramaSegment[];
         }
         if (sceneChunks && sceneChunks.length > 0) {
             sceneChunks.forEach((c, cIdx) => {
@@ -1294,6 +1304,9 @@ export const StudioPipeline = {
     splitIntoSpokenSubTurns,
     estimateDramaTurnSeconds,
     chunkAudioDramaTurns,
+    chunkAudioDramaTurnsLineByLine,
+    chunkNovelProseForDrama3,
+    chunkNovelProseForDrama3LineByLine,
     isValidVoiceDesignProfile,
     synthesizeVoiceDesignProfile,
     studioTargetF0Band,
