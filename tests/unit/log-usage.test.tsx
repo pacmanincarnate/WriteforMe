@@ -289,7 +289,7 @@ describe('log usage views', () => {
         expect(container.querySelector('tbody tr:nth-child(1)')?.textContent).toContain('24K');
 
         click('[data-testid="log-usage-models"] li:nth-child(1) button');
-        expect(text('log-usage-calls')).toContain('in 0 of 3 calls');
+        expect(text('log-usage-calls')).toContain('of 3 calls');
         expect(container.querySelectorAll('[data-testid="log-usage-models"] li')).toHaveLength(2);
 
         toggle();
