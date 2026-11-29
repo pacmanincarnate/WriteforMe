@@ -128,6 +128,7 @@ describe('the review panel', () => {
             const root = roots.pop();
             act(() => root?.unmount());
         }
+        useFeatureOptionsStore.getState().setOption('reviewNewLore', false);
         document.body.innerHTML = '';
     });
 
@@ -156,6 +157,7 @@ describe('the review panel', () => {
                     />
                 )
             );
+        useFeatureOptionsStore.getState().setOption('reviewNewLore', true);
         render();
         expect(host.querySelector('[data-testid="lore-proposals"]')).toBeNull();
 
@@ -176,6 +178,22 @@ describe('the review panel', () => {
         expect(loreProposals(box.story).map((p) => p.topic)).toEqual(['Custom: The Ninth-Year Flood']);
         expect(box.story.lore).toHaveLength(2);
 
+        // The switch is the Settings option, inverted: on adds everything that waits and stops review.
+        const auto = host.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+        expect(auto.getAttribute('aria-checked')).toBe('false');
+        box.story = queueLoreProposals(box.story, [{ topic: 'Rumour', detail: 'Unfounded.' }], { act: 1, scene: 2 }).story;
+        render();
+        await act(async () => {
+            auto.click();
+        });
+        expect(useFeatureOptionsStore.getState().options.reviewNewLore).toBe(false);
+        expect(loreProposals(box.story)).toEqual([]);
+        expect((box.story.lore || []).map((l) => l.topic)).toEqual(['Old', 'Law: Ferry Tolls', 'Custom: The Ninth-Year Flood', 'Rumour']);
+        expect(host.querySelector('[data-testid="lore-proposals"]')).toBeNull();
+
+        useFeatureOptionsStore.getState().setOption('reviewNewLore', true);
+        box.story = queueLoreProposals(box.story, [{ topic: 'Rumour 2', detail: 'Unfounded.' }], { act: 1, scene: 2 }).story;
+        render();
         const dismissAll = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Dismiss All')!;
         act(() => dismissAll.click());
         expect('pending_lore' in box.story).toBe(false);

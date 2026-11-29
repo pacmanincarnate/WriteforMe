@@ -5,12 +5,17 @@
  */
 
 import React from 'react';
+import { Switch } from '@/components/common';
+import { AUTO_APPROVE_LORE_LABEL } from '@/config';
 import { CHARACTER_LINES_CHOICES, isCharacterLinesMode } from '@/domain/cast';
 import { useFeatureOptionsStore, type FeatureOptions } from '@/stores';
 
-type BooleanOption = { [K in keyof FeatureOptions]: FeatureOptions[K] extends boolean ? K : never }[keyof FeatureOptions];
+type BooleanOption = {
+    [K in keyof FeatureOptions]: FeatureOptions[K] extends boolean ? K : never;
+}[keyof FeatureOptions];
 
-const TOGGLES: Array<{ key: BooleanOption; title: string; help: string }> = [
+/** `inverted`: the switch shows on when the stored option is off. */
+const TOGGLES: Array<{ key: BooleanOption; title: string; help: string; inverted?: boolean }> = [
     {
         key: 'secretLeakCheck',
         title: 'Secret Leak Check',
@@ -28,8 +33,9 @@ const TOGGLES: Array<{ key: BooleanOption; title: string; help: string }> = [
     },
     {
         key: 'reviewNewLore',
-        title: 'Review New Lore',
-        help: 'While writing, the model picks up new world facts and adds them to the story\u2019s lore by itself. With this on, each new fact waits on the Lore page until you approve or dismiss it. A fact that is waiting is not used in later scenes.'
+        inverted: true,
+        title: AUTO_APPROVE_LORE_LABEL,
+        help: 'While writing, the model picks up new world facts. With this on, they go straight into the story\u2019s lore. With it off, each one waits on the World page until you approve or dismiss it, and is not used in later scenes while it waits.'
     },
     {
         key: 'promptCacheMarks',
@@ -43,30 +49,23 @@ export const SettingsFeatureOptions: React.FC = () => {
     const setOption = useFeatureOptionsStore((s) => s.setOption);
     return (
         <>
-            {TOGGLES.map(({ key, title, help }) => (
-                <div key={key} className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
-                    <div className="space-y-0.5 pr-4">
-                        <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">{title}</span>
-                        <p className="text-xs text-ink-500">{help}</p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setOption(key, !options[key])}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                            options[key] ? 'bg-btn' : 'bg-mist-300'
-                        }`}
-                        role="switch"
-                        aria-checked={options[key]}
-                        aria-label={`Toggle ${title}`}
+            {TOGGLES.map(({ key, title, help, inverted }) => {
+                const on = inverted ? !options[key] : options[key];
+                return (
+                    <div
+                        key={key}
+                        className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl"
                     >
-                        <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform shadow-sm ${
-                                options[key] ? 'translate-x-6' : 'translate-x-1'
-                            }`}
-                        />
-                    </button>
-                </div>
-            ))}
+                        <div className="space-y-0.5 pr-4">
+                            <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
+                                {title}
+                            </span>
+                            <p className="text-xs text-ink-500">{help}</p>
+                        </div>
+                        <Switch checked={on} onChange={() => setOption(key, !options[key])} name={title} />
+                    </div>
+                );
+            })}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 bg-inset border border-edge-strong rounded-xl">
                 <div className="space-y-0.5 pr-4 min-w-0">
                     <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">

@@ -382,8 +382,12 @@ export const NANO_GPT_DEFAULT_MODELS: readonly ModelDescriptor[] = [
     }
 ];
 
+/** One name for the lore option, on the proposals panel and in Settings. Stored inverted as `reviewNewLore`. */
+export const AUTO_APPROVE_LORE_LABEL = 'Auto-Approve New Lore';
+
 /** The one name for the writing mode choice, and for each mode. */
 export const WRITING_MODE_TITLE = 'Writing mode';
+
 export const WRITING_MODE_LABELS = {
     novel: 'Novel',
     full_cast: 'Full-Cast Novel',
