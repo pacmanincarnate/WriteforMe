@@ -1,6 +1,6 @@
 /**
  * @module views/settings/SettingsAudioDramaTab
- * Audio Drama tab (`settingsTab === 'audio_drama'`): 4-tier TTS slider, Audio.cpp hybrid studio,
+ * Audio Drama tab (`settingsTab === 'audio_drama'`): 5-tier TTS slider, Audio.cpp hybrid studio,
  * Gemini/OpenRouter/Kokoro/System configuration panels, cadence timing, and Cast Voice Roster & Auditions.
  */
 
@@ -47,7 +47,7 @@ function formatBackendBadge(
     voiceDesc: string,
     speakerName: string
 ): string {
-    if (backend === 'hybrid' || backend === 'audiocpp') return '';
+    if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') return '';
     if (backend === 'breeze') return 'Breeze 2 Instruct Profile';
     if (backend === 'system') return 'Device System Voice';
     if (backend === 'openrouter') return `ElevenLabs: ${mapCharacterToElevenLabsVoice(voiceDesc, speakerName)}`;
@@ -101,13 +101,19 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
               ? 0
               : currentBackend === 'breeze'
                 ? 2
-                : currentBackend === 'browser' || currentBackend === 'kokoro'
-                  ? 1
-                  : 3;
-    const activeTier = TTS_PIPELINE_TIERS[currentTierIndex] || TTS_PIPELINE_TIERS[3];
+                : currentBackend === 'drama3_lines' || currentBackend === 'drama3'
+                  ? 3
+                  : currentBackend === 'browser' || currentBackend === 'kokoro'
+                    ? 1
+                    : 4;
+    const activeTier =
+        TTS_PIPELINE_TIERS[currentTierIndex] || TTS_PIPELINE_TIERS[TTS_PIPELINE_TIERS.length - 1];
     const isDeterministic = audioDramaSettings.enableDeterministicSeed !== false;
     const isLocalStudioBackend =
-        currentBackend === 'hybrid' || currentBackend === 'breeze' || currentBackend === 'audiocpp';
+        currentBackend === 'hybrid' ||
+        currentBackend === 'drama3_lines' ||
+        currentBackend === 'breeze' ||
+        currentBackend === 'audiocpp';
 
     // Narrator identity computation
     const narratorDesc = getVoiceDescriptionForCharacter('Narrator', story);
@@ -246,7 +252,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         <input
                             type="range"
                             min="0"
-                            max="3"
+                            max={TTS_PIPELINE_TIERS.length - 1}
                             step="1"
                             value={currentTierIndex}
                             onChange={(e) => {
@@ -291,7 +297,10 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         <div className="text-[10px] font-mono text-gold-ink shrink-0 bg-surface/80 px-2 py-1 rounded-md border border-gold-edge/60">
                             {activeTier.tier === 0
                                 ? 'Zero setup required'
-                                : `Smart fallback → ${TTS_PIPELINE_TIERS[activeTier.tier - 1]?.shortLabel || 'System'}`}
+                                : `Smart fallback → ${
+                                      TTS_PIPELINE_TIERS.find((t) => t.id === activeTier.fallbackTo)
+                                          ?.shortLabel || 'System'
+                                  }`}
                         </div>
                     </div>
                 </div>

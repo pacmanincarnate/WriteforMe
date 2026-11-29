@@ -1,7 +1,7 @@
 /**
  * @module config/audioVoices
  * Static TTS voice catalogs (Kokoro, ElevenLabs, Gemini 3.8 Studio),
- * 4-tier pipeline definitions, default audio studio settings, and migration.
+ * 5-tier pipeline definitions, default audio studio settings, and migration.
  */
 
 import { DEFAULT_TTS_MODELS } from './defaults';
@@ -24,8 +24,8 @@ export interface KokoroVoiceGroup {
 }
 
 export interface TtsPipelineTier {
-    id: 'system' | 'kokoro' | 'breeze' | 'hybrid';
-    tier: 0 | 1 | 2 | 3;
+    id: 'system' | 'kokoro' | 'breeze' | 'drama3_lines' | 'hybrid';
+    tier: 0 | 1 | 2 | 3 | 4;
     label: string;
     shortLabel: string;
     category: string;
@@ -37,7 +37,7 @@ export interface TtsPipelineTier {
 export interface AudioDramaSettings {
     enabled: boolean;
     pipelineTier: number;
-    backend: 'system' | 'kokoro' | 'breeze' | 'hybrid';
+    backend: 'system' | 'kokoro' | 'breeze' | 'drama3_lines' | 'hybrid';
     audioCppUrl: string;
     studioBridgeUrl: string;
     breezeModelId: string;
@@ -161,8 +161,18 @@ export const TTS_PIPELINE_TIERS: readonly TtsPipelineTier[] = [
         fallbackTo: 'kokoro'
     },
     {
-        id: 'hybrid',
+        id: 'drama3_lines',
         tier: 3,
+        label: 'Consistent: Drama-3 Per-Line',
+        shortLabel: 'Drama-3 Per-Line',
+        category: 'Consistent',
+        badge: 'Anti-Drift',
+        desc: 'Synthesizes each script line individually with Fish Audio Drama-3 using Breeze 2 master voices. Slightly less organic pacing, but strongly resists multi-turn voice drift.',
+        fallbackTo: 'breeze'
+    },
+    {
+        id: 'hybrid',
+        tier: 4,
         label: 'Dramatic Reading: Hybrid Breeze 2 and Drama-3',
         shortLabel: 'Hybrid Breeze 2 & Drama-3',
         category: 'Dramatic Reading',
@@ -174,7 +184,7 @@ export const TTS_PIPELINE_TIERS: readonly TtsPipelineTier[] = [
 
 export const DEFAULT_AUDIO_DRAMA_SETTINGS: AudioDramaSettings = {
     enabled: true,
-    pipelineTier: 3,
+    pipelineTier: 4,
     backend: 'hybrid',
     audioCppUrl: DEFAULT_SERVICE_URLS.audioCpp,
     studioBridgeUrl: DEFAULT_SERVICE_URLS.audioStudioBridge,
@@ -215,14 +225,19 @@ export function migrateAudioDramaSettings(saved: Record<string, unknown> | null 
     if (!saved || typeof saved !== 'object') return { ...DEFAULT_AUDIO_DRAMA_SETTINGS };
     const migrated: Record<string, unknown> = { ...DEFAULT_AUDIO_DRAMA_SETTINGS, ...saved };
 
-    const tierBackends: Array<'system' | 'kokoro' | 'breeze' | 'hybrid'> = ['system', 'kokoro', 'breeze', 'hybrid'];
-    if (typeof saved.pipelineTier === 'number' && saved.pipelineTier >= 0 && saved.pipelineTier <= 3) {
-        const tier = Math.round(saved.pipelineTier);
-        migrated.pipelineTier = tier;
-        migrated.backend = tierBackends[tier];
-    } else if (saved.backend === 'audiocpp' || saved.backend === 'hybrid') {
-        migrated.pipelineTier = 3;
+    const tierBackends: Array<'system' | 'kokoro' | 'breeze' | 'drama3_lines' | 'hybrid'> = [
+        'system',
+        'kokoro',
+        'breeze',
+        'drama3_lines',
+        'hybrid'
+    ];
+    if (saved.backend === 'audiocpp' || saved.backend === 'hybrid') {
+        migrated.pipelineTier = 4;
         migrated.backend = 'hybrid';
+    } else if (saved.backend === 'drama3_lines' || saved.backend === 'drama3') {
+        migrated.pipelineTier = 3;
+        migrated.backend = 'drama3_lines';
     } else if (saved.backend === 'breeze') {
         migrated.pipelineTier = 2;
         migrated.backend = 'breeze';
@@ -232,10 +247,14 @@ export function migrateAudioDramaSettings(saved: Record<string, unknown> | null 
     } else if (saved.backend === 'system') {
         migrated.pipelineTier = 0;
         migrated.backend = 'system';
-    } else if (typeof migrated.pipelineTier === 'number' && migrated.pipelineTier >= 0 && migrated.pipelineTier <= 3) {
+    } else if (typeof saved.pipelineTier === 'number' && saved.pipelineTier >= 0 && saved.pipelineTier <= 4) {
+        const tier = Math.round(saved.pipelineTier);
+        migrated.pipelineTier = tier;
+        migrated.backend = tierBackends[tier];
+    } else if (typeof migrated.pipelineTier === 'number' && migrated.pipelineTier >= 0 && migrated.pipelineTier <= 4) {
         migrated.backend = tierBackends[migrated.pipelineTier as number];
     } else {
-        migrated.pipelineTier = 3;
+        migrated.pipelineTier = 4;
         migrated.backend = 'hybrid';
     }
 

@@ -1,4 +1,13 @@
-export type AudioDramaBackend = 'breeze' | 'drama3' | 'hybrid' | 'kokoro' | 'gemini' | 'elevenlabs' | 'system' | string;
+export type AudioDramaBackend =
+    | 'breeze'
+    | 'drama3'
+    | 'drama3_lines'
+    | 'hybrid'
+    | 'kokoro'
+    | 'gemini'
+    | 'elevenlabs'
+    | 'system'
+    | string;
 
 export interface TtsPipelineTier {
     id: string;

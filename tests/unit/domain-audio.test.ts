@@ -11,7 +11,9 @@ import {
     CANONICAL_VOCAL_EVENTS,
     checkBoundaryTruncation,
     chunkAudioDramaTurns,
+    chunkAudioDramaTurnsLineByLine,
     chunkNovelProseForDrama3,
+    chunkNovelProseForDrama3LineByLine,
     chunkProseForTts,
     classifyParentheticalTag,
     cleanCharacterNameFromVoiceProfile,
@@ -138,6 +140,44 @@ describe('Audio Domain: dramaChunker & scriptParser', () => {
             'The harbor bell tolled at midnight. "Stay back," Elena warned. He stepped closer anyway.'
         );
         expect(novelSegments.length).toBeGreaterThanOrEqual(1);
+
+        const lineByLineTurns = [
+            { speaker: 'Narrator', spokenText: 'Rain tapped against the glass.', paragraphIndex: 0 },
+            { speaker: 'Narrator', spokenText: 'A lantern swung above the quay.', paragraphIndex: 1 },
+            { speaker: 'Elena', spokenText: 'Did you hear that?', paragraphIndex: 2 },
+            {
+                speaker: 'Marcus',
+                spokenText: Array.from({ length: 95 }, (_, idx) => `word${idx}.`).join(' '),
+                paragraphIndex: 3
+            }
+        ];
+        const lineSegments = chunkAudioDramaTurnsLineByLine(lineByLineTurns, { sceneSeed: 77 });
+        expect(lineSegments.length).toBeGreaterThanOrEqual(5);
+        expect(lineSegments[0].engine).toBe('drama3_multi');
+        expect(lineSegments[0].isMultiSpeakerSegment).toBe(false);
+        expect(lineSegments[0].splitReason).toBe('line_by_line');
+        expect(lineSegments[0].baseSeed).toBe(77);
+        expect(lineSegments[0].speakers).toEqual(['Narrator']);
+        expect(lineSegments[0].turns).toHaveLength(1);
+        expect(lineSegments[1].boundaryBefore).toBe('narration_paragraph');
+        expect(lineSegments[2].boundaryBefore).toBe('dialogue_narration');
+        expect(lineSegments[2].speakers).toEqual(['Elena']);
+        expect(lineSegments[2].hasDialogue).toBe(true);
+        expect(lineSegments[2].isNarratorOnly).toBe(false);
+        expect(lineSegments[3].boundaryBefore).toBeUndefined();
+        expect(lineSegments.slice(3).every((s) => s.speaker === 'Marcus' && s.turns.length === 1)).toBe(true);
+
+        const lineNovelSegments = chunkNovelProseForDrama3LineByLine(
+            'First paragraph on the pier.\n\nSecond paragraph with "quoted speech" inside.',
+            { sceneSeed: 99 }
+        );
+        expect(lineNovelSegments).toHaveLength(2);
+        expect(lineNovelSegments[0].engine).toBe('drama3_multi');
+        expect(lineNovelSegments[0].isMultiSpeakerSegment).toBe(false);
+        expect(lineNovelSegments[0].splitReason).toBe('line_by_line');
+        expect(lineNovelSegments[0].hasDialogue).toBe(false);
+        expect(lineNovelSegments[1].boundaryBefore).toBe('narration_paragraph');
+        expect(lineNovelSegments[1].hasDialogue).toBe(true);
     });
 
     it('validates, scores, normalizes (7-pass), parses, computes stats, and expands cues for Audio Drama scripts', () => {
