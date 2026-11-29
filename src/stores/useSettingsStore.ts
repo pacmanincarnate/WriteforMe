@@ -454,7 +454,9 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
                       ? 1
                       : backendVal === 'breeze'
                         ? 2
-                        : 3;
+                        : backendVal === 'drama3_lines' || backendVal === 'drama3'
+                          ? 3
+                          : 4;
         }
         set({ audioDramaSettings: next });
         writeStorageValue(STORAGE_KEYS.audioDramaSettings, JSON.stringify(next));

@@ -1,7 +1,7 @@
 /**
  * @module hooks/useTtsPlayback
- * Unified 4-tier streaming TTS engine controller (System Voice -> Kokoro Web Worker ->
- * Breeze 2 -> Fish Drama-3), stored offline MP3 synchronized timeline player, lookahead
+ * Unified 5-tier streaming TTS engine controller (System Voice -> Kokoro Web Worker ->
+ * Breeze 2 -> Fish Drama-3 Per-Line -> Hybrid Fish Drama-3), stored offline MP3 synchronized timeline player, lookahead
  * buffering, automatic tier fallback, and scene-to-scene continuous playback.
  */
 
@@ -21,7 +21,9 @@ import {
 import {
     buildEstimatedCueTimeline,
     chunkAudioDramaTurns,
+    chunkAudioDramaTurnsLineByLine,
     chunkNovelProseForDrama3,
+    chunkNovelProseForDrama3LineByLine,
     chunkProseForTts,
     getDeterministicVoiceSeed,
     getHumanReadableTtsError,
@@ -540,7 +542,9 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
         const curBackend: string = audioDramaSettingsRef.current?.backend || 'hybrid';
         const isLocalHybridOrStudio =
             isAudioDramaModeActiveRef.current &&
-            (curBackend === 'hybrid' || curBackend === 'audiocpp');
+            (curBackend === 'hybrid' ||
+                curBackend === 'drama3_lines' ||
+                curBackend === 'audiocpp');
         const isMultiTurnSeg =
             awaitedChunk?.engine === 'drama3_multi' ||
             (Array.isArray(awaitedChunk?.turns) && awaitedChunk.turns.length > 1);
@@ -957,10 +961,14 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                       ? 1
                       : s.backend === 'breeze'
                         ? 2
-                        : 3;
+                        : (s.backend as string) === 'drama3_lines' ||
+                            (s.backend as string) === 'drama3'
+                          ? 3
+                          : 4;
 
         const TIER_NAMES: Record<number, string> = {
-            3: 'Drama-3',
+            4: 'Drama-3',
+            3: 'Drama-3 Per-Line',
             2: 'Breeze 2',
             1: 'Kokoro',
             0: 'Device Voice'
@@ -1047,9 +1055,9 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                     tier = 1;
                     sessionTtsTierCapRef.current = 1;
                 } else if (Array.isArray(probe.availableWaves)) {
-                    if (tier === 3 && !probe.availableWaves.includes(2)) {
-                        demotedFrom = demotedFrom ?? 3;
-                        demotedFromLabel = demotedFromLabel || 'Drama-3';
+                    if (tier >= 3 && !probe.availableWaves.includes(2)) {
+                        demotedFrom = demotedFrom ?? tier;
+                        demotedFromLabel = demotedFromLabel || TIER_NAMES[tier] || 'Drama-3';
                         tier = probe.availableWaves.includes(1) ? 2 : 1;
                         sessionTtsTierCapRef.current = tier;
                     }
@@ -1085,7 +1093,9 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                             ? 'kokoro'
                             : tier === 2
                               ? 'breeze'
-                              : 'hybrid'
+                              : tier === 3
+                                ? 'drama3_lines'
+                                : 'hybrid'
               };
 
         return {
@@ -1114,24 +1124,28 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
             targetChunk.engine === 'drama3_multi' ||
             isAudioDramaModeActiveRef.current ||
             curBackend === 'hybrid' ||
+            curBackend === 'drama3_lines' ||
             curBackend === 'breeze' ||
             curBackend === 'audiocpp'
         ) {
             const backendLabel =
                 curBackend === 'hybrid' || curBackend === 'audiocpp'
                     ? 'Drama-3'
-                    : curBackend === 'breeze'
-                      ? 'Breeze 2'
-                      : curBackend === 'kokoro' || curBackend === 'browser'
-                        ? 'Kokoro'
-                        : 'Device Voice';
+                    : curBackend === 'drama3_lines'
+                      ? 'Drama-3 Per-Line'
+                      : curBackend === 'breeze'
+                        ? 'Breeze 2'
+                        : curBackend === 'kokoro' || curBackend === 'browser'
+                          ? 'Kokoro'
+                          : 'Device Voice';
 
             if (targetChunk.engine === 'drama3_multi' && Array.isArray(targetChunk.turns)) {
                 const spkLabel = targetChunk.speaker || 'Narrator';
                 const estSec =
                     targetChunk.estimatedDurationSec ||
                     Math.max(15, Math.round((targetChunk.wordCount || 60) / 2.1));
-                const metaLabel = `~${estSec}s \u2022 ${targetChunk.turns.length} lines`;
+                const turnCount = targetChunk.turns.length;
+                const metaLabel = `~${estSec}s \u2022 ${turnCount} ${turnCount === 1 ? 'line' : 'lines'}`;
                 setAudioDramaActiveSpeaker(spkLabel);
                 setAudioDramaActiveEmotion(metaLabel);
                 setTtsStatusMessage(
@@ -1204,6 +1218,7 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
             targetChunk.speaker ||
             isAudioDramaModeActiveRef.current ||
             resolvedBackend === 'hybrid' ||
+            resolvedBackend === 'drama3_lines' ||
             resolvedBackend === 'audiocpp' ||
             resolvedBackend === 'breeze'
         ) {
@@ -1289,15 +1304,17 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                     console.warn(`[Audio TTS] ${curBackend} failed on chunk ${chunkIdx}:`, errMsg);
 
                     const BACKEND_TO_TIER: Record<string, number> = {
-                        hybrid: 3,
-                        audiocpp: 3,
+                        hybrid: 4,
+                        audiocpp: 4,
+                        drama3_lines: 3,
                         breeze: 2,
                         kokoro: 1,
                         browser: 1,
                         system: 0
                     };
                     const TIER_LABELS: Record<number, string> = {
-                        3: 'Drama-3',
+                        4: 'Drama-3',
+                        3: 'Drama-3 Per-Line',
                         2: 'Breeze 2',
                         1: 'Kokoro',
                         0: 'Device Voice'
@@ -1305,6 +1322,7 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                     const FALLBACK_CHAIN: Record<string, string | undefined> = {
                         hybrid: 'breeze',
                         audiocpp: 'breeze',
+                        drama3_lines: 'breeze',
                         breeze: 'kokoro',
                         kokoro: 'system',
                         browser: 'system'
@@ -1323,7 +1341,7 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                         const fbTier = BACKEND_TO_TIER[fallbackBackend] ?? 1;
                         const fbLabel = TIER_LABELS[fbTier] || fallbackBackend;
                         sessionTtsTierCapRef.current = Math.min(
-                            sessionTtsTierCapRef.current ?? 3,
+                            sessionTtsTierCapRef.current ?? 4,
                             fbTier
                         );
 
@@ -1846,7 +1864,7 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
         let chunks: SharedTtsQueueItem[];
         let turnsForVoiceRegistration: SharedTtsQueueItem[] = parsedDrama;
         if (isDrama && parsedDrama && parsedDrama.length > 0) {
-            if (resolved.tier === 3) {
+            if (resolved.tier >= 3) {
                 const rawTurns = parseAudioDramaScript(textToUse, {
                     raw: true,
                     collapseNarrator: false
@@ -1854,18 +1872,31 @@ export function useTtsPlayback(params: UseTtsPlaybackParams): UseTtsPlaybackResu
                 const baseTurns =
                     rawTurns && rawTurns.length > 0 ? rawTurns : parsedDrama;
                 turnsForVoiceRegistration = baseTurns;
-                chunks = chunkAudioDramaTurns(baseTurns as unknown as never[], {
-                    maxSpeakersPerChunk: 4,
-                    sceneSeed
-                }) as unknown as SharedTtsQueueItem[];
+                chunks = (
+                    resolved.tier === 3
+                        ? chunkAudioDramaTurnsLineByLine(baseTurns as unknown as never[], {
+                              sceneSeed
+                          })
+                        : chunkAudioDramaTurns(baseTurns as unknown as never[], {
+                              maxSpeakersPerChunk: 4,
+                              sceneSeed
+                          })
+                ) as unknown as SharedTtsQueueItem[];
             } else {
                 chunks = parsedDrama;
             }
             setIsAudioDramaModeActiveAndRef(true);
         } else {
-            if (resolved.tier === 3) {
+            if (resolved.tier === 4) {
                 const chunker = win.chunkNovelProseForDrama3 || chunkNovelProseForDrama3;
                 chunks = chunker(textToUse, { sceneSeed }) as unknown as SharedTtsQueueItem[];
+                turnsForVoiceRegistration = chunks.flatMap((c) =>
+                    Array.isArray(c.turns) ? (c.turns as SharedTtsQueueItem[]) : [c]
+                );
+            } else if (resolved.tier === 3) {
+                chunks = chunkNovelProseForDrama3LineByLine(textToUse, {
+                    sceneSeed
+                }) as unknown as SharedTtsQueueItem[];
                 turnsForVoiceRegistration = chunks.flatMap((c) =>
                     Array.isArray(c.turns) ? (c.turns as SharedTtsQueueItem[]) : [c]
                 );
