@@ -146,6 +146,10 @@ export interface DashboardStory {
         authorial_triangulation?: string;
         sensory_directive?: string;
         writing_guide?: string;
+        /** One of `NARRATION_POV_OPTIONS`. */
+        pov?: string;
+        /** One of `NARRATION_TENSE_OPTIONS`. */
+        tense?: string;
         focalizer_bias?: string;
         thematic_lexicon?: string;
         syntactic_rhythm?: string;

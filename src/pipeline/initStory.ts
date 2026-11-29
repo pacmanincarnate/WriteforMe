@@ -35,7 +35,8 @@ import {
     parseStoryArcXml,
     parseStructuredGenre,
     parseStructuredStyle,
-    parseStructuredTone
+    parseStructuredTone,
+    readRememberedNarration
 } from '@/domain/story';
 import {
     createSeriesOpener,
@@ -1118,6 +1119,8 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
         const parsedStyleRec = asRecord(parsedStyleObj);
 
         const tier01Style = {
+            // The point of view and tense last picked on any story; nothing stored means the fallback.
+            ...readRememberedNarration(),
             genre: parsedGenreObj.primaryEngine || (genre ? stripXmlTags(genre) : 'Fiction'),
             genre_raw: genre,
             primary_engine: parsedGenreObj.primaryEngine,

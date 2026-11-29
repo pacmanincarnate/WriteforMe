@@ -12,4 +12,5 @@ export * from './storageKeys';
 export * from './defaults';
 export * from './limits';
 export * from './cast';
+export * from './narration';
 export * from './pricing';
