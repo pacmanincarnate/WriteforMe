@@ -35,6 +35,7 @@ import {
     resolveNarrativeModeId,
     STRUCTURAL_MODALITIES
 } from '@/config';
+import { buildSceneCharacterStates } from '@/domain/continuity/characterStates';
 import { getSceneActiveCast, parseValueShiftInput } from '@/domain/story';
 import { countWords, isSerializationPlaceholder } from '@/utils';
 import { WriterBlueprintPane } from './WriterBlueprintPane';
@@ -389,53 +390,12 @@ export const WriterView: React.FC<WriterViewProps> = ({
             if (Array.isArray(b.characters_involved)) rawChars.push(...b.characters_involved);
         });
 
-        const uniqueCharNames: string[] = [];
-        rawChars.forEach((name) => {
-            if (!name || typeof name !== 'string') return;
-            const clean = name.trim();
-            if (clean && !uniqueCharNames.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
-                const castMatch = (story.cast || []).find(
-                    (c) =>
-                        c.name &&
-                        (c.name.toLowerCase() === clean.toLowerCase() ||
-                            (Array.isArray(c.aliases) &&
-                                c.aliases.some((a) => String(a).toLowerCase() === clean.toLowerCase())))
-                );
-                const canonicalName = castMatch ? castMatch.name : clean;
-                if (!uniqueCharNames.some((existing) => existing.toLowerCase() === canonicalName.toLowerCase())) {
-                    uniqueCharNames.push(canonicalName);
-                }
-            }
-        });
-
-        const charStates: Record<string, WriterCharacterStateFields> = story.character_states || {};
-        return uniqueCharNames.map((cn) => {
-            const matchedState =
-                charStates[cn] ||
-                Object.values(charStates).find(
-                    (s) =>
-                        s &&
-                        ((s.name && s.name.toLowerCase() === cn.toLowerCase()) ||
-                            (s.character && String(s.character).toLowerCase() === cn.toLowerCase()))
-                );
-            const castMember = (story.cast || []).find(
-                (c) =>
-                    c.name &&
-                    (c.name.toLowerCase() === cn.toLowerCase() ||
-                        (Array.isArray(c.aliases) &&
-                            c.aliases.some((a) => String(a).toLowerCase() === cn.toLowerCase())))
-            );
-            return {
-                name: cn,
-                state: matchedState || {
-                    name: cn,
-                    location: currentScene.setting || '',
-                    emotional_state: castMember?.core_flaw || '',
-                    unresolved_tension: castMember?.core_flaw || '',
-                    physical_state: ''
-                }
-            };
-        });
+        return buildSceneCharacterStates<WriterCharacterStateFields>(
+            rawChars,
+            story.character_states,
+            story.cast,
+            currentScene.setting
+        );
     })();
 
     const rawProsePreview =
