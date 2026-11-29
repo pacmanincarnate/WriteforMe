@@ -44,6 +44,7 @@ import {
     actForSequence,
     buildLengthMandateBlock,
     computeSceneWordTarget,
+    contentDialXml,
     formatSceneSummary,
     getSceneActiveCast,
     insertTargetWordCount,
@@ -1872,7 +1873,7 @@ Scene Pacing Tempo: ${asString(scene.scene_pacing_tempo) || 'Melodic sentence rh
 Value Shift: ${asString(scene.start_valence || vsObj?.start_state) || 'Start'} -> ${asString(scene.end_valence || vsObj?.end_state) || 'End'}
 </scene_blueprint>
 
-${prePolishSlopBlock}<draft_prose>
+${contentDialXml(storyToUse.content_dial)}${prePolishSlopBlock}<draft_prose>
 ${finalProseText}
 </draft_prose>
 ${
