@@ -66,10 +66,12 @@ export function SceneReader({
     const type = isProactiveScene(scene) ? 'PROACTIVE' : 'REACTIVE';
     const shift = valueShiftLabel(scene.value_shift);
 
-    // Each scene is read from its top.
+    // Each scene is read from its top. Below `lg` the whole body scrolls; from `lg` the text does.
     const bodyRef = useRef<HTMLDivElement | null>(null);
+    const textRef = useRef<HTMLDivElement | null>(null);
     useEffect(() => {
         if (bodyRef.current) bodyRef.current.scrollTop = 0;
+        if (textRef.current) textRef.current.scrollTop = 0;
     }, [number]);
 
     const short = (
@@ -217,46 +219,58 @@ export function SceneReader({
                 )
             }
         >
-            <aside className="hidden lg:block w-80 shrink-0 overflow-y-auto custom-scrollbar px-6 py-8 border-r border-edge">
-                {facts('')}
-            </aside>
-            <div ref={bodyRef} className="flex-1 min-w-0 overflow-y-auto custom-scrollbar">
-                <div className="max-w-[40rem] mx-auto px-5 md:px-8 py-6 md:py-8 flex flex-col gap-6">
-                    {facts('lg:hidden pb-5 border-b border-edge')}
-                    {parts.map((part) => (
-                        <section key={part.id}>
-                            <div className="flex items-center justify-between gap-2 min-h-8">
-                                <h3 className="text-sm font-semibold text-ink-500">{part.label}</h3>
-                                {part.patch && openEditModal && (
-                                    <EditButton
-                                        className="w-10 h-10 -mr-2 -my-1 shrink-0"
-                                        title={part.label}
-                                        onSave={() =>
-                                            openEditModal(
-                                                `Scene ${number} ${part.label}`,
-                                                part.text,
-                                                (val) =>
-                                                    onPatch(
-                                                        part.patch!(val),
-                                                        `Updated ${part.label}`
-                                                    )
-                                            )
-                                        }
+            {/* One list of facts: a column beside the text from `lg`, above it below that. */}
+            <div
+                ref={bodyRef}
+                className="flex-1 min-w-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden custom-scrollbar"
+            >
+                <aside className="shrink-0 w-full max-w-[40rem] mx-auto px-5 md:px-8 pt-6 md:pt-8 lg:w-80 lg:max-w-none lg:mx-0 lg:shrink-0 lg:px-6 lg:py-8 lg:overflow-y-auto lg:border-r lg:border-edge custom-scrollbar">
+                    {facts('max-lg:pb-5 max-lg:border-b max-lg:border-edge')}
+                </aside>
+                <div
+                    ref={textRef}
+                    className="shrink-0 lg:shrink lg:flex-1 lg:min-w-0 lg:overflow-y-auto custom-scrollbar"
+                >
+                    <div className="max-w-[40rem] mx-auto px-5 md:px-8 py-6 md:py-8 flex flex-col gap-6">
+                        {parts.map((part) => (
+                            <section key={part.id}>
+                                <div className="flex items-center justify-between gap-2 min-h-8">
+                                    <h3 className="text-sm font-semibold text-ink-500">
+                                        {part.label}
+                                    </h3>
+                                    {part.patch && openEditModal && (
+                                        <EditButton
+                                            className="w-10 h-10 -mr-2 -my-1 shrink-0"
+                                            title={part.label}
+                                            onSave={() =>
+                                                openEditModal(
+                                                    `Scene ${number} ${part.label}`,
+                                                    part.text,
+                                                    (val) =>
+                                                        onPatch(
+                                                            part.patch!(val),
+                                                            `Updated ${part.label}`
+                                                        )
+                                                )
+                                            }
+                                        />
+                                    )}
+                                </div>
+                                {part.text ? (
+                                    <div
+                                        className="prose max-w-none font-serif break-words [&_p]:leading-[1.7]"
+                                        dangerouslySetInnerHTML={{
+                                            __html: parseMarkdown(part.text)
+                                        }}
                                     />
+                                ) : (
+                                    <p className="font-serif italic text-ink-400">
+                                        {SCENE_FIELD_UNSET}
+                                    </p>
                                 )}
-                            </div>
-                            {part.text ? (
-                                <div
-                                    className="prose max-w-none font-serif break-words [&_p]:leading-[1.7]"
-                                    dangerouslySetInnerHTML={{ __html: parseMarkdown(part.text) }}
-                                />
-                            ) : (
-                                <p className="font-serif italic text-ink-400">
-                                    {SCENE_FIELD_UNSET}
-                                </p>
-                            )}
-                        </section>
-                    ))}
+                            </section>
+                        ))}
+                    </div>
                 </div>
             </div>
         </ReaderDialog>
