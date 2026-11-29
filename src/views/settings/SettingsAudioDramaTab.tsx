@@ -263,12 +263,14 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             aria-label="TTS Generation Pipeline Slider"
                         />
                         <div className="flex justify-between items-center text-[10px] font-mono font-semibold text-ink-500 mt-2 px-1">
-                            {TTS_PIPELINE_TIERS.map((t) => (
+                            {TTS_PIPELINE_TIERS.map((t, i) => (
                                 <button
                                     key={t.id}
                                     type="button"
                                     onClick={() => updateAudioDramaSetting('pipelineTier', t.tier)}
-                                    className={`flex flex-col items-center transition-colors cursor-pointer text-center max-w-[85px] sm:max-w-[140px] ${
+                                    className={`${
+                                        i > 0 && i < TTS_PIPELINE_TIERS.length - 1 ? 'hidden sm:flex' : 'flex'
+                                    } flex-col items-center whitespace-nowrap transition-colors cursor-pointer text-center sm:max-w-[140px] ${
                                         t.tier === currentTierIndex
                                             ? 'text-gold-ink font-bold'
                                             : 'text-ink-500 hover:text-ink-800'
@@ -288,7 +290,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         <div className="space-y-0.5">
                             <div className="flex items-center gap-2">
                                 <span className="text-xs font-bold text-ink-900 font-serif">{activeTier.label}</span>
-                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold">
+                                <span className="hidden sm:inline whitespace-nowrap text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold">
                                     {activeTier.badge}
                                 </span>
                             </div>
