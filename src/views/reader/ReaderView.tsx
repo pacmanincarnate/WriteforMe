@@ -25,6 +25,7 @@ import {
     Type
 } from '@/components/icons';
 import { createAudioDramaSpeakerPalette, formatReaderProse, readingMinutes } from '@/utils';
+import { useReaderAudioFollow, type SpokenLocationState } from '@/hooks/useReaderAudioFollow';
 import { DEFAULT_AUDIO_BAR_CLEARANCE } from './measureReaderPages';
 import { loadOpenDyslexic } from './openDyslexic';
 import { ReaderAppearanceDrawer } from './ReaderAppearanceDrawer';
@@ -43,15 +44,6 @@ interface CueCursorState {
     subTurnIdx: number;
     startOffset: number;
     nextSearchOffset: number;
-}
-
-interface SpokenLocationState {
-    seqIdx: number;
-    sceneIdx: number;
-    chunkIdx: number;
-    pageIndex: number;
-    inDom: boolean;
-    rangeStartEl?: Element | null;
 }
 
 function getCssHighlights(): HighlightRegistryLike | null {
@@ -252,20 +244,17 @@ export function ReaderView({
         setScrollProgressPct(Math.round(ratio * 100));
 
         const lastScroll = lastScrollTopRef.current ?? el.scrollTop;
-        if (Math.abs(el.scrollTop - lastScroll) > 18) {
-            if (
-                !isProgrammaticScrollRef?.current &&
-                (ttsStatus === 'playing' || ttsStatus === 'paused') &&
-                setIsFollowingAudio
-            ) {
-                setIsFollowingAudio(false);
+        if (
+            !isProgrammaticScrollRef?.current &&
+            (ttsStatus === 'playing' || ttsStatus === 'paused')
+        ) {
+            noteManualScroll();
+        }
+        if (Math.abs(el.scrollTop - lastScroll) > 25) {
+            if (isReaderHudVisible && !isTocOpen && !isAppearanceOpen) {
+                toggleReaderHud(false);
             }
-            if (Math.abs(el.scrollTop - lastScroll) > 25) {
-                if (isReaderHudVisible && !isTocOpen && !isAppearanceOpen) {
-                    toggleReaderHud(false);
-                }
-                lastScrollTopRef.current = el.scrollTop;
-            }
+            lastScrollTopRef.current = el.scrollTop;
         }
 
         if (chaptersWithProse.length > 0) {
@@ -411,8 +400,6 @@ export function ReaderView({
         }
         return 0;
     }, [currentQueueChunk, ttsCurrentTime, ttsDuration]);
-
-    const lastReturnNonceRef = useRef(returnToAudioNonce);
 
     // Effect A: Scene-Scoped Minimal Highlight + Exact Multi-Column Page Calculation (NO page turning)
     useEffect(() => {
@@ -661,7 +648,8 @@ export function ReaderView({
                             chunkIdx: ttsCurrentChunkIndex,
                             pageIndex: targetPage,
                             inDom: true,
-                            rangeStartEl: cueBlock || startNode.parentElement
+                            rangeStartEl: cueBlock || startNode.parentElement,
+                            range
                         };
                         setSpokenFollowTick((t) => (t + 1) % 1000000);
                     } catch (err) {
@@ -687,67 +675,24 @@ export function ReaderView({
         readerScrollContainerRef
     ]);
 
-    // Effect B: Auto-Follow Page Flip / Smooth Scroll (decoupled from readerPageIndex)
-    useEffect(() => {
-        const returnForced = returnToAudioNonce !== lastReturnNonceRef.current;
-        if (returnForced) {
-            lastReturnNonceRef.current = returnToAudioNonce;
-        }
-        const isPausedOrLoading = ['paused', 'generating', 'loading-model', 'loading-library'].includes(
-            ttsStatus
-        );
-        if (ttsStatus !== 'playing' && !(returnForced && isPausedOrLoading)) return;
-        if (!isFollowingAudio || (!returnForced && readerSettings.ttsAutoFollow === false)) return;
-        const loc = activeSpokenLocationRef.current;
-        if (!loc || !loc.inDom) return;
-
-        if (readerSettings.readingMode === 'paginated') {
-            if (loc.seqIdx === activeChapterIdx && typeof loc.pageIndex === 'number') {
-                const currentPage = readerPageIndexRef ? readerPageIndexRef.current : readerPageIndex;
-                if (
-                    loc.pageIndex !== currentPage &&
-                    loc.pageIndex >= 0 &&
-                    loc.pageIndex < readerTotalPages
-                ) {
-                    turnReaderPage(loc.pageIndex - currentPage, true);
-                }
-            }
-        } else {
-            const scrollEl = readerScrollContainerRef?.current;
-            const targetEl = loc.rangeStartEl;
-            if (scrollEl && targetEl) {
-                const rect = targetEl.getBoundingClientRect();
-                const containerRect = scrollEl.getBoundingClientRect();
-                if (
-                    returnForced ||
-                    rect.top < containerRect.top + 60 ||
-                    rect.bottom > containerRect.bottom - 80
-                ) {
-                    if (isProgrammaticScrollRef) {
-                        isProgrammaticScrollRef.current = true;
-                        setTimeout(() => {
-                            isProgrammaticScrollRef.current = false;
-                        }, 650);
-                    }
-                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-            }
-        }
-    }, [
+    const { noteManualScroll } = useReaderAudioFollow({
         ttsStatus,
         isFollowingAudio,
-        readerSettings.ttsAutoFollow,
-        readerSettings.readingMode,
+        setIsFollowingAudio,
+        autoFollow: readerSettings.ttsAutoFollow !== false,
+        readingMode: readerSettings.readingMode,
         activeChapterIdx,
         readerTotalPages,
-        spokenFollowTick,
-        returnToAudioNonce,
         readerPageIndex,
         readerPageIndexRef,
         turnReaderPage,
         readerScrollContainerRef,
-        isProgrammaticScrollRef
-    ]);
+        isProgrammaticScrollRef,
+        activeSpokenLocationRef,
+        spokenFollowTick,
+        returnToAudioNonce,
+        audioClearancePx
+    });
 
     return (
         <div
