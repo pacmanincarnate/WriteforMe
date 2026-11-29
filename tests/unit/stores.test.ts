@@ -72,6 +72,12 @@ describe('Phase 5C: Typed Zustand 5 stores and storage hydration', () => {
 
         store.updateAudioDramaSetting('pipelineTier', 2);
         expect(useSettingsStore.getState().audioDramaSettings.backend).toBe('breeze');
+        store.updateAudioDramaSetting('pipelineTier', 3);
+        expect(useSettingsStore.getState().audioDramaSettings.backend).toBe('drama3_lines');
+        store.updateAudioDramaSetting('pipelineTier', 4);
+        expect(useSettingsStore.getState().audioDramaSettings.backend).toBe('hybrid');
+        store.updateAudioDramaSetting('backend', 'drama3_lines');
+        expect(useSettingsStore.getState().audioDramaSettings.pipelineTier).toBe(3);
         store.updateAudioDramaSetting('backend', 'system');
         expect(useSettingsStore.getState().audioDramaSettings.pipelineTier).toBe(0);
 

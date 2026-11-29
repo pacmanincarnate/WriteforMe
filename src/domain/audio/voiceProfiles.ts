@@ -1661,7 +1661,10 @@ export function getHumanReadableTtsError(
     const lower = raw.toLowerCase();
 
     if (
-        (backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze') &&
+        (backend === 'hybrid' ||
+            backend === 'drama3_lines' ||
+            backend === 'audiocpp' ||
+            backend === 'breeze') &&
         (lower.includes('failed to fetch') ||
             lower.includes('networkerror') ||
             lower.includes('could not reach audio') ||
