@@ -596,7 +596,7 @@ export function DashboardEpistemicPanel({
                                                                             </div>
                                                                         </div>
 
-                                                                        <div className="flex items-center justify-between text-[10px] font-mono">
+                                                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono">
                                                                             <span
                                                                                 className={`px-1.5 py-0.5 rounded font-bold ${
                                                                                     b.stance ===

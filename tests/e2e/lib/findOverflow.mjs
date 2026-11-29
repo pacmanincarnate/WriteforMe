@@ -122,7 +122,9 @@ export function findOverflow() {
                 if (by > TOLERANCE) {
                     const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
                     if (scrolls) {
-                        // The page's own scroll area scrolling sideways is the page scrolling.
+                        // A space left hanging at the end of a wrapped line measures as past
+                        // the edge, but the box has nowhere to scroll to.
+                        if (el.scrollWidth - el.clientWidth <= TOLERANCE) return;
                         report('scrolls', el, text, by, subject);
                     } else if (!ellipsis && anyShowing) {
                         report('clipped', el, text, by, subject);

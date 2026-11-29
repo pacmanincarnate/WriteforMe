@@ -223,6 +223,10 @@ Fix the layout: let the text wrap (`min-w-0 break-words` on a flex child), short
 measure the window, not the column, and the sidebar takes 288px of it, so a row that fits at
 `sm:` in a bare page often needs `lg:` or `xl:` here.
 
+Fonts differ between machines (the CI runner's are wider than a Mac's), so the audit sets text
+0.05em wider per letter than the app draws it. A row that only fits with a pixel to spare fails
+here before it rolls off on someone else's screen. `--widen 0.1` checks with more margin.
+
 A box that is meant to scroll or clip (the relationship matrix, the tab bar on a phone) says so
 in the markup, with the reason: `data-overflow-ok="the matrix scrolls both ways under pinned
 names"`. Nothing inside it is reported. Use it for a box that was designed to scroll, never to

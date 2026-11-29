@@ -16,6 +16,17 @@ function overflows(el: HTMLElement): boolean {
 
 /** Returns the scale applied. Breaks inside a word only when the smallest size still overflows. */
 export function fitCoverTitle(el: HTMLElement): number {
+    // A title whose size animates is still at its old size when it is measured, so a second
+    // fit would read "it fits" from the shrunken text and put it back at full size.
+    const transition = el.style.transition;
+    el.style.transition = 'none';
+    const scale = fitNow(el);
+    void el.offsetWidth;
+    el.style.transition = transition;
+    return scale;
+}
+
+function fitNow(el: HTMLElement): number {
     el.style.overflowWrap = 'normal';
     let scale = 1;
     el.style.setProperty('--cover-fit', '1');

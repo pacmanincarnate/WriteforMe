@@ -658,11 +658,11 @@ export function EditorialView({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div className="bg-inset p-3 rounded-xl border border-edge-soft">
+                            <div className="min-w-0 bg-inset p-3 rounded-xl border border-edge-soft">
                                 <span className="text-[10px] font-mono uppercase text-ink-500 block">
                                     Genre Contract
                                 </span>
-                                <span className="font-bold text-ink-900">
+                                <span className="block font-bold text-ink-900 break-words">
                                     {constitution.genreAndSubgenre?.primary ||
                                         constitution.genreContract?.primaryGenre ||
                                         'Literary Fiction'}{' '}
@@ -673,7 +673,7 @@ export function EditorialView({
                                 <span className="text-[10px] font-mono uppercase text-ink-500 block">
                                     POV &amp; Psychic Distance
                                 </span>
-                                <span className="font-bold text-ink-900">
+                                <span className="block font-bold text-ink-900 break-words">
                                     {constitution.narrativePOVContract?.globalType} (PD{' '}
                                     {constitution.narrativePOVContract?.psychicDistanceRange?.min ??
                                         1.5}

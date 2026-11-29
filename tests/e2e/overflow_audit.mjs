@@ -11,6 +11,12 @@
  *   npm run test:overflow -- --screens structure,cast       only these screens
  *   npm run test:overflow -- --screenshots scratch/overflow save a PNG of every screen it checks
  *
+ *   npm run test:overflow -- --widen 0                      turn off the font allowance (below)
+ *
+ * Text is set 0.05em wider per letter than the app draws it. Fonts differ from machine to machine
+ * (the CI runner's are wider than a Mac's), and a row that fits with a pixel to spare here is a
+ * row that rolls off somewhere else.
+ *
  * Chrome is found the same way as for the golden suite (CHROME_PATH, CHROME_FLAGS).
  */
 
@@ -63,13 +69,14 @@ const SCREENS = [
 ];
 
 function parseArgs(argv) {
-    const opts = { url: null, screens: null, screenshots: null };
+    const opts = { url: null, screens: null, screenshots: null, widen: 0.05 };
     for (let i = 0; i < argv.length; i += 1) {
         const [flag, inline] = argv[i].split('=');
         const value = () => (inline !== undefined ? inline : argv[++i]);
         if (flag === '--url') opts.url = value();
         else if (flag === '--screens') opts.screens = new Set(value().split(',').map((s) => s.trim()));
         else if (flag === '--screenshots') opts.screenshots = path.resolve(value());
+        else if (flag === '--widen') opts.widen = Number(value());
         else throw new Error(`Unknown option ${argv[i]}`);
     }
     return opts;
@@ -153,6 +160,18 @@ async function auditViewport(browser, baseUrl, viewport, opts) {
         serviceWorkers: 'block'
     });
     const page = await context.newPage();
+    if (opts.widen > 0) {
+        // Inherited from body, so a label with its own tracking keeps it.
+        await page.addInitScript((em) => {
+            const widen = () => {
+                const style = document.createElement('style');
+                style.textContent = `body { letter-spacing: ${em}em; }`;
+                document.head.appendChild(style);
+            };
+            if (document.head) widen();
+            else document.addEventListener('DOMContentLoaded', widen);
+        }, opts.widen);
+    }
     await page.goto(baseUrl);
     await waitForApp(page);
     await seed(page);

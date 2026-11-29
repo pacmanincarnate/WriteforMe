@@ -127,7 +127,7 @@ export function EditorialSubNav({
                 id: 'writer',
                 targetView: hasSelectedScene ? 'writer' : 'structure',
                 label: VIEW_LABELS.sequence_dashboard,
-                shortLabel: VIEW_LABELS.sequence_dashboard,
+                shortLabel: 'Scenes',
                 icon: Feather,
                 badge: null,
                 tooltip: hasSelectedScene

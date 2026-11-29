@@ -53,7 +53,7 @@ export function DeadRecordPanel<TStory extends DeadCheckStory>({ story, setStory
                 them (a flashback, a ghost, a body). The story keeps this record as it is written. You can overrule
                 it for anyone.
             </p>
-            <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <ul className="mt-3 grid grid-cols-1 xl:grid-cols-2 gap-2">
                 {cast.map((member) => {
                     const name = String(member.name).trim();
                     const source = dead.get(name.toLowerCase());
