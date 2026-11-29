@@ -5,15 +5,22 @@ Now a selected passage can be rewritten on its own.
 
 ## How to use it
 
-1. In the Writer, open a scene's Inline Serif Editor (double-click the prose, or use the edit
-   button).
-2. Select the passage in the text box.
-3. Optionally type how it should change ("tenser", "shorter", "more of her fear").
-4. Press **Rewrite Selection** (or Enter in the note box).
+**While reading.** In the Writer's Manuscript tab, select some of the scene. A small menu appears
+at the selection:
 
-The rewritten passage replaces the selection in the editor's draft and is left selected so you can
-see what changed. Nothing is saved yet: **Save Changes** keeps it, **Undo Rewrite** puts the old
-passage back, and Cancel throws the whole draft away as before.
+- **Edit** opens a box holding only the selected words. Change them and press Save (or
+  Ctrl + Enter). Cancel or Esc leaves the scene alone.
+- **Rewrite** asks how the passage should change ("tenser", "shorter"; leave it empty for a plain
+  rewrite), then shows what the model wrote under the original, which stays marked in the text.
+  **Keep** saves it, **Discard** leaves the scene alone, **Try again** asks once more.
+
+Nothing shows until text is selected, and nothing is saved until Save or Keep. Rewrite needs at
+least 12 characters; a shorter selection offers Edit only. While a run is in flight Rewrite waits.
+
+**In the full editor.** Double-click the prose (or use Edit Prose) to open the whole scene in a
+text box. Select a passage there, optionally say how it should change, and press **Rewrite
+Selection**. The result lands in the draft: **Save Changes** keeps it, **Undo Rewrite** puts the
+old passage back.
 
 ## What the model sees and returns
 
@@ -33,11 +40,18 @@ editable under Settings, Prompts.
 
 - `src/domain/editing/passageRewrite.ts`: selection, surroundings, checks, replacement.
 - `src/pipeline/passageRewrite.ts`: the call.
-- `src/views/writer/PassageRewriteBar.tsx`: the bar under the editor.
+- `src/domain/editing/passageLocate.ts`: finds a selection made in the rendered scene in the
+  stored text (the rendered text has no markdown marks and different white space).
+- `src/views/writer/PassageSelectionPopover.tsx`: the read view and its selection menu.
+- `src/views/writer/PassageRewriteBar.tsx`: the bar under the full editor.
+- `src/domain/story/sceneEditing.ts` (`withSceneProseEdited`): how either one saves the scene.
 - `tests/unit/passage-rewrite.test.tsx`.
 
 ## Limits
 
-- It works in the editor's text box only. Selecting text in the read view does nothing.
+- It works in the Writer. The Reading Room does not allow selecting text: a tap there turns the
+  page.
+- A selection that starts or ends inside an italic or bold run can leave a stray `*` behind; fix
+  it in the full editor.
 - The slop audit and continuity checks do not run on a rewritten passage until the scene is next
   audited.

@@ -520,3 +520,22 @@ export function dismissStaleProse<T extends SceneEditableStory>(story: T, seqIdx
         prose: { ...(story.prose || {}), [sceneKey]: cleanedEntry }
     };
 }
+
+/**
+ * The story with one scene's prose replaced by the author's own text. Whatever else the entry
+ * holds (draft, critique) is kept; the stale flag goes, because the author has just seen it.
+ */
+export function withSceneProseEdited<S extends { prose?: Record<string, unknown> }>(
+    story: S,
+    sceneKey: string,
+    text: string
+): S {
+    const existing = story.prose?.[sceneKey];
+    const entry: Record<string, unknown> = {
+        ...(existing && typeof existing === 'object' ? existing : {}),
+        final: text,
+        user_edited: true
+    };
+    delete entry.stale;
+    return { ...story, prose: { ...(story.prose || {}), [sceneKey]: entry } };
+}
