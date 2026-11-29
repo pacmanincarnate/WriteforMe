@@ -344,6 +344,13 @@ export function buildDrama3Payload(
         turnText: string;
         origIndex: unknown;
     }> = [];
+    /**
+     * The anchor each slot was matched with. A script may call a speaker "Cass" while the
+     * anchor is stored under that label and names the cast member in full; looking the full
+     * name up again would miss, so the anchor found for the turn is kept.
+     */
+    const slotAnchors: Array<MasterVoiceRecordLike | undefined> = [];
+    const anchorOfKey = new Map<string, MasterVoiceRecordLike>();
 
     for (const t of chunk?.turns || []) {
         const turnRec = t as DramaTurnLike & { originalTurn?: { index?: unknown } };
@@ -368,6 +375,7 @@ export function buildDrama3Payload(
                 : spk.toLowerCase();
         const displayName = isNarratorTurn ? 'Narrator' : anchorSpk || spk;
 
+        if (anchor && !anchorOfKey.has(canonKey)) anchorOfKey.set(canonKey, anchor);
         rawTurnEntries.push({
             canonKey,
             displayName,
@@ -390,6 +398,7 @@ export function buildDrama3Payload(
                 const nextSlot = slotOf.size;
                 slotOf.set(entry.canonKey, nextSlot);
                 slotDisplayNames[nextSlot] = entry.displayName;
+                slotAnchors[nextSlot] = anchorOfKey.get(entry.canonKey);
             }
         }
         const slot = slotOf.get(entry.canonKey) ?? 0;
@@ -417,7 +426,7 @@ export function buildDrama3Payload(
     let allRefsValid = orderedSpeakers.length > 0;
     for (let i = 0; i < orderedSpeakers.length; i++) {
         const spkBase = orderedSpeakers[i];
-        const anchor = findSpeakerAnchor(anchorsMap, spkBase);
+        const anchor = slotAnchors[i] || findSpeakerAnchor(anchorsMap, spkBase);
         if (anchor && isValidVoiceRefPath(anchor.refPath)) {
             const normalizedPath = String(anchor.refPath).replace(/\\/g, '/');
             references.push({
