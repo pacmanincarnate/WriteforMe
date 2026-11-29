@@ -25,6 +25,7 @@ import {
     Type
 } from '@/components/icons';
 import { createAudioDramaSpeakerPalette, formatReaderProse, readingMinutes } from '@/utils';
+import { asWritten } from '@/domain/audio';
 import { useReaderAudioFollow, type SpokenLocationState } from '@/hooks/useReaderAudioFollow';
 import { DEFAULT_AUDIO_BAR_CLEARANCE } from './measureReaderPages';
 import { loadOpenDyslexic } from './openDyslexic';
@@ -520,7 +521,8 @@ export function ReaderView({
         });
         if (!fullText) return;
 
-        const rawWords = String(targetCueText)
+        // The voices were given the spoken forms; the page shows the terms as written.
+        const rawWords = asWritten(String(targetCueText), story?.pronunciations)
             .trim()
             .split(/\s+/)
             .map((w) => w.replace(/[^\w]/g, ''))
@@ -672,7 +674,8 @@ export function ReaderView({
         ttsIsMiniPlayerVisible,
         audioClearancePx,
         readerColumnsContainerRef,
-        readerScrollContainerRef
+        readerScrollContainerRef,
+        story?.pronunciations
     ]);
 
     const { noteManualScroll } = useReaderAudioFollow({

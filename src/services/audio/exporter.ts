@@ -17,6 +17,7 @@ import {
     levelSamplesToLufs,
     parseAudioDramaScript,
     sceneAudioText,
+    speakAs,
     type AudioStoryLike
 } from '@/domain/audio';
 import { downloadBlob } from '@/services/browser';
@@ -850,7 +851,10 @@ export async function exportSequenceAudioMp3({
         throw new Error(`No drafted prose found in any scene of Sequence ${seqNum} to export.`);
     }
 
-    const introSpoken = seqTitle ? `Sequence ${seqNum}: ${seqTitle}.` : `Sequence ${seqNum}.`;
+    const introSpoken = speakAs(
+        seqTitle ? `Sequence ${seqNum}: ${seqTitle}.` : `Sequence ${seqNum}.`,
+        story?.pronunciations
+    );
     const allChunks: TtsChunkInput[] = [
         {
             speaker: 'Narrator',
