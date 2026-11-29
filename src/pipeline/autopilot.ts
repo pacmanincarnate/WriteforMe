@@ -197,8 +197,9 @@ export async function runContinuousAutopilotStep(
         } else {
             console.error('[Autopilot] Story Arc generation failed to yield core_thematic_argument.');
             ctx.showToast(
-                'Autopilot paused: Story Arc could not be generated. Please run Story Arc Agent manually.',
-                'error'
+                'Autopilot paused: the Story Arc could not be generated',
+                'error',
+                { goTo: 'dashboard' }
             );
             ctx.setContinuousAutopilot?.(false);
             if (continuousRef) continuousRef.current = false;
@@ -386,7 +387,8 @@ export async function runContinuousAutopilotStep(
                 console.error('Autopilot scene generation error:', err);
                 ctx.showToast(
                     `Autopilot scene planning failed for Sequence ${seqIdx + 1}: ${msg}`,
-                    'error'
+                    'error',
+                    { durationMs: 0 }
                 );
                 ctx.logPipelineError(
                     `Autopilot Scene Planner (Sequence ${seqIdx + 1})`,
@@ -459,7 +461,8 @@ export async function runContinuousAutopilotStep(
                         );
                         ctx.showToast(
                             `Autopilot paused: invalid story state after Sequence ${seqIdx + 1}, Scene ${sceneIdx + 1}.`,
-                            'error'
+                            'error',
+                            { durationMs: 0 }
                         );
                         ctx.setContinuousAutopilot?.(false);
                         if (continuousRef) continuousRef.current = false;
@@ -475,7 +478,8 @@ export async function runContinuousAutopilotStep(
                     console.error('Autopilot scene prose error:', err);
                     ctx.showToast(
                         `Autopilot paused at Sequence ${seqIdx + 1}, Scene ${sceneIdx + 1}: ${extractErrorMessage(err)}`,
-                        'error'
+                        'error',
+                        { durationMs: 0 }
                     );
                     ctx.setContinuousAutopilot?.(false);
                     if (continuousRef) continuousRef.current = false;
@@ -530,8 +534,9 @@ export async function runContinuousAutopilotStep(
         if (continuousRef) continuousRef.current = false;
         ctx.setLoading(false);
         ctx.showToast(
-            'Autopilot paused: Structure contains incomplete sequences. Please weave all sequences.',
-            'warning'
+            'Autopilot paused: some sequences are not woven yet',
+            'warning',
+            { goTo: 'structure' }
         );
         return false;
     }

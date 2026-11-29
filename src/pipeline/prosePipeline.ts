@@ -1963,8 +1963,9 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                 );
                 if (!leakCheck.fixed) {
                     ctx.showToast(
-                        `Sequence ${seq + 1}, Scene ${s + 1} may give away a secret before its reveal. See the pipeline log.`,
-                        'warning'
+                        `Sequence ${seq + 1}, Scene ${s + 1} may give away a secret before its reveal.`,
+                        'warning',
+                        { goTo: 'logs' }
                     );
                 }
             }

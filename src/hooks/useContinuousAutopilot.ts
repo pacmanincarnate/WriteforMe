@@ -111,7 +111,7 @@ export interface UseAutopilotLoopParams {
     koboldUrl: string | null | undefined;
     /** Runs one pipeline step. Resolves truthy while there is more of the story to generate. */
     runStep: () => Promise<unknown>;
-    showToast: (message: string, type?: string) => void;
+    showToast: (message: string, type?: string, options?: { goTo?: string }) => void;
     /** Called once each time a run ends, however it ended. */
     onRunEnded?: () => void;
 }
@@ -143,8 +143,9 @@ export function useAutopilotLoop({
 
             if (apiProvider === 'koboldcpp' && !(await isKoboldReachable(koboldUrl))) {
                 showToast(
-                    `Could not connect to KoboldCPP at ${normalizeKoboldUrl(koboldUrl)}. Please ensure KoboldCPP is running locally before starting Autopilot.`,
-                    'error'
+                    `Could not connect to KoboldCPP at ${normalizeKoboldUrl(koboldUrl)}. Start KoboldCPP, or pick another provider, before starting Autopilot.`,
+                    'error',
+                    { goTo: 'settings' }
                 );
                 setContinuousAutopilot(false);
                 continuousAutopilotRef.current = false;

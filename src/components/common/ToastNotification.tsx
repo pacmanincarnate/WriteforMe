@@ -3,7 +3,18 @@
  * Standard alert toast and miniature 3D imported book notification card.
  */
 
-import { AlertCircle, AlertTriangle, Activity, BookOpen, CheckCircle, Headphones, Sparkles, X } from '@/components/icons';
+import {
+    AlertCircle,
+    AlertTriangle,
+    Activity,
+    Bell,
+    BookOpen,
+    CheckCircle,
+    ChevronRight,
+    Headphones,
+    X
+} from '@/components/icons';
+import { VIEW_LABELS } from '@/config';
 import { BookCoverAudioArt } from '../cover/BookCoverAudioArt';
 import { StylizedBlankCover, type CoverStoryInput } from '../cover/StylizedBlankCover';
 
@@ -28,33 +39,149 @@ export interface ToastPayload {
     bookCard?: ToastBookCardData;
 }
 
+export interface ActionToastPayload {
+    type?: string;
+    message?: string;
+    /** View id the toast opens. */
+    goTo?: string;
+}
+
 export interface ToastNotificationProps {
     toast: ToastPayload | null;
     onDismiss: () => void;
+    /** Toasts that wait for the author; each one opens the view in its `goTo`. */
+    actionToasts?: ActionToastPayload[];
+    onOpenAction?: (goTo: string) => void;
+    onDismissAction?: (goTo: string) => void;
     theme?: 'light' | 'dark' | string;
     position?: 'top' | 'bottom' | string;
 }
 
+const TOAST_TONE: Record<string, string> = {
+    error: 'bg-blush-tint border-blush-edge text-blush-900 shadow-rose-900/10',
+    warning: 'bg-ember-tint border-ember-edge text-ember-900 shadow-amber-900/10',
+    info: 'bg-stone-900 border-stone-800 text-white shadow-stone-950/20',
+    success: 'bg-sage-tint border-sage-edge text-sage-900 shadow-emerald-900/10'
+};
+
+const FOCUS_RING = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold';
+
+function ToneIcon({ type }: { type?: string }) {
+    if (type === 'error') return <AlertTriangle size={18} className="shrink-0 text-blush-600" />;
+    if (type === 'warning') return <AlertCircle size={18} className="shrink-0 text-ember-600" />;
+    if (type === 'info') return <Bell size={18} className="shrink-0 text-gold" />;
+    return <CheckCircle size={18} className="shrink-0 text-sage-600" />;
+}
+
+/** The 44px dismiss column every toast row ends with, so the crosses line up down the stack. */
+function DismissButton({ message, onDismiss }: { message?: string; onDismiss: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onDismiss}
+            className={`shrink-0 w-11 min-h-11 flex items-center justify-center rounded-r-2xl border-l border-current/10 hover:bg-wash transition-colors cursor-pointer ${FOCUS_RING}`}
+            title="Dismiss"
+            aria-label={message ? `Dismiss: ${message}` : 'Dismiss'}
+        >
+            <X size={14} />
+        </button>
+    );
+}
+
+/**
+ * A toast that waits: the row is a button that opens the view where the author acts on it.
+ * One neutral surface for every tone, so a stack reads as one list; the icon carries the tone.
+ */
+function ActionToast({
+    toast,
+    onOpen,
+    onDismiss
+}: {
+    toast: ActionToastPayload;
+    onOpen: () => void;
+    onDismiss: () => void;
+}) {
+    return (
+        <div
+            className="pointer-events-auto w-full max-w-md rounded-2xl shadow-xl border border-edge-strong bg-surface text-ink-900 flex items-stretch animate-fade-in"
+            role={toast.type === 'error' ? 'alert' : 'status'}
+        >
+            <button
+                type="button"
+                onClick={onOpen}
+                className={`flex-1 min-w-0 min-h-11 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-4 pr-3 py-2.5 text-left rounded-l-2xl cursor-pointer hover:bg-wash transition-colors ${FOCUS_RING}`}
+            >
+                <span className="flex-1 min-w-[8rem] flex items-center gap-3">
+                    <ToneIcon type={toast.type} />
+                    <span className="min-w-0 text-xs leading-snug break-words">{toast.message}</span>
+                </span>
+                <span className="ml-auto shrink-0 flex items-center gap-0.5 text-xs font-bold whitespace-nowrap">
+                    {VIEW_LABELS[toast.goTo || ''] || toast.goTo}
+                    <ChevronRight size={14} aria-hidden="true" />
+                </span>
+            </button>
+            <DismissButton message={toast.message} onDismiss={onDismiss} />
+        </div>
+    );
+}
+
+/**
+ * The toast stack: waiting toasts (see docs/TOASTS.md) above the one passing toast.
+ */
 export function ToastNotification({
     toast,
     onDismiss,
+    actionToasts = [],
+    onOpenAction,
+    onDismissAction,
     theme = 'light',
     position = 'bottom'
 }: ToastNotificationProps) {
-    if (!toast) return null;
+    if (!toast && actionToasts.length === 0) return null;
+    const bottom = toast?.bookCard
+        ? 'max(1.25rem, calc(1rem + env(safe-area-inset-bottom, 0px)))'
+        : 'max(1.5rem, calc(1rem + env(safe-area-inset-bottom, 0px)))';
+    return (
+        <section
+            aria-label="Notifications"
+            className="fixed z-50 flex flex-col items-center gap-2 pointer-events-none"
+            style={{
+                ...(position === 'top' && !toast?.bookCard
+                    ? { top: 'max(4.5rem, calc(3.75rem + env(safe-area-inset-top, 0px)))' }
+                    : { bottom }),
+                right: 'max(1rem, calc(1rem + env(safe-area-inset-right, 0px)))',
+                left: 'max(1rem, calc(1rem + env(safe-area-inset-left, 0px)))'
+            }}
+        >
+            {actionToasts.map((waiting) => (
+                <ActionToast
+                    key={waiting.goTo}
+                    toast={waiting}
+                    onOpen={() => waiting.goTo && onOpenAction?.(waiting.goTo)}
+                    onDismiss={() => waiting.goTo && onDismissAction?.(waiting.goTo)}
+                />
+            ))}
+            {toast && <PassingToast toast={toast} onDismiss={onDismiss} theme={theme} />}
+        </section>
+    );
+}
+
+function PassingToast({
+    toast,
+    onDismiss,
+    theme
+}: {
+    toast: ToastPayload;
+    onDismiss: () => void;
+    theme: string;
+}) {
 
     if (toast.bookCard) {
         const bc = toast.bookCard;
         const audioCount = bc.audioCount || 0;
         return (
             <div
-                className="fixed z-50 p-3.5 rounded-2xl shadow-2xl border border-edge-strong bg-surface/95 backdrop-blur-xl animate-fade-in transition-all w-[calc(100%-2rem)] max-w-md"
-                style={{
-                    bottom: 'max(1.25rem, calc(1rem + env(safe-area-inset-bottom, 0px)))',
-                    right: 'max(1rem, calc(1rem + env(safe-area-inset-right, 0px)))',
-                    left: 'max(1rem, calc(1rem + env(safe-area-inset-left, 0px)))',
-                    margin: '0 auto'
-                }}
+                className="pointer-events-auto p-3.5 rounded-2xl shadow-2xl border border-edge-strong bg-surface/95 backdrop-blur-xl animate-fade-in transition-all w-full max-w-md"
                 role="alert"
             >
                 <div className="flex items-stretch gap-3.5">
@@ -170,68 +297,29 @@ export function ToastNotification({
 
     return (
         <div
-            className={`fixed z-50 px-5 py-3.5 rounded-2xl shadow-xl border flex items-center gap-3 animate-fade-in backdrop-blur-xl transition-all max-w-md ${
-                toast.type === 'error'
-                    ? 'bg-blush-tint border-blush-edge text-blush-900 shadow-rose-900/10'
-                    : toast.type === 'warning'
-                      ? 'bg-ember-tint border-ember-edge text-ember-900 shadow-amber-900/10'
-                      : toast.type === 'info'
-                        ? 'bg-stone-900 border-stone-800 text-white shadow-stone-950/20'
-                        : 'bg-sage-tint border-sage-edge text-sage-900 shadow-emerald-900/10'
+            className={`pointer-events-auto w-full max-w-md rounded-2xl shadow-xl border flex items-stretch animate-fade-in backdrop-blur-xl ${
+                TOAST_TONE[toast.type || ''] || TOAST_TONE.success
             }`}
-            style={{
-                ...(position === 'top'
-                    ? { top: 'max(4.5rem, calc(3.75rem + env(safe-area-inset-top, 0px)))' }
-                    : { bottom: 'max(1.5rem, calc(1rem + env(safe-area-inset-bottom, 0px)))' }),
-                right: 'max(1rem, calc(1rem + env(safe-area-inset-right, 0px)))',
-                left: 'max(1rem, calc(1rem + env(safe-area-inset-left, 0px)))',
-                margin: '0 auto'
-            }}
-            role="alert"
+            role={toast.type === 'error' ? 'alert' : 'status'}
         >
-            <div className="shrink-0 p-1.5 rounded-xl bg-wash">
-                {toast.type === 'error' ? (
-                    <AlertTriangle size={18} className="text-blush-600" />
-                ) : toast.type === 'warning' ? (
-                    <AlertCircle size={18} className="text-ember-600" />
-                ) : toast.type === 'info' ? (
-                    <Sparkles size={18} className="text-gold" />
-                ) : (
-                    <CheckCircle size={18} className="text-sage-600" />
+            <div className="flex-1 min-w-0 min-h-11 flex items-center gap-3 pl-4 pr-3 py-2.5">
+                <ToneIcon type={toast.type} />
+                <p className="flex-1 min-w-0 text-xs leading-snug break-words">{toast.message}</p>
+                {toast.actionLabel && toast.onAction && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const fn = toast.onAction;
+                            onDismiss();
+                            fn?.();
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-gold text-white text-[11px] font-bold hover:opacity-90 active:scale-95 transition-all shrink-0 cursor-pointer"
+                    >
+                        {toast.actionLabel}
+                    </button>
                 )}
             </div>
-            <div className="flex-1 min-w-0 pr-2">
-                <h4 className="font-bold text-xs uppercase tracking-wider font-mono opacity-90">
-                    {toast.type === 'error'
-                        ? 'Error'
-                        : toast.type === 'warning'
-                          ? 'Notice'
-                          : toast.type === 'info'
-                            ? 'System'
-                            : 'Success'}
-                </h4>
-                <p className="text-xs leading-snug break-words mt-0.5 opacity-95">{toast.message}</p>
-            </div>
-            {toast.actionLabel && toast.onAction && (
-                <button
-                    type="button"
-                    onClick={() => {
-                        const fn = toast.onAction;
-                        onDismiss();
-                        fn?.();
-                    }}
-                    className="px-2.5 py-1 rounded-xl bg-gold text-white text-[11px] font-bold hover:opacity-90 active:scale-95 transition-all shrink-0 cursor-pointer"
-                >
-                    {toast.actionLabel}
-                </button>
-            )}
-            <button
-                onClick={onDismiss}
-                className="text-ink-400 hover:text-ink-700 p-1 rounded-lg hover:bg-wash transition-colors shrink-0"
-                title="Dismiss"
-            >
-                <X size={14} />
-            </button>
+            <DismissButton message={toast.message} onDismiss={onDismiss} />
         </div>
     );
 }

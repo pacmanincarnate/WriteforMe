@@ -108,7 +108,7 @@ describe('the pipeline', () => {
             ['Custom: The Ninth-Year Flood', 2, 3],
             ['Law: Ferry Tolls', 2, 3]
         ]);
-        expect(toasts).toEqual(['2 new lore items are waiting for your review on the Lore page.']);
+        expect(toasts).toEqual(['2 lore items to review']);
         expect(ctx.bumpRagIndexRevision).not.toHaveBeenCalled();
     });
 

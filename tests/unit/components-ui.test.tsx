@@ -165,6 +165,32 @@ describe('components & hooks Phase 4A', () => {
         expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
+    it('ToastNotification: a waiting toast names its view, opens it on click, and has its own dismiss', () => {
+        const onOpen = vi.fn();
+        const onDismissAction = vi.fn();
+        renderIntoRoot(
+            <ToastNotification
+                toast={null}
+                onDismiss={() => {}}
+                actionToasts={[{ type: 'info', message: '3 new lore items are waiting.', goTo: 'lore' }]}
+                onOpenAction={onOpen}
+                onDismissAction={onDismissAction}
+            />
+        );
+        const [open, dismiss] = Array.from(container.querySelectorAll('button'));
+        expect(open.textContent).toContain('3 new lore items are waiting.');
+        expect(open.textContent).toContain('World & Archives');
+        act(() => {
+            dismiss.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        expect(onDismissAction).toHaveBeenCalledWith('lore');
+        expect(onOpen).not.toHaveBeenCalled();
+        act(() => {
+            open.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        expect(onOpen).toHaveBeenCalledWith('lore');
+    });
+
     it('mounts modals when isOpen={true}, returns null when isOpen={false}, and fires callbacks', () => {
         const onEditConfirm = vi.fn();
         const onEditCancel = vi.fn();

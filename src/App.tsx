@@ -172,6 +172,7 @@ import {
 
             // Toasts and the Act / Sequence / Scene selection live in the UI store (Phase 7).
             const toast = useUiStore(s => s.toast);
+            const actionToasts = useUiStore(s => s.actionToasts);
             const showToast = useUiStore(s => s.showToast);
             const dismissToast = useUiStore(s => s.dismissToast);
 
@@ -2671,7 +2672,7 @@ import {
                             />
                         </main>
                         {/* TOAST NOTIFICATION */}
-                        <ToastNotification toast={handOff(toast)} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
+                        <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? [] : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
                     </div >
                     {/* GLOBAL EDIT MODAL */}
                     <EditModal
