@@ -18,3 +18,4 @@ export * from './outlineExpansion';
 export * from './restorePoints';
 export * from './contentDial';
 export * from './relationshipGraph';
+export * from './narration';

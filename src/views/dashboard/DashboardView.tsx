@@ -40,11 +40,13 @@ import {
     parseStructuredStyle,
     parseStructuredTone,
     resolveCharacter,
-    translateLoadingStepToHuman
+    translateLoadingStepToHuman,
+    narrationSummary
 } from '@/domain/story';
 import { storyStore } from '@/services/storage';
 import { countWords, parseMarkdown } from '@/utils';
 import { DashboardEpistemicPanel } from './DashboardEpistemicPanel';
+import { NarrationPicker } from './NarrationPicker';
 import { DashboardFolioSidebar } from './DashboardFolioSidebar';
 import { DashboardSerialPanel } from './DashboardSerialPanel';
 import { DashboardSeriesPanel } from './DashboardSeriesPanel';
@@ -1107,9 +1109,15 @@ export function DashboardView({
                     {/* Prose Engineering & Stylistic Mechanics Card (Tier 0.1) */}
                     <FoldedSection
                         title={isInspectorMode ? 'Prose style (Tier 0.1)' : 'Prose style'}
-                        summary={parsedStyle.focalizerBias || undefined}
+                        summary={narrationSummary(story.style)}
                     >
                         <div className="space-y-4">
+                            <NarrationPicker
+                                style={story.style}
+                                onChange={(change) =>
+                                    setStory((prev) => ({ ...prev, style: { ...prev.style, ...change } }))
+                                }
+                            />
                             {/* Focalizer Bias */}
                             {parsedStyle.focalizerBias && (
                                 <div className="p-4 sm:p-5 bg-inset rounded-xl border border-edge-strong space-y-2">

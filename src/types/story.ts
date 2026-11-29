@@ -175,6 +175,10 @@ export interface Story {
         genre?: string;
         mood?: string;
         writing_guide?: string;
+        /** One of `NARRATION_POV_OPTIONS`. */
+        pov?: string;
+        /** One of `NARRATION_TENSE_OPTIONS`. */
+        tense?: string;
     };
     cast?: CastMember[];
     characters?: CastMember[];
