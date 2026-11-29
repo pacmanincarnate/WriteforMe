@@ -12,6 +12,7 @@ const OPENAI_IMAGE_TIMEOUT_MS = 180000;
 interface OpenAiImageResponse {
     data?: Array<{ b64_json?: string | null }>;
     output_format?: string;
+    usage?: { input_tokens?: number; output_tokens?: number };
 }
 
 /** Maps an app aspect ratio ("3:4", "16:9") onto the three sizes every GPT Image model accepts. */
@@ -36,15 +37,17 @@ export async function generateOpenAiImage(
     prompt: string,
     aspectRatio: string,
     model: string | undefined,
-    apiKey: string
+    apiKey: string,
+    onUsage?: (usage: { model: string; promptTokens?: number; responseTokens?: number }) => void
 ): Promise<string> {
+    const usedModel = (model || '').trim() || DEFAULT_IMAGE_MODELS.openai;
     const response = await fetchWithTimeout(
         CLOUD_API_URLS.openAiImages,
         {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
             body: JSON.stringify({
-                model: (model || '').trim() || DEFAULT_IMAGE_MODELS.openai,
+                model: usedModel,
                 prompt,
                 n: 1,
                 size: openAiImageSize(aspectRatio),
@@ -60,6 +63,11 @@ export async function generateOpenAiImage(
     }
 
     const data = (await response.json()) as OpenAiImageResponse;
+    onUsage?.({
+        model: usedModel,
+        promptTokens: data.usage?.input_tokens,
+        responseTokens: data.usage?.output_tokens
+    });
     const b64 = (data.data?.[0]?.b64_json || '').trim();
     if (!b64) {
         throw new Error(`No image returned from OpenAI. Response: ${JSON.stringify(data)}`);

@@ -1,17 +1,21 @@
 /**
  * @module config/pricing
  * List prices for the cloud providers that do not publish them through an API the app already
- * calls (Anthropic and Gemini). OpenRouter and nano-GPT prices come from their own model
- * catalogs instead, so they are not kept here. Used only to show an approximate cost in the
- * log; nothing is billed or blocked from these numbers.
+ * calls (Anthropic, Gemini and OpenAI's image models). OpenRouter and nano-GPT prices come from
+ * their own model catalogs instead, so they are not kept here. Used only to show an approximate
+ * cost in the log; nothing is billed or blocked from these numbers.
  *
- * To update: read the two pricing pages below, change the rows, and move the date.
+ * Image models are billed by token like the rest: `input` is the text prompt and `output` is
+ * the image.
+ *
+ * To update: read the pricing pages below, change the rows, and move the date.
  *   https://platform.claude.com/docs/en/about-claude/pricing
  *   https://ai.google.dev/gemini-api/docs/pricing
+ *   https://platform.openai.com/docs/pricing
  */
 
 /** The day these rows were last read against the providers' pricing pages. */
-export const PRICES_CHECKED_ON = '2026-11-28';
+export const PRICES_CHECKED_ON = '2026-11-29';
 
 /** US dollars per million tokens. */
 export interface ModelPrice {
@@ -110,7 +114,24 @@ export const MODEL_PRICES: Readonly<Record<string, ProviderPriceList>> = {
                 long: { input: 2.5, output: 15 }
             },
             'gemini-2.5-flash': { input: 0.3, output: 2.5 },
-            'gemini-2.5-flash-lite': { input: 0.1, output: 0.4 }
+            'gemini-2.5-flash-lite': { input: 0.1, output: 0.4 },
+            // Image models. A 1K image is about 1,120 output tokens.
+            'gemini-3.1-flash-image': { input: 0.5, output: 60 },
+            'gemini-3.1-flash-lite-image': { input: 0.25, output: 30 },
+            'gemini-3-pro-image': { input: 2, output: 120 },
+            'gemini-2.5-flash-image': { input: 0.3, output: 30 }
+        }
+    },
+    // Image models only: the app has no OpenAI text provider.
+    openai: {
+        cacheReadShare: 0.25,
+        cacheWriteMultiple: 1,
+        thinkingBilledApart: false,
+        models: {
+            'gpt-image-2.6-flare': { input: 5, output: 30 },
+            'gpt-image-2.6-sunburst': { input: 5, output: 30 },
+            'gpt-image-2.5-flare': { input: 5, output: 30 },
+            'gpt-image-2.5-sunburst': { input: 5, output: 30 }
         }
     }
 };

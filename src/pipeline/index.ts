@@ -20,3 +20,4 @@ export * from './series';
 export * from './sequel';
 export * from './passageRewrite';
 export * from './worldBuilder';
+export * from './imageCalls';
