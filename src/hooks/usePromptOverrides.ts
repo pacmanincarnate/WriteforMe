@@ -8,11 +8,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { STORAGE_KEYS } from '@/config';
 import {
     applyPromptOverrides,
+    exportPromptOverrides,
+    importPromptOverrides,
     listEditablePrompts,
     parsePromptOverrides,
     resetPromptOverride,
     savePromptOverride,
     type EditablePromptView,
+    type PromptExportFile,
+    type PromptImportReport,
     type PromptOverrides
 } from '@/prompts/overrides';
 import { safeLocalStorageSet } from '@/utils';
@@ -32,6 +36,16 @@ export interface UsePromptOverridesResult {
     /** Saves a wording. Returns the reason when it is refused. */
     savePrompt: (key: string, wording: string) => string | null;
     resetPrompt: (key: string) => void;
+    /** The file contents for Export. */
+    exportPrompts: () => PromptExportFile;
+    /**
+     * Merges an exported file's text into the saved wordings. When it would replace a wording the
+     * user saved, nothing is written unless `replace` is true; `pending` says so.
+     */
+    importPrompts: (
+        fileText: string,
+        replace?: boolean
+    ) => { report: PromptImportReport; pending: boolean } | { error: string };
 }
 
 export function usePromptOverrides(): UsePromptOverridesResult {
@@ -58,6 +72,19 @@ export function usePromptOverrides(): UsePromptOverridesResult {
         [overrides, commit]
     );
 
+    const exportPrompts = useCallback(() => exportPromptOverrides(overrides), [overrides]);
+
+    const importPrompts = useCallback(
+        (fileText: string, replace = false) => {
+            const result = importPromptOverrides(overrides, fileText);
+            if (!result.ok) return { error: result.error };
+            const pending = result.report.replaced.length > 0 && !replace;
+            if (!pending) commit(result.overrides);
+            return { report: result.report, pending };
+        },
+        [overrides, commit]
+    );
+
     const prompts = useMemo(() => listEditablePrompts(overrides), [overrides]);
-    return { prompts, savePrompt, resetPrompt };
+    return { prompts, savePrompt, resetPrompt, exportPrompts, importPrompts };
 }
