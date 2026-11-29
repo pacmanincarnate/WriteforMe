@@ -38,7 +38,7 @@ export function EditModal({ isOpen, title, value = '', onConfirm, onCancel }: Ed
 
     return (
         <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-900/40 backdrop-blur-sm p-4 animate-fade-in"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/75 p-4"
             onClick={onCancel}
         >
             <div

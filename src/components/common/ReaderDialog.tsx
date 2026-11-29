@@ -110,7 +110,7 @@ export function ReaderDialog({
     return createPortal(
         <div
             ref={rootRef}
-            className={`${className} fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 backdrop-blur-sm md:p-6 animate-fade-in`}
+            className={`${className} fixed inset-0 z-50 flex items-center justify-center bg-stone-950/75 md:p-6`}
             role="dialog"
             aria-modal="true"
             aria-label={label}
@@ -118,7 +118,9 @@ export function ReaderDialog({
                 if (e.target === e.currentTarget) onClose();
             }}
         >
-            <div className="bg-surface w-full h-full md:max-w-5xl md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden">
+            {/* Only the panel moves. A blurred, animated backdrop redraws the whole page behind it
+                on every frame, which made opening stutter on a long outline. */}
+            <div className="animate-fade-in bg-surface w-full h-full md:max-w-5xl md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden">
                 <header className="flex items-center gap-3 px-4 md:px-6 py-3 border-b border-edge">
                     {lead}
                     <div className="min-w-0 flex-1">
