@@ -23,14 +23,19 @@ import {
     Unlock,
     User,
     Users,
+    XCircle,
+    ClippedText,
     FoldedSection
 } from '@/components';
 import {
     compareSceneCoordinates,
     ensureEpistemicGraph,
     formatSceneCoord,
-    isBeliefActiveAt
+    isBeliefActiveAt,
+    normalizeEntityId,
+    resolveEntityDisplayName
 } from '@/domain/continuity';
+import type { ContinuityStoryState } from '@/domain/continuity';
 import type {
     DashboardEpistemicBeliefEdge,
     DashboardEpistemicProposition,
@@ -251,7 +256,10 @@ export function DashboardEpistemicPanel({
                                         <option value="ALL">All Characters &amp; Reader</option>
                                         <option value="meta_reader">Reader (Dramatic Irony)</option>
                                         {(story.cast || []).map((c) => (
-                                            <option key={c.id || c.name} value={c.id || c.name}>
+                                            <option
+                                                key={c.id || c.name}
+                                                value={normalizeEntityId(c.id || c.name)}
+                                            >
                                                 {c.name} ({c.role || 'Cast'})
                                             </option>
                                         ))}
@@ -411,7 +419,11 @@ export function DashboardEpistemicPanel({
                                                             {p.objective_truth}
                                                         </span>
                                                         <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-surface text-ink-600 border border-edge">
-                                                            {p.subject_id} · [{p.predicate}] ·{' '}
+                                                            {resolveEntityDisplayName(
+                                                                p.subject_id,
+                                                                story as unknown as ContinuityStoryState
+                                                            )}{' '}
+                                                            · [{p.predicate}] ·{' '}
                                                             {p.object_id || 'world'}
                                                         </span>
                                                         <span className="text-[10px] font-mono text-ink-400">
@@ -512,43 +524,40 @@ export function DashboardEpistemicPanel({
                                                             {activeBeliefs.map((b, bIdx) => {
                                                                 const isReader =
                                                                     b.holder_id === 'meta_reader';
-                                                                const holderChar = (
-                                                                    story.cast || []
-                                                                ).find(
-                                                                    (c) =>
-                                                                        c.id === b.holder_id ||
-                                                                        c.name === b.holder_id
-                                                                );
                                                                 const holderName = isReader
                                                                     ? 'Reader'
-                                                                    : holderChar
-                                                                      ? holderChar.name
-                                                                      : b.holder_id;
+                                                                    : resolveEntityDisplayName(
+                                                                          b.holder_id,
+                                                                          story as unknown as ContinuityStoryState
+                                                                      );
                                                                 const confPct = Math.round(
                                                                     (b.confidence ?? 0.8) * 100
                                                                 );
 
                                                                 return (
                                                                     <div
-                                                                        key={bIdx}
+                                                                        key={`${b.holder_id}-${b.acquired_at_scene || ''}-${bIdx}`}
                                                                         className="p-2.5 bg-surface rounded-lg border border-edge text-xs space-y-1.5"
                                                                     >
-                                                                        <div className="flex items-center justify-between gap-1">
-                                                                            <span className="font-semibold text-ink-900 text-xs font-sans flex items-center gap-1">
+                                                                        <div className="flex items-start justify-between gap-2">
+                                                                            <span className="min-w-0 font-semibold text-ink-900 text-xs leading-5 font-sans flex items-start gap-1.5">
                                                                                 {isReader ? (
                                                                                     <Eye
                                                                                         size={11}
-                                                                                        className="text-purple-600"
+                                                                                        className="text-purple-600 shrink-0 mt-1"
                                                                                     />
                                                                                 ) : (
                                                                                     <User
                                                                                         size={11}
-                                                                                        className="text-gold-ink"
+                                                                                        className="text-gold-ink shrink-0 mt-1"
                                                                                     />
                                                                                 )}
-                                                                                {holderName}
+                                                                                <ClippedText
+                                                                                    text={holderName}
+                                                                                    lines={2}
+                                                                                />
                                                                             </span>
-                                                                            <div className="flex items-center gap-1">
+                                                                            <div className="flex items-center gap-1 shrink-0">
                                                                                 <button
                                                                                     type="button"
                                                                                     onClick={() =>
@@ -560,11 +569,12 @@ export function DashboardEpistemicPanel({
                                                                                             }
                                                                                         )
                                                                                     }
-                                                                                    className="p-0.5 text-ink-400 hover:text-ink-800 transition-colors"
-                                                                                    title="Edit belief edge"
+                                                                                    className="p-1 text-ink-400 hover:text-ink-800 transition-colors"
+                                                                                    title="Edit belief"
+                                                                                    aria-label="Edit belief"
                                                                                 >
                                                                                     <Edit3
-                                                                                        size={11}
+                                                                                        size={12}
                                                                                     />
                                                                                 </button>
                                                                                 <button
@@ -575,10 +585,13 @@ export function DashboardEpistemicPanel({
                                                                                             epistemicScrubberCoord
                                                                                         )
                                                                                     }
-                                                                                    className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 border border-rose-500/20 transition-colors"
+                                                                                    className="p-1 text-ink-400 hover:text-rose-600 transition-colors"
                                                                                     title="Invalidate belief at current scene"
+                                                                                    aria-label="Invalidate belief at current scene"
                                                                                 >
-                                                                                    Invalidate
+                                                                                    <XCircle
+                                                                                        size={12}
+                                                                                    />
                                                                                 </button>
                                                                             </div>
                                                                         </div>
@@ -630,7 +643,7 @@ export function DashboardEpistemicPanel({
                                                                                 {b.source_type ||
                                                                                     'INFERRED'}
                                                                                 {b.source_agent_id
-                                                                                    ? ` (via ${b.source_agent_id})`
+                                                                                    ? ` (via ${resolveEntityDisplayName(b.source_agent_id, story as unknown as ContinuityStoryState)})`
                                                                                     : ''}
                                                                             </span>
                                                                             <span>
