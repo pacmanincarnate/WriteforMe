@@ -198,7 +198,7 @@ export function LoreView({
                 selectedScene={selectedScene}
             />
             <div
-                className={`bg-surface p-6 sm:p-7 rounded-2xl border transition-all shadow-sm flex flex-col sm:flex-row justify-between sm:items-center gap-4 ${
+                className={`bg-surface p-6 sm:p-7 rounded-2xl border transition-all shadow-sm flex flex-col xl:flex-row justify-between xl:items-center gap-4 ${
                     isDraggingLoreTab
                         ? 'border-dashed border-2 border-gold bg-gold-tint/20'
                         : 'border-edge'
@@ -218,12 +218,8 @@ export function LoreView({
                             </span>
                         )}
                     </h2>
-                    <p className="text-xs text-ink-500 mt-1">
-                        Ingest world bibles, dossiers, character bios, and archives (.txt, .md,
-                        .docx, .pdf, .epub, .json, .csv) into local RAG vector memory.
-                    </p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap">
                     <input
                         type="file"
                         id="postGenLoreFileInput"
@@ -337,7 +333,7 @@ export function LoreView({
                                 type="text"
                                 value={loreSearch}
                                 onChange={(e) => setLoreSearch(e.target.value)}
-                                placeholder="Search lore topics or details..."
+                                placeholder="Search lore"
                                 className="w-full bg-inset border border-edge-strong rounded-lg pl-8 pr-3 py-1.5 text-xs text-ink-900 focus:border-gold outline-none font-mono"
                             />
                             <Search size={13} className="absolute left-2.5 top-2.5 text-ink-400" />

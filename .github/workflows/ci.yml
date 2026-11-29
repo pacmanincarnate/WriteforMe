@@ -70,6 +70,10 @@ jobs:
       - name: E2E pipeline (mocked full Autopilot run)
         run: npm run test:pipeline
 
+      # Every screen with a story full of long names, at desktop, tablet and phone widths.
+      - name: E2E overflow (nothing rolls off the page)
+        run: npm run test:overflow
+
       # Informational: the same scripted run on the pre-refactor app, compared call by call with
       # the new build (agent order, prompt hashes, resulting structure). Never blocks the gate.
       - name: E2E pipeline parity vs legacy (informational)

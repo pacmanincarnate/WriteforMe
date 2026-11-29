@@ -736,7 +736,7 @@ export function LogsView({
                                                     Pop-up Response Window <Maximize2 size={11} />
                                                 </button>
                                             </div>
-                                            <div className="text-ink-800 text-xs bg-inset p-3 rounded-xl border border-edge-strong whitespace-pre-wrap max-h-36 overflow-y-auto custom-scrollbar">
+                                            <div className="text-ink-800 text-xs bg-inset p-3 rounded-xl border border-edge-strong whitespace-pre-wrap break-words max-h-36 overflow-y-auto custom-scrollbar">
                                                 {entry.responseSnippet || entry.response}
                                             </div>
                                         </div>

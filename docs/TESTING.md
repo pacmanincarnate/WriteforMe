@@ -71,6 +71,7 @@ local `FAILED`.
 | `subpath` | The same checks served the way GitHub Pages serves it (under `/WriteforMe/`, with no backend). |
 | `singlefile` | The portable HTML over http and opened straight from disk. |
 | `pipeline` | A whole Autopilot run from the Setup form through two written scenes, with a scripted fake LLM. Checks agent order and the story it produces. |
+| `overflow` | Anything rolling off the page. Opens every screen with a story full of long names at desktop, tablet and phone widths, and fails on text or a control that is cut off without an ellipsis, pokes out of its card, needs a sideways scroll, runs past the edge of the window, or is squeezed into a column a few letters wide. |
 | `upgrade` | Stories and settings saved by the old single-file app still open in the new build. Needs internet, because the old page loads libraries from CDNs. Skipped automatically when you are offline; CI always runs it. |
 
 Two things no step in `npm run check` covers: real model output, and real audio generation through
@@ -193,6 +194,39 @@ test when one can prove the same thing; these are slower.
 
 Tests reach into the page only through the names listed in `src/compat/testApi.ts`. If a test
 needs a new one, add it there on purpose.
+
+### A screen, or a new kind of name on one
+
+`npm run test:overflow` (the `overflow` step) checks that nothing rolls off the page. It needs
+`npm run build` first, or point it at a dev server:
+
+```
+npm run test:overflow -- --url http://localhost:5173 --screens structure --screenshots scratch/overflow
+```
+
+- A new screen: add its `view` id to `SCREENS` in `tests/e2e/overflow_audit.mjs`. Tabs inside a
+  screen go in `each`, so each tab is opened and checked.
+- A new field that shows a name or title: give it a long value in
+  `tests/e2e/fixtures/longStory.mjs`.
+
+A failure names the text, how far it runs over, the element it is in and the box it leaves:
+
+```
+[FAIL] structure at desktop (1375px)
+  cut off, no ellipsis by 321px: "3Act 3: The Drawer on the Table, the Glass Comes Back, the..."
+    element: button.act-node-btn
+    leaves:  div.flex.h-screen.overflow-hidden > div.studio-main-workspace.flex-1.flex > main.flex-1.overflow-y-auto.overflow-x-hidden
+```
+
+Fix the layout: let the text wrap (`min-w-0 break-words` on a flex child), shorten it with
+`truncate` and put the full text in `title`, or stack the row until there is room. Breakpoints
+measure the window, not the column, and the sidebar takes 288px of it, so a row that fits at
+`sm:` in a bare page often needs `lg:` or `xl:` here.
+
+A box that is meant to scroll or clip (the relationship matrix, the tab bar on a phone) says so
+in the markup, with the reason: `data-overflow-ok="the matrix scrolls both ways under pinned
+names"`. Nothing inside it is reported. Use it for a box that was designed to scroll, never to
+quiet a failure.
 
 ## Coverage
 

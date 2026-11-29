@@ -331,11 +331,11 @@ export function EditorialView({
 
                 {/* Scope & Mode Controls Strip */}
                 <div className="pt-4 border-t border-edge-soft flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
+                        <div className="flex items-center gap-2 min-w-0 max-w-full">
                             <label
                                 htmlFor="editorial-scope-select"
-                                className="text-xs font-bold uppercase font-mono text-ink-500"
+                                className="shrink-0 text-xs font-bold uppercase font-mono text-ink-500"
                             >
                                 Target Scope:
                             </label>
@@ -344,7 +344,7 @@ export function EditorialView({
                                 value={editorialScopeSceneId}
                                 onChange={(e) => setEditorialScopeSceneId(e.target.value)}
                                 disabled={isRunningEditorialHarness}
-                                className="bg-inset border border-edge-strong rounded-xl px-3 py-1.5 text-xs font-mono text-ink-800 outline-none focus:border-gold cursor-pointer"
+                                className="min-w-0 max-w-full sm:max-w-sm text-ellipsis bg-inset border border-edge-strong rounded-xl px-3 py-1.5 text-xs font-mono text-ink-800 outline-none focus:border-gold cursor-pointer"
                             >
                                 <option value="ALL">
                                     Full Manuscript ({draftedList.length} Drafted Scene

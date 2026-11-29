@@ -38,6 +38,7 @@ Details are in `docs/TESTING.md`. Lint runs with `--max-warnings=0`.
 
 - `tests/unit/shell-boundary-budget.test.ts` caps `handOff(` in `App.tsx`. Lower the budget when you remove one; never raise it.
 - No `as any`, `@ts-ignore` or `@ts-nocheck` in the shell.
+- Nothing rolls off the page. `npm run test:overflow` opens every screen with long names at desktop, tablet and phone widths; a new screen goes in its `SCREENS` list. See `docs/TESTING.md`.
 - Component tests mount with `createRoot` and `act`. `@testing-library` is not installed.
 
 ## Pull requests

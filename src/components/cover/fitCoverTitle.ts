@@ -1,10 +1,11 @@
 /**
  * @module components/cover/fitCoverTitle
- * Shrinks a cover title until its longest word fits on one line, so a word is never
- * broken in the middle. Titles size themselves with `calc(<size> * var(--cover-fit, 1))`.
+ * Shrinks a cover title until its longest word fits on one line, so a word is not broken in
+ * the middle unless fitting it whole would make the title too small to read. Titles size themselves with `calc(<size> * var(--cover-fit, 1))`.
  */
 
-export const COVER_FIT_MIN_SCALE = 0.4;
+/** Below this a title stops being readable; a very long word is broken across lines instead. */
+export const COVER_FIT_MIN_SCALE = 0.65;
 const COVER_FIT_STEP = 0.05;
 
 /** A word too long for its line spills along the line: sideways, or downwards on a spine. */

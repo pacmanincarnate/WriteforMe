@@ -96,11 +96,7 @@ export interface StructureViewProps {
     setActiveActTab: (tabIdx: number) => void;
     expandedSequences: Record<number, boolean>;
     toggleSequence: (seqIdx: number) => void;
-    toggleAllSequencesInAct: (
-        actIdx: number,
-        shouldExpand: boolean,
-        seqIndices: number[]
-    ) => void;
+    toggleAllSequencesInAct: (actIdx: number, shouldExpand: boolean, seqIndices: number[]) => void;
     loading: boolean;
     enableNarrativeLenses: boolean;
     allNarrativeModes: Record<string, unknown>;
@@ -144,9 +140,7 @@ export interface StructureViewProps {
     showToast: (msg: string, type?: string) => void;
 }
 
-function hasSceneProseEntry(
-    proseEntry: StructureProseEntry | string | null | undefined
-): boolean {
+function hasSceneProseEntry(proseEntry: StructureProseEntry | string | null | undefined): boolean {
     if (!proseEntry) return false;
     if (typeof proseEntry === 'string') return Boolean(proseEntry);
     return Boolean(proseEntry.final || proseEntry.draft || proseEntry);
@@ -361,9 +355,14 @@ export function StructureView({
                                     key={idx}
                                     onClick={() => setActiveActTab(idx)}
                                     className={`act-node-btn ${safeActTab === idx ? 'active' : ''}`}
+                                    title={displayTitle}
+                                    aria-label={displayTitle}
+                                    aria-pressed={safeActTab === idx}
                                 >
                                     <span className="act-node-badge">{actNum}</span>
-                                    <span className="truncate font-serif">{displayTitle}</span>
+                                    <span className="act-node-title truncate font-serif">
+                                        {cleanTitle || `Act ${actNum}`}
+                                    </span>
                                 </button>
                             );
                         })}
@@ -397,10 +396,12 @@ export function StructureView({
                             >
                                 {/* Act Banner Header */}
                                 <div className="p-6 sm:p-7 border-b border-edge bg-inset">
-                                    <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
+                                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4">
                                         <div className="flex-1 min-w-0">
-                                            <h3 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2 text-wrap break-words">
-                                                {act.title}
+                                            <h3 className="text-2xl font-bold font-serif text-ink-900 flex items-start gap-2 text-wrap">
+                                                <span className="min-w-0 break-words">
+                                                    {act.title}
+                                                </span>
                                                 <EditButton
                                                     title={`Act ${actNum} Title`}
                                                     value={act.title || ''}
@@ -534,7 +535,9 @@ export function StructureView({
                                         seqScenes.forEach((_, sIdx) => {
                                             if (getSceneProseText(story, seqIdx, sIdx))
                                                 seqDrafted++;
-                                            if (getSceneAudioStatus(seqIdx, sIdx).status === 'ready')
+                                            if (
+                                                getSceneAudioStatus(seqIdx, sIdx).status === 'ready'
+                                            )
                                                 seqReady++;
                                         });
                                         const showSeqAudioBtn =
@@ -553,7 +556,7 @@ export function StructureView({
                                             >
                                                 <div
                                                     onClick={() => toggleSequence(seqIdx)}
-                                                    className="p-5 cursor-pointer flex flex-col md:flex-row md:justify-between md:items-center gap-3 select-none"
+                                                    className="p-5 cursor-pointer flex flex-col xl:flex-row xl:justify-between xl:items-center gap-3 select-none"
                                                 >
                                                     <div className="flex items-start gap-3.5 flex-1 min-w-0">
                                                         <button
@@ -589,8 +592,10 @@ export function StructureView({
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <h4 className="font-serif font-bold text-base text-ink-900 flex items-center gap-2">
-                                                                {sequence.title}
+                                                            <h4 className="font-serif font-bold text-base text-ink-900 flex items-start gap-2">
+                                                                <span className="min-w-0 break-words">
+                                                                    {sequence.title}
+                                                                </span>
                                                                 <span
                                                                     onClick={(e) =>
                                                                         e.stopPropagation()
@@ -712,7 +717,7 @@ export function StructureView({
                                                         </div>
                                                     </div>
                                                     <div
-                                                        className="flex items-center gap-2 shrink-0 self-end md:self-auto"
+                                                        className="flex items-center gap-2 shrink-0 self-end xl:self-auto"
                                                         onClick={(e) => e.stopPropagation()}
                                                     >
                                                         {showSeqAudioBtn && (
@@ -941,7 +946,7 @@ export function StructureView({
                     >
                         <ArrowLeft size={13} /> Back to Sequence
                     </button>
-                    <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
+                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4">
                         <div className="flex-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2 mb-2">
                                 <span className="text-xs font-mono font-bold text-gold-ink uppercase bg-gold-tint border border-gold-edge px-2.5 py-0.5 rounded-full">
@@ -1006,9 +1011,7 @@ export function StructureView({
                                                 sequence.four_corner_movement || '',
                                                 (val) => {
                                                     setStory((prev) => {
-                                                        const newSeqs = [
-                                                            ...(prev.sequences || [])
-                                                        ];
+                                                        const newSeqs = [...(prev.sequences || [])];
                                                         newSeqs[selectedSequence] = {
                                                             ...(newSeqs[selectedSequence] || {}),
                                                             four_corner_movement: val
@@ -1040,9 +1043,7 @@ export function StructureView({
                                                 sequence.description || sequence.summary || '',
                                                 (val) => {
                                                     setStory((prev) => {
-                                                        const newSeqs = [
-                                                            ...(prev.sequences || [])
-                                                        ];
+                                                        const newSeqs = [...(prev.sequences || [])];
                                                         newSeqs[selectedSequence] = {
                                                             ...(newSeqs[selectedSequence] || {}),
                                                             description: val,
@@ -1226,8 +1227,8 @@ export function StructureView({
                                 No scenes yet
                             </p>
                             <p className="text-ink-500 text-xs mt-1">
-                                Click &quot;Weave Scenes&quot; above to generate 4–12 scenes, or
-                                add one manually.
+                                Click &quot;Weave Scenes&quot; above to generate 4–12 scenes, or add
+                                one manually.
                             </p>
                         </div>
                         <button

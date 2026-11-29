@@ -70,6 +70,7 @@ export function EditorialSubNav({
             {
                 id: 'dashboard',
                 label: VIEW_LABELS.dashboard,
+                shortLabel: 'Overview',
                 icon: Activity,
                 badge: null,
                 tooltip: 'Story overview, premise, core thesis, and metrics'
@@ -77,6 +78,7 @@ export function EditorialSubNav({
             {
                 id: 'cast',
                 label: VIEW_LABELS.cast,
+                shortLabel: 'Cast',
                 icon: Users,
                 badge: castCount > 0 ? castCount : null,
                 tooltip: 'Dramatis personae, voice profiles, and character arcs'
@@ -84,6 +86,7 @@ export function EditorialSubNav({
             {
                 id: 'relationships',
                 label: VIEW_LABELS.relationships,
+                shortLabel: 'Dynamics',
                 icon: Heart,
                 badge: null,
                 tooltip: 'Interpersonal tensions, alliances, and relational axes'
@@ -91,6 +94,7 @@ export function EditorialSubNav({
             {
                 id: 'lore',
                 label: VIEW_LABELS.lore,
+                shortLabel: 'World',
                 icon: Globe,
                 badge: loreCount > 0 ? loreCount : null,
                 tooltip: 'World bible, canon knowledge, and historical archives'
@@ -98,6 +102,7 @@ export function EditorialSubNav({
             {
                 id: 'inspector',
                 label: VIEW_LABELS.inspector,
+                shortLabel: 'Memory',
                 icon: Search,
                 badge: null,
                 tooltip: 'Vector database semantic memory search'
@@ -154,19 +159,23 @@ export function EditorialSubNav({
             className="editorial-subnav mb-5 pb-2 border-b border-edge/70 flex items-center justify-between gap-3"
             aria-label="Editorial Section Navigation"
         >
-            <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 p-1 bg-surface/90 backdrop-blur-md rounded-2xl border border-edge shadow-2xs w-full sm:w-auto overflow-x-auto no-scrollbar touch-scroll">
+            {/* Below lg every tab gets an equal share of the row, icon over a short name, so none
+                is off the edge. From lg up the full names fit side by side. */}
+            <div className="grid grid-flow-col auto-cols-fr lg:flex lg:flex-nowrap items-center gap-1 lg:gap-1.5 p-1 bg-surface/90 backdrop-blur-md rounded-2xl border border-edge shadow-2xs w-full lg:w-auto">
                 {items.map((item) => {
                     const IconComponent = item.icon;
                     const isActive =
                         item.id === activeView ||
                         (item.id === 'writer' &&
-                            ['writer', 'sequence_dashboard', 'chapter_dashboard'].includes(activeView));
+                            ['writer', 'sequence_dashboard', 'chapter_dashboard'].includes(
+                                activeView
+                            ));
                     return (
                         <button
                             key={item.id}
                             type="button"
                             onClick={() => onSelectView(item.targetView || item.id)}
-                            className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11.5px] sm:text-xs font-medium flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap active:scale-95 flex-1 sm:flex-none ${
+                            className={`min-w-0 px-1 lg:px-3 py-1.5 rounded-xl text-[11px] lg:text-xs font-medium flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-0.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                 isActive
                                     ? 'bg-gold-tint text-gold-ink font-bold shadow-2xs border border-gold-edge'
                                     : 'text-ink-600 hover:text-ink-900 hover:bg-wash border border-transparent'
@@ -181,15 +190,17 @@ export function EditorialSubNav({
                             />
                             {item.shortLabel && item.shortLabel !== item.label ? (
                                 <>
-                                    <span className="sm:hidden">{item.shortLabel}</span>
-                                    <span className="hidden sm:inline">{item.label}</span>
+                                    <span className="lg:hidden max-w-full truncate">
+                                        {item.shortLabel}
+                                    </span>
+                                    <span className="hidden lg:inline">{item.label}</span>
                                 </>
                             ) : (
                                 <span>{item.label}</span>
                             )}
                             {item.badge != null && (
                                 <span
-                                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                                    className={`hidden lg:inline text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
                                         isActive
                                             ? 'bg-gold-ink/15 text-gold-ink font-bold'
                                             : 'bg-mist-200 text-ink-500'

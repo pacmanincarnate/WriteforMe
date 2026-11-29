@@ -59,7 +59,7 @@ export function DeadRecordPanel<TStory extends DeadCheckStory>({ story, setStory
                     const source = dead.get(name.toLowerCase());
                     return (
                         <li key={name} className="flex items-center justify-between gap-2 text-xs text-ink-700">
-                            <span>
+                            <span className="min-w-0 break-words">
                                 <span className="font-bold">{name}</span>
                                 <span className="text-ink-500">{source ? `: dead, ${SOURCE_LABELS[source]}` : ': alive'}</span>
                             </span>
@@ -67,7 +67,7 @@ export function DeadRecordPanel<TStory extends DeadCheckStory>({ story, setStory
                                 value={markOf(member)}
                                 onChange={(e) => setMark(String(member.name), e.target.value as Mark)}
                                 aria-label={`Record for ${name}`}
-                                className="px-2 py-1 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
+                                className="shrink-0 px-2 py-1 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
                             >
                                 <option value="story">Follow the story</option>
                                 <option value="dead">Dead</option>

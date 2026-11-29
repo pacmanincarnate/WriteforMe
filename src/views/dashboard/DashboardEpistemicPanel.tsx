@@ -406,7 +406,7 @@ export function DashboardEpistemicPanel({
                                                 className="bg-inset rounded-xl p-4 border border-edge space-y-3 hover:border-edge-strong transition-colors"
                                             >
                                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-edge/60">
-                                                    <div className="flex flex-wrap items-center gap-2">
+                                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                                                         <span
                                                             className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
                                                                 p.objective_truth === 'TRUE'
