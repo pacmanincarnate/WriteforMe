@@ -4,6 +4,7 @@ export * from './directiveReview';
 export * from './context';
 export * from './surgicalPatch';
 export * from './voiceDirector';
+export * from './performanceSheet';
 export * from './lorePipeline';
 export * from './continuityPipeline';
 export * from './escalation';

@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { STORAGE_KEYS } from '@/config';
+import { STORAGE_KEYS, writingModeId, type WritingModeId } from '@/config';
 import { safeLocalStorageSet } from '@/utils';
 
 export const SETUP_DRAFT_STORAGE_KEYS = {
@@ -23,7 +23,7 @@ export const SETUP_DRAFT_STORAGE_KEYS = {
     serialRotation: STORAGE_KEYS.draftSerialRotation
 } as const;
 
-export type SetupWritingMode = 'novel' | 'audio_drama';
+export type SetupWritingMode = WritingModeId;
 export type SetupSerialRotation = 'anchored' | 'ensemble';
 
 export const DEFAULT_SETUP_BOOK_TYPE = 'popular';
@@ -67,7 +67,7 @@ function readDraftString(key: string, fallback = ''): string {
 }
 
 function readDraftWritingMode(): SetupWritingMode {
-    return readDraftString(SETUP_DRAFT_STORAGE_KEYS.writingMode) === 'audio_drama' ? 'audio_drama' : 'novel';
+    return writingModeId(readDraftString(SETUP_DRAFT_STORAGE_KEYS.writingMode));
 }
 
 function readDraftCustomWords(): number {

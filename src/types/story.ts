@@ -1,4 +1,4 @@
-export type WritingMode = 'novel' | 'audio_drama' | 'screenplay' | 'short_story' | string;
+export type WritingMode = 'novel' | 'full_cast' | 'audio_drama' | 'screenplay' | 'short_story' | string;
 
 export interface Act {
     number: number;
@@ -187,6 +187,11 @@ export interface Story {
     scenes?: Record<string, SceneBlueprint[]>;
     beats?: Record<string, BeatItem[]>;
     prose?: Record<string, ProseEntry | string>;
+    /**
+     * Full-Cast Novel: who speaks each quoted line of a scene and how, keyed like `prose`.
+     * See `src/domain/audio/performanceSheet.ts`.
+     */
+    performance_sheets?: Record<string, { version: 1; lines: Record<string, unknown> }>;
     lore?: LoreItem[];
     /** Keyed by `"<from>-><to>"` (see `createDefaultStoryTemplate`). */
     relationships?: Record<string, Relationship>;

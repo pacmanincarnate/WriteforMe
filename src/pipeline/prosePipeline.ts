@@ -22,8 +22,11 @@ import {
     getDeterministicVoiceSeed,
     getVoiceDescriptionForCharacter,
     isAudioDramaScriptText,
+    isFullCastStory,
     normalizeAudioDramaScript,
     parseAudioDramaScript,
+    sceneAudioText,
+    type PerformanceSheet,
     type AudioStoryLike
 } from '@/domain/audio';
 import {
@@ -106,6 +109,7 @@ import { generateScenes } from './sceneBlueprints';
 import { auditTextAgainstContract } from './series';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
+import { tagScenePerformance } from './performanceSheet';
 import { runAudioDramaVoiceDirectorPass } from './voiceDirector';
 
 export interface CascadeSceneOptions {
@@ -2198,6 +2202,32 @@ ${auditLines}
             }
         }
 
+        // PHASE 4D: FULL-CAST NOVEL PERFORMANCE SHEET (the prose is not touched)
+        let performanceSheet: PerformanceSheet | null = null;
+        if (isFullCastStory(storyToUse) && finalProseText && finalProseText.length > 150) {
+            ctx.setLoadingStep(`Casting the lines of Sequence ${seq + 1}, Scene ${s + 1}...`);
+            const tagRes = await tagScenePerformance(ctx, {
+                proseText: finalProseText,
+                story: storyToUse,
+                seq,
+                s
+            });
+            if (tagRes) {
+                performanceSheet = tagRes.sheet;
+                ctx.logPipelineValidation(
+                    `Performance Tagger (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    true,
+                    `${tagRes.voiced} of ${tagRes.quotes} spoken lines given to a cast voice${tagRes.tagged ? '' : ' from the prose alone (the model gave no answer)'}.`,
+                    null,
+                    {
+                        tierName: 'Performance Tagger',
+                        type: 'performance_tagger',
+                        actionTaken: 'Stored the performance sheet beside the scene; prose unchanged.'
+                    }
+                );
+            }
+        }
+
         // PHASE 4C: AUDIO DRAMA VOICE DIRECTOR SURGICAL PASS
         if (
             enableAudioDramaDirectionPass &&
@@ -2396,11 +2426,26 @@ ${auditLines}
                     ...asRecord(prev.prose),
                     [sId]: proseEntry
                 },
+                ...(performanceSheet
+                    ? {
+                          performance_sheets: {
+                              ...asRecord(prev.performance_sheets),
+                              [sId]: performanceSheet
+                          }
+                      }
+                    : {}),
                 character_states: nextCharStates
             };
         });
 
         let archivedStory = await runArchivistForScene(ctx, preArchivistStory, seq, s);
+
+        if (isFullCastStory(archivedStory) && finalProseText) {
+            archivedStory = ensureAudioDramaVoicesRegistered(
+                parseAudioDramaScript(sceneAudioText(archivedStory, seq, s, finalProseText)),
+                archivedStory as AudioStoryLike
+            ) as unknown as PipelineStory;
+        }
 
         if (asString(archivedStory.writing_mode) === 'audio_drama' && finalProseText) {
             const draftedScriptChunks = parseAudioDramaScript(finalProseText);

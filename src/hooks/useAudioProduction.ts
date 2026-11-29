@@ -11,6 +11,7 @@ import { TTS_PIPELINE_TIERS, type AudioDramaSettings } from '@/config';
 import {
     buildStoryAudioExportPlan,
     computeSceneProseHash,
+    sceneAudioText,
     computeSceneVoiceSignatureHash,
     parseAudioDramaScript,
     resolveSequenceAudioPlan,
@@ -220,12 +221,7 @@ export function extractSceneProseText(
     seqIdx: number,
     sceneIdx: number
 ): string {
-    if (!storyObj || !storyObj.prose) return '';
-    const raw = storyObj.prose[`${seqIdx}-${sceneIdx}`];
-    if (!raw) return '';
-    const str =
-        typeof raw === 'string' ? raw : raw.final || raw.draft || raw.text || raw.content || '';
-    return typeof str === 'string' ? str.trim() : '';
+    return sceneAudioText(storyObj, seqIdx, sceneIdx);
 }
 
 /** Checks whether stored offline scene audio still matches current prose hash and voice signatures. */
@@ -454,7 +450,6 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
             }
             const targetSeq = Number(seqIdx);
             const targetScene = Number(sceneIdx);
-            const sId = `${targetSeq}-${targetScene}`;
             const liveActiveStory = storyRef.current || story || null;
             const useOverride = Boolean(
                 storyOverride && (!liveActiveStory?.id || storyOverride.id !== liveActiveStory.id)
@@ -464,11 +459,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
             if (!targetStoryId || !currentStory) {
                 throw new Error('Cannot generate scene audio without an active story ID.');
             }
-            const proseObj = currentStory?.prose?.[sId];
-            const proseText =
-                typeof proseObj === 'object' && proseObj !== null
-                    ? String(proseObj.final || proseObj.draft || '')
-                    : String(proseObj || '');
+            const proseText = sceneAudioText(currentStory, targetSeq, targetScene);
 
             if (!proseText || !proseText.trim()) {
                 throw new Error(
@@ -705,12 +696,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     : Number(selectedScene ?? 0);
             const currentStory = storyRef.current || story;
 
-            const sId = `${targetSeq}-${targetScene}`;
-            const proseObj = currentStory?.prose?.[sId];
-            const proseText =
-                typeof proseObj === 'object' && proseObj !== null
-                    ? String(proseObj.final || proseObj.draft || '')
-                    : String(proseObj || '');
+            const proseText = sceneAudioText(currentStory, targetSeq, targetScene);
 
             const activeAudioStore = getWindowGlobals().audioStore || audioStore;
             if (activeAudioStore && currentStory?.id) {
@@ -827,12 +813,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     ? Number(sceneIdx)
                     : Number(selectedScene ?? 0);
             const currentStory = storyRef.current || story;
-            const sId = `${targetSeq}-${targetScene}`;
-            const proseObj = currentStory?.prose?.[sId];
-            const proseText =
-                typeof proseObj === 'object' && proseObj !== null
-                    ? String(proseObj.final || proseObj.draft || '')
-                    : String(proseObj || '');
+            const proseText = sceneAudioText(currentStory, targetSeq, targetScene);
 
             if (!proseText || !proseText.trim()) {
                 showToastRef.current(
@@ -1442,12 +1423,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                         [];
                     const sceneList = Array.isArray(rawScenes) ? rawScenes : [];
                     for (let scIdx = 0; scIdx < sceneList.length; scIdx++) {
-                        const sId = `${sIdx}-${scIdx}`;
-                        const proseObj = initialStory?.prose?.[sId];
-                        const proseText =
-                            typeof proseObj === 'object' && proseObj !== null
-                                ? String(proseObj.final || proseObj.draft || '')
-                                : String(proseObj || '');
+                        const proseText = sceneAudioText(initialStory, sIdx, scIdx);
                         if (proseText && proseText.trim()) {
                             totalEligibleScenes++;
                         }
@@ -1637,11 +1613,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                         }
                         const liveStory = getFreshStory();
                         const sId = `${sIdx}-${scIdx}`;
-                        const proseObj = liveStory?.prose?.[sId];
-                        const proseText =
-                            typeof proseObj === 'object' && proseObj !== null
-                                ? String(proseObj.final || proseObj.draft || '')
-                                : String(proseObj || '');
+                        const proseText = sceneAudioText(liveStory, sIdx, scIdx);
 
                         if (!proseText || !proseText.trim()) continue;
 
