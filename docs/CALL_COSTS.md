@@ -18,6 +18,11 @@ a picked row is bold with a bar at its left edge, and the unpicked ones in that 
 Picks of one kind add up (two steps show both); the two kinds narrow each other (a model and a
 step show that step's calls on that model).
 
+A pick of one kind also quiets what it leaves out in the other list: pick a model and the steps
+it did not run go quiet, pick a step and the models it did not use do (`usagePickState`). When
+the selection has no tokens (local images or audio), the totals line counts calls instead
+("9 of 49 calls") and the bar is hidden.
+
 Only the totals line, the bar and its legend follow the selection (`72.2K tokens in 6 of 14
 calls`). The chips and the rows always list everything with their own full figures, so a pick
 never hides another pick. "Clear filters" sits under the totals line whenever a filter is on,
@@ -85,12 +90,13 @@ machine and is logged with no tokens. Not priced: `gpt-image-2` and Imagen (no t
 record), and any OpenRouter image that comes back without a charge.
 
 Audio is logged by stage. The summary counts each synthesized line (`chunk_synthesis`) under
-one step, "Audio", with the voice engine as its model. The stages around it are not calls.
+one step, "Audio", with the voice engine as its model ("Voice engine" when the entry does not
+name one). The stages around it are not calls.
 
 A step whose calls all ran on this machine (KoboldCPP, ComfyUI, a local voice engine) says
 "Local" in the Cost column; a blank there means a cloud call nobody has a price for. Steps with
-no tokens leave Tokens and Share blank, and the totals line counts only calls that used tokens
-(`isUsageCall`, `isLocalCall` in `usageSummary.ts`).
+no tokens leave Tokens and Share blank; the totals line counts every call, with or without
+tokens (`isUsageCall`, `isLocalCall` in `usageSummary.ts`).
 
 ## Keeping the list current
 

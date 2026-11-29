@@ -56,6 +56,7 @@ export interface ModelUsage {
 export interface UsageSummary {
     parts: UsageParts;
     tokens: number;
+    /** Every call counted, images and audio with no tokens included. */
     calls: number;
     cost: CostTotal | null;
     /** Largest first. */
@@ -141,9 +142,14 @@ export function stepOf(entry: UsageEntry): string {
     return isAudioCall(entry) ? AUDIO_STEP_NAME : stepNameOf(entry.function);
 }
 
+/** What the Model column says for audio whose log entry does not name its engine. */
+export const AUDIO_MODEL_NAME = 'Voice engine';
+
 /** The model a call ran on, as the provider named it. For audio, the voice engine. */
 export function modelNameOf(entry: UsageEntry): string {
-    return String(entry.modelUsed || '').trim() || (isAudioCall(entry) && audioBackendOf(entry)) || 'Unknown model';
+    const named = String(entry.modelUsed || '').trim();
+    if (named) return named;
+    return isAudioCall(entry) ? audioBackendOf(entry) || AUDIO_MODEL_NAME : 'Unknown model';
 }
 
 const tokensOf = (parts: UsageParts): number => USAGE_PARTS.reduce((sum, part) => sum + parts[part], 0);
@@ -171,8 +177,7 @@ export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary
         const ownTokens = tokensOf(own);
         for (const part of USAGE_PARTS) parts[part] += own[part];
         tokens += ownTokens;
-        // The totals line reads "tokens in N calls", so a call with no tokens stays out of N.
-        if (ownTokens > 0) calls += 1;
+        calls += 1;
         cost = addCost(cost, entry);
 
         const modelName = modelNameOf(entry);
@@ -280,6 +285,29 @@ export function matchesUsageFilter(entry: UsageEntry, filter: UsageFilter): bool
     if (!isUsageCall(entry)) return false;
     if (filter.steps.length > 0 && !filter.steps.includes(stepOf(entry))) return false;
     return filter.models.length === 0 || filter.models.includes(modelNameOf(entry));
+}
+
+export type UsagePickState = 'picked' | 'muted' | 'plain';
+
+/**
+ * How a model chip or a step row looks under the filter. Picked is filled. Muted is one the
+ * filter leaves out: not picked while another of its kind is, or, across kinds, a step none of
+ * the picked models ran or a model none of the picked steps used.
+ */
+export function usagePickState(
+    filter: UsageFilter,
+    kind: UsageFilterKind,
+    value: string,
+    steps: ReadonlyArray<StepUsage>
+): UsagePickState {
+    if (filter[kind].includes(value)) return 'picked';
+    if (filter[kind].length > 0) return 'muted';
+    if (kind === 'steps') {
+        const ran = steps.find((step) => step.name === value)?.models || [];
+        return filter.models.length > 0 && !ran.some((model) => filter.models.includes(model)) ? 'muted' : 'plain';
+    }
+    const used = steps.some((step) => filter.steps.includes(step.name) && step.models.includes(value));
+    return filter.steps.length > 0 && !used ? 'muted' : 'plain';
 }
 
 export interface FilteredUsage {

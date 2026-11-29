@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUDIO_STEP_NAME, isLocalCall, isUsageCall, matchesUsageFilter, summarizeUsage } from '@/domain/story';
+import {
+    AUDIO_MODEL_NAME,
+    AUDIO_STEP_NAME,
+    isLocalCall,
+    isUsageCall,
+    matchesUsageFilter,
+    summarizeUsage,
+    usagePickState
+} from '@/domain/story';
 import { generateLoggedImage, IMAGE_CALL_NAME } from '@/pipeline';
 import { estimateCallCost } from '@/services/llm';
 import { usePipelineStore } from '@/stores';
@@ -132,7 +140,7 @@ describe('images and audio in the usage summary', () => {
     it('puts every audio line in one step, named after nothing in its log title', () => {
         const summary = summarizeUsage([audioLine(), audioLine({ function: '[Audio Drama] [Completed] Synthesized Chunk 4/12' })]);
         expect(summary.steps).toHaveLength(1);
-        expect(summary.calls).toBe(0);
+        expect(summary.calls).toBe(2);
         expect(summary.steps[0]).toMatchObject({ name: AUDIO_STEP_NAME, calls: 2, tokens: 0, cost: null, local: true });
         expect(summary.steps[0].models).toEqual(['audiocpp']);
     });
@@ -146,6 +154,27 @@ describe('images and audio in the usage summary', () => {
         const mixed = summarizeUsage([comfy, cloud]).steps[0];
         expect(mixed).toMatchObject({ calls: 2, local: false });
         expect(mixed.cost?.usd).toBeCloseTo(0.12, 8);
+    });
+
+    it('names audio as audio when its log entry does not name the engine', () => {
+        const unnamed = audioLine({ parameters: { totalChunks: 9 } });
+        const summary = summarizeUsage([unnamed, { provider: 'anthropic', modelUsed: 'claude-opus-5-5', function: 'Review', promptTokens: 10 }]);
+        expect(summary.models.map((m) => m.name)).toEqual(['claude-opus-5-5', AUDIO_MODEL_NAME]);
+        expect(summary.calls).toBe(2);
+        expect(matchesUsageFilter(unnamed, { steps: [], models: [AUDIO_MODEL_NAME] })).toBe(true);
+    });
+
+    it('mutes the rows and chips a pick of the other kind leaves out', () => {
+        const { steps } = summarizeUsage([audioLine(), { provider: 'anthropic', modelUsed: 'claude-opus-5-5', function: 'Review', promptTokens: 10 }]);
+        const byModel = { steps: [], models: ['audiocpp'] };
+        expect(usagePickState(byModel, 'steps', 'Review', steps)).toBe('muted');
+        expect(usagePickState(byModel, 'steps', AUDIO_STEP_NAME, steps)).toBe('plain');
+        expect(usagePickState(byModel, 'models', 'audiocpp', steps)).toBe('picked');
+        expect(usagePickState(byModel, 'models', 'claude-opus-5-5', steps)).toBe('muted');
+        const byStep = { steps: ['Review'], models: [] };
+        expect(usagePickState(byStep, 'models', 'audiocpp', steps)).toBe('muted');
+        expect(usagePickState(byStep, 'models', 'claude-opus-5-5', steps)).toBe('plain');
+        expect(usagePickState({ steps: [], models: [] }, 'steps', 'Review', steps)).toBe('plain');
     });
 
     it('lets the step filter reach images and audio', () => {
