@@ -30,11 +30,24 @@ keeps the fade-to-black topics. "Not set" removes the dial.
 
 A story with a dial adds a `<content_limits>` block, right after the author's note, to every
 prompt that carries the note: the story arc, the acts, the scene blueprints, the continuity
-context and the scene-writing prompt. Planning is told as well as writing, so a scene is not
+context, the scene-writing prompt and the scene review. Style polish carries the block on its own. Planning is told as well as writing, so a scene is not
 planned around something the page will not show.
 
 The block states each category's level in the words of the table above, lists the fade-to-black
-topics, and says that a limit is a ceiling and not a target.
+topics, and says two things about the levels:
+
+- Below Unflinching, a limit is a ceiling and not a target.
+- Unflinching is a commitment. When the blueprint brings that content into a scene it is written
+  on the page as it happens, in plain words, with no fade-out, cut-away, skip or summary. The
+  planner does not end the scene as it begins, and the reviewer and polish do not trim it. It adds
+  no such scenes where the blueprint has none.
+
+The block always ends with one fixed line: every character in a sexual or romantic scene is an
+adult.
+
+The intimacy scene lens (`INTIMACY_COORDINATOR` in `src/config/narrativeModes.ts`) reads the block:
+it stays in the scene from first touch to after, takes its explicitness from the sex level, and
+with no dial follows the genre and the blueprint.
 
 A story with no dial sends nothing, so existing stories are written exactly as before.
 
@@ -42,7 +55,8 @@ A story with no dial sends nothing, so existing stories are written exactly as b
 
 - The dial is an instruction to the model. Nothing in code checks the finished scene against it.
 - A model service's own content rules still apply, whatever the dial says.
-- Review and repair prompts do not carry the block.
+- The surgical repair and passage rewrite prompts do not carry the block.
+- A story with no dial is told nothing about explicitness except by the intimacy lens. Set the dial.
 
 ## Where the code is
 
