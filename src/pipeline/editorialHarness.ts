@@ -488,8 +488,9 @@ export async function runAutonomousEditorialHarness(
     const allDrafted = getDraftedStoryScenesList(baseStory as unknown as EditorialStoryInput);
     if (allDrafted.length === 0) {
         ctx.showToast(
-            'No drafted prose scenes found. Write at least one scene before running the Autonomous Editorial Harness.',
-            'warning'
+            'Write at least one scene before running the Autonomous Editorial Harness.',
+            'warning',
+            { goTo: 'writer' }
         );
         return null;
     }

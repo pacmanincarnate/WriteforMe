@@ -21,7 +21,7 @@ import {
     normalizeLoreRelations,
     partitionLoreIntoSemanticSections
 } from '@/domain/lore';
-import { queueLoreProposals } from '@/domain/lore/proposals';
+import { loreProposals, queueLoreProposals } from '@/domain/lore/proposals';
 import { PROMPTS } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
 import { storyStore } from '@/services/storage';
@@ -681,11 +681,14 @@ export async function handleWorldUpdates(
         return queueLoreProposals(result, heldLore, { act: activeActNum, scene: activeSceneNum }).story as T;
     };
     if (heldLore.length > 0) {
-        const waiting = queueLoreProposals(ctx.getStory() || targetStory || {}, heldLore).added;
-        if (waiting > 0) {
+        const queued = queueLoreProposals(ctx.getStory() || targetStory || {}, heldLore);
+        if (queued.added > 0) {
+            // The toast waits for the author, so it counts everything waiting, not just this scene.
+            const waiting = loreProposals(queued.story).length;
             ctx.showToast(
-                `${waiting} new lore item${waiting === 1 ? ' is' : 's are'} waiting for your review on the Lore page.`,
-                'info'
+                `${waiting} lore item${waiting === 1 ? '' : 's'} to review`,
+                'info',
+                { goTo: 'lore' }
             );
         }
     }

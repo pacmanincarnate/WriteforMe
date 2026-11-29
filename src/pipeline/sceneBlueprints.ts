@@ -87,7 +87,7 @@ export async function generateScenes(
 
     if (sequences.length === 0) {
         if (!isAutopilot) {
-            ctx.showToast('Please weave sequences first.', 'warning');
+            ctx.showToast('Weave sequences first', 'warning', { goTo: 'structure' });
             return undefined;
         }
     }

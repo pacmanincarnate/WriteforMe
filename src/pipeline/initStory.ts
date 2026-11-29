@@ -1533,8 +1533,9 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 arcErr
             );
             ctx.showToast(
-                "Story Bible initialized! Story Arc failed to generate — click 'Run Story Arc Agent' in Overview to generate arcs.",
-                'warning'
+                'Story Bible initialized, but the Story Arc failed to generate.',
+                'warning',
+                { goTo: 'dashboard' }
             );
         }
 
@@ -1583,12 +1584,15 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         ctx.refreshLibrary?.().catch(() => {});
         if (storyArcGenerated) {
             ctx.showToast(
-                "Story Bible & Arcs initialized! Click 'Structure Acts & Sequences' to develop narrative structure."
+                'Story Bible & Arcs initialized! Acts and sequences come next.',
+                'success',
+                isAutopilot ? undefined : { goTo: 'structure' }
             );
         } else {
             ctx.showToast(
-                "Story Bible initialized! Click 'Run Story Arc Agent' in Overview to generate story arcs.",
-                'info'
+                'Story Bible initialized! The Story Arc comes next.',
+                'info',
+                isAutopilot ? undefined : { goTo: 'dashboard' }
             );
         }
         return finalStory;

@@ -49,7 +49,11 @@ export interface UseStoryImagesParams {
         logName?: string,
         modelRoleOrSize?: string
     ) => Promise<string>;
-    showToast: (message: string, variant?: 'success' | 'error' | 'info' | 'warning') => void;
+    showToast: (
+        message: string,
+        variant?: 'success' | 'error' | 'info' | 'warning',
+        options?: { goTo?: string }
+    ) => void;
     requestConfirm: (options: {
         title: string;
         message: string;
@@ -956,8 +960,9 @@ BEGIN GENERATING IMAGE PROMPT`;
             const proseText = String(sceneProse?.final || sceneProse?.draft || '').trim();
             if (!proseText) {
                 showToast(
-                    'Scene narrative prose is required to generate an illustration. Draft or write the scene first.',
-                    'error'
+                    'Write the scene first, then generate its illustration.',
+                    'error',
+                    { goTo: 'writer' }
                 );
                 return;
             }

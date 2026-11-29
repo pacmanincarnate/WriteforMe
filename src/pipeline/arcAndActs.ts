@@ -1170,7 +1170,9 @@ export async function generateSequences(
 ): Promise<PipelineStory | undefined> {
     const storyToUse = currentStory || ctx.getStory();
     if (asArray(storyToUse.acts).length === 0) {
-        ctx.showToast('Please structure Acts first before weaving sequences.', 'warning');
+        ctx.showToast('Structure the acts before weaving sequences', 'warning', {
+            goTo: 'structure'
+        });
         return undefined;
     }
 

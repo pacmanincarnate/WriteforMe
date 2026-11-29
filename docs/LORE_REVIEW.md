@@ -11,7 +11,8 @@ puts the author in between. It is stored inverted, as `reviewNewLore`.
 
 - A new fact from the model does not go into the lore and is not indexed. It waits on the story
   as a proposal, with the act and scene it came from.
-- A message says how many are waiting.
+- A message says how many are waiting. It stays until it is clicked, which opens the Lore page, or
+  dismissed (see `docs/TOASTS.md`).
 - The Lore page shows them at the top under **Proposed by the model**. Each has **Approve** and
   **Dismiss**, and there are **Approve All** and **Dismiss All**.
 - The same panel carries the **Auto-Approve New Lore** switch. Turning it on there adds everything

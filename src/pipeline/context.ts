@@ -106,9 +106,11 @@ export interface PipelineRuntimeContext {
     setSelectedSequence?: (seqIdx: number | null) => void;
     setSelectedScene?: (sceneIdx: number | null) => void;
 
+    /** `options.goTo` names the view where the author acts on the message; see docs/TOASTS.md. */
     showToast: (
         message: string,
-        variant?: 'success' | 'error' | 'info' | 'warning'
+        variant?: 'success' | 'error' | 'info' | 'warning',
+        options?: { goTo?: string; durationMs?: number }
     ) => void;
     logPipelineValidation: (
         stageName: string,
