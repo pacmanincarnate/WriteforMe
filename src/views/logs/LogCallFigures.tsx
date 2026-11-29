@@ -17,6 +17,8 @@ interface CountedEntry {
 }
 
 export const COST_BILLED = 'Charged by the provider for this call';
+/** What the Cost column says for a step that ran only on this machine. */
+export const COST_LOCAL = 'Local';
 export const COST_ESTIMATED = `Tokens × list price (prices read ${PRICES_CHECKED_ON}). Your bill may differ.`;
 
 /** What one call cost. Renders nothing for local, free or unpriced models. */

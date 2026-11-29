@@ -59,7 +59,8 @@ shown, at today's prices. An entry with a cost on record is never repriced.
    bring-your-own-key route the upstream provider's charge is added to OpenRouter's fee.
 2. **The provider's model catalog**, as last fetched in Settings: OpenRouter (dollars per
    token) and nano-GPT (dollars per million, cache rates per thousand).
-3. **The built-in list** in `src/config/pricing.ts`, for Anthropic and Gemini.
+3. **The built-in list** in `src/config/pricing.ts`, for Anthropic, Gemini and OpenAI's image
+   models.
 
 The cost is worked out once, when the call succeeds, and saved on the log entry as `costUsd`
 and `costExact`. Later price changes do not rewrite old entries.
@@ -71,8 +72,25 @@ and `costExact`. Later price changes do not rewrite old entries.
 rest as plain input. Response tokens already include thinking on every provider except Gemini,
 which reports thoughts apart, so they are added there (`thinkingBilledApart`).
 
-Not counted: failed or stopped calls (no usage is reported), image and audio generation,
-embeddings, batch or fast-mode pricing.
+Not counted: failed or stopped calls (no usage is reported), embeddings, batch or fast-mode
+pricing.
+
+## Images and audio
+
+Every image goes through `generateLoggedImage` (`src/pipeline/imageCalls.ts`), which adds an
+"Image Generation" entry to the log with the tokens the provider reported. OpenAI and Gemini
+image models are billed by token, so they are priced from the built-in list like text (the
+image is the output). OpenRouter's own charge is used when it sends one. ComfyUI runs on this
+machine and is logged with no tokens. Not priced: `gpt-image-2` and Imagen (no token price on
+record), and any OpenRouter image that comes back without a charge.
+
+Audio is logged by stage. The summary counts each synthesized line (`chunk_synthesis`) under
+one step, "Audio", with the voice engine as its model. The stages around it are not calls.
+
+A step whose calls all ran on this machine (KoboldCPP, ComfyUI, a local voice engine) says
+"Local" in the Cost column; a blank there means a cloud call nobody has a price for. Steps with
+no tokens leave Tokens and Share blank, and the totals line counts only calls that used tokens
+(`isUsageCall`, `isLocalCall` in `usageSummary.ts`).
 
 ## Keeping the list current
 

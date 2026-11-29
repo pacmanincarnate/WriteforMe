@@ -19,7 +19,6 @@ import {
 import { formatSceneSummary, getSceneActiveCast, type ActiveCastMember } from '@/domain/story';
 import {
     cleanImagePrompt,
-    generateImage,
     type ComfyStatusInfo,
     type ComfyOptionsCatalog
 } from '@/services/images';
@@ -27,6 +26,7 @@ import type { GeminiImageModelInfo, OpenRouterImageModelInfo } from '@/services/
 import { ImageStore } from '@/services/storage';
 import type { CastMember, SceneBlueprint } from '@/types';
 import { safeLocalStorageSet } from '@/utils';
+import { generateLoggedImage } from '@/pipeline';
 import { useImageApiKeys } from './useImageApiKeys';
 
 export type LoadedImagesMap = {
@@ -467,7 +467,7 @@ export function useStoryImages({
     const callImageAPI = useCallback(
         (prompt: string, aspectRatio = '1:1'): Promise<string> => {
             const keys = getLlmKeys ? getLlmKeys() : { apiKey, openRouterKey };
-            return generateImage(prompt, aspectRatio, {
+            return generateLoggedImage(prompt, aspectRatio, {
                 provider: imageProvider,
                 model: imageModel,
                 apiKey: imageApiKey,

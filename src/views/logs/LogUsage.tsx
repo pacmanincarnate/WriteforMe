@@ -32,7 +32,7 @@ import {
     type UsageFilterKind,
     type UsagePart
 } from '@/domain/story';
-import { COST_BILLED, COST_ESTIMATED } from './LogCallFigures';
+import { COST_BILLED, COST_ESTIMATED, COST_LOCAL } from './LogCallFigures';
 
 const PART_LABELS: Record<UsagePart, string> = {
     input: 'Input',
@@ -83,7 +83,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
     const [showAll, setShowAll] = useState(false);
     const [sort, setSort] = useState(DEFAULT_STEP_SORT);
     const { all, shown } = filterUsage(entries, filter);
-    if (all.calls <= 0) return null;
+    if (all.steps.length === 0) return null;
 
     const filtered = isUsageFilterActive(filter);
     const drawn = USAGE_PARTS.filter((part) => shown.parts[part] > 0);
@@ -222,7 +222,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                         title={`${model.name}: ${model.tokens.toLocaleString()} tokens in ${model.calls.toLocaleString()} ${model.calls === 1 ? 'call' : 'calls'}`}
                                     >
                                         <span className="truncate">{shortModel(model.name)}</span>
-                                        <span className="font-bold">{formatTokenCount(model.tokens)}</span>
+                                        {model.tokens > 0 && <span className="font-bold">{formatTokenCount(model.tokens)}</span>}
                                         {model.cost && (
                                             <span className={s === 'picked' ? '' : 'text-gold-ink'}>
                                                 {formatCallCost(model.cost)}
@@ -280,17 +280,17 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                         </td>
                                         <td
                                             className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono font-bold text-ink-900 whitespace-nowrap"
-                                            title={`${step.tokens.toLocaleString()} tokens`}
+                                            title={step.tokens > 0 ? `${step.tokens.toLocaleString()} tokens` : undefined}
                                         >
-                                            {formatTokenCount(step.tokens)}
+                                            {step.tokens > 0 ? formatTokenCount(step.tokens) : ''}
                                         </td>
                                         {anyCost && (
                                             <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-700 whitespace-nowrap">
-                                                {step.cost ? formatCallCost(step.cost) : ''}
+                                                {step.cost ? formatCallCost(step.cost) : step.local ? <span className="font-sans text-ink-500">{COST_LOCAL}</span> : ''}
                                             </td>
                                         )}
                                         <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-700 hidden sm:table-cell">
-                                            {formatShare(step.share)}
+                                            {step.tokens > 0 ? formatShare(step.share) : ''}
                                         </td>
                                     </tr>
                                 );
