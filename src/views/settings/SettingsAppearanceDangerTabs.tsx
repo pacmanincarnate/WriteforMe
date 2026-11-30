@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { ChevronDown, Download, Moon, Plus, SizeSlider, StoryResetDropdown, Sun, Trash2 } from '@/components';
+import { ChevronDown, Download, Plus, SizeSlider, StoryResetDropdown, Trash2 } from '@/components';
 import {
     DEFAULT_IMAGE_STYLES,
     IMAGE_STYLE_CATEGORIES,
@@ -15,12 +15,11 @@ import {
     maxUiScaleForWidth
 } from '@/config';
 import { useSettingsStore } from '@/stores';
+import { ColorSchemePicker } from './ColorSchemePicker';
 import { SettingsRestorePoints } from './SettingsRestorePoints';
 import type { SettingsAppearanceTabProps, SettingsDangerTabProps } from './types';
 
 export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
-    theme,
-    setTheme,
     story,
     setStory,
     customImageStyles,
@@ -46,34 +45,7 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
 
     return (
         <div className="bg-surface p-6 md:p-8 rounded-2xl border border-edge space-y-6 shadow-sm animate-fade-in">
-            {/* Theme Appearance Selector */}
-            <div>
-                <label className="block text-[0.625rem] font-bold text-ink-400 uppercase tracking-wider mb-2 font-mono">
-                    Theme &amp; Reading Atmosphere
-                </label>
-                <div className="grid grid-cols-2 gap-2 bg-mist-100 p-1 rounded-xl border border-edge-strong">
-                    <button
-                        type="button"
-                        onClick={() => setTheme('light')}
-                        className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                            theme === 'light' ? 'bg-btn text-btn-ink shadow-2xs' : 'text-ink-600 hover:text-ink-900'
-                        }`}
-                    >
-                        <Sun size={14} className={theme === 'light' ? 'text-amber-300' : ''} />
-                        Folio Bianca (Light)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setTheme('dark')}
-                        className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                            theme === 'dark' ? 'bg-btn text-btn-ink shadow-2xs' : 'text-ink-600 hover:text-ink-900'
-                        }`}
-                    >
-                        <Moon size={14} className={theme === 'dark' ? 'text-[#C9A96E]' : ''} />
-                        Atelier Nuit (Dark)
-                    </button>
-                </div>
-            </div>
+            <ColorSchemePicker />
 
             <div className="pt-6 border-t border-edge-strong grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
                 <SizeSlider

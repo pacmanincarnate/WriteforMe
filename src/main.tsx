@@ -17,6 +17,11 @@ import './App';
 // Interface Size is held to what the window can take, so a resize may change what is drawn.
 window.addEventListener('resize', () => applyUiScaleToDom(useSettingsStore.getState().uiScale));
 
+// Match System: follow the computer when it switches between light and dark.
+window
+    .matchMedia?.('(prefers-color-scheme: dark)')
+    .addEventListener?.('change', () => useSettingsStore.getState().syncSystemTheme());
+
 // Strip the cache-busting query parameter added by performHardReloadUpdate().
 try {
     const currentUrl = new URL(window.location.href);
