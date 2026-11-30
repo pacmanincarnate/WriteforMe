@@ -119,7 +119,7 @@ export function ReaderAppearanceDrawer({
                     <div className="space-y-1.5">
                         <div className="flex justify-between text-[0.625rem] font-bold font-mono uppercase opacity-60">
                             <span>{READER_TEXT_SIZE_LABEL}</span>
-                            <span>{readerSettings.fontSize}px</span>
+                            <span>{readerSettings.fontSize}</span>
                         </div>
                         <div className="flex items-center gap-1 bg-wash p-1 rounded-xl">
                             <button

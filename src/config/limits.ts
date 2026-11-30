@@ -27,8 +27,6 @@ export const UI_DELAYS_MS = {
     textareaDebounce: 350,
     /** How long typing must pause before a cover redraws its title. */
     coverTitleSettle: 600,
-    /** How long the Interface Size thumb must rest before the app resizes, so the page holds still under a drag. */
-    uiScaleSettle: 300,
     sceneTransition: 420,
     scrollRetry: 60
 } as const;

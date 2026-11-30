@@ -1,11 +1,12 @@
 /**
  * @module components/common/SizeSlider
  * A labelled size slider: the name, the value it is at, and a way back to the default once it
- * has moved. With `settleMs` the number follows the thumb but `onChange` waits until the thumb
- * rests, for a size that would otherwise move the page under the drag.
+ * has moved. With `applyOnRelease` the number follows the thumb but `onChange` waits until the
+ * thumb is let go (or a key comes up), for a size that would otherwise move the page under the
+ * drag.
  */
 
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useState } from 'react';
 
 export interface SizeSliderProps {
     label: string;
@@ -13,7 +14,7 @@ export interface SizeSliderProps {
     range: { min: number; max: number; step: number; default: number };
     format: (value: number) => string;
     onChange: (next: number) => void;
-    settleMs?: number;
+    applyOnRelease?: boolean;
 }
 
 export const SizeSlider: React.FC<SizeSliderProps> = ({
@@ -22,24 +23,19 @@ export const SizeSlider: React.FC<SizeSliderProps> = ({
     range,
     format,
     onChange,
-    settleMs = 0
+    applyOnRelease = false
 }) => {
     const id = useId();
     const [moving, setMoving] = useState<number | null>(null);
-    const timer = useRef<number | undefined>(undefined);
-    useEffect(() => () => window.clearTimeout(timer.current), []);
 
     const shown = moving ?? value;
     const commit = (next: number) => {
-        window.clearTimeout(timer.current);
         setMoving(null);
-        onChange(next);
+        if (next !== value) onChange(next);
     };
-    const move = (next: number) => {
-        if (!settleMs) return commit(next);
-        setMoving(next);
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => commit(next), settleMs);
+    const move = (next: number) => (applyOnRelease ? setMoving(next) : commit(next));
+    const release = () => {
+        if (moving !== null) commit(moving);
     };
 
     return (
@@ -56,7 +52,7 @@ export const SizeSlider: React.FC<SizeSliderProps> = ({
                         <button
                             type="button"
                             onClick={() => commit(range.default)}
-                            className="text-xs font-semibold text-ink-500 hover:text-ink-900 underline underline-offset-2 cursor-pointer"
+                            className="-my-3 py-3 text-xs font-semibold text-ink-500 hover:text-ink-900 underline underline-offset-2 cursor-pointer"
                         >
                             Reset
                         </button>
@@ -75,7 +71,10 @@ export const SizeSlider: React.FC<SizeSliderProps> = ({
                 value={shown}
                 aria-valuetext={format(shown)}
                 onChange={(e) => move(Number(e.target.value))}
-                className="block w-full h-6 accent-[#C9A96E] cursor-pointer"
+                onPointerUp={release}
+                onKeyUp={release}
+                onBlur={release}
+                className="block w-full h-11 -my-2.5 accent-[#C9A96E] cursor-pointer"
             />
         </div>
     );

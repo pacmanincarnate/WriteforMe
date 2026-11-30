@@ -377,7 +377,7 @@ export function CastView({
                 selectedScene={selectedScene}
             />
             {/* Cast Header */}
-            <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row sm:flex-wrap justify-between items-start sm:items-center gap-4">
                 <div>
                     <h2 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
                         <Users className="text-gold-ink" size={22} /> {VIEW_LABELS.cast}
@@ -398,14 +398,14 @@ export function CastView({
                     />
                     <button
                         onClick={() => document.getElementById('characterCardFileInput')?.click()}
-                        className="text-xs bg-surface hover:bg-lift border border-edge-strong text-ink-700 font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                        className="text-xs bg-surface hover:bg-lift border border-edge-strong text-ink-700 font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 whitespace-nowrap transition-all shadow-2xs cursor-pointer"
                         title="Character sheets written as Markdown, and character cards (JSON, PNG or CHARX) from SillyTavern, Chub, Agnai, RisuAI and similar apps. Pick one file or many."
                     >
                         <Upload size={14} /> Import Characters
                     </button>
                     <button
                         onClick={handleIntroduceCharacter}
-                        className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+                        className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 whitespace-nowrap transition-all shadow-sm active:scale-95"
                     >
                         <Plus size={14} /> Add Character
                     </button>

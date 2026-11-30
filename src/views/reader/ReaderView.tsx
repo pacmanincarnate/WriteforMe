@@ -342,14 +342,16 @@ export function ReaderView({
                 ? 'reader-theme-oled'
                 : 'reader-theme-light';
 
+    // The column is measured against the page text, which Interface Size does not touch, so its
+    // width is divided back out of the root size: a larger interface must not lengthen the line.
     const widthClass =
         readerSettings.contentWidth === 'compact'
-            ? 'max-w-xl'
+            ? 'max-w-[calc(36rem/var(--ui-scale,1))]'
             : readerSettings.contentWidth === 'wide'
-              ? 'max-w-4xl'
+              ? 'max-w-[calc(56rem/var(--ui-scale,1))]'
               : readerSettings.contentWidth === 'full'
                 ? 'max-w-full px-4 md:px-12'
-                : 'max-w-2xl';
+                : 'max-w-[calc(42rem/var(--ui-scale,1))]';
 
     // OpenDyslexic ships with the app but is only loaded once someone picks it.
     useEffect(() => {

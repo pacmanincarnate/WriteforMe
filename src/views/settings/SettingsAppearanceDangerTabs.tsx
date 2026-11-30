@@ -10,7 +10,6 @@ import {
     IMAGE_STYLE_CATEGORIES,
     READER_TEXT_SIZE,
     READER_TEXT_SIZE_LABEL,
-    UI_DELAYS_MS,
     UI_SCALE,
     UI_SCALE_LABEL,
     maxUiScaleForWidth
@@ -83,13 +82,13 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
                     range={{ ...UI_SCALE, max: maxUiScale }}
                     format={(v) => `${v}%`}
                     onChange={setUiScale}
-                    settleMs={UI_DELAYS_MS.uiScaleSettle}
+                    applyOnRelease
                 />
                 <SizeSlider
                     label={READER_TEXT_SIZE_LABEL}
                     value={readerSettings.fontSize}
                     range={READER_TEXT_SIZE}
-                    format={(v) => `${v}px`}
+                    format={String}
                     onChange={(v) => updateReaderSetting('fontSize', v)}
                 />
             </div>
