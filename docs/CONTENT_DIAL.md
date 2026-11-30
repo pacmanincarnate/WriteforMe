@@ -6,7 +6,7 @@ every agent read it the same way.
 
 ## Where it is
 
-On the story's dashboard, under the author's note: **Content Dial**.
+On the Overview, under the author's note: **Content dial**. The New Story page has the same list of presets, so a story can be outlined with its dial from the first call; per-category levels and fade-to-black topics are set on the Overview.
 
 - **Preset**: Not set, Restrained, Mature or Unflinching. A preset puts every category at one
   level.
