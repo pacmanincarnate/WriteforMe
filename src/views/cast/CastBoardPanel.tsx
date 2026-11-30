@@ -1,7 +1,8 @@
 /**
  * @module views/cast/CastBoardPanel
  * The cast board on the Cast page: a theme question, the four sides of a genre template with what
- * each stands for and who is on it, and the list of cast checks. The checks need no model and
+ * each stands for and who is on it, and the list of cast checks. Before there is a board, the
+ * template guessed from the story's genre is shown as it would look, with one button to start it. The checks need no model and
  * change nothing; each says what is wrong and how to fix it.
  */
 
@@ -13,6 +14,7 @@ import {
     boardKey,
     castChecks,
     castGenreTemplate,
+    guessCastGenre,
     normalizeCastBoard,
     placeOnSide,
     type CastBoard,
@@ -40,6 +42,7 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
     const checks = useMemo(() => castChecks(story), [story]);
     const cast = (story.cast || []).filter(Boolean);
     const template = board ? castGenreTemplate(board.genre) : null;
+    const guess = useMemo(() => (board ? null : guessCastGenre(story)), [board, story]);
     const warnings = checks.filter((check) => check.severity === 'warn').length;
 
     const save = (next: CastBoard | null): void => {
@@ -135,15 +138,28 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                     )}
                 </div>
 
-                {!board && (
-                    <p className="text-xs text-ink-500">
-                        A board lays the cast out on four sides and says what each side stands for. Pick a genre to start
-                        from its usual four sides. The checks below work without a board.
-                    </p>
+                {guess && (
+                    <div className="space-y-3" data-testid="cast-board-guess">
+                        <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {guess.sides.map((side) => (
+                                <li key={side.label} className="p-3 border border-dashed border-edge-strong rounded-xl">
+                                    <span className="block text-xs font-bold text-ink-900">{side.label}</span>
+                                    <span className="block text-xs text-ink-500">{side.hint}</span>
+                                </li>
+                            ))}
+                        </ol>
+                        <button
+                            type="button"
+                            onClick={() => chooseTemplate(guess.id)}
+                            className="text-xs font-bold px-4 py-2 rounded-xl bg-btn hover:bg-btn-hover text-btn-ink cursor-pointer"
+                        >
+                            Start a {guess.name} board
+                        </button>
+                    </div>
                 )}
                 {template && (
                     <p className="text-xs text-ink-500">
-                        {template.help} Inside one side: {template.insideFight}
+                        {template.help}
                     </p>
                 )}
 
@@ -178,27 +194,46 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                                     aria-label={`What ${side.label || `side ${index + 1}`} stands for`}
                                     className={field}
                                 />
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                     {cast.map((member, memberIndex) => {
                                         const key = boardKey(member);
-                                        if (!key) return null;
-                                        const here = side.members.includes(key);
+                                        if (!key || !side.members.includes(key)) return null;
+                                        const name = member.name || `Character ${memberIndex + 1}`;
                                         return (
                                             <button
                                                 key={`${key}-${memberIndex}`}
                                                 type="button"
-                                                aria-pressed={here}
-                                                onClick={() => save(placeOnSide(board, key, here ? -1 : index))}
-                                                className={`text-xs px-2 py-0.5 rounded-full border cursor-pointer ${
-                                                    here
-                                                        ? 'bg-btn text-btn-ink border-transparent font-bold'
-                                                        : 'bg-surface text-ink-500 border-edge-strong hover:bg-wash'
-                                                }`}
+                                                aria-pressed="true"
+                                                title={`Take ${name} off this side`}
+                                                onClick={() => save(placeOnSide(board, key, -1))}
+                                                className="max-w-full text-xs px-2 py-0.5 rounded-full bg-btn text-btn-ink font-bold cursor-pointer inline-flex items-center gap-1"
                                             >
-                                                {member.name || `Character ${memberIndex + 1}`}
+                                                <span className="truncate">{name}</span>
+                                                <span aria-hidden="true">×</span>
                                             </button>
                                         );
                                     })}
+                                    {cast.some((member) => boardKey(member) && !side.members.includes(boardKey(member))) && (
+                                        <select
+                                            value=""
+                                            onChange={(e) => {
+                                                if (e.target.value) save(placeOnSide(board, e.target.value, index));
+                                            }}
+                                            aria-label={`Add a character to ${side.label || `side ${index + 1}`}`}
+                                            className="max-w-full text-xs px-2 py-0.5 rounded-full border border-dashed border-edge-strong bg-surface text-ink-700 cursor-pointer outline-none"
+                                        >
+                                            <option value="">+ Add</option>
+                                            {cast.map((member, memberIndex) => {
+                                                const key = boardKey(member);
+                                                if (!key || side.members.includes(key)) return null;
+                                                return (
+                                                    <option key={`${key}-${memberIndex}`} value={key}>
+                                                        {member.name || `Character ${memberIndex + 1}`}
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+                                    )}
                                 </div>
                             </div>
                         ))}
