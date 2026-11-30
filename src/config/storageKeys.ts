@@ -117,6 +117,8 @@ export const STORAGE_KEYS = {
     story: 'ellipsisprose_story',
     theme: 'ellipsisprose_theme',
     uiScale: 'ellipsisprose_ui_scale',
+    interfaceFont: 'ellipsisprose_interface_font',
+    motion: 'ellipsisprose_motion',
     colorScheme: 'ellipsisprose_color_scheme',
     darkScheme: 'ellipsisprose_dark_scheme',
     themeFollowsSystem: 'ellipsisprose_theme_follows_system',

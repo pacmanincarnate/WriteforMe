@@ -3,17 +3,22 @@
  * Appearance (`settingsTab === 'appearance'`) and Danger Zone (`settingsTab === 'danger'`) tabs.
  */
 
-import React from 'react';
-import { ChevronDown, Download, Plus, SizeSlider, StoryResetDropdown, Trash2 } from '@/components';
+import React, { useEffect } from 'react';
+import { ChevronDown, Download, Plus, SegmentedChoice, SizeSlider, StoryResetDropdown, Trash2 } from '@/components';
 import {
     DEFAULT_IMAGE_STYLES,
     IMAGE_STYLE_CATEGORIES,
+    INTERFACE_FONTS,
+    INTERFACE_FONT_LABEL,
+    MOTION_LABEL,
+    MOTION_OPTIONS,
     READER_TEXT_SIZE,
     READER_TEXT_SIZE_LABEL,
     UI_SCALE,
     UI_SCALE_LABEL,
     maxUiScaleForWidth
 } from '@/config';
+import { loadAtkinson, loadOpenDyslexic } from '@/services/fonts';
 import { useSettingsStore } from '@/stores';
 import { ColorSchemePicker } from './ColorSchemePicker';
 import { SettingsRestorePoints } from './SettingsRestorePoints';
@@ -42,6 +47,15 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
     const maxUiScale = maxUiScaleForWidth(window.innerWidth);
     const readerSettings = useSettingsStore((s) => s.readerSettings);
     const updateReaderSetting = useSettingsStore((s) => s.updateReaderSetting);
+    const interfaceFont = useSettingsStore((s) => s.interfaceFont);
+    const setInterfaceFont = useSettingsStore((s) => s.setInterfaceFont);
+    const motion = useSettingsStore((s) => s.motion);
+    const setMotion = useSettingsStore((s) => s.setMotion);
+    // The names are drawn in their own fonts, so fetch them when the tab opens.
+    useEffect(() => {
+        void loadAtkinson();
+        void loadOpenDyslexic();
+    }, []);
 
     return (
         <div className="bg-surface p-6 md:p-8 rounded-2xl border border-edge space-y-6 shadow-sm animate-fade-in">
@@ -63,6 +77,17 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
                     format={String}
                     onChange={(v) => updateReaderSetting('fontSize', v)}
                 />
+                <SegmentedChoice
+                    label={INTERFACE_FONT_LABEL}
+                    value={interfaceFont}
+                    options={INTERFACE_FONTS.map((font) => ({
+                        id: font.id,
+                        label: font.label,
+                        style: font.family ? { fontFamily: font.family } : undefined
+                    }))}
+                    onChange={setInterfaceFont}
+                />
+                <SegmentedChoice label={MOTION_LABEL} value={motion} options={MOTION_OPTIONS} onChange={setMotion} />
             </div>
 
             {/* Story Art Style & Visual Aesthetics */}

@@ -5,6 +5,7 @@
  * away by hand stops it; scrolling it back, or Return to audio, picks it up again.
  */
 
+import { prefersReducedMotion } from '@/config';
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject, RefObject } from 'react';
 import { followScrollDelta, isWithSpokenLine, type FollowGeometry } from '@/domain/audio';
@@ -45,14 +46,6 @@ const PAUSED_OR_LOADING = ['paused', 'generating', 'loading-model', 'loading-lib
 const PROGRAMMATIC_SCROLL_MS = 900;
 /** After the reader's own wheel or touch, the page is left alone for this long. */
 const HANDS_OFF_MS = 1000;
-
-function prefersReducedMotion(): boolean {
-    return (
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
-}
 
 function spokenRect(loc: SpokenLocationState): { top: number; bottom: number } | null {
     try {

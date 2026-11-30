@@ -25,6 +25,19 @@
             transform: scale(0.97) !important;
         }
 
+        /* Interface Font (config/appearance.ts). The Reading Room's page text keeps its own font,
+           code keeps its monospace, and a book cover keeps its lettering. */
+        :root:is([data-font='atkinson'], [data-font='opendyslexic']) body
+            *:not(svg, svg *, code, code *, pre, pre *, .reader-prose, .reader-prose *, .reader-text, .reader-text *, .book-cover-frame *, [data-own-font], [data-own-font] *) {
+            font-family: var(--interface-font) !important;
+        }
+
+        /* OpenDyslexic spaces its own letters: tracked capitals and tightened headings fall apart in it. */
+        :root[data-font='opendyslexic'] body
+            *:not(svg, svg *, code, code *, pre, pre *, .reader-prose, .reader-prose *, .reader-text, .reader-text *, .book-cover-frame *, [data-own-font], [data-own-font] *) {
+            letter-spacing: normal !important;
+        }
+
         /* Every breakpoint in the app is a container query against this (tailwind.config.ts). */
         html {
             container: app / inline-size;

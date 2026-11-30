@@ -3,6 +3,7 @@
  * 8 editorial typographic book cover compositions with adaptive font scaling.
  */
 
+import { prefersReducedMotion } from '@/config';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Sparkles } from '@/components/icons';
@@ -66,7 +67,7 @@ export function StylizedBlankCover(props: StylizedBlankCoverProps) {
     useLayoutEffect(() => {
         if (shownTitle.current === title) return;
         shownTitle.current = title;
-        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const still = prefersReducedMotion();
         if (still) return;
         frame.current?.querySelectorAll<HTMLElement>('h2').forEach((heading) => {
             heading.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });

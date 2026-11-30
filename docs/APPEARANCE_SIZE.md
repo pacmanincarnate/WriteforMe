@@ -45,6 +45,23 @@ what the window can take.
 On purpose: it is the one size Interface Size must not touch, so the two sliders stay
 independent.
 
+## Interface Font and Motion
+
+Two segmented rows under the sliders, kept per browser like the sizes.
+
+- **Interface Font** (`ellipsisprose_interface_font`): Default, Atkinson Hyperlegible or
+  OpenDyslexic for the whole interface. `applyInterfaceFontToDom` sets `data-font` and
+  `--interface-font` on `<html>`; one rule in `base.css` applies it. Left alone: the Reading
+  Room's page text (it has its own font choice, which already offers OpenDyslexic), `code` and
+  `pre`, book cover lettering, and anything under `data-own-font`. Both typefaces ship with the
+  app (`@fontsource`, SIL OFL) and load on first use from `src/services/fonts/`.
+- **Motion** (`ellipsisprose_motion`): Match System, Reduced or Full. `data-motion` on `<html>`
+  scopes the reduced-motion rules in `sidebar.css`, `reader.css` and `library.css`, so Reduced
+  works on a computer that has not asked for it and Full overrides one that has. Script calls
+  `prefersReducedMotion()` from `@/config`; do not query the media feature directly.
+
+`SegmentedChoice` (`src/components/common`) is the shared pick-one-of-a-few bar.
+
 ## Testing
 
 `npm run test:overflow` runs every screen at 150% on the desktop and tablet widths as well as at

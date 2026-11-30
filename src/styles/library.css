@@ -377,10 +377,10 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .lib-card:hover .audio-drama-ripples circle,
-            .book-cover-frame:hover .audio-drama-ripples circle,
-            .lib-card:hover .book-cover-audio-art .audio-cover-ring,
-            .book-cover-frame:hover .book-cover-audio-art .audio-cover-ring {
+            :root:not([data-motion='full']) .lib-card:hover .audio-drama-ripples circle,
+            :root:not([data-motion='full']) .book-cover-frame:hover .audio-drama-ripples circle,
+            :root:not([data-motion='full']) .lib-card:hover .book-cover-audio-art .audio-cover-ring,
+            :root:not([data-motion='full']) .book-cover-frame:hover .book-cover-audio-art .audio-cover-ring {
                 animation: none !important;
             }
         }

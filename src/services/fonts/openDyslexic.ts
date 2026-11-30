@@ -1,5 +1,5 @@
 /**
- * @module views/reader/openDyslexic
+ * @module services/fonts/openDyslexic
  * Loads the OpenDyslexic typeface (SIL Open Font License) the first time it is wanted, so readers
  * who never pick it do not pay for it at start-up. The font files ship with the app and are kept
  * for offline use like every other built file.
@@ -30,7 +30,7 @@ export function loadOpenDyslexic(): Promise<boolean> {
         ).then(
             () => true,
             (err) => {
-                console.warn('[Reader] OpenDyslexic could not be loaded:', err);
+                console.warn('[Fonts] OpenDyslexic could not be loaded:', err);
                 loading = null;
                 return false;
             }

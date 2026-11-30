@@ -480,7 +480,7 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .reader-tts-floating-bar {
+            :root:not([data-motion='full']) .reader-tts-floating-bar {
                 transition: opacity 180ms ease !important;
                 transform: none !important;
             }
