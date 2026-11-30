@@ -1,0 +1,29 @@
+{
+  "_comment": "Audio.cpp Wave 4 Music Daemon: ACE-Step 1.5 XL Turbo for background music under exported audio.",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "backend": "cuda",
+  "device": 0,
+  "lazy_load": true,
+  "max_loaded_models": 1,
+  "cors_origins": "*",
+  "models": [
+    {
+      "id": "ace-step",
+      "display_name": "ACE-Step 1.5 XL Turbo",
+      "family": "ace_step",
+      "path": "./models/ACE-Step1.5-GGUF/xl-turbo-q8dit/ace-step-1.5-xl-turbo-q8dit.gguf",
+      "task": "gen",
+      "mode": "offline",
+      "load_options": {
+        "ace_step.dit_model_path": "acestep-v15-xl-turbo"
+      },
+      "session_options": {
+        "ace_step.mem_saver": "true"
+      },
+      "default_request_options": {
+        "route": "text2music"
+      }
+    }
+  ]
+}

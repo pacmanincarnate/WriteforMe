@@ -8,3 +8,4 @@ export * from './studioPipeline';
 export * from './synthesizer';
 export * from './exporter';
 export * from './silentAudio';
+export * from './music';

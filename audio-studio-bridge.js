@@ -1,7 +1,7 @@
 /**
  * EllipsisProse Audio Studio Bridge (Hybrid Studio TTS)
  * Manages Audio.cpp process lifecycle across Wave 1 (Breeze 2), Wave 2 (Fish Audio Drama-3),
- * and Wave 3 (Verifier), provides local voice WAV reference caching,
+ * Wave 3 (Verifier) and Wave 4 (ACE-Step music), provides local voice WAV reference caching,
  * and reverse proxies inference requests over persistent HTTP Keep-Alive.
  *
  * Requirements: Node.js 18+ (zero external dependencies)
@@ -246,13 +246,15 @@ function findAudioCppExecutable() {
 const WAVE_CONFIGS = {
     1: path.join(AUDIOCPP_CONFIGS_DIR, 'config_wave1_breeze.json'),
     2: path.join(AUDIOCPP_CONFIGS_DIR, 'config_wave2_drama3.json'),
-    3: path.join(AUDIOCPP_CONFIGS_DIR, 'config_wave3_verifier.json')
+    3: path.join(AUDIOCPP_CONFIGS_DIR, 'config_wave3_verifier.json'),
+    4: path.join(AUDIOCPP_CONFIGS_DIR, 'config_wave4_music.json')
 };
 
 const WAVE_MODEL_IDS = {
     1: 'breeze-tts',
     2: 'drama-3',
-    3: 'whisper_verifier'
+    3: 'whisper_verifier',
+    4: 'ace-step'
 };
 
 // ---------------------------------------------------------------------------
@@ -649,7 +651,8 @@ function resolveWave2RuntimeConfig(baseCfgPath, overridesNorm, vramStatus) {
 const WAVE_DEFAULT_BYTES = {
     1: 5_400_000_000,
     2: 23_000_000_000,
-    3: 155_000_000
+    3: 155_000_000,
+    4: 10_700_000_000
 };
 
 function estimateWaveModelBytes(wave, configFile, binPath) {
@@ -698,8 +701,8 @@ function estimateWaveModelBytes(wave, configFile, binPath) {
 
 async function activateWave(waveNumber, overrides = {}) {
     const wave = Number(waveNumber);
-    if (![1, 2, 3].includes(wave)) {
-        throw new Error(`Invalid wave number: ${waveNumber}. Expected 1, 2, or 3.`);
+    if (![1, 2, 3, 4].includes(wave)) {
+        throw new Error(`Invalid wave number: ${waveNumber}. Expected 1, 2, 3, or 4.`);
     }
 
     state.lastActivityAt = Date.now();
@@ -939,7 +942,7 @@ function isWaveConfigModelAvailable(waveNum, binPath, daemonAlive) {
 function handleHealth(req, res) {
     isPortListening(settings.daemonPort).then(daemonAlive => {
         const bin = findAudioCppExecutable();
-        const availableWaves = [1, 2, 3].filter(w => isWaveConfigModelAvailable(w, bin, daemonAlive));
+        const availableWaves = [1, 2, 3, 4].filter(w => isWaveConfigModelAvailable(w, bin, daemonAlive));
         sendJson(res, 200, {
             status: 'ok',
             bridge_port: settings.port,
@@ -1993,7 +1996,7 @@ const server = http.createServer((req, res) => {
     }
 
     // Route: POST /wave/:waveNumber/activate
-    const waveMatch = pathname.match(/^\/wave\/([123])\/activate$/);
+    const waveMatch = pathname.match(/^\/wave\/([1234])\/activate$/);
     if (req.method === 'POST' && waveMatch) {
         return handleActivateWave(req, res, waveMatch[1]);
     }

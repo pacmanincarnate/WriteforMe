@@ -6,6 +6,7 @@ cd /d "%~dp0"
 echo ===============================================================================
 echo            EllipsisProse Audio Studio - Model Downloader
 echo          Breeze 2 TTS + Fish Audio Drama-3 + Whisper Verifier + VAD
+echo                 Optional: ACE-Step background music
 echo ===============================================================================
 echo.
 
@@ -17,13 +18,15 @@ set "PARAM2=%~2"
 set "NON_INTERACTIVE=0"
 set "CLI_CHOICE="
 
-rem Check if first param is a direct choice number (1-6), "all", "q3", or "q2"
+rem Check if first param is a direct choice number (1-7), "all", "q3", "q2", or "music"
 if "%PARAM1%"=="1" (set "CLI_CHOICE=1" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if "%PARAM1%"=="2" (set "CLI_CHOICE=2" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if "%PARAM1%"=="3" (set "CLI_CHOICE=3" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if "%PARAM1%"=="4" (set "CLI_CHOICE=4" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if "%PARAM1%"=="5" (set "CLI_CHOICE=5" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if "%PARAM1%"=="6" (set "CLI_CHOICE=6" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
+if "%PARAM1%"=="7" (set "CLI_CHOICE=7" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
+if /i "%PARAM1%"=="music" (set "CLI_CHOICE=7" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if /i "%PARAM1%"=="q3" (set "CLI_CHOICE=5" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if /i "%PARAM1%"=="q2" (set "CLI_CHOICE=6" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
 if /i "%PARAM1%"=="all" (set "CLI_CHOICE=1" & set "NON_INTERACTIVE=1" & set "TARGET_DIR=")
@@ -36,6 +39,8 @@ if not defined CLI_CHOICE if defined PARAM1 (
     if "%PARAM2%"=="4" (set "CLI_CHOICE=4" & set "NON_INTERACTIVE=1")
     if "%PARAM2%"=="5" (set "CLI_CHOICE=5" & set "NON_INTERACTIVE=1")
     if "%PARAM2%"=="6" (set "CLI_CHOICE=6" & set "NON_INTERACTIVE=1")
+    if "%PARAM2%"=="7" (set "CLI_CHOICE=7" & set "NON_INTERACTIVE=1")
+    if /i "%PARAM2%"=="music" (set "CLI_CHOICE=7" & set "NON_INTERACTIVE=1")
     if /i "%PARAM2%"=="q3" (set "CLI_CHOICE=5" & set "NON_INTERACTIVE=1")
     if /i "%PARAM2%"=="q2" (set "CLI_CHOICE=6" & set "NON_INTERACTIVE=1")
     if /i "%PARAM2%"=="all" (set "CLI_CHOICE=1" & set "NON_INTERACTIVE=1")
@@ -103,10 +108,11 @@ echo   [3] Wave 2 Only: Fish Audio Drama-3 Q4_K_S (Default Dialogue Engine, ~23.
 echo   [4] Wave 3 Only: Whisper Verifier + VAD (Silence Trimming ^& ASR, ~155 MB)
 echo   [5] Wave 2 Alt:  Fish Audio Drama-3 Q3_K_S (~19.0 GB - Faster on 12-16 GB VRAM)
 echo   [6] Wave 2 Alt:  Fish Audio Drama-3 Q2_K (~15.9 GB - Fastest / Lowest VRAM)
-echo   [7] Change Target Directory
-echo   [8] Exit
+echo   [7] Optional:    ACE-Step 1.5 XL Turbo (Background Music, ~10.7 GB - not part of ALL)
+echo   [8] Change Target Directory
+echo   [9] Exit
 echo -------------------------------------------------------------------------------
-set /p "CHOICE=Enter choice [1-8] (Default is 1): "
+set /p "CHOICE=Enter choice [1-9] (Default is 1): "
 if not defined CHOICE set "CHOICE=1"
 
 :process_choice
@@ -116,10 +122,11 @@ if "%CHOICE%"=="3" goto :download_wave2
 if "%CHOICE%"=="4" goto :download_wave3
 if "%CHOICE%"=="5" goto :download_wave2_q3
 if "%CHOICE%"=="6" goto :download_wave2_q2
-if "%CHOICE%"=="7" goto :change_dir
-if "%CHOICE%"=="8" goto :done
+if "%CHOICE%"=="7" goto :download_music
+if "%CHOICE%"=="8" goto :change_dir
+if "%CHOICE%"=="9" goto :done
 
-echo Invalid selection. Please choose 1 to 8.
+echo Invalid selection. Please choose 1 to 9.
 echo.
 goto :menu
 
@@ -160,6 +167,10 @@ goto :finished
 
 :download_wave2_q2
 call :do_wave2_q2
+goto :finished
+
+:download_music
+call :do_music
 goto :finished
 
 rem ---------------------------------------------------------------------------
@@ -237,6 +248,23 @@ call :download_file "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/g
 
 rem 2. Earshot / Silero VAD
 call :download_file "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin" "%W3_VAD_DIR%\earshot-vad-f16.gguf" "VAD Silence Boundary Model (~15 MB)"
+
+exit /b 0
+
+rem ---------------------------------------------------------------------------
+rem Wave 4 (optional): ACE-Step background music
+rem ---------------------------------------------------------------------------
+:do_music
+echo.
+echo ===============================================================================
+echo [WAVE 4] Downloading ACE-Step 1.5 XL Turbo Music Model
+echo ===============================================================================
+set "W4_DIR=%TARGET_DIR%\models\ACE-Step1.5-GGUF\xl-turbo-q8dit"
+if not exist "%W4_DIR%" mkdir "%W4_DIR%"
+
+rem Audio.cpp's XL Turbo package: Q8 music model with a full-precision planner, in one file.
+rem This is the repository Audio.cpp's own model list names for the XL packages.
+call :download_file "https://huggingface.co/CaptainArni/audio.cpp-gguf/resolve/main/ACE-Step1.5-GGUF/xl-turbo-q8dit/ace-step-1.5-xl-turbo-q8dit.gguf" "%W4_DIR%\ace-step-1.5-xl-turbo-q8dit.gguf" "ACE-Step 1.5 XL Turbo (Q8 DiT, ~10.7 GB)"
 
 exit /b 0
 
@@ -327,6 +355,11 @@ if exist "%TARGET_DIR%\models\vad\earshot-vad-f16.gguf" (
     set /a MISSING+=1
 )
 
+rem Check Wave 4 (optional, never counted as missing)
+if exist "%TARGET_DIR%\models\ACE-Step1.5-GGUF\xl-turbo-q8dit\ace-step-1.5-xl-turbo-q8dit.gguf" (
+    echo [OK] Music: models\ACE-Step1.5-GGUF\xl-turbo-q8dit\ace-step-1.5-xl-turbo-q8dit.gguf
+)
+
 echo.
 if !MISSING! equ 0 (
     echo All requested models are present and ready!
@@ -348,6 +381,7 @@ echo.
 echo Next steps:
 echo   1. Launch the app with "Launch EllipsisProse.bat".
 echo   2. In EllipsisProse Settings, select Audio Drama backend: "Audio.cpp (Local Hybrid Studio)".
+echo   3. For background music, turn on "Background music" in the same Settings tab.
 echo.
 
 :done
