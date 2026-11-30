@@ -526,12 +526,12 @@ export function DashboardView({
 
                     </div>
 
-                    <div className="bg-surface rounded-2xl border border-edge shadow-sm px-5 sm:px-8 py-3 min-h-[4rem] flex flex-col sm:flex-row sm:items-center gap-3">
-                        <span id="overview-writing-mode" className="flex-1 text-[0.9375rem] font-semibold text-ink-900">
+                    <div className="bg-surface rounded-2xl border border-edge shadow-sm px-5 sm:px-8 py-3 min-h-[4rem] flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span id="overview-writing-mode" className="grow-[999] text-[0.9375rem] font-semibold text-ink-900">
                             {WRITING_MODE_TITLE}
                         </span>
                         <div
-                            className="flex p-1 bg-inset rounded-xl border border-edge gap-1"
+                            className="grow min-w-0 flex p-1 bg-inset rounded-xl border border-edge gap-1"
                             role="radiogroup"
                             aria-labelledby="overview-writing-mode"
                         >
