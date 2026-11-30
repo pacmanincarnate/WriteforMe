@@ -110,6 +110,8 @@ describe('what the planners are told', () => {
         expect(early).toContain('<closes>closes 2</closes>');
         expect(early).toContain('Do not stage the midpoint');
         expect(early.indexOf('<exit_anchor>')).toBeLessThan(early.indexOf('<entry_anchor>'));
+        // The value shift keeps the arrow the scene parser splits on.
+        expect(early).toContain('"Start State -> End State"');
 
         const late = scenePlannerBookendsBlock({ bookends: bookends() }, 6);
         expect(late).toContain('name="the closing scene"');

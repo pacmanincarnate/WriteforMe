@@ -195,7 +195,7 @@ BOOKENDS DIRECTIVE:
   <entry_anchor>One sentence: the event the first scene of this sequence opens on${own ? ', which must be <this_sequence><opens>' : ''}.</entry_anchor>
 </sequence_anchors>
 2. Then write the scenes in story order, each one a step from <entry_anchor> toward <exit_anchor>. A scene that could be removed without making <exit_anchor> harder to reach does not belong.
-3. End every scene's <goal> with one clause that names how the scene moves the story toward ${nextName}, and every <value_shift> with what can now be lost that could not be lost before the scene.
+3. End every scene's <goal> with one clause that names how the scene moves the story toward ${nextName}. Keep <value_shift> in its usual "Start State -> End State" form, and make the End State name what can now be lost that could not be lost before the scene.
 4. ${
         landsOnNext
             ? `This sequence ends on ${nextName}: its final scene stages that event in full.`
