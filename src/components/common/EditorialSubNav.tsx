@@ -155,8 +155,10 @@ export function EditorialSubNav({
     }
 
     return (
+        // Stays at the top of the page while it scrolls. The negative margins undo <main>'s padding so
+        // the strip reaches its edges, and the negative top (that padding, plus most of the bar's own) lets the space above the tabs scroll away.
         <nav
-            className="editorial-subnav mb-5 pb-2 border-b border-edge/70 flex items-center justify-between gap-3"
+            className="editorial-subnav sticky z-20 -top-5 md:-top-[3.25rem] -mx-4 md:-mx-8 px-4 md:px-8 -mt-4 md:-mt-8 pt-4 md:pt-8 mb-5 pb-2 bg-[var(--bg-void)] border-b border-edge/70 flex items-center justify-between gap-3"
             aria-label="Editorial Section Navigation"
         >
             {/* Below lg every tab gets an equal share of the row, icon over a short name, so none

@@ -591,7 +591,7 @@ import {
                 inputSeriesOpener, setInputSeriesOpener,
                 inputSeriesTitle, setInputSeriesTitle,
                 inputSerial, setInputSerial,
-                inputSerialRotation, setInputSerialRotation,
+                inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset,
                 resetSetupDraftFields
             } = useSetupDraft();
             // World-building document import: Setup drafts and post-generation lore (Phase 6E-3).
@@ -1112,7 +1112,7 @@ import {
                     inputSeriesOpener,
                     inputSeriesTitle,
                     inputSerial,
-                    inputSerialRotation,
+                    inputSerialRotation, inputContentPreset,
                     importedLoreText
                 }),
                 clearSetupDraft,
@@ -1975,6 +1975,7 @@ import {
                                     setInputSerial={setInputSerial}
                                     inputSerialRotation={inputSerialRotation}
                                     setInputSerialRotation={setInputSerialRotation}
+                                    inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset}
                                     inputWritingMode={inputWritingMode}
                                     setInputWritingMode={handOff(setInputWritingMode)}
                                     archetypeOptions={archetypeOptions}

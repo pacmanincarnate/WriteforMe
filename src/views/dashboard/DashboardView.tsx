@@ -28,8 +28,7 @@ import {
     WRITING_MODE_LABELS,
     WRITING_MODE_ORDER,
     WRITING_MODE_TITLE,
-    writingModeId,
-    writingModeLabel
+    writingModeId
 } from '@/config';
 import {
     STORY_SO_FAR_BLOATED_WORD_THRESHOLD,
@@ -527,14 +526,14 @@ export function DashboardView({
 
                     </div>
 
-                    <FoldedSection
-                        title={WRITING_MODE_TITLE}
-                        summary={writingModeLabel(story.writing_mode)}
-                    >
+                    <div className="bg-surface rounded-2xl border border-edge shadow-sm px-5 sm:px-8 py-3 min-h-[4rem] flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span id="overview-writing-mode" className="grow-[999] text-[0.9375rem] font-semibold text-ink-900">
+                            {WRITING_MODE_TITLE}
+                        </span>
                         <div
-                            className="flex flex-col sm:flex-row p-1 bg-inset rounded-xl border border-edge gap-1"
+                            className="grow min-w-0 flex p-1 bg-inset rounded-xl border border-edge gap-1"
                             role="radiogroup"
-                            aria-label={WRITING_MODE_TITLE}
+                            aria-labelledby="overview-writing-mode"
                         >
                             {WRITING_MODE_ORDER.map((mode) => {
                                 const picked = writingModeId(story.writing_mode) === mode;
@@ -571,7 +570,7 @@ export function DashboardView({
                                                 'info'
                                             );
                                         }}
-                                        className={`flex-1 whitespace-nowrap py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                                        className={`flex-1 whitespace-nowrap py-2 px-2 sm:px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                                             picked
                                                 ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
                                                 : 'text-ink-500 hover:text-ink-800'
@@ -579,14 +578,14 @@ export function DashboardView({
                                     >
                                         <Icon
                                             size={14}
-                                            className={`shrink-0 ${picked ? 'text-gold-ink' : 'text-ink-400'}`}
+                                            className={`hidden sm:block shrink-0 ${picked ? 'text-gold-ink' : 'text-ink-400'}`}
                                         />
                                         <span>{WRITING_MODE_LABELS[mode]}</span>
                                     </button>
                                 );
                             })}
                         </div>
-                    </FoldedSection>
+                    </div>
 
                     {/* Macro Story Arc & Thematic Thesis Card (Tier 1.1) */}
                     <FoldedSection
