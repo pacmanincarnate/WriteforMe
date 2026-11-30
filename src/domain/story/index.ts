@@ -19,3 +19,4 @@ export * from './restorePoints';
 export * from './contentDial';
 export * from './relationshipGraph';
 export * from './narration';
+export * from './bookends';

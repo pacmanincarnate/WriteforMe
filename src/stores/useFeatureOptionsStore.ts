@@ -29,6 +29,8 @@ export interface FeatureOptions {
     reviewNewLore: boolean;
     /** Ask the main characters in a scene for their own lines before it is written: 'off', 'key' or 'all'. */
     characterLines: CharacterLinesMode;
+    /** Outline the next story from its ends inward instead of front to back. See `docs/BOOKENDS.md`. */
+    bookendsOutline: boolean;
     /** Where Autopilot pauses by itself: 'never', 'scene', 'sequence' or 'act'. */
     autopilotPauseAt: AutopilotPauseAt;
     /** Thousands of tokens one Autopilot run may use; 0 means no cap. */
@@ -44,6 +46,7 @@ export const DEFAULT_FEATURE_OPTIONS: FeatureOptions = {
     promptCacheMarks: true,
     reviewNewLore: false,
     characterLines: 'off',
+    bookendsOutline: false,
     autopilotPauseAt: 'never',
     autopilotTokenCap: 0,
     autopilotSpendCap: 0

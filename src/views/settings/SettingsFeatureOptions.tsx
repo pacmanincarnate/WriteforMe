@@ -41,6 +41,11 @@ const TOGGLES: Array<{ key: BooleanOption; title: string; help: string; inverted
         key: 'promptCacheMarks',
         title: 'Prompt Cache Marks',
         help: 'For Claude models (directly or through OpenRouter): marks where the repeated start of the scene-writing prompt ends, so the writer\u2019s later turns and rewrites of the same scene read it from cache at about a tenth of the price. A scene written in a single turn and never rewritten pays about a quarter more for that part instead. Other services cache by themselves and ignore this.'
+    },
+    {
+        key: 'bookendsOutline',
+        title: 'Bookends Outline',
+        help: 'Experimental. Fixes the story\u2019s last scene, first scene and midpoint before planning acts and sequences, then plans toward them. Adds five short calls per outline. Takes effect the next time a story is outlined.'
     }
 ];
 

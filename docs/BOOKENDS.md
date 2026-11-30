@@ -1,0 +1,59 @@
+# Bookends outline
+
+An outline is normally planned front to back: three acts in one call, eight sequences in one call,
+then the scenes of each sequence as the story reaches it. Nothing in that plan names a place the
+story is going, so scenes can be sound one by one and aimless together.
+
+With bookends on, the ends of the story are fixed before its middle, and every planner below is
+told where the story is heading. It is an experiment and is off by default.
+
+## Where it is
+
+Settings, Pipeline: **Bookends Outline**.
+
+The switch is read when acts and sequences are planned. The story then remembers how it was
+planned, so turning the switch off later does not change a story that is already outlined. Planning
+the acts again with the switch off removes the story's bookends.
+
+## What it changes
+
+| Step | Front to back | Bookends |
+| --- | --- | --- |
+| Before the acts | nothing | One call fixes the **closing scene**, then the **opening scene**, then the **midpoint**, each as an event with what is at stake and what it closes off for good. |
+| Acts | planned from the arc | also shown the three fixed points and told to build toward them. |
+| Before the sequences | nothing | Four short calls anchor where each sequence opens and closes, in the order 8 and 1, then 4, then 7 and 2, then 6, 3 and 5. Each call sees the anchors fixed before it. |
+| Sequences | all eight in one call | the same call and the same reviewer, held to the anchors. |
+| Scenes of a sequence | planned in order | the planner states the last scene's event, then the first scene's, then fills the scenes forward between them. It is shown the book's closing scene and the next fixed point ahead, and each scene's goal says how it moves toward that point. |
+
+Scenes are still planned one sequence at a time, after the sequence before it is written. There is
+no beat plan, and the Writer is not shown the destination.
+
+Five extra calls per outline, all short. Nothing is added per scene.
+
+## When a call fails
+
+Each bookends call is asked twice. If no ending comes, a warning is shown and the story is outlined
+front to back. If a round of sequence anchors fails, the rounds after it are skipped and the
+sequence planner is held to the anchors that were made.
+
+## Not done
+
+- The fixed points are not shown anywhere in the app. They are in the story file under `bookends`
+  and in the Author's Log, in the calls named "Bookends Destination" and "Bookends Anchors".
+- The act count stays at three and the sequence count at eight.
+- A serial or a book in a series gets the same bookends as a single novel. The destination call is
+  shown the series plan, but nothing checks the closing scene against the ending contract until the
+  sequence planner's existing gate.
+- Untested on local models. Filling a middle between two fixed ends is harder for a small model
+  than continuing forward.
+
+## Code
+
+| Part | File |
+| --- | --- |
+| Types, reply readers, the blocks each planner is sent | `src/domain/story/bookends.ts` |
+| The destination call and the anchor rounds | `src/pipeline/bookends.ts` |
+| Where the planners read them | `src/pipeline/arcAndActs.ts`, `src/pipeline/sceneBlueprints.ts` |
+| Prompts (editable under Settings, Prompts) | `src/prompts/tiers/bookends.ts` |
+| The switch | `src/stores/useFeatureOptionsStore.ts`, `src/views/settings/SettingsFeatureOptions.tsx` |
+| Tests | `tests/unit/bookends.test.ts` |
