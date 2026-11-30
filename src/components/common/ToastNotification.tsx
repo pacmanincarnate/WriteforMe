@@ -187,7 +187,7 @@ function PassingToast({
                 <div className="flex items-stretch gap-3.5">
                     {/* Miniature 3D Book Cover */}
                     <div
-                        className="relative w-14 h-[84px] rounded-[2px_5px_5px_2px] overflow-hidden shrink-0 shadow-md border border-edge-strong bg-stone-900"
+                        className="relative w-14 h-[5.25rem] rounded-[2px_5px_5px_2px] overflow-hidden shrink-0 shadow-md border border-edge-strong bg-stone-900"
                         aria-hidden="true"
                     >
                         <div className="book-spine-shadow" />
@@ -222,14 +222,14 @@ function PassingToast({
                     <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-gold-ink flex items-center gap-1.5">
+                                <div className="text-[0.625rem] font-mono font-bold uppercase tracking-wider text-gold-ink flex items-center gap-1.5">
                                     <CheckCircle size={11} className="text-sage-600 shrink-0" />
                                     <span>{bc.badge || 'Imported to Bookshelf'}</span>
                                 </div>
                                 <h4 className="font-serif font-bold text-sm text-ink-900 truncate mt-0.5">
                                     {bc.title || 'Untitled Story'}
                                 </h4>
-                                <p className="text-[11px] text-ink-500 truncate mt-0.5">
+                                <p className="text-[0.6875rem] text-ink-500 truncate mt-0.5">
                                     {bc.subtitle ||
                                         (audioCount > 0
                                             ? `${audioCount} offline audio scene${audioCount === 1 ? '' : 's'} ready`
@@ -313,7 +313,7 @@ function PassingToast({
                             onDismiss();
                             fn?.();
                         }}
-                        className="px-2.5 py-1 rounded-xl bg-gold text-white text-[11px] font-bold hover:opacity-90 active:scale-95 transition-all shrink-0 cursor-pointer"
+                        className="px-2.5 py-1 rounded-xl bg-gold text-white text-[0.6875rem] font-bold hover:opacity-90 active:scale-95 transition-all shrink-0 cursor-pointer"
                     >
                         {toast.actionLabel}
                     </button>

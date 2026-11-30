@@ -95,7 +95,7 @@ export function ExportMenu({ items }: ExportMenuProps) {
                 aria-haspopup="menu"
                 aria-expanded={isOpen}
                 data-testid="export-menu-trigger"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
+                className="w-full min-h-[2.75rem] px-3 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
             >
                 {busy ? (
                     <Loader2 size={14} className="animate-spin text-gold-ink" />
@@ -131,7 +131,7 @@ export function ExportMenu({ items }: ExportMenuProps) {
                                 close(true);
                                 void item.onSelect();
                             }}
-                            className="w-full min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2.5 text-left text-sm font-semibold text-ink-800 hover:bg-wash outline-none focus-visible:bg-wash focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                            className="w-full min-h-[2.75rem] px-3 rounded-xl flex items-center justify-between gap-2.5 text-left text-sm font-semibold text-ink-800 hover:bg-wash outline-none focus-visible:bg-wash focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
                         >
                             <span>{item.label}</span>
                             {item.busy && (

@@ -153,16 +153,16 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                             Antigravity MCP Bridge
                         </span>
                         {isMcpConnected ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                 Connected (:3002)
                             </span>
                         ) : enableMcpBridge ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                                 Disconnected
                             </span>
                         ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-mist-200 text-ink-500 border border-edge">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-medium bg-mist-200 text-ink-500 border border-edge">
                                 Disabled
                             </span>
                         )}
@@ -177,7 +177,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         <button
                             type="button"
                             onClick={() => setMcpRetryTrigger((prev) => prev + 1)}
-                            className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-edge hover:bg-mist-200 transition-colors text-ink-700 cursor-pointer"
+                            className="px-2.5 py-1 text-[0.6875rem] font-bold rounded-lg border border-edge hover:bg-mist-200 transition-colors text-ink-700 cursor-pointer"
                             title="Retry connecting to MCP server on port 3002"
                         >
                             Retry
@@ -331,7 +331,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                     <div className="flex items-center justify-between">
                         <div>
                             <span className="text-xs font-bold text-ink-900 block font-mono">Story Arc Agent</span>
-                            <span className="text-[11px] text-ink-500">Early conceptual structuring</span>
+                            <span className="text-[0.6875rem] text-ink-500">Early conceptual structuring</span>
                         </div>
                     </div>
                     <div className="pt-2 border-t border-edge-strong">
@@ -364,7 +364,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                             <span className="text-xs font-bold text-ink-900 block font-mono">
                                 Act Planner (Act Agent)
                             </span>
-                            <span className="text-[11px] text-ink-500">Deep structural planning</span>
+                            <span className="text-[0.6875rem] text-ink-500">Deep structural planning</span>
                         </div>
                     </div>
                     <div className="pt-2 border-t border-edge-strong">
@@ -395,7 +395,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                     <div className="flex items-center justify-between">
                         <div>
                             <span className="text-xs font-bold text-ink-900 block font-mono">Scene Agent</span>
-                            <span className="text-[11px] text-ink-500">Meso-level outline &amp; causal linking</span>
+                            <span className="text-[0.6875rem] text-ink-500">Meso-level outline &amp; causal linking</span>
                         </div>
                     </div>
                     <div className="pt-2 border-t border-edge-strong">
@@ -426,7 +426,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                     <div className="flex items-center justify-between">
                         <div>
                             <span className="text-xs font-bold text-ink-900 block font-mono">Writing Agent</span>
-                            <span className="text-[11px] text-ink-500">Visceral prose &amp; continuity alignment</span>
+                            <span className="text-[0.6875rem] text-ink-500">Visceral prose &amp; continuity alignment</span>
                         </div>
                     </div>
                     <div className="pt-2 border-t border-edge-strong">
@@ -497,7 +497,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
 
                 <div className="pt-2 border-t border-edge space-y-3">
                     <div className="flex justify-between items-center">
-                        <label className="block text-[11px] font-bold text-ink-600 uppercase tracking-wider font-mono">
+                        <label className="block text-[0.6875rem] font-bold text-ink-600 uppercase tracking-wider font-mono">
                             Custom Mode Library
                         </label>
                     </div>
@@ -699,7 +699,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                             AI Slop &amp; Naming Audit
                         </label>
                         <div className="flex flex-wrap items-center gap-2">
-                            <label className="cursor-pointer px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all">
+                            <label className="cursor-pointer px-2.5 py-1.5 rounded-lg text-[0.6875rem] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all">
                                 <Upload size={12} />
                                 <span>Import JSON</span>
                                 <input
@@ -717,7 +717,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                             <button
                                 type="button"
                                 onClick={handleExportSlopJson}
-                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg text-[0.6875rem] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer"
                             >
                                 <Download size={12} />
                                 <span>Export JSON</span>
@@ -734,7 +734,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                         onConfirm: handleResetSlopConfig
                                     });
                                 }}
-                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-gold-ink hover:text-[#6B4F20] border border-edge hover:border-gold/40 bg-inset transition-colors cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg text-[0.6875rem] font-bold text-gold-ink hover:text-[#6B4F20] border border-edge hover:border-gold/40 bg-inset transition-colors cursor-pointer"
                             >
                                 Restore Defaults
                             </button>
@@ -764,7 +764,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         />
                         <div>
                             <div className="text-xs font-bold text-ink-900">Enable AI Slop Audit</div>
-                            <div className="text-[11px] text-ink-500 mt-0.5">
+                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
                                 Scan drafts, inject audit into Polish, &amp; gate Surgical Editor.
                             </div>
                         </div>
@@ -784,7 +784,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         />
                         <div>
                             <div className="text-xs font-bold text-ink-900">Upstream Name &amp; Place Auto-Rename</div>
-                            <div className="text-[11px] text-ink-500 mt-0.5">
+                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
                                 Auto-replace stock/overdrawn names at cast &amp; scene spawn before writing.
                             </div>
                         </div>
@@ -804,7 +804,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         />
                         <div>
                             <div className="text-xs font-bold text-ink-900">Real-Name Bank</div>
-                            <div className="text-[11px] text-ink-500 mt-0.5">
+                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
                                 Offer real names for the story&apos;s time and place, and flag made-up ones.
                             </div>
                         </div>
@@ -830,7 +830,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                         role="radio"
                                         aria-checked={active}
                                         onClick={() => setEmDashMode(opt.id)}
-                                        className={`flex-1 whitespace-nowrap px-2 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                                        className={`flex-1 whitespace-nowrap px-2 py-1 rounded text-[0.6875rem] font-bold transition-all cursor-pointer ${
                                             active ? 'bg-btn text-btn-ink shadow-2xs' : 'text-ink-600 hover:text-ink-900'
                                         }`}
                                     >
@@ -840,7 +840,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                             })}
                         </div>
                         {(slopConfig?.emDashMode || 'density') === 'density' && (
-                            <label className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
+                            <label className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-ink-500">
                                 <span>Up to</span>
                                 <input
                                     type="number"
@@ -947,11 +947,11 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                 <ChevronRight size={15} className="text-ink-500 shrink-0" />
                                             )}
                                             <span className="text-xs font-bold text-ink-900">{grp.label}</span>
-                                            <span className="text-[10px] font-mono text-ink-500 bg-surface px-1.5 py-0.5 rounded border border-edge">
+                                            <span className="text-[0.625rem] font-mono text-ink-500 bg-surface px-1.5 py-0.5 rounded border border-edge">
                                                 {filteredEntries.length}
                                             </span>
                                         </div>
-                                        <p className="text-[11px] text-ink-500 mt-0.5 pl-5 truncate">{grp.desc}</p>
+                                        <p className="text-[0.6875rem] text-ink-500 mt-0.5 pl-5 truncate">{grp.desc}</p>
                                     </div>
                                 </button>
 
@@ -1009,14 +1009,14 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                     >
                                                                         {entry.title}
                                                                     </button>
-                                                                    <span className="text-[10px] font-mono text-ink-400 px-1.5 py-0.2 rounded bg-inset border border-edge">
+                                                                    <span className="text-[0.625rem] font-mono text-ink-400 px-1.5 py-0.2 rounded bg-inset border border-edge">
                                                                         {entry.isRuleOnly
                                                                             ? entry.match
                                                                             : `${entry.items.length} · ${entry.match}`}
                                                                     </span>
                                                                 </div>
                                                                 {entry.note && (
-                                                                    <p className="text-[11px] text-ink-500 mt-0.5">
+                                                                    <p className="text-[0.6875rem] text-ink-500 mt-0.5">
                                                                         {entry.note}
                                                                     </p>
                                                                 )}
@@ -1040,7 +1040,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                         onClick={() =>
                                                                             handleSeverityPill(entry.id, sevOpt)
                                                                         }
-                                                                        className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase cursor-pointer transition-all ${
+                                                                        className={`px-2 py-0.5 rounded text-[0.625rem] font-mono uppercase cursor-pointer transition-all ${
                                                                             isAct
                                                                                 ? actClass
                                                                                 : 'text-ink-400 hover:text-ink-800'
@@ -1064,7 +1064,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                     matchingItems.map((phrase, idx) => (
                                                                         <span
                                                                             key={`${phrase}-${idx}`}
-                                                                            className="inline-flex items-center gap-1 bg-surface text-ink-800 border border-edge-strong px-2 py-0.5 rounded-full text-[11px] font-mono"
+                                                                            className="inline-flex items-center gap-1 bg-surface text-ink-800 border border-edge-strong px-2 py-0.5 rounded-full text-[0.6875rem] font-mono"
                                                                         >
                                                                             <span>{phrase}</span>
                                                                             <button

@@ -68,9 +68,9 @@ export const LoreCard = React.memo(function LoreCard({
                     />
                 </h3>
                 <div className="flex items-start gap-2 self-stretch xl:self-auto min-w-0 xl:shrink-0">
-                    <div className="flex flex-col gap-1 text-xs bg-inset p-2 rounded-xl border border-edge-strong flex-1 min-w-0 xl:min-w-[200px] xl:max-w-xs">
+                    <div className="flex flex-col gap-1 text-xs bg-inset p-2 rounded-xl border border-edge-strong flex-1 min-w-0 xl:min-w-[12.5rem] xl:max-w-xs">
                         <div className="flex items-center justify-between gap-2 border-b border-edge-strong pb-1 mb-0.5">
-                            <span className="text-ink-400 font-mono font-bold uppercase text-[11px]">
+                            <span className="text-ink-400 font-mono font-bold uppercase text-[0.6875rem]">
                                 Valid Act
                             </span>
                             <select
@@ -86,7 +86,7 @@ export const LoreCard = React.memo(function LoreCard({
                             </select>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-ink-400 font-mono font-bold uppercase text-[11px]">
+                            <span className="text-ink-400 font-mono font-bold uppercase text-[0.6875rem]">
                                 Valid Scene
                             </span>
                             <select
@@ -132,7 +132,7 @@ export const LoreCard = React.memo(function LoreCard({
                     <button
                         type="button"
                         onClick={() => setIsExpanded((prev) => !prev)}
-                        className="text-[11px] font-mono text-gold-ink hover:underline font-semibold block cursor-pointer"
+                        className="text-[0.6875rem] font-mono text-gold-ink hover:underline font-semibold block cursor-pointer"
                     >
                         {isExpanded
                             ? 'Show less'

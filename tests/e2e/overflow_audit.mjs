@@ -12,6 +12,8 @@
  *   npm run test:overflow -- --screenshots scratch/overflow save a PNG of every screen it checks
  *
  *   npm run test:overflow -- --widen 0                      turn off the font allowance (below)
+ *   npm run test:overflow -- --scale 125                    every width at this Interface Size
+ *   npm run test:overflow -- --widths 1024,1279             these window widths instead
  *
  * Text is set 0.05em wider per letter than the app draws it. Fonts differ from machine to machine
  * (the CI runner's are wider than a Mac's), and a row that fits with a pixel to spare here is a
@@ -33,10 +35,18 @@ import { LONG_LOG_ENTRIES, LONG_STORY_ID, buildLongStory, buildShelfStories } fr
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
+/**
+ * `scale` is the Interface Size setting (Settings > Appearance), in percent. Growing the
+ * interface lays the page out like a narrower window, so the large sizes are checked too, and a
+ * laptop width sits between the tablet and desktop layouts.
+ */
 const VIEWPORTS = [
     { id: 'desktop', width: 1375, height: 900 },
+    { id: 'laptop', width: 1100, height: 800 },
     { id: 'tablet', width: 820, height: 1180 },
-    { id: 'phone', width: 390, height: 844 }
+    { id: 'phone', width: 390, height: 844 },
+    { id: 'desktop at 150%', width: 1375, height: 900, scale: 150 },
+    { id: 'tablet at 150%', width: 820, height: 1180, scale: 150 }
 ];
 
 /** Runs in the page: opens the first scene from the sidebar, so the Writer has a scene to show. */
@@ -82,7 +92,7 @@ const SCREENS = [
 ];
 
 function parseArgs(argv) {
-    const opts = { url: null, screens: null, screenshots: null, widen: 0.05 };
+    const opts = { url: null, screens: null, screenshots: null, widen: 0.05, scale: 100 };
     for (let i = 0; i < argv.length; i += 1) {
         const [flag, inline] = argv[i].split('=');
         const value = () => (inline !== undefined ? inline : argv[++i]);
@@ -90,6 +100,8 @@ function parseArgs(argv) {
         else if (flag === '--screens') opts.screens = new Set(value().split(',').map((s) => s.trim()));
         else if (flag === '--screenshots') opts.screenshots = path.resolve(value());
         else if (flag === '--widen') opts.widen = Number(value());
+        else if (flag === '--scale') opts.scale = Number(value());
+        else if (flag === '--widths') opts.widths = value().split(',').map(Number);
         else throw new Error(`Unknown option ${argv[i]}`);
     }
     return opts;
@@ -185,6 +197,10 @@ async function auditViewport(browser, baseUrl, viewport, opts) {
             else document.addEventListener('DOMContentLoaded', widen);
         }, opts.widen);
     }
+    const scale = viewport.scale || opts.scale;
+    if (scale !== 100) {
+        await page.addInitScript((value) => localStorage.setItem('ellipsisprose_ui_scale', String(value)), scale);
+    }
     await page.goto(baseUrl);
     await waitForApp(page);
     await seed(page);
@@ -197,7 +213,7 @@ async function auditViewport(browser, baseUrl, viewport, opts) {
         checked += 1;
         if (opts.screenshots) {
             fs.mkdirSync(opts.screenshots, { recursive: true });
-            const file = `${viewport.id}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
+            const file = `${viewport.id.replace(/[^a-z0-9]+/gi, '-')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
             await page.screenshot({ path: path.join(opts.screenshots, file) });
         }
         if (findings.length) failures.push({ label, findings });
@@ -266,7 +282,10 @@ async function main() {
     let failedScreens = 0;
     let checked = 0;
     try {
-        for (const viewport of VIEWPORTS) {
+        const viewports = opts.widths
+            ? opts.widths.map((width) => ({ id: `w${width}`, width, height: 900 }))
+            : VIEWPORTS;
+        for (const viewport of viewports) {
             const result = await auditViewport(browser, baseUrl, viewport, opts);
             checked += result.checked;
             failedScreens += result.failures.length;

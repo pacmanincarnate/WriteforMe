@@ -55,13 +55,13 @@ export interface CharacterCardCharacter extends VoiceCastMember {
 }
 
 const TAG_CLASS =
-    'text-[10px] uppercase font-mono font-bold border px-2 py-0.5 rounded-full break-words min-w-0';
+    'text-[0.625rem] uppercase font-mono font-bold border px-2 py-0.5 rounded-full break-words min-w-0';
 
 const READ_BUTTON_CLASS =
     'text-xs font-semibold text-ink-700 hover:text-ink-900 flex items-center gap-2 px-4 py-2.5 bg-mist-50 rounded-xl border border-edge-strong hover:bg-wash transition-colors';
 
 const SEED_CLASS =
-    'text-[9px] font-mono px-1.5 py-0.5 rounded bg-gold-tint border border-gold-edge text-gold-ink font-semibold';
+    'text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-gold-tint border border-gold-edge text-gold-ink font-semibold';
 
 export interface CharacterCardProps {
     c: CharacterCardCharacter | null;
@@ -229,7 +229,7 @@ export function CharacterCard({
                     c.how_they_ended_up ||
                     c.the_wake_up_call) && (
                     <div className="bg-gold-tint/30 p-4 rounded-xl border border-gold-edge/60 space-y-2">
-                        <div className="flex justify-between items-center text-[10px] font-mono font-bold uppercase tracking-wider text-gold-ink">
+                        <div className="flex justify-between items-center text-[0.625rem] font-mono font-bold uppercase tracking-wider text-gold-ink">
                             <span>
                                 ⚖️ Four-Corner Dilemma Dynamic (
                                 {cornerRoleLabel(c.corner_role) || 'Web Reflection'})
@@ -239,7 +239,7 @@ export function CharacterCard({
                             {(c.why_it_makes_sense || c.corner_role === 'MAIN_CHARACTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Why It Makes Sense (Safety Habit):
                                         </strong>
                                         {onEdit && (
@@ -269,7 +269,7 @@ export function CharacterCard({
                             {(c.what_it_costs_them || c.corner_role === 'MAIN_CHARACTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             What It Costs Them:
                                         </strong>
                                         {onEdit && (
@@ -299,7 +299,7 @@ export function CharacterCard({
                             {(c.way_of_living || c.corner_role === 'THE_CHALLENGER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Way of Living (Foil Perspective):
                                         </strong>
                                         {onEdit && (
@@ -329,7 +329,7 @@ export function CharacterCard({
                             {(c.why_it_is_appealing || c.corner_role === 'THE_CHALLENGER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Why It Pulls Protagonist:
                                         </strong>
                                         {onEdit && (
@@ -359,7 +359,7 @@ export function CharacterCard({
                             {(c.shared_outlook || c.corner_role === 'THE_COMFORTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Shared Outlook:
                                         </strong>
                                         {onEdit && (
@@ -389,7 +389,7 @@ export function CharacterCard({
                             {(c.the_hidden_trap || c.corner_role === 'THE_COMFORTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             The Hidden Trap (Stagnation):
                                         </strong>
                                         {onEdit && (
@@ -419,7 +419,7 @@ export function CharacterCard({
                             {(c.how_they_ended_up || c.corner_role === 'THE_WARNING') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             How They Ended Up:
                                         </strong>
                                         {onEdit && (
@@ -449,7 +449,7 @@ export function CharacterCard({
                             {(c.the_wake_up_call || c.corner_role === 'THE_WARNING') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             The Wake-Up Call:
                                         </strong>
                                         {onEdit && (
@@ -560,7 +560,7 @@ export function CharacterCard({
                     <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
                         <div className="flex items-center gap-2 flex-wrap">
                             <Volume2 size={13} className="text-gold-ink shrink-0" />
-                            <span className="text-[9px] text-ink-500 font-bold uppercase tracking-wider font-mono">
+                            <span className="text-[0.5625rem] text-ink-500 font-bold uppercase tracking-wider font-mono">
                                 Voice Profile (Breeze 2 Instruct)
                             </span>
                             {onEditInline ? (
@@ -580,7 +580,7 @@ export function CharacterCard({
                             )}
                             {resolvedSigHash && (
                                 <span
-                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
+                                    className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
                                     title={`Active Voice Signature Hash: ${resolvedSigHash} (updates whenever profile, seed, or reference transcript changes)`}
                                 >
                                     Sig: {resolvedSigHash}
@@ -592,7 +592,7 @@ export function CharacterCard({
                                 <button
                                     type="button"
                                     onClick={() => onRerollVoiceSeed(c)}
-                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[10px] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[0.625rem] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
                                     title={`Re-roll Voice Seed for ${c.name}`}
                                 >
                                     <RotateCcw size={11} className="text-gold-ink" /> Seed
@@ -607,7 +607,7 @@ export function CharacterCard({
                                             ? onRecalibrateVoice(c)
                                             : onAuditionVoice?.(c, { forceRecalibrate: true })
                                     }
-                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[10px] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[0.625rem] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-1"
                                     title={`Force Breeze 2 to recalibrate a fresh Master WAV for ${c.name} and play it`}
                                 >
                                     <RefreshCw size={11} className="text-gold-ink" /> Recalibrate
@@ -621,7 +621,7 @@ export function CharacterCard({
                                             ? stopAllAudioPlayback()
                                             : onAuditionVoice(c)
                                     }
-                                    className="px-2.5 py-1 rounded-lg border border-gold-edge bg-gold-tint hover:bg-gold-tint/80 text-gold-ink text-[10px] font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                    className="px-2.5 py-1 rounded-lg border border-gold-edge bg-gold-tint hover:bg-gold-tint/80 text-gold-ink text-[0.625rem] font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
                                     title={
                                         isAnyAudioPlaying
                                             ? 'Stop playing audio'
@@ -658,7 +658,7 @@ export function CharacterCard({
                     <div className="text-xs text-ink-800 leading-relaxed font-serif italic">
                         &quot;{resolvedVoiceProfile}&quot;
                     </div>
-                    <div className="text-[10px] text-ink-400 font-mono mt-1.5">
+                    <div className="text-[0.625rem] text-ink-400 font-mono mt-1.5">
                         7 Dimensions: Gender • Age • Pitch • Pace • Emotion • Characteristics • Use Case (15–40 words, objective acoustic traits, no character names)
                     </div>
                 </div>
@@ -667,14 +667,14 @@ export function CharacterCard({
                     <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
                         <div className="flex items-center gap-2 flex-wrap">
                             <MessageSquare size={13} className="text-gold-ink shrink-0" />
-                            <span className="text-[9px] text-ink-500 font-bold uppercase tracking-wider font-mono">
+                            <span className="text-[0.5625rem] text-ink-500 font-bold uppercase tracking-wider font-mono">
                                 Voice Reference Transcript (TTS Anchor)
                             </span>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-700 font-semibold">
+                            <span className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-700 font-semibold">
                                 ~{resolvedReferenceSeconds}s • {resolvedReferenceWords} words
                             </span>
                             <span
-                                className={`text-[9px] font-mono px-1.5 py-0.5 rounded border font-semibold ${
+                                className={`text-[0.5625rem] font-mono px-1.5 py-0.5 rounded border font-semibold ${
                                     isCustomReferenceText
                                         ? 'bg-gold-tint border-gold-edge text-gold-ink'
                                         : 'bg-surface border-edge text-ink-500'
@@ -688,7 +688,7 @@ export function CharacterCard({
                             </span>
                             {isRefMatchingProfile && (
                                 <span
-                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
+                                    className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
                                     title="Reference transcript is identical to the Voice Profile description, so Breeze 2 speaks the description aloud as the cloning anchor."
                                 >
                                     Matches voice profile
@@ -706,7 +706,7 @@ export function CharacterCard({
                                             ''
                                         )
                                     }
-                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[10px] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[0.625rem] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
                                     title={
                                         hasInterviewSource
                                             ? `Reset ${c.name}'s reference text to the auto-extracted interview excerpt`
@@ -735,7 +735,7 @@ export function CharacterCard({
                     <div className="text-xs text-ink-800 leading-relaxed font-serif">
                         {resolvedReferenceText}
                     </div>
-                    <div className="text-[10px] text-ink-400 font-mono mt-1.5">
+                    <div className="text-[0.625rem] text-ink-400 font-mono mt-1.5">
                         Spoken by Breeze 2 to calibrate this character&apos;s master voice (~15–20s full sentences from interview, quotation marks stripped).
                     </div>
                 </div>

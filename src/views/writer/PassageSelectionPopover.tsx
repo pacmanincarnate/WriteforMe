@@ -52,7 +52,7 @@ const SETTLE_MS = 200;
 const MENU_HALF_PX = 84;
 
 const PROSE_CLASS =
-    'prose prose-stone max-w-3xl mx-auto font-serif text-[18px] leading-[1.85] text-ink-800 tracking-normal reader-prose select-text cursor-text';
+    'prose prose-stone max-w-3xl mx-auto font-serif text-[1.125rem] leading-[1.85] text-ink-800 tracking-normal reader-prose select-text cursor-text';
 /** Buttons are finger-sized where the pointer is a finger. */
 const SIZE = { fine: 'px-3 py-1.5 text-xs', coarse: 'min-h-11 px-4 text-sm' };
 const menuButton = 'font-semibold text-ink-800 hover:bg-wash cursor-pointer disabled:opacity-40 disabled:cursor-default';
@@ -315,7 +315,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                                 }}
                                 rows={Math.min(14, Math.max(2, Math.ceil(stage.draft.length / 70) + stage.draft.split('\n').length - 1))}
                                 aria-label="Selected passage"
-                                className="w-full resize-y rounded-lg border border-edge-strong bg-surface px-3 py-2 font-serif text-[18px] leading-[1.85] text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
+                                className="w-full resize-y rounded-lg border border-edge-strong bg-surface px-3 py-2 font-serif text-[1.125rem] leading-[1.85] text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
                             />
                             <div className="flex items-center justify-between gap-2">
                                 <button type="button" className={`${quietButton} ${size}`} onClick={close}>
@@ -389,7 +389,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                         <>
                             <p
                                 data-testid="passage-result"
-                                className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap px-1 font-serif text-[18px] leading-[1.85] text-ink-900"
+                                className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap px-1 font-serif text-[1.125rem] leading-[1.85] text-ink-900"
                             >
                                 {stage.rewrite}
                             </p>

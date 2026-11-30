@@ -31,7 +31,7 @@ export function CollapsibleProse({ html, className = '' }: CollapsibleProseProps
                     type="button"
                     onClick={() => setIsOpen((open) => !open)}
                     aria-expanded={isOpen}
-                    className="mt-1 min-h-[44px] sm:min-h-0 text-xs font-bold text-gold-ink hover:underline cursor-pointer"
+                    className="mt-1 min-h-[2.75rem] sm:min-h-0 text-xs font-bold text-gold-ink hover:underline cursor-pointer"
                 >
                     {isOpen ? 'Show less' : 'Show all'}
                 </button>

@@ -262,14 +262,14 @@ export function SceneRow({
                             )}
                             {s.user_edited && (
                                 <span
-                                    className="text-[11px] font-bold font-mono uppercase px-2 py-0.5 rounded-full border bg-gold-tint/50 text-gold-ink border-gold-edge"
+                                    className="text-[0.6875rem] font-bold font-mono uppercase px-2 py-0.5 rounded-full border bg-gold-tint/50 text-gold-ink border-gold-edge"
                                     title="Manually edited by user — protected from Continuity Bridge overwrites"
                                 >
                                     Edited
                                 </span>
                             )}
                             {s.is_bridge_scene && (
-                                <span className="text-[11px] font-bold font-mono uppercase px-2 py-0.5 rounded-full border bg-plum-tint/40 text-plum-800 border-plum-edge">
+                                <span className="text-[0.6875rem] font-bold font-mono uppercase px-2 py-0.5 rounded-full border bg-plum-tint/40 text-plum-800 border-plum-edge">
                                     Bridge
                                 </span>
                             )}
@@ -323,7 +323,7 @@ export function SceneRow({
                                     <span>{s.pov_character || 'Unset'}</span>
                                 )}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono max-w-[260px]">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono max-w-[16.25rem]">
                                 <span>Setting:</span>
                                 {openEditModal ? (
                                     <InlineChoiceField
@@ -479,7 +479,7 @@ export function SceneRow({
                             <div className="text-xs bg-gold-tint/25 border border-gold-edge/50 p-2.5 rounded-lg mt-1.5 space-y-1">
                                 {s.surface_activity && (
                                     <div className="text-ink-800">
-                                        <span className="font-bold text-gold-ink font-mono text-[10px] uppercase mr-1">
+                                        <span className="font-bold text-gold-ink font-mono text-[0.625rem] uppercase mr-1">
                                             Activity:
                                         </span>
                                         <span className="font-serif">{s.surface_activity}</span>
@@ -487,7 +487,7 @@ export function SceneRow({
                                 )}
                                 {s.the_hinge_moment && (
                                     <div className="text-ink-800">
-                                        <span className="font-bold text-gold-ink font-mono text-[10px] uppercase mr-1">
+                                        <span className="font-bold text-gold-ink font-mono text-[0.625rem] uppercase mr-1">
                                             Hinge Moment:
                                         </span>
                                         <span className="font-serif italic">
@@ -564,7 +564,7 @@ export function SceneRow({
                                                     }`}
                                                 />
                                             )}
-                                            <span className="hidden sm:inline text-[11px]">
+                                            <span className="hidden sm:inline text-[0.6875rem]">
                                                 {isAnyAudioPlaying ? 'Pause' : 'Listen'}
                                             </span>
                                         </button>
@@ -606,7 +606,7 @@ export function SceneRow({
                                                     }
                                                 />
                                             )}
-                                            <span className="text-[11px] font-mono">
+                                            <span className="text-[0.6875rem] font-mono">
                                                 {isStale ? 'MP3 ↻' : hasSaved ? 'MP3 ✓' : 'MP3'}
                                             </span>
                                         </button>

@@ -396,7 +396,7 @@ export function SetupView({
                             </span>
                             <button
                                 onClick={clearImportedLore}
-                                className="text-ink-500 hover:text-blush-600 cursor-pointer font-mono text-[11px]"
+                                className="text-ink-500 hover:text-blush-600 cursor-pointer font-mono text-[0.6875rem]"
                             >
                                 Clear all
                             </button>

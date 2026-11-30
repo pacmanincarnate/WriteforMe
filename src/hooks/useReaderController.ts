@@ -11,7 +11,8 @@ import {
     DEFAULT_READER_SETTINGS,
     STORAGE_KEYS,
     UI_DELAYS_MS,
-    type ReaderSettings
+    type ReaderSettings,
+    layoutWidthPx
 } from '@/config';
 import { countWords, readingMinutes, safeLocalStorageSet } from '@/utils';
 import { measureReaderPages } from '@/views/reader';
@@ -652,7 +653,7 @@ export function useReaderController({
                     const sceneEl = document.getElementById(
                         `reader-paginated-scene-${seqIdx}-${sceneIdx}`
                     );
-                    const gap = window.innerWidth <= 640 ? 24 : 48;
+                    const gap = layoutWidthPx() <= 640 ? 24 : 48;
                     const width =
                         readerContainerWidth ||
                         measureReaderPages(readerColumnsContainerRef.current)?.width ||
@@ -725,7 +726,7 @@ export function useReaderController({
             const findSceneForPage = (targetPg: number): number => {
                 if (!readerColumnsContainerRef.current) return selectedScene || 0;
                 const scenes = currentChapter?.scenes || [];
-                const gap = window.innerWidth <= 640 ? 24 : 48;
+                const gap = layoutWidthPx() <= 640 ? 24 : 48;
                 const width = readerContainerWidth || 600;
                 const pageLeft = targetPg * (width + gap);
                 let foundSc = 0;
@@ -989,7 +990,7 @@ export function useReaderController({
                 const sceneEl = document.getElementById(
                     `reader-paginated-scene-${seqIdx}-${sceneIdx}`
                 );
-                const gap = window.innerWidth <= 640 ? 24 : 48;
+                const gap = layoutWidthPx() <= 640 ? 24 : 48;
                 if (sceneEl && measured.width > 0) {
                     if (
                         sceneIdx > 0 &&

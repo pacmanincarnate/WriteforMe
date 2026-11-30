@@ -116,6 +116,7 @@ export const STORAGE_KEYS = {
     slopConfigV1: 'ellipsisprose_slop_config_v1',
     story: 'ellipsisprose_story',
     theme: 'ellipsisprose_theme',
+    uiScale: 'ellipsisprose_ui_scale',
     thinkingBudgetAct: 'ellipsisprose_thinking_budget_act',
     thinkingBudgetScene: 'ellipsisprose_thinking_budget_scene',
     thinkingBudgetStoryArc: 'ellipsisprose_thinking_budget_story_arc',

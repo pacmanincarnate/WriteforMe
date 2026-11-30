@@ -5,13 +5,17 @@ import './styles/sidebar.css';
 import './styles/library.css';
 import './styles/reader.css';
 import './styles/components.css';
-import { STORAGE_KEYS } from '@/config';
+import { STORAGE_KEYS, applyUiScaleToDom } from '@/config';
+import { useSettingsStore } from '@/stores';
 import { installDefaultAudioStageLoggers } from '@/services/audio';
 import { ensureWaitingWorkerActivates } from '@/services/updates/swTakeover';
 import './windowApi';
 
 installDefaultAudioStageLoggers();
 import './App';
+
+// Interface Size is held to what the window can take, so a resize may change what is drawn.
+window.addEventListener('resize', () => applyUiScaleToDom(useSettingsStore.getState().uiScale));
 
 // Strip the cache-busting query parameter added by performHardReloadUpdate().
 try {

@@ -153,7 +153,7 @@ export function StudioFormModal({
                                         className="w-full px-3.5 py-2.5 rounded-xl border border-edge-subtle bg-canvas/60 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-all font-sans placeholder:text-ink-400"
                                     />
                                 )}
-                                {f.helpText && <p className="text-[11px] text-ink-400 mt-1">{f.helpText}</p>}
+                                {f.helpText && <p className="text-[0.6875rem] text-ink-400 mt-1">{f.helpText}</p>}
                             </div>
                         );
                     })}

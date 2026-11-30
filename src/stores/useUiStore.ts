@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import { STORAGE_KEYS } from '@/config';
+import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import {
     readStorageBool,
     readStorageNullableString,
@@ -182,10 +182,7 @@ function readNullableInt(key: string): number | null {
 function resolveDefaultMatrixView(): 'grid' | 'list' {
     const saved = readStorageNullableString(STORAGE_KEYS.matrixView);
     if (saved === 'grid' || saved === 'list') return saved;
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        return window.matchMedia('(max-width: 767px)').matches ? 'list' : 'grid';
-    }
-    return 'grid';
+    return layoutWidthPx() < 768 ? 'list' : 'grid';
 }
 
 /** Selection indices are stored as their number, or removed when cleared. */

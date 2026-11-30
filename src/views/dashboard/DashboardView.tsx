@@ -153,7 +153,7 @@ export function DashboardView({
                 selectedScene={selectedScene}
             />
             {/* Split Layout: Left Column (Book Cover & Folio Stats), Right Column (Editorial Canvas) */}
-            <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 items-stretch lg:items-start">
+            <div className="flex flex-col xl:flex-row gap-4 xl:gap-8 items-stretch xl:items-start">
                 <DashboardFolioSidebar
                     story={story}
                     setStory={setStory}
@@ -195,7 +195,7 @@ export function DashboardView({
                 />
 
                 {/* RIGHT COLUMN: Rich Editorial Canvas (Full-Width Stacked Structure) */}
-                <div className="contents lg:block flex-1 lg:space-y-6 min-w-0 w-full">
+                <div className="contents xl:block flex-1 xl:space-y-6 min-w-0 w-full">
                     {story?.id &&
                         initializingStoryId === story.id &&
                         (() => {
@@ -221,7 +221,7 @@ export function DashboardView({
                             const isCastDone = castTotal > 0 && interviewedTotal >= castTotal;
                             const isArcDone = Boolean(story.core_thematic_argument);
                             return (
-                                <div className="-order-3 lg:order-none bg-surface p-5 sm:p-6 rounded-2xl border border-gold-edge shadow-sm space-y-4 animate-fade-in">
+                                <div className="-order-3 xl:order-none bg-surface p-5 sm:p-6 rounded-2xl border border-gold-edge shadow-sm space-y-4 animate-fade-in">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <div className="w-9 h-9 rounded-xl bg-gold-tint border border-gold-edge text-gold-ink flex items-center justify-center shrink-0">
@@ -315,7 +315,7 @@ export function DashboardView({
                         story.concept &&
                         !story.status_quo &&
                         (!story.cast || story.cast.length === 0) && (
-                            <div className="-order-3 lg:order-none bg-surface p-5 rounded-2xl border border-edge-strong shadow-sm flex flex-wrap items-center justify-between gap-3">
+                            <div className="-order-3 xl:order-none bg-surface p-5 rounded-2xl border border-edge-strong shadow-sm flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <div className="text-xs font-bold text-ink-900 font-serif">
                                         Story Bible Ready to Initialize
@@ -337,7 +337,7 @@ export function DashboardView({
                         )}
 
                     {/* Title */}
-                    <div className="-order-4 lg:order-none bg-surface px-5 sm:px-8 py-4 rounded-2xl border border-edge shadow-sm">
+                    <div className="-order-4 xl:order-none bg-surface px-5 sm:px-8 py-4 rounded-2xl border border-edge shadow-sm">
                         <div>
                             <input
                                 aria-label="Story title"
@@ -362,26 +362,26 @@ export function DashboardView({
                         const needsCompression =
                             soFarWords > STORY_SO_FAR_BLOATED_WORD_THRESHOLD || hasLegacySpatialBloat;
                         return (
-                            <div className="-order-1 lg:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-2">
+                            <div className="-order-1 xl:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-2">
                                 <div className="flex flex-wrap justify-between items-center gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-[15px] font-semibold text-ink-900">
+                                        <span className="text-[0.9375rem] font-semibold text-ink-900">
                                             Story so far
                                         </span>
                                         {soFarWords > 0 && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-subtle text-ink-600 border border-edge-soft">
+                                            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono bg-subtle text-ink-600 border border-edge-soft">
                                                 {soFarWords.toLocaleString()} words
                                             </span>
                                         )}
                                         {(actSumCount > 0 || seqSumCount > 0) && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                                            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                                                 {actSumCount > 0 ? `${actSumCount} Act${actSumCount > 1 ? 's' : ''}` : ''}
                                                 {actSumCount > 0 && seqSumCount > 0 ? ' · ' : ''}
                                                 {seqSumCount > 0 ? `${seqSumCount} Seq${seqSumCount > 1 ? 's' : ''} compressed` : ''}
                                             </span>
                                         )}
                                         {needsCompression && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                                            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                                                 Needs Compression
                                             </span>
                                         )}
@@ -393,7 +393,7 @@ export function DashboardView({
                                                 onClick={() => rebuildStorySoFar()}
                                                 disabled={loading || continuousAutopilot}
                                                 title="Compress completed sequences/acts and rebuild Story So Far from drafted scenes"
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-edge bg-subtle hover:bg-surface text-ink-700 hover:text-ink-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.6875rem] font-semibold border border-edge bg-subtle hover:bg-surface text-ink-700 hover:text-ink-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                             >
                                                 <RefreshCw size={11} className={loading ? 'animate-spin' : ''} />
                                                 Compress / Rebuild
@@ -430,7 +430,7 @@ export function DashboardView({
                                 </div>
                                 {soFarText ? (
                                     <CollapsibleProse
-                                        className="text-[15px] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
+                                        className="text-[0.9375rem] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
                                         html={parseMarkdown(soFarText)}
                                     />
                                 ) : (
@@ -442,11 +442,11 @@ export function DashboardView({
                         );
                     })()}
 
-                    <div className="-order-1 lg:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-6">
+                    <div className="-order-1 xl:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-6">
                         {/* Concept & Logline */}
                         <div className="space-y-2">
                             <div className="flex justify-between items-center">
-                                <span className="text-[15px] font-semibold text-ink-900">
+                                <span className="text-[0.9375rem] font-semibold text-ink-900">
                                     Concept
                                 </span>
                                 <EditButton
@@ -460,7 +460,7 @@ export function DashboardView({
                                 />
                             </div>
                             <CollapsibleProse
-                                className="font-serif text-[16.5px] text-ink-800 leading-[1.75] prose max-w-none py-1"
+                                className="font-serif text-[1.03125rem] text-ink-800 leading-[1.75] prose max-w-none py-1"
                                 html={parseMarkdown(story.concept || 'No concept generated yet.')}
                             />
                         </div>
@@ -468,7 +468,7 @@ export function DashboardView({
                         {/* Author's Note */}
                         <div className="pt-4 border-t border-edge-soft space-y-2">
                             <div className="flex justify-between items-center">
-                                <span className="text-[15px] font-semibold text-ink-900">
+                                <span className="text-[0.9375rem] font-semibold text-ink-900">
                                     Author&apos;s note
                                 </span>
                                 <EditButton
@@ -485,7 +485,7 @@ export function DashboardView({
                                 />
                             </div>
                             <CollapsibleProse
-                                className="font-serif text-[15.5px] text-ink-800 leading-[1.75] prose max-w-none bg-gold-tint/35 border-l-2 border-gold pl-4 py-2.5 rounded-r-xl"
+                                className="font-serif text-[0.96875rem] text-ink-800 leading-[1.75] prose max-w-none bg-gold-tint/35 border-l-2 border-gold pl-4 py-2.5 rounded-r-xl"
                                 html={parseMarkdown(
                                     story.author_note ||
                                         "No author's note set. Click edit to add global creative direction."
@@ -519,7 +519,7 @@ export function DashboardView({
                                     />
                                 </div>
                                 <CollapsibleProse
-                                    className="text-[15px] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
+                                    className="text-[0.9375rem] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
                                     html={parseMarkdown(story.status_quo)}
                                 />
                             </div>

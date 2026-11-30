@@ -2,7 +2,7 @@ import React from 'react';
 import * as ReactDOMClient from 'react-dom/client';
 // Explicit imports for names this file used to pick up from window globals (Phase 7).
 import { applyThemeToDom, hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
-import { STORAGE_KEYS } from '@/config';
+import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import { PROMPT_LOG_CAP } from '@/pipeline';
 import type { CallAiFn, PipelineRuntimeContext } from '@/pipeline';
 import { applyWorldUpdates } from '@/domain/continuity';
@@ -543,7 +543,7 @@ import {
                 const handleSidebarShortcut = (event: KeyboardEvent) => {
                     const focused = document.activeElement;
                     if (!(event.ctrlKey || event.metaKey) || event.key !== '\\' || event.repeat) return;
-                    if (!window.matchMedia('(min-width: 768px)').matches) return;
+                    if (layoutWidthPx() < 768) return;
                     if (focused?.matches('input, textarea') || (focused instanceof HTMLElement && focused.isContentEditable)) return;
                     event.preventDefault();
                     setIsSidebarCollapsed(prev => !prev);

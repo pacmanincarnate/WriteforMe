@@ -114,7 +114,7 @@ export function LoreProposalsPanel<
                     <li key={proposal.id} className="p-3 bg-inset border border-edge-strong rounded-xl space-y-1.5">
                         <div className="flex items-start justify-between gap-3">
                             <span className="text-xs font-bold text-ink-900">{proposal.topic}</span>
-                            <span className="text-[10px] font-mono text-ink-500 shrink-0">
+                            <span className="text-[0.625rem] font-mono text-ink-500 shrink-0">
                                 Act {proposal.act}, Scene {proposal.scene}
                             </span>
                         </div>

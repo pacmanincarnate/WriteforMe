@@ -432,7 +432,7 @@ export function StructureView({
                                             </h3>
                                             <div className="text-base text-ink-800 text-wrap break-words mt-3 flex items-start gap-3 leading-relaxed">
                                                 <div
-                                                    className="prose dark:prose-invert max-w-none flex-1 min-w-0 text-[15px] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
+                                                    className="prose dark:prose-invert max-w-none flex-1 min-w-0 text-[0.9375rem] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
                                                     dangerouslySetInnerHTML={{
                                                         __html: parseMarkdown(actDesc)
                                                     }}
@@ -711,7 +711,7 @@ export function StructureView({
                                                             )}
                                                             {(sequence.description ||
                                                                 sequence.summary) && (
-                                                                <p className="text-sm sm:text-[15px] text-ink-700 mt-2 line-clamp-3 leading-relaxed font-serif">
+                                                                <p className="text-sm sm:text-[0.9375rem] text-ink-700 mt-2 line-clamp-3 leading-relaxed font-serif">
                                                                     {sequence.description ||
                                                                         sequence.summary}
                                                                 </p>
@@ -1145,7 +1145,7 @@ export function StructureView({
                     {(sequence.description || sequence.summary) && (
                         <div className="text-base text-ink-800 mt-5 flex items-start gap-3 leading-relaxed max-xl:order-1">
                             <div
-                                className="prose dark:prose-invert max-w-none xl:columns-2 xl:gap-x-10 [&>:first-child]:mt-0 [&_ul_ul]:pl-0 [&_ul_ul]:-ml-[0.125em] [&_li:not(:has(ul))]:break-inside-avoid [&_p]:break-inside-avoid flex-1 min-w-0 text-[15px] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
+                                className="prose dark:prose-invert max-w-none xl:columns-2 xl:gap-x-10 [&>:first-child]:mt-0 [&_ul_ul]:pl-0 [&_ul_ul]:-ml-[0.125em] [&_li:not(:has(ul))]:break-inside-avoid [&_p]:break-inside-avoid flex-1 min-w-0 text-[0.9375rem] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
                                 dangerouslySetInnerHTML={{
                                     __html: parseMarkdown(
                                         sequence.description || sequence.summary || ''

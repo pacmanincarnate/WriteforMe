@@ -259,7 +259,7 @@
             touch-action: pan-y;
         }
 
-        @media (max-width: 640px) {
+        @container app (max-width: 40rem) {
             .reader-page-column-container {
                 column-gap: 24px;
                 height: 100% !important;
@@ -486,7 +486,7 @@
             }
         }
 
-        @media (max-width: 640px) {
+        @container app (max-width: 40rem) {
             .reader-tts-floating-bar {
                 width: calc(100% - 1.25rem);
                 bottom: calc(env(safe-area-inset-bottom, 0px) + 3.5rem);

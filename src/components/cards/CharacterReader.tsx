@@ -87,7 +87,7 @@ export function CharacterReader({
                     <ReaderPortrait
                         src={portraitSrc}
                         name={name}
-                        className="lg:hidden w-10 h-[52px] rounded-lg"
+                        className="lg:hidden w-10 h-[3.25rem] rounded-lg"
                         onZoom={zoom}
                     />
                 )
