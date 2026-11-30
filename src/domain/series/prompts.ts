@@ -5,6 +5,7 @@
  */
 
 import type { Story } from '@/types';
+import { promptList } from '@/utils';
 import { buildEndingContract, formatEndingContract } from './contract';
 import { getCurrentBookPlan, getNextBookPlan, isSeriesStory } from './plan';
 import { fairPlayLedgerForVaultSecret, isRevealDueThisBook } from './secrets';
@@ -44,11 +45,11 @@ function formatBookPlanLines(story: Partial<Story>): string {
     return [
         plan.role ? `<book_role>${plan.role}</book_role>` : '',
         plan.book_question ? `<book_question>${plan.book_question}</book_question>` : '',
-        plan.stakes_scope ? `<stakes_scope>${plan.stakes_scope}</stakes_scope>` : '',
+        plan.stakes_scope ? `<stakes_scope>${promptList(plan.stakes_scope)}</stakes_scope>` : '',
         plan.lead_arc_stage && (plan.lead_arc_stage.lie || plan.lead_arc_stage.truth)
             ? `<lead_arc_stage_for_this_book lead="${plan.lead_name || ''}">From "${plan.lead_arc_stage.lie}" toward "${plan.lead_arc_stage.truth}". This is one stage of a longer arc, not the whole journey.</lead_arc_stage_for_this_book>`
             : '',
-        plan.handoff_state ? `<handoff_state>${plan.handoff_state}</handoff_state>` : ''
+        plan.handoff_state ? `<handoff_state>${promptList(plan.handoff_state)}</handoff_state>` : ''
     ]
         .filter(Boolean)
         .join('\n');

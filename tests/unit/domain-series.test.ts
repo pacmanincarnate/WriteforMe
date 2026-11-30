@@ -40,6 +40,7 @@ import {
     validateThreadCoverage
 } from '@/domain/series';
 import type { OpenThread, SeriesPlan, Story } from '@/types';
+import { isListValue, listLines, listText, promptList } from '@/utils';
 
 function thread(over: Partial<OpenThread> = {}): OpenThread {
     return {
@@ -531,5 +532,47 @@ describe('series prompt blocks', () => {
         expect(ending).toContain('S1');
         expect(formatSeriesContinuityAddendum(story)).toContain('open_thread_updates');
         expect(formatSeriesThreadStatus(story)).toContain('S2 "The brother"');
+    });
+});
+
+describe('list markup in plan values', () => {
+    const ITEMS = `<item>The friendship and home.</item>
+        <item>Jess's trust in Cass.</item>`;
+
+    it('reads <item> lists in the architect output as one entry per line', () => {
+        const { plan } = parseSeriesPlan(
+            `<response><series_question>Q?</series_question><books><book number="1" role="opener">
+            <book_question>Can they?</book_question><stakes_scope>${ITEMS}</stakes_scope>
+            <handoff_state>- Late December.\n- Tyler remains untold.</handoff_state></book></books></response>`,
+            { bookNumber: 1 }
+        );
+        expect(plan.books[0].stakes_scope).toBe("The friendship and home.\nJess's trust in Cass.");
+        expect(plan.books[0].handoff_state).toBe('Late December.\nTyler remains untold.');
+        expect(plan.books[0].book_question).toBe('Can they?');
+    });
+
+    it('repairs stored <item> strings on load', () => {
+        const story = normalizeSeriesFields({
+            series: {
+                id: 's1',
+                title: 'S',
+                book_number: 1,
+                plan: { series_question: 'Q?', books: [{ book_number: 1, role: 'opener', stakes_scope: ITEMS }] }
+            }
+        } as Record<string, unknown>) as { series: { plan: SeriesPlan } };
+        expect(story.series.plan.books[0].stakes_scope).toBe("The friendship and home.\nJess's trust in Cass.");
+    });
+
+    it('leaves plain prose alone', () => {
+        expect(listText('  One paragraph - with a dash.\n\nAnother.  ')).toBe('One paragraph - with a dash.\n\nAnother.');
+        expect(listLines('<ul><li>A</li><li>B</li></ul>')).toEqual(['A', 'B']);
+    });
+
+    it('sends several entries to the model as a dash list and prose as it is', () => {
+        expect(promptList('A\nB')).toBe('\n- A\n- B\n');
+        expect(promptList('* A\n* B')).toBe('\n- A\n- B\n');
+        expect(promptList('One sentence.')).toBe('One sentence.');
+        expect(promptList('Para one.\n\nPara two.')).toBe('Para one.\n\nPara two.');
+        expect(isListValue('Para one.\n\nPara two.')).toBe(false);
     });
 });

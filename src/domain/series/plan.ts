@@ -14,14 +14,14 @@ import type {
     Story,
     ThreadIntent
 } from '@/types';
-import { extractAllTags, extractTag } from '@/utils';
+import { extractAllTags, extractTag, listText } from '@/utils';
 import { normalizeSeriesSecrets, validateSecretPlan } from './secrets';
 import { nextSeriesThreadId, normalizeOpenThreads, parseThreadIntent } from './threads';
 
 const BOOK_ROLES: BookRole[] = ['opener', 'escalation', 'reversal', 'low_point', 'finale', 'middle'];
 
 function clean(val: unknown): string {
-    return typeof val === 'string' ? val.trim() : typeof val === 'number' ? String(val) : '';
+    return typeof val === 'string' ? listText(val) : typeof val === 'number' ? String(val) : '';
 }
 
 function attr(openTag: string, name: string): string {
@@ -37,6 +37,11 @@ function blocks(text: string, tag: string): Array<{ open: string; inner: string 
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) out.push({ open: m[1] || '', inner: m[2] || '' });
     return out;
+}
+
+/** Reads a prose leaf tag, flattening any `<item>` list the model wrapped it in to one entry per line. */
+function prose(text: string, tag: string): string {
+    return listText(extractTag(text, tag));
 }
 
 export function isSeriesStory(story: Partial<Story> | null | undefined): story is Partial<Story> & { series: SeriesInfo } {
@@ -185,11 +190,11 @@ function parseBookBlock(open: string, inner: string, fallbackNumber: number, cur
     return {
         book_number: number,
         role: BOOK_ROLES.includes(role) ? role : number === 1 ? 'opener' : 'middle',
-        book_question: extractTag(inner, 'book_question'),
-        stakes_scope: extractTag(inner, 'stakes_scope'),
-        lead_name: extractTag(inner, 'lead_name') || undefined,
-        lead_arc_stage: stage ? { lie: extractTag(stage, 'lie'), truth: extractTag(stage, 'truth') } : undefined,
-        handoff_state: extractTag(inner, 'handoff_state'),
+        book_question: prose(inner, 'book_question'),
+        stakes_scope: prose(inner, 'stakes_scope'),
+        lead_name: prose(inner, 'lead_name') || undefined,
+        lead_arc_stage: stage ? { lie: prose(stage, 'lie'), truth: prose(stage, 'truth') } : undefined,
+        handoff_state: prose(inner, 'handoff_state'),
         thread_intents: intents,
         status: number < currentBook ? 'written' : number === currentBook ? 'current' : 'sketched'
     };
@@ -227,8 +232,8 @@ export function parseSeriesPlan(text: string, ctx: ParseSeriesPlanContext): Pars
     const idMap: Record<string, string> = {};
     blocks(extractTag(raw, 'series_threads') || '', 'series_thread').forEach((b) => {
         const givenId = (attr(b.open, 'id') || extractTag(b.inner, 'id')).toUpperCase();
-        const title = extractTag(b.inner, 'title');
-        const promise = extractTag(b.inner, 'promise');
+        const title = prose(b.inner, 'title');
+        const promise = prose(b.inner, 'promise');
         const existing = threads.find(
             (t) => (givenId && t.id === givenId) || (title && t.title.toLowerCase() === title.toLowerCase())
         );
@@ -244,10 +249,10 @@ export function parseSeriesPlan(text: string, ctx: ParseSeriesPlanContext): Pars
                 {
                     id,
                     title: title || promise,
-                    description: extractTag(b.inner, 'description') || promise || title,
+                    description: prose(b.inner, 'description') || promise || title,
                     promise: promise || title,
                     kind: attr(b.open, 'kind') || extractTag(b.inner, 'kind'),
-                    owners: extractTag(b.inner, 'owners')
+                    owners: prose(b.inner, 'owners')
                         .split(/[,;\n]+/)
                         .map((s) => s.trim())
                         .filter(Boolean),
@@ -276,15 +281,15 @@ export function parseSeriesPlan(text: string, ctx: ParseSeriesPlanContext): Pars
     const parsedSecrets = normalizeSeriesSecrets(
         blocks(extractTag(raw, 'series_secrets') || '', 'secret').map((s, i) => ({
             id: `ssec_${prevSecrets.length + i + 1}`,
-            title: extractTag(s.inner, 'title') || attr(s.open, 'title'),
-            cover_story: extractTag(s.inner, 'cover_story'),
-            known_by: extractTag(s.inner, 'known_by'),
-            concealed_from: extractTag(s.inner, 'concealed_from'),
+            title: prose(s.inner, 'title') || attr(s.open, 'title'),
+            cover_story: prose(s.inner, 'cover_story'),
+            known_by: prose(s.inner, 'known_by'),
+            concealed_from: prose(s.inner, 'concealed_from'),
             layers: blocks(extractTag(s.inner, 'layers') || s.inner, 'layer').map((l, li) => ({
                 layer: parseInt(attr(l.open, 'number'), 10) || li + 1,
-                truth: extractTag(l.inner, 'truth') || l.inner.replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').trim(),
+                truth: prose(l.inner, 'truth') || l.inner.replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').trim(),
                 reveal_book: parseInt(attr(l.open, 'reveal_book') || extractTag(l.inner, 'reveal_book'), 10) || book,
-                revealed_to: extractTag(l.inner, 'revealed_to')
+                revealed_to: prose(l.inner, 'revealed_to')
             }))
         })),
         book
@@ -294,22 +299,22 @@ export function parseSeriesPlan(text: string, ctx: ParseSeriesPlanContext): Pars
     // Long arcs: one per character who has led a book.
     const arcs: LongArc[] = [...(prev?.long_arcs || [])];
     extractAllTags(raw, 'lead_long_arc').forEach((a) => {
-        const name = extractTag(a, 'char_name') || current.lead_name || ctx.leadName || '';
+        const name = prose(a, 'char_name') || current.lead_name || ctx.leadName || '';
         if (!name) return;
-        const entry = { char_name: name, lie: extractTag(a, 'lie'), truth: extractTag(a, 'truth') };
+        const entry = { char_name: name, lie: prose(a, 'lie'), truth: prose(a, 'truth') };
         const idx = arcs.findIndex((x) => x.char_name.toLowerCase() === name.toLowerCase());
         if (idx >= 0) arcs[idx] = { ...arcs[idx], ...entry };
         else arcs.push(entry);
     });
 
-    const seriesQuestion = extractTag(raw, 'series_question') || prev?.series_question || '';
+    const seriesQuestion = prose(raw, 'series_question') || prev?.series_question || '';
     const parsed = Boolean(seriesQuestion || current.book_question || threads.length > (ctx.existingThreads || []).length);
-    const revisionNote = extractTag(raw, 'revision_summary');
+    const revisionNote = prose(raw, 'revision_summary');
     const plan: SeriesPlan = {
         series_question: seriesQuestion || `What becomes of the people in this story: ${(ctx.concept || '').slice(0, 160)}`,
-        series_thematic_argument: extractTag(raw, 'series_thematic_argument') || prev?.series_thematic_argument || '',
+        series_thematic_argument: prose(raw, 'series_thematic_argument') || prev?.series_thematic_argument || '',
         long_arcs: arcs,
-        endgame_note: extractTag(raw, 'endgame_note') || prev?.endgame_note || '',
+        endgame_note: prose(raw, 'endgame_note') || prev?.endgame_note || '',
         books: [...written, current, ...(next ? [next] : [])],
         secrets,
         revisions: [

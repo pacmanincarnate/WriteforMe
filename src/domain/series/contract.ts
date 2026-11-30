@@ -5,6 +5,7 @@
  */
 
 import type { ContractViolation, EndingContract, OpenThread, SecretEntry, SeriesSecretFields, Story } from '@/types';
+import { promptList } from '@/utils';
 import { getCurrentBookPlan, isSeriesStory } from './plan';
 import { isRevealDueThisBook } from './secrets';
 import { isThreadOpen } from './threads';
@@ -78,7 +79,7 @@ export function formatEndingContract(contract: EndingContract | null, audience: 
         parts.push(`<must_stay_hidden>${hidden}. No character may learn, state or confirm these in this book.</must_stay_hidden>`);
     }
     if (contract.handoff_state && audience === 'planner') {
-        parts.push(`<handoff_state>${contract.handoff_state}</handoff_state>`);
+        parts.push(`<handoff_state>${promptList(contract.handoff_state)}</handoff_state>`);
     }
     parts.push('</ending_contract>');
     return parts.join('\n');

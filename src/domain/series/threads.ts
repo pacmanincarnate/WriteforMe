@@ -14,6 +14,7 @@ import type {
     ThreadCandidate,
     ThreadIntent
 } from '@/types';
+import { listText } from '@/utils';
 
 export interface SeriesThreadLimits {
     maxOpen: number;
@@ -25,7 +26,7 @@ const THREAD_INTENTS: ThreadIntent[] = ['introduce', 'advance', 'complicate', 'p
 const THREAD_STATUSES: OpenThreadStatus[] = ['open', 'advanced', 'resolved', 'abandoned'];
 
 function clean(val: unknown): string {
-    return typeof val === 'string' ? val.trim() : typeof val === 'number' ? String(val) : '';
+    return typeof val === 'string' ? listText(val) : typeof val === 'number' ? String(val) : '';
 }
 
 export function isThreadOpen(thread: OpenThread): boolean {
