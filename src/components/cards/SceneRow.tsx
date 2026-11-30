@@ -202,8 +202,8 @@ export function SceneRow({
             <div
                 className={
                     isStructure
-                        ? 'flex flex-col md:flex-row md:justify-between md:items-start gap-4'
-                        : 'flex flex-col md:flex-row md:justify-between md:items-start gap-3'
+                        ? 'flex flex-col xl:flex-row xl:justify-between xl:items-start gap-4'
+                        : 'flex flex-col xl:flex-row xl:justify-between xl:items-start gap-3'
                 }
             >
                 <div className="flex gap-3.5 flex-1 min-w-0">
@@ -218,7 +218,7 @@ export function SceneRow({
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="font-bold font-serif text-base text-ink-900 flex items-center gap-2">
+                            <h4 className="font-bold font-serif text-base text-ink-900 flex items-center gap-2 min-w-0 max-w-full">
                                 <Icon
                                     name={getModeIcon(
                                         s.dominant_narrative_mode || 'BASELINE_NEUTRAL'
@@ -237,7 +237,7 @@ export function SceneRow({
                                                 ref={titleRef}
                                                 type="button"
                                                 onClick={() => setReading(siblings ? si : 0)}
-                                                className="text-left cursor-pointer hover:text-gold-ink transition-colors"
+                                                className="text-left cursor-pointer hover:text-gold-ink transition-colors min-w-0 break-words"
                                             >
                                                 {s.title || `Scene ${si + 1}`}
                                             </button>
@@ -300,8 +300,8 @@ export function SceneRow({
                                       ? 'Reactive Sequel (Reflection)'
                                       : 'Reactive Sequel'}
                             </button>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono">
-                                <span>POV:</span>
+                            <span className="inline-flex items-center gap-1 max-w-full min-w-0 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono">
+                                <span className="shrink-0">POV:</span>
                                 {openEditModal ? (
                                     <InlineChoiceField
                                         label="POV character"
@@ -500,7 +500,7 @@ export function SceneRow({
                     </div>
                 </div>
 
-                <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 self-end md:self-auto shrink-0">
+                <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 self-end xl:self-auto shrink-0">
                     {hasProse &&
                         (() => {
                             const rawAudioStatus =
