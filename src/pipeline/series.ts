@@ -36,6 +36,7 @@ import {
 
 const ARCHITECT_OUTPUT_FORMAT = `<output_format_description>
 FORMATTING DIRECTIVE: Return the series plan strictly as XML tags.
+Every value is plain text. When a value has several points, write one per line. Never nest list tags such as <item> inside a value.
 <response>
   <series_question>The single dramatic question the whole series answers.</series_question>
   <series_thematic_argument>A debatable thesis. Each book argues one facet of it.</series_thematic_argument>
