@@ -30,13 +30,14 @@ The count beside the panel title is the number of checks, not counting notes.
 A board lays the cast out on **four sides** and says what each side stands for. It is the author's
 plan for who is fighting whom, and over what.
 
-1. Under **Sides**, pick a genre. There are 17, each with the four sides a story of that kind
-   usually has (a heist: the crew, the mark, the law, the rival outfit). "My own four sides" starts
-   from blank ones.
+1. Before there is a board, the panel shows the four sides of the genre it guessed from the
+   story's genre line and concept (`guessCastGenre`, word matching, no model). **Genre** shows
+   another of the 17, or "My own four sides". **Start board** makes the board shown.
 2. Write the **theme question**: the one question the story asks.
 3. For each side, write what it stands for. The grey text is the template's hint. A side's name
    can be changed.
-4. Press a character's name under a side to put them on it. A character is on one side at a time.
+4. A side lists the people on it. **+ Add** puts a character on it (and takes them off any other
+   side); the × on a name takes them off.
 
 Picking another genre keeps what was written and who was placed, position by position. "No board"
 removes it.
@@ -63,6 +64,7 @@ board is not used when a cast is first generated, only when scenes are written.
 
 - `src/domain/cast/templateData.ts`: the genre templates, from Dramatis `cast_genres.json`.
 - `src/domain/cast/board.ts`: the board kept on the story as `cast_board`.
+- `src/domain/cast/guessGenre.ts`: the guess, and the words that point at each template.
 - `src/domain/cast/checks.ts`: the checks.
 - `src/views/cast/CastBoardPanel.tsx`: the panel.
 - `tests/unit/cast-board.test.tsx`

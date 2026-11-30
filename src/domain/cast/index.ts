@@ -8,3 +8,4 @@ export * from './characterLines';
 export * from './checks';
 export * from './role';
 export * from './templateData';
+export * from './guessGenre';
