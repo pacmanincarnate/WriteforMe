@@ -1,7 +1,7 @@
 import React from 'react';
 import * as ReactDOMClient from 'react-dom/client';
 // Explicit imports for names this file used to pick up from window globals (Phase 7).
-import { applyThemeToDom, hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
+import { hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
 import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import { PROMPT_LOG_CAP } from '@/pipeline';
 import type { CallAiFn, PipelineRuntimeContext } from '@/pipeline';
@@ -516,11 +516,6 @@ import {
 
             const theme = useSettingsStore(s => s.theme);
             const setTheme = useSettingsStore(s => s.setTheme);
-
-            useEffect(() => {
-                applyThemeToDom(theme);
-                localStorage.setItem(STORAGE_KEYS.theme, theme);
-            }, [theme]);
 
             const toggleTheme = useSettingsStore(s => s.toggleTheme);
 
@@ -1794,7 +1789,7 @@ import {
             };
 
             return (
-                <div className={`flex h-screen overflow-hidden font-sans ${theme === 'dark' ? 'dark bg-[#141416] text-[#F5F0E8]' : 'bg-void text-ink-900'}`} data-theme={theme}>
+                <div className={`flex h-screen overflow-hidden font-sans bg-void ${theme === 'dark' ? 'text-ink' : 'text-ink-900'}`}>
                     <StudioSidebar
                         view={view}
                         setView={setView}
