@@ -4,7 +4,7 @@
  * The wave presets in audiocpp/*.json point at one developer's D:\ drive. For the desktop app
  * we write copies whose model paths point at the user's models folder and whose compute backend
  * matches the audio.cpp build they installed (cuda, vulkan or cpu). The originals are untouched,
- * so "Start Backends.bat" keeps working as before.
+ * so the folder version (`Launch EllipsisProse.bat`) keeps working as before.
  */
 
 const fs = require('fs');

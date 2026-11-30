@@ -189,7 +189,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                 showToast('Audio.cpp server is reachable on port 8080.', 'info');
             } else {
                 showToast(
-                    "Could not connect to Bridge (5020) or Server (8080). Start backends via 'Start Backends.bat'.",
+                    "Could not connect to Bridge (5020) or Server (8080). Start them with 'Launch EllipsisProse.bat'.",
                     'warning'
                 );
             }
