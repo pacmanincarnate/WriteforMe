@@ -23,6 +23,8 @@ import { SettingsLocalEmbedding } from './SettingsLocalEmbedding';
 import type { SettingsModelsTabProps } from './types';
 import { ComfyConnection } from './ComfyConnection';
 import { OpenAiImageModel } from './OpenAiImageModel';
+import { ProviderSelect } from './ProviderSelect';
+import { SettingsReasoning } from './SettingsReasoning';
 
 function readKoboldGlobalModel(): string | undefined {
     return getKoboldLoadedModelName() || undefined;
@@ -46,10 +48,8 @@ const EMBEDDING_PROVIDER_TABS = PROVIDER_TABS.filter(
 /** The desktop app's own llama.cpp model; offered only where the app can run it. */
 const BUILT_IN_EMBEDDING_TAB = { id: 'llamacpp', label: 'Built-in' } as const;
 
-const OVERRIDE_PROVIDER_TABS = [
-    { id: '', label: 'Inherit (Primary)' },
-    ...PROVIDER_TABS
-] as const;
+/** A step's own service list: the primary model's first, then every service. */
+const OVERRIDE_PROVIDER_TABS = [{ id: '', label: 'Same as primary' }, ...PROVIDER_TABS] as const;
 
 export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
     devProvider,
@@ -173,7 +173,8 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
     setComfyCfg,
     comfyTimeoutSec,
     setComfyTimeoutSec,
-    setSettingsTab
+    setSettingsTab,
+    ...reasoning
 }) => {
     const builtInEmbedding = useLocalEmbeddingAvailable();
     const revConfig = getEffectiveModelConfig('review');
@@ -259,15 +260,14 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
 
                 {/* Provider Switcher */}
                 <div>
-                    <div className="flex flex-wrap gap-1.5 bg-mist-100 p-1 rounded-xl border border-edge-strong">
-                        {PROVIDER_TABS.map((p) => (
-                            <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => {
-                                    setDevProvider(p.id);
-                                    setApiProvider(p.id);
-                                    if (p.id === 'koboldcpp') {
+                    <ProviderSelect
+                        name="Model service"
+                        value={devProvider}
+                        options={PROVIDER_TABS}
+                        onChange={(id) => {
+                                    setDevProvider(id);
+                                    setApiProvider(id);
+                                    if (id === 'koboldcpp') {
                                         const km =
                                             koboldLoadedModel ||
                                             readKoboldGlobalModel() ||
@@ -277,22 +277,13 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                         setKoboldModel(km);
                                     }
                                     // Another provider's model id means nothing to the Claude CLI.
-                                    if (p.id === 'claude' && devProvider !== 'claude') setDevModel(claudeModel);
+                                    if (id === 'claude' && devProvider !== 'claude') setDevModel(claudeModel);
                                     // Nor to the Anthropic API, which only serves Claude models.
-                                    if (p.id === 'anthropic' && devProvider !== 'anthropic') {
+                                    if (id === 'anthropic' && devProvider !== 'anthropic') {
                                         setDevModel(anthropicModel);
                                     }
                                 }}
-                                className={`py-2 px-3 min-h-[2.375rem] flex-1 whitespace-nowrap flex items-center justify-center rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                    devProvider === p.id
-                                        ? 'bg-btn text-btn-ink shadow-2xs'
-                                        : 'text-ink-600 hover:text-ink-900'
-                                }`}
-                            >
-                                {p.label}
-                            </button>
-                        ))}
-                    </div>
+                    />
                 </div>
 
                 {/* Prominent Active Provider Credential Box */}
@@ -769,6 +760,8 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                 </div>
             </div>
 
+            <SettingsReasoning {...reasoning} />
+
             {/* Step 3: Multi-Model Pipeline Routing (Expandable Disclosure) */}
             <div className="pt-5 border-t border-edge-strong">
                 <button
@@ -827,14 +820,13 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                             </div>
 
                             <div>
-                                <div className="flex flex-wrap gap-1 bg-mist-100 p-1 rounded-xl border border-edge-strong">
-                                    {OVERRIDE_PROVIDER_TABS.map((p) => (
-                                        <button
-                                            key={p.id}
-                                            type="button"
-                                            onClick={() => {
-                                                setReviewProvider(p.id);
-                                                if (p.id === 'koboldcpp') {
+                                <ProviderSelect
+                                    name="Review model service"
+                                    value={reviewProvider}
+                                    options={OVERRIDE_PROVIDER_TABS}
+                                    onChange={(id) => {
+                                                setReviewProvider(id);
+                                                if (id === 'koboldcpp') {
                                                     const km =
                                                         koboldLoadedModel ||
                                                         readKoboldGlobalModel() ||
@@ -843,47 +835,18 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                                     setReviewModel(km);
                                                 }
                                                 if (
-                                                    (p.id === 'claude' || p.id === 'anthropic') &&
-                                                    reviewProvider !== p.id
+                                                    (id === 'claude' || id === 'anthropic') &&
+                                                    reviewProvider !== id
                                                 ) {
                                                     setReviewModel('');
                                                 }
                                             }}
-                                            className={`py-2 min-h-[2.375rem] flex items-center justify-center rounded-lg text-xs font-bold transition-all text-center whitespace-nowrap flex-1 px-3 cursor-pointer ${
-                                                reviewProvider === p.id
-                                                    ? 'bg-btn text-btn-ink shadow-2xs'
-                                                    : 'text-ink-600 hover:text-ink-900'
-                                            }`}
-                                        >
-                                            {p.label}
-                                        </button>
-                                    ))}
-                                </div>
+                                />
                             </div>
 
-                            {isRevInherited ? (
-                                <div className="flex items-center justify-between px-3.5 py-2.5 bg-mist-100/80 border border-edge-soft rounded-xl text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-ink-600">
-                                            Inheriting Primary:{' '}
-                                            <strong className="font-mono text-ink-800">{revConfig.model}</strong> (
-                                            {revConfig.provider})
-                                        </span>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="flex items-center justify-between px-3.5 py-2 bg-gold-tint/40 border border-gold-edge/50 rounded-xl text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-ink-700">
-                                            Dedicated review model:{' '}
-                                            <strong className="font-mono text-ink-800">{revConfig.model}</strong> (
-                                            {revConfig.provider})
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
 
-                            {!isCliBridgeProvider(effRevProv) ? (
+                            {!isRevInherited &&
+                                (!isCliBridgeProvider(effRevProv) ? (
                                 <UniversalModelSearch
                                     label="Review Model Selection"
                                     apiProvider={effRevProv}
@@ -928,7 +891,7 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                         ))}
                                     </select>
                                 </div>
-                            )}
+                            ))}
                         </div>
 
                         {/* Card 3: Prose Model */}
@@ -961,14 +924,13 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                             </div>
 
                             <div>
-                                <div className="flex flex-wrap gap-1 bg-mist-100 p-1 rounded-xl border border-edge-strong">
-                                    {OVERRIDE_PROVIDER_TABS.map((p) => (
-                                        <button
-                                            key={p.id}
-                                            type="button"
-                                            onClick={() => {
-                                                setProseProvider(p.id);
-                                                if (p.id === 'koboldcpp') {
+                                <ProviderSelect
+                                    name="Prose model service"
+                                    value={proseProvider}
+                                    options={OVERRIDE_PROVIDER_TABS}
+                                    onChange={(id) => {
+                                                setProseProvider(id);
+                                                if (id === 'koboldcpp') {
                                                     const km =
                                                         koboldLoadedModel ||
                                                         readKoboldGlobalModel() ||
@@ -977,47 +939,18 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                                     setProseModel(km);
                                                 }
                                                 if (
-                                                    (p.id === 'claude' || p.id === 'anthropic') &&
-                                                    proseProvider !== p.id
+                                                    (id === 'claude' || id === 'anthropic') &&
+                                                    proseProvider !== id
                                                 ) {
                                                     setProseModel('');
                                                 }
                                             }}
-                                            className={`py-2 min-h-[2.375rem] flex items-center justify-center rounded-lg text-xs font-bold transition-all text-center whitespace-nowrap flex-1 px-3 cursor-pointer ${
-                                                proseProvider === p.id
-                                                    ? 'bg-btn text-btn-ink shadow-2xs'
-                                                    : 'text-ink-600 hover:text-ink-900'
-                                            }`}
-                                        >
-                                            {p.label}
-                                        </button>
-                                    ))}
-                                </div>
+                                />
                             </div>
 
-                            {isPrsInherited ? (
-                                <div className="flex items-center justify-between px-3.5 py-2.5 bg-mist-100/80 border border-edge-soft rounded-xl text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-ink-600">
-                                            Inheriting Primary:{' '}
-                                            <strong className="font-mono text-ink-800">{prsConfig.model}</strong> (
-                                            {prsConfig.provider})
-                                        </span>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="flex items-center justify-between px-3.5 py-2 bg-gold-tint/40 border border-gold-edge/50 rounded-xl text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-ink-700">
-                                            Dedicated prose model:{' '}
-                                            <strong className="font-mono text-ink-800">{prsConfig.model}</strong> (
-                                            {prsConfig.provider})
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
 
-                            {!isCliBridgeProvider(effPrsProv) ? (
+                            {!isPrsInherited &&
+                                (!isCliBridgeProvider(effPrsProv) ? (
                                 <UniversalModelSearch
                                     label="Prose Model Selection"
                                     apiProvider={effPrsProv}
@@ -1062,7 +995,7 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                         ))}
                                     </select>
                                 </div>
-                            )}
+                            ))}
                         </div>
 
                         {/* Card 4: Embedding Provider Toggle */}
@@ -1070,25 +1003,12 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                             <label className="block text-xs font-bold text-ink-700 uppercase tracking-wider font-mono">
                                 Embedding Provider (RAG)
                             </label>
-                            <div className="flex flex-wrap gap-1.5 bg-mist-100 p-1 rounded-xl border border-edge-strong">
-                                {[
-                                    ...(builtInEmbedding ? [BUILT_IN_EMBEDDING_TAB] : []),
-                                    ...EMBEDDING_PROVIDER_TABS
-                                ].map((p) => (
-                                    <button
-                                        key={p.id}
-                                        type="button"
-                                        onClick={() => setEmbeddingProvider(p.id)}
-                                        className={`py-2 px-3 min-h-[2.375rem] flex-1 whitespace-nowrap flex items-center justify-center rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                            embeddingProvider === p.id
-                                                ? 'bg-btn text-btn-ink shadow-2xs'
-                                                : 'text-ink-600 hover:text-ink-900'
-                                        }`}
-                                    >
-                                        {p.label}
-                                    </button>
-                                ))}
-                            </div>
+                            <ProviderSelect
+                                name="Embedding service"
+                                value={embeddingProvider}
+                                options={[...(builtInEmbedding ? [BUILT_IN_EMBEDDING_TAB] : []), ...EMBEDDING_PROVIDER_TABS]}
+                                onChange={setEmbeddingProvider}
+                            />
                             {embeddingProvider === BUILT_IN_EMBEDDING_TAB.id && builtInEmbedding ? (
                                 <SettingsLocalEmbedding koboldUrl={koboldUrl} />
                             ) : (

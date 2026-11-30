@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     CACHE_POINT,
     cacheOrderProblems,
@@ -8,7 +8,6 @@ import {
 import { dispatchAI } from '@/pipeline/aiDispatch';
 import { buildProseContext } from '@/pipeline/proseContext';
 import { buildAnthropicRequest, callOpenRouter } from '@/services/llm';
-import { useFeatureOptionsStore } from '@/stores';
 
 const long = (word: string, times: number): string => `${word} `.repeat(times);
 
@@ -82,9 +81,6 @@ describe('the scene-writing prompt', () => {
     const build = (extra: Record<string, unknown> = {}): string =>
         buildProseContext({ storyToUse: story as never, seq: 0, s: 0, activeCast: story.cast as never, ...extra });
 
-    beforeEach(() => useFeatureOptionsStore.getState().setOption('promptCacheMarks', true));
-    afterEach(() => useFeatureOptionsStore.getState().setOption('promptCacheMarks', true));
-
     it('is in cache order, with the cast ahead of the story so far', () => {
         const prompt = build();
         expect(cacheOrderProblems(prompt)).toEqual([]);
@@ -108,10 +104,6 @@ describe('the scene-writing prompt', () => {
         expect(revision.prompt.indexOf('<scene_blueprint>')).toBeLessThan(at);
     });
 
-    it('leaves the mark out when the option is off', () => {
-        useFeatureOptionsStore.getState().setOption('promptCacheMarks', false);
-        expect(build()).not.toContain(CACHE_POINT);
-    });
 });
 
 describe('what the services are told', () => {
