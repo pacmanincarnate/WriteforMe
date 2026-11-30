@@ -3,11 +3,11 @@
  * Sequence, Scene Planner, Boundary Guard, and Archivist blueprint context formatters.
  */
 
+import { cleanCharacterNames } from './characterNames';
 import { formatSequenceCraftGuideXml } from '@/config';
 import type { CastMember, Story } from '@/types';
 import {
     STOPWORDS,
-    isSerializationPlaceholder,
     safeEscapeRegex,
     tokenMatch
 } from '@/utils';
@@ -161,24 +161,7 @@ export function getSequenceScenesList(
 /** Formats present cast names for a scene object while filtering placeholder tokens. */
 export function formatSceneCharactersList(sc: Record<string, unknown> | null | undefined = {}): string {
     if (!sc) return '';
-    const toCleanList = (val: unknown): string[] => {
-        if (Array.isArray(val)) {
-            return val
-                .map((x) =>
-                    typeof x === 'string'
-                        ? x.trim()
-                        : ((x as Record<string, unknown>)?.name || String(x || '')).toString().trim()
-                )
-                .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
-        }
-        if (typeof val === 'string') {
-            return val
-                .split(/[,;\n]+/)
-                .map((s) => s.trim().replace(/^-\s*/, ''))
-                .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
-        }
-        return [];
-    };
+    const toCleanList = cleanCharacterNames;
     const pres = toCleanList(sc.characters_present);
     const names = pres.length > 0 ? pres : toCleanList(sc.cast_names);
     return names.join(', ');
