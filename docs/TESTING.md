@@ -71,7 +71,7 @@ local `FAILED`.
 | `subpath` | The same checks served the way GitHub Pages serves it (under `/WriteforMe/`, with no backend). |
 | `singlefile` | The portable HTML over http and opened straight from disk. |
 | `pipeline` | A whole Autopilot run from the Setup form through two written scenes, with a scripted fake LLM. Checks agent order and the story it produces. |
-| `overflow` | Anything rolling off the page. Opens every screen with a story full of long names at desktop, tablet and phone widths, and fails on text or a control that is cut off without an ellipsis, pokes out of its card, needs a sideways scroll, runs past the edge of the window, or is squeezed into a column a few letters wide. |
+| `overflow` | Anything rolling off the page. Opens every screen with a story full of long names at desktop, laptop, tablet and phone widths, and again at the largest Interface Size, and fails on text or a control that is cut off without an ellipsis, pokes out of its card, needs a sideways scroll, runs past the edge of the window, or is squeezed into a column a few letters wide. |
 | `upgrade` | Stories and settings saved by the old single-file app still open in the new build. Needs internet, because the old page loads libraries from CDNs. Skipped automatically when you are offline; CI always runs it. |
 
 Two things no step in `npm run check` covers: real model output, and real audio generation through

@@ -405,7 +405,7 @@ export function LibraryView({
                                             !isComplete &&
                                             seqPct === 0 ? (
                                                 <span
-                                                    className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-gold-ink"
+                                                    className="inline-flex items-center gap-1 text-[0.6875rem] font-mono font-semibold text-gold-ink"
                                                     title="Initializing Story Bible"
                                                 >
                                                     <Loader2 size={11} className="animate-spin" />

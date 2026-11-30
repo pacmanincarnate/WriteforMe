@@ -4,8 +4,18 @@
  */
 
 import React from 'react';
-import { ChevronDown, Download, Moon, Plus, StoryResetDropdown, Sun, Trash2 } from '@/components';
-import { DEFAULT_IMAGE_STYLES, IMAGE_STYLE_CATEGORIES } from '@/config';
+import { ChevronDown, Download, Moon, Plus, SizeSlider, StoryResetDropdown, Sun, Trash2 } from '@/components';
+import {
+    DEFAULT_IMAGE_STYLES,
+    IMAGE_STYLE_CATEGORIES,
+    READER_TEXT_SIZE,
+    READER_TEXT_SIZE_LABEL,
+    UI_DELAYS_MS,
+    UI_SCALE,
+    UI_SCALE_LABEL,
+    maxUiScaleForWidth
+} from '@/config';
+import { useSettingsStore } from '@/stores';
 import { SettingsRestorePoints } from './SettingsRestorePoints';
 import type { SettingsAppearanceTabProps, SettingsDangerTabProps } from './types';
 
@@ -29,12 +39,17 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
     const selectedStyleDescription =
         allImageStyles.find((c) => c.id === resolvedStyleId)?.description || '';
     const uncategorizedDefaultStyles = DEFAULT_IMAGE_STYLES.filter((s) => !s.category);
+    const uiScale = useSettingsStore((s) => s.uiScale);
+    const setUiScale = useSettingsStore((s) => s.setUiScale);
+    const maxUiScale = maxUiScaleForWidth(window.innerWidth);
+    const readerSettings = useSettingsStore((s) => s.readerSettings);
+    const updateReaderSetting = useSettingsStore((s) => s.updateReaderSetting);
 
     return (
         <div className="bg-surface p-6 md:p-8 rounded-2xl border border-edge space-y-6 shadow-sm animate-fade-in">
             {/* Theme Appearance Selector */}
             <div>
-                <label className="block text-[10px] font-bold text-ink-400 uppercase tracking-wider mb-2 font-mono">
+                <label className="block text-[0.625rem] font-bold text-ink-400 uppercase tracking-wider mb-2 font-mono">
                     Theme &amp; Reading Atmosphere
                 </label>
                 <div className="grid grid-cols-2 gap-2 bg-mist-100 p-1 rounded-xl border border-edge-strong">
@@ -59,6 +74,24 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
                         Atelier Nuit (Dark)
                     </button>
                 </div>
+            </div>
+
+            <div className="pt-6 border-t border-edge-strong grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
+                <SizeSlider
+                    label={UI_SCALE_LABEL}
+                    value={Math.min(uiScale, maxUiScale)}
+                    range={{ ...UI_SCALE, max: maxUiScale }}
+                    format={(v) => `${v}%`}
+                    onChange={setUiScale}
+                    settleMs={UI_DELAYS_MS.uiScaleSettle}
+                />
+                <SizeSlider
+                    label={READER_TEXT_SIZE_LABEL}
+                    value={readerSettings.fontSize}
+                    range={READER_TEXT_SIZE}
+                    format={(v) => `${v}px`}
+                    onChange={(v) => updateReaderSetting('fontSize', v)}
+                />
             </div>
 
             {/* Story Art Style & Visual Aesthetics */}
@@ -166,7 +199,7 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
                     </button>
                     {customImageStyles.length > 0 && (
                         <div className="space-y-1.5 pt-2">
-                            <label className="text-[10px] font-bold text-ink-400 uppercase font-mono">
+                            <label className="text-[0.625rem] font-bold text-ink-400 uppercase font-mono">
                                 Manage Custom Styles
                             </label>
                             <div className="flex flex-col gap-1.5">

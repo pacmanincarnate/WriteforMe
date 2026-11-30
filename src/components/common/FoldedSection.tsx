@@ -35,11 +35,11 @@ export function FoldedSection({
             open={defaultOpen}
             className={`group bg-surface rounded-2xl border border-edge shadow-sm ${className}`}
         >
-            <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer min-h-[64px] px-5 sm:px-8 py-3 flex items-center gap-3 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">
+            <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer min-h-[4rem] px-5 sm:px-8 py-3 flex items-center gap-3 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">
                 <span className="flex-1 min-w-0">
-                    <span className="block text-[15px] font-semibold text-ink-900">{title}</span>
+                    <span className="block text-[0.9375rem] font-semibold text-ink-900">{title}</span>
                     {summaryLine && (
-                        <span className="block text-[13px] text-ink-500 truncate group-open:hidden">
+                        <span className="block text-[0.8125rem] text-ink-500 truncate group-open:hidden">
                             {summaryLine}
                         </span>
                     )}

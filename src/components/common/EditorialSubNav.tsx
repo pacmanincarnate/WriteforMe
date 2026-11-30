@@ -161,7 +161,7 @@ export function EditorialSubNav({
         >
             {/* Below lg every tab gets an equal share of the row, icon over a short name, so none
                 is off the edge. From lg up the full names fit side by side. */}
-            <div className="grid grid-flow-col auto-cols-fr lg:flex lg:flex-nowrap items-center gap-1 lg:gap-1.5 p-1 bg-surface/90 backdrop-blur-md rounded-2xl border border-edge shadow-2xs w-full lg:w-auto">
+            <div className="grid grid-flow-col auto-cols-fr xl:flex xl:flex-nowrap items-center gap-1 xl:gap-1.5 p-1 bg-surface/90 backdrop-blur-md rounded-2xl border border-edge shadow-2xs w-full xl:w-auto">
                 {items.map((item) => {
                     const IconComponent = item.icon;
                     const isActive =
@@ -175,7 +175,7 @@ export function EditorialSubNav({
                             key={item.id}
                             type="button"
                             onClick={() => onSelectView(item.targetView || item.id)}
-                            className={`min-w-0 px-1 lg:px-3 py-1.5 rounded-xl text-[11px] lg:text-xs font-medium flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-0.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                            className={`min-w-0 px-1 xl:px-3 py-1.5 rounded-xl text-[0.6875rem] xl:text-xs font-medium flex flex-col xl:flex-row items-center justify-center xl:justify-start gap-0.5 xl:gap-2 transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                 isActive
                                     ? 'bg-gold-tint text-gold-ink font-bold shadow-2xs border border-gold-edge'
                                     : 'text-ink-600 hover:text-ink-900 hover:bg-wash border border-transparent'
@@ -190,17 +190,17 @@ export function EditorialSubNav({
                             />
                             {item.shortLabel && item.shortLabel !== item.label ? (
                                 <>
-                                    <span className="lg:hidden max-w-full truncate">
+                                    <span className="xl:hidden max-w-full truncate">
                                         {item.shortLabel}
                                     </span>
-                                    <span className="hidden lg:inline">{item.label}</span>
+                                    <span className="hidden xl:inline">{item.label}</span>
                                 </>
                             ) : (
                                 <span>{item.label}</span>
                             )}
                             {item.badge != null && (
                                 <span
-                                    className={`hidden lg:inline text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                                    className={`hidden xl:inline text-[0.625rem] font-mono px-1.5 py-0.2 rounded-full ${
                                         isActive
                                             ? 'bg-gold-ink/15 text-gold-ink font-bold'
                                             : 'bg-mist-200 text-ink-500'

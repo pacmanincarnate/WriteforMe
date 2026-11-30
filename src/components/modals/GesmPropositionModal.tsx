@@ -71,7 +71,7 @@ export const GesmPropositionModal: React.FC<GesmPropositionModalProps> = ({
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-500 font-bold">Subject</label>
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-500 font-bold">Subject</label>
                             <input
                                 type="text"
                                 value={editingPropModal.subject_id}
@@ -83,7 +83,7 @@ export const GesmPropositionModal: React.FC<GesmPropositionModalProps> = ({
                             />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-500 font-bold">Predicate</label>
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-500 font-bold">Predicate</label>
                             <input
                                 type="text"
                                 value={editingPropModal.predicate}
@@ -95,7 +95,7 @@ export const GesmPropositionModal: React.FC<GesmPropositionModalProps> = ({
                             />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-500 font-bold">Object</label>
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-500 font-bold">Object</label>
                             <input
                                 type="text"
                                 value={editingPropModal.object_id}
@@ -109,7 +109,7 @@ export const GesmPropositionModal: React.FC<GesmPropositionModalProps> = ({
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-500 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-500 font-bold">
                                 Objective Truth
                             </label>
                             <select
@@ -125,7 +125,7 @@ export const GesmPropositionModal: React.FC<GesmPropositionModalProps> = ({
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-500 font-bold">Valid From</label>
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-500 font-bold">Valid From</label>
                             <input
                                 type="text"
                                 value={editingPropModal.world_valid_from_scene}
@@ -140,7 +140,7 @@ export const GesmPropositionModal: React.FC<GesmPropositionModalProps> = ({
                             />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-500 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-500 font-bold">
                                 Valid To (Optional)
                             </label>
                             <input

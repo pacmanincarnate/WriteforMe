@@ -429,26 +429,26 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         <button
                             type="button"
                             onClick={() => setView('structure')}
-                            className="inline-flex items-center gap-0.5 text-[11px] font-mono font-bold uppercase tracking-wider text-gold-ink hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-[0.6875rem] font-mono font-bold uppercase tracking-wider text-gold-ink hover:underline cursor-pointer"
                             title="Back to Story Outline"
                         >
                             <ChevronLeft size={12} className="w-3 h-3 shrink-0" /> Seq.{' '}
                             {currentSequence ? currentSequence.number : selectedSequence + 1}
                         </button>
-                        <span className="text-[11px] font-mono font-bold text-gold-ink/60">·</span>
-                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-gold-ink">
+                        <span className="text-[0.6875rem] font-mono font-bold text-gold-ink/60">·</span>
+                        <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-wider text-gold-ink">
                             Scene {currentScene.number || selectedScene + 1}
                         </span>
                         {currentScene.user_edited && (
                             <span
-                                className="ml-1 text-[10px] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-gold-tint text-gold-ink border border-gold-edge"
+                                className="ml-1 text-[0.625rem] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-gold-tint text-gold-ink border border-gold-edge"
                                 title="Manually edited by user — Continuity Bridge will not overwrite fields or splice bridge scenes"
                             >
                                 Edited
                             </span>
                         )}
                         {currentScene.is_bridge_scene && (
-                            <span className="ml-1 text-[10px] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-plum-tint text-plum-800 border border-plum-edge">
+                            <span className="ml-1 text-[0.625rem] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-plum-tint text-plum-800 border border-plum-edge">
                                 Bridge
                             </span>
                         )}
@@ -465,7 +465,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         >
                             <ChevronLeft size={13} className="w-3.5 h-3.5" />
                         </button>
-                        <span className="px-2 py-1 font-mono text-[11px] text-ink-500 border-x border-edge">
+                        <span className="px-2 py-1 font-mono text-[0.6875rem] text-ink-500 border-x border-edge">
                             {selectedScene + 1} / {seqScenes.length || 1}
                         </span>
                         <button
@@ -495,16 +495,16 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         />
                     </h2>
 
-                    <div className="scene-action-tiles-wrap relative grid grid-cols-3 gap-2 w-full lg:w-[264px] shrink-0">
+                    <div className="scene-action-tiles-wrap relative grid grid-cols-3 gap-2 w-full lg:w-[16.5rem] shrink-0">
                         {/* 1. Write Menu Tile (includes Re-Write, Run Editor, Illustrate, Export) */}
                         <button
                             type="button"
                             onClick={() => setActiveSceneDropdown((prev) => (prev === 'write' ? null : 'write'))}
-                            className="h-[56px] rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
+                            className="h-[3.5rem] rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                             title="Write prose, run editorial review, illustrate, or export"
                         >
                             <Feather size={16} className="w-4 h-4 text-gold-ink" />
-                            <span className="text-[11px] font-bold inline-flex items-center gap-0.5">
+                            <span className="text-[0.6875rem] font-bold inline-flex items-center gap-0.5">
                                 <span>Write</span>
                                 <ChevronDown size={11} className="w-3 h-3 opacity-75" />
                             </span>
@@ -514,7 +514,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         <button
                             type="button"
                             onClick={() => setActiveSceneDropdown((prev) => (prev === 'audio' ? null : 'audio'))}
-                            className="relative h-[56px] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
+                            className="relative h-[3.5rem] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                             title="Listen, download MP3, regenerate audio, or direct voices"
                         >
                             {writerAudioState.status !== 'none' && (
@@ -539,7 +539,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                           : 'text-ink-700'
                                 }`}
                             />
-                            <span className="text-[11px] font-bold inline-flex items-center gap-0.5">
+                            <span className="text-[0.6875rem] font-bold inline-flex items-center gap-0.5">
                                 <span>Audio</span>
                                 <ChevronDown size={11} className="w-3 h-3 opacity-75" />
                             </span>
@@ -552,16 +552,16 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                 setActiveSceneDropdown(null);
                                 enterReaderMode(selectedSequence, selectedScene);
                             }}
-                            className="h-[56px] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
+                            className="h-[3.5rem] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                             title="Read this scene in Ebook Reader Mode"
                         >
                             <BookOpen size={16} className="w-4 h-4 text-ink-700" />
-                            <span className="text-[11px] font-bold">Read</span>
+                            <span className="text-[0.6875rem] font-bold">Read</span>
                         </button>
 
                         {/* Write Popover */}
                         {activeSceneDropdown === 'write' && (
-                            <div className="absolute left-0 top-[62px] w-56 z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
+                            <div className="absolute left-0 top-[3.875rem] w-56 z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -641,7 +641,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
 
                         {/* Audio Popover. Centred by margin: animate-fade-in owns `transform`, so a translate is ignored. */}
                         {activeSceneDropdown === 'audio' && (
-                            <div className="absolute inset-x-0 mx-auto top-[62px] w-56 max-w-full z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
+                            <div className="absolute inset-x-0 mx-auto top-[3.875rem] w-56 max-w-full z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -697,10 +697,10 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         <span>Download MP3</span>
                                     </span>
                                     {writerAudioState.status === 'ready' && (
-                                        <span className="font-mono text-[10px] font-bold text-sage-700 whitespace-nowrap shrink-0">READY ✓</span>
+                                        <span className="font-mono text-[0.625rem] font-bold text-sage-700 whitespace-nowrap shrink-0">READY ✓</span>
                                     )}
                                     {writerAudioState.status === 'stale' && (
-                                        <span className="font-mono text-[10px] font-bold text-amber-600 whitespace-nowrap shrink-0">
+                                        <span className="font-mono text-[0.625rem] font-bold text-amber-600 whitespace-nowrap shrink-0">
                                             STALE ↻
                                         </span>
                                     )}
@@ -756,8 +756,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                 {/* Row 3: Symmetrical 6-Cell Bento Metadata Grid (Dotless Scene Type + Compact Cast Height) */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-3.5">
                     {/* Cell 1: Scene Type (Dotless Toggle) */}
-                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Scene Type
                         </span>
                         <button
@@ -780,8 +780,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     </div>
 
                     {/* Cell 2: POV Character (Unified Selector) */}
-                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             POV Character
                         </span>
                         <InlineChoiceField
@@ -799,12 +799,12 @@ export const WriterView: React.FC<WriterViewProps> = ({
 
                     {/* Cell 3: Narrative Lens + Active Toggle */}
                     <div
-                        className={`bg-inset border rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0 transition-opacity ${
+                        className={`bg-inset border rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0 transition-opacity ${
                             enableNarrativeLenses ? 'border-edge-strong' : 'border-dashed border-edge-300 opacity-80'
                         }`}
                     >
                         <div className="flex items-center justify-between gap-1">
-                            <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400 truncate">
+                            <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400 truncate">
                                 Lens
                             </span>
                             <button
@@ -819,7 +819,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         nextVal ? 'success' : 'info'
                                     );
                                 }}
-                                className={`shrink-0 text-[9px] uppercase font-mono px-1.5 py-0 rounded font-bold cursor-pointer border ${
+                                className={`shrink-0 text-[0.5625rem] uppercase font-mono px-1.5 py-0 rounded font-bold cursor-pointer border ${
                                     enableNarrativeLenses
                                         ? 'bg-gold-tint border-gold-edge text-gold-ink'
                                         : 'bg-mist-200 border-edge text-ink-500'
@@ -912,8 +912,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     </div>
 
                     {/* Cell 4: Transition Jump */}
-                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Transition Jump
                         </span>
                         <button
@@ -938,8 +938,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     </div>
 
                     {/* Cell 5: Stage Setting */}
-                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Stage Setting
                         </span>
                         <InlineChoiceField
@@ -957,15 +957,15 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     </div>
 
                     {/* Cell 6: Cast Present (Compact height & non-stretching inline + Add) */}
-                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Cast Present ({presentCharList.length})
                         </span>
                         <div className="flex flex-wrap items-center gap-1 pt-0.5">
                             {presentCharList.map((charName, cIdx) => (
                                 <span
                                     key={cIdx}
-                                    className="inline-flex items-center gap-1 text-[11px] leading-[18px] bg-surface border border-edge-strong text-ink-900 px-2 py-0 rounded-full font-semibold"
+                                    className="inline-flex items-center gap-1 text-[0.6875rem] leading-[1.125rem] bg-surface border border-edge-strong text-ink-900 px-2 py-0 rounded-full font-semibold"
                                 >
                                     <span>{charName}</span>
                                     <button
@@ -1019,7 +1019,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         });
                                     }
                                 }}
-                                className="w-auto max-w-[100px] shrink-0 text-[10.5px] leading-[18px] font-mono font-semibold bg-transparent hover:bg-wash border border-dashed border-gold-edge text-gold-ink rounded-full px-2 py-0 outline-none cursor-pointer"
+                                className="w-auto max-w-[6.25rem] shrink-0 text-[0.65625rem] leading-[1.125rem] font-mono font-semibold bg-transparent hover:bg-wash border border-dashed border-gold-edge text-gold-ink rounded-full px-2 py-0 outline-none cursor-pointer"
                                 title="Add character present in scene"
                             >
                                 <option value="">+ Add</option>
@@ -1075,7 +1075,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                             <span>Manuscript</span>
                             {formattedWordBadge && (
                                 <span
-                                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                                    className={`text-[0.625rem] font-mono px-1.5 py-0.2 rounded-full ${
                                         sceneWorkspaceTab === 'manuscript' && !isSceneSplitView
                                             ? 'bg-gold-tint text-gold-ink'
                                             : 'bg-mist-200 text-ink-600'
@@ -1127,7 +1127,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                 type="button"
                                 onClick={() => handleCascadeSceneToProse(selectedSequence, selectedScene)}
                                 disabled={loading}
-                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
                                 <Wand2 size={11} className="w-3 h-3 text-gold-ink" /> Patch Prose
                             </button>
@@ -1139,7 +1139,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                     })
                                 }
                                 disabled={loading}
-                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
                                 <RefreshCw size={11} className="w-3 h-3" /> Re-Write
                             </button>

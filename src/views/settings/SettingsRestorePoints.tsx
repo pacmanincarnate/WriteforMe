@@ -128,7 +128,7 @@ export const SettingsRestorePoints: React.FC<SettingsRestorePointsProps> = ({
                         <li key={point.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 bg-inset">
                             <div className="min-w-0">
                                 <div className="text-xs font-bold text-ink-900 truncate">{point.label}</div>
-                                <div className="text-[11px] text-ink-500 font-mono">
+                                <div className="text-[0.6875rem] text-ink-500 font-mono">
                                     {KIND_LABEL[point.kind]} · {restorePointAge(point.timestamp, now)} ·{' '}
                                     {point.words.toLocaleString()} words · {point.scenes} scene
                                     {point.scenes === 1 ? '' : 's'} written

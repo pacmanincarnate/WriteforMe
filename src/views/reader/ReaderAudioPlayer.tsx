@@ -280,7 +280,7 @@ export function ReaderAudioPlayer({
             {isAudioSettingsOpen && (
                 <div className="pb-2.5 mb-1 border-b reader-ui-border text-xs space-y-2.5 max-h-[52vh] overflow-y-auto animate-fade-in">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-500">
+                        <span className="font-mono text-[0.625rem] font-bold uppercase tracking-wider text-ink-500">
                             Jump &amp; Fast-Forward
                         </span>
                         <button
@@ -298,13 +298,13 @@ export function ReaderAudioPlayer({
                             type="button"
                             onClick={() => jumpToRelativeScene(-1)}
                             disabled={!hasPrevScene}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 bg-surface border reader-ui-border hover:bg-lift disabled:opacity-35 cursor-pointer transition-colors"
+                            className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-semibold flex items-center gap-1 bg-surface border reader-ui-border hover:bg-lift disabled:opacity-35 cursor-pointer transition-colors"
                             title="Play previous scene"
                         >
                             <SkipBack size={12} />
                             <span>Prev Scene</span>
                         </button>
-                        <span className="text-[10px] font-mono font-bold text-ink-600 px-1.5 truncate">
+                        <span className="text-[0.625rem] font-mono font-bold text-ink-600 px-1.5 truncate">
                             {playingPlayableIdx >= 0
                                 ? `Scene ${playingPlayableIdx + 1} of ${playableScenes.length}`
                                 : `${playableScenes.length} Scenes`}
@@ -313,7 +313,7 @@ export function ReaderAudioPlayer({
                             type="button"
                             onClick={() => jumpToRelativeScene(1)}
                             disabled={!hasNextScene}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 bg-surface border reader-ui-border hover:bg-lift disabled:opacity-35 cursor-pointer transition-colors"
+                            className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-semibold flex items-center gap-1 bg-surface border reader-ui-border hover:bg-lift disabled:opacity-35 cursor-pointer transition-colors"
                             title="Fast-forward to next scene"
                         >
                             <span>Next Scene</span>
@@ -355,7 +355,7 @@ export function ReaderAudioPlayer({
                                                 );
                                             }
                                         }}
-                                        className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] transition-colors cursor-pointer ${
+                                        className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 text-[0.6875rem] transition-colors cursor-pointer ${
                                             isCurrent
                                                 ? 'bg-gold-tint text-gold-ink font-bold'
                                                 : 'hover:bg-surface/80 text-ink-800'
@@ -378,7 +378,7 @@ export function ReaderAudioPlayer({
                                                           : 'Live narration'
                                                 }
                                             />
-                                            <span className="font-mono text-[10px] opacity-65 shrink-0">
+                                            <span className="font-mono text-[0.625rem] opacity-65 shrink-0">
                                                 Ch {sc.seqIdx + 1}.{sc.sceneIdx + 1}
                                             </span>
                                             <span className="truncate">
@@ -386,7 +386,7 @@ export function ReaderAudioPlayer({
                                             </span>
                                         </div>
                                         {isCurrent && (
-                                            <span className="text-[9.5px] font-mono uppercase tracking-wider text-gold-ink shrink-0">
+                                            <span className="text-[0.59375rem] font-mono uppercase tracking-wider text-gold-ink shrink-0">
                                                 Playing
                                             </span>
                                         )}
@@ -397,7 +397,7 @@ export function ReaderAudioPlayer({
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        <label className="flex items-center gap-2 cursor-pointer select-none text-[11px] font-medium text-ink-700">
+                        <label className="flex items-center gap-2 cursor-pointer select-none text-[0.6875rem] font-medium text-ink-700">
                             <input
                                 type="checkbox"
                                 checked={readerSettings.ttsAutoFollow !== false}
@@ -419,7 +419,7 @@ export function ReaderAudioPlayer({
                                 setView('settings');
                                 if (setSettingsTab) setSettingsTab('audio_drama');
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-surface hover:bg-lift border reader-ui-border text-[11px] font-semibold text-ink-700 flex items-center gap-1.5 cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-surface hover:bg-lift border reader-ui-border text-[0.6875rem] font-semibold text-ink-700 flex items-center gap-1.5 cursor-pointer"
                         >
                             <Settings size={11} className="text-gold-ink" />
                             <span>Audio Settings…</span>
@@ -428,7 +428,7 @@ export function ReaderAudioPlayer({
 
                     {tierIdx === 1 && story?.writing_mode !== 'audio_drama' && (
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono font-bold uppercase text-ink-400 block">
+                            <label className="text-[0.625rem] font-mono font-bold uppercase text-ink-400 block">
                                 Kokoro Narrator Voice
                             </label>
                             <select
@@ -535,7 +535,7 @@ export function ReaderAudioPlayer({
                 </div>
 
                 <div className="flex-1 min-w-0 px-1 sm:px-2 text-center">
-                    <div className="hidden sm:flex text-[11px] font-serif font-semibold truncate items-center justify-center gap-1.5">
+                    <div className="hidden sm:flex text-[0.6875rem] font-serif font-semibold truncate items-center justify-center gap-1.5">
                         <span className="truncate">{playingTitle}</span>
                         {ttsStatus === 'playing' && (
                             <span
@@ -548,7 +548,7 @@ export function ReaderAudioPlayer({
                             </span>
                         )}
                     </div>
-                    <div className="hidden sm:block text-[10px] font-mono opacity-65 truncate">
+                    <div className="hidden sm:block text-[0.625rem] font-mono opacity-65 truncate">
                         {statusSubtitle}
                     </div>
                 </div>
@@ -558,7 +558,7 @@ export function ReaderAudioPlayer({
                         <button
                             type="button"
                             onClick={returnToActiveAudio}
-                            className="px-2 py-1 rounded-full bg-gold-tint hover:bg-gold-tint/80 border border-gold-edge text-[10.5px] font-mono font-bold text-gold-ink flex items-center gap-1 cursor-pointer transition-all shadow-2xs"
+                            className="px-2 py-1 rounded-full bg-gold-tint hover:bg-gold-tint/80 border border-gold-edge text-[0.65625rem] font-mono font-bold text-gold-ink flex items-center gap-1 cursor-pointer transition-all shadow-2xs"
                             title="Return to audio"
                             aria-label="Return to audio"
                         >
@@ -572,7 +572,7 @@ export function ReaderAudioPlayer({
                         onClick={() =>
                             updateReaderSetting('ttsSpeed', nextTtsSpeed(playbackSpeed))
                         }
-                        className="min-w-[3.25rem] px-2 py-1 rounded-xl bg-wash hover:bg-wash-strong border reader-ui-border text-[11px] font-mono font-bold tabular-nums transition-colors cursor-pointer"
+                        className="min-w-[3.25rem] px-2 py-1 rounded-xl bg-wash hover:bg-wash-strong border reader-ui-border text-[0.6875rem] font-mono font-bold tabular-nums transition-colors cursor-pointer"
                         title="Playback speed"
                         aria-label={`Playback speed, ${playbackSpeed}×`}
                     >
@@ -606,7 +606,7 @@ export function ReaderAudioPlayer({
 
             {isStoredAudio && Number.isFinite(ttsDuration) && ttsDuration > 0 ? (
                 <div className="flex items-center gap-2">
-                    <span className="text-[9.5px] font-mono opacity-60 w-8 text-right shrink-0">
+                    <span className="text-[0.59375rem] font-mono opacity-60 w-8 text-right shrink-0">
                         {formatPlaybackTime(ttsCurrentTime)}
                     </span>
                     <input
@@ -629,7 +629,7 @@ export function ReaderAudioPlayer({
                         title="Scrub audio timeline"
                         aria-label="Audio scrubber"
                     />
-                    <span className="text-[9.5px] font-mono opacity-60 w-8 shrink-0">
+                    <span className="text-[0.59375rem] font-mono opacity-60 w-8 shrink-0">
                         {formatPlaybackTime(ttsDuration)}
                     </span>
                 </div>
@@ -680,7 +680,7 @@ export function ReaderAudioPlayer({
                                 </button>
                             </div>
 
-                            <p className="text-[11px] text-ink-600 leading-relaxed font-sans">
+                            <p className="text-[0.6875rem] text-ink-600 leading-relaxed font-sans">
                                 {errObj.message}
                             </p>
 
@@ -701,7 +701,7 @@ export function ReaderAudioPlayer({
                                             else if (requestChunkAudio)
                                                 requestChunkAudio(ttsCurrentChunkIndex, null, true);
                                         }}
-                                        className="px-2.5 py-1 bg-gold text-white text-[11px] font-bold rounded-lg hover:opacity-90 active:scale-95 transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                                        className="px-2.5 py-1 bg-gold text-white text-[0.6875rem] font-bold rounded-lg hover:opacity-90 active:scale-95 transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
                                     >
                                         <Volume2 size={12} /> {errObj.actionLabel || 'Use Kokoro Voice'}
                                     </button>
@@ -721,7 +721,7 @@ export function ReaderAudioPlayer({
                                                     autoplay: true
                                                 });
                                         }}
-                                        className="px-2.5 py-1 bg-gold text-white text-[11px] font-bold rounded-lg hover:opacity-90 active:scale-95 transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                                        className="px-2.5 py-1 bg-gold text-white text-[0.6875rem] font-bold rounded-lg hover:opacity-90 active:scale-95 transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
                                     >
                                         <Volume2 size={12} /> {errObj.actionLabel || 'Use Device Voice'}
                                     </button>
@@ -734,7 +734,7 @@ export function ReaderAudioPlayer({
                                         if (skipTtsChunk && ttsQueue.length > 1) skipTtsChunk(1);
                                         else jumpToRelativeScene(1);
                                     }}
-                                    className="px-2.5 py-1 bg-surface border border-edge-strong hover:bg-wash text-ink-700 text-[11px] font-semibold rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                                    className="px-2.5 py-1 bg-surface border border-edge-strong hover:bg-wash text-ink-700 text-[0.6875rem] font-semibold rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1"
                                     title="Skip forward"
                                 >
                                     <SkipForward size={12} /> Skip
@@ -751,7 +751,7 @@ export function ReaderAudioPlayer({
                                                 autoplay: true
                                             });
                                     }}
-                                    className="px-2.5 py-1 bg-surface border border-edge-strong hover:bg-wash text-ink-700 text-[11px] font-semibold rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                                    className="px-2.5 py-1 bg-surface border border-edge-strong hover:bg-wash text-ink-700 text-[0.6875rem] font-semibold rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1"
                                     title="Try again"
                                 >
                                     <RefreshCw size={12} /> Try Again
@@ -765,7 +765,7 @@ export function ReaderAudioPlayer({
                                             setView('settings');
                                             if (setSettingsTab) setSettingsTab('audio_drama');
                                         }}
-                                        className="px-2 py-1 text-ink-500 hover:text-ink-800 text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 ml-auto"
+                                        className="px-2 py-1 text-ink-500 hover:text-ink-800 text-[0.6875rem] font-medium transition-colors cursor-pointer flex items-center gap-1 ml-auto"
                                     >
                                         <Settings size={12} /> Audio Settings
                                     </button>

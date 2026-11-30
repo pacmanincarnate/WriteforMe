@@ -225,7 +225,7 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                         {checks.map((check, index) => (
                             <li key={`${check.code}-${index}`} className="text-xs text-ink-700 flex gap-2">
                                 <span
-                                    className={`shrink-0 font-mono uppercase text-[10px] px-1.5 py-0.5 rounded border h-fit ${
+                                    className={`shrink-0 font-mono uppercase text-[0.625rem] px-1.5 py-0.5 rounded border h-fit ${
                                         check.severity === 'warn'
                                             ? 'bg-gold-tint border-gold-edge text-gold-ink'
                                             : 'bg-inset border-edge-strong text-ink-500'

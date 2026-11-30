@@ -5,6 +5,7 @@ export * from './archetypes';
 export * from './models';
 export * from './bannedPhrases';
 export * from './readerDefaults';
+export * from './appearance';
 export * from './pipelineSteps';
 export * from './version';
 export * from './endpoints';

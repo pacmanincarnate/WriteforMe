@@ -1,9 +1,30 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
+
+/**
+ * Breakpoints, in rem. They are container queries against the page root (`html`, named `app` in
+ * src/styles/base.css), not media queries: a container query measures in the root's rem, so when
+ * Interface Size raises the root font size the breakpoints move with it and a window at 150% lays
+ * out exactly like a window two thirds as wide. Media queries would keep the wide layout and
+ * squeeze it. See docs/APPEARANCE_SIZE.md.
+ */
+const BREAKPOINTS_REM = { sm: 40, md: 48, lg: 64, xl: 80, '2xl': 96 };
+
+const rootBreakpoints = plugin(({ addVariant }) => {
+    const names = Object.keys(BREAKPOINTS_REM) as (keyof typeof BREAKPOINTS_REM)[];
+    for (const name of [...names].reverse()) {
+        addVariant(`max-${name}`, `@container app (width < ${BREAKPOINTS_REM[name]}rem)`);
+    }
+    for (const name of names) {
+        addVariant(name, `@container app (min-width: ${BREAKPOINTS_REM[name]}rem)`);
+    }
+});
 
 const config: Config = {
     darkMode: 'class',
     content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
     theme: {
+        screens: {},
         extend: {
             colors: {
                 void: 'var(--bg-void)',
@@ -60,7 +81,7 @@ const config: Config = {
             }
         }
     },
-    plugins: []
+    plugins: [rootBreakpoints]
 };
 
 export default config;

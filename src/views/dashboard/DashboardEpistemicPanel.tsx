@@ -97,11 +97,11 @@ export function DashboardEpistemicPanel({
             {/* Header with Title and Tab Switcher */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-edge">
                 {/* Tab Switcher */}
-                <div className="flex items-center gap-1 p-1 bg-inset rounded-xl border border-edge self-start sm:self-auto">
+                <div className="flex flex-wrap max-w-full items-center gap-1 p-1 bg-inset rounded-xl border border-edge self-start sm:self-auto">
                     <button
                         type="button"
                         onClick={() => setEpistemicViewTab('gesm')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium font-mono transition-colors flex items-center gap-1.5 ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium font-mono whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                             epistemicViewTab === 'gesm'
                                 ? 'bg-surface text-ink-900 shadow-2xs font-bold border border-edge'
                                 : 'text-ink-600 hover:text-ink-900'
@@ -112,7 +112,7 @@ export function DashboardEpistemicPanel({
                     <button
                         type="button"
                         onClick={() => setEpistemicViewTab('vault')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium font-mono transition-colors flex items-center gap-1.5 ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium font-mono whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                             epistemicViewTab === 'vault'
                                 ? 'bg-surface text-ink-900 shadow-2xs font-bold border border-edge'
                                 : 'text-ink-600 hover:text-ink-900'
@@ -124,7 +124,7 @@ export function DashboardEpistemicPanel({
                     <button
                         type="button"
                         onClick={() => setEpistemicViewTab('log')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium font-mono transition-colors flex items-center gap-1.5 ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium font-mono whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                             epistemicViewTab === 'log'
                                 ? 'bg-surface text-ink-900 shadow-2xs font-bold border border-edge'
                                 : 'text-ink-600 hover:text-ink-900'
@@ -223,7 +223,7 @@ export function DashboardEpistemicPanel({
                             {/* Scrubber and Filters Controls */}
                             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3.5 bg-inset rounded-xl border border-edge">
                                 <div className="md:col-span-4 space-y-1">
-                                    <label className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold flex items-center gap-1">
+                                    <label className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold flex items-center gap-1">
                                         <Clock size={11} /> Scene Timeline Scrubber
                                     </label>
                                     <select
@@ -245,7 +245,7 @@ export function DashboardEpistemicPanel({
                                 </div>
 
                                 <div className="md:col-span-3 space-y-1">
-                                    <label className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold flex items-center gap-1">
+                                    <label className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold flex items-center gap-1">
                                         <Users size={11} /> Filter Character
                                     </label>
                                     <select
@@ -267,7 +267,7 @@ export function DashboardEpistemicPanel({
                                 </div>
 
                                 <div className="md:col-span-3 space-y-1">
-                                    <label className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold flex items-center gap-1">
+                                    <label className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold flex items-center gap-1">
                                         <Search size={11} /> Search Claims
                                     </label>
                                     <input
@@ -316,7 +316,7 @@ export function DashboardEpistemicPanel({
                                                 invalidated_at_scene: ''
                                             })
                                         }
-                                        className="w-full px-2.5 py-1 rounded-lg text-[11px] font-medium font-mono bg-surface hover:bg-wash border border-edge text-ink-700 transition-colors flex items-center justify-center gap-1 shadow-2xs"
+                                        className="w-full px-2.5 py-1 rounded-lg text-[0.6875rem] font-medium font-mono bg-surface hover:bg-wash border border-edge text-ink-700 transition-colors flex items-center justify-center gap-1 shadow-2xs"
                                     >
                                         <Plus size={10} /> Add Belief
                                     </button>
@@ -324,7 +324,7 @@ export function DashboardEpistemicPanel({
                             </div>
 
                             {/* Scrubber Stat Strip */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] font-mono text-ink-500">
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[0.6875rem] font-mono text-ink-500">
                                 <div className="flex items-center gap-3">
                                     <span>
                                         Active At Scene{' '}
@@ -341,7 +341,7 @@ export function DashboardEpistemicPanel({
                                         {totalActiveBeliefs} Character Beliefs
                                     </span>
                                 </div>
-                                <span className="text-[10px] text-ink-400">
+                                <span className="text-[0.625rem] text-ink-400">
                                     Total Graph Capacity: {allPropsList.length} propositions,{' '}
                                     {rawEdges.length} belief edges
                                 </span>
@@ -354,7 +354,7 @@ export function DashboardEpistemicPanel({
                                         No propositions active at Scene {epistemicScrubberCoord}{' '}
                                         matching current filter.
                                     </p>
-                                    <p className="text-[11px] text-ink-400">
+                                    <p className="text-[0.6875rem] text-ink-400">
                                         Click &quot;+ New Prop&quot; above to declare a world fact,
                                         secret, or lie at this coordinate.
                                     </p>
@@ -408,7 +408,7 @@ export function DashboardEpistemicPanel({
                                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-edge/60">
                                                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                                                         <span
-                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                                                            className={`px-2 py-0.5 rounded-full text-[0.625rem] font-mono font-bold uppercase ${
                                                                 p.objective_truth === 'TRUE'
                                                                     ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20'
                                                                     : p.objective_truth === 'FALSE'
@@ -418,7 +418,7 @@ export function DashboardEpistemicPanel({
                                                         >
                                                             {p.objective_truth}
                                                         </span>
-                                                        <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-surface text-ink-600 border border-edge">
+                                                        <span className="px-2 py-0.5 rounded text-[0.625rem] font-mono bg-surface text-ink-600 border border-edge">
                                                             {resolveEntityDisplayName(
                                                                 p.subject_id,
                                                                 story as unknown as ContinuityStoryState
@@ -426,7 +426,7 @@ export function DashboardEpistemicPanel({
                                                             · [{p.predicate}] ·{' '}
                                                             {p.object_id || 'world'}
                                                         </span>
-                                                        <span className="text-[10px] font-mono text-ink-400">
+                                                        <span className="text-[0.625rem] font-mono text-ink-400">
                                                             Valid:{' '}
                                                             {p.world_valid_from_scene || '0.0'} →{' '}
                                                             {p.world_valid_to_scene || 'Present'}
@@ -454,7 +454,7 @@ export function DashboardEpistemicPanel({
                                                                     invalidated_at_scene: ''
                                                                 })
                                                             }
-                                                            className="px-2 py-0.5 rounded text-[10px] font-mono bg-surface hover:bg-wash border border-edge text-ink-600 hover:text-ink-900 transition-colors"
+                                                            className="px-2 py-0.5 rounded text-[0.625rem] font-mono bg-surface hover:bg-wash border border-edge text-ink-600 hover:text-ink-900 transition-colors"
                                                             title="Add character belief for this proposition"
                                                         >
                                                             + Belief
@@ -493,7 +493,7 @@ export function DashboardEpistemicPanel({
 
                                                 {/* Dramatic Irony Badge */}
                                                 {hasIrony && (
-                                                    <div className="text-[10px] font-mono text-purple-700 bg-purple-500/10 px-2.5 py-1 rounded-md border border-purple-500/20 flex items-center gap-1.5">
+                                                    <div className="text-[0.625rem] font-mono text-purple-700 bg-purple-500/10 px-2.5 py-1 rounded-md border border-purple-500/20 flex items-center gap-1.5">
                                                         <Eye
                                                             size={11}
                                                             className="text-purple-600 shrink-0"
@@ -509,12 +509,12 @@ export function DashboardEpistemicPanel({
 
                                                 {/* Character Belief Matrix */}
                                                 <div className="space-y-1.5 pt-1">
-                                                    <div className="text-[10px] font-mono uppercase text-ink-400 tracking-wider font-semibold">
+                                                    <div className="text-[0.625rem] font-mono uppercase text-ink-400 tracking-wider font-semibold">
                                                         Active Character Beliefs (
                                                         {activeBeliefs.length}):
                                                     </div>
                                                     {activeBeliefs.length === 0 ? (
-                                                        <p className="text-[11px] font-mono text-ink-400 italic">
+                                                        <p className="text-[0.6875rem] font-mono text-ink-400 italic">
                                                             No characters or reader currently hold
                                                             an active belief on this proposition at
                                                             Scene {epistemicScrubberCoord}.
@@ -596,7 +596,7 @@ export function DashboardEpistemicPanel({
                                                                             </div>
                                                                         </div>
 
-                                                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono">
+                                                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[0.625rem] font-mono">
                                                                             <span
                                                                                 className={`px-1.5 py-0.5 rounded font-bold ${
                                                                                     b.stance ===
@@ -637,7 +637,7 @@ export function DashboardEpistemicPanel({
                                                                             />
                                                                         </div>
 
-                                                                        <div className="text-[10px] font-mono text-ink-400 flex items-center justify-between">
+                                                                        <div className="text-[0.625rem] font-mono text-ink-400 flex items-center justify-between">
                                                                             <span>
                                                                                 Source:{' '}
                                                                                 {b.source_type ||
@@ -675,7 +675,7 @@ export function DashboardEpistemicPanel({
                             <p className="text-xs text-ink-500 font-medium">
                                 No secret vault entries defined yet.
                             </p>
-                            <p className="text-[11px] text-ink-400 mt-1">
+                            <p className="text-[0.6875rem] text-ink-400 mt-1">
                                 Secrets are generated during Story Setup or synchronized from
                                 propositions.
                             </p>
@@ -742,25 +742,25 @@ export function DashboardEpistemicPanel({
                                             <span className="text-xs font-semibold text-ink-900 font-sans flex items-center gap-1.5">
                                                 {secretTitle}
                                             </span>
-                                            <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-mist-100 text-ink-600 border border-edge">
+                                            <span className="px-2 py-0.5 rounded text-[0.625rem] font-mono uppercase bg-mist-100 text-ink-600 border border-edge">
                                                 {categoryLabel}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             {isRevealed ? (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 flex items-center gap-1">
+                                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono uppercase bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 flex items-center gap-1">
                                                     <Unlock size={10} /> Revealed
                                                 </span>
                                             ) : isSeeded ? (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-sky-500/10 text-sky-700 border border-sky-500/20 flex items-center gap-1">
+                                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono uppercase bg-sky-500/10 text-sky-700 border border-sky-500/20 flex items-center gap-1">
                                                     <Key size={10} /> Seeded
                                                 </span>
                                             ) : (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-amber-500/10 text-amber-700 border border-amber-500/20 flex items-center gap-1">
+                                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono uppercase bg-amber-500/10 text-amber-700 border border-amber-500/20 flex items-center gap-1">
                                                     <Lock size={10} /> Dormant
                                                 </span>
                                             )}
-                                            <span className="text-[10px] font-mono text-ink-500">
+                                            <span className="text-[0.625rem] font-mono text-ink-500">
                                                 {typeof sec.reveal_book === 'number' && revSeq >= 99
                                                     ? `Held for Book ${sec.reveal_book}`
                                                     : `Reveal: Act ${revAct}, Seq ${revSeq}`}
@@ -794,7 +794,7 @@ export function DashboardEpistemicPanel({
                                     </div>
 
                                     <div className="space-y-1">
-                                        <span className="text-[10px] font-mono uppercase tracking-wider text-ink-400 font-semibold">
+                                        <span className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-400 font-semibold">
                                             Withheld Truth (Sandboxed)
                                         </span>
                                         <p className="text-xs text-ink-800 font-serif leading-relaxed bg-surface/50 p-2.5 rounded border border-edge/60 break-words">
@@ -804,7 +804,7 @@ export function DashboardEpistemicPanel({
 
                                     {(coverStoryText || characterMasks.length > 0) && (
                                         <div className="space-y-1.5">
-                                            <span className="text-[10px] font-mono uppercase tracking-wider text-ink-400 font-semibold">
+                                            <span className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-400 font-semibold">
                                                 Active Cover Story / Public Assumption
                                             </span>
                                             {coverStoryText && (
@@ -814,7 +814,7 @@ export function DashboardEpistemicPanel({
                                             )}
                                             {characterMasks.length > 0 && (
                                                 <div className="pt-1.5 border-t border-edge/60 space-y-0.5">
-                                                    <span className="text-[9px] font-mono uppercase text-ink-400">
+                                                    <span className="text-[0.5625rem] font-mono uppercase text-ink-400">
                                                         Character Masks:
                                                     </span>
                                                     {characterMasks.map(([cName, mask]) => {
@@ -831,7 +831,7 @@ export function DashboardEpistemicPanel({
                                                         return (
                                                             <div
                                                                 key={cName}
-                                                                className="text-[10px] text-ink-600 font-mono break-words"
+                                                                className="text-[0.625rem] text-ink-600 font-mono break-words"
                                                             >
                                                                 • {cName}: {maskSummary}
                                                             </div>
@@ -844,7 +844,7 @@ export function DashboardEpistemicPanel({
 
                                     {clueList.length > 0 && (
                                         <div className="space-y-1.5 pt-1">
-                                            <span className="text-[10px] font-mono uppercase tracking-wider text-ink-400 font-semibold">
+                                            <span className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-400 font-semibold">
                                                 Scheduled Clue Directives &amp; Breadcrumbs:
                                             </span>
                                             <div className="space-y-1">
@@ -896,7 +896,7 @@ export function DashboardEpistemicPanel({
                                                             className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs p-2 bg-surface/60 rounded border border-edge"
                                                         >
                                                             <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-                                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-mist-100 text-ink-600 border border-edge shrink-0">
+                                                                <span className="px-1.5 py-0.5 rounded text-[0.625rem] font-mono bg-mist-100 text-ink-600 border border-edge shrink-0">
                                                                     Seq{' '}
                                                                     {Number(
                                                                         clue.sequence_number || 1
@@ -908,13 +908,13 @@ export function DashboardEpistemicPanel({
                                                             </div>
                                                             <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                                                                 {clue.seeded_in_prose ? (
-                                                                    <span className="text-[10px] font-mono text-emerald-600 flex items-center gap-1">
+                                                                    <span className="text-[0.625rem] font-mono text-emerald-600 flex items-center gap-1">
                                                                         <CheckCircle2 size={11} />{' '}
                                                                         Seeded in Prose
                                                                     </span>
                                                                 ) : (
                                                                     <div className="flex items-center gap-1.5">
-                                                                        <span className="text-[10px] font-mono text-ink-400">
+                                                                        <span className="text-[0.625rem] font-mono text-ink-400">
                                                                             Pending Draft
                                                                         </span>
                                                                         {hasProseForSeq && (
@@ -927,7 +927,7 @@ export function DashboardEpistemicPanel({
                                                                                         story
                                                                                     )
                                                                                 }
-                                                                                className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-lift hover:bg-lift-hover text-gold-ink border border-edge shadow-xs transition-colors"
+                                                                                className="px-2 py-0.5 rounded text-[0.625rem] font-mono font-medium bg-lift hover:bg-lift-hover text-gold-ink border border-edge shadow-xs transition-colors"
                                                                                 title="Surgically inject this breadcrumb into existing drafted scene prose for this sequence"
                                                                             >
                                                                                 Seed via RSI
@@ -983,11 +983,11 @@ export function DashboardEpistemicPanel({
                             {/* Provenance Cascades Section */}
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-gold-ink font-bold flex items-center gap-1">
+                                    <span className="text-[0.625rem] font-mono uppercase tracking-wider text-gold-ink font-bold flex items-center gap-1">
                                         <AlertTriangle size={11} className="text-amber-600" />{' '}
                                         Provenance Invalidation Cascades ({provLogs.length})
                                     </span>
-                                    <span className="text-[10px] font-mono text-ink-400">
+                                    <span className="text-[0.625rem] font-mono text-ink-400">
                                         Triggered upon liar exposure
                                     </span>
                                 </div>
@@ -1019,7 +1019,7 @@ export function DashboardEpistemicPanel({
                                                     key={idx}
                                                     className="p-3 bg-inset rounded-lg border border-edge text-xs space-y-1"
                                                 >
-                                                    <div className="flex items-center justify-between text-[10px] font-mono">
+                                                    <div className="flex items-center justify-between text-[0.625rem] font-mono">
                                                         <span className="font-bold text-rose-700">
                                                             Liar Unmasked: {liarId}
                                                         </span>
@@ -1043,11 +1043,11 @@ export function DashboardEpistemicPanel({
                             {/* Sleep Cycle Consolidation Section */}
                             <div className="space-y-2 pt-2 border-t border-edge">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-gold-ink font-bold flex items-center gap-1">
+                                    <span className="text-[0.625rem] font-mono uppercase tracking-wider text-gold-ink font-bold flex items-center gap-1">
                                         <Brain size={11} className="text-gold-ink" /> Neuro-Symbolic
                                         Sleep Cycle Deductions ({sleepLogs.length})
                                     </span>
-                                    <span className="text-[10px] font-mono text-ink-400">
+                                    <span className="text-[0.625rem] font-mono text-ink-400">
                                         Consolidated on 2-hop belief intersections
                                     </span>
                                 </div>
@@ -1085,7 +1085,7 @@ export function DashboardEpistemicPanel({
                                                     key={idx}
                                                     className="p-3 bg-inset rounded-lg border border-edge text-xs space-y-1"
                                                 >
-                                                    <div className="flex items-center justify-between text-[10px] font-mono">
+                                                    <div className="flex items-center justify-between text-[0.625rem] font-mono">
                                                         <span className="font-bold text-gold-ink">
                                                             Character: {charId}
                                                         </span>
@@ -1096,7 +1096,7 @@ export function DashboardEpistemicPanel({
                                                     <p className="text-ink-900 font-serif italic">
                                                         &quot;{claimText}&quot;
                                                     </p>
-                                                    <div className="flex items-center gap-2 text-[10px] font-mono text-ink-500">
+                                                    <div className="flex items-center gap-2 text-[0.625rem] font-mono text-ink-500">
                                                         <span>
                                                             Stance: <strong>{stanceLabel}</strong>
                                                         </span>

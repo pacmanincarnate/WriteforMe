@@ -126,10 +126,10 @@ export function DashboardFolioSidebar({
     );
 
     return (
-        <div className="contents lg:block lg:w-[360px] xl:w-[400px] shrink-0 lg:space-y-6 lg:sticky lg:top-24">
+        <div className="contents xl:block xl:w-[22.5rem] xl:w-[25rem] shrink-0 xl:space-y-6 xl:sticky xl:top-24">
             {/* Tactile Book Cover Frame */}
-            <div className="-order-5 lg:order-none bg-surface p-4 pb-1 sm:p-5 rounded-2xl border border-edge shadow-sm">
-                <div className="book-cover-frame mx-auto max-w-[168px] sm:max-w-[220px] lg:max-w-[280px]">
+            <div className="-order-5 xl:order-none bg-surface p-4 pb-1 sm:p-5 rounded-2xl border border-edge shadow-sm">
+                <div className="book-cover-frame mx-auto max-w-[10.5rem] sm:max-w-[13.75rem] xl:max-w-[17.5rem]">
                     {/* Spine crease & shading overlays */}
                     <div className="book-spine-shadow" />
                     <div className="book-spine-crease" />
@@ -217,7 +217,7 @@ export function DashboardFolioSidebar({
                     <button
                         onClick={generateCoverImage}
                         disabled={loadingCover}
-                        className="min-h-[44px] lg:min-h-0 text-ink-500 hover:text-ink-900 px-1 text-xs flex items-center gap-1.5 transition-colors font-semibold disabled:opacity-50"
+                        className="min-h-[2.75rem] xl:min-h-0 text-ink-500 hover:text-ink-900 px-1 text-xs flex items-center gap-1.5 transition-colors font-semibold disabled:opacity-50"
                     >
                         {loadingCover ? (
                             <>
@@ -233,7 +233,7 @@ export function DashboardFolioSidebar({
                     <button
                         onClick={() => coverUploadInputRef.current?.click()}
                         disabled={loadingCover}
-                        className="min-h-[44px] lg:min-h-0 text-ink-500 hover:text-ink-900 px-1 text-xs flex items-center gap-1.5 transition-colors font-semibold disabled:opacity-50"
+                        className="min-h-[2.75rem] xl:min-h-0 text-ink-500 hover:text-ink-900 px-1 text-xs flex items-center gap-1.5 transition-colors font-semibold disabled:opacity-50"
                     >
                         <Upload size={13} /> Upload cover
                     </button>
@@ -242,7 +242,7 @@ export function DashboardFolioSidebar({
 
             {/* Progress card: on a phone it sits right under the title once scenes exist */}
             <div
-                className={`${allScenesCount > 0 ? '-order-2' : ''} lg:order-none bg-surface p-5 rounded-2xl border border-edge shadow-sm space-y-4`}
+                className={`${allScenesCount > 0 ? '-order-2' : ''} xl:order-none bg-surface p-5 rounded-2xl border border-edge shadow-sm space-y-4`}
             >
                 <div className="text-sm text-ink-600">
                     <strong className="text-ink-900">{progressPercent}%</strong> written ·{' '}
@@ -256,7 +256,7 @@ export function DashboardFolioSidebar({
                     />
                 </div>
 
-                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-600">
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem] text-ink-600">
                     <span>
                         <strong className="text-ink-900">{totalWords.toLocaleString()}</strong>{' '}
                         words
@@ -272,7 +272,7 @@ export function DashboardFolioSidebar({
                 {/* Enter Reading Mode Button */}
                 <button
                     onClick={() => enterReaderMode()}
-                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-btn hover:bg-btn-hover text-btn-ink font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                    className="w-full min-h-[2.75rem] py-2.5 px-4 rounded-xl bg-btn hover:bg-btn-hover text-btn-ink font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
                 >
                     <BookOpen size={14} className="text-btn-accent" />
                     <span>
@@ -288,7 +288,7 @@ export function DashboardFolioSidebar({
                             type="button"
                             onClick={() => setShowGeneratedWorldModal(true)}
                             data-testid="view-generated-world-btn"
-                            className="w-full min-h-[44px] py-2 px-4 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs shadow-2xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                            className="w-full min-h-[2.75rem] py-2 px-4 rounded-xl bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 font-bold text-xs shadow-2xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
                         >
                             <Globe size={14} className="text-gold-ink" />
                             <span>View Generated World</span>
@@ -304,7 +304,7 @@ export function DashboardFolioSidebar({
                 {nextScene && (
                     <div className="pt-4 border-t border-edge-soft space-y-3">
                         <div>
-                            <span className="block text-[13px] text-ink-500">Next</span>
+                            <span className="block text-[0.8125rem] text-ink-500">Next</span>
                             <span className="block text-base leading-snug font-bold font-serif text-ink-900">
                                 Scene {nextScene.label}
                                 {nextScene.title ? ` · ${nextScene.title}` : ''}
@@ -317,7 +317,7 @@ export function DashboardFolioSidebar({
                                 setSelectedScene(nextScene.sceneIndex);
                                 setView('writer');
                             }}
-                            className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-surface hover:bg-lift border border-edge-strong text-ink-800 font-bold text-xs shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                            className="w-full min-h-[2.75rem] py-2.5 px-4 rounded-xl bg-surface hover:bg-lift border border-edge-strong text-ink-800 font-bold text-xs shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                         >
                             Continue writing
                         </button>
@@ -360,7 +360,7 @@ export function DashboardFolioSidebar({
                     {story.editorial_harness?.summary && (
                         <div
                             onClick={() => setView('editorial')}
-                            className="p-2.5 rounded-xl bg-inset border border-edge-soft flex items-center justify-between text-[11px] font-mono text-ink-600 cursor-pointer hover:border-gold transition-colors"
+                            className="p-2.5 rounded-xl bg-inset border border-edge-soft flex items-center justify-between text-[0.6875rem] font-mono text-ink-600 cursor-pointer hover:border-gold transition-colors"
                         >
                             <span>
                                 {isInspectorMode ? 'D_total:' : 'Divergence:'}{' '}
@@ -413,7 +413,7 @@ export function DashboardFolioSidebar({
 
                     {(storyAudioSummary.totalDrafted > 0 || storyAudioSummary.readyCount > 0) && (
                         <div className="bg-inset p-2.5 rounded-xl border border-edge-soft space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                            <div className="flex items-center justify-between gap-2 text-[0.6875rem] font-mono">
                                 <span className="text-ink-600 font-semibold truncate">
                                     Audio:{' '}
                                     <strong className="text-ink-900">
@@ -432,7 +432,7 @@ export function DashboardFolioSidebar({
                                 <button
                                     type="button"
                                     onClick={handleToggleAudioAutopilot}
-                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
+                                    className={`px-2 py-0.5 rounded-lg text-[0.625rem] font-mono font-bold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
                                         isAudioAutopilotRunning
                                             ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
                                             : 'bg-surface hover:bg-wash border-edge-strong text-ink-700'

@@ -1,0 +1,56 @@
+# Interface Size and Reading Text Size
+
+Two sliders on Settings > Appearance.
+
+| Slider | Range | Changes | Saved in |
+| --- | --- | --- | --- |
+| Interface Size | 85% to 150%, steps of 5 | Everything outside the Reading Room page text | `ellipsisprose_ui_scale` |
+| Reading Text Size | 14px to 32px | The Reading Room's page text only | `fontSize` in `ellipsisprose_reader_settings` |
+
+Both are kept in this browser, so a phone and a monitor each keep their own. The Reading Room's
+appearance drawer changes the same Reading Text Size. Constants, clamps and the DOM write are in
+`src/config/appearance.ts`; the slider is `src/components/common/SizeSlider.tsx`.
+
+## How Interface Size works
+
+It sets the font size of `<html>`. Tailwind's spacing, widths and type scale are all in rem, so
+the whole interface grows or shrinks together. `index.html` applies the saved size before first
+paint; `useSettingsStore.setUiScale` applies changes; `main.tsx` re-applies on window resize.
+
+Growing the interface is the same as narrowing the window, and three things make that true:
+
+1. **Breakpoints are container queries in rem** (`tailwind.config.ts`). `sm:`, `md:`, `lg:`,
+   `xl:`, `2xl:` and their `max-` forms compile to `@container app (min-width: Nrem)` against
+   `<html>`, which `src/styles/base.css` names `app`. A container query measures in the root's
+   rem, so at 150% a 1500px window gets the layout of a 1000px window. A media query would not:
+   it ignores the root font size, keeps the wide layout and squeezes it. Hand-written CSS uses
+   the same `@container app (...)` form. Do not add width media queries.
+2. **Sizes are in rem.** `text-[10px]` does not grow; `text-[0.625rem]` does. The same goes for
+   widths and heights in brackets. Hairlines (`h-[1px]`) stay in px.
+3. **Script that must agree with a breakpoint calls `layoutWidthPx()`**, not `window.innerWidth`
+   or `matchMedia`.
+
+Icons drawn with a pixel `size` prop are scaled by one CSS rule in `base.css` (`zoom` on
+`svg.lucide`); icons sized by a `w-`/`h-` class already follow the root.
+
+## The cap
+
+The app is laid out and audited down to 360px wide. `maxUiScaleForWidth` holds the size drawn to
+`window width / 360`, so a 390px phone tops out at 105% and anything from 540px up gets the full
+150%. The saved value is kept; only what is drawn is held back, and the slider's range ends at
+what the window can take.
+
+## Reading Text Size stays in px
+
+On purpose: it is the one size Interface Size must not touch, so the two sliders stay
+independent.
+
+## Testing
+
+`npm run test:overflow` runs every screen at 150% on the desktop and tablet widths as well as at
+100%, plus a laptop width (1100px) that sits between the tablet and desktop layouts.
+`-- --scale 125` runs every width at one size; `-- --widths 1024,1279` tries other windows.
+`tests/unit/appearance-size.test.ts` covers the clamps and the cap.
+
+Not checked: Firefox and Safari by hand (the audit drives Chrome), and the packaged desktop app,
+which loads the same page and needs no code of its own.

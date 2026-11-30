@@ -5,6 +5,7 @@
  * auto-hiding HUDs, and the composed audio mini-player + TOC/Appearance drawers.
  */
 
+import { layoutWidthPx } from '@/config';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -621,7 +622,7 @@ export function ReaderView({
                             columnsEl
                         ) {
                             const colGap =
-                                typeof window !== 'undefined' && window.innerWidth <= 640 ? 24 : 48;
+                                layoutWidthPx() <= 640 ? 24 : 48;
                             const stride = readerContainerWidth + colGap;
                             const containerRect = columnsEl.getBoundingClientRect();
                             const rects =
@@ -730,17 +731,17 @@ export function ReaderView({
                     title="Tap to reveal reading controls"
                 >
                     <div className="flex items-center gap-2 min-w-0 truncate">
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gold shrink-0">
+                        <span className="text-[0.625rem] font-mono font-bold uppercase tracking-widest text-gold shrink-0">
                             Chapter {displayChapter?.chapterNumber || visibleScrollChapter + 1}
                         </span>
-                        <span className="text-ink-300 dark:text-stone-600 text-[10px] shrink-0">
+                        <span className="text-ink-300 dark:text-stone-600 text-[0.625rem] shrink-0">
                             •
                         </span>
-                        <span className="text-[11.5px] font-serif font-semibold truncate text-ink-800 dark:text-stone-200">
+                        <span className="text-[0.71875rem] font-serif font-semibold truncate text-ink-800 dark:text-stone-200">
                             {displayChapter?.title || 'Manuscript'}
                         </span>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono font-semibold opacity-60 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1.5 shrink-0 text-[0.625rem] font-mono font-semibold opacity-60 group-hover:opacity-100 transition-opacity">
                         <span>{scrollProgressPct}%</span>
                         <ChevronDown size={11} className="text-gold opacity-75" />
                     </div>
@@ -790,8 +791,8 @@ export function ReaderView({
                         </button>
                     </div>
 
-                    <div className="text-center truncate px-2 max-w-[180px] sm:max-w-[320px]">
-                        <span className="text-[11px] font-mono font-bold opacity-70 uppercase tracking-wider block truncate">
+                    <div className="text-center truncate px-2 max-w-[11.25rem] sm:max-w-[20rem]">
+                        <span className="text-[0.6875rem] font-mono font-bold opacity-70 uppercase tracking-wider block truncate">
                             {displayChapter
                                 ? `Chapter ${displayChapter.chapterNumber}: ${displayChapter.title}`
                                 : story.title || 'Manuscript'}
@@ -861,7 +862,7 @@ export function ReaderView({
                                     ) : (
                                         <Headphones size={14} />
                                     )}
-                                    <span className="hidden sm:inline text-[11px] font-mono font-bold">
+                                    <span className="hidden sm:inline text-[0.6875rem] font-mono font-bold">
                                         {ttsStatus === 'playing'
                                             ? 'Pause'
                                             : isAuditioningVoice
@@ -884,7 +885,7 @@ export function ReaderView({
                                     )}
                                     {(ttsStatus === 'loading-library' ||
                                         ttsStatus === 'loading-model') && (
-                                        <span className="text-[10px] font-mono text-gold-ink">
+                                        <span className="text-[0.625rem] font-mono text-gold-ink">
                                             {ttsProgress}%
                                         </span>
                                     )}
@@ -1032,14 +1033,14 @@ export function ReaderView({
                         {isSceneTransitioning && activeChapter && (
                             <div className="absolute inset-0 z-25 flex items-center justify-center pointer-events-none transition-opacity duration-300">
                                 <div className="px-6 py-4 rounded-2xl reader-ui-card border reader-ui-border shadow-2xl text-center max-w-sm space-y-1.5 animate-scale-in backdrop-blur-md">
-                                    <span className="text-[10px] font-mono uppercase tracking-widest text-gold font-bold block">
+                                    <span className="text-[0.625rem] font-mono uppercase tracking-widest text-gold font-bold block">
                                         Chapter {activeChapter.chapterNumber}
                                     </span>
                                     <h4 className="font-serif font-bold text-base text-ink-900 dark:text-stone-100">
                                         {activeChapter.title}
                                     </h4>
                                     {activeChapter.summary && (
-                                        <p className="text-[11px] font-sans opacity-60 italic line-clamp-2">
+                                        <p className="text-[0.6875rem] font-sans opacity-60 italic line-clamp-2">
                                             {activeChapter.summary}
                                         </p>
                                     )}
@@ -1073,7 +1074,7 @@ export function ReaderView({
                                                 : '100%',
                                         columnGap:
                                             typeof window !== 'undefined' &&
-                                            window.innerWidth <= 640
+                                            layoutWidthPx() <= 640
                                                 ? '24px'
                                                 : '48px',
                                         transform: `translateX(${
@@ -1081,7 +1082,7 @@ export function ReaderView({
                                                 readerPageIndex *
                                                 ((readerContainerWidth || 600) +
                                                     (typeof window !== 'undefined' &&
-                                                    window.innerWidth <= 640
+                                                    layoutWidthPx() <= 640
                                                         ? 24
                                                         : 48))
                                             ) + (isTouchDragging ? touchDragOffset || 0 : 0)
@@ -1090,13 +1091,13 @@ export function ReaderView({
                                             isTouchDragging || isSceneTransitioning
                                                 ? 'none'
                                                 : typeof window !== 'undefined' &&
-                                                    window.innerWidth <= 640
+                                                    layoutWidthPx() <= 640
                                                   ? 'transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1)'
                                                   : 'transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1)'
                                     }}
                                 >
                                     <div className="reader-chapter-header space-y-1.5 text-center">
-                                        <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[11px] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
+                                        <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
                                             <span className="reader-chapter-number">
                                                 Chapter {activeChapter.chapterNumber}
                                             </span>
@@ -1248,7 +1249,7 @@ export function ReaderView({
                                         )}
 
                                         <div className="reader-chapter-header space-y-2 text-center">
-                                            <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[11px] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
+                                            <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
                                                 <span className="reader-chapter-number">
                                                     Chapter {ch.chapterNumber}
                                                 </span>
@@ -1283,7 +1284,7 @@ export function ReaderView({
                                                         >
                                                             <div className="flex items-center justify-center gap-3 opacity-70">
                                                                 <div className="h-px w-10 sm:w-16 bg-gold/40" />
-                                                                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gold">
+                                                                <span className="text-[0.625rem] font-mono font-bold uppercase tracking-widest text-gold">
                                                                     Scene {scIdx + 1}
                                                                     {sc.title
                                                                         ? ` • ${sc.title}`
@@ -1458,8 +1459,8 @@ export function ReaderView({
                         )}
                     </div>
 
-                    <div className="flex items-center justify-between text-[10.5px] font-mono opacity-70">
-                        <span className="truncate max-w-[140px] sm:max-w-[240px]">
+                    <div className="flex items-center justify-between text-[0.65625rem] font-mono opacity-70">
+                        <span className="truncate max-w-[8.75rem] sm:max-w-[15rem]">
                             {story.title ? story.title : 'Manuscript'} • Chapter{' '}
                             {displayChapter?.chapterNumber || activeChapterIdx + 1}
                         </span>

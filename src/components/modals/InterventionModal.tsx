@@ -103,7 +103,7 @@ export function InterventionModal({
                                     onChange={(e) => setEditedOutput(e.target.value)}
                                     placeholder="Paste or edit XML here..."
                                 />
-                                <span className="text-[10px] text-ink-500 mt-1 italic font-mono">
+                                <span className="text-[0.625rem] text-ink-500 mt-1 italic font-mono">
                                     Warning: Ensure XML tag structure matches expectations.
                                 </span>
                             </div>

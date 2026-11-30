@@ -62,7 +62,7 @@ export const IconPickerModal: React.FC<IconPickerModalProps> = ({
                         })}
                     </div>
                     <div className="mt-4 text-center">
-                        <p className="text-[10px] text-ink-500 font-medium font-mono">
+                        <p className="text-[0.625rem] text-ink-500 font-medium font-mono">
                             Currently selected:{' '}
                             <span className="text-gold-ink font-bold">
                                 {AVAILABLE_ICONS.find((ico) => ico.value === newModeIcon)?.label || newModeIcon}

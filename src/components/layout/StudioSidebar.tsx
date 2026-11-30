@@ -172,7 +172,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                     </button>
                     <button
                         onClick={() => setIsSidebarOpen(false)}
-                        className="md:hidden text-ink-400 hover:text-ink-800 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-wash transition-colors"
+                        className="md:hidden text-ink-400 hover:text-ink-800 p-2 min-h-[2.75rem] min-w-[2.75rem] flex items-center justify-center rounded-lg hover:bg-wash transition-colors"
                         aria-label="Close Navigation Menu"
                     >
                         <X size={18} />
@@ -399,7 +399,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                                                 <div className="flex items-center gap-1 shrink-0 ml-1">
                                                                     {seqReadyCount > 0 && (
                                                                         <span
-                                                                            className="text-[9.5px] font-mono px-1 rounded bg-sage-tint text-sage-800 border border-sage-edge"
+                                                                            className="text-[0.59375rem] font-mono px-1 rounded bg-sage-tint text-sage-800 border border-sage-edge"
                                                                             title={`${seqReadyCount} of ${
                                                                                 seqDraftedCount || sceneList.length
                                                                             } scenes have saved offline audio`}
@@ -550,7 +550,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                 <span className="nav-label flex items-center justify-between flex-1 gap-1.5">
                                     <span>{isCheckingUpdates ? 'Checking…' : 'Check for Updates'}</span>
                                     {hasAvailableUpdate && (
-                                        <span className="text-[10px] font-mono font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge shrink-0">
+                                        <span className="text-[0.625rem] font-mono font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge shrink-0">
                                             Update
                                         </span>
                                     )}

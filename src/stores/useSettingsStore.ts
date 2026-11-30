@@ -19,6 +19,9 @@ import {
     NANO_GPT_DEFAULT_MODELS,
     STORAGE_KEYS,
     TTS_PIPELINE_TIERS,
+    applyUiScaleToDom,
+    clampReaderTextSize,
+    clampUiScale,
     migrateAudioDramaSettings,
     resolveStoredApiTimeout,
     type AudioDramaSettings,
@@ -55,6 +58,7 @@ export type ThemeMode = 'light' | 'dark' | string;
 
 export interface SettingsState {
     theme: ThemeMode;
+    uiScale: number;
     enableReview: boolean;
     enableStylePolish: boolean;
     enableAudioDramaDirectionPass: boolean;
@@ -142,6 +146,7 @@ export interface SettingsState {
 export interface SettingsStoreActions {
     setTheme: (nextOrUpdater: ThemeMode | ((prev: ThemeMode) => ThemeMode)) => void;
     toggleTheme: () => void;
+    setUiScale: (scale: number) => void;
     updateSetting: <K extends keyof SettingsState>(
         key: K,
         value: SettingsState[K],
@@ -211,6 +216,7 @@ export function readInitialSettingsState(): SettingsState {
         ? {
               ...DEFAULT_READER_SETTINGS,
               ...savedReader,
+              fontSize: clampReaderTextSize(savedReader.fontSize),
               ttsDevice: savedReader.ttsDevice === 'auto' ? 'wasm' : savedReader.ttsDevice || 'wasm'
           }
         : { ...DEFAULT_READER_SETTINGS };
@@ -238,6 +244,7 @@ export function readInitialSettingsState(): SettingsState {
 
     return {
         theme: readStorageString(STORAGE_KEYS.theme, 'light'),
+        uiScale: clampUiScale(readStorageNullableString(STORAGE_KEYS.uiScale)),
         enableReview: readStorageBool(STORAGE_KEYS.enableReview, true),
         enableStylePolish: readStorageBool(STORAGE_KEYS.enableStylePolish, true),
         enableAudioDramaDirectionPass: readStorageBool(
@@ -403,6 +410,13 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         writeStorageValue(STORAGE_KEYS.theme, next);
     },
 
+    setUiScale: (scale) => {
+        const next = clampUiScale(scale);
+        set({ uiScale: next });
+        applyUiScaleToDom(next);
+        writeStorageValue(STORAGE_KEYS.uiScale, String(next));
+    },
+
     toggleTheme: () => {
         const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
         set({ theme: next });
@@ -509,5 +523,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         const hydrated = readInitialSettingsState();
         set(hydrated);
         applyThemeToDom(hydrated.theme);
+        applyUiScaleToDom(hydrated.uiScale);
     }
 }));

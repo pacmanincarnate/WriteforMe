@@ -42,6 +42,21 @@
             } catch (e) { }
         })();
     </script>
+    <!-- Interface Size, before first paint so a saved size does not flash at 100%. The app
+         re-applies it with the real range (src/config/appearance.ts). -->
+    <script>
+        (function () {
+            try {
+                var scale = Number(localStorage.getItem('ellipsisprose_ui_scale'));
+                var fits = Math.max(100, Math.floor(window.innerWidth / 360 * 20) * 5);
+                scale = Math.min(scale, fits);
+                if (scale >= 85 && scale <= 150 && scale !== 100) {
+                    document.documentElement.style.fontSize = scale + '%';
+                    document.documentElement.style.setProperty('--ui-scale', String(scale / 100));
+                }
+            } catch (e) { }
+        })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="application-name" content="EllipsisProse">
 

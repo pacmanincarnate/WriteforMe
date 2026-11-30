@@ -205,7 +205,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setBlueprintActiveTab(tab.id)}
-                                className={`px-1.5 sm:px-2.5 pt-1.5 pb-2 text-[11px] sm:text-xs font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                                className={`px-1.5 sm:px-2.5 pt-1.5 pb-2 text-[0.6875rem] sm:text-xs font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
                                     active
                                         ? 'text-gold-ink border-gold'
                                         : 'text-ink-500 hover:text-ink-900 border-transparent'
@@ -223,7 +223,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                             <button
                                 type="button"
                                 onClick={handleSaveBlueprintDraft}
-                                className="bg-sage-tint hover:bg-sage-tint-strong border border-sage-edge text-sage-900 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                className="bg-sage-tint hover:bg-sage-tint-strong border border-sage-edge text-sage-900 px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold flex items-center gap-1 cursor-pointer"
                             >
                                 <Check size={12} className="w-3 h-3" /> Save
                             </button>
@@ -233,7 +233,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                     setIsEditingSceneBlueprint(false);
                                     setSceneBlueprintDraft(null);
                                 }}
-                                className="bg-surface hover:bg-lift border border-edge-strong text-ink-700 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                                className="bg-surface hover:bg-lift border border-edge-strong text-ink-700 px-2 py-1 rounded-lg text-[0.6875rem] font-bold cursor-pointer"
                             >
                                 Cancel
                             </button>
@@ -242,7 +242,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                         <button
                             type="button"
                             onClick={() => enterBlueprintEditMode(blueprintActiveTab)}
-                            className="text-[11px] font-bold text-gold-ink bg-gold-tint hover:bg-gold/25 border border-gold-edge px-2 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                            className="text-[0.6875rem] font-bold text-gold-ink bg-gold-tint hover:bg-gold/25 border border-gold-edge px-2 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
                         >
                             <Edit3 size={11} className="w-3 h-3" /> Edit
                         </button>
@@ -257,7 +257,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                         {/* Edit Mode: Core Metadata Strip */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pb-4 border-b border-edge-soft">
                             <div className="space-y-1">
-                                <label className="text-[11px] font-mono font-bold uppercase text-ink-500">Title</label>
+                                <label className="text-[0.6875rem] font-mono font-bold uppercase text-ink-500">Title</label>
                                 <input
                                     type="text"
                                     value={sceneBlueprintDraft.title}
@@ -270,7 +270,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[11px] font-mono font-bold uppercase text-ink-500">
+                                <label className="text-[0.6875rem] font-mono font-bold uppercase text-ink-500">
                                     POV Character
                                 </label>
                                 <input
@@ -286,7 +286,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[11px] font-mono font-bold uppercase text-ink-500">
+                                <label className="text-[0.6875rem] font-mono font-bold uppercase text-ink-500">
                                     Setting
                                 </label>
                                 <input
@@ -302,7 +302,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[11px] font-mono font-bold uppercase text-ink-500">
+                                <label className="text-[0.6875rem] font-mono font-bold uppercase text-ink-500">
                                     Transition Jump
                                 </label>
                                 <input
@@ -1899,7 +1899,7 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                                                 className="flex items-start justify-between gap-2"
                                                             >
                                                                 <div className="min-w-0 flex-1">
-                                                                    <span className="font-mono font-bold uppercase text-[10px] text-ink-500 mr-1.5">
+                                                                    <span className="font-mono font-bold uppercase text-[0.625rem] text-ink-500 mr-1.5">
                                                                         {sf.label}:
                                                                     </span>
                                                                     <span
