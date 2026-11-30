@@ -84,13 +84,28 @@ const SEQUENCE_TITLES = [
     'What Was in the Drawer All Along, and Who Put It There'
 ];
 
+/** A sequence brief the way the arc builder writes it: five labelled paragraphs in one list. */
+const SEQUENCE_BRIEF = [
+    '- **THEMATIC & STRUCTURAL FUNCTION:** This sequence establishes the household\'s courtesy as both real and a decision made alone. Nobody asks about the table because asking would end the arrangement, and the glass already back on the draining board shows the habit being practised in return.',
+    '  - **DRAMATIC ARC & PACING CURVES:** The Friday breathes as a micro-arc of normalcy. The post is stacked in its spot, the ten o\'clock call is kept brief and offstage, and the light moves across the walnut into evening before anyone speaks. Then one laugh lands at the wrong moment and the evening turns fast, clumsy and real until a door shuts on it.',
+    '  - **THREAD PROGRESSION & CONVERGENCE:** The opened drawer collides with the founding image of the glass. A third thread is seeded through the television bleeding through the thin wall. Each thread raises the cost of the others: the drink loosens the question, the wall overhears the aftermath.',
+    '  - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Seraphina is funny, generous and organised around not wanting out loud. Hubert appears only through behaviour. He moves first, then honours the refusal with no pursuit, and his door stays open a long time.',
+    '  - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Write in close third person and never narrate Hubert\'s interior. Do not rush the status quo into two paragraphs; the question must interrupt a fully lived Friday. Keep the house on the crescent to a single object-tied flicker.'
+].join('\n');
+
 const SEQUENCES = SEQUENCE_TITLES.map((title, idx) => ({
     number: idx + 1,
     parent_act: Math.min(ACTS.length, Math.floor(idx / 2) + 1),
     title,
     dramatic_question:
         'Will anyone in the house say out loud what was found, or will they go on setting the table around it for another season?',
-    function: 'Escalating Complication with a False Resolution and a Reversal'
+    function: 'Escalating Complication with a False Resolution and a Reversal',
+    sequence_function: 'Status Quo, Setup and the First Refusal of the Call',
+    tactical_question:
+        'Can Seraphina get through one more ordinary Friday at the walnut table without asking who moved it, and when the silence finally breaks, will she take the answer she is given?',
+    four_corner_movement:
+        'Challenger friction: Hubert moves first, making the question undeniable. Honest Mirror: the glass on the draining board reflects the habit back at her, unnamed.',
+    description: SEQUENCE_BRIEF
 }));
 
 const SCENE_TITLES = [

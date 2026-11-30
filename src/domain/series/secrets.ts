@@ -15,6 +15,7 @@ import type {
     SeriesSecretFields,
     Story
 } from '@/types';
+import { listText } from '@/utils';
 
 /** A reveal anchor no sequence ever matches, so the vault never reveals a hidden layer. */
 export const HIDDEN_REVEAL_SEQUENCE = 99;
@@ -22,7 +23,7 @@ export const HIDDEN_REVEAL_SEQUENCE = 99;
 type VaultSecret = SecretEntry & SeriesSecretFields & Record<string, unknown>;
 
 function clean(val: unknown): string {
-    return typeof val === 'string' ? val.trim() : typeof val === 'number' ? String(val) : '';
+    return typeof val === 'string' ? listText(val) : typeof val === 'number' ? String(val) : '';
 }
 
 function names(val: unknown): string[] {

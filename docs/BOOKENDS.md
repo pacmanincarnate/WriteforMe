@@ -7,6 +7,11 @@ story is going, so scenes can be sound one by one and aimless together.
 With bookends on, the ends of the story are fixed before its middle, and every planner below is
 told where the story is heading. It is an experiment and is off by default.
 
+The front bookend is not the first scene. It is the **first turn**: the event that breaks the status
+quo and opens sequence 2. Sequence 1 is left unanchored so the world, the routines and what there is
+to lose can be built before anything breaks. (The first version anchored sequence 1 too, and its
+outlines ran straight into the plot.)
+
 ## Where it is
 
 Settings, Pipeline: **Bookends Outline**.
@@ -19,11 +24,11 @@ the acts again with the switch off removes the story's bookends.
 
 | Step | Front to back | Bookends |
 | --- | --- | --- |
-| Before the acts | nothing | One call fixes the **closing scene**, then the **opening scene**, then the **midpoint**, each as an event with what is at stake and what it closes off for good. |
+| Before the acts | nothing | One call fixes the **closing scene**, then the **first turn**, then the **midpoint**, each as an event with what is at stake and what it closes off for good. |
 | Acts | planned from the arc | also shown the three fixed points and told to build toward them. |
-| Before the sequences | nothing | Four short calls anchor where each sequence opens and closes, in the order 8 and 1, then 4, then 7 and 2, then 6, 3 and 5. Each call sees the anchors fixed before it. |
-| Sequences | all eight in one call | the same call and the same reviewer, held to the anchors. |
-| Scenes of a sequence | planned in order | the planner states the last scene's event, then the first scene's, then fills the scenes forward between them. It is shown the book's closing scene and the next fixed point ahead, and each scene's goal says how it moves toward that point. |
+| Before the sequences | nothing | Four short calls anchor where sequences 2 to 8 open and close, in the order 8 and 2, then 4, then 7 and 3, then 6 and 5. Each call sees the anchors fixed before it. Sequence 1 is not anchored. |
+| Sequences | all eight in one call | the same call and the same reviewer, held to the anchors. Sequence 1 is told to take its time and stop on the threshold of the first turn. |
+| Scenes of a sequence | planned in order | from sequence 2 on, the planner states the last scene's event, then the first scene's, then fills the scenes forward between them. It is shown the book's closing scene and the next fixed point ahead, and each scene's goal says how it moves toward that point. Sequence 1 is shown only the first turn and told to build the world it will put at risk. |
 
 Scenes are still planned one sequence at a time, after the sequence before it is written. There is
 no beat plan, and the Writer is not shown the destination.
