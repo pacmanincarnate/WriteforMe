@@ -45,6 +45,17 @@ function openFirstScene() {
     row?.click();
 }
 
+/** Runs in the page: opens the first sequence's Scene Studio from the outline. */
+function openFirstSequence() {
+    window.setView('structure');
+    return new Promise((resolve) => {
+        requestAnimationFrame(() => {
+            [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Dashboard')?.click();
+            resolve();
+        });
+    });
+}
+
 /**
  * One entry per screen. `view` is the id `setView` takes. `before` runs in the page once the
  * screen is up. `each` names controls to click one at a time (tabs, mostly), auditing after each
@@ -60,6 +71,7 @@ const SCREENS = [
     { view: 'lore' },
     { view: 'inspector' },
     { view: 'structure', each: '.act-node-btn' },
+    { view: 'sequence_dashboard', before: openFirstSequence },
     { view: 'writer', before: openFirstScene },
     { view: 'directive' },
     { view: 'editorial' },
