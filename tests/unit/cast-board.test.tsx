@@ -253,6 +253,10 @@ describe('the board panel', () => {
             select.value = 'heist';
             select.dispatchEvent(new Event('change', { bubbles: true }));
         });
+        // Picking a genre only shows its sides; the button makes the board.
+        expect('cast_board' in box.story).toBe(false);
+        expect(host.querySelector('[data-testid="cast-board-preview"]')?.textContent).toContain('The crew');
+        act(() => host.querySelector<HTMLButtonElement>('[data-testid="cast-board-preview"] button')!.click());
         expect((box.story.cast_board as CastBoard).genre).toBe('heist');
         expect(host.querySelectorAll('[data-testid^="cast-side-"]')).toHaveLength(4);
         expect(host.textContent).toContain('The board has no theme question yet.');
@@ -266,9 +270,8 @@ describe('the board panel', () => {
             add.dispatchEvent(new Event('change', { bubbles: true }));
         });
         expect((box.story.cast_board as CastBoard).sides[1].members).toEqual(['c2']);
-        const placed = host.querySelector<HTMLButtonElement>('[data-testid="cast-side-1"] button[aria-pressed="true"]')!;
-        expect(placed.textContent).toBe('Dov Hale×');
-        act(() => placed.click());
+        expect(host.querySelector('[data-testid="cast-side-1"]')?.textContent).toContain('Dov Hale');
+        act(() => host.querySelector<HTMLButtonElement>('[data-testid="cast-side-1"] button[aria-label="Remove Dov Hale"]')!.click());
         expect((box.story.cast_board as CastBoard).sides[1].members).toEqual([]);
 
         act(() => {
@@ -301,6 +304,11 @@ describe('guessing the board from the story', () => {
         expect(guessCastGenre(null)).toBeNull();
     });
 
+    it('reads the genre the Overview shows, not other fields of a structured genre', () => {
+        const story = { genre: 'Domestic family saga', style: { genre: { primary_engine: 'Whodunnit mystery', boundaries: 'no war, no romance, no horror' } } };
+        expect(guessCastGenre(story)?.id).toBe('mystery');
+    });
+
     it('shows the guessed sides before there is a board, and starts it from one button', () => {
         const box: { story: CastBoardStory } = {
             story: { cast: web().slice(0, 3), relationships: {}, style: { genre: 'Heist thriller, mostly heist' } }
@@ -322,10 +330,11 @@ describe('guessing the board from the story', () => {
                 )
             );
         render();
-        const guess = host.querySelector('[data-testid="cast-board-guess"]')!;
-        expect(guess.querySelectorAll('li')).toHaveLength(4);
-        act(() => guess.querySelector('button')!.click());
+        const preview = host.querySelector('[data-testid="cast-board-preview"]')!;
+        expect(host.querySelector<HTMLSelectElement>('select')!.value).toBe('heist');
+        expect(preview.querySelectorAll('li')).toHaveLength(4);
+        act(() => preview.querySelector('button')!.click());
         expect((box.story.cast_board as CastBoard).genre).toBe('heist');
-        expect(host.querySelector('[data-testid="cast-board-guess"]')).toBeNull();
+        expect(host.querySelector('[data-testid="cast-board-preview"]')).toBeNull();
     });
 });

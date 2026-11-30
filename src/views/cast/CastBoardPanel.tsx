@@ -6,7 +6,7 @@
  * change nothing; each says what is wrong and how to fix it.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     CAST_BOARD_LIMITS,
     CAST_GENRE_TEMPLATES,
@@ -42,7 +42,11 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
     const checks = useMemo(() => castChecks(story), [story]);
     const cast = (story.cast || []).filter(Boolean);
     const template = board ? castGenreTemplate(board.genre) : null;
+    // Before there is a board, the list picks which template is shown; the guess is the first pick.
     const guess = useMemo(() => (board ? null : guessCastGenre(story)), [board, story]);
+    const [picked, setPicked] = useState<string | null>(null);
+    const previewId = picked ?? guess?.id ?? CAST_GENRE_TEMPLATES[0].id;
+    const preview = board ? null : castGenreTemplate(previewId);
     const warnings = checks.filter((check) => check.severity === 'warn').length;
 
     const save = (next: CastBoard | null): void => {
@@ -103,14 +107,14 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
             <div className="px-5 pb-5 space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <label className="space-y-1 text-xs text-ink-700">
-                        <span className="block font-bold">Sides</span>
+                        <span className="block font-bold">Genre</span>
                         <select
-                            value={board ? board.genre || OWN_SIDES : ''}
-                            onChange={(e) => chooseTemplate(e.target.value)}
+                            value={board ? board.genre || OWN_SIDES : previewId}
+                            onChange={(e) => (board ? chooseTemplate(e.target.value) : setPicked(e.target.value))}
                             aria-label="Cast board template"
                             className={field}
                         >
-                            <option value="">No board</option>
+                            {board && <option value="">No board</option>}
                             <option value={OWN_SIDES}>My own four sides</option>
                             {CAST_GENRE_TEMPLATES.map((genre) => (
                                 <option key={genre.id} value={genre.id}>
@@ -127,7 +131,7 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                                 type="text"
                                 defaultValue={board.theme}
                                 maxLength={CAST_BOARD_LIMITS.theme}
-                                placeholder="The one question the story asks, such as: Is order worth what it costs?"
+                                placeholder="Is order worth what it costs?"
                                 onBlur={(e) => {
                                     if (e.target.value.trim() !== board.theme) save({ ...board, theme: e.target.value.trim() });
                                 }}
@@ -138,29 +142,29 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                     )}
                 </div>
 
-                {guess && (
-                    <div className="space-y-3" data-testid="cast-board-guess">
-                        <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {guess.sides.map((side) => (
-                                <li key={side.label} className="p-3 border border-dashed border-edge-strong rounded-xl">
-                                    <span className="block text-xs font-bold text-ink-900">{side.label}</span>
-                                    <span className="block text-xs text-ink-500">{side.hint}</span>
-                                </li>
-                            ))}
-                        </ol>
+                {!board && (
+                    <div className="space-y-3" data-testid="cast-board-preview">
+                        {preview && (
+                            <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {preview.sides.map((side) => (
+                                    <li key={side.label} className="p-3 border border-dashed border-edge-strong rounded-xl">
+                                        <span className="block text-xs font-bold text-ink-900">{side.label}</span>
+                                        <span className="block text-xs text-ink-500">{side.hint}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
                         <button
                             type="button"
-                            onClick={() => chooseTemplate(guess.id)}
+                            onClick={() => {
+                                chooseTemplate(previewId);
+                                setPicked(null);
+                            }}
                             className="text-xs font-bold px-4 py-2 rounded-xl bg-btn hover:bg-btn-hover text-btn-ink cursor-pointer"
                         >
-                            Start a {guess.name} board
+                            Start board
                         </button>
                     </div>
-                )}
-                {template && (
-                    <p className="text-xs text-ink-500">
-                        {template.help}
-                    </p>
                 )}
 
                 {board && (
@@ -200,17 +204,20 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                                         if (!key || !side.members.includes(key)) return null;
                                         const name = member.name || `Character ${memberIndex + 1}`;
                                         return (
-                                            <button
+                                            <span
                                                 key={`${key}-${memberIndex}`}
-                                                type="button"
-                                                aria-pressed="true"
-                                                title={`Take ${name} off this side`}
-                                                onClick={() => save(placeOnSide(board, key, -1))}
-                                                className="max-w-full text-xs px-2 py-0.5 rounded-full bg-btn text-btn-ink font-bold cursor-pointer inline-flex items-center gap-1"
+                                                className="max-w-full text-xs pl-2 rounded-full bg-btn text-btn-ink font-bold inline-flex items-center"
                                             >
                                                 <span className="truncate">{name}</span>
-                                                <span aria-hidden="true">×</span>
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Remove ${name}`}
+                                                    onClick={() => save(placeOnSide(board, key, -1))}
+                                                    className="shrink-0 px-2 py-0.5 rounded-full cursor-pointer hover:bg-btn-hover"
+                                                >
+                                                    ×
+                                                </button>
+                                            </span>
                                         );
                                     })}
                                     {cast.some((member) => boardKey(member) && !side.members.includes(boardKey(member))) && (
@@ -220,7 +227,7 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                                                 if (e.target.value) save(placeOnSide(board, e.target.value, index));
                                             }}
                                             aria-label={`Add a character to ${side.label || `side ${index + 1}`}`}
-                                            className="max-w-full text-xs px-2 py-0.5 rounded-full border border-dashed border-edge-strong bg-surface text-ink-700 cursor-pointer outline-none"
+                                            className="w-20 shrink-0 text-xs px-2 py-0.5 rounded-full border border-dashed border-edge-strong bg-surface text-ink-700 cursor-pointer outline-none"
                                         >
                                             <option value="">+ Add</option>
                                             {cast.map((member, memberIndex) => {

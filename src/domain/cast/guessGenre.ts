@@ -37,13 +37,23 @@ export interface GenreGuessStory {
     [key: string]: unknown;
 }
 
-const asText = (value: unknown): string =>
-    typeof value === 'string' ? value : value && typeof value === 'object' ? JSON.stringify(value) : '';
+const asText = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** The genre as the Overview shows it: the style's genre line, else the story's own. */
+function genreLine(story: GenreGuessStory): string {
+    const styleGenre = story.style?.genre;
+    if (styleGenre && typeof styleGenre === 'object') {
+        const fields = styleGenre as Record<string, unknown>;
+        const line = [fields.primary_engine, fields.primaryEngine, fields.genre_raw, fields.genre].map(asText).join(' ');
+        if (line.trim()) return line;
+    }
+    return asText(styleGenre) || asText(story.genre);
+}
 
 /** The template that best fits the story, or null when nothing in it points at one. */
 export function guessCastGenre(story: GenreGuessStory | null | undefined): CastGenreTemplate | null {
     if (!story) return null;
-    const genre = `${asText(story.style?.genre)} ${asText(story.genre)}`;
+    const genre = genreLine(story);
     const rest = `${asText(story.concept)} ${asText(story.logline)}`;
     let best: CastGenreTemplate | null = null;
     let bestScore = 0;
