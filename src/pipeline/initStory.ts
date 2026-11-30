@@ -28,6 +28,9 @@ import {
 import {
     buildGenreToneBlocks,
     computePacingRanges,
+    CONTENT_PRESETS,
+    contentDialFromPreset,
+    type ContentPreset,
     extractCharacterBrief,
     extractRelationship,
     formatLoreForPrompt,
@@ -157,6 +160,10 @@ export async function createStoryEntityFromSetup(
     const capturedTitle = (setupDraft.inputTitle || '').trim() || 'My New Story';
     const capturedAuthorNote = setupDraft.inputAuthorNote || '';
     const capturedWritingMode = setupDraft.inputWritingMode || 'novel';
+    const capturedContentPreset =
+        setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
+            ? (setupDraft.inputContentPreset as ContentPreset)
+            : null;
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';
@@ -192,6 +199,7 @@ export async function createStoryEntityFromSetup(
         target_word_count: resolvedTargetWords,
         concept: conceptToUse,
         author_note: capturedAuthorNote,
+        ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
         lore: rawUploadChunks,
         threads: [
             {

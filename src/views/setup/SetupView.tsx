@@ -23,7 +23,13 @@ import {
     writingModeId,
     type WritingModeId
 } from '@/config';
-import { LENGTH_CONTROL } from '@/domain/story';
+import {
+    CONTENT_DIAL_TITLE,
+    CONTENT_LEVELS,
+    CONTENT_PRESETS,
+    LENGTH_CONTROL,
+    type ContentPreset
+} from '@/domain/story';
 
 /** How each mode sounds; the one place the three are told apart. */
 const WRITING_MODE_BLURBS: Record<WritingModeId, string> = {
@@ -55,6 +61,9 @@ export interface SetupViewProps {
     setInputSerialRotation?: (rotation: 'anchored' | 'ensemble') => void;
     inputWritingMode: string;
     setInputWritingMode: (mode: string) => void;
+    /** Content dial preset for the new story; '' leaves it without a dial. Optional so older callers still fit. */
+    inputContentPreset?: string;
+    setInputContentPreset?: (preset: string) => void;
     archetypeOptions: ArchetypeOption[];
     setArchetypeOptions: (options: ArchetypeOption[]) => void;
     importedLoreFiles: LoreFileItem[];
@@ -98,6 +107,8 @@ export function SetupView({
     setInputSerialRotation,
     inputWritingMode,
     setInputWritingMode,
+    inputContentPreset = '',
+    setInputContentPreset,
     archetypeOptions,
     setArchetypeOptions,
     importedLoreFiles,
@@ -324,6 +335,27 @@ export function SetupView({
                 value={inputAuthorNote}
                 onChange={(e) => setInputAuthorNote(e.target.value)}
             />
+
+            {setInputContentPreset && (
+                <div className="mb-4 relative">
+                    <div className="absolute right-3.5 top-3.5 text-ink-400 pointer-events-none">
+                        <ChevronDown size={15} />
+                    </div>
+                    <select
+                        aria-label={CONTENT_DIAL_TITLE}
+                        className="w-full bg-surface border border-edge-strong rounded-xl p-3.5 pr-10 text-xs text-ink-700 focus:border-gold outline-none appearance-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium"
+                        value={inputContentPreset}
+                        onChange={(e) => setInputContentPreset(e.target.value)}
+                    >
+                        <option value="">{CONTENT_DIAL_TITLE}: not set</option>
+                        {(Object.keys(CONTENT_PRESETS) as ContentPreset[]).map((preset) => (
+                            <option key={preset} value={preset}>
+                                {CONTENT_DIAL_TITLE}: {CONTENT_LEVELS[CONTENT_PRESETS[preset]]}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
 
             {/* Import Lore UI */}
             <div

@@ -48,6 +48,7 @@ export const STORAGE_KEYS = {
     draftLoreFiles: 'ellipsisprose_draft_lore_files',
     draftSerial: 'ellipsisprose_draft_serial',
     draftSerialRotation: 'ellipsisprose_draft_serial_rotation',
+    draftContentPreset: 'ellipsisprose_draft_content_preset',
     draftSeriesOpener: 'ellipsisprose_draft_series_opener',
     draftSeriesTitle: 'ellipsisprose_draft_series_title',
     draftTitle: 'ellipsisprose_draft_title',
