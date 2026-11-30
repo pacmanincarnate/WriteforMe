@@ -46,7 +46,6 @@ import {
     throwIfModelStopped
 } from '@/services/llm';
 import { beginCloudActivity } from '@/services/vram';
-import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider, type CliBridgeProviderId } from '@/types';
 
 export const PROMPT_LOG_CAP = LOG_AND_PROMPT_LIMITS.promptLogCap;
@@ -354,13 +353,11 @@ export async function dispatchAI(
     const openRouterSessionId = `ep:${storyKeyForCache}:${activeRole}:${modelKeyForCache}`;
 
     // Mark the start this step's last prompt also had, so the provider reads it back.
-    const cacheSharedPoints = getFeatureOptions().promptCacheMarks
-        ? sharedPrefixPoints(
-              `${storyKeyForCache}:${modelKeyForCache}:${stepNameOf(logName)}`,
-              prompt,
-              markedSplitIndex
-          )
-        : [];
+    const cacheSharedPoints = sharedPrefixPoints(
+        `${storyKeyForCache}:${modelKeyForCache}:${stepNameOf(logName)}`,
+        prompt,
+        markedSplitIndex
+    );
 
     console.log(
         `[AI Call - "${logName}"] Starting request... Model: ${currentModelToUse} | Role: ${activeRole} | Provider: ${targetProvider} | JSON: ${isJson} | MaxTok: ${agentMaxTokens}`

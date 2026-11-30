@@ -71,7 +71,7 @@ export interface SettingsConfirmRequest {
 
 export type SettingsShowToastFn = (message: string, type?: string) => void;
 
-export interface SettingsModelsTabProps {
+export interface SettingsModelsTabProps extends SettingsReasoningProps {
     devProvider: string;
     setDevProvider: (provider: string) => void;
     setApiProvider: (provider: string) => void;
@@ -196,19 +196,8 @@ export interface SettingsModelsTabProps {
     setSettingsTab: (tab: string) => void;
 }
 
-export interface SettingsPipelineTabProps {
-    enableMcpBridge: boolean;
-    setEnableMcpBridge: (enabled: boolean) => void;
-    isMcpConnected: boolean;
-    setMcpRetryTrigger: React.Dispatch<React.SetStateAction<number>>;
-    enableReview: boolean;
-    setEnableReview: (enabled: boolean) => void;
-    enableStylePolish: boolean;
-    setEnableStylePolish: (enabled: boolean) => void;
-    enableAudioDramaDirectionPass: boolean;
-    setEnableAudioDramaDirectionPass: (enabled: boolean) => void;
-    enableEditorialHarnessAutopilot: boolean;
-    setEnableEditorialHarnessAutopilot: (enabled: boolean) => void;
+/** How much each pipeline step may think; shown in Model Options. */
+export interface SettingsReasoningProps {
     thinkingBudgetStoryArc: number;
     setThinkingBudgetStoryArc: (budget: number) => void;
     thinkingBudgetAct: number;
@@ -220,6 +209,19 @@ export interface SettingsPipelineTabProps {
     thinkingBudgetWriting: number;
     setThinkingBudgetWriting: (budget: number) => void;
     setEnableThinkingWriting: (enabled: boolean) => void;
+}
+
+export interface SettingsPipelineTabProps {
+    enableMcpBridge: boolean;
+    setEnableMcpBridge: (enabled: boolean) => void;
+    isMcpConnected: boolean;
+    setMcpRetryTrigger: React.Dispatch<React.SetStateAction<number>>;
+    enableReview: boolean;
+    setEnableReview: (enabled: boolean) => void;
+    enableStylePolish: boolean;
+    setEnableStylePolish: (enabled: boolean) => void;
+    enableEditorialHarnessAutopilot: boolean;
+    setEnableEditorialHarnessAutopilot: (enabled: boolean) => void;
     enableNarrativeLenses: boolean;
     setEnableNarrativeLenses: (enabled: boolean) => void;
     customModes: Record<string, SettingsCustomMode>;
@@ -261,6 +263,8 @@ export interface SettingsPipelineTabProps {
 }
 
 export interface SettingsAudioDramaTabProps {
+    enableAudioDramaDirectionPass: boolean;
+    setEnableAudioDramaDirectionPass: (enabled: boolean) => void;
     story: SettingsStory;
     apiKey: string;
     openRouterKey: string;

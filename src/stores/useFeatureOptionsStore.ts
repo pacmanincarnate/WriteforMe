@@ -23,8 +23,6 @@ export interface FeatureOptions {
     phraseHabitWatch: boolean;
     /** When a new scene names someone the record holds dead, have those paragraphs checked and put right. */
     deadCharacterCheck: boolean;
-    /** Tell Claude where the repeated start of the scene-writing prompt ends, so it is cached. */
-    promptCacheMarks: boolean;
     /** Hold lore the model adds by itself for the author to approve, instead of adding it at once. */
     reviewNewLore: boolean;
     /** Ask the main characters in a scene for their own lines before it is written: 'off', 'key' or 'all'. */
@@ -43,7 +41,6 @@ export const DEFAULT_FEATURE_OPTIONS: FeatureOptions = {
     secretLeakCheck: true,
     phraseHabitWatch: true,
     deadCharacterCheck: true,
-    promptCacheMarks: true,
     reviewNewLore: false,
     characterLines: 'off',
     bookendsOutline: false,

@@ -95,8 +95,8 @@ of normal to read it back, and a cached part is kept for five minutes. So:
   less: each re-read of the scene prompt is about 90% cheaper.
 - A scene written in one turn and never rewritten costs about a quarter more for the marked part.
 
-Settings, Pipeline, **Prompt Cache Marks** turns the mark off. The order stays either way. The
-Logs page already shows how many tokens of each call were read from cache, which is how to see
+The mark is always sent; there is no setting for it. A service that does not take cache marks
+never sees it. The Logs page already shows how many tokens of each call were read from cache, which is how to see
 whether it pays off for a given story and model.
 
 ## Not done
