@@ -9,11 +9,11 @@ import type { SettingsReasoningProps } from './types';
 
 const LEVELS = [
     { value: 0, label: 'Off' },
-    { value: 2048, label: 'Low (2k)' },
-    { value: 4096, label: 'Medium (4k)' },
-    { value: 8192, label: 'High (8k)' },
-    { value: 16384, label: 'X-High (16k)' },
-    { value: 32768, label: 'Ultra (32k)' }
+    { value: 2048, label: 'Low 2k' },
+    { value: 4096, label: 'Medium 4k' },
+    { value: 8192, label: 'High 8k' },
+    { value: 16384, label: 'Very high 16k' },
+    { value: 32768, label: 'Ultra 32k' }
 ] as const;
 
 export const SettingsReasoning: React.FC<SettingsReasoningProps> = ({
@@ -31,9 +31,9 @@ export const SettingsReasoning: React.FC<SettingsReasoningProps> = ({
 }) => {
     const steps = [
         { id: 'story-arc', label: 'Story arc', value: thinkingBudgetStoryArc, set: setThinkingBudgetStoryArc, enable: setEnableThinkingAct },
-        { id: 'act', label: 'Act planner', value: thinkingBudgetAct, set: setThinkingBudgetAct, enable: setEnableThinkingAct },
-        { id: 'scene', label: 'Scene planner', value: thinkingBudgetScene, set: setThinkingBudgetScene, enable: setEnableThinkingScene },
-        { id: 'writing', label: 'Writer', value: thinkingBudgetWriting, set: setThinkingBudgetWriting, enable: setEnableThinkingWriting }
+        { id: 'act', label: 'Acts', value: thinkingBudgetAct, set: setThinkingBudgetAct, enable: setEnableThinkingAct },
+        { id: 'scene', label: 'Scenes', value: thinkingBudgetScene, set: setThinkingBudgetScene, enable: setEnableThinkingScene },
+        { id: 'writing', label: 'Prose', value: thinkingBudgetWriting, set: setThinkingBudgetWriting, enable: setEnableThinkingWriting }
     ];
     return (
         <fieldset className="pt-5 border-t border-edge-strong min-w-0">

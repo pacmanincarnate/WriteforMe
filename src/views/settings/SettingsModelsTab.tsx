@@ -48,10 +48,8 @@ const EMBEDDING_PROVIDER_TABS = PROVIDER_TABS.filter(
 /** The desktop app's own llama.cpp model; offered only where the app can run it. */
 const BUILT_IN_EMBEDDING_TAB = { id: 'llamacpp', label: 'Built-in' } as const;
 
-const OVERRIDE_PROVIDER_TABS = [
-    { id: '', label: 'Inherit (Primary)' },
-    ...PROVIDER_TABS
-] as const;
+/** A step's own service list: the primary model's first, then every service. */
+const OVERRIDE_PROVIDER_TABS = [{ id: '', label: 'Same as primary' }, ...PROVIDER_TABS] as const;
 
 export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
     devProvider,
@@ -846,19 +844,9 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                 />
                             </div>
 
-                            {isRevInherited && (
-                                <div className="flex items-center justify-between px-3.5 py-2.5 bg-mist-100/80 border border-edge-soft rounded-xl text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-ink-600">
-                                            Inheriting Primary:{' '}
-                                            <strong className="font-mono text-ink-800">{revConfig.model}</strong> (
-                                            {revConfig.provider})
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
 
-                            {!isCliBridgeProvider(effRevProv) ? (
+                            {!isRevInherited &&
+                                (!isCliBridgeProvider(effRevProv) ? (
                                 <UniversalModelSearch
                                     label="Review Model Selection"
                                     apiProvider={effRevProv}
@@ -903,7 +891,7 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                         ))}
                                     </select>
                                 </div>
-                            )}
+                            ))}
                         </div>
 
                         {/* Card 3: Prose Model */}
@@ -960,19 +948,9 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                 />
                             </div>
 
-                            {isPrsInherited && (
-                                <div className="flex items-center justify-between px-3.5 py-2.5 bg-mist-100/80 border border-edge-soft rounded-xl text-xs">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-ink-600">
-                                            Inheriting Primary:{' '}
-                                            <strong className="font-mono text-ink-800">{prsConfig.model}</strong> (
-                                            {prsConfig.provider})
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
 
-                            {!isCliBridgeProvider(effPrsProv) ? (
+                            {!isPrsInherited &&
+                                (!isCliBridgeProvider(effPrsProv) ? (
                                 <UniversalModelSearch
                                     label="Prose Model Selection"
                                     apiProvider={effPrsProv}
@@ -1017,7 +995,7 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                                         ))}
                                     </select>
                                 </div>
-                            )}
+                            ))}
                         </div>
 
                         {/* Card 4: Embedding Provider Toggle */}

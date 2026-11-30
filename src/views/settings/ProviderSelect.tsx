@@ -24,7 +24,7 @@ export const ProviderSelect: React.FC<ProviderSelectProps> = ({ name, value, opt
         aria-label={name}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full sm:w-64 bg-surface border border-edge-strong rounded-xl px-3.5 py-2 text-xs font-bold text-ink-900 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors cursor-pointer"
+        className="w-full sm:w-64 bg-surface border border-edge-strong rounded-lg px-2.5 py-1.5 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors cursor-pointer"
     >
         {options.map((option) => (
             <option key={option.id} value={option.id}>

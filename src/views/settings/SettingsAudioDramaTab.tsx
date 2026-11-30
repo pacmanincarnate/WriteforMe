@@ -862,22 +862,20 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                 </div>
             </div>
 
-            <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
-                <div className="space-y-0.5 pr-4">
-                    <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
+            <div className="p-4 sm:p-5 rounded-xl border border-edge-strong bg-surface space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                    <h4 className="text-xs font-bold text-ink-900 uppercase font-mono tracking-wider">
                         Voice Director Pass
-                    </span>
-                    <p className="text-xs text-ink-500">
-                        After a scene is drafted, it is checked in code for how expressive its script is. Only if it
-                        scores low, one extra call adds [cues], mid-line [pivots] and [pause]/[sigh]/[laugh] sounds
-                        without changing the spoken words.
-                    </p>
+                    </h4>
+                    <Switch
+                        checked={enableAudioDramaDirectionPass}
+                        onChange={setEnableAudioDramaDirectionPass}
+                        name="Voice Director Pass"
+                    />
                 </div>
-                <Switch
-                    checked={enableAudioDramaDirectionPass}
-                    onChange={setEnableAudioDramaDirectionPass}
-                    name="Voice Director Pass"
-                />
+                <p className="text-xs text-ink-500 text-pretty">
+                    Adds cues and pauses to a flat scene. One extra call, only when a scene needs it.
+                </p>
             </div>
 
             <SettingsBackgroundMusic
