@@ -59,6 +59,11 @@ export interface AudioDramaSettings {
     narratorPauseMs: number;
     scenePauseGapMs: number;
     roomToneDb: number;
+    /** Lay generated music under exported MP3s (needs the ACE-Step model). */
+    backgroundMusic: boolean;
+    musicModelId: string;
+    /** Loudness of the music between lines, in dBFS. */
+    musicVolumeDb: number;
     targetLufsDialogue: number;
     targetLufsNarration: number;
     truePeakLimitDb: number;
@@ -207,6 +212,9 @@ export const DEFAULT_AUDIO_DRAMA_SETTINGS: AudioDramaSettings = {
     narratorPauseMs: 250,
     scenePauseGapMs: 2000,
     roomToneDb: -58.0,
+    backgroundMusic: false,
+    musicModelId: 'ace-step',
+    musicVolumeDb: -30,
     targetLufsDialogue: -18.0,
     targetLufsNarration: -16.5,
     truePeakLimitDb: -1.5,

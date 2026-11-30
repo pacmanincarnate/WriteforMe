@@ -40,6 +40,7 @@ import {
 } from '@/domain/audio';
 import { fetchWithTimeout } from '@/services/http';
 import { studioCacheStore } from '@/services/storage';
+import { SettingsBackgroundMusic } from './SettingsBackgroundMusic';
 import type { SettingsAudioDramaTabProps, SettingsCastMember } from './types';
 
 function formatBackendBadge(
@@ -857,6 +858,11 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                     </div>
                 </div>
             </div>
+
+            <SettingsBackgroundMusic
+                audioDramaSettings={audioDramaSettings}
+                updateAudioDramaSetting={updateAudioDramaSetting}
+            />
 
             {/* Cast Voice Roster & Automated Voice Profiles with Auditioning */}
             <div className="p-4 sm:p-5 rounded-xl border border-edge-strong bg-surface space-y-4">

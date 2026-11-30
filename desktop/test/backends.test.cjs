@@ -164,3 +164,20 @@ test('Breeze 2 comes from the audio.cpp package, the only build its server can l
     assert.deepEqual(wave1.files.map((f) => f.to), ['Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf']);
     assert.match(wave1.files[0].url, /^https:\/\/huggingface\.co\/audio-cpp\/audio\.cpp-gguf\/resolve\/main\/Breeze-TTS-2-GGUF\//);
 });
+
+test('the music preset finds the optional ACE-Step pack in the models folder', () => {
+    const fs = require('fs');
+    const { WAVE_FILES } = require('../lib/audiocppConfig.cjs');
+    assert.ok(WAVE_FILES.includes('config_wave4_music.json'));
+    const pack = AUDIO_MODEL_PACKS.find((p) => p.id === 'wave4');
+    assert.deepEqual(pack.files.map((f) => f.to), ['ACE-Step1.5-GGUF/xl-turbo-q8dit/ace-step-1.5-xl-turbo-q8dit.gguf']);
+    assert.match(pack.files[0].url, /^https:\/\/huggingface\.co\/CaptainArni\/audio\.cpp-gguf\/resolve\/main\/ACE-Step1\.5-GGUF\/xl-turbo-q8dit\//);
+
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'audiocpp', 'config_wave4_music.json'), 'utf8'));
+    const modelsDir = path.join('U', 'models');
+    const out = rewriteConfig(cfg, { modelsDir, backend: 'vulkan', aliases: modelAliases(AUDIO_MODEL_PACKS) });
+    assert.equal(out.backend, 'vulkan');
+    assert.equal(out.models[0].family, 'ace_step');
+    assert.equal(out.models[0].task, 'gen');
+    assert.equal(out.models[0].path, path.join(modelsDir, 'ACE-Step1.5-GGUF', 'xl-turbo-q8dit', 'ace-step-1.5-xl-turbo-q8dit.gguf'));
+});

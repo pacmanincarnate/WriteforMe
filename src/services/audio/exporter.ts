@@ -15,15 +15,19 @@ import {
     hasAudibleSpeech,
     getLiveStoryForAudio,
     levelSamplesToLufs,
+    mixMusicBed,
     parseAudioDramaScript,
+    resampleMono,
     sceneAudioText,
     speakAs,
-    type AudioStoryLike
+    type AudioStoryLike,
+    type MusicCue
 } from '@/domain/audio';
 import { downloadBlob } from '@/services/browser';
 import { ensureLameJs } from '@/services/documents';
 import { cleanAndTrimAudioBuffer } from './codec';
 import { logAudioStageComplete, logAudioStageError, logAudioStageStart } from './logger';
+import type { MusicRenderer } from './music';
 import { runStudioRenderJob, type StudioRenderJobResult } from './studioPipeline';
 import { synthesizeAudioDramaChunk, type TtsChunkInput } from './synthesizer';
 
@@ -112,12 +116,16 @@ export interface StitchAudioClipItem {
     blob: Blob;
     label?: string;
     pauseAfterMs?: number | null;
+    /** What music to lay under this clip, when the export has a `music` renderer. */
+    musicCue?: MusicCue | null;
 }
 
 export interface StitchBlobsOptions {
     kbps?: number;
     defaultPauseMs?: number;
     endPaddingMs?: number;
+    /** Background music: where the clips come from and how loud they sit between lines. */
+    music?: { render: MusicRenderer; musicDb?: number } | null;
     onProgress?: ((info: { current: number; total: number; label: string }) => void) | null;
 }
 
@@ -1191,7 +1199,8 @@ export async function stitchAudioBlobsToMp3(
         throw new Error('No audio clips available to stitch.');
     }
 
-    if (list.length === 1) {
+    const music = options.music || null;
+    if (list.length === 1 && !(music && list[0].musicCue)) {
         const singleBlob = list[0].blob;
         const mime = String(singleBlob.type || '').toLowerCase();
         if (mime.includes('mpeg') || mime.includes('mp3')) {
@@ -1310,22 +1319,20 @@ export async function stitchAudioBlobsToMp3(
             // remaining clips are only measured, not encoded.
             if (silentLabels.length > 0) continue;
 
-            if (audioBuf.sampleRate === targetSampleRate) {
-                for (let s = 0; s < monoSamples.length; s++) {
-                    pushFloatSample(monoSamples[s]);
+            let clipSamples = resampleMono(monoSamples, audioBuf.sampleRate, targetSampleRate);
+            if (music && item.musicCue) {
+                const bed = await music.render(item.musicCue, clipSamples.length / targetSampleRate);
+                if (bed) {
+                    clipSamples = mixMusicBed(
+                        clipSamples,
+                        resampleMono(bed.samples, bed.sampleRate, targetSampleRate),
+                        targetSampleRate,
+                        music.musicDb === undefined ? {} : { musicDb: music.musicDb }
+                    );
                 }
-            } else {
-                const ratio = audioBuf.sampleRate / targetSampleRate;
-                const outLen = Math.round(monoSamples.length / ratio);
-                for (let s = 0; s < outLen; s++) {
-                    const srcIdx = s * ratio;
-                    const idxFloor = Math.floor(srcIdx);
-                    const idxCeil = Math.min(monoSamples.length - 1, idxFloor + 1);
-                    const frac = srcIdx - idxFloor;
-                    const sample =
-                        monoSamples[idxFloor] * (1 - frac) + monoSamples[idxCeil] * frac;
-                    pushFloatSample(sample);
-                }
+            }
+            for (let s = 0; s < clipSamples.length; s++) {
+                pushFloatSample(clipSamples[s]);
             }
 
             encodedClipCount++;
