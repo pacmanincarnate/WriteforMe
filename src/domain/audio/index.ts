@@ -8,3 +8,4 @@ export * from './dsp';
 export * from './readerPlayback';
 export * from './performanceSheet';
 export * from './pronunciation';
+export * from './musicBed';

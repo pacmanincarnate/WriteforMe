@@ -10,7 +10,12 @@
 const fs = require('fs');
 const path = require('path');
 
-const WAVE_FILES = ['config_wave1_breeze.json', 'config_wave2_drama3.json', 'config_wave3_verifier.json'];
+const WAVE_FILES = [
+    'config_wave1_breeze.json',
+    'config_wave2_drama3.json',
+    'config_wave3_verifier.json',
+    'config_wave4_music.json'
+];
 const PATH_KEYS = ['path', 'weights', 'codec_weights', 'vad_weights'];
 
 /** Which models-folder file a preset path refers to, by file name. */
@@ -47,7 +52,7 @@ function rewriteConfig(cfg, { modelsDir, backend, aliases }) {
 }
 
 /**
- * Writes the three wave presets into outDir. Returns outDir.
+ * Writes the wave presets into outDir. Returns outDir.
  * @param {{templatesDir:string,outDir:string,modelsDir:string,backend:string,packs:object[]}} o
  */
 function writeWaveConfigs({ templatesDir, outDir, modelsDir, backend, packs }) {

@@ -42,6 +42,11 @@ runtime fails with `missing model package file 'config_json'`.
 Before this was fixed the downloaders fetched such files into `models/breeze2`. That folder is no
 longer read and can be deleted (about 9.8 GB).
 
+## Background music
+
+The optional ACE-Step pack and its `config_wave4_music.json` preset are described in
+[BACKGROUND_MUSIC.md](BACKGROUND_MUSIC.md).
+
 ## Checked on real Windows
 
 The CUDA install of v0.9.6 ran on a real Windows PC. The Vulkan and CPU zips are matched by pattern

@@ -23,6 +23,7 @@ import {
     exportSceneAudioMp3,
     removeSilentSequenceAudio,
     stitchAudioBlobsToMp3,
+    stitchExportMp3,
     storedAudioHasVoice,
     type DeferredSceneExportResult,
     type ExportedSceneAudioResult,
@@ -290,6 +291,9 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
     getLlmKeysRef.current = getLlmKeys;
     const continuousAutopilotRef = useRef(continuousAutopilot);
     continuousAutopilotRef.current = continuousAutopilot;
+    const warnNoMusic = useCallback((reason: string) => {
+        showToastRef.current(`Exporting without background music. ${reason}`, 'warning');
+    }, []);
 
     const storyId = story?.id ?? '';
 
@@ -736,7 +740,14 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                                     /\s+/g,
                                     '_'
                                 );
-                            downloadBlob(storedRecord.blob, fileName);
+                            downloadBlob(
+                                await stitchExportMp3(
+                                    currentStory,
+                                    [{ blob: storedRecord.blob, label: fileName, seqIdx: targetSeq, sceneIdx: targetScene }],
+                                    { settings: audioDramaSettingsRef.current, onUnavailable: warnNoMusic }
+                                ),
+                                fileName
+                            );
                             showToastRef.current(`Downloaded saved MP3: ${fileName}`, 'success');
                             return;
                         } finally {
@@ -760,8 +771,9 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
             );
 
             try {
+                const withMusic = Boolean(audioDramaSettingsRef.current.backgroundMusic);
                 const rawResult = await generateAndStoreSceneAudio(targetSeq, targetScene, {
-                    triggerDownload: true,
+                    triggerDownload: !withMusic,
                     forceRegenerate: true,
                     forceRerender: true,
                     forceRecalibrate: false,
@@ -778,6 +790,18 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                 });
                 const result =
                     'deferred' in rawResult ? await rawResult.finalize() : rawResult;
+                const voiceBlob = result.mp3Blob || result.blob;
+                if (withMusic && voiceBlob) {
+                    // The stored scene stays voice-only; music goes into the download alone.
+                    downloadBlob(
+                        await stitchExportMp3(
+                            currentStory,
+                            [{ blob: voiceBlob, label: result.fileName, seqIdx: targetSeq, sceneIdx: targetScene }],
+                            { settings: audioDramaSettingsRef.current, onUnavailable: warnNoMusic }
+                        ),
+                        String(result.fileName).replace(/\.wav$/i, '.mp3')
+                    );
+                }
                 showToastRef.current(`MP3 downloaded: ${result.fileName}`, 'success');
             } catch (err) {
                 console.error('Failed to export scene MP3:', err);
@@ -1002,9 +1026,9 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                         `Stitching ${plan.items.length} scene audio track(s) for Sequence ${plan.seqNum}...`,
                         'info'
                     );
-                    const mp3Blob = await stitchAudioBlobsToMp3(plan.items, {
-                        kbps: 128,
-                        defaultPauseMs: 2000,
+                    const mp3Blob = await stitchExportMp3(currentStory, plan.items, {
+                        settings: audioDramaSettingsRef.current,
+                        onUnavailable: warnNoMusic,
                         onProgress: ({ current, total, label }) => {
                             if (total > 1) {
                                 showToastRef.current(
@@ -1063,7 +1087,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
             );
 
             try {
-                const generatedItems: Array<{ blob: Blob; label: string }> = [];
+                const generatedItems: Array<{ blob: Blob; label: string; seqIdx: number; sceneIdx: number }> = [];
                 const sceneHashes: Record<string, string> = {};
                 let totalDurationSec = 0;
                 for (let di = 0; di < draftedIndices.length; di++) {
@@ -1088,7 +1112,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                         'deferred' in rawScResult ? await rawScResult.finalize() : rawScResult;
                     const blob = scResult?.mp3Blob || scResult?.blob;
                     if (blob) {
-                        generatedItems.push({ blob, label: `Scene ${seqNum}.${sIdx + 1}` });
+                        generatedItems.push({ blob, label: `Scene ${seqNum}.${sIdx + 1}`, seqIdx: targetSeq, sceneIdx: sIdx });
                         totalDurationSec += Number(scResult?.durationSec || 0);
                         sceneHashes[String(sIdx)] =
                             scResult?.textHash ||
@@ -1129,7 +1153,16 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     /\s+/g,
                     '_'
                 );
-                downloadBlob(stitchedBlob, fileName);
+                // The stored sequence clip stays voice-only; music goes into the download alone.
+                downloadBlob(
+                    audioDramaSettingsRef.current.backgroundMusic
+                        ? await stitchExportMp3(currentStory, generatedItems, {
+                              settings: audioDramaSettingsRef.current,
+                              onUnavailable: warnNoMusic
+                          })
+                        : stitchedBlob,
+                    fileName
+                );
 
                 if (
                     activeAudioStore &&
@@ -1245,9 +1278,9 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         );
 
         try {
-            const mp3Blob = await stitchAudioBlobsToMp3(plan.items, {
-                kbps: 128,
-                defaultPauseMs: 2000,
+            const mp3Blob = await stitchExportMp3(currentStory, plan.items, {
+                settings: audioDramaSettingsRef.current,
+                onUnavailable: warnNoMusic,
                 onProgress: ({ current, total, label }) => {
                     if (total > 1) {
                         showToastRef.current(
