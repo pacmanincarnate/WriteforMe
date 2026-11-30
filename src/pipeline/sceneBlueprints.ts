@@ -25,6 +25,7 @@ import {
     resolveSequenceParentAct,
     type ContinuityStoryState
 } from '@/domain/continuity';
+import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
 import {
     applyCascadingNameReplacements as domainApplyCascadingNameReplacements,
     auditEntityNamesAndPlaces as domainAuditEntityNamesAndPlaces,
@@ -235,14 +236,9 @@ export async function generateScenes(
                     'cast names',
                     'active characters'
                 ]) || '';
-            const rawCharTokens = rawCharactersPresent
-                ? rawCharactersPresent
-                      .split(/[,;\n]+|(?:\band\b)/i)
-                      .map((s) => s.trim().replace(/^-\s*/, ''))
-                      .filter(Boolean)
-                : [];
+            const rawCharTokens = splitCharacterList(rawCharactersPresent);
             const hadCharPlaceholder = rawCharTokens.some((s) => isSerializationPlaceholder(s));
-            const charList = rawCharTokens.filter((s) => !isSerializationPlaceholder(s));
+            const charList = cleanCharacterNames(rawCharTokens);
 
             const rawModalityHand =
                 getField('modality_hand', [

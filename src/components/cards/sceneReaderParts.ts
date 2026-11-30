@@ -5,7 +5,7 @@
  */
 
 import { parseValueShiftInput } from '@/domain/story';
-import { isSerializationPlaceholder } from '@/utils';
+import { cleanCharacterNames } from '@/domain/continuity/characterNames';
 import type { SceneRowData } from './SceneRow';
 
 export interface SceneReaderPart {
@@ -37,20 +37,7 @@ export function valueShiftLabel(raw: unknown): string {
 
 /** The names on a scene, whether it stores them as a list, objects or one comma-separated line. */
 export function sceneCastNames(scene: SceneRowData): string[] {
-    const clean = (raw: unknown): string[] => {
-        const names = Array.isArray(raw)
-            ? raw.map((n) =>
-                  typeof n === 'string'
-                      ? n
-                      : String((n as { name?: unknown } | null)?.name || n || '')
-              )
-            : typeof raw === 'string'
-              ? raw.split(/[,;\n]+/).map((n) => n.trim().replace(/^-\s*/, ''))
-              : [];
-        return names
-            .map((n) => n.trim())
-            .filter((n) => Boolean(n) && !isSerializationPlaceholder(n));
-    };
+    const clean = cleanCharacterNames;
     const present = clean(scene.characters_present);
     return present.length > 0 ? present : clean(scene.cast_names);
 }
