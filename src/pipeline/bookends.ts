@@ -1,6 +1,6 @@
 /**
  * @module pipeline/bookends
- * Bookends outlining: one call fixes the closing scene, the opening scene and the midpoint, then a
+ * Bookends outlining: one call fixes the closing scene, the first turn and the midpoint, then a
  * few short calls anchor the sequences from the ends inward. The act, sequence and scene planners
  * read the result from `story.bookends`. See `docs/BOOKENDS.md`.
  */
@@ -99,7 +99,7 @@ async function askTwice<T>(ask: (attempt: number) => Promise<T | null>): Promise
 }
 
 /**
- * Fixes the closing scene, the opening scene and the midpoint, and stores them on the story with an
+ * Fixes the closing scene, the first turn and the midpoint, and stores them on the story with an
  * empty spine. Returns nothing, and leaves the story without bookends, when the model does not
  * answer in a usable form twice: the outline then goes ahead front to back.
  */
@@ -110,7 +110,7 @@ export async function planDestination(ctx: PipelineRuntimeContext): Promise<Stor
         const destination = await askTwice(async (attempt) =>
             parseDestination(
                 await ctx.callAI(
-                    `${context}\n\nFIX THE CLOSING SCENE, THEN THE OPENING SCENE, THEN THE MIDPOINT`,
+                    `${context}\n\nFIX THE CLOSING SCENE, THEN THE FIRST TURN, THEN THE MIDPOINT`,
                     BOOKENDS_PROMPTS.bookendsDestination,
                     false,
                     attempt === 1 ? 'Bookends Destination' : 'Bookends Destination (Retry)',
@@ -118,7 +118,7 @@ export async function planDestination(ctx: PipelineRuntimeContext): Promise<Stor
                 )
             )
         );
-        if (!destination) throw new Error('The reply held no closing scene, opening scene and midpoint.');
+        if (!destination) throw new Error('The reply held no closing scene, first turn and midpoint.');
         await saveBookends(ctx, { destination, spine: [] });
         return destination;
     } catch (e) {
@@ -131,7 +131,7 @@ export async function planDestination(ctx: PipelineRuntimeContext): Promise<Stor
 }
 
 /**
- * Anchors the eight sequences from the ends inward, one short call per round, each shown the
+ * Anchors sequences 2 to 8 from the ends inward, one short call per round, each shown the
  * anchors fixed before it. A story without a destination is left alone. A round that fails twice
  * stops the spine there: the sequence planner is still held to the anchors that were made.
  */

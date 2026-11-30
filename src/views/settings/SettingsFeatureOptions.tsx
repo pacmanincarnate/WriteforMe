@@ -45,7 +45,7 @@ const TOGGLES: Array<{ key: BooleanOption; title: string; help: string; inverted
     {
         key: 'bookendsOutline',
         title: 'Bookends Outline',
-        help: 'Experimental. Fixes the story\u2019s last scene, first scene and midpoint before planning acts and sequences, then plans toward them. Adds five short calls per outline. Takes effect the next time a story is outlined.'
+        help: 'Experimental. Fixes the story\u2019s last scene, inciting incident and midpoint before planning acts and sequences, then plans toward them. Adds five short calls per outline. Takes effect the next time a story is outlined.'
     }
 ];
 
