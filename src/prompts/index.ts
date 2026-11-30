@@ -13,6 +13,7 @@ export { EDITORIAL_PROMPTS } from './tiers/editorial';
 export { SERIES_PROMPTS } from './tiers/series';
 export { SERIAL_PROMPTS } from './tiers/serial';
 export { SAFEGUARD_PROMPTS } from './tiers/safeguards';
+export { BOOKENDS_PROMPTS } from './tiers/bookends';
 
 import { buildWritingSystemPrompt } from './systemPrompt';
 import { CONCEPT_PROMPTS } from './tiers/concept';
