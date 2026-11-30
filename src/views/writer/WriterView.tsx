@@ -52,18 +52,10 @@ import type {
     WriterTargetEpistemicDelta,
     WriterViewProps
 } from './types';
+import { cleanCharacterNames } from '@/domain/continuity/characterNames';
 
 function extractCleanNames(raw: unknown): string[] {
-    if (!Array.isArray(raw)) return [];
-    return raw
-        .map((x) => {
-            if (typeof x === 'string') return x.trim();
-            if (x && typeof x === 'object' && 'name' in x) {
-                return String((x as { name?: unknown }).name || '').trim();
-            }
-            return String(x || '').trim();
-        })
-        .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
+    return Array.isArray(raw) ? cleanCharacterNames(raw) : [];
 }
 
 function parseLooseCharacterList(val: unknown): string[] {

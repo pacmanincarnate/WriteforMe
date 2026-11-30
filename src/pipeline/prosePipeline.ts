@@ -89,6 +89,7 @@ import {
 } from '@/utils';
 import { checkSceneForSecretLeaks } from './secretLeak';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
 import {
     asArray,
     asNumber,
@@ -791,18 +792,11 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 const insertedRawDesc = extractXML('description');
 
                 const rawCharactersPresent = extractXML('characters_present');
-                const parsedBridgeTokens = rawCharactersPresent
-                    ? rawCharactersPresent
-                          .split(/[,;\n]+|(?:\band\b)/i)
-                          .map((cs) => cs.trim().replace(/^-\s*/, ''))
-                          .filter(Boolean)
-                    : [];
+                const parsedBridgeTokens = splitCharacterList(rawCharactersPresent || '');
                 const bridgeHadPlaceholder = parsedBridgeTokens.some((cs) =>
                     isSerializationPlaceholder(cs)
                 );
-                const cleanBridgeTokens = parsedBridgeTokens.filter(
-                    (cs) => !isSerializationPlaceholder(cs)
-                );
+                const cleanBridgeTokens = cleanCharacterNames(parsedBridgeTokens);
                 const fallbackSceneCast = (
                     Array.isArray(scene.characters_present) && scene.characters_present.length > 0
                         ? asArray(scene.characters_present)
