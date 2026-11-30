@@ -183,6 +183,8 @@ export interface PipelineRuntimeContext {
         inputSerial?: boolean;
         /** 'anchored' keeps the lead in every arc; 'ensemble' lets anyone sit an arc out. */
         inputSerialRotation?: string;
+        /** Content dial preset for the new story: 'restrained', 'mature', 'unflinching' or ''. */
+        inputContentPreset?: string;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;

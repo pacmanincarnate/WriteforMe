@@ -28,8 +28,7 @@ import {
     WRITING_MODE_LABELS,
     WRITING_MODE_ORDER,
     WRITING_MODE_TITLE,
-    writingModeId,
-    writingModeLabel
+    writingModeId
 } from '@/config';
 import {
     STORY_SO_FAR_BLOATED_WORD_THRESHOLD,
@@ -527,14 +526,14 @@ export function DashboardView({
 
                     </div>
 
-                    <FoldedSection
-                        title={WRITING_MODE_TITLE}
-                        summary={writingModeLabel(story.writing_mode)}
-                    >
+                    <div className="bg-surface rounded-2xl border border-edge shadow-sm px-5 sm:px-8 py-3 min-h-[4rem] flex flex-col sm:flex-row sm:items-center gap-3">
+                        <span id="overview-writing-mode" className="flex-1 text-[0.9375rem] font-semibold text-ink-900">
+                            {WRITING_MODE_TITLE}
+                        </span>
                         <div
                             className="flex flex-col sm:flex-row p-1 bg-inset rounded-xl border border-edge gap-1"
                             role="radiogroup"
-                            aria-label={WRITING_MODE_TITLE}
+                            aria-labelledby="overview-writing-mode"
                         >
                             {WRITING_MODE_ORDER.map((mode) => {
                                 const picked = writingModeId(story.writing_mode) === mode;
@@ -586,7 +585,7 @@ export function DashboardView({
                                 );
                             })}
                         </div>
-                    </FoldedSection>
+                    </div>
 
                     {/* Macro Story Arc & Thematic Thesis Card (Tier 1.1) */}
                     <FoldedSection

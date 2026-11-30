@@ -9,6 +9,7 @@ import React from 'react';
 import {
     CONTENT_CATEGORIES,
     CONTENT_CATEGORY_LABELS,
+    CONTENT_DIAL_TITLE,
     CONTENT_LEVEL_NAMES,
     CONTENT_LEVELS,
     CONTENT_VEIL_TOPICS,
@@ -55,7 +56,7 @@ export function ContentDialPanel<TStory extends ContentDialStory>({ story, setSt
         <div className="pt-4 border-t border-edge-soft space-y-3" data-testid="content-dial">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                    <span className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">Content Dial</span>
+                    <span className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">{CONTENT_DIAL_TITLE}</span>
                     <p className="text-xs text-ink-500">
                         How far the story goes on the page. Planning and writing are both told. A limit is a ceiling,
                         not a target.
@@ -64,7 +65,7 @@ export function ContentDialPanel<TStory extends ContentDialStory>({ story, setSt
                 <select
                     value={preset}
                     onChange={(e) => choosePreset(e.target.value)}
-                    aria-label="Content dial preset"
+                    aria-label={`${CONTENT_DIAL_TITLE} preset`}
                     className={`${field} sm:w-48`}
                 >
                     <option value="">Not set</option>

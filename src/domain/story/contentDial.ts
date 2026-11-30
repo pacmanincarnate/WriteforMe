@@ -6,6 +6,9 @@
  * that carries the author's note carries it too. A story with no dial is written as before.
  */
 
+/** The one name for the dial, on the New Story page and the Overview. */
+export const CONTENT_DIAL_TITLE = 'Content dial';
+
 export const CONTENT_CATEGORIES = ['violence', 'sex', 'horror', 'cruelty', 'drugs'] as const;
 export type ContentCategory = (typeof CONTENT_CATEGORIES)[number];
 
