@@ -6,6 +6,7 @@ Settings, Image Generation offers **OpenAI (GPT Image)** as an Image API Provide
 - **Models:** the list is `OPENAI_IMAGE_MODELS` in `src/config/models.ts`, kept by hand. "Custom / Other Model ID..." takes any id OpenAI adds later. The default is `DEFAULT_IMAGE_MODELS.openai`.
 - **Size:** the app's aspect ratios map to the three sizes every GPT Image model accepts: square `1024x1024`, wide `1536x1024`, tall `1024x1536` (`openAiImageSize`).
 - **Format:** images are requested as JPEG so stored art stays small. Quality is left at OpenAI's `auto`.
+- **Portraits:** when the characters in a picture have portraits, the request goes to `/v1/images/edits` with them attached. See `docs/IMAGE_REFERENCES.md`.
 - OpenAI may ask for organization verification before an account can use GPT Image models; its error message is shown as is.
 
 ## Code

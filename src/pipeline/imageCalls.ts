@@ -49,7 +49,12 @@ export async function generateLoggedImage(
             ...(failed ? { isError: true, error: message, errors: [message] } : {}),
             provider,
             modelUsed: model,
-            parameters: { aspectRatio },
+            parameters: {
+                aspectRatio,
+                ...(config.references?.length
+                    ? { referenceImages: config.references.map((reference) => reference.name) }
+                    : {})
+            },
             prompt,
             durationSec: ((performance.now() - startedAt) / 1000).toFixed(2),
             promptTokens,
