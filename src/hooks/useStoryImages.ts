@@ -19,6 +19,10 @@ import {
 import { formatSceneSummary, getSceneActiveCast, type ActiveCastMember } from '@/domain/story';
 import {
     cleanImagePrompt,
+    coverReferenceCast,
+    loadPortraitReferences,
+    sceneReferenceCast,
+    takesImageReferences,
     type ComfyStatusInfo,
     type ComfyOptionsCatalog
 } from '@/services/images';
@@ -119,7 +123,11 @@ export interface UseStoryImagesResult {
     setNewStyleName: Dispatch<SetStateAction<string>>;
     newStyleDesc: string;
     setNewStyleDesc: Dispatch<SetStateAction<string>>;
-    callImageAPI: (prompt: string, aspectRatio?: string) => Promise<string>;
+    callImageAPI: (
+        prompt: string,
+        aspectRatio?: string,
+        shown?: ReadonlyArray<Partial<CastMember>>
+    ) => Promise<string>;
     generateCoverImage: () => Promise<void>;
     updateCharacterPortrait: (
         c: (Partial<CastMember> & Record<string, unknown>) | null | undefined,
@@ -469,9 +477,18 @@ export function useStoryImages({
     }, [storyId, selectedSequence, selectedScene, activeBeatsLength, imageStore]);
 
     const callImageAPI = useCallback(
-        (prompt: string, aspectRatio = '1:1'): Promise<string> => {
+        async (
+            prompt: string,
+            aspectRatio = '1:1',
+            shown: ReadonlyArray<Partial<CastMember>> = []
+        ): Promise<string> => {
             const keys = getLlmKeys ? getLlmKeys() : { apiKey, openRouterKey };
+            // The people in the picture bring their portraits, where the provider can look at them.
+            const references = takesImageReferences(imageProvider, imageModel)
+                ? await loadPortraitReferences(imageStore, storyId, shown)
+                : [];
             return generateLoggedImage(prompt, aspectRatio, {
+                references,
                 provider: imageProvider,
                 model: imageModel,
                 apiKey: imageApiKey,
@@ -510,7 +527,9 @@ export function useStoryImages({
             imageApiKey,
             imageModel,
             imageProvider,
-            openRouterKey
+            imageStore,
+            openRouterKey,
+            storyId
         ]
     );
 
@@ -559,7 +578,11 @@ BEGIN GENERATING IMAGE PROMPT`;
             const styleDescription = styleObj ? styleObj.description : '';
             const finalPrompt = appendImageStylePrompt(cleanImagePrompt(promptBase), styleDescription);
 
-            const dataUrl = await callImageAPI(finalPrompt, '3:4');
+            const dataUrl = await callImageAPI(
+                finalPrompt,
+                '3:4',
+                coverReferenceCast((story.cast || []) as CastMember[])
+            );
             await imageStore.saveImage(`cover_${String(story.id)}`, dataUrl);
             setLoadedImages((prev) => ({ ...prev, cover: dataUrl }));
             showToast('Cover image generated successfully!');
@@ -856,7 +879,7 @@ BEGIN GENERATING IMAGE PROMPT`;
                     styleDescription
                 );
 
-                const dataUrl = await callImageAPI(finalPrompt, '1:1');
+                const dataUrl = await callImageAPI(finalPrompt, '1:1', sceneReferenceCast(sceneCast));
                 await imageStore.saveImage(`beat_${String(story?.id)}_${sId}_${b}`, dataUrl);
                 setLoadedImages((prev) => ({ ...prev, [bId]: dataUrl }));
                 showToast(`Beat ${b + 1} image generated successfully!`);
@@ -1050,7 +1073,7 @@ BEGIN GENERATING IMAGE PROMPT`;
                     styleDescription
                 );
 
-                const dataUrl = await callImageAPI(finalPrompt, '16:9');
+                const dataUrl = await callImageAPI(finalPrompt, '16:9', sceneReferenceCast(sceneCast));
                 await imageStore.saveImage(`scene_${storyId}_${sId}`, dataUrl);
                 setLoadedImages((prev) => ({ ...prev, [sceneKey]: dataUrl }));
                 showToast(`${sceneTitle} illustration generated successfully!`);

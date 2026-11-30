@@ -8,6 +8,7 @@ import { fetchWithTimeout } from '@/services/http';
 import { withCloudActivity } from '@/services/vram';
 import { generateComfyImage, type ComfyGenerationOptions } from './comfyui';
 import { generateOpenAiImage } from './openai';
+import { referenceParts, withReferenceNote, type ImageReference } from './references';
 
 export type ImageProviderName = 'comfyui' | 'gemini' | 'openrouter' | 'openai' | string;
 
@@ -19,6 +20,8 @@ export interface ImageGenerationConfig {
     fallbackOpenRouterKey?: string;
     onModelMigrated?: (nextModel: string) => void;
     comfy?: ComfyGenerationOptions;
+    /** Character portraits to keep faces consistent. Sent only where the provider takes pictures. */
+    references?: ReadonlyArray<ImageReference>;
     /** Told what the provider says the image used, when it says. Not called for ComfyUI. */
     onUsage?: (usage: ImageUsage) => void;
 }
@@ -173,6 +176,7 @@ export async function generateImage(
     const prov = config.provider;
     const model = config.model;
     const key = config.apiKey || fallbackKeyFor(prov, config);
+    const references = (config.references || []).filter((reference) => referenceParts(reference.dataUrl));
 
     if (prov === 'comfyui') {
         const comfyOpts: ComfyGenerationOptions = config.comfy || { unet: '', clip: '', vae: '' };
@@ -183,7 +187,7 @@ export async function generateImage(
         if (!key) {
             throw new Error('OpenAI image generation needs an OpenAI API key. Add one in Settings.');
         }
-        return withCloudActivity(() => generateOpenAiImage(prompt, aspectRatio, model, key, config.onUsage));
+        return withCloudActivity(() => generateOpenAiImage(prompt, aspectRatio, model, key, config.onUsage, references));
     }
 
     if (!key) {
@@ -246,7 +250,17 @@ export async function generateImage(
                 ? `${prompt} (Aspect ratio: ${aspectRatio})`
                 : prompt;
         const payload = {
-            contents: [{ parts: [{ text: promptWithAspect }] }],
+            contents: [
+                {
+                    parts: [
+                        { text: withReferenceNote(promptWithAspect, references) },
+                        ...references.map((reference) => {
+                            const parts = referenceParts(reference.dataUrl)!;
+                            return { inlineData: { mimeType: parts.mimeType, data: parts.base64 } };
+                        })
+                    ]
+                }
+            ],
             generationConfig: { responseModalities: ['IMAGE'] }
         };
 
@@ -301,6 +315,44 @@ export async function generateImage(
             'HTTP-Referer': referer,
             'X-Title': APP_HTTP_HEADERS.title
         };
+
+        // Pictures go in through chat. A model that will not take them gets the plain request below.
+        if (references.length > 0) {
+            const referenceResponse = await fetchWithTimeout(
+                CLOUD_API_URLS.openRouterChat,
+                {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        model: cleanModel,
+                        messages: [
+                            {
+                                role: 'user',
+                                content: [
+                                    { type: 'text', text: withReferenceNote(prompt, references) },
+                                    ...references.map((reference) => ({
+                                        type: 'image_url',
+                                        image_url: { url: reference.dataUrl }
+                                    }))
+                                ]
+                            }
+                        ],
+                        modalities: ['image', 'text'],
+                        ...(cleanAspectRatio ? { image_config: { aspect_ratio: cleanAspectRatio } } : {})
+                    })
+                },
+                120000
+            );
+            if (referenceResponse.ok) {
+                const referenceData = (await referenceResponse.json()) as OpenRouterImageResponse;
+                const hasImage =
+                    Boolean(referenceData.data?.[0]) || Boolean(referenceData.choices?.[0]?.message?.images?.[0]);
+                if (hasImage) return extractOpenRouterImageDataUrl(referenceData, cleanModel, config.onUsage);
+                console.warn('OpenRouter returned no image for the request with reference images.');
+            } else {
+                console.warn(`OpenRouter would not take reference images: ${await referenceResponse.text()}`);
+            }
+        }
 
         const payload: Record<string, unknown> = {
             model: cleanModel,

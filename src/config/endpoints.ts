@@ -51,6 +51,7 @@ export const CLOUD_API_URLS = {
     anthropicMessages: 'https://api.anthropic.com/v1/messages',
     anthropicKeysPage: 'https://console.anthropic.com/settings/keys',
     openAiImages: 'https://api.openai.com/v1/images/generations',
+    openAiImageEdits: 'https://api.openai.com/v1/images/edits',
     openAiKeysPage: 'https://platform.openai.com/api-keys',
     githubApiRepos: 'https://api.github.com/repos'
 } as const;
