@@ -1,8 +1,9 @@
 /**
  * @module domain/story/bookends
- * Bookends outlining: the story's ends are fixed before its middle. The closing scene, the opening
- * scene and the midpoint are planned as concrete events, the sequences are anchored from the outside
- * in, and every planner below is told where the story is heading. See `docs/BOOKENDS.md`.
+ * Bookends outlining: the story's ends are fixed before its middle. The closing scene, the first
+ * turn (the event that breaks the status quo and opens sequence 2) and the midpoint are planned as
+ * concrete events, sequences 2 to 8 are anchored from the outside in, and every planner below is
+ * told where the story is heading. Sequence 1 is left to the status quo. See `docs/BOOKENDS.md`.
  */
 
 import { escapeXml, extractAllTags, extractTag } from '@/utils';
@@ -16,6 +17,7 @@ export interface StoryAnchor {
 
 export interface StoryDestination {
     closing: StoryAnchor;
+    /** The first turn: the event that breaks the status quo and opens the first anchored sequence. */
     opening: StoryAnchor;
     midpoint: StoryAnchor;
 }
@@ -39,10 +41,16 @@ export const BOOKENDS_SEQUENCE_COUNT = 8;
 export const BOOKENDS_MIDPOINT_SEQUENCE = 4;
 
 /**
+ * The first sequence that is anchored. The one before it is the status quo: it is given room to
+ * build the world and is held to nothing but stopping where the first turn begins.
+ */
+export const BOOKENDS_FIRST_SEQUENCE = 2;
+
+/**
  * The order sequences are anchored in: both ends, the midpoint, then inward. Each round is one
  * model call that sees every anchor fixed before it.
  */
-export const BOOKEND_ROUNDS: number[][] = [[8, 1], [4], [7, 2], [6, 3, 5]];
+export const BOOKEND_ROUNDS: number[][] = [[8, 2], [4], [7, 3], [6, 5]];
 
 function parseAnchor(block: string): StoryAnchor {
     return {
@@ -56,7 +64,8 @@ function parseAnchor(block: string): StoryAnchor {
 export function parseDestination(text: string): StoryDestination | null {
     const destination: StoryDestination = {
         closing: parseAnchor(extractTag(text, 'closing_scene')),
-        opening: parseAnchor(extractTag(text, 'opening_scene')),
+        // `opening_scene` is what the first version of the prompt called it.
+        opening: parseAnchor(extractTag(text, 'first_turn') || extractTag(text, 'opening_scene')),
         midpoint: parseAnchor(extractTag(text, 'midpoint'))
     };
     return destination.closing.event && destination.opening.event && destination.midpoint.event
@@ -106,7 +115,7 @@ function anchorXml(tag: string, anchor: StoryAnchor): string {
 /** The fixed points in story order, as the planners are shown them. */
 export function formatDestinationXml(destination: StoryDestination): string {
     return `<story_destination>
-${anchorXml('opening_scene', destination.opening)}
+${anchorXml('first_turn', destination.opening)}
 ${anchorXml('midpoint', destination.midpoint)}
 ${anchorXml('closing_scene', destination.closing)}
 </story_destination>`;
@@ -135,7 +144,7 @@ export function actPlannerBookendsBlock(story: unknown): string {
     if (!bookends) return '';
     return `${formatDestinationXml(bookends.destination)}
 
-DESTINATION DIRECTIVE: The three events in <story_destination> are already decided. Act I opens on <opening_scene>, Act II turns on <midpoint>, and Act III ends on <closing_scene>. Build every act toward the next of them. What is at stake must be larger at <midpoint> than at <opening_scene>, and larger again at <closing_scene>: name in each <act_mandate> what the act adds to what can be lost.
+DESTINATION DIRECTIVE: The three events in <story_destination> are already decided. Act I gives Sequence 1 to the status quo, at its own pace, so the reader knows the world and what there is to lose before anything breaks; <first_turn> then opens Sequence ${BOOKENDS_FIRST_SEQUENCE}. Act II turns on <midpoint>, and Act III ends on <closing_scene>. From <first_turn> on, build every act toward the next of them. What is at stake must be larger at <midpoint> than at <first_turn>, and larger again at <closing_scene>: name in each <act_mandate> what the act adds to what can be lost.
 
 `;
 }
@@ -151,8 +160,22 @@ BOOKENDS DIRECTIVE: The story's ends were planned before its middle and are fixe
         spine
             ? ` For every sequence in <sequence_spine>, <starting_state> MUST begin from its <opens> and <ending_hook> MUST land on its <closes>. Do not move, soften or reorder these events; plan what happens between them.`
             : ''
-    } Sequence 1 opens on <opening_scene>, Sequence ${BOOKENDS_MIDPOINT_SEQUENCE} ends on <midpoint>, and Sequence ${BOOKENDS_SEQUENCE_COUNT} ends on <closing_scene>. No sequence may leave the stakes where the one before it left them: each must raise what can be lost or close off a way back.
+    } Sequence ${BOOKENDS_FIRST_SEQUENCE} opens on <first_turn>, Sequence ${BOOKENDS_MIDPOINT_SEQUENCE} ends on <midpoint>, and Sequence ${BOOKENDS_SEQUENCE_COUNT} ends on <closing_scene>. From Sequence ${BOOKENDS_FIRST_SEQUENCE} on, no sequence may leave the stakes where the one before it left them: each must raise what can be lost or close off a way back.
+STATUS QUO DIRECTIVE: Sequence 1 is not anchored and is not in a hurry. Give it to the world before it breaks: the place, the work, the routines, the relationships, and what the protagonist has to lose. Nothing from <first_turn> onward happens in it. Its <ending_hook> stops on the threshold of <first_turn> without staging it.
 
+`;
+}
+
+/** Sent to the scene planner for the sequence before the first turn, which is held to no anchors. */
+function statusQuoSceneBlock(destination: StoryDestination): string {
+    return `<story_heading>
+  <first_turn_of_the_story>${escapeXml(destination.opening.event)}</first_turn_of_the_story>
+</story_heading>
+
+STATUS QUO DIRECTIVE:
+1. This sequence comes before the story's first turn. Its work is the world before it breaks: the place, the work, the routines, the relationships, and what the protagonist has to lose. Do not hurry it.
+2. A scene belongs here when it makes the reader know and care about something <first_turn_of_the_story> will put at risk. It does not have to advance a plot. It still needs its own small want and its own friction, so that it is a scene and not a description.
+3. <story_heading> is a heading, not material. Nothing from <first_turn_of_the_story> onward happens in this sequence, and no character predicts it. The final scene stops on its threshold.
 `;
 }
 
@@ -165,6 +188,7 @@ export function scenePlannerBookendsBlock(story: unknown, sequenceNumber: number
     if (!bookends) return '';
     const { destination, spine } = bookends;
     const own = spine.find((entry) => entry.number === sequenceNumber);
+    if (!own && sequenceNumber < BOOKENDS_FIRST_SEQUENCE) return statusQuoSceneBlock(destination);
     const isLast = sequenceNumber >= BOOKENDS_SEQUENCE_COUNT;
     const beforeMidpoint = sequenceNumber <= BOOKENDS_MIDPOINT_SEQUENCE;
     const next = beforeMidpoint ? destination.midpoint : destination.closing;

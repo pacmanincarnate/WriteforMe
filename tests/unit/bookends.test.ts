@@ -21,7 +21,7 @@ const anchor = (name: string) =>
     `<event>${name} event</event><stakes>${name} stakes</stakes><no_return>${name} no return</no_return>`;
 const DESTINATION_REPLY = `<response>
 <closing_scene>${anchor('closing')}</closing_scene>
-<opening_scene>${anchor('opening')}</opening_scene>
+<first_turn>${anchor('opening')}</first_turn>
 <midpoint>${anchor('midpoint')}</midpoint>
 </response>`;
 
@@ -35,7 +35,7 @@ const spineReply = (numbers: number[]) =>
 
 const bookends = (): StoryBookends => ({
     destination: parseDestination(DESTINATION_REPLY)!,
-    spine: parseSpineEntries(spineReply([1, 2, 3, 4, 5, 6, 7, 8]), [1, 2, 3, 4, 5, 6, 7, 8])
+    spine: parseSpineEntries(spineReply([2, 3, 4, 5, 6, 7, 8]), [2, 3, 4, 5, 6, 7, 8])
 });
 
 /** A context holding one story, answering model calls from a queue. */
@@ -80,9 +80,14 @@ describe('reading the fixed points', () => {
         expect(parseSpineEntries(reply, [8, 1, 2]).map((e) => e.number)).toEqual([8, 1]);
     });
 
-    it('anchors every sequence exactly once, ends first', () => {
-        expect(BOOKEND_ROUNDS[0]).toEqual([8, 1]);
-        expect(BOOKEND_ROUNDS.flat().sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    it('anchors sequences 2 to 8 exactly once, ends first, and leaves sequence 1 alone', () => {
+        expect(BOOKEND_ROUNDS[0]).toEqual([8, 2]);
+        expect(BOOKEND_ROUNDS.flat().sort()).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    });
+
+    it('still reads the first version of the reply', () => {
+        const old = DESTINATION_REPLY.replace(/first_turn/g, 'opening_scene');
+        expect(parseDestination(old)?.opening.event).toBe('opening event');
     });
 });
 
@@ -101,7 +106,23 @@ describe('what the planners are told', () => {
         expect(block).toContain('<story_destination>');
         expect(block).toContain('<opens>opens 5</opens>');
         expect(block).toContain('<ending_hook> MUST land on its <closes>');
+        expect(block).toContain('Sequence 2 opens on <first_turn>');
+        expect(block).toContain('Sequence 1 is not anchored');
         expect(actPlannerBookendsBlock({ bookends: bookends() })).toContain('closing event');
+    });
+
+    it('leaves the first sequence to the status quo', () => {
+        const block = scenePlannerBookendsBlock({ bookends: bookends() }, 1);
+        expect(block).toContain('STATUS QUO DIRECTIVE');
+        expect(block).toContain('<first_turn_of_the_story>opening event</first_turn_of_the_story>');
+        expect(block).not.toContain('<sequence_anchors>');
+        expect(block).not.toContain('closing event');
+        expect(block).not.toMatch(/<scene[\s>]/);
+    });
+
+    it('keeps anchoring the first sequence of a story planned before it was freed', () => {
+        const older = { ...bookends(), spine: parseSpineEntries(spineReply([1, 2]), [1, 2]) };
+        expect(scenePlannerBookendsBlock({ bookends: older }, 1)).toContain('<closes>closes 1</closes>');
     });
 
     it('points a scene plan at the next fixed point without handing it over', () => {
@@ -138,17 +159,18 @@ describe('planning the bookends', () => {
         expect(storyBookends(story())?.spine).toEqual([]);
 
         const spine = await planSpine(ctx);
-        expect(spine.map((e) => e.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-        expect(storyBookends(story())?.spine).toHaveLength(8);
+        expect(spine.map((e) => e.number)).toEqual([2, 3, 4, 5, 6, 7, 8]);
+        expect(storyBookends(story())?.spine).toHaveLength(7);
 
         expect(prompts).toHaveLength(5);
-        expect(prompts[1]).toContain('<anchor_these_sequences>8, 1</anchor_these_sequences>');
+        expect(prompts[1]).toContain('<anchor_these_sequences>8, 2</anchor_these_sequences>');
         expect(prompts[1]).not.toContain('<sequence_spine>');
         // Each later round is shown what the earlier rounds fixed.
         expect(prompts[2]).toContain('<closes>closes 8</closes>');
         expect(prompts[4]).toContain('<opens>opens 7</opens>');
         // The shared story context opens every call, so the calls after the first read it from cache.
         const shared = prompts[0].slice(0, prompts[0].indexOf('FIX THE CLOSING SCENE'));
+        expect(prompts[0]).toContain('THEN THE FIRST TURN');
         prompts.slice(1).forEach((p) => expect(p.startsWith(shared.trimEnd())).toBe(true));
     });
 
@@ -167,11 +189,11 @@ describe('planning the bookends', () => {
     });
 
     it('keeps the anchors it has when a round fails', async () => {
-        const { ctx, story } = context([spineReply([8, 1]), spineReply([4]), 'nothing', spineReply([7])], {
+        const { ctx, story } = context([spineReply([8, 2]), spineReply([4]), 'nothing', spineReply([7])], {
             id: 's1',
             bookends: { ...bookends(), spine: [] }
         });
-        expect((await planSpine(ctx)).map((e) => e.number)).toEqual([1, 4, 8]);
+        expect((await planSpine(ctx)).map((e) => e.number)).toEqual([2, 4, 8]);
         expect(storyBookends(story())?.spine).toHaveLength(3);
     });
 

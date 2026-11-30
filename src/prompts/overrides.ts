@@ -108,8 +108,8 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
     serialEpisodePlanner: ['Serial episode planner', 'Sent to the scene planner with each episode plan of a serial: how to use the plan.'],
     serialEpisodeWriter: ['Serial episode writer', "Sent to the Writer with the plan of the scene's episode."],
     serialContinuity: ['Serial thread tracking', 'Asks the Archivist to report threads put on hold or kept warm in a scene.'],
-    bookendsDestination: ['Bookends destination', 'Fixes the closing scene, the opening scene and the midpoint before the acts are planned.'],
-    bookendsSpine: ['Bookends sequence anchors', 'Anchors where each sequence opens and closes, from the ends of the story inward.'],
+    bookendsDestination: ['Bookends destination', 'Fixes the closing scene, the first turn and the midpoint before the acts are planned.'],
+    bookendsSpine: ['Bookends sequence anchors', 'Anchors where sequences 2 to 8 open and close, from the ends of the story inward.'],
     bookRecap: ['Book recap', 'Writes the recap the next book starts from.']
 };
 
