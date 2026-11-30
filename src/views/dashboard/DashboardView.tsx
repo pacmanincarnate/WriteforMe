@@ -531,7 +531,7 @@ export function DashboardView({
                             {WRITING_MODE_TITLE}
                         </span>
                         <div
-                            className="flex flex-col sm:flex-row p-1 bg-inset rounded-xl border border-edge gap-1"
+                            className="flex p-1 bg-inset rounded-xl border border-edge gap-1"
                             role="radiogroup"
                             aria-labelledby="overview-writing-mode"
                         >
@@ -570,7 +570,7 @@ export function DashboardView({
                                                 'info'
                                             );
                                         }}
-                                        className={`flex-1 whitespace-nowrap py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                                        className={`flex-1 whitespace-nowrap py-2 px-2 sm:px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                                             picked
                                                 ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
                                                 : 'text-ink-500 hover:text-ink-800'
@@ -578,7 +578,7 @@ export function DashboardView({
                                     >
                                         <Icon
                                             size={14}
-                                            className={`shrink-0 ${picked ? 'text-gold-ink' : 'text-ink-400'}`}
+                                            className={`hidden sm:block shrink-0 ${picked ? 'text-gold-ink' : 'text-ink-400'}`}
                                         />
                                         <span>{WRITING_MODE_LABELS[mode]}</span>
                                     </button>
