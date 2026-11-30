@@ -1,7 +1,7 @@
 /**
  * @module views/settings/SettingsPipelineTab
  * Pipeline Settings tab (`settingsTab === 'pipeline'`): MCP bridge, pipeline verification passes,
- * thinking token budgets, narrative pacing lenses & custom mode library, and AI Slop & Naming Audit.
+ * narrative pacing lenses & custom mode library, and AI Slop & Naming Audit.
  */
 
 import React from 'react';
@@ -44,21 +44,8 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
     setEnableReview,
     enableStylePolish,
     setEnableStylePolish,
-    enableAudioDramaDirectionPass,
-    setEnableAudioDramaDirectionPass,
     enableEditorialHarnessAutopilot,
     setEnableEditorialHarnessAutopilot,
-    thinkingBudgetStoryArc,
-    setThinkingBudgetStoryArc,
-    thinkingBudgetAct,
-    setThinkingBudgetAct,
-    setEnableThinkingAct,
-    thinkingBudgetScene,
-    setThinkingBudgetScene,
-    setEnableThinkingScene,
-    thinkingBudgetWriting,
-    setThinkingBudgetWriting,
-    setEnableThinkingWriting,
     enableNarrativeLenses,
     setEnableNarrativeLenses,
     customModes,
@@ -258,34 +245,6 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
 
             <SettingsAutopilotLimits />
 
-            {/* Audio Drama Voice Director Pass (Audit-Gated) Toggle */}
-            <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
-                <div className="space-y-0.5 pr-4">
-                    <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
-                        Audio Drama Voice Director Pass (Auto)
-                    </span>
-                    <p className="text-xs text-ink-500">
-                        Runs a fast non-LLM Drama-3 expressiveness audit after scene drafting; if below threshold,
-                        invokes the prose-model Voice Director surgical pass to enrich [cues], mid-line [pivots],
-                        [pause]/[sigh]/[laugh] sounds, and paired XML word tags without altering spoken words.
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setEnableAudioDramaDirectionPass(!enableAudioDramaDirectionPass)}
-                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                        enableAudioDramaDirectionPass ? 'bg-btn' : 'bg-mist-300'
-                    }`}
-                    aria-label="Toggle Audio Drama Voice Director Pass"
-                >
-                    <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform shadow-sm ${
-                            enableAudioDramaDirectionPass ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                    />
-                </button>
-            </div>
-
             {/* Autonomous Editorial Harness (Post-Drafting CI/CD) Toggle */}
             <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
                 <div className="space-y-0.5 pr-4">
@@ -312,145 +271,6 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         }`}
                     />
                 </button>
-            </div>
-
-            {/* Reasoning / Thinking Settings */}
-            <div className="pt-5 border-t border-edge-strong space-y-4">
-                <label className="block text-xs font-bold text-ink-700 uppercase tracking-wider font-mono">
-                    Reasoning / Thinking Configuration
-                </label>
-                <p className="text-xs text-ink-500">
-                    Configure thinking max tokens and effort levels for key agents in the narrative pipeline. Selecting
-                    &apos;Off (0)&apos; turns off thinking for that stage. Headroom for generated output is
-                    automatically protected and bounded to each model&apos;s maximum ceiling so thinking never starves or
-                    stalls the pipeline.
-                </p>
-
-                {/* Story Arc Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">Story Arc Agent</span>
-                            <span className="text-[0.6875rem] text-ink-500">Early conceptual structuring</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetStoryArc}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetStoryArc(val);
-                                setEnableThinkingAct(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Act Planner Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">
-                                Act Planner (Act Agent)
-                            </span>
-                            <span className="text-[0.6875rem] text-ink-500">Deep structural planning</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetAct}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetAct(val);
-                                setEnableThinkingAct(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Scene Agent Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">Scene Agent</span>
-                            <span className="text-[0.6875rem] text-ink-500">Meso-level outline &amp; causal linking</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetScene}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetScene(val);
-                                setEnableThinkingScene(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Writing Agent Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">Writing Agent</span>
-                            <span className="text-[0.6875rem] text-ink-500">Visceral prose &amp; continuity alignment</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetWriting}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetWriting(val);
-                                setEnableThinkingWriting(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
             </div>
 
             {/* Custom Narrative Modes Section */}

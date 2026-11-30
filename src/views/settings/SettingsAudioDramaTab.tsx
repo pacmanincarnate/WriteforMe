@@ -40,6 +40,7 @@ import {
 } from '@/domain/audio';
 import { fetchWithTimeout } from '@/services/http';
 import { studioCacheStore } from '@/services/storage';
+import { Switch } from '@/components/common';
 import { SettingsBackgroundMusic } from './SettingsBackgroundMusic';
 import type { SettingsAudioDramaTabProps, SettingsCastMember } from './types';
 
@@ -76,6 +77,8 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
     openRouterKey,
     audioDramaSettings,
     updateAudioDramaSetting,
+    enableAudioDramaDirectionPass,
+    setEnableAudioDramaDirectionPass,
     ttsActiveDevice,
     isAuditioningVoice,
     isAnyAudioPlaying,
@@ -857,6 +860,24 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         </span>
                     </div>
                 </div>
+            </div>
+
+            <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
+                <div className="space-y-0.5 pr-4">
+                    <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
+                        Voice Director Pass
+                    </span>
+                    <p className="text-xs text-ink-500">
+                        After a scene is drafted, it is checked in code for how expressive its script is. Only if it
+                        scores low, one extra call adds [cues], mid-line [pivots] and [pause]/[sigh]/[laugh] sounds
+                        without changing the spoken words.
+                    </p>
+                </div>
+                <Switch
+                    checked={enableAudioDramaDirectionPass}
+                    onChange={setEnableAudioDramaDirectionPass}
+                    name="Voice Director Pass"
+                />
             </div>
 
             <SettingsBackgroundMusic

@@ -534,7 +534,7 @@ ${canonicalInterviews}
 
     // Everything above this mark is the same for every call that writes this scene (its later
     // turns and its rewrites); what follows changes with each call. See domain/prompt/cacheLayout.
-    const cachePoint = getFeatureOptions().promptCacheMarks ? CACHE_POINT : '';
+    const cachePoint = CACHE_POINT;
 
     // The author's cast board, when the story has one: which side each character stands with.
     const castBoard = normalizeCastBoard(storyToUse.cast_board);
