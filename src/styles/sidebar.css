@@ -199,22 +199,39 @@
             box-shadow: 0 22px 44px -10px rgba(0, 0, 0, 0.22), 0 6px 16px -3px rgba(0, 0, 0, 0.09);
         }
 
-        /* Accessibility: Reduced Motion */
+        /* Accessibility: Reduced Motion. `data-motion` is the Motion setting (config/appearance.ts):
+           `system` follows the computer, `reduce` and `full` override it. Script asks
+           prefersReducedMotion() for the same answer. */
         @media (prefers-reduced-motion: reduce) {
 
-            *,
-            ::before,
-            ::after {
+            :root:not([data-motion='full']) *,
+            :root:not([data-motion='full']) ::before,
+            :root:not([data-motion='full']) ::after {
                 animation-duration: 0.01ms !important;
                 animation-iteration-count: 1 !important;
                 transition-duration: 0.01ms !important;
             }
 
-            .animate-fade-in {
+            :root:not([data-motion='full']) .animate-fade-in {
                 animation: none !important;
                 opacity: 1 !important;
                 transform: none !important;
             }
+        }
+
+
+        :root[data-motion='reduce'] *,
+        :root[data-motion='reduce'] ::before,
+        :root[data-motion='reduce'] ::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
+
+        :root[data-motion='reduce'] .animate-fade-in {
+            animation: none !important;
+            opacity: 1 !important;
+            transform: none !important;
         }
 
         /* Accessibility: Reduced Transparency */

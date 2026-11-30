@@ -28,11 +28,11 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
             </h2>
 
             {/* Settings Navigation Tabs */}
-            <div className="flex flex-wrap gap-1.5 p-1.5 bg-mist-100 border border-edge-strong rounded-2xl mb-6 shadow-2xs">
+            <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-1.5 p-1.5 bg-mist-100 border border-edge-strong rounded-2xl mb-6 shadow-2xs">
                 <button
                     type="button"
                     onClick={() => setSettingsTab('models')}
-                    className={`flex-1 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-w-0 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         settingsTab === 'models'
                             ? 'bg-btn text-btn-ink shadow-2xs'
                             : 'text-ink-600 hover:text-ink-900 hover:bg-mist-200/60'
@@ -44,7 +44,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
                 <button
                     type="button"
                     onClick={() => setSettingsTab('pipeline')}
-                    className={`flex-1 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-w-0 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         settingsTab === 'pipeline'
                             ? 'bg-btn text-btn-ink shadow-2xs'
                             : 'text-ink-600 hover:text-ink-900 hover:bg-mist-200/60'
@@ -56,7 +56,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
                 <button
                     type="button"
                     onClick={() => setSettingsTab('prompts')}
-                    className={`flex-1 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-w-0 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         settingsTab === 'prompts'
                             ? 'bg-btn text-btn-ink shadow-2xs'
                             : 'text-ink-600 hover:text-ink-900 hover:bg-mist-200/60'
@@ -68,7 +68,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
                 <button
                     type="button"
                     onClick={() => setSettingsTab('audio_drama')}
-                    className={`flex-1 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-w-0 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         settingsTab === 'audio_drama'
                             ? 'bg-btn text-btn-ink shadow-2xs'
                             : 'text-ink-600 hover:text-ink-900 hover:bg-mist-200/60'
@@ -80,7 +80,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
                 <button
                     type="button"
                     onClick={() => setSettingsTab('appearance')}
-                    className={`flex-1 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-w-0 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         settingsTab === 'appearance'
                             ? 'bg-btn text-btn-ink shadow-2xs'
                             : 'text-ink-600 hover:text-ink-900 hover:bg-mist-200/60'
@@ -92,7 +92,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
                 <button
                     type="button"
                     onClick={() => setSettingsTab('danger')}
-                    className={`flex-1 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`min-w-0 whitespace-nowrap min-h-[2.375rem] py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         settingsTab === 'danger'
                             ? 'bg-rose-600 text-white shadow-2xs'
                             : 'text-blush-700 hover:text-blush-900 hover:bg-blush-tint/60'

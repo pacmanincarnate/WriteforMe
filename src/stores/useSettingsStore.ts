@@ -22,17 +22,24 @@ import {
     DEFAULT_DARK_SCHEME,
     LIGHT_SCHEME,
     TTS_PIPELINE_TIERS,
+    applyInterfaceFontToDom,
+    applyMotionToDom,
     applyUiScaleToDom,
+    cleanInterfaceFont,
+    cleanMotion,
     clampReaderTextSize,
     clampUiScale,
     migrateAudioDramaSettings,
     resolveStoredApiTimeout,
     type AudioDramaSettings,
+    type InterfaceFont,
+    type MotionPreference,
     type ReaderSettings
 } from '@/config';
 import { isPalette, type Palette } from '@/domain/appearance';
 import { normalizeSlopConfig } from '@/domain/slop';
 import { applyColorSchemeToDom, resolveColorScheme, systemPrefersDark } from './colorSchemeDom';
+import { loadAtkinson, loadOpenDyslexic } from '@/services/fonts';
 import type { ComfyOptionsCatalog, ComfyStatusInfo } from '@/services/images';
 import type {
     CodexModelInfo,
@@ -70,6 +77,8 @@ export interface SettingsState {
     themeFollowsSystem: boolean;
     customPalette: Palette | null;
     uiScale: number;
+    interfaceFont: InterfaceFont;
+    motion: MotionPreference;
     enableReview: boolean;
     enableStylePolish: boolean;
     enableAudioDramaDirectionPass: boolean;
@@ -164,6 +173,8 @@ export interface SettingsStoreActions {
     /** Saves the writer's own four colours and switches to them. */
     applyCustomPalette: (palette: Palette) => void;
     setUiScale: (scale: number) => void;
+    setInterfaceFont: (font: InterfaceFont) => void;
+    setMotion: (motion: MotionPreference) => void;
     updateSetting: <K extends keyof SettingsState>(
         key: K,
         value: SettingsState[K],
@@ -297,6 +308,8 @@ export function readInitialSettingsState(): SettingsState {
     return {
         ...readInitialColorScheme(),
         uiScale: clampUiScale(readStorageNullableString(STORAGE_KEYS.uiScale)),
+        interfaceFont: cleanInterfaceFont(readStorageNullableString(STORAGE_KEYS.interfaceFont)),
+        motion: cleanMotion(readStorageNullableString(STORAGE_KEYS.motion)),
         enableReview: readStorageBool(STORAGE_KEYS.enableReview, true),
         enableStylePolish: readStorageBool(STORAGE_KEYS.enableStylePolish, true),
         enableAudioDramaDirectionPass: readStorageBool(
@@ -451,6 +464,13 @@ export function readInitialSettingsState(): SettingsState {
     };
 }
 
+/** Fetches the typeface the first time it is chosen, then points the interface at it. */
+function showInterfaceFont(font: InterfaceFont): void {
+    if (font === 'atkinson') void loadAtkinson();
+    if (font === 'opendyslexic') void loadOpenDyslexic();
+    applyInterfaceFontToDom(font);
+}
+
 /** Draws a scheme and remembers it; a dark one also becomes what the light/dark button returns to. */
 function showColorScheme(
     id: string,
@@ -497,6 +517,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         set({ customPalette: palette });
         writeStorageValue(STORAGE_KEYS.customPalette, JSON.stringify(palette));
         get().setColorScheme(CUSTOM_SCHEME);
+    },
+
+    setInterfaceFont: (font) => {
+        const next = cleanInterfaceFont(font);
+        set({ interfaceFont: next });
+        showInterfaceFont(next);
+        writeStorageValue(STORAGE_KEYS.interfaceFont, next);
+    },
+
+    setMotion: (motion) => {
+        const next = cleanMotion(motion);
+        set({ motion: next });
+        applyMotionToDom(next);
+        writeStorageValue(STORAGE_KEYS.motion, next);
     },
 
     setUiScale: (scale) => {
@@ -612,5 +646,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
             resolveColorScheme(hydrated.colorScheme, hydrated.customPalette, hydrated.theme === 'dark')
         );
         applyUiScaleToDom(hydrated.uiScale);
+        showInterfaceFont(hydrated.interfaceFont);
+        applyMotionToDom(hydrated.motion);
     }
 }));

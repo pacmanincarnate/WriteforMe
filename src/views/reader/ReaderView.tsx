@@ -29,7 +29,7 @@ import { createAudioDramaSpeakerPalette, formatReaderProse, readingMinutes } fro
 import { asWritten } from '@/domain/audio';
 import { useReaderAudioFollow, type SpokenLocationState } from '@/hooks/useReaderAudioFollow';
 import { DEFAULT_AUDIO_BAR_CLEARANCE } from './measureReaderPages';
-import { loadOpenDyslexic } from './openDyslexic';
+import { loadOpenDyslexic } from '@/services/fonts';
 import { ReaderAppearanceDrawer } from './ReaderAppearanceDrawer';
 import { ReaderAudioPlayer } from './ReaderAudioPlayer';
 import { ReaderTocDrawer } from './ReaderTocDrawer';

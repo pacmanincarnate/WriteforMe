@@ -88,7 +88,7 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
             <summary className="p-5 cursor-pointer select-none flex items-center justify-between gap-3">
                 <span className="text-sm font-bold text-ink-900 font-serif">Cast Board &amp; Checks</span>
                 <span
-                    className={`text-xs font-mono px-2.5 py-0.5 rounded-full border ${
+                    className={`shrink-0 whitespace-nowrap text-xs font-mono px-2.5 py-0.5 rounded-full border ${
                         warnings > 0 ? 'bg-gold-tint border-gold-edge text-gold-ink' : 'bg-inset border-edge-strong text-ink-500'
                     }`}
                     data-testid="cast-check-count"

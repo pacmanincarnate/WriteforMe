@@ -12,6 +12,7 @@ export * from './ToastNotification';
 export * from './UniversalModelSearch';
 export * from './InlineChoiceField';
 export * from './ClippedText';
+export * from './SegmentedChoice';
 export * from './SizeSlider';
 export * from './Switch';
 export * from './ReaderDialog';

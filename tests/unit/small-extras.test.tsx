@@ -8,7 +8,7 @@ import {
     manuscriptChapters,
     printStory
 } from '@/services/export';
-import { loadOpenDyslexic } from '@/views/reader/openDyslexic';
+import { loadOpenDyslexic } from '@/services/fonts';
 
 const story = () => ({
     title: 'The Tide & the Lamp',
