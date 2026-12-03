@@ -24,6 +24,11 @@ import {
     type MusicCue
 } from '@/domain/audio';
 import { downloadBlob } from '@/services/browser';
+import {
+    buildStoryExportFilename,
+    formatSceneScopeTag,
+    formatSequenceScopeTag
+} from '@/services/export/exportFilename';
 import { ensureLameJs } from '@/services/documents';
 import { cleanAndTrimAudioBuffer } from './codec';
 import { logAudioStageComplete, logAudioStageError, logAudioStageStart } from './logger';
@@ -501,15 +506,16 @@ export async function exportSceneAudioMp3({
                     renderRes?.masterWavBlob;
                 if (!renderRes || !masterBlob) return null;
                 const liveAfterRender = (getLiveStoryForAudio(story) || story) as AudioStoryLike;
-                const cleanStory = String(liveAfterRender?.title || 'Novel').replace(
-                    /[^a-zA-Z0-9_-]/g,
-                    '_'
-                );
                 const resolvedMime = masterBlob.type || 'audio/mpeg';
                 const ext = resolvedMime.includes('wav') ? 'wav' : 'mp3';
-                const fileName = `${cleanStory}_Seq${Number(seqIdx) + 1}_Scene${
-                    Number(sceneIdx) + 1
-                }_AudioDrama.${ext}`;
+                const seqNum = Number(seqIdx) + 1;
+                const sceneNum = Number(sceneIdx) + 1;
+                const fileName = buildStoryExportFilename(liveAfterRender, {
+                    format: `scene_mp3:${seqNum}.${sceneNum}`,
+                    scopeTag: formatSceneScopeTag(seqNum, sceneNum),
+                    ext,
+                    increment: triggerDownload !== false
+                });
                 if (triggerDownload !== false) {
                     downloadBlob(masterBlob, fileName);
                 }
@@ -758,21 +764,14 @@ export async function exportSceneAudioMp3({
         { sizeBytes: mp3Blob.size, totalChunks: workingChunks.length }
     );
 
-    const cleanStory =
-        String(story?.title || 'Story')
-            .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-            .trim() || 'Story';
-    const scenesMap = story?.scenes as Record<string, Array<{ title?: string }>> | undefined;
-    const sceneList = (scenesMap && (scenesMap[String(seqIdx)] || scenesMap[seqIdx])) || [];
-    const sceneItem = sceneList[sceneIdx] || {};
-    const cleanSceneTitle = String(
-        sceneItem.title || `Scene_${seqIdx + 1}.${sceneIdx + 1}`
-    )
-        .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-        .trim();
-    const fileName = `${cleanStory}_Scene_${seqIdx + 1}.${
-        sceneIdx + 1
-    }_${cleanSceneTitle}.${fallbackExt}`.replace(/\s+/g, '_');
+    const seqNum = Number(seqIdx) + 1;
+    const sceneNum = Number(sceneIdx) + 1;
+    const fileName = buildStoryExportFilename(story, {
+        format: `scene_mp3:${seqNum}.${sceneNum}`,
+        scopeTag: formatSceneScopeTag(seqNum, sceneNum),
+        ext: fallbackExt,
+        increment: triggerDownload !== false
+    });
 
     if (triggerDownload !== false) {
         downloadBlob(mp3Blob, fileName);
@@ -989,18 +988,14 @@ export async function exportSequenceAudioMp3({
                 renderRes?.blob ||
                 renderRes?.masterWavBlob;
             if (renderRes && masterBlob) {
-                const cleanStory =
-                    String(story?.title || 'Story')
-                        .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                        .trim() || 'Story';
                 const seq = (story?.sequences || [])[safeSeq];
-                const cleanSeqTitle = String(seq?.title || `Sequence_${safeSeq + 1}`)
-                    .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                    .trim();
-                const fileName = `${cleanStory}_Sequence_${safeSeq + 1}_${cleanSeqTitle}.mp3`.replace(
-                    /\s+/g,
-                    '_'
-                );
+                const resolvedSeqNum = Number(seq?.number) || safeSeq + 1;
+                const fileName = buildStoryExportFilename(story, {
+                    format: `seq_mp3:${resolvedSeqNum}`,
+                    scopeTag: formatSequenceScopeTag(resolvedSeqNum),
+                    ext: 'mp3',
+                    increment: triggerDownload !== false
+                });
 
                 if (triggerDownload !== false) {
                     downloadBlob(masterBlob, fileName);
@@ -1137,13 +1132,12 @@ export async function exportSequenceAudioMp3({
         { sizeBytes: mp3Blob.size, totalChunks: allChunks.length }
     );
 
-    const cleanStory =
-        String(story?.title || 'Story')
-            .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-            .trim() || 'Story';
-    const cleanSeqTitle =
-        String(seqTitle).replace(/[^a-zA-Z0-9_\-\s]/g, '').trim() || `Sequence_${seqNum}`;
-    const fileName = `${cleanStory}_Sequence_${seqNum}_${cleanSeqTitle}.mp3`.replace(/\s+/g, '_');
+    const fileName = buildStoryExportFilename(story, {
+        format: `seq_mp3:${seqNum}`,
+        scopeTag: formatSequenceScopeTag(seqNum),
+        ext: 'mp3',
+        increment: triggerDownload !== false
+    });
 
     if (triggerDownload !== false) {
         downloadBlob(mp3Blob, fileName);

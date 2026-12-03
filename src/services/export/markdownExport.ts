@@ -6,10 +6,13 @@
 
 import { actForSequence, parseActNumber, relationshipMermaid, type RelationshipGraphStory } from '@/domain/story';
 import { escapeXml, parseMarkdown } from '@/utils';
+import { buildStoryExportFilename, buildStoryExportStem, type ExportNameStoryLike } from './exportFilename';
 
 export interface ManuscriptStory extends RelationshipGraphStory {
+    id?: unknown;
     title?: unknown;
     author?: unknown;
+    series?: ExportNameStoryLike['series'];
     acts?: Array<{ number?: unknown; title?: unknown } | null> | null;
     sequences?: Array<{ number?: unknown; title?: unknown; parent_act?: unknown } | null> | null;
     scenes?: Record<string, Array<{ title?: unknown } | null> | undefined> | null;
@@ -41,12 +44,7 @@ function proseText(entry: unknown): string {
 }
 
 export function manuscriptFileStem(story: ManuscriptStory): string {
-    return (
-        (str(story.title) || 'untitled')
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '_')
-            .replace(/^_+|_+$/g, '') || 'story'
-    );
+    return buildStoryExportStem(story, { format: 'md', increment: false });
 }
 
 /** The written scenes in reading order, grouped by sequence. A sequence with nothing written is left out. */
@@ -106,15 +104,23 @@ export function buildStoryMarkdown(story: ManuscriptStory): ManuscriptBuildResul
     }
     return {
         content: lines.join('\n') + '\n',
-        filename: `${manuscriptFileStem(story)}.md`,
+        filename: buildStoryExportFilename(story, { format: 'md', ext: 'md', increment: false }),
         sceneCount: chapters.reduce((sum, chapter) => sum + chapter.scenes.length, 0)
     };
 }
 
 /** The manuscript as a page laid out for print. */
-export function buildStoryPrintHtml(story: ManuscriptStory): ManuscriptBuildResult {
+export function buildStoryPrintHtml(
+    story: ManuscriptStory,
+    options?: { increment?: boolean; date?: Date }
+): ManuscriptBuildResult {
     const chapters = manuscriptChapters(story);
     const title = str(story.title) || 'Untitled';
+    const stem = buildStoryExportStem(story, {
+        format: 'pdf',
+        increment: options?.increment ?? false,
+        date: options?.date
+    });
     const manyActs = new Set(chapters.map((chapter) => chapter.act)).size > 1;
     let act = -1;
     const body = chapters
@@ -130,7 +136,7 @@ export function buildStoryPrintHtml(story: ManuscriptStory): ManuscriptBuildResu
         })
         .join('\n');
     const content = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${escapeXml(title)}</title>
+<html lang="en"><head><meta charset="utf-8"><title>${escapeXml(stem)}</title>
 <style>
 @page { margin: 22mm 20mm; }
 body { font-family: Georgia, 'Times New Roman', serif; font-size: 12pt; line-height: 1.5; color: #000; background: #fff; }
@@ -148,7 +154,7 @@ ${body}
 </body></html>`;
     return {
         content,
-        filename: `${manuscriptFileStem(story)}.html`,
+        filename: `${stem}.pdf`,
         sceneCount: chapters.reduce((sum, chapter) => sum + chapter.scenes.length, 0)
     };
 }
@@ -167,8 +173,10 @@ function downloadText(filename: string, content: string, type: string): void {
 /** Downloads the manuscript as Markdown, when at least one scene is written. */
 export function exportStoryMarkdown(story: ManuscriptStory): ManuscriptBuildResult {
     const result = buildStoryMarkdown(story);
-    if (result.sceneCount > 0) downloadText(result.filename, result.content, 'text/markdown;charset=utf-8');
-    return result;
+    if (result.sceneCount === 0) return result;
+    const filename = buildStoryExportFilename(story, { format: 'md', ext: 'md', increment: true });
+    downloadText(filename, result.content, 'text/markdown;charset=utf-8');
+    return { ...result, filename };
 }
 
 /**
@@ -176,15 +184,25 @@ export function exportStoryMarkdown(story: ManuscriptStory): ManuscriptBuildResu
  * "Save as PDF" there makes the PDF. The page is printed from a hidden frame, removed afterwards.
  */
 export function printStory(story: ManuscriptStory): ManuscriptBuildResult {
-    const result = buildStoryPrintHtml(story);
-    if (result.sceneCount === 0) return result;
+    const preview = buildStoryPrintHtml(story);
+    if (preview.sceneCount === 0) return preview;
+    const result = buildStoryPrintHtml(story, { increment: true });
+    const pdfTitle = result.filename.replace(/\.pdf$/i, '');
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
     frame.onload = () => {
         const view = frame.contentWindow;
         if (!view) return;
-        const remove = (): void => frame.remove();
+        const previousTitle = document.title;
+        let cleaned = false;
+        const remove = (): void => {
+            if (cleaned) return;
+            cleaned = true;
+            document.title = previousTitle;
+            frame.remove();
+        };
+        document.title = pdfTitle;
         view.addEventListener('afterprint', remove);
         // A browser that never reports the end of printing still gets the frame taken away.
         window.setTimeout(remove, 10 * 60 * 1000);
@@ -199,6 +217,14 @@ export function printStory(story: ManuscriptStory): ManuscriptBuildResult {
 /** Downloads the relationship web as a Mermaid file. Returns '' when there is nothing to draw. */
 export function exportRelationshipMermaid(story: ManuscriptStory): string {
     const content = relationshipMermaid(story);
-    if (content) downloadText(`${manuscriptFileStem(story)}_relationships.mmd`, content, 'text/plain;charset=utf-8');
+    if (content) {
+        const filename = buildStoryExportFilename(story, {
+            format: 'mmd',
+            scopeTag: 'Relationships',
+            ext: 'mmd',
+            increment: true
+        });
+        downloadText(filename, content, 'text/plain;charset=utf-8');
+    }
     return content;
 }

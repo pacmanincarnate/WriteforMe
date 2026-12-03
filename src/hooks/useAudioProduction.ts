@@ -31,6 +31,11 @@ import {
 } from '@/services/audio';
 import { downloadBlob } from '@/services/browser';
 import {
+    buildStoryExportFilename,
+    formatSceneScopeTag,
+    formatSequenceScopeTag
+} from '@/services/export';
+import {
     audioStore,
     studioCacheStore,
     type AudioStore,
@@ -719,27 +724,14 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     if (storedRecord && storedRecord.blob && freshness.fresh) {
                         setIsExportingSceneAudio(true);
                         try {
-                            const cleanStory = String(currentStory?.title || 'Novel').replace(
-                                /[^a-zA-Z0-9_-]/g,
-                                '_'
-                            );
-                            const scenesForSeq =
-                                (currentStory.scenes &&
-                                    (currentStory.scenes[targetSeq] ||
-                                        currentStory.scenes[String(targetSeq)])) ||
-                                [];
-                            const sceneItem = Array.isArray(scenesForSeq)
-                                ? scenesForSeq[targetScene]
-                                : null;
-                            const cleanSceneTitle = String(
-                                (sceneItem as { title?: string } | null)?.title ||
-                                    `Scene_${targetScene + 1}`
-                            ).replace(/[^a-zA-Z0-9_-]/g, '_');
-                            const fileName =
-                                `${cleanStory}_Scene_${targetSeq + 1}.${targetScene + 1}_${cleanSceneTitle}.mp3`.replace(
-                                    /\s+/g,
-                                    '_'
-                                );
+                            const seqNum = targetSeq + 1;
+                            const sceneNum = targetScene + 1;
+                            const fileName = buildStoryExportFilename(currentStory, {
+                                format: `scene_mp3:${seqNum}.${sceneNum}`,
+                                scopeTag: formatSceneScopeTag(seqNum, sceneNum),
+                                ext: 'mp3',
+                                increment: true
+                            });
                             downloadBlob(
                                 await stitchExportMp3(
                                     currentStory,
@@ -792,17 +784,25 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     'deferred' in rawResult ? await rawResult.finalize() : rawResult;
                 const voiceBlob = result.mp3Blob || result.blob;
                 if (withMusic && voiceBlob) {
+                    const downloadFileName = buildStoryExportFilename(currentStory, {
+                        format: `scene_mp3:${targetSeq + 1}.${targetScene + 1}`,
+                        scopeTag: formatSceneScopeTag(targetSeq + 1, targetScene + 1),
+                        ext: 'mp3',
+                        increment: true
+                    });
                     // The stored scene stays voice-only; music goes into the download alone.
                     downloadBlob(
                         await stitchExportMp3(
                             currentStory,
-                            [{ blob: voiceBlob, label: result.fileName, seqIdx: targetSeq, sceneIdx: targetScene }],
+                            [{ blob: voiceBlob, label: downloadFileName, seqIdx: targetSeq, sceneIdx: targetScene }],
                             { settings: audioDramaSettingsRef.current, onUnavailable: warnNoMusic }
                         ),
-                        String(result.fileName).replace(/\.wav$/i, '.mp3')
+                        downloadFileName
                     );
+                    showToastRef.current(`MP3 downloaded: ${downloadFileName}`, 'success');
+                } else {
+                    showToastRef.current(`MP3 downloaded: ${result.fileName}`, 'success');
                 }
-                showToastRef.current(`MP3 downloaded: ${result.fileName}`, 'success');
             } catch (err) {
                 console.error('Failed to export scene MP3:', err);
                 const message = err instanceof Error ? err.message : 'Unknown error';
@@ -1039,19 +1039,12 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                         }
                     });
 
-                    const cleanStory =
-                        String(currentStory?.title || 'Story')
-                            .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                            .trim() || 'Story';
-                    const cleanSeqTitle =
-                        String(plan.seqTitle || `Sequence_${plan.seqNum}`)
-                            .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                            .trim() || `Sequence_${plan.seqNum}`;
-                    const fileName =
-                        `${cleanStory}_Sequence_${plan.seqNum}_${cleanSeqTitle}.mp3`.replace(
-                            /\s+/g,
-                            '_'
-                        );
+                    const fileName = buildStoryExportFilename(currentStory, {
+                        format: `seq_mp3:${plan.seqNum}`,
+                        scopeTag: formatSequenceScopeTag(plan.seqNum),
+                        ext: 'mp3',
+                        increment: true
+                    });
 
                     downloadBlob(mp3Blob, fileName);
                     showToastRef.current(`Sequence MP3 downloaded: ${fileName}`, 'success');
@@ -1141,18 +1134,13 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                     }
                 });
 
-                const cleanStory =
-                    String(currentStory?.title || 'Story')
-                        .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                        .trim() || 'Story';
-                const cleanSeqTitle =
-                    String(seq?.title || `Sequence_${seqNum}`)
-                        .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                        .trim() || `Sequence_${seqNum}`;
-                const fileName = `${cleanStory}_Sequence_${seqNum}_${cleanSeqTitle}.mp3`.replace(
-                    /\s+/g,
-                    '_'
-                );
+                const resolvedSeqNum = Number(seqNum) || targetSeq + 1;
+                const fileName = buildStoryExportFilename(currentStory, {
+                    format: `seq_mp3:${resolvedSeqNum}`,
+                    scopeTag: formatSequenceScopeTag(resolvedSeqNum),
+                    ext: 'mp3',
+                    increment: true
+                });
                 // The stored sequence clip stays voice-only; music goes into the download alone.
                 downloadBlob(
                     audioDramaSettingsRef.current.backgroundMusic
@@ -1291,13 +1279,11 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                 }
             });
 
-            const cleanStory =
-                String(currentStory?.title || 'Novel')
-                    .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                    .trim() || 'Novel';
-            const suffix =
-                currentStory?.writing_mode === 'audio_drama' ? 'Full_AudioDrama' : 'Full_Novel';
-            const fileName = `${cleanStory}_${suffix}.mp3`.replace(/\s+/g, '_');
+            const fileName = buildStoryExportFilename(currentStory, {
+                format: 'full_mp3',
+                ext: 'mp3',
+                increment: true
+            });
 
             downloadBlob(mp3Blob, fileName);
             showToastRef.current(`Full story MP3 downloaded: ${fileName}`, 'success');

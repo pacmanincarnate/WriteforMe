@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mermaidLabel, relationshipEdges, relationshipMermaid } from '@/domain/story';
 import {
     buildStoryMarkdown,
     buildStoryPrintHtml,
     exportRelationshipMermaid,
     exportStoryMarkdown,
+    formatExportDateStamp,
     manuscriptChapters,
     printStory
 } from '@/services/export';
@@ -43,13 +44,18 @@ const story = () => ({
 });
 
 describe('the manuscript as Markdown', () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
     it('keeps the written scenes in reading order under their acts and sequences', () => {
+        const stamp = formatExportDateStamp(new Date());
         expect(manuscriptChapters(story()).map((c) => [c.act, c.title, c.scenes.length])).toEqual([
             [1, 'The Causeway', 2],
             [2, 'The Lamp <Lit>', 2]
         ]);
         const result = buildStoryMarkdown(story());
-        expect(result.filename).toBe('the_tide_the_lamp.md');
+        expect(result.filename).toBe(`ELP_The_Tide_the_Lamp_${stamp}_01.md`);
         expect(result.sceneCount).toBe(4);
         expect(result.content).toBe(
             [
@@ -84,12 +90,17 @@ describe('the manuscript as Markdown', () => {
     });
 
     it('drops act headings for a single act and copes with a bare story', () => {
+        const stamp = formatExportDateStamp(new Date());
         const one = story();
         one.sequences[2].parent_act = 1;
         const text = buildStoryMarkdown(one).content;
         expect(text).not.toContain('Act 1');
         expect(text).toContain('## The Causeway');
-        expect(buildStoryMarkdown({})).toEqual({ content: '# Untitled\n', filename: 'untitled.md', sceneCount: 0 });
+        expect(buildStoryMarkdown({})).toEqual({
+            content: '# Untitled\n',
+            filename: `ELP_Untitled_${stamp}_01.md`,
+            sceneCount: 0
+        });
         expect(buildStoryMarkdown({ prose: { intro: 'Loose text.' } }).content).toBe('# Untitled\n\nLoose text.\n');
     });
 
@@ -105,14 +116,21 @@ describe('the manuscript as Markdown', () => {
 });
 
 describe('the manuscript for print', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        document.title = 'EllipsisProse';
+    });
+
     afterEach(() => {
         document.querySelectorAll('iframe').forEach((frame) => frame.remove());
         vi.restoreAllMocks();
     });
 
     it('builds a page with escaped headings and each sequence on its own page', () => {
+        const stamp = formatExportDateStamp(new Date());
         const page = buildStoryPrintHtml(story()).content;
-        expect(page).toContain('<title>The Tide &amp; the Lamp</title>');
+        expect(page).toContain(`<title>ELP_The_Tide_the_Lamp_${stamp}_01</title>`);
+        expect(page).toContain('<h1>The Tide &amp; the Lamp</h1>');
         expect(page).toContain('<h2 class="act">Act 2: Flood</h2><h3>The Lamp &lt;Lit&gt;</h3>');
         expect(page).toContain('page-break-before: always');
         expect(page).toContain('<em>dark</em>');
@@ -120,6 +138,7 @@ describe('the manuscript for print', () => {
     });
 
     it('prints from a hidden frame and removes it afterwards', () => {
+        const stamp = formatExportDateStamp(new Date());
         expect(printStory({ title: 'Empty' }).sceneCount).toBe(0);
         expect(document.querySelector('iframe')).toBeNull();
         expect(printStory(story()).sceneCount).toBe(4);
@@ -130,8 +149,10 @@ describe('the manuscript for print', () => {
         Object.defineProperty(view, 'print', { value: print, configurable: true });
         Object.defineProperty(view, 'focus', { value: vi.fn(), configurable: true });
         frame.onload?.(new Event('load'));
+        expect(document.title).toBe(`ELP_The_Tide_the_Lamp_${stamp}_01`);
         expect(print).toHaveBeenCalledTimes(1);
         view.dispatchEvent(new Event('afterprint'));
+        expect(document.title).toBe('EllipsisProse');
         expect(document.querySelector('iframe')).toBeNull();
     });
 });
