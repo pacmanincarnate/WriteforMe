@@ -64,22 +64,26 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     overscrollBehaviorX: 'contain'
                 }}
                 onWheel={(e) => {
-                    if (e.deltaY && !e.deltaX && e.currentTarget.scrollWidth > e.currentTarget.clientWidth) {
+                    if (
+                        e.deltaY &&
+                        !e.deltaX &&
+                        e.currentTarget.scrollWidth > e.currentTarget.clientWidth
+                    ) {
                         e.currentTarget.scrollLeft += e.deltaY;
                     }
                 }}
             >
-                <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
                     <button
                         onClick={() => setIsSidebarOpen(true)}
-                        className="md:hidden text-ink-600 hover:text-ink-900 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-mist-100 hover:bg-wash border border-edge-strong transition-colors shrink-0 shadow-2xs cursor-pointer active:scale-95"
+                        className="md:hidden text-ink-600 hover:text-ink-900 p-2 min-h-[2.75rem] min-w-[2.75rem] flex items-center justify-center rounded-xl bg-mist-100 hover:bg-wash border border-edge-strong transition-colors shrink-0 shadow-2xs cursor-pointer active:scale-95"
                         aria-label="Open Navigation Menu"
                     >
                         <Menu size={18} />
                     </button>
 
                     {/* Breadcrumbs */}
-                    <div className="flex items-center gap-2 text-xs text-ink-500 shrink-0">
+                    <div className="flex items-center gap-2 text-xs text-ink-500 min-w-0">
                         <span
                             onClick={() => {
                                 setView('library');
@@ -92,7 +96,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                         <ChevronRight size={12} className="hidden sm:block text-ink-300 shrink-0" />
                         <span
                             onClick={() => setView('dashboard')}
-                            className="font-serif font-bold text-ink-900 hover:text-gold-ink cursor-pointer max-w-[140px] sm:max-w-[240px] truncate transition-colors whitespace-nowrap"
+                            className="font-serif font-bold text-ink-900 hover:text-gold-ink cursor-pointer min-w-0 max-w-[8.75rem] sm:max-w-[15rem] truncate transition-colors whitespace-nowrap"
                         >
                             {story.title || 'Untitled Novel'}
                         </span>
@@ -156,7 +160,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     {/* THEME SWITCH BUTTON */}
                     <button
                         onClick={toggleTheme}
-                        className="p-2 min-h-[38px] min-w-[38px] rounded-full border border-edge-strong hover:border-edge-300 bg-surface text-ink-700 hover:text-ink-900 shadow-2xs hover:scale-105 active:scale-95 transition-all flex items-center justify-center shrink-0 cursor-pointer"
+                        className="p-2 min-h-[2.375rem] min-w-[2.375rem] rounded-full border border-edge-strong hover:border-edge-300 bg-surface text-ink-700 hover:text-ink-900 shadow-2xs hover:scale-105 active:scale-95 transition-all flex items-center justify-center shrink-0 cursor-pointer"
                         title={
                             theme === 'dark'
                                 ? 'Switch to Light Theme (Folio Bianca)'

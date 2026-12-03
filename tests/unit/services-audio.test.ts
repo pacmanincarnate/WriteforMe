@@ -226,6 +226,33 @@ describe('services/audio', () => {
         expect(httpBody.task).toBe('clon');
         expect(httpBody.options.references).toBeTypeOf('string');
 
+        // A script that calls a speaker by a short name still finds the anchor stored under
+        // that label, although the anchor names the cast member in full.
+        const nickname = buildDrama3Payload(
+            {
+                turns: [
+                    { speaker: 'Narrator', spokenText: 'The door opened.' },
+                    { speaker: 'Lena', spokenText: 'You are late.' }
+                ]
+            },
+            new Map<string, Record<string, unknown>>([
+                ['Narrator_master', { refPath: 'C:\\voices\\narrator_master.wav', referenceText: 'Rain.' }],
+                [
+                    'Lena',
+                    {
+                        speakerKey: 'Elena "Lena" Marsh',
+                        refPath: '/voices/elena_master.wav',
+                        referenceText: 'We move before dawn.'
+                    }
+                ]
+            ]),
+            {}
+        );
+        expect(nickname.missing_ref_speakers).toEqual([]);
+        expect(nickname.all_refs_valid).toBe(true);
+        expect(nickname.task).toBe('clon');
+        expect(nickname.speaker_slots).toEqual(['Narrator', 'Elena "Lena" Marsh']);
+
         // Missing reference for multi-speaker should degrade cleanly to tts
         const partialPayload = buildDrama3Payload(
             {

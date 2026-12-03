@@ -98,7 +98,7 @@ export type ReaderPlaySceneAudioFn = (
 ) => void;
 
 export interface ReaderViewProps {
-    story: AudioStoryLike & { title?: string; writing_mode?: string };
+    story: AudioStoryLike & { title?: string; writing_mode?: string; pronunciations?: unknown };
     selectedSequence: number | null;
     selectedScene: number | null;
     currentReaderSceneItem?: ReaderSceneEntry | null;

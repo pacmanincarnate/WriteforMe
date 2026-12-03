@@ -259,7 +259,7 @@
             touch-action: pan-y;
         }
 
-        @media (max-width: 640px) {
+        @container app (max-width: 40rem) {
             .reader-page-column-container {
                 column-gap: 24px;
                 height: 100% !important;
@@ -480,13 +480,13 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .reader-tts-floating-bar {
+            :root:not([data-motion='full']) .reader-tts-floating-bar {
                 transition: opacity 180ms ease !important;
                 transform: none !important;
             }
         }
 
-        @media (max-width: 640px) {
+        @container app (max-width: 40rem) {
             .reader-tts-floating-bar {
                 width: calc(100% - 1.25rem);
                 bottom: calc(env(safe-area-inset-bottom, 0px) + 3.5rem);
@@ -547,4 +547,9 @@
             100% {
                 transform: scaleY(1.2);
             }
+        }
+
+        /* The passage being edited or rewritten in the Writer (PassageSelectionPopover). */
+        ::highlight(passage-target) {
+            background-color: rgba(201, 169, 110, 0.32);
         }

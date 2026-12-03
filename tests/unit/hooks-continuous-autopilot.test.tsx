@@ -135,7 +135,9 @@ describe('useAutopilotLoop', () => {
         act(() => h.get().control.toggleContinuousAutopilot());
         await flush();
         expect(runStep).not.toHaveBeenCalled();
-        expect(h.showToast).toHaveBeenCalledWith(expect.stringContaining('http://localhost:5001.'), 'error');
+        expect(h.showToast).toHaveBeenCalledWith(expect.stringContaining('http://localhost:5001.'), 'error', {
+            goTo: 'settings'
+        });
         expect(h.get().on).toBe(false);
         expect(h.onRunEnded).not.toHaveBeenCalled();
     });

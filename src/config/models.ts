@@ -382,13 +382,31 @@ export const NANO_GPT_DEFAULT_MODELS: readonly ModelDescriptor[] = [
     }
 ];
 
-/** The one name for the novel / audio drama choice, and for each side of it. */
-export const WRITING_MODE_TITLE = 'Writing mode';
-export const WRITING_MODE_LABELS = { novel: 'Novel', audio_drama: 'Audio Drama' } as const;
+/** One name for the lore option, on the proposals panel and in Settings. Stored inverted as `reviewNewLore`. */
+export const AUTO_APPROVE_LORE_LABEL = 'Auto-Approve New Lore';
 
-/** The label for a story's writing mode; anything that is not audio drama is a novel. */
+/** The one name for the writing mode choice, and for each mode. */
+export const WRITING_MODE_TITLE = 'Writing mode';
+
+export const WRITING_MODE_LABELS = {
+    novel: 'Novel',
+    full_cast: 'Full-Cast Novel',
+    audio_drama: 'Audio Drama'
+} as const;
+
+export type WritingModeId = keyof typeof WRITING_MODE_LABELS;
+
+/** The modes in the order every picker shows them. */
+export const WRITING_MODE_ORDER: readonly WritingModeId[] = ['novel', 'full_cast', 'audio_drama'];
+
+/** A story's writing mode; anything that is not a known mode is a novel. */
+export function writingModeId(mode: string | null | undefined): WritingModeId {
+    return mode === 'audio_drama' || mode === 'full_cast' ? mode : 'novel';
+}
+
+/** The label for a story's writing mode. */
 export function writingModeLabel(mode: string | null | undefined): string {
-    return mode === 'audio_drama' ? WRITING_MODE_LABELS.audio_drama : WRITING_MODE_LABELS.novel;
+    return WRITING_MODE_LABELS[writingModeId(mode)];
 }
 
 export const VIEW_LABELS: Record<string, string> = {

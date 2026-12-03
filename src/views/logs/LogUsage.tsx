@@ -25,6 +25,7 @@ import {
     sortSteps,
     stepModelLabel,
     toggleUsageFilter,
+    usagePickState,
     USAGE_PARTS,
     type StepSortKey,
     type UsageEntry,
@@ -32,7 +33,7 @@ import {
     type UsageFilterKind,
     type UsagePart
 } from '@/domain/story';
-import { COST_BILLED, COST_ESTIMATED } from './LogCallFigures';
+import { COST_BILLED, COST_ESTIMATED, COST_LOCAL } from './LogCallFigures';
 
 const PART_LABELS: Record<UsagePart, string> = {
     input: 'Input',
@@ -44,7 +45,6 @@ const PART_LABELS: Record<UsagePart, string> = {
 
 /** Steps shown before "Show all". */
 const STEPS_SHOWN = 5;
-
 const CHIP =
     'flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 sm:py-1 font-mono transition';
 const CHIP_PICKED = 'border-btn bg-btn text-btn-ink';
@@ -52,7 +52,6 @@ const CHIP_PLAIN = 'border-edge text-ink-800 hover:border-edge-strong';
 /** Not picked while something else in the list is: quieter, still readable. */
 const MUTED = 'opacity-60 hover:opacity-100';
 const TEXT_BUTTON = 'text-xs font-bold text-ink-500 hover:text-ink-900';
-
 function readOpen(): boolean {
     try {
         return localStorage.getItem(STORAGE_KEYS.logUsageOpen) === '1';
@@ -60,7 +59,6 @@ function readOpen(): boolean {
         return false;
     }
 }
-
 function saveOpen(open: boolean): void {
     try {
         localStorage.setItem(STORAGE_KEYS.logUsageOpen, open ? '1' : '0');
@@ -83,7 +81,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
     const [showAll, setShowAll] = useState(false);
     const [sort, setSort] = useState(DEFAULT_STEP_SORT);
     const { all, shown } = filterUsage(entries, filter);
-    if (all.calls <= 0) return null;
+    if (all.steps.length === 0) return null;
 
     const filtered = isUsageFilterActive(filter);
     const drawn = USAGE_PARTS.filter((part) => shown.parts[part] > 0);
@@ -123,8 +121,9 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
         setOpen(!open);
     };
     const pick = (kind: UsageFilterKind, value: string): void => onFilter?.(toggleUsageFilter(filter, kind, value));
-    const state = (kind: UsageFilterKind, value: string): 'picked' | 'muted' | 'plain' =>
-        filter[kind].includes(value) ? 'picked' : filter[kind].length > 0 ? 'muted' : 'plain';
+    const state = (kind: UsageFilterKind, value: string) => usagePickState(filter, kind, value, all.steps);
+    // Local images and audio report no tokens; then the totals line counts the calls instead.
+    const noTokens = shown.tokens <= 0;
 
     return (
         <section
@@ -139,10 +138,10 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                 className="flex w-full min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-left"
                 data-testid="log-usage-toggle"
             >
-                <span className="text-ink-900 font-bold text-lg" title={`${shown.tokens.toLocaleString()} tokens`}>
-                    {formatTokenCount(shown.tokens)}{' '}
+                <span className="text-ink-900 font-bold text-lg" title={noTokens ? undefined : `${shown.tokens.toLocaleString()} tokens`}>
+                    {noTokens ? shown.calls.toLocaleString() : formatTokenCount(shown.tokens)}{' '}
                     <span className="text-sm font-normal text-ink-500" data-testid="log-usage-calls">
-                        tokens in {shown.calls.toLocaleString()}
+                        {noTokens ? '' : `tokens in ${shown.calls.toLocaleString()}`}
                         {filtered ? ` of ${all.calls.toLocaleString()}` : ''} {all.calls === 1 ? 'call' : 'calls'}
                     </span>
                 </span>
@@ -175,7 +174,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                 </button>
             )}
 
-            <div className="flex h-2 w-full gap-0.5" role="img" aria-label={drawn.map(describe).join('. ')}>
+            <div hidden={noTokens} className={`${noTokens ? '' : 'flex'} h-2 w-full gap-0.5`} role="img" aria-label={drawn.map(describe).join('. ')}>
                 {drawn.map((part) => (
                     <span
                         key={part}
@@ -193,7 +192,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
 
             {open && (
                 <div id="log-usage-details" className="space-y-4 pt-1">
-                    <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-ink-500">
+                    <ul hidden={noTokens} className={`${noTokens ? '' : 'flex'} flex-wrap gap-x-5 gap-y-1.5 text-xs text-ink-500`}>
                         {drawn.map((part) => (
                             <li key={part} className="flex items-center gap-1.5 whitespace-nowrap" title={describe(part)}>
                                 <span
@@ -222,7 +221,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                         title={`${model.name}: ${model.tokens.toLocaleString()} tokens in ${model.calls.toLocaleString()} ${model.calls === 1 ? 'call' : 'calls'}`}
                                     >
                                         <span className="truncate">{shortModel(model.name)}</span>
-                                        <span className="font-bold">{formatTokenCount(model.tokens)}</span>
+                                        {model.tokens > 0 && <span className="font-bold">{formatTokenCount(model.tokens)}</span>}
                                         {model.cost && (
                                             <span className={s === 'picked' ? '' : 'text-gold-ink'}>
                                                 {formatCallCost(model.cost)}
@@ -280,17 +279,17 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                         </td>
                                         <td
                                             className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono font-bold text-ink-900 whitespace-nowrap"
-                                            title={`${step.tokens.toLocaleString()} tokens`}
+                                            title={step.tokens > 0 ? `${step.tokens.toLocaleString()} tokens` : undefined}
                                         >
-                                            {formatTokenCount(step.tokens)}
+                                            {step.tokens > 0 ? formatTokenCount(step.tokens) : ''}
                                         </td>
                                         {anyCost && (
                                             <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-700 whitespace-nowrap">
-                                                {step.cost ? formatCallCost(step.cost) : ''}
+                                                {step.cost ? formatCallCost(step.cost) : step.local ? <span className="font-sans text-ink-500">{COST_LOCAL}</span> : ''}
                                             </td>
                                         )}
                                         <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-700 hidden sm:table-cell">
-                                            {formatShare(step.share)}
+                                            {step.tokens > 0 ? formatShare(step.share) : ''}
                                         </td>
                                     </tr>
                                 );

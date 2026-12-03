@@ -12,6 +12,7 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { resolveStateName, type StateCastLike } from './characterStates';
 import { isLegacyValenceEntry } from '@/domain/story';
 import {
     logSemanticEvent,
@@ -459,7 +460,10 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     };
     if (updates.character_state_updates && Array.isArray(updates.character_state_updates)) {
         updates.character_state_updates.forEach((csu) => {
-            const cName = csu.name || csu.character_name || csu.character;
+            const cName = resolveStateName(
+                csu.name || csu.character_name || csu.character,
+                newCast as StateCastLike[]
+            );
             if (!cName) return;
             newCharStates[cName] = {
                 ...(newCharStates[cName] || {}),

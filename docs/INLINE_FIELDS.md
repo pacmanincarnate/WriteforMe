@@ -51,3 +51,8 @@ the tabs and leaves out empty ones). The **Character Sheet** and **Interview** b
 of the card open it on that tab. The arrows, or the left and right keys, move to the next
 character and keep the tab. The pencil beside a text opens the same edit modal the card uses.
 `CastCards.tsx` holds which character is open.
+
+A character with a portrait gets it at reading size too. On a wide screen it sits in a column
+beside the text on every tab. On a narrower screen it is a thumbnail in the header and large at the top of
+**Profile**, so the long texts keep the whole screen. A click on any of them shows the whole
+picture, uncropped (`CharacterReaderPortrait.tsx`); Escape closes that before it closes the reader.

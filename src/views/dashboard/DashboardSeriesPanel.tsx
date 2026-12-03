@@ -17,6 +17,7 @@ import {
     nextSeriesThreadId
 } from '@/domain/series';
 import type { BookPlan, OpenThread, OpenThreadStatus, SeriesInfo, SeriesPlan, Story, ThreadIntent } from '@/types';
+import { isListValue, listLines } from '@/utils';
 import type { DashboardOpenFormOptions, DashboardRequestConfirmOptions, DashboardStory } from './types';
 
 export interface StartNextBookFormInput {
@@ -47,6 +48,18 @@ const INTENT_LABELS: Record<ThreadIntent, string> = {
 };
 const SELECT_CLASS =
     'bg-surface border border-edge-strong rounded-lg px-2 py-1 text-xs text-ink-700 focus:border-gold outline-none cursor-pointer';
+
+/** A plan value: prose as a paragraph, several entries as a list. */
+function PlanText({ value }: { value: string }) {
+    if (!isListValue(value)) return <div className="whitespace-pre-line">{value.trim()}</div>;
+    return (
+        <ul className="list-disc pl-3.5 space-y-1 marker:text-ink-400">
+            {listLines(value).map((line, i) => (
+                <li key={i}>{line}</li>
+            ))}
+        </ul>
+    );
+}
 
 function seriesOf(story: DashboardStory): SeriesInfo | null {
     return isSeriesStory(story as Partial<Story>) ? (story.series as SeriesInfo) : null;
@@ -155,8 +168,8 @@ export function DashboardSeriesPanel({
                 </span>
                 <EditButton title={label} value={value} onSave={() => openEditModal(label, value, onSave)} />
             </div>
-            <div className="text-xs sm:text-sm text-ink-700 leading-relaxed font-serif whitespace-pre-wrap">
-                {value || <span className="text-ink-400 italic">Not set yet.</span>}
+            <div className="text-xs sm:text-sm text-ink-700 leading-relaxed font-serif">
+                {value ? <PlanText value={value} /> : <span className="text-ink-400 italic">Not set yet.</span>}
             </div>
         </div>
     );
@@ -423,7 +436,7 @@ export function DashboardSeriesPanel({
                                 </div>
                             </div>
                             <div className="text-xs sm:text-sm text-ink-700 leading-relaxed font-serif">
-                                {t.promise || t.description}
+                                <PlanText value={t.promise || t.description} />
                             </div>
                             <div className="flex flex-wrap items-center gap-3 text-xs text-ink-500">
                                 <label className="flex items-center gap-1.5">

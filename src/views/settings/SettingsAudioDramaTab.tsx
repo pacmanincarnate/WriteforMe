@@ -40,6 +40,8 @@ import {
 } from '@/domain/audio';
 import { fetchWithTimeout } from '@/services/http';
 import { studioCacheStore } from '@/services/storage';
+import { Switch } from '@/components/common';
+import { SettingsBackgroundMusic } from './SettingsBackgroundMusic';
 import type { SettingsAudioDramaTabProps, SettingsCastMember } from './types';
 
 function formatBackendBadge(
@@ -75,6 +77,8 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
     openRouterKey,
     audioDramaSettings,
     updateAudioDramaSetting,
+    enableAudioDramaDirectionPass,
+    setEnableAudioDramaDirectionPass,
     ttsActiveDevice,
     isAuditioningVoice,
     isAnyAudioPlaying,
@@ -188,7 +192,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                 showToast('Audio.cpp server is reachable on port 8080.', 'info');
             } else {
                 showToast(
-                    "Could not connect to Bridge (5020) or Server (8080). Start backends via 'Start Backends.bat'.",
+                    "Could not connect to Bridge (5020) or Server (8080). Start them with 'Launch EllipsisProse.bat'.",
                     'warning'
                 );
             }
@@ -229,7 +233,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                 </div>
             </div>
 
-            {/* TTS Generation Pipeline Slider */}
+            {/* TTS Generation Pipeline */}
             <div className="p-4 sm:p-5 rounded-2xl border border-edge-strong bg-wash space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-edge pb-3">
                     <div>
@@ -246,55 +250,45 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                     </div>
                 </div>
 
-                {/* Slider Track and Discrete Stops */}
+                {/* One segment per tier, so the label is the control */}
                 <div className="space-y-4 pt-1">
-                    <div className="relative px-2">
-                        <input
-                            type="range"
-                            min="0"
-                            max={TTS_PIPELINE_TIERS.length - 1}
-                            step="1"
-                            value={currentTierIndex}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                updateAudioDramaSetting('pipelineTier', val);
-                            }}
-                            className="w-full accent-[#C9A96E] cursor-pointer h-2 bg-mist-200 rounded-lg appearance-none"
-                            aria-label="TTS Generation Pipeline Slider"
-                        />
-                        <div className="flex justify-between items-center text-[10px] font-mono font-semibold text-ink-500 mt-2 px-1">
-                            {TTS_PIPELINE_TIERS.map((t) => (
+                    <div
+                        role="radiogroup"
+                        aria-label="TTS Generation Pipeline"
+                        className="flex flex-col xl:flex-row gap-1.5 bg-mist-100 p-1 rounded-xl border border-edge-strong"
+                    >
+                        {TTS_PIPELINE_TIERS.map((t) => {
+                            const selected = t.tier === currentTierIndex;
+                            return (
                                 <button
                                     key={t.id}
                                     type="button"
+                                    role="radio"
+                                    aria-checked={selected}
                                     onClick={() => updateAudioDramaSetting('pipelineTier', t.tier)}
-                                    className={`flex flex-col items-center transition-colors cursor-pointer text-center max-w-[85px] sm:max-w-[140px] ${
-                                        t.tier === currentTierIndex
-                                            ? 'text-gold-ink font-bold'
-                                            : 'text-ink-500 hover:text-ink-800'
+                                    className={`xl:flex-1 flex flex-col items-center px-3 py-2 rounded-lg whitespace-nowrap cursor-pointer transition-all ${
+                                        selected
+                                            ? 'bg-btn text-btn-ink shadow-2xs'
+                                            : 'text-ink-600 hover:text-ink-900'
                                     }`}
                                 >
-                                    <span className="text-[11px] font-sans font-bold">{t.label.split(':')[0]}</span>
-                                    <span className="text-[9px] text-ink-400 font-mono hidden sm:inline">
+                                    <span className="text-xs font-bold">{t.label.split(':')[0]}</span>
+                                    <span
+                                        className={`text-[0.625rem] font-mono ${selected ? 'opacity-70' : 'text-ink-400'}`}
+                                    >
                                         {t.shortLabel}
                                     </span>
                                 </button>
-                            ))}
-                        </div>
+                            );
+                        })}
                     </div>
 
                     {/* Active Tier Summary Card */}
-                    <div className="p-3.5 rounded-xl border border-gold-edge bg-gold-tint/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="p-3.5 rounded-xl border border-gold-edge bg-gold-tint/20 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                         <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-ink-900 font-serif">{activeTier.label}</span>
-                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold">
-                                    {activeTier.badge}
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-ink-600">{activeTier.desc}</p>
+                            <p className="text-[0.6875rem] text-ink-600">{activeTier.desc}</p>
                         </div>
-                        <div className="text-[10px] font-mono text-gold-ink shrink-0 bg-surface/80 px-2 py-1 rounded-md border border-gold-edge/60">
+                        <div className="text-[0.625rem] font-mono text-gold-ink shrink-0 bg-surface/80 px-2 py-1 rounded-md border border-gold-edge/60">
                             {activeTier.tier === 0
                                 ? 'Zero setup required'
                                 : `Smart fallback → ${
@@ -327,7 +321,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Audio Studio Bridge URL
                             </label>
                             <input
@@ -342,7 +336,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Audio.cpp Server URL
                             </label>
                             <input
@@ -357,7 +351,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Breeze Model ID
                             </label>
                             <input
@@ -369,7 +363,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Drama-3 Model ID
                             </label>
                             <input
@@ -381,7 +375,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Verifier Model ID
                             </label>
                             <input
@@ -399,11 +393,11 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
                                 <ShieldCheck size={14} className="text-gold-ink" />
-                                <span className="text-[11px] font-bold text-ink-900 font-mono uppercase tracking-wider">
+                                <span className="text-[0.6875rem] font-bold text-ink-900 font-mono uppercase tracking-wider">
                                     VRAM Swapping &amp; Quality Gate
                                 </span>
                             </div>
-                            <span className="text-[10px] font-mono text-gold-ink font-semibold">
+                            <span className="text-[0.625rem] font-mono text-gold-ink font-semibold">
                                 Wave-Gated Execution
                             </span>
                         </div>
@@ -425,7 +419,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                         Pattern B: Single-Server LRU Eviction (--max-loaded-models 1)
                                     </option>
                                 </select>
-                                <span className="text-[10px] text-ink-400 block mt-1">
+                                <span className="text-[0.625rem] text-ink-400 block mt-1">
                                     Pattern A guarantees zero CUDA driver fragmentation by managing child daemon
                                     lifetimes.
                                 </span>
@@ -452,7 +446,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     <option value="browser">In-Browser Whisper (transformers.js)</option>
                                     <option value="off">Off (Fast Acoustic Energy / Duration Check Only)</option>
                                 </select>
-                                <span className="text-[10px] text-ink-400 block mt-1">
+                                <span className="text-[0.625rem] text-ink-400 block mt-1">
                                     Flags autoregressive dropouts or hallucinations (WER threshold: 18%).
                                 </span>
                             </div>
@@ -464,18 +458,18 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                                 <Cpu size={14} className="text-gold-ink" />
-                                <span className="text-[11px] font-bold text-ink-900 font-mono uppercase tracking-wider">
+                                <span className="text-[0.6875rem] font-bold text-ink-900 font-mono uppercase tracking-wider">
                                     Drama-3 Offload &amp; Performance
                                 </span>
                             </div>
-                            <span className="text-[10px] font-mono text-gold-ink font-semibold">
+                            <span className="text-[0.625rem] font-mono text-gold-ink font-semibold">
                                 Streaming Codec + VQ Cache
                             </span>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             <div className="bg-surface/80 p-3 rounded-xl border border-edge">
-                                <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                                <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                     Offload Profile
                                 </label>
                                 <select
@@ -493,13 +487,13 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     <option value="resident_hybrid">Resident Hybrid (Split GPU/CPU Layers)</option>
                                     <option value="custom">Custom</option>
                                 </select>
-                                <span className="text-[10px] text-ink-400 block mt-1">
+                                <span className="text-[0.625rem] text-ink-400 block mt-1">
                                     Auto uses pinned cache + GPU streaming codec on 12–16 GB GPUs (~1.2–1.3x realtime).
                                 </span>
                             </div>
 
                             <div className="bg-surface/80 p-3 rounded-xl border border-edge">
-                                <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                                <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                     Codec Backend
                                 </label>
                                 <select
@@ -515,13 +509,13 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     <option value="same">GPU Streaming (Fastest)</option>
                                     <option value="cpu">CPU (Saves ~1.3 GB VRAM)</option>
                                 </select>
-                                <span className="text-[10px] text-ink-400 block mt-1">
+                                <span className="text-[0.625rem] text-ink-400 block mt-1">
                                     Streaming runs 1-frame codec on GPU without multi-GB offline buffer spikes.
                                 </span>
                             </div>
 
                             <div className="bg-surface/80 p-3 rounded-xl border border-edge">
-                                <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                                <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                     Context Window
                                 </label>
                                 <select
@@ -536,13 +530,13 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     <option value={8192}>8192 (Recommended)</option>
                                     <option value={12288}>12288 (Long multi-speaker)</option>
                                 </select>
-                                <span className="text-[10px] text-ink-400 block mt-1">
+                                <span className="text-[0.625rem] text-ink-400 block mt-1">
                                     8192 prevents CapacityError on 6–8 speaker casts with 15–20s refs.
                                 </span>
                             </div>
 
                             <div className="bg-surface/80 p-3 rounded-xl border border-edge">
-                                <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                                <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                     CPU Threads
                                 </label>
                                 <input
@@ -560,7 +554,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     placeholder="Auto (6 P-cores)"
                                     className="w-full bg-surface border border-edge-strong rounded-xl px-2.5 py-1.5 text-xs text-ink-800 font-mono outline-none focus:border-gold"
                                 />
-                                <span className="text-[10px] text-ink-400 block mt-1">
+                                <span className="text-[0.625rem] text-ink-400 block mt-1">
                                     Blank uses P-core count (6 threads avoids E-core contention).
                                 </span>
                             </div>
@@ -568,7 +562,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             {(audioDramaSettings.dramaOffloadProfile === 'pinned_cache' ||
                                 audioDramaSettings.dramaOffloadProfile === 'custom') && (
                                 <div className="bg-surface/80 p-3 rounded-xl border border-edge">
-                                    <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                                    <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                         Expert Cache Slots (8–256)
                                     </label>
                                     <input
@@ -586,7 +580,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                         placeholder="Auto (VRAM-sized)"
                                         className="w-full bg-surface border border-edge-strong rounded-xl px-2.5 py-1.5 text-xs text-ink-800 font-mono outline-none focus:border-gold"
                                     />
-                                    <span className="text-[10px] text-ink-400 block mt-1">
+                                    <span className="text-[0.625rem] text-ink-400 block mt-1">
                                         Clamped automatically against free GPU VRAM (67.5 MB/slot).
                                     </span>
                                 </div>
@@ -595,7 +589,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             {(audioDramaSettings.dramaOffloadProfile === 'resident_hybrid' ||
                                 audioDramaSettings.dramaOffloadProfile === 'custom') && (
                                 <div className="bg-surface/80 p-3 rounded-xl border border-edge">
-                                    <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                                    <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                         CPU Expert Layers (0–40)
                                     </label>
                                     <input
@@ -613,7 +607,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                         placeholder="Auto (VRAM-clamped)"
                                         className="w-full bg-surface border border-edge-strong rounded-xl px-2.5 py-1.5 text-xs text-ink-800 font-mono outline-none focus:border-gold"
                                     />
-                                    <span className="text-[10px] text-ink-400 block mt-1">
+                                    <span className="text-[0.625rem] text-ink-400 block mt-1">
                                         Lower means more MoE layers pinned in GPU VRAM (0 = all 40 on GPU).
                                     </span>
                                 </div>
@@ -658,7 +652,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 Gemini 3.8 Flash TTS Configuration
                             </h4>
                         </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-semibold">
+                        <span className="text-[0.625rem] font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-semibold">
                             Google Voice Design &amp; Presets
                         </span>
                     </div>
@@ -669,7 +663,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Gemini Dedicated API Key (Optional)
                             </label>
                             <input
@@ -679,12 +673,12 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 placeholder={apiKey ? 'Inheriting master Gemini API key' : 'Paste Gemini API Key...'}
                                 className="w-full bg-surface border border-edge-strong rounded-xl px-3 py-2 text-xs text-ink-800 font-mono outline-none focus:border-gold"
                             />
-                            <span className="text-[10px] text-ink-400 mt-1 block">
+                            <span className="text-[0.625rem] text-ink-400 mt-1 block">
                                 {apiKey ? 'Using main Gemini API key by default.' : 'Requires a Gemini API key.'}
                             </span>
                         </div>
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Gemini TTS Model
                             </label>
                             <select
@@ -714,7 +708,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 OpenRouter ElevenLabs v4 Configuration
                             </h4>
                         </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-300 font-semibold">
+                        <span className="text-[0.625rem] font-mono px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-300 font-semibold">
                             Automated 21-Voice Mapping
                         </span>
                     </div>
@@ -727,7 +721,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 OpenRouter Dedicated API Key (Optional)
                             </label>
                             <input
@@ -739,14 +733,14 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 }
                                 className="w-full bg-surface border border-edge-strong rounded-xl px-3 py-2 text-xs text-ink-800 font-mono outline-none focus:border-gold"
                             />
-                            <span className="text-[10px] text-ink-400 mt-1 block">
+                            <span className="text-[0.625rem] text-ink-400 mt-1 block">
                                 {openRouterKey
                                     ? 'Using main OpenRouter API key by default.'
                                     : 'Requires an OpenRouter API key.'}
                             </span>
                         </div>
                         <div>
-                            <label className="block text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
+                            <label className="block text-[0.625rem] font-bold text-ink-500 uppercase tracking-wider mb-1 font-mono">
                                 Model
                             </label>
                             <input
@@ -771,7 +765,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 Device Native System Voices
                             </h4>
                         </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-semibold">
+                        <span className="text-[0.625rem] font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-semibold">
                             Zero Download • Instant
                         </span>
                     </div>
@@ -793,7 +787,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 In-Browser Neural Ensemble (Kokoro-82M)
                             </h4>
                         </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-800 dark:bg-stone-800 dark:border-stone-700 dark:text-stone-200 font-semibold">
+                        <span className="text-[0.625rem] font-mono px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-800 dark:bg-stone-800 dark:border-stone-700 dark:text-stone-200 font-semibold">
                             Offline &amp; Free
                         </span>
                     </div>
@@ -802,7 +796,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         cast is automatically distributed across the Kokoro voice ensemble (Heart, Nicole, Sarah, Sky,
                         Adam, Michael, George, Lewis, Emma, Isabella). No API keys or server setup needed.
                     </p>
-                    <div className="text-[11px] font-mono text-ink-600 bg-surface p-2.5 rounded-lg border border-edge">
+                    <div className="text-[0.6875rem] font-mono text-ink-600 bg-surface p-2.5 rounded-lg border border-edge">
                         Device acceleration:{' '}
                         <span className="uppercase text-gold-ink font-bold">
                             {ttsActiveDevice || 'Auto-Detect (WebGPU / WASM)'}
@@ -840,7 +834,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             onChange={(e) => updateAudioDramaSetting('dialoguePauseMs', parseInt(e.target.value, 10))}
                             className="w-full accent-[#C9A96E] cursor-pointer"
                         />
-                        <span className="text-[10px] text-ink-400 block mt-0.5">
+                        <span className="text-[0.625rem] text-ink-400 block mt-0.5">
                             Cadence pause between rapid character dialogue exchanges.
                         </span>
                     </div>
@@ -861,12 +855,33 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             onChange={(e) => updateAudioDramaSetting('narratorPauseMs', parseInt(e.target.value, 10))}
                             className="w-full accent-[#C9A96E] cursor-pointer"
                         />
-                        <span className="text-[10px] text-ink-400 block mt-0.5">
+                        <span className="text-[0.625rem] text-ink-400 block mt-0.5">
                             Atmospheric pause between narrative descriptions and character lines.
                         </span>
                     </div>
                 </div>
             </div>
+
+            <div className="p-4 sm:p-5 rounded-xl border border-edge-strong bg-surface space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                    <h4 className="text-xs font-bold text-ink-900 uppercase font-mono tracking-wider">
+                        Voice Director Pass
+                    </h4>
+                    <Switch
+                        checked={enableAudioDramaDirectionPass}
+                        onChange={setEnableAudioDramaDirectionPass}
+                        name="Voice Director Pass"
+                    />
+                </div>
+                <p className="text-xs text-ink-500 text-pretty">
+                    Adds cues and pauses to a flat scene. One extra call, only when a scene needs it.
+                </p>
+            </div>
+
+            <SettingsBackgroundMusic
+                audioDramaSettings={audioDramaSettings}
+                updateAudioDramaSetting={updateAudioDramaSetting}
+            />
 
             {/* Cast Voice Roster & Automated Voice Profiles with Auditioning */}
             <div className="p-4 sm:p-5 rounded-xl border border-edge-strong bg-surface space-y-4">
@@ -888,11 +903,11 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap min-w-0">
                                 <span className="text-xs font-bold text-ink-900 font-serif">Narrator</span>
-                                <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-gold-tint text-gold-ink font-semibold">
+                                <span className="text-[0.5625rem] uppercase font-mono px-1.5 py-0.5 rounded bg-gold-tint text-gold-ink font-semibold">
                                     Dramatic Storyteller
                                 </span>
                                 {narratorBadge && (
-                                    <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-600 font-semibold">
+                                    <span className="text-[0.5625rem] uppercase font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-600 font-semibold">
                                         {narratorBadge}
                                     </span>
                                 )}
@@ -900,7 +915,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                     <button
                                         type="button"
                                         onClick={handleEditNarratorSeed}
-                                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${
+                                        className={`text-[0.5625rem] font-mono px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${
                                             isDeterministic
                                                 ? 'bg-gold-tint border-gold-edge text-gold-ink hover:bg-gold-tint/80'
                                                 : 'bg-mist-200 border-edge text-ink-400 line-through'
@@ -916,7 +931,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 )}
                                 {isLocalStudioBackend && narratorSigHash && (
                                     <span
-                                        className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
+                                        className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
                                         title={`Active Voice Signature Hash: ${narratorSigHash} (updates whenever profile, seed, or reference transcript changes)`}
                                     >
                                         Sig: {narratorSigHash}
@@ -973,18 +988,18 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 />
                             </div>
                         </div>
-                        <p className="text-[11px] text-ink-600 italic font-serif leading-relaxed">
+                        <p className="text-[0.6875rem] text-ink-600 italic font-serif leading-relaxed">
                             &quot;{narratorDesc}&quot;
                         </p>
                         {isLocalStudioBackend && (
                             <div className="pt-2 border-t border-edge-soft flex items-start justify-between gap-2">
-                                <div className="text-[10px] text-ink-500 leading-snug flex-1 min-w-0">
+                                <div className="text-[0.625rem] text-ink-500 leading-snug flex-1 min-w-0">
                                     <span className="font-mono font-bold uppercase text-ink-400 mr-1.5">
                                         Ref (~{narratorRefSec}s • {isNarratorRefCustom ? 'Custom' : 'Default'}):
                                     </span>
                                     {isNarratorRefMatchingProfile && (
                                         <span
-                                            className="inline-block mr-1.5 text-[9px] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
+                                            className="inline-block mr-1.5 text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
                                             title="Warning: Reference transcript matches the Voice Profile description, so Breeze 2 speaks the description text aloud as the cloning anchor. Click Reset to restore the ~17s default passage."
                                         >
                                             Matches voice profile
@@ -1047,16 +1062,16 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                            <span className="text-xs font-bold text-ink-900 font-serif">
+                                            <span className="min-w-0 break-words text-xs font-bold text-ink-900 font-serif">
                                                 {charName}
                                             </span>
                                             {char.role && (
-                                                <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-600 font-semibold">
+                                                <span className="text-[0.5625rem] uppercase font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-600 font-semibold">
                                                     {char.role}
                                                 </span>
                                             )}
                                             {mappedVoiceBadge && (
-                                                <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-gold-tint text-gold-ink font-semibold">
+                                                <span className="text-[0.5625rem] uppercase font-mono px-1.5 py-0.5 rounded bg-gold-tint text-gold-ink font-semibold">
                                                     {mappedVoiceBadge}
                                                 </span>
                                             )}
@@ -1064,7 +1079,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                                 <button
                                                     type="button"
                                                     onClick={() => handleEditCharacterSeed(char)}
-                                                    className={`text-[9px] font-mono px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${
+                                                    className={`text-[0.5625rem] font-mono px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${
                                                         isDeterministic
                                                             ? 'bg-gold-tint border-gold-edge text-gold-ink hover:bg-gold-tint/80'
                                                             : 'bg-mist-200 border-edge text-ink-400 line-through'
@@ -1080,7 +1095,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                             )}
                                             {isLocalStudioBackend && charSigHash && (
                                                 <span
-                                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
+                                                    className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
                                                     title={`Active Voice Signature Hash: ${charSigHash} (updates whenever profile, seed, or reference transcript changes)`}
                                                 >
                                                     Sig: {charSigHash}
@@ -1144,12 +1159,12 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                             />
                                         </div>
                                     </div>
-                                    <p className="text-[11px] text-ink-600 italic font-serif leading-relaxed">
+                                    <p className="text-[0.6875rem] text-ink-600 italic font-serif leading-relaxed">
                                         &quot;{voiceDesc}&quot;
                                     </p>
                                     {isLocalStudioBackend && (
                                         <div className="pt-2 border-t border-edge-soft flex items-start justify-between gap-2">
-                                            <div className="text-[10px] text-ink-500 leading-snug flex-1 min-w-0">
+                                            <div className="text-[0.625rem] text-ink-500 leading-snug flex-1 min-w-0">
                                                 <span className="font-mono font-bold uppercase text-ink-400 mr-1.5">
                                                     Ref (~{charRefSec}s
                                                     {isCharRefCustom
@@ -1161,7 +1176,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                                                 </span>
                                                 {isCharRefMatchingProfile && (
                                                     <span
-                                                        className="inline-block mr-1.5 text-[9px] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
+                                                        className="inline-block mr-1.5 text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
                                                         title="Reference transcript is identical to the Voice Profile description, so Breeze 2 speaks the description aloud as the cloning anchor."
                                                     >
                                                         Matches voice profile

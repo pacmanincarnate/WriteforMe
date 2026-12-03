@@ -25,6 +25,12 @@ export interface UsageEntry {
     reasoningTokensUsed?: number | null;
     costUsd?: number | null;
     costExact?: boolean;
+    status?: string;
+    isImage?: boolean;
+    isAudio?: boolean;
+    stageKey?: string;
+    /** Audio stages keep their voice engine here, as `backend`. */
+    parameters?: object;
 }
 
 export interface StepUsage {
@@ -32,6 +38,8 @@ export interface StepUsage {
     calls: number;
     tokens: number;
     cost: CostTotal | null;
+    /** True when every call ran on this machine, so the step cost nothing. */
+    local: boolean;
     /** This step's share of all tokens, 0 to 1. */
     share: number;
     /** The models that ran this step, most used first. */
@@ -48,6 +56,7 @@ export interface ModelUsage {
 export interface UsageSummary {
     parts: UsageParts;
     tokens: number;
+    /** Every call counted, images and audio with no tokens included. */
     calls: number;
     cost: CostTotal | null;
     /** Largest first. */
@@ -97,9 +106,50 @@ export function stepNameOf(logName: string | undefined): string {
     return name || 'Other';
 }
 
-/** The model a call ran on, as the provider named it. */
+/** The step every synthesized line of audio is counted under. */
+export const AUDIO_STEP_NAME = 'Audio';
+
+/** The audio backends that send the line to a cloud provider. The rest run on this machine. */
+const CLOUD_AUDIO_BACKENDS = ['gemini', 'openrouter'];
+
+const audioBackendOf = (entry: UsageEntry): string =>
+    String((entry.parameters as { backend?: unknown } | undefined)?.backend || '').trim();
+
+/** One line of audio the voice engine finished. The stages around it (parsing, export) are not calls. */
+const isAudioCall = (entry: UsageEntry): boolean =>
+    entry.isAudio === true && entry.stageKey === 'chunk_synthesis' && entry.status === 'success';
+
+/**
+ * True for what the summary counts: a model call that used tokens, a finished image, or a
+ * synthesized line of audio. Images and audio count even when no tokens were reported, which
+ * is always the case on a local engine.
+ */
+export function isUsageCall(entry: UsageEntry): boolean {
+    if (isAudioCall(entry)) return true;
+    if (entry.isImage === true && entry.status === 'success') return true;
+    return !entry.isAudio && tokensOf(usagePartsOf(entry)) > 0;
+}
+
+/** True when the call ran on this machine: KoboldCPP, ComfyUI or a local voice engine. */
+export function isLocalCall(entry: UsageEntry): boolean {
+    if (isAudioCall(entry)) return !CLOUD_AUDIO_BACKENDS.includes(audioBackendOf(entry));
+    const provider = String(entry.provider || '').toLowerCase();
+    return provider === 'koboldcpp' || provider === 'comfyui';
+}
+
+/** The summary row a call belongs to. */
+export function stepOf(entry: UsageEntry): string {
+    return isAudioCall(entry) ? AUDIO_STEP_NAME : stepNameOf(entry.function);
+}
+
+/** What the Model column says for audio whose log entry does not name its engine. */
+export const AUDIO_MODEL_NAME = 'Voice engine';
+
+/** The model a call ran on, as the provider named it. For audio, the voice engine. */
 export function modelNameOf(entry: UsageEntry): string {
-    return String(entry.modelUsed || '').trim() || 'Unknown model';
+    const named = String(entry.modelUsed || '').trim();
+    if (named) return named;
+    return isAudioCall(entry) ? audioBackendOf(entry) || AUDIO_MODEL_NAME : 'Unknown model';
 }
 
 const tokensOf = (parts: UsageParts): number => USAGE_PARTS.reduce((sum, part) => sum + parts[part], 0);
@@ -112,7 +162,7 @@ function addCost(total: CostTotal | null, entry: UsageEntry): CostTotal | null {
         : { ...cost, calls: 1 };
 }
 
-/** The whole log's usage. Entries that used no tokens (delays, validations) are left out. */
+/** The whole log's usage. Entries that are not calls (delays, validations, audio stages) are left out. */
 export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary {
     const parts: UsageParts = { input: 0, cacheWrite: 0, cacheRead: 0, thinking: 0, output: 0 };
     const byStep = new Map<string, Omit<StepUsage, 'share' | 'models'> & { models: Map<string, number> }>();
@@ -122,9 +172,9 @@ export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary
     let cost: CostTotal | null = null;
 
     for (const entry of entries) {
+        if (!isUsageCall(entry)) continue;
         const own = usagePartsOf(entry);
         const ownTokens = tokensOf(own);
-        if (ownTokens <= 0) continue;
         for (const part of USAGE_PARTS) parts[part] += own[part];
         tokens += ownTokens;
         calls += 1;
@@ -139,14 +189,15 @@ export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary
             cost: addCost(model.cost, entry)
         });
 
-        const name = stepNameOf(entry.function);
-        const step = byStep.get(name) || { name, calls: 0, tokens: 0, cost: null, models: new Map() };
+        const name = stepOf(entry);
+        const step = byStep.get(name) || { name, calls: 0, tokens: 0, cost: null, local: true, models: new Map() };
         step.models.set(modelName, (step.models.get(modelName) || 0) + ownTokens);
         byStep.set(name, {
             name,
             calls: step.calls + 1,
             tokens: step.tokens + ownTokens,
             cost: addCost(step.cost, entry),
+            local: step.local && isLocalCall(entry),
             models: step.models
         });
     }
@@ -226,14 +277,37 @@ export function toggleUsageFilter(filter: UsageFilter, kind: UsageFilterKind, va
 
 /**
  * True when the entry passes the filter. With nothing picked every entry passes; once
- * something is picked only model calls can, so delays and validations drop out of the list.
+ * something is picked only calls can, so delays and validations drop out of the list.
  * Picks of one kind add up (either step); the two kinds narrow each other.
  */
 export function matchesUsageFilter(entry: UsageEntry, filter: UsageFilter): boolean {
     if (!isUsageFilterActive(filter)) return true;
-    if (tokensOf(usagePartsOf(entry)) <= 0) return false;
-    if (filter.steps.length > 0 && !filter.steps.includes(stepNameOf(entry.function))) return false;
+    if (!isUsageCall(entry)) return false;
+    if (filter.steps.length > 0 && !filter.steps.includes(stepOf(entry))) return false;
     return filter.models.length === 0 || filter.models.includes(modelNameOf(entry));
+}
+
+export type UsagePickState = 'picked' | 'muted' | 'plain';
+
+/**
+ * How a model chip or a step row looks under the filter. Picked is filled. Muted is one the
+ * filter leaves out: not picked while another of its kind is, or, across kinds, a step none of
+ * the picked models ran or a model none of the picked steps used.
+ */
+export function usagePickState(
+    filter: UsageFilter,
+    kind: UsageFilterKind,
+    value: string,
+    steps: ReadonlyArray<StepUsage>
+): UsagePickState {
+    if (filter[kind].includes(value)) return 'picked';
+    if (filter[kind].length > 0) return 'muted';
+    if (kind === 'steps') {
+        const ran = steps.find((step) => step.name === value)?.models || [];
+        return filter.models.length > 0 && !ran.some((model) => filter.models.includes(model)) ? 'muted' : 'plain';
+    }
+    const used = steps.some((step) => filter.steps.includes(step.name) && step.models.includes(value));
+    return filter.steps.length > 0 && !used ? 'muted' : 'plain';
 }
 
 export interface FilteredUsage {

@@ -1,6 +1,6 @@
 /**
  * EllipsisProse Stop All
- * Stops everything launch.js, "Start Backends.bat" and server.js can leave running: the web server,
+ * Stops everything launch.js and server.js can leave running: the web server,
  * the Audio Studio Bridge, the Codex and Claude bridges, and the programs they start (ComfyUI, the
  * built-in llama.cpp embedding server, Audio.cpp).
  *

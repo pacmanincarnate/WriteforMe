@@ -19,7 +19,13 @@ import {
     pickComfyDefault
 } from '@/services/images';
 import { retrieveLoreContext, searchLoreLexical } from '@/services/rag';
-import { imageStore, storyStore, type SceneAudioRecord } from '@/services/storage';
+import {
+    imageStore,
+    storyStore,
+    type AudioStore,
+    type SceneAudioRecord,
+    type SequenceAudioRecord
+} from '@/services/storage';
 
 const SAMPLE_TINY_PNG_DATA_URL =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
@@ -429,7 +435,28 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         };
 
         const audioRecords = new Map<string, SceneAudioRecord>();
+        type SequenceClip = Parameters<AudioStore['saveSequenceAudio']>[0];
+        const sequenceClips: SequenceClip[] = [
+            {
+                storyId,
+                seqIdx: 0,
+                blob: new Blob([new Uint8Array([0xff, 0xfb, 0x01, 0x02, 0x03])], { type: 'audio/mpeg' }),
+                mimeType: 'audio/mpeg',
+                durationSec: 40,
+                includedSceneIndices: [0],
+                totalScenesInStructure: 1,
+                sceneHashes: { '0': 'abc123' }
+            }
+        ];
         const mockAudioStore = {
+            getAllStorySequenceAudioRecords: async (id: string) =>
+                sequenceClips
+                    .filter((clip) => clip.storyId === id)
+                    .map((clip) => clip as unknown as SequenceAudioRecord),
+            saveSequenceAudio: async (cfg: SequenceClip) => {
+                sequenceClips.push(cfg);
+                return null;
+            },
             getAllStoryAudioRecords: async (id: string) =>
                 Array.from(audioRecords.values()).filter((r) => r.storyId === id),
             saveSceneAudio: async (cfg: {
@@ -528,6 +555,17 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
 
         const restoredAudio = await mockAudioStore.getSceneAudio(imported.storyId, 0, 0);
         expect(restoredAudio?.blob.size).toBe(4);
+
+        // The sequence MP3 travels in the EPUB too, and comes back under the imported story.
+        expect(loadedZip.file('OEBPS/Audio/sequence_0.mp3')).not.toBeNull();
+        const restoredSequence = sequenceClips.find((clip) => clip.storyId === imported.storyId);
+        expect(restoredSequence).toMatchObject({
+            seqIdx: 0,
+            durationSec: 40,
+            includedSceneIndices: [0],
+            sceneHashes: { '0': 'abc123' }
+        });
+        expect(restoredSequence?.blob.size).toBe(5);
     });
 
     it('ranks lore via BM25 lexical search and augments results via vector fallback and GraphManager', async () => {

@@ -4,6 +4,7 @@
  * scrolls; it stays hidden until the reader is about a screen down, so short pages never show it.
  */
 
+import { prefersReducedMotion } from '@/config';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronUp } from '@/components/icons';
 
@@ -36,7 +37,7 @@ export function BackToTop() {
     }, []);
 
     const scrollToTop = () => {
-        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const reduceMotion = prefersReducedMotion();
         scrollerRef.current?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     };
 

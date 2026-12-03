@@ -11,6 +11,7 @@
  */
 
 import { PROMPTS } from './index';
+import { BOOKENDS_PROMPTS } from './tiers/bookends';
 import { CONCEPT_PROMPTS } from './tiers/concept';
 import { CONTINUITY_PROMPTS } from './tiers/continuity';
 import { EDITORIAL_PROMPTS } from './tiers/editorial';
@@ -71,7 +72,8 @@ const GROUPS: Array<[string, PromptTable]> = [
     ['Editorial Desk', EDITORIAL_PROMPTS as PromptTable],
     ['Book series', SERIES_PROMPTS as unknown as PromptTable],
     ['Serial fiction', SERIAL_PROMPTS as unknown as PromptTable],
-    ['Safeguards', SAFEGUARD_PROMPTS as unknown as PromptTable]
+    ['Safeguards', SAFEGUARD_PROMPTS as unknown as PromptTable],
+    ['Bookends outline', BOOKENDS_PROMPTS as unknown as PromptTable]
 ];
 
 /** Old names in the registry that must follow the prompt they alias. */
@@ -106,6 +108,8 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
     serialEpisodePlanner: ['Serial episode planner', 'Sent to the scene planner with each episode plan of a serial: how to use the plan.'],
     serialEpisodeWriter: ['Serial episode writer', "Sent to the Writer with the plan of the scene's episode."],
     serialContinuity: ['Serial thread tracking', 'Asks the Archivist to report threads put on hold or kept warm in a scene.'],
+    bookendsDestination: ['Bookends destination', 'Fixes the closing scene, the first turn and the midpoint before the acts are planned.'],
+    bookendsSpine: ['Bookends sequence anchors', 'Anchors where sequences 2 to 8 open and close, from the ends of the story inward.'],
     bookRecap: ['Book recap', 'Writes the recap the next book starts from.']
 };
 
@@ -272,4 +276,101 @@ export function applyPromptOverrides(overrides: PromptOverrides): void {
             registry[alias] = text;
         });
     });
+}
+
+export const PROMPT_EXPORT_KIND = 'ellipsisprose-prompts';
+
+export interface PromptExportFile {
+    kind: typeof PROMPT_EXPORT_KIND;
+    version: 1;
+    exportedAt: string;
+    prompts: PromptOverrides;
+}
+
+/** The file Export writes: the user's reworded prompts and nothing else. */
+export function exportPromptOverrides(overrides: PromptOverrides, now = Date.now()): PromptExportFile {
+    return {
+        kind: PROMPT_EXPORT_KIND,
+        version: 1,
+        exportedAt: new Date(now).toISOString(),
+        prompts: parsePromptOverrides(overrides)
+    };
+}
+
+export interface PromptImportReport {
+    /** Labels of the prompts taken from the file. */
+    imported: string[];
+    /** Of those, the ones that replace a different wording the user had saved. */
+    replaced: string[];
+    /** Of those, the ones missing a tag this version reads: kept, but the default stays in use. */
+    notInUse: string[];
+    /** Names in the file that are not prompts in this version. */
+    unknown: string[];
+}
+
+export type ImportPromptsResult =
+    | { ok: true; overrides: PromptOverrides; report: PromptImportReport }
+    | { ok: false; error: string };
+
+/**
+ * Merges an exported file into the saved wordings. A prompt in the file replaces the saved one of
+ * the same name; prompts the file does not mention are left alone. A wording that lacks a tag this
+ * version needs is still kept, flagged the same way an update would flag it.
+ */
+export function importPromptOverrides(
+    overrides: PromptOverrides,
+    raw: unknown,
+    now = Date.now()
+): ImportPromptsResult {
+    let file: unknown = raw;
+    if (typeof raw === 'string') {
+        try {
+            file = JSON.parse(raw);
+        } catch {
+            return { ok: false, error: 'That file is not JSON.' };
+        }
+    }
+    const shape = file as { kind?: unknown; prompts?: unknown } | null;
+    const table = shape && typeof shape === 'object' && !Array.isArray(shape) ? shape.prompts : null;
+    if (shape?.kind !== PROMPT_EXPORT_KIND || !table || typeof table !== 'object' || Array.isArray(table)) {
+        return { ok: false, error: 'That file is not a prompts export from this app.' };
+    }
+
+    const next = { ...overrides };
+    const report: PromptImportReport = { imported: [], replaced: [], notInUse: [], unknown: [] };
+    Object.entries(table as Record<string, unknown>).forEach(([key, item]) => {
+        const entry = ENTRIES.get(key);
+        if (!entry) {
+            report.unknown.push(key);
+            return;
+        }
+        const row = (typeof item === 'string' ? { text: item } : item) as Partial<PromptOverride> | null;
+        if (!row || typeof row.text !== 'string' || !row.text.trim()) return;
+        if (row.text === entry.default) {
+            delete next[key];
+            return;
+        }
+        if (overrides[key] && overrides[key].text !== row.text) report.replaced.push(entry.label);
+        next[key] = {
+            text: row.text,
+            defaultHash:
+                typeof row.defaultHash === 'string' && row.defaultHash
+                    ? row.defaultHash
+                    : promptFingerprint(entry.default),
+            updatedAt: Number(row.updatedAt) || now
+        };
+        report.imported.push(entry.label);
+        if (promptProblems(entry.default, row.text)) report.notInUse.push(entry.label);
+    });
+
+    if (report.imported.length === 0) {
+        return {
+            ok: false,
+            error:
+                report.unknown.length > 0
+                    ? 'None of the prompts in that file exist in this version.'
+                    : 'That file holds no reworded prompts.'
+        };
+    }
+    return { ok: true, overrides: next, report };
 }

@@ -1,6 +1,6 @@
 # Stop All
 
-Double-click **Stop All.bat** (or run `npm run stop`) to close everything the launchers leave running. It is the counterpart of `Launch EllipsisProse.bat` and `Start Backends.bat`, whose services each sit in their own minimized window.
+Double-click **Stop All.bat** (or run `npm run stop`) to close everything the launchers leave running. It is the counterpart of `Launch EllipsisProse.bat`, whose services each sit in their own minimized window.
 
 | Stopped | Found by |
 | --- | --- |

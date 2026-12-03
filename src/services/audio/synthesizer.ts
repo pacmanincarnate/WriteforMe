@@ -929,7 +929,7 @@ export async function _rawSynthesizeAudioDramaChunk({
                 }
                 let errMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
                 if (/failed to fetch|networkerror/i.test(errMsg)) {
-                    errMsg = `Could not reach Audio Studio Bridge or Audio.cpp at ${targetUrl}. Ensure 'Start Backends.bat' or 'node audio-studio-bridge.js' is running.`;
+                    errMsg = `Could not reach Audio Studio Bridge or Audio.cpp at ${targetUrl}. Ensure 'Launch EllipsisProse.bat' or 'node audio-studio-bridge.js' is running.`;
                 }
                 throw new Error(errMsg, { cause: fetchErr });
             }

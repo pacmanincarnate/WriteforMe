@@ -151,7 +151,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
     it('initializes, projects, compiles asymmetry, rolls back, cascades invalidation, and archives secrets', () => {
         expect(normalizeEntityId('Elena Vance')).toBe('char_elena_vance');
         const story = makeSampleStoryState();
-        expect(resolveEntityDisplayName('char_elena_vance', story)).toBe('Elena Vance');
+        expect(resolveEntityDisplayName('char_elena', story)).toBe('Elena Vance');
 
         const rawGraph = initEpistemicGraph(story);
         expect(rawGraph.entities.meta_reader).toBeDefined();
@@ -170,7 +170,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
             partnerCharIds: ['Marcus Cole'],
             sceneCoord: '1.1'
         });
-        expect(projection.cleanPov).toBe('char_elena_vance');
+        expect(projection.cleanPov).toBe('char_elena');
 
         const compiled = compileEpistemicAsymmetryAndIrony(
             projection,
@@ -182,22 +182,22 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
 
         graph.holds_belief_edges.push({
             id: 'hb_liar_1',
-            holder_id: 'char_elena_vance',
+            holder_id: 'char_elena',
             proposition_id: 'prop_sec_forged_manifest_truth',
             stance: 'BELIEVES_TRUE',
             confidence: 0.9,
             source_type: 'TOLD_BY_AGENT',
-            source_agent_id: 'char_marcus_cole',
+            source_agent_id: 'char_marcus',
             acquired_at_scene: '1.1',
             invalidated_at_scene: null,
             emotional_charge: 0.2
         });
-        const cascaded = cascadeInvalidateSourceAgent(graph, 'char_elena_vance', 'char_marcus_cole', '1.2', story);
+        const cascaded = cascadeInvalidateSourceAgent(graph, 'char_elena', 'char_marcus', '1.2', story);
         expect(cascaded.length).toBeGreaterThanOrEqual(1);
 
         graph.holds_belief_edges.push({
             id: 'hb_test_12',
-            holder_id: 'char_elena_vance',
+            holder_id: 'char_elena',
             proposition_id: 'prop_temp',
             stance: 'SUSPECTS_TRUE',
             confidence: 0.5,
@@ -217,9 +217,9 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         const graph = ensureEpistemicGraph(story);
         graph.propositions.prop_marcus_coat = {
             id: 'prop_marcus_coat',
-            subject_id: 'char_elena_vance',
+            subject_id: 'char_elena',
             predicate: 'OBSERVED',
-            object_id: 'char_marcus_cole',
+            object_id: 'char_marcus',
             claim_text: 'Marcus hid stained dock gloves inside his coat.',
             benign_behavioral_tell: 'Keeps right pocket buttoned.',
             benign_cover_interpretation: 'Cold evening breeze.',
@@ -231,7 +231,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         };
         graph.holds_belief_edges.push({
             id: 'hb_elena_prev',
-            holder_id: 'char_elena_vance',
+            holder_id: 'char_elena',
             proposition_id: 'prop_marcus_coat',
             stance: 'SUSPECTS_TRUE',
             confidence: 0.45,
@@ -242,7 +242,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         });
         graph.propositions.prop_marcus_stamp = {
             id: 'prop_marcus_stamp',
-            subject_id: 'char_marcus_cole',
+            subject_id: 'char_marcus',
             predicate: 'POSSESSED',
             object_id: 'sec_forged_manifest',
             claim_text: 'Marcus carried the brass customs stamp.',
@@ -257,7 +257,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
 
         const intersections = findIntersectingBeliefsForConsolidation(
             graph,
-            'char_elena_vance',
+            'char_elena',
             ['prop_marcus_stamp'],
             '1.2',
             story

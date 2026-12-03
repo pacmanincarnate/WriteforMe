@@ -141,7 +141,7 @@ export function UpdateModal({
                                 >
                                     Update Available
                                 </h3>
-                                <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mist-100 text-ink-600 border border-edge">
+                                <span className="text-[0.625rem] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mist-100 text-ink-600 border border-edge">
                                     {environmentLabel(updateInfo)}
                                 </span>
                             </div>
@@ -160,7 +160,7 @@ export function UpdateModal({
                                         : ''}
                                 </span>
                                 {publishedDate && (
-                                    <span className="text-ink-400 text-[11px] font-sans ml-1">
+                                    <span className="text-ink-400 text-[0.6875rem] font-sans ml-1">
                                         · {publishedDate}
                                     </span>
                                 )}
@@ -193,7 +193,7 @@ export function UpdateModal({
                 {/* Changelog Section */}
                 <div className="flex flex-col min-h-0 flex-1 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-ink-500">
+                        <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-wider text-ink-500">
                             What&apos;s Changed
                         </span>
                         <button
@@ -261,7 +261,7 @@ export function UpdateModal({
                         <CheckCircle2 size={15} className="text-sage-600 shrink-0 mt-0.5" />
                         <div className="min-w-0">
                             <div className="font-semibold">Update downloaded and verified</div>
-                            <div className="text-[11px] opacity-90 break-all mt-0.5">
+                            <div className="text-[0.6875rem] opacity-90 break-all mt-0.5">
                                 Saved to <code>{desktopState.filePath}</code>. Run the downloaded file to
                                 finish updating.
                             </div>
@@ -287,7 +287,7 @@ export function UpdateModal({
                 )}
 
                 {/* Data Preservation Notice */}
-                <p className="text-[11px] text-ink-500 leading-snug">
+                <p className="text-[0.6875rem] text-ink-500 leading-snug">
                     Your stories, settings, library, and local backends are preserved automatically during
                     updates.
                 </p>

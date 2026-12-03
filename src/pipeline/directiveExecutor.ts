@@ -21,7 +21,7 @@ import { splitCharacterRole, withShortRole } from '@/domain/cast';
 import {
     compareSceneCoordinates,
     ensureEpistemicGraph,
-    normalizeEntityId,
+    resolveEntityId,
     normalizeEpistemicPropositionsMap,
     resolvePropositionMatch,
     type ContinuityStoryState,
@@ -1731,9 +1731,9 @@ export async function executeDirectivePlan(
                             asString(details.claim_text) ||
                             action.description ||
                             'Unspecified proposition',
-                        subject_id: normalizeEntityId(asString(details.subject_id) || 'world'),
+                        subject_id: resolveEntityId(asString(details.subject_id) || 'world', (currentStory as unknown as ContinuityStoryState).cast),
                         predicate: (asString(details.predicate) || 'FACT').toUpperCase().trim(),
-                        object_id: normalizeEntityId(asString(details.object_id)),
+                        object_id: resolveEntityId(asString(details.object_id), (currentStory as unknown as ContinuityStoryState).cast),
                         objective_truth: objectiveTruth,
                         world_valid_from_scene: asString(details.world_valid_from) || '0.0',
                         world_valid_to_scene: details.world_valid_to
@@ -1763,8 +1763,9 @@ export async function executeDirectivePlan(
                             `Proposition matching "${lookupKey}" not found in epistemic graph.`
                         );
                     }
-                    const holderId = normalizeEntityId(
-                        asString(details.holder_id || action.target_character_id) || 'meta_reader'
+                    const holderId = resolveEntityId(
+                        asString(details.holder_id || action.target_character_id) || 'meta_reader',
+                        (currentStory as unknown as ContinuityStoryState).cast
                     );
                     const targetCoord = asString(details.target_scene || details.scene_coord) || '1.1';
                     const stance = (asString(details.stance) || 'BELIEVES_TRUE').toUpperCase().trim();
@@ -1774,7 +1775,7 @@ export async function executeDirectivePlan(
                             ? Math.max(0, Math.min(1, parsedConf))
                             : 0.85;
                     const srcType = asString(details.source_type) || 'INFERRED';
-                    const srcAgent = details.told_by ? normalizeEntityId(asString(details.told_by)) : null;
+                    const srcAgent = details.told_by ? resolveEntityId(asString(details.told_by), (currentStory as unknown as ContinuityStoryState).cast) : null;
 
                     const currentEdges = (graph.first_order_edges || graph.holds_belief_edges || []).map(
                         (e) => {

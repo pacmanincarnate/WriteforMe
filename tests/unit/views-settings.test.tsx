@@ -1,3 +1,4 @@
+import { useSettingsStore } from '@/stores';
 import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -350,10 +351,11 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
             findButton('Audio Drama').click();
         });
         expect(container.textContent).toContain('Audio Drama Multi-Voice Production');
-        const pipelineSlider = container.querySelector(
-            'input[aria-label="TTS Generation Pipeline Slider"]'
-        ) as HTMLInputElement;
-        expect(pipelineSlider.max).toBe('4');
+        const tierButtons = Array.from(
+            container.querySelectorAll('[aria-label="TTS Generation Pipeline"] [role="radio"]')
+        );
+        expect(tierButtons.length).toBe(5);
+        expect(tierButtons.filter((b) => b.getAttribute('aria-checked') === 'true').length).toBe(1);
         expect(container.textContent).toContain('Drama-3 Per-Line');
         expect(container.textContent).toContain('Nora Vale');
         act(() => {
@@ -374,10 +376,21 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
         act(() => {
             findButton('Appearance').click();
         });
+        const scheme = (label: string) =>
+            [...container.querySelectorAll('[role="radiogroup"] label')]
+                .find((el) => el.textContent?.trim() === label)
+                ?.querySelector('input') as HTMLInputElement;
         act(() => {
-            findButton('Atelier Nuit (Dark)').click();
+            scheme('Moss').click();
         });
-        expect(setTheme).toHaveBeenCalledWith('dark');
+        expect(useSettingsStore.getState().colorScheme).toBe('moss');
+        expect(useSettingsStore.getState().theme).toBe('dark');
+        expect(document.documentElement.getAttribute('data-scheme')).toBe('moss');
+        act(() => {
+            scheme('Folio Bianca').click();
+        });
+        expect(useSettingsStore.getState().theme).toBe('light');
+        expect(document.documentElement.style.getPropertyValue('--bg-surface')).toBe('');
 
         // Tab 5: Danger
         act(() => {

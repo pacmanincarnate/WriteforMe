@@ -3,6 +3,7 @@
  * 8 editorial typographic book cover compositions with adaptive font scaling.
  */
 
+import { prefersReducedMotion } from '@/config';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Sparkles } from '@/components/icons';
@@ -47,13 +48,18 @@ export function StylizedBlankCover(props: StylizedBlankCoverProps) {
             if (live) el.querySelectorAll<HTMLElement>('h2').forEach(fitCoverTitle);
         };
         fit();
-        document.fonts?.ready.then(fit);
+        // The cover fonts are fetched on demand, so they can land after `ready` has resolved,
+        // and the real face is wider than the fallback the title was first fitted in.
+        const fonts = document.fonts;
+        fonts?.ready.then(fit);
+        fonts?.addEventListener?.('loadingdone', fit);
         const host = el.parentElement;
         const observer =
             host && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
         if (observer && host) observer.observe(host);
         return () => {
             live = false;
+            fonts?.removeEventListener?.('loadingdone', fit);
             observer?.disconnect();
         };
     }, [title, story?.coverStyle, story?.id, isLarge]);
@@ -61,7 +67,7 @@ export function StylizedBlankCover(props: StylizedBlankCoverProps) {
     useLayoutEffect(() => {
         if (shownTitle.current === title) return;
         shownTitle.current = title;
-        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const still = prefersReducedMotion();
         if (still) return;
         frame.current?.querySelectorAll<HTMLElement>('h2').forEach((heading) => {
             heading.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
@@ -146,7 +152,7 @@ function CoverComposition({
                             ✦
                         </span>
                         <div
-                            className={`text-[7.5px] font-mono tracking-[0.25em] uppercase font-bold mt-1 ${
+                            className={`text-[0.46875rem] font-mono tracking-[0.25em] uppercase font-bold mt-1 ${
                                 isDark ? 'text-[#C9A96E]' : 'text-gold-ink'
                             }`}
                         >
@@ -161,7 +167,7 @@ function CoverComposition({
                             }`}
                         />
                         <span
-                            className={`text-[7.5px] font-mono tracking-[0.3em] uppercase block ${
+                            className={`text-[0.46875rem] font-mono tracking-[0.3em] uppercase block ${
                                 isDark ? 'text-[#8C7A58]' : 'text-ink-400'
                             }`}
                         >
@@ -186,7 +192,7 @@ function CoverComposition({
                 {cycleBtn}
                 <div className="flex justify-between items-start z-10">
                     <div
-                        className={`px-2 py-0.5 rounded-xs text-[7.5px] font-mono uppercase font-black tracking-wider ${
+                        className={`px-2 py-0.5 rounded-xs text-[0.46875rem] font-mono uppercase font-black tracking-wider ${
                             isDark
                                 ? 'bg-[#C9A96E] text-ink-950 shadow-[0_0_10px_rgba(201,169,110,0.5)]'
                                 : 'bg-stone-900 text-white'
@@ -194,7 +200,7 @@ function CoverComposition({
                     >
                         NOVEL // 01
                     </div>
-                    <span className={`text-[8px] font-mono tracking-widest ${isDark ? 'text-ink-500' : 'text-ink-400'}`}>
+                    <span className={`text-[0.5rem] font-mono tracking-widest ${isDark ? 'text-ink-500' : 'text-ink-400'}`}>
                         SPEC.2026
                     </span>
                 </div>
@@ -218,7 +224,7 @@ function CoverComposition({
                     />
                 </div>
 
-                <div className="flex justify-between items-end z-10 font-mono text-[7px] tracking-widest text-ink-400">
+                <div className="flex justify-between items-end z-10 font-mono text-[0.4375rem] tracking-widest text-ink-400">
                     <span>ATELIER EDITION</span>
                     <span>ELLIPSIS PROSE</span>
                 </div>
@@ -245,7 +251,7 @@ function CoverComposition({
 
                 <div className="text-center z-10 pt-1">
                     <span
-                        className={`text-[8px] font-mono tracking-[0.28em] uppercase ${
+                        className={`text-[0.5rem] font-mono tracking-[0.28em] uppercase ${
                             isDark ? 'text-[#C9A96E]' : 'text-gold-ink'
                         }`}
                     >
@@ -288,7 +294,7 @@ function CoverComposition({
                 {cycleBtn}
                 <div className="flex justify-between items-center z-10">
                     <span
-                        className={`text-[8px] font-mono tracking-[0.25em] uppercase font-semibold ${
+                        className={`text-[0.5rem] font-mono tracking-[0.25em] uppercase font-semibold ${
                             isDark ? 'text-ink-400' : 'text-ink-500'
                         }`}
                     >
@@ -328,7 +334,7 @@ function CoverComposition({
 
                 <div className="text-center z-10">
                     <span
-                        className={`text-[7.5px] font-mono tracking-[0.35em] uppercase px-2.5 py-0.5 border ${
+                        className={`text-[0.46875rem] font-mono tracking-[0.35em] uppercase px-2.5 py-0.5 border ${
                             isDark ? 'border-stone-700 text-ink-300' : 'border-edge-300 text-ink-700'
                         }`}
                     >
@@ -364,13 +370,13 @@ function CoverComposition({
 
                 <div className="flex justify-between items-center z-10 pt-1 px-1">
                     <span
-                        className={`text-[8px] font-serif tracking-[0.2em] uppercase font-bold ${
+                        className={`text-[0.5rem] font-serif tracking-[0.2em] uppercase font-bold ${
                             isDark ? 'text-[#C9A96E]' : 'text-gold-ink'
                         }`}
                     >
                         LIBER PRIMUS
                     </span>
-                    <span className={`text-[10px] ${isDark ? 'text-[#C9A96E]' : 'text-gold-ink'}`}>✹</span>
+                    <span className={`text-[0.625rem] ${isDark ? 'text-[#C9A96E]' : 'text-gold-ink'}`}>✹</span>
                 </div>
 
                 <div className="my-auto z-10 text-center px-2 py-1">
@@ -403,7 +409,7 @@ function CoverComposition({
 
                 <div className="text-center z-10 pb-1">
                     <span
-                        className={`text-[7px] font-mono tracking-[0.25em] uppercase ${
+                        className={`text-[0.4375rem] font-mono tracking-[0.25em] uppercase ${
                             isDark ? 'text-[#8C7A58]' : 'text-ink-400'
                         }`}
                     >
@@ -446,7 +452,7 @@ function CoverComposition({
                 <div className="flex-1 h-full flex flex-col justify-between pl-3 sm:pl-4 z-10 py-1">
                     <div className="flex justify-between items-start">
                         <span
-                            className={`text-[8px] font-mono uppercase font-bold ${
+                            className={`text-[0.5rem] font-mono uppercase font-bold ${
                                 isDark ? 'text-[#C9A96E]' : 'text-gold-ink'
                             }`}
                         >
@@ -465,7 +471,7 @@ function CoverComposition({
                             01
                         </div>
                         <div
-                            className={`text-[7.5px] font-mono uppercase tracking-widest mt-1.5 ${
+                            className={`text-[0.46875rem] font-mono uppercase tracking-widest mt-1.5 ${
                                 isDark ? 'text-ink-400' : 'text-ink-600'
                             }`}
                         >
@@ -473,7 +479,7 @@ function CoverComposition({
                         </div>
                     </div>
 
-                    <div className="font-mono text-[7px] text-ink-400 tracking-wider">SYS.NARRATIVE // EP</div>
+                    <div className="font-mono text-[0.4375rem] text-ink-400 tracking-wider">SYS.NARRATIVE // EP</div>
                 </div>
             </div>
         );
@@ -500,7 +506,7 @@ function CoverComposition({
 
                 <div className="flex justify-between items-center z-10 pt-1">
                     <span
-                        className={`text-[8px] font-mono tracking-[0.2em] uppercase ${
+                        className={`text-[0.5rem] font-mono tracking-[0.2em] uppercase ${
                             isDark ? 'text-ink-400' : 'text-ink-500'
                         }`}
                     >
@@ -526,14 +532,14 @@ function CoverComposition({
 
                 <div className="flex justify-between items-end z-10 pb-1">
                     <span
-                        className={`text-[7px] font-mono tracking-[0.2em] uppercase ${
+                        className={`text-[0.4375rem] font-mono tracking-[0.2em] uppercase ${
                             isDark ? 'text-ink-500' : 'text-ink-400'
                         }`}
                     >
                         Edition Primus
                     </span>
                     <span
-                        className={`w-4 h-4 rounded-xs flex items-center justify-center text-[8.5px] font-bold ${
+                        className={`w-4 h-4 rounded-xs flex items-center justify-center text-[0.53125rem] font-bold ${
                             isDark
                                 ? 'bg-[#C9A96E]/20 text-[#C9A96E] border border-[#C9A96E]/40'
                                 : 'bg-gold-tint text-gold-ink border border-gold-edge'
@@ -572,7 +578,7 @@ function CoverComposition({
             </span>
 
             <div className="text-center z-10 pt-1 pl-4">
-                <span className={`text-[8px] font-mono tracking-widest ${isDark ? 'text-[#C9A96E]' : 'text-gold-ink'}`}>
+                <span className={`text-[0.5rem] font-mono tracking-widest ${isDark ? 'text-[#C9A96E]' : 'text-gold-ink'}`}>
                     ◈ ─── ❖ ─── ◈
                 </span>
             </div>
@@ -591,7 +597,7 @@ function CoverComposition({
                 </h2>
                 <div className="flex items-center justify-center gap-2 mt-1 px-4">
                     <div className="w-5 h-[1px] bg-[#C9A96E]/60" />
-                    <span className="text-[7.5px] font-mono tracking-[0.25em] uppercase text-[#C9A96E] font-semibold whitespace-nowrap">
+                    <span className="text-[0.46875rem] font-mono tracking-[0.25em] uppercase text-[#C9A96E] font-semibold whitespace-nowrap">
                         A NOVEL OF INTRIGUE
                     </span>
                     <div className="w-5 h-[1px] bg-[#C9A96E]/60" />
@@ -599,7 +605,7 @@ function CoverComposition({
             </div>
 
             <div className="text-center z-10 pb-1 pl-4">
-                <span className={`text-[8px] font-mono tracking-widest ${isDark ? 'text-[#C9A96E]' : 'text-gold-ink'}`}>
+                <span className={`text-[0.5rem] font-mono tracking-widest ${isDark ? 'text-[#C9A96E]' : 'text-gold-ink'}`}>
                     ◈ ─── ❖ ─── ◈
                 </span>
             </div>

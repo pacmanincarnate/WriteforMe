@@ -79,7 +79,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                 <div className="p-5 overflow-y-auto space-y-6 text-sm text-ink-800">
                     {pitch && (
                         <div className="bg-inset border border-edge-soft rounded-xl p-4 space-y-1">
-                            <div className="text-[11px] font-mono uppercase tracking-wider text-ink-500 font-bold">
+                            <div className="text-[0.6875rem] font-mono uppercase tracking-wider text-ink-500 font-bold">
                                 Pitch
                             </div>
                             <p className="text-sm text-ink-900 leading-relaxed">{pitch}</p>
@@ -115,7 +115,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                                         {places.map((place) => (
                                             <div key={place.name} className="p-3 rounded-xl bg-inset border border-edge-soft">
                                                 <div className="font-bold text-xs text-ink-900">{place.name}</div>
-                                                <div className="text-[11px] text-ink-500">
+                                                <div className="text-[0.6875rem] text-ink-500">
                                                     {place.kind} · {place.region}
                                                 </div>
                                                 <p className="text-xs text-ink-600 mt-1 leading-relaxed">{place.summary}</p>
@@ -157,7 +157,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                                             <div key={faction.name} className="p-3 rounded-xl bg-inset border border-edge-soft space-y-1">
                                                 <div className="font-bold text-xs text-ink-900">{faction.name}</div>
                                                 <p className="text-xs text-ink-700 leading-relaxed">{faction.goal}</p>
-                                                <div className="text-[11px] text-ink-500 flex flex-wrap gap-x-3 gap-y-0.5">
+                                                <div className="text-[0.6875rem] text-ink-500 flex flex-wrap gap-x-3 gap-y-0.5">
                                                     {faction.holds.length > 0 && <span>Holds: {faction.holds.join(', ')}</span>}
                                                     {faction.rivals.length > 0 && <span>Rivals: {faction.rivals.join(', ')}</span>}
                                                     {faction.allies.length > 0 && <span>Allies: {faction.allies.join(', ')}</span>}

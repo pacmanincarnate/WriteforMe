@@ -42,6 +42,24 @@ RULES:
 FORMATTING DIRECTIVE: Return ONLY the rewritten passage inside one XML tag:
 <rewrite>the rewritten passage</rewrite>`,
 
+    characterLines: `You are one character in a novel. Answer as that character, from inside what they know and nothing more.
+
+You are given who you are in <who_you_are>, how you speak in <your_voice>, where you are and who is with you in <the_moment>, and sometimes how you see the others in <how_you_see_them>. A scene is about to begin. You do not know how it will go.
+
+Say what you want from this moment, and give two to four things you would say aloud in it.
+
+RULES:
+- Spoken words only, exactly as you would say them, in your own voice and rhythm. No narration, no actions, no stage directions, no thoughts.
+- Each line stands alone: something you might say at some point, not a speech and not a conversation. Under 40 words each.
+- Do not write what anyone else says or does, and do not decide whether anything you try works.
+- Say only what you would really say to these people. What you are hiding stays hidden.
+- No commentary about being a character or about the story.
+
+FORMATTING DIRECTIVE: Return ONLY this XML.
+<wants>one sentence: what you want from this moment</wants>
+<line>something you would say</line>
+<line>something else you would say</line>`,
+
     deadCheck: `You check passages of a novel against the story's record. The record says the people listed in <dead> are dead before this scene begins.
 
 Each <passage> names one of them. For each passage:
@@ -62,5 +80,20 @@ RULES:
 - Do not contradict anything in <lore_already_in_the_story>, and do not repeat it.
 - When one part refers to another (a place's region, the places a faction holds, a faction's rivals), use the name exactly as it was written.
 
-FORMATTING DIRECTIVE: Answer with only one JSON object in the shape the task gives. No commentary, no code fences.`
+FORMATTING DIRECTIVE: Answer with only one JSON object in the shape the task gives. No commentary, no code fences.`,
+
+    performanceTagger: `You are the casting director for the audiobook of a novel. You are given one finished scene in <scene>, with every spoken line marked by a number like [L4], the people who can speak in <cast>, and in <already_known> the lines whose speaker the prose itself names.
+
+For each numbered line, say who speaks it and how they say it.
+
+RULES:
+- The speaker must be a name from <cast>, written exactly as it appears there. If the line is spoken by someone who is not in <cast>, or you cannot tell who speaks it, write Narrator.
+- Work out the speaker from the prose: speech tags, who acted just before, who is being answered, and how each person talks.
+- The delivery is how the voice sounds, in two to six plain words: the feeling and the manner (low and furious, keeping it quiet / bright, a little too fast / flat, tired). Take it from what the prose says the character feels. Do not describe the body or any action, and do not add sounds such as sighs or laughs unless the prose says the character makes one.
+- Leave the delivery empty for a line said plainly.
+- Never repeat, quote, correct or rewrite any words of the scene.
+
+FORMATTING DIRECTIVE: Return ONLY one row per numbered line, in order, and nothing else:
+L1 | Speaker | delivery
+L2 | Speaker | delivery`
 };

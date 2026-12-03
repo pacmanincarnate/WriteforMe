@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     PASSAGE_MAX_CHARS,
+    locatePassage,
     passageFromAnswer,
     passageRewriteProblem,
     passageSelection,
@@ -12,7 +13,9 @@ import {
 import { rewritePassage, type PassageRewriteRequest, type PassageRewriteResult } from '@/pipeline/passageRewrite';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
+import { withSceneProseEdited } from '@/domain/story';
 import { PassageRewriteBar } from '@/views/writer/PassageRewriteBar';
+import { PassageSelectionPopover } from '@/views/writer/PassageSelectionPopover';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -201,5 +204,162 @@ describe('the rewrite bar', () => {
         await act(async () => { h.button('Rewrite Selection')!.click(); });
         expect(h.draft()).toBe(SCENE);
         expect(h.host.textContent).toContain('Select the passage you want rewritten first.');
+    });
+});
+
+describe('finding a passage selected in the read view', () => {
+    const STORED = 'She was *very* frightened.\n\n"Go," he said.\n\nShe was not. "Go," he said again.';
+
+    it('reads past markdown marks, paragraph breaks and soft hyphens', () => {
+        const found = locatePassage(STORED, 'very fright­ened.\n\n"Go,"', 'She was ')!;
+        expect(STORED.slice(found.start, found.end)).toBe('very* frightened.\n\n"Go,"');
+    });
+
+    it('picks the occurrence that was selected, not the first one', () => {
+        const second = STORED.lastIndexOf('"Go," he said');
+        expect(locatePassage(STORED, '"Go," he said', 'She was very frightened.')?.start).toBe(STORED.indexOf('"Go,"'));
+        expect(locatePassage(STORED, '"Go," he said', 'She was very frightened. "Go," he said. She was not. ')?.start).toBe(second);
+    });
+
+    it('finds nothing when the words are not in the scene', () => {
+        expect(locatePassage(STORED, 'a different sentence')).toBeNull();
+        expect(locatePassage(STORED, '  \n ')).toBeNull();
+    });
+});
+
+describe('saving a scene the author changed', () => {
+    it('replaces the text, keeps the rest of the entry and clears the stale flag', () => {
+        const story = { id: 's', prose: { '0-0': { final: 'old', draft: 'd', stale: true }, '0-1': 'other' } };
+        const next = withSceneProseEdited(story, '0-0', 'new');
+        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true });
+        expect(next.prose['0-1']).toBe('other');
+        expect(story.prose['0-0']).toEqual({ final: 'old', draft: 'd', stale: true });
+    });
+});
+
+describe('the selection menu in the read view', () => {
+    const roots: Root[] = [];
+    afterEach(() => {
+        while (roots.length) {
+            const root = roots.pop();
+            act(() => root?.unmount());
+        }
+        document.body.innerHTML = '';
+        vi.useRealTimers();
+    });
+
+    function mount(onRewrite?: (r: PassageRewriteRequest) => Promise<PassageRewriteResult>, rewriteDisabled = false) {
+        const onSave = vi.fn();
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const root = createRoot(host);
+        roots.push(root);
+        act(() =>
+            root.render(
+                <PassageSelectionPopover
+                    seqIdx={0}
+                    sceneIdx={0}
+                    text={SCENE}
+                    html={`<p>${SCENE}</p>`}
+                    onSave={onSave}
+                    onRewrite={onRewrite}
+                    rewriteDisabled={rewriteDisabled}
+                />
+            )
+        );
+        const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+        /** Selects stored characters [from, to) in the rendered paragraph, as a drag would. */
+        const select = (from: number, to: number) => {
+            const node = host.querySelector('p')!.firstChild!;
+            const range = document.createRange();
+            range.setStart(node, from);
+            range.setEnd(node, to);
+            // The test DOM does no layout; any box will do.
+            range.getClientRects = () => [new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList;
+            const selection = window.getSelection()!;
+            selection.removeAllRanges();
+            selection.addRange(range);
+            vi.useFakeTimers();
+            act(() => {
+                document.dispatchEvent(new Event('selectionchange'));
+                vi.advanceTimersByTime(300);
+            });
+            vi.useRealTimers();
+        };
+        return { host, onSave, button, select };
+    }
+
+    it('shows nothing until text is selected, then offers Edit and Rewrite', () => {
+        const h = mount(async () => ({ ok: false, problem: 'x' }));
+        expect(h.host.querySelectorAll('button').length).toBe(0);
+        h.select(START, END);
+        expect(h.button('Edit')).toBeDefined();
+        expect(h.button('Rewrite')).toBeDefined();
+    });
+
+    it('offers only Edit for a few characters, and holds Rewrite while a run is in flight', () => {
+        const short = mount(async () => ({ ok: false, problem: 'x' }));
+        short.select(0, 4);
+        expect(short.button('Edit')).toBeDefined();
+        expect(short.button('Rewrite')).toBeUndefined();
+
+        const busy = mount(async () => ({ ok: false, problem: 'x' }), true);
+        busy.select(START, END);
+        expect(busy.button('Rewrite')!.disabled).toBe(true);
+    });
+
+    it('saves a hand edit of only the selected words', () => {
+        const h = mount();
+        h.select(0, 4);
+        act(() => h.button('Edit')!.click());
+        const box = h.host.querySelector('textarea')!;
+        expect(box.value).toBe('Mara');
+        expect(h.button('Save')!.disabled).toBe(true);
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'Maren');
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        act(() => h.button('Save')!.click());
+        expect(h.onSave).toHaveBeenCalledWith(`Maren${SCENE.slice(4)}`);
+        expect(h.host.querySelector('textarea')).toBeNull();
+    });
+
+    it('shows a rewrite and saves it only when kept', async () => {
+        const rewrite = 'Her pulse hammered.';
+        const onRewrite = vi.fn(async (req: PassageRewriteRequest): Promise<PassageRewriteResult> => ({
+            ok: true,
+            text: req.text.slice(0, req.start) + rewrite + req.text.slice(req.end),
+            start: req.start,
+            end: req.start + rewrite.length,
+            original: req.text.slice(req.start, req.end),
+            rewrite
+        }));
+        const h = mount(onRewrite);
+        h.select(START, END);
+        act(() => h.button('Rewrite')!.click());
+        await act(async () => h.button('Rewrite')!.click());
+        expect(onRewrite).toHaveBeenCalledWith({ seqIdx: 0, sceneIdx: 0, text: SCENE, start: START, end: END, instruction: '' });
+        expect(h.host.querySelector('[data-testid="passage-result"]')!.textContent).toBe(rewrite);
+        expect(h.onSave).not.toHaveBeenCalled();
+
+        act(() => h.button('Discard')!.click());
+        expect(h.onSave).not.toHaveBeenCalled();
+        expect(h.host.querySelector('[data-testid="passage-panel"]')).toBeNull();
+
+        h.select(START, END);
+        act(() => h.button('Rewrite')!.click());
+        await act(async () => h.button('Rewrite')!.click());
+        act(() => h.button('Keep')!.click());
+        expect(h.onSave).toHaveBeenCalledWith(SCENE.slice(0, START) + rewrite + SCENE.slice(END));
+    });
+
+    it('shows why a rewrite failed and lets it be asked again', async () => {
+        const h = mount(async () => ({ ok: false, problem: 'The model returned nothing.' }));
+        h.select(START, END);
+        act(() => h.button('Rewrite')!.click());
+        await act(async () => h.button('Rewrite')!.click());
+        expect(h.host.textContent).toContain('The model returned nothing.');
+        expect(h.button('Rewrite')!.disabled).toBe(false);
+        expect(h.onSave).not.toHaveBeenCalled();
     });
 });

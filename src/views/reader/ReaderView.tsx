@@ -5,6 +5,7 @@
  * auto-hiding HUDs, and the composed audio mini-player + TOC/Appearance drawers.
  */
 
+import { layoutWidthPx } from '@/config';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,8 +26,10 @@ import {
     Type
 } from '@/components/icons';
 import { createAudioDramaSpeakerPalette, formatReaderProse, readingMinutes } from '@/utils';
+import { asWritten } from '@/domain/audio';
+import { useReaderAudioFollow, type SpokenLocationState } from '@/hooks/useReaderAudioFollow';
 import { DEFAULT_AUDIO_BAR_CLEARANCE } from './measureReaderPages';
-import { loadOpenDyslexic } from './openDyslexic';
+import { loadOpenDyslexic } from '@/services/fonts';
 import { ReaderAppearanceDrawer } from './ReaderAppearanceDrawer';
 import { ReaderAudioPlayer } from './ReaderAudioPlayer';
 import { ReaderTocDrawer } from './ReaderTocDrawer';
@@ -43,15 +46,6 @@ interface CueCursorState {
     subTurnIdx: number;
     startOffset: number;
     nextSearchOffset: number;
-}
-
-interface SpokenLocationState {
-    seqIdx: number;
-    sceneIdx: number;
-    chunkIdx: number;
-    pageIndex: number;
-    inDom: boolean;
-    rangeStartEl?: Element | null;
 }
 
 function getCssHighlights(): HighlightRegistryLike | null {
@@ -252,20 +246,17 @@ export function ReaderView({
         setScrollProgressPct(Math.round(ratio * 100));
 
         const lastScroll = lastScrollTopRef.current ?? el.scrollTop;
-        if (Math.abs(el.scrollTop - lastScroll) > 18) {
-            if (
-                !isProgrammaticScrollRef?.current &&
-                (ttsStatus === 'playing' || ttsStatus === 'paused') &&
-                setIsFollowingAudio
-            ) {
-                setIsFollowingAudio(false);
+        if (
+            !isProgrammaticScrollRef?.current &&
+            (ttsStatus === 'playing' || ttsStatus === 'paused')
+        ) {
+            noteManualScroll();
+        }
+        if (Math.abs(el.scrollTop - lastScroll) > 25) {
+            if (isReaderHudVisible && !isTocOpen && !isAppearanceOpen) {
+                toggleReaderHud(false);
             }
-            if (Math.abs(el.scrollTop - lastScroll) > 25) {
-                if (isReaderHudVisible && !isTocOpen && !isAppearanceOpen) {
-                    toggleReaderHud(false);
-                }
-                lastScrollTopRef.current = el.scrollTop;
-            }
+            lastScrollTopRef.current = el.scrollTop;
         }
 
         if (chaptersWithProse.length > 0) {
@@ -351,14 +342,16 @@ export function ReaderView({
                 ? 'reader-theme-oled'
                 : 'reader-theme-light';
 
+    // The column is measured against the page text, which Interface Size does not touch, so its
+    // width is divided back out of the root size: a larger interface must not lengthen the line.
     const widthClass =
         readerSettings.contentWidth === 'compact'
-            ? 'max-w-xl'
+            ? 'max-w-[calc(36rem/var(--ui-scale,1))]'
             : readerSettings.contentWidth === 'wide'
-              ? 'max-w-4xl'
+              ? 'max-w-[calc(56rem/var(--ui-scale,1))]'
               : readerSettings.contentWidth === 'full'
                 ? 'max-w-full px-4 md:px-12'
-                : 'max-w-2xl';
+                : 'max-w-[calc(42rem/var(--ui-scale,1))]';
 
     // OpenDyslexic ships with the app but is only loaded once someone picks it.
     useEffect(() => {
@@ -411,8 +404,6 @@ export function ReaderView({
         }
         return 0;
     }, [currentQueueChunk, ttsCurrentTime, ttsDuration]);
-
-    const lastReturnNonceRef = useRef(returnToAudioNonce);
 
     // Effect A: Scene-Scoped Minimal Highlight + Exact Multi-Column Page Calculation (NO page turning)
     useEffect(() => {
@@ -533,7 +524,8 @@ export function ReaderView({
         });
         if (!fullText) return;
 
-        const rawWords = String(targetCueText)
+        // The voices were given the spoken forms; the page shows the terms as written.
+        const rawWords = asWritten(String(targetCueText), story?.pronunciations)
             .trim()
             .split(/\s+/)
             .map((w) => w.replace(/[^\w]/g, ''))
@@ -632,7 +624,7 @@ export function ReaderView({
                             columnsEl
                         ) {
                             const colGap =
-                                typeof window !== 'undefined' && window.innerWidth <= 640 ? 24 : 48;
+                                layoutWidthPx() <= 640 ? 24 : 48;
                             const stride = readerContainerWidth + colGap;
                             const containerRect = columnsEl.getBoundingClientRect();
                             const rects =
@@ -661,7 +653,8 @@ export function ReaderView({
                             chunkIdx: ttsCurrentChunkIndex,
                             pageIndex: targetPage,
                             inDom: true,
-                            rangeStartEl: cueBlock || startNode.parentElement
+                            rangeStartEl: cueBlock || startNode.parentElement,
+                            range
                         };
                         setSpokenFollowTick((t) => (t + 1) % 1000000);
                     } catch (err) {
@@ -684,70 +677,28 @@ export function ReaderView({
         ttsIsMiniPlayerVisible,
         audioClearancePx,
         readerColumnsContainerRef,
-        readerScrollContainerRef
+        readerScrollContainerRef,
+        story?.pronunciations
     ]);
 
-    // Effect B: Auto-Follow Page Flip / Smooth Scroll (decoupled from readerPageIndex)
-    useEffect(() => {
-        const returnForced = returnToAudioNonce !== lastReturnNonceRef.current;
-        if (returnForced) {
-            lastReturnNonceRef.current = returnToAudioNonce;
-        }
-        const isPausedOrLoading = ['paused', 'generating', 'loading-model', 'loading-library'].includes(
-            ttsStatus
-        );
-        if (ttsStatus !== 'playing' && !(returnForced && isPausedOrLoading)) return;
-        if (!isFollowingAudio || (!returnForced && readerSettings.ttsAutoFollow === false)) return;
-        const loc = activeSpokenLocationRef.current;
-        if (!loc || !loc.inDom) return;
-
-        if (readerSettings.readingMode === 'paginated') {
-            if (loc.seqIdx === activeChapterIdx && typeof loc.pageIndex === 'number') {
-                const currentPage = readerPageIndexRef ? readerPageIndexRef.current : readerPageIndex;
-                if (
-                    loc.pageIndex !== currentPage &&
-                    loc.pageIndex >= 0 &&
-                    loc.pageIndex < readerTotalPages
-                ) {
-                    turnReaderPage(loc.pageIndex - currentPage, true);
-                }
-            }
-        } else {
-            const scrollEl = readerScrollContainerRef?.current;
-            const targetEl = loc.rangeStartEl;
-            if (scrollEl && targetEl) {
-                const rect = targetEl.getBoundingClientRect();
-                const containerRect = scrollEl.getBoundingClientRect();
-                if (
-                    returnForced ||
-                    rect.top < containerRect.top + 60 ||
-                    rect.bottom > containerRect.bottom - 80
-                ) {
-                    if (isProgrammaticScrollRef) {
-                        isProgrammaticScrollRef.current = true;
-                        setTimeout(() => {
-                            isProgrammaticScrollRef.current = false;
-                        }, 650);
-                    }
-                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-            }
-        }
-    }, [
+    const { noteManualScroll } = useReaderAudioFollow({
         ttsStatus,
         isFollowingAudio,
-        readerSettings.ttsAutoFollow,
-        readerSettings.readingMode,
+        setIsFollowingAudio,
+        autoFollow: readerSettings.ttsAutoFollow !== false,
+        readingMode: readerSettings.readingMode,
         activeChapterIdx,
         readerTotalPages,
-        spokenFollowTick,
-        returnToAudioNonce,
         readerPageIndex,
         readerPageIndexRef,
         turnReaderPage,
         readerScrollContainerRef,
-        isProgrammaticScrollRef
-    ]);
+        isProgrammaticScrollRef,
+        activeSpokenLocationRef,
+        spokenFollowTick,
+        returnToAudioNonce,
+        audioClearancePx
+    });
 
     return (
         <div
@@ -782,17 +733,17 @@ export function ReaderView({
                     title="Tap to reveal reading controls"
                 >
                     <div className="flex items-center gap-2 min-w-0 truncate">
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gold shrink-0">
+                        <span className="text-[0.625rem] font-mono font-bold uppercase tracking-widest text-gold shrink-0">
                             Chapter {displayChapter?.chapterNumber || visibleScrollChapter + 1}
                         </span>
-                        <span className="text-ink-300 dark:text-stone-600 text-[10px] shrink-0">
+                        <span className="text-ink-300 dark:text-stone-600 text-[0.625rem] shrink-0">
                             •
                         </span>
-                        <span className="text-[11.5px] font-serif font-semibold truncate text-ink-800 dark:text-stone-200">
+                        <span className="text-[0.71875rem] font-serif font-semibold truncate text-ink-800 dark:text-stone-200">
                             {displayChapter?.title || 'Manuscript'}
                         </span>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono font-semibold opacity-60 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1.5 shrink-0 text-[0.625rem] font-mono font-semibold opacity-60 group-hover:opacity-100 transition-opacity">
                         <span>{scrollProgressPct}%</span>
                         <ChevronDown size={11} className="text-gold opacity-75" />
                     </div>
@@ -842,8 +793,8 @@ export function ReaderView({
                         </button>
                     </div>
 
-                    <div className="text-center truncate px-2 max-w-[180px] sm:max-w-[320px]">
-                        <span className="text-[11px] font-mono font-bold opacity-70 uppercase tracking-wider block truncate">
+                    <div className="text-center truncate px-2 max-w-[11.25rem] sm:max-w-[20rem]">
+                        <span className="text-[0.6875rem] font-mono font-bold opacity-70 uppercase tracking-wider block truncate">
                             {displayChapter
                                 ? `Chapter ${displayChapter.chapterNumber}: ${displayChapter.title}`
                                 : story.title || 'Manuscript'}
@@ -913,7 +864,7 @@ export function ReaderView({
                                     ) : (
                                         <Headphones size={14} />
                                     )}
-                                    <span className="hidden sm:inline text-[11px] font-mono font-bold">
+                                    <span className="hidden sm:inline text-[0.6875rem] font-mono font-bold">
                                         {ttsStatus === 'playing'
                                             ? 'Pause'
                                             : isAuditioningVoice
@@ -936,7 +887,7 @@ export function ReaderView({
                                     )}
                                     {(ttsStatus === 'loading-library' ||
                                         ttsStatus === 'loading-model') && (
-                                        <span className="text-[10px] font-mono text-gold-ink">
+                                        <span className="text-[0.625rem] font-mono text-gold-ink">
                                             {ttsProgress}%
                                         </span>
                                     )}
@@ -1084,14 +1035,14 @@ export function ReaderView({
                         {isSceneTransitioning && activeChapter && (
                             <div className="absolute inset-0 z-25 flex items-center justify-center pointer-events-none transition-opacity duration-300">
                                 <div className="px-6 py-4 rounded-2xl reader-ui-card border reader-ui-border shadow-2xl text-center max-w-sm space-y-1.5 animate-scale-in backdrop-blur-md">
-                                    <span className="text-[10px] font-mono uppercase tracking-widest text-gold font-bold block">
+                                    <span className="text-[0.625rem] font-mono uppercase tracking-widest text-gold font-bold block">
                                         Chapter {activeChapter.chapterNumber}
                                     </span>
                                     <h4 className="font-serif font-bold text-base text-ink-900 dark:text-stone-100">
                                         {activeChapter.title}
                                     </h4>
                                     {activeChapter.summary && (
-                                        <p className="text-[11px] font-sans opacity-60 italic line-clamp-2">
+                                        <p className="text-[0.6875rem] font-sans opacity-60 italic line-clamp-2">
                                             {activeChapter.summary}
                                         </p>
                                     )}
@@ -1125,7 +1076,7 @@ export function ReaderView({
                                                 : '100%',
                                         columnGap:
                                             typeof window !== 'undefined' &&
-                                            window.innerWidth <= 640
+                                            layoutWidthPx() <= 640
                                                 ? '24px'
                                                 : '48px',
                                         transform: `translateX(${
@@ -1133,7 +1084,7 @@ export function ReaderView({
                                                 readerPageIndex *
                                                 ((readerContainerWidth || 600) +
                                                     (typeof window !== 'undefined' &&
-                                                    window.innerWidth <= 640
+                                                    layoutWidthPx() <= 640
                                                         ? 24
                                                         : 48))
                                             ) + (isTouchDragging ? touchDragOffset || 0 : 0)
@@ -1142,13 +1093,13 @@ export function ReaderView({
                                             isTouchDragging || isSceneTransitioning
                                                 ? 'none'
                                                 : typeof window !== 'undefined' &&
-                                                    window.innerWidth <= 640
+                                                    layoutWidthPx() <= 640
                                                   ? 'transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1)'
                                                   : 'transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1)'
                                     }}
                                 >
                                     <div className="reader-chapter-header space-y-1.5 text-center">
-                                        <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[11px] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
+                                        <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
                                             <span className="reader-chapter-number">
                                                 Chapter {activeChapter.chapterNumber}
                                             </span>
@@ -1300,7 +1251,7 @@ export function ReaderView({
                                         )}
 
                                         <div className="reader-chapter-header space-y-2 text-center">
-                                            <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[11px] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
+                                            <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
                                                 <span className="reader-chapter-number">
                                                     Chapter {ch.chapterNumber}
                                                 </span>
@@ -1335,7 +1286,7 @@ export function ReaderView({
                                                         >
                                                             <div className="flex items-center justify-center gap-3 opacity-70">
                                                                 <div className="h-px w-10 sm:w-16 bg-gold/40" />
-                                                                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gold">
+                                                                <span className="text-[0.625rem] font-mono font-bold uppercase tracking-widest text-gold">
                                                                     Scene {scIdx + 1}
                                                                     {sc.title
                                                                         ? ` • ${sc.title}`
@@ -1510,8 +1461,8 @@ export function ReaderView({
                         )}
                     </div>
 
-                    <div className="flex items-center justify-between text-[10.5px] font-mono opacity-70">
-                        <span className="truncate max-w-[140px] sm:max-w-[240px]">
+                    <div className="flex items-center justify-between text-[0.65625rem] font-mono opacity-70">
+                        <span className="truncate max-w-[8.75rem] sm:max-w-[15rem]">
                             {story.title ? story.title : 'Manuscript'} • Chapter{' '}
                             {displayChapter?.chapterNumber || activeChapterIdx + 1}
                         </span>

@@ -43,6 +43,7 @@ const STEPS = [
     { id: 'subpath', label: 'Browser: GitHub Pages', command: 'npm run test:subpath', needs: ['build'], what: 'Same checks served from /WriteforMe/ with no backend' },
     { id: 'singlefile', label: 'Browser: portable file', command: 'npm run test:singlefile', needs: ['build-singlefile'], what: 'Portable HTML over http and file://' },
     { id: 'pipeline', label: 'Browser: Autopilot', command: 'npm run test:pipeline', needs: ['build'], what: 'Full Autopilot run with a scripted LLM' },
+    { id: 'overflow', label: 'Browser: nothing rolls off', command: 'npm run test:overflow', needs: ['build'], what: 'Every screen with long names at desktop, tablet and phone widths: nothing cut off or off the page' },
     { id: 'upgrade', label: 'Browser: old data', command: 'npm run test:upgrade', needs: ['build'], online: true, what: 'Stories saved by the old app still open (needs internet)' },
     // Opt-in only: real model calls cost money. Runs only when named with --only live.
     { id: 'live', label: 'Browser: live model', command: 'npm run test:live', needs: ['build'], optIn: true, what: 'Opt-in: Autopilot against the real Anthropic API (needs ANTHROPIC_API_KEY, costs money)' }

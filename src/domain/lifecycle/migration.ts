@@ -18,6 +18,7 @@ import {
     normalizeSequences,
     parseActNumber
 } from '@/domain/story';
+import { repairCharacterStates } from '@/domain/continuity/characterStates';
 import { migrateLoreTitles } from '@/domain/lore';
 import { normalizeSerialFields } from '@/domain/serial/story';
 import { normalizeSeriesFields } from '@/domain/series/plan';
@@ -338,6 +339,7 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     if (!story.character_states || typeof story.character_states !== 'object') {
         story.character_states = {};
     }
+    story.character_states = repairCharacterStates(story.character_states, story.cast);
     if (Array.isArray(story.cast)) {
         story.cast.forEach((c, cIdx) => {
             if (!c || !c.name) return;

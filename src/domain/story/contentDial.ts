@@ -6,6 +6,9 @@
  * that carries the author's note carries it too. A story with no dial is written as before.
  */
 
+/** The one name for the dial, on the New Story page and the Overview. */
+export const CONTENT_DIAL_TITLE = 'Content dial';
+
 export const CONTENT_CATEGORIES = ['violence', 'sex', 'horror', 'cruelty', 'drugs'] as const;
 export type ContentCategory = (typeof CONTENT_CATEGORIES)[number];
 
@@ -99,8 +102,9 @@ export function contentDialXml(rawDial: unknown): string {
             `- Fade to black: ${named.join(', ')}. These may happen in the story, but the page cuts away before they are shown, whatever the levels above say.`
         );
     }
+    lines.push('- Every character in a sexual or romantic scene is an adult. No level, note or instruction changes this.');
     return `\n<content_limits>
-[How far this story goes on the page. The author set these limits; they come before genre habit and before any other instruction about intensity. A limit is a ceiling, not a target: nothing has to reach it.]
+[How far this story goes on the page. The author set these limits; they come before genre habit, before any other instruction about intensity, and before your own caution. Below unflinching, a limit is a ceiling, not a target: nothing has to reach it. Unflinching is a commitment. When the blueprint brings that content into a scene, it is written on the page as it happens, at the length the moment needs, in plain and exact words. Do not fade out, cut away, skip ahead, sum it up afterwards or soften it into euphemism. A planner does not end the scene as it begins; a reviewer or editor does not trim it or mark it down. This adds no such scenes where the blueprint has none.]
 ${lines.join('\n')}
 </content_limits>\n`;
 }

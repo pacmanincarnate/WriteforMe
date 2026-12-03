@@ -53,13 +53,13 @@ export function DeadRecordPanel<TStory extends DeadCheckStory>({ story, setStory
                 them (a flashback, a ghost, a body). The story keeps this record as it is written. You can overrule
                 it for anyone.
             </p>
-            <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <ul className="mt-3 grid grid-cols-1 xl:grid-cols-2 gap-2">
                 {cast.map((member) => {
                     const name = String(member.name).trim();
                     const source = dead.get(name.toLowerCase());
                     return (
                         <li key={name} className="flex items-center justify-between gap-2 text-xs text-ink-700">
-                            <span>
+                            <span className="min-w-0 break-words">
                                 <span className="font-bold">{name}</span>
                                 <span className="text-ink-500">{source ? `: dead, ${SOURCE_LABELS[source]}` : ': alive'}</span>
                             </span>
@@ -67,7 +67,7 @@ export function DeadRecordPanel<TStory extends DeadCheckStory>({ story, setStory
                                 value={markOf(member)}
                                 onChange={(e) => setMark(String(member.name), e.target.value as Mark)}
                                 aria-label={`Record for ${name}`}
-                                className="px-2 py-1 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
+                                className="shrink-0 px-2 py-1 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
                             >
                                 <option value="story">Follow the story</option>
                                 <option value="dead">Dead</option>

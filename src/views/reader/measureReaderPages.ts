@@ -3,6 +3,8 @@
  * Pagination math, audio clearance measurement, and playback timestamp formatting utilities for ReaderView.
  */
 
+import { layoutWidthPx } from '@/config';
+
 export const DEFAULT_AUDIO_BAR_CLEARANCE = 'calc(env(safe-area-inset-bottom, 0px) + 9.75rem)';
 
 export interface ReaderPageMeasurement {
@@ -21,7 +23,7 @@ export function measureReaderPages(el: HTMLElement | null | undefined): ReaderPa
     const parentEl = el.parentElement;
     const width = parentEl ? parentEl.clientWidth : el.clientWidth;
     if (width <= 0) return null;
-    const gap = typeof window !== 'undefined' && window.innerWidth <= 640 ? 24 : 48;
+    const gap = layoutWidthPx() <= 640 ? 24 : 48;
     const pages = Math.max(1, Math.round((el.scrollWidth + gap) / (width + gap)));
     return { width, pages };
 }

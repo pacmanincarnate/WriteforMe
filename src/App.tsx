@@ -1,8 +1,8 @@
 import React from 'react';
 import * as ReactDOMClient from 'react-dom/client';
 // Explicit imports for names this file used to pick up from window globals (Phase 7).
-import { applyThemeToDom, hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
-import { STORAGE_KEYS } from '@/config';
+import { hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
+import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import { PROMPT_LOG_CAP } from '@/pipeline';
 import type { CallAiFn, PipelineRuntimeContext } from '@/pipeline';
 import { applyWorldUpdates } from '@/domain/continuity';
@@ -172,6 +172,7 @@ import {
 
             // Toasts and the Act / Sequence / Scene selection live in the UI store (Phase 7).
             const toast = useUiStore(s => s.toast);
+            const actionToasts = useUiStore(s => s.actionToasts);
             const showToast = useUiStore(s => s.showToast);
             const dismissToast = useUiStore(s => s.dismissToast);
 
@@ -516,11 +517,6 @@ import {
             const theme = useSettingsStore(s => s.theme);
             const setTheme = useSettingsStore(s => s.setTheme);
 
-            useEffect(() => {
-                applyThemeToDom(theme);
-                localStorage.setItem(STORAGE_KEYS.theme, theme);
-            }, [theme]);
-
             const toggleTheme = useSettingsStore(s => s.toggleTheme);
 
             const settingsTab = useUiStore(s => s.settingsTab);
@@ -542,7 +538,7 @@ import {
                 const handleSidebarShortcut = (event: KeyboardEvent) => {
                     const focused = document.activeElement;
                     if (!(event.ctrlKey || event.metaKey) || event.key !== '\\' || event.repeat) return;
-                    if (!window.matchMedia('(min-width: 768px)').matches) return;
+                    if (layoutWidthPx() < 768) return;
                     if (focused?.matches('input, textarea') || (focused instanceof HTMLElement && focused.isContentEditable)) return;
                     event.preventDefault();
                     setIsSidebarCollapsed(prev => !prev);
@@ -595,7 +591,7 @@ import {
                 inputSeriesOpener, setInputSeriesOpener,
                 inputSeriesTitle, setInputSeriesTitle,
                 inputSerial, setInputSerial,
-                inputSerialRotation, setInputSerialRotation,
+                inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset,
                 resetSetupDraftFields
             } = useSetupDraft();
             // World-building document import: Setup drafts and post-generation lore (Phase 6E-3).
@@ -1116,7 +1112,7 @@ import {
                     inputSeriesOpener,
                     inputSeriesTitle,
                     inputSerial,
-                    inputSerialRotation,
+                    inputSerialRotation, inputContentPreset,
                     importedLoreText
                 }),
                 clearSetupDraft,
@@ -1793,7 +1789,7 @@ import {
             };
 
             return (
-                <div className={`flex h-screen overflow-hidden font-sans ${theme === 'dark' ? 'dark bg-[#141416] text-[#F5F0E8]' : 'bg-void text-ink-900'}`} data-theme={theme}>
+                <div className={`flex h-screen overflow-hidden font-sans bg-void ${theme === 'dark' ? 'text-ink' : 'text-ink-900'}`}>
                     <StudioSidebar
                         view={view}
                         setView={setView}
@@ -1811,11 +1807,9 @@ import {
                         loading={loading}
                         continuousAutopilot={continuousAutopilot}
                         isAudioAutopilotRunning={isAudioAutopilotRunning}
-                        isAudioAutopilotQueued={isAudioAutopilotQueued}
-                        storyAudioSummary={handOff(storyAudioSummary)}
+                        isAudioAutopilotQueued={isAudioAutopilotQueued} storyAudioSummary={storyAudioSummary}
                         refreshLibrary={refreshLibrary}
-                        handleAutopilot={handleAutopilot}
-                        handleToggleAudioAutopilot={handleToggleAudioAutopilot}
+                        handleAutopilot={handleAutopilot} handleToggleAudioAutopilot={handleToggleAudioAutopilot}
                         enterReaderMode={enterReaderMode}
                         getSceneProseText={getSceneProseText}
                         getSceneAudioStatus={handOff(getSceneAudioStatus)}
@@ -1981,6 +1975,7 @@ import {
                                     setInputSerial={setInputSerial}
                                     inputSerialRotation={inputSerialRotation}
                                     setInputSerialRotation={setInputSerialRotation}
+                                    inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset}
                                     inputWritingMode={inputWritingMode}
                                     setInputWritingMode={handOff(setInputWritingMode)}
                                     archetypeOptions={archetypeOptions}
@@ -2673,7 +2668,7 @@ import {
                             />
                         </main>
                         {/* TOAST NOTIFICATION */}
-                        <ToastNotification toast={handOff(toast)} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
+                        <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? [] : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
                     </div >
                     {/* GLOBAL EDIT MODAL */}
                     <EditModal

@@ -97,10 +97,10 @@ describe('Phase 5H: StudioSidebar, StudioHeader, and remaining modals', () => {
                     continuousAutopilot={false}
                     isAudioAutopilotRunning={false}
                     isAudioAutopilotQueued={false}
-                    storyAudioSummary={{ readyCount: 1, totalDrafted: 1 }}
-                    refreshLibrary={vi.fn()}
+                    storyAudioSummary={{ readyCount: 0, totalDrafted: 0 }}
                     handleAutopilot={vi.fn()}
                     handleToggleAudioAutopilot={vi.fn()}
+                    refreshLibrary={vi.fn()}
                     enterReaderMode={vi.fn()}
                     getSceneProseText={() => 'prose'}
                     getSceneAudioStatus={() => ({ status: 'ready' })}

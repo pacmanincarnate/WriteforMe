@@ -20,6 +20,7 @@ import {
     Loader2,
     Pause,
     Plus,
+    Feather,
     RefreshCw,
     SceneRow,
     Sparkles,
@@ -96,11 +97,7 @@ export interface StructureViewProps {
     setActiveActTab: (tabIdx: number) => void;
     expandedSequences: Record<number, boolean>;
     toggleSequence: (seqIdx: number) => void;
-    toggleAllSequencesInAct: (
-        actIdx: number,
-        shouldExpand: boolean,
-        seqIndices: number[]
-    ) => void;
+    toggleAllSequencesInAct: (actIdx: number, shouldExpand: boolean, seqIndices: number[]) => void;
     loading: boolean;
     enableNarrativeLenses: boolean;
     allNarrativeModes: Record<string, unknown>;
@@ -144,9 +141,7 @@ export interface StructureViewProps {
     showToast: (msg: string, type?: string) => void;
 }
 
-function hasSceneProseEntry(
-    proseEntry: StructureProseEntry | string | null | undefined
-): boolean {
+function hasSceneProseEntry(proseEntry: StructureProseEntry | string | null | undefined): boolean {
     if (!proseEntry) return false;
     if (typeof proseEntry === 'string') return Boolean(proseEntry);
     return Boolean(proseEntry.final || proseEntry.draft || proseEntry);
@@ -361,9 +356,14 @@ export function StructureView({
                                     key={idx}
                                     onClick={() => setActiveActTab(idx)}
                                     className={`act-node-btn ${safeActTab === idx ? 'active' : ''}`}
+                                    title={displayTitle}
+                                    aria-label={displayTitle}
+                                    aria-pressed={safeActTab === idx}
                                 >
                                     <span className="act-node-badge">{actNum}</span>
-                                    <span className="truncate font-serif">{displayTitle}</span>
+                                    <span className="act-node-title truncate font-serif">
+                                        {cleanTitle || `Act ${actNum}`}
+                                    </span>
                                 </button>
                             );
                         })}
@@ -397,10 +397,12 @@ export function StructureView({
                             >
                                 {/* Act Banner Header */}
                                 <div className="p-6 sm:p-7 border-b border-edge bg-inset">
-                                    <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
+                                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4">
                                         <div className="flex-1 min-w-0">
-                                            <h3 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2 text-wrap break-words">
-                                                {act.title}
+                                            <h3 className="text-2xl font-bold font-serif text-ink-900 flex items-start gap-2 text-wrap">
+                                                <span className="min-w-0 break-words">
+                                                    {act.title}
+                                                </span>
                                                 <EditButton
                                                     title={`Act ${actNum} Title`}
                                                     value={act.title || ''}
@@ -430,7 +432,7 @@ export function StructureView({
                                             </h3>
                                             <div className="text-base text-ink-800 text-wrap break-words mt-3 flex items-start gap-3 leading-relaxed">
                                                 <div
-                                                    className="prose dark:prose-invert max-w-none flex-1 min-w-0 text-[15px] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
+                                                    className="prose dark:prose-invert max-w-none flex-1 min-w-0 text-[0.9375rem] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
                                                     dangerouslySetInnerHTML={{
                                                         __html: parseMarkdown(actDesc)
                                                     }}
@@ -534,7 +536,9 @@ export function StructureView({
                                         seqScenes.forEach((_, sIdx) => {
                                             if (getSceneProseText(story, seqIdx, sIdx))
                                                 seqDrafted++;
-                                            if (getSceneAudioStatus(seqIdx, sIdx).status === 'ready')
+                                            if (
+                                                getSceneAudioStatus(seqIdx, sIdx).status === 'ready'
+                                            )
                                                 seqReady++;
                                         });
                                         const showSeqAudioBtn =
@@ -553,7 +557,7 @@ export function StructureView({
                                             >
                                                 <div
                                                     onClick={() => toggleSequence(seqIdx)}
-                                                    className="p-5 cursor-pointer flex flex-col md:flex-row md:justify-between md:items-center gap-3 select-none"
+                                                    className="p-5 cursor-pointer flex flex-col xl:flex-row xl:justify-between xl:items-center gap-3 select-none"
                                                 >
                                                     <div className="flex items-start gap-3.5 flex-1 min-w-0">
                                                         <button
@@ -589,8 +593,10 @@ export function StructureView({
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <h4 className="font-serif font-bold text-base text-ink-900 flex items-center gap-2">
-                                                                {sequence.title}
+                                                            <h4 className="font-serif font-bold text-base text-ink-900 flex items-start gap-2">
+                                                                <span className="min-w-0 break-words">
+                                                                    {sequence.title}
+                                                                </span>
                                                                 <span
                                                                     onClick={(e) =>
                                                                         e.stopPropagation()
@@ -644,14 +650,15 @@ export function StructureView({
                                                             )}
                                                             {sequence.four_corner_movement && (
                                                                 <div className="text-xs text-gold-ink bg-gold-tint/40 border border-gold-edge/60 p-2.5 rounded-xl mt-1.5 flex items-start gap-2">
-                                                                    <span className="font-bold uppercase text-xs not-italic text-gold-ink font-mono shrink-0">
-                                                                        ⚖️ Four-Corner Dialectic:
-                                                                    </span>
-                                                                    <span className="font-serif italic text-ink-800 flex-1">
+                                                                    <p className="flex-1 min-w-0 font-serif italic text-ink-800 break-words">
+                                                                        <span className="font-bold uppercase not-italic text-gold-ink font-mono mr-1.5">
+                                                                            ⚖️ Four-Corner
+                                                                            Dialectic:
+                                                                        </span>
                                                                         {
                                                                             sequence.four_corner_movement
                                                                         }
-                                                                    </span>
+                                                                    </p>
                                                                     <span
                                                                         onClick={(e) =>
                                                                             e.stopPropagation()
@@ -704,7 +711,7 @@ export function StructureView({
                                                             )}
                                                             {(sequence.description ||
                                                                 sequence.summary) && (
-                                                                <p className="text-sm sm:text-[15px] text-ink-700 mt-2 line-clamp-3 leading-relaxed font-serif">
+                                                                <p className="text-sm sm:text-[0.9375rem] text-ink-700 mt-2 line-clamp-3 leading-relaxed font-serif">
                                                                     {sequence.description ||
                                                                         sequence.summary}
                                                                 </p>
@@ -712,7 +719,7 @@ export function StructureView({
                                                         </div>
                                                     </div>
                                                     <div
-                                                        className="flex items-center gap-2 shrink-0 self-end md:self-auto"
+                                                        className="flex items-center gap-2 shrink-0 self-end xl:self-auto"
                                                         onClick={(e) => e.stopPropagation()}
                                                     >
                                                         {showSeqAudioBtn && (
@@ -816,7 +823,7 @@ export function StructureView({
                                                                     scene={s}
                                                                     sceneIdx={si}
                                                                     seqIdx={seqIdx}
-                                                                    totalScenes={seqScenes.length}
+                                                                    siblings={seqScenes}
                                                                     proseStale={getStaleMeta(
                                                                         story.prose?.[
                                                                             `${seqIdx}-${si}`
@@ -934,135 +941,30 @@ export function StructureView({
                     selectedSequence={selectedSequence}
                     selectedScene={selectedScene}
                 />
-                <div className="bg-surface p-6 sm:p-8 rounded-2xl border border-edge shadow-sm">
-                    <button
-                        onClick={() => setView('structure')}
-                        className="text-xs text-ink-500 flex items-center gap-1.5 mb-4 hover:text-ink-900 transition-colors font-medium"
-                    >
-                        <ArrowLeft size={13} /> Back to Sequence
-                    </button>
-                    <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
-                        <div className="flex-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2 mb-2">
-                                <span className="text-xs font-mono font-bold text-gold-ink uppercase bg-gold-tint border border-gold-edge px-2.5 py-0.5 rounded-full">
-                                    Act{' '}
-                                    {parseActNumber(
-                                        sequence.parent_act,
-                                        actForSequence(sequence.number || selectedSequence + 1)
-                                    )}{' '}
-                                    — Sequence {sequence.number || selectedSequence + 1}
-                                </span>
-                                {sequence.sequence_function && (
-                                    <span className="text-xs font-bold text-ink-700 bg-mist-100 border border-edge-strong px-2.5 py-0.5 rounded-full">
-                                        {sequence.sequence_function}
-                                    </span>
-                                )}
-                            </div>
-                            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-ink-900 flex items-center gap-2 tracking-tight">
-                                {sequence.title}
-                                <EditButton
-                                    title="Sequence Title"
-                                    value={sequence.title || ''}
-                                    onSave={() =>
-                                        openEditModal(
-                                            'Sequence Title',
-                                            sequence.title || '',
-                                            (val) => {
-                                                setStory((prev) => {
-                                                    const newSeqs = [...(prev.sequences || [])];
-                                                    newSeqs[selectedSequence] = {
-                                                        ...(newSeqs[selectedSequence] || {}),
-                                                        title: val
-                                                    };
-                                                    return { ...prev, sequences: newSeqs };
-                                                });
-                                            }
-                                        )
-                                    }
-                                />
-                            </h2>
-                            {sequence.tactical_question && (
-                                <div className="text-xs text-ember-900 bg-ember-tint border border-ember-edge p-3 rounded-xl italic mt-3">
-                                    <span className="font-bold uppercase text-xs not-italic text-ember-800 font-mono mr-1.5">
-                                        Tactical Question:
-                                    </span>
-                                    {sequence.tactical_question}
-                                </div>
-                            )}
-                            {sequence.four_corner_movement && (
-                                <div className="text-xs text-gold-ink bg-gold-tint/40 border border-gold-edge/60 p-3 rounded-xl mt-3 flex items-start gap-2">
-                                    <span className="font-bold uppercase text-xs not-italic text-gold-ink font-mono shrink-0">
-                                        ⚖️ Four-Corner Dialectic:
-                                    </span>
-                                    <span className="font-serif italic text-ink-800 flex-1">
-                                        {sequence.four_corner_movement}
-                                    </span>
-                                    <EditButton
-                                        title="Sequence Four-Corner Dialectic"
-                                        value={sequence.four_corner_movement}
-                                        onSave={() =>
-                                            openEditModal(
-                                                'Sequence Four-Corner Dialectic',
-                                                sequence.four_corner_movement || '',
-                                                (val) => {
-                                                    setStory((prev) => {
-                                                        const newSeqs = [
-                                                            ...(prev.sequences || [])
-                                                        ];
-                                                        newSeqs[selectedSequence] = {
-                                                            ...(newSeqs[selectedSequence] || {}),
-                                                            four_corner_movement: val
-                                                        };
-                                                        return { ...prev, sequences: newSeqs };
-                                                    });
-                                                }
-                                            )
-                                        }
-                                    />
-                                </div>
-                            )}
-                            {(sequence.description || sequence.summary) && (
-                                <div className="text-base text-ink-800 mt-4 flex items-start gap-3 leading-relaxed">
-                                    <div
-                                        className="prose dark:prose-invert max-w-none flex-1 min-w-0 text-[15px] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
-                                        dangerouslySetInnerHTML={{
-                                            __html: parseMarkdown(
-                                                sequence.description || sequence.summary || ''
-                                            )
-                                        }}
-                                    />
-                                    <EditButton
-                                        title="Sequence Description"
-                                        value={sequence.description || sequence.summary || ''}
-                                        onSave={() =>
-                                            openEditModal(
-                                                'Sequence Description',
-                                                sequence.description || sequence.summary || '',
-                                                (val) => {
-                                                    setStory((prev) => {
-                                                        const newSeqs = [
-                                                            ...(prev.sequences || [])
-                                                        ];
-                                                        newSeqs[selectedSequence] = {
-                                                            ...(newSeqs[selectedSequence] || {}),
-                                                            description: val,
-                                                            summary: val
-                                                        };
-                                                        return { ...prev, sequences: newSeqs };
-                                                    });
-                                                }
-                                            )
-                                        }
-                                    />
-                                </div>
-                            )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0 flex-wrap self-start">
+                <div className="bg-surface p-6 sm:p-8 rounded-2xl border border-edge shadow-sm flex flex-col">
+                    <div className="contents xl:flex xl:items-center xl:justify-between xl:gap-4 xl:mb-5">
+                        <button
+                            onClick={() => setView('structure')}
+                            className="text-xs text-ink-500 flex items-center gap-1.5 hover:text-ink-900 transition-colors font-medium self-start max-xl:mb-4 xl:self-auto"
+                        >
+                            <ArrowLeft size={13} /> {VIEW_LABELS.structure}
+                        </button>
+                        <div className="flex items-center gap-2 flex-wrap max-xl:order-1 max-xl:mt-4">
                             <button
                                 onClick={() => enterReaderMode(selectedSequence, 0)}
-                                className="bg-surface hover:bg-lift text-ink-800 border border-edge-strong px-3.5 py-2.5 rounded-xl font-bold text-xs shadow-2xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                                className={`px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer ${
+                                    dashScenes.length > 0
+                                        ? 'bg-btn hover:bg-btn-hover text-btn-ink shadow-sm'
+                                        : 'bg-surface hover:bg-lift text-ink-800 border border-edge-strong shadow-2xs'
+                                }`}
                             >
-                                <BookOpen size={13} className="text-gold-ink" /> Read Sequence
+                                <BookOpen
+                                    size={13}
+                                    className={
+                                        dashScenes.length > 0 ? 'text-btn-accent' : 'text-gold-ink'
+                                    }
+                                />{' '}
+                                Read Sequence
                             </button>
                             {hasAudioOrProse && (
                                 <button
@@ -1149,13 +1051,130 @@ export function StructureView({
                             <button
                                 onClick={() => requestSceneWeaving(selectedSequence)}
                                 disabled={loading}
-                                className="shrink-0 bg-btn hover:bg-btn-hover text-btn-ink px-4 py-2.5 rounded-xl font-bold text-xs shadow-sm transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed self-start"
+                                className={`shrink-0 px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
+                                    dashScenes.length > 0
+                                        ? 'bg-surface hover:bg-lift text-ink-800 border border-edge-strong shadow-2xs'
+                                        : 'bg-btn hover:bg-btn-hover text-btn-ink shadow-sm'
+                                }`}
                             >
-                                <Sparkles size={13} className="text-btn-accent" />{' '}
+                                {dashScenes.length > 0 ? (
+                                    <RefreshCw size={13} className="text-gold-ink" />
+                                ) : (
+                                    <Feather size={13} className="text-btn-accent" />
+                                )}{' '}
                                 {dashScenes.length > 0 ? 'Re-Weave Scenes' : 'Weave Scenes'}
                             </button>
                         </div>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="text-xs font-mono font-bold text-gold-ink uppercase bg-gold-tint border border-gold-edge px-2.5 py-0.5 rounded-full">
+                            Act{' '}
+                            {parseActNumber(
+                                sequence.parent_act,
+                                actForSequence(sequence.number || selectedSequence + 1)
+                            )}{' '}
+                            — Sequence {sequence.number || selectedSequence + 1}
+                        </span>
+                        {sequence.sequence_function && (
+                            <span className="text-xs font-bold text-ink-700 bg-mist-100 border border-edge-strong px-2.5 py-0.5 rounded-full">
+                                {sequence.sequence_function}
+                            </span>
+                        )}
+                    </div>
+                    <h2 className="text-2xl sm:text-3xl font-serif font-bold text-ink-900 flex items-center gap-2 tracking-tight">
+                        {sequence.title}
+                        <EditButton
+                            title="Sequence Title"
+                            value={sequence.title || ''}
+                            onSave={() =>
+                                openEditModal('Sequence Title', sequence.title || '', (val) => {
+                                    setStory((prev) => {
+                                        const newSeqs = [...(prev.sequences || [])];
+                                        newSeqs[selectedSequence] = {
+                                            ...(newSeqs[selectedSequence] || {}),
+                                            title: val
+                                        };
+                                        return { ...prev, sequences: newSeqs };
+                                    });
+                                })
+                            }
+                        />
+                    </h2>
+                    {(sequence.tactical_question || sequence.four_corner_movement) && (
+                        <div className="grid gap-3 mt-4 items-start max-xl:order-1 xl:grid-flow-col xl:auto-cols-fr">
+                            {sequence.tactical_question && (
+                                <div className="text-xs text-ember-900 bg-ember-tint border border-ember-edge p-3 rounded-xl italic">
+                                    <span className="font-bold uppercase text-xs not-italic text-ember-800 font-mono mr-1.5">
+                                        Tactical Question:
+                                    </span>
+                                    {sequence.tactical_question}
+                                </div>
+                            )}
+                            {sequence.four_corner_movement && (
+                                <div className="text-xs text-gold-ink bg-gold-tint/40 border border-gold-edge/60 p-3 rounded-xl flex items-start gap-2">
+                                    <p className="flex-1 min-w-0 font-serif italic text-ink-800 break-words">
+                                        <span className="font-bold uppercase not-italic text-gold-ink font-mono mr-1.5">
+                                            ⚖️ Four-Corner Dialectic:
+                                        </span>
+                                        {sequence.four_corner_movement}
+                                    </p>
+                                    <EditButton
+                                        title="Sequence Four-Corner Dialectic"
+                                        value={sequence.four_corner_movement}
+                                        onSave={() =>
+                                            openEditModal(
+                                                'Sequence Four-Corner Dialectic',
+                                                sequence.four_corner_movement || '',
+                                                (val) => {
+                                                    setStory((prev) => {
+                                                        const newSeqs = [...(prev.sequences || [])];
+                                                        newSeqs[selectedSequence] = {
+                                                            ...(newSeqs[selectedSequence] || {}),
+                                                            four_corner_movement: val
+                                                        };
+                                                        return { ...prev, sequences: newSeqs };
+                                                    });
+                                                }
+                                            )
+                                        }
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {(sequence.description || sequence.summary) && (
+                        <div className="text-base text-ink-800 mt-5 flex items-start gap-3 leading-relaxed max-xl:order-1">
+                            <div
+                                className="prose dark:prose-invert max-w-none xl:columns-2 xl:gap-x-10 [&>:first-child]:mt-0 [&_ul_ul]:pl-0 [&_ul_ul]:-ml-[0.125em] [&_li:not(:has(ul))]:break-inside-avoid [&_p]:break-inside-avoid flex-1 min-w-0 text-[0.9375rem] sm:text-base text-ink-800 font-serif leading-relaxed break-words"
+                                dangerouslySetInnerHTML={{
+                                    __html: parseMarkdown(
+                                        sequence.description || sequence.summary || ''
+                                    )
+                                }}
+                            />
+                            <EditButton
+                                title="Sequence Description"
+                                value={sequence.description || sequence.summary || ''}
+                                onSave={() =>
+                                    openEditModal(
+                                        'Sequence Description',
+                                        sequence.description || sequence.summary || '',
+                                        (val) => {
+                                            setStory((prev) => {
+                                                const newSeqs = [...(prev.sequences || [])];
+                                                newSeqs[selectedSequence] = {
+                                                    ...(newSeqs[selectedSequence] || {}),
+                                                    description: val,
+                                                    summary: val
+                                                };
+                                                return { ...prev, sequences: newSeqs };
+                                            });
+                                        }
+                                    )
+                                }
+                            />
+                        </div>
+                    )}
                 </div>
 
                 {dashScenes.length > 0 && (
@@ -1180,7 +1199,7 @@ export function StructureView({
                                     scene={s}
                                     sceneIdx={si}
                                     seqIdx={selectedSequence}
-                                    totalScenes={dashScenes.length}
+                                    siblings={dashScenes}
                                     proseStale={getStaleMeta(
                                         story.prose?.[`${selectedSequence}-${si}`]
                                     )}
@@ -1226,8 +1245,8 @@ export function StructureView({
                                 No scenes yet
                             </p>
                             <p className="text-ink-500 text-xs mt-1">
-                                Click &quot;Weave Scenes&quot; above to generate 4–12 scenes, or
-                                add one manually.
+                                Click &quot;Weave Scenes&quot; above to generate 4–12 scenes, or add
+                                one manually.
                             </p>
                         </div>
                         <button

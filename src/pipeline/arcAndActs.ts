@@ -3,8 +3,8 @@
  * Tier 1.1 Story Arc Planner, Tier 2.1/2.2 Act Architect, and Tier 3.1/3.2 8-Sequence Weaver.
  */
 
-import { formatActFunctionGuideXml } from '@/config';
 import { isModelStop } from '@/services/llm';
+import { formatActFunctionGuideXml } from '@/config';
 import {
     buildSequencePromptContext,
     createEmptyStoryMemory,
@@ -20,6 +20,9 @@ import {
     parseActNumber,
     parseSequencesXML,
     parseStoryArcXml,
+    actPlannerBookendsBlock,
+    sequencePlannerBookendsBlock,
+    storyBookends,
     resolveCharacter,
     type NormalizedSequence
 } from '@/domain/story';
@@ -42,6 +45,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookends';
 import { runAgentWithEscalation } from './escalation';
 import { applySeriesAfterArc, auditTextAgainstContract } from './series';
 
@@ -369,7 +373,9 @@ export async function generateStoryArc(
                         ? keepSeriesVaultEntries(prev.secret_vault, parsedVault)
                         : parsedVault
                     : asArray(prev.secret_vault),
-            threads: parsedThreads.length > 0 ? parsedThreads : prev.threads
+            threads: parsedThreads.length > 0 ? parsedThreads : prev.threads,
+            // A new arc has a new ending: the old fixed points no longer belong to it.
+            bookends: null
         }));
 
         const updatedId = asString(updatedStory.id);
@@ -407,6 +413,10 @@ export async function generateActsAndSequences(
     ctx.setLoadingStep('Structuring Acts & Sequences (Tier 2.1, 2.2, 3.1, 3.2)...');
 
     try {
+        // Bookends: the ends of the story are fixed before the acts are planned.
+        if (bookendsWanted()) await planDestination(ctx);
+        else await clearBookends(ctx);
+
         console.log('[generateActsAndSequences] Starting Tier 2.1: Act Planner...');
         ctx.setActivePipelineWork?.({
             mode: 'novel',
@@ -625,7 +635,7 @@ ${cast.map((c) => `- ${c.name} (${c.role})`).join('\n')}
 
 ${formatActFunctionGuideXml()}
 
-<output_format_description>
+${actPlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your act structure strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -759,7 +769,7 @@ ${cast.map((c) => `- ${c.name} (${c.role})`).join('\n')}
 
 ${formatActFunctionGuideXml()}
 
-<output_format_description>
+${actPlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -901,6 +911,9 @@ BEGIN ACT CRITIQUE REVIEW
         });
         ctx.setLoadingStep('Weaving Sequences across novel (Tier 3.1)...');
 
+        await planSpine(ctx);
+        ctx.setLoadingStep('Weaving Sequences across novel (Tier 3.1)...');
+
         const liveForSeq = ctx.getStory() || intermediateStoryWithActs;
         const seqLoreDocs = await ctx.retrieveContext(
             `Sequence Architecture Objectives: ${asString(liveForSeq.concept)} ${asString(liveForSeq.core_thematic_argument)}`,
@@ -929,7 +942,7 @@ BEGIN ACT CRITIQUE REVIEW
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-<output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -988,7 +1001,7 @@ BEGIN DEVELOPING STORY SEQUENCES
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) => `\n${getSequenceContext()}\n
-<output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -1170,7 +1183,9 @@ export async function generateSequences(
 ): Promise<PipelineStory | undefined> {
     const storyToUse = currentStory || ctx.getStory();
     if (asArray(storyToUse.acts).length === 0) {
-        ctx.showToast('Please structure Acts first before weaving sequences.', 'warning');
+        ctx.showToast('Structure the acts before weaving sequences', 'warning', {
+            goTo: 'structure'
+        });
         return undefined;
     }
 
@@ -1186,6 +1201,11 @@ export async function generateSequences(
     ctx.setLoadingStep('Weaving Sequences across the novel (Tier 3.1 & 3.2)...');
 
     try {
+        // Bookends: keep the fixed points the acts were built on, and anchor the sequences again.
+        if (!bookendsWanted()) await clearBookends(ctx);
+        else if (storyBookends(ctx.getStory()) || (await planDestination(ctx))) await planSpine(ctx);
+        ctx.setLoadingStep('Weaving Sequences across the novel (Tier 3.1 & 3.2)...');
+
         const seqLoreDocs = await ctx.retrieveContext(
             `Sequence Architecture Objectives: ${asString(storyToUse.concept)} ${asString(storyToUse.core_thematic_argument)}`,
             0.6,
@@ -1211,7 +1231,7 @@ export async function generateSequences(
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-<output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -1270,7 +1290,7 @@ BEGIN DEVELOPING STORY SEQUENCES
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) =>
-                `${getSequenceContext()}\n\n<output_format_description>\nFORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.\nCRITICAL XML RULE: Enclose the entire response in <response>...</response>.\n\nOutput Schema:\n<response>\n  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>\n  <status>PASS</status> <!-- or FAIL -->\n  <deviation_reasons>\n    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>\n  </deviation_reasons>\n</response>\n</output_format_description>\n\nMANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
+                `${getSequenceContext()}\n\n${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>\nFORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.\nCRITICAL XML RULE: Enclose the entire response in <response>...</response>.\n\nOutput Schema:\n<response>\n  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>\n  <status>PASS</status> <!-- or FAIL -->\n  <deviation_reasons>\n    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>\n  </deviation_reasons>\n</response>\n</output_format_description>\n\nMANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
             parserFn: (text) => ({ sequences: parseSequencesXML(text) }),
             // Series only: the plan for the last sequences must respect the ending contract.
             gateFn: (genOutput) =>

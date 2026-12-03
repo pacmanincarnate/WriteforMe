@@ -25,6 +25,7 @@ import {
     resolveSequenceParentAct,
     type ContinuityStoryState
 } from '@/domain/continuity';
+import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
 import {
     applyCascadingNameReplacements as domainApplyCascadingNameReplacements,
     auditEntityNamesAndPlaces as domainAuditEntityNamesAndPlaces,
@@ -38,7 +39,8 @@ import {
     getAuthorNoteXml,
     normalizeSceneBlueprint,
     parseActNumber,
-    parseValueShiftInput
+    parseValueShiftInput,
+    scenePlannerBookendsBlock
 } from '@/domain/story';
 import { applySerialSequencePlan, formatLongformSceneDirectives, planSerialSequence } from '@/domain/serial';
 import { isHiddenThisBook } from '@/domain/series';
@@ -87,7 +89,7 @@ export async function generateScenes(
 
     if (sequences.length === 0) {
         if (!isAutopilot) {
-            ctx.showToast('Please weave sequences first.', 'warning');
+            ctx.showToast('Weave sequences first', 'warning', { goTo: 'structure' });
             return undefined;
         }
     }
@@ -234,14 +236,9 @@ export async function generateScenes(
                     'cast names',
                     'active characters'
                 ]) || '';
-            const rawCharTokens = rawCharactersPresent
-                ? rawCharactersPresent
-                      .split(/[,;\n]+|(?:\band\b)/i)
-                      .map((s) => s.trim().replace(/^-\s*/, ''))
-                      .filter(Boolean)
-                : [];
+            const rawCharTokens = splitCharacterList(rawCharactersPresent);
             const hadCharPlaceholder = rawCharTokens.some((s) => isSerializationPlaceholder(s));
-            const charList = rawCharTokens.filter((s) => !isSerializationPlaceholder(s));
+            const charList = cleanCharacterNames(rawCharTokens);
 
             const rawModalityHand =
                 getField('modality_hand', [
@@ -681,7 +678,8 @@ export async function generateScenes(
             // Cache order (docs/PROMPT_CACHE_ORDER.md): what every sequence of this story shares
             // comes first, what belongs to this sequence follows. The dispatcher finds the
             // shared start by itself when the planner runs again within five minutes.
-            let prompt = `<story_bible_context>
+const bookendsBlock = scenePlannerBookendsBlock(liveStoryForScenes, liveSeqNum);
+                        let prompt = `<story_bible_context>
 Synthesized Authorial Persona: ${asString(liveStoryForScenes.synthesized_authorial_persona)}
 Genre Pacing & Rules: ${asString(liveStoryForScenes.genre_pacing_and_dialogue_rules)}
 Strict Anti-Patterns: ${asString(liveStoryForScenes.strict_anti_patterns)}
@@ -708,7 +706,7 @@ MANDATORY LORE, CAST & BOUNDARY CONTINUITY DIRECTIVES:
 1. Lore Grounding: Ground all scene settings, environments, factions, and institutional rules in the established world lore provided in <world_primer> and <relevant_lore>. Prioritize established locations and organizations from the world lore before inventing new ones.
 2. Canonical Cast Roster: Select POV characters (<pov_character>) and scene participants (<characters_present>) strictly from the canonical characters in <cast_roster>. Do not invent extraneous primary or protagonist characters.
 3. Cross-Sequence Spatial & Character Continuity: Align Scene ${liveSeqNum}.1 smoothly with <previous_sequence_handoff>, never re-introducing characters who already met in an earlier sequence as strangers, and ensure Scene ${liveSeqNum}.last lands at the exact threshold required by <next_sequence_lookahead_and_boundary_guard> without preempting the next sequence's events or character introductions.
-`;
+${bookendsBlock ? `\n${bookendsBlock}` : ''}`;
             if (attempts > 1) {
                 prompt += `\n\nCRITICAL RETRY MANDATE: Your previous response provided only ${newScenes.length} scene(s). A minimum of ${targetFloor} scenes is required for Sequence ${currentSeqNum} to ensure adequate narrative scope.
 You must expand the dramatic runway and plan at least ${targetFloor} distinct scenes. Each scene MUST be strictly enclosed inside <scene>...</scene> tags and MUST include an explicit <dominant_narrative_mode> selected from <available_narrative_styles>:\n<scene>\n  <scene_id>${liveSeqNum}.1</scene_id>\n  <title>...</title>\n  <dominant_narrative_mode>EXACT_STYLE_ID</dominant_narrative_mode>\n  <pov_character>...</pov_character>\n  <setting>...</setting>\n  <transition_jump>...</transition_jump>\n  <entrance_conditions>...</entrance_conditions>\n  <scene_events>One paragraph defining what actually happens in this scene—the concrete plot actions and key events that must take place.</scene_events>\n  <atmospheric_overview>...</atmospheric_overview>\n  <modality_hand>...</modality_hand>\n  <characters_present>...</characters_present>\n  <goal>...</goal>\n  <value_shift>...</value_shift>\n  <exit_hook>...</exit_hook>\n  <epistemic_friction_level>HIGH | MODERATE | LOW</epistemic_friction_level>\n  <activation_contexts>...</activation_contexts>\n  <target_epistemic_deltas>\n    <delta holder="..." proposition="..." operation="ELEVATE_SUSPICION | ACQUIRE | INVALIDATE" to_stance="SUSPECTS_TRUE | BELIEVES_TRUE" to_confidence="0.45" trigger_clue="..." />\n  </target_epistemic_deltas>\n</scene>`;

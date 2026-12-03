@@ -117,12 +117,12 @@ export function UniversalModelSearch({
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <span className="text-xs text-ink-500 font-medium">Loaded Model:</span>
-                            <span className="font-mono text-xs text-ink-900 font-semibold truncate max-w-[240px]">
+                            <span className="font-mono text-xs text-ink-900 font-semibold truncate max-w-[15rem]">
                                 {displayModel}
                             </span>
                         </div>
                         <span
-                            className={`text-[10px] px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 font-bold uppercase tracking-wider ${
+                            className={`text-[0.625rem] px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 font-bold uppercase tracking-wider ${
                                 isConnected
                                     ? 'bg-sage-tint border-sage-edge text-sage-800'
                                     : isChecking
@@ -147,7 +147,7 @@ export function UniversalModelSearch({
                             {koboldError}
                         </p>
                     )}
-                    <p className="text-[11px] text-ink-500 italic">
+                    <p className="text-[0.6875rem] text-ink-500 italic">
                         KoboldCPP hosts a single active model on localhost:5001. Model catalog search is disabled.
                     </p>
                 </div>
@@ -215,7 +215,7 @@ export function UniversalModelSearch({
                                     onSelectModel(searchQuery.trim());
                                     setIsDropdownOpen(false);
                                 }}
-                                className="bg-btn hover:bg-btn-hover text-btn-ink text-[11px] font-bold px-2.5 py-1 rounded-lg transition-colors shadow-2xs"
+                                className="bg-btn hover:bg-btn-hover text-btn-ink text-[0.6875rem] font-bold px-2.5 py-1 rounded-lg transition-colors shadow-2xs"
                                 title="Use entered model ID"
                             >
                                 Use
@@ -255,12 +255,12 @@ export function UniversalModelSearch({
                                                     {modelId}
                                                 </span>
                                                 {m.name && m.name !== modelId && (
-                                                    <span className="text-[10px] text-ink-500 truncate">
+                                                    <span className="text-[0.625rem] text-ink-500 truncate">
                                                         {m.name}
                                                     </span>
                                                 )}
                                                 {m.description && (
-                                                    <span className="text-[10px] text-ink-400 line-clamp-1">
+                                                    <span className="text-[0.625rem] text-ink-400 line-clamp-1">
                                                         {m.description}
                                                     </span>
                                                 )}
@@ -269,19 +269,19 @@ export function UniversalModelSearch({
                                                 {m.capabilities && (
                                                     <div className="flex gap-1">
                                                         {m.capabilities.vision && (
-                                                            <span className="text-[9px] bg-plum-tint text-plum-700 border border-plum-edge px-1.5 py-0.5 rounded-full font-bold">
+                                                            <span className="text-[0.5625rem] bg-plum-tint text-plum-700 border border-plum-edge px-1.5 py-0.5 rounded-full font-bold">
                                                                 Vision
                                                             </span>
                                                         )}
                                                         {m.capabilities.reasoning && (
-                                                            <span className="text-[9px] bg-ember-tint text-ember-800 border border-ember-edge px-1.5 py-0.5 rounded-full font-bold">
+                                                            <span className="text-[0.5625rem] bg-ember-tint text-ember-800 border border-ember-edge px-1.5 py-0.5 rounded-full font-bold">
                                                                 Reasoning
                                                             </span>
                                                         )}
                                                     </div>
                                                 )}
                                                 {m.contextLength && (
-                                                    <span className="text-[10px] bg-mist-100 border border-edge-strong text-ink-600 px-1.5 py-0.5 rounded font-mono">
+                                                    <span className="text-[0.625rem] bg-mist-100 border border-edge-strong text-ink-600 px-1.5 py-0.5 rounded font-mono">
                                                         {Math.round(m.contextLength / 1024)}k ctx
                                                     </span>
                                                 )}
@@ -325,7 +325,7 @@ export function UniversalModelSearch({
 
             <div className="flex items-center justify-between text-xs text-ink-600 bg-inset border border-edge-strong rounded-xl px-3.5 py-2">
                 <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-ink-400 font-bold uppercase tracking-wider text-[10px] font-mono flex-shrink-0">
+                    <span className="text-ink-400 font-bold uppercase tracking-wider text-[0.625rem] font-mono flex-shrink-0">
                         Active Model:
                     </span>
                     <span className="font-mono text-ink-900 font-semibold truncate text-xs">
@@ -342,7 +342,7 @@ export function UniversalModelSearch({
                                 onSaveModel(activeModel);
                             }
                         }}
-                        className={`text-[11px] flex items-center gap-1 px-2.5 py-1 rounded-lg border font-bold transition-all ${
+                        className={`text-[0.6875rem] flex items-center gap-1 px-2.5 py-1 rounded-lg border font-bold transition-all ${
                             isCurrentSaved
                                 ? 'bg-gold-tint border-gold-edge text-gold-ink hover:bg-gold/25'
                                 : 'bg-surface border-edge-strong text-ink-600 hover:text-ink-900 shadow-2xs'
@@ -356,7 +356,7 @@ export function UniversalModelSearch({
 
             {savedModels.length > 0 && onDeleteModel && (
                 <div className="space-y-1.5 pt-1">
-                    <label className="text-[10px] font-bold text-ink-400 uppercase tracking-wider font-mono">
+                    <label className="text-[0.625rem] font-bold text-ink-400 uppercase tracking-wider font-mono">
                         Saved Model Chips
                     </label>
                     <div className="flex flex-wrap gap-1.5">
@@ -370,7 +370,7 @@ export function UniversalModelSearch({
                                         : 'bg-surface border-edge-strong text-ink-600 hover:border-edge-300 shadow-2xs'
                                 }`}
                             >
-                                <span className="truncate max-w-[180px] font-mono text-[11px]">{model}</span>
+                                <span className="truncate max-w-[11.25rem] font-mono text-[0.6875rem]">{model}</span>
                                 <button
                                     type="button"
                                     onClick={(e) => {

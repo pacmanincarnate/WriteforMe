@@ -6,6 +6,8 @@ describe('useUiStore navigation selection and toasts', () => {
         vi.useFakeTimers();
         localStorage.clear();
         useUiStore.getState().dismissToast();
+        useUiStore.getState().clearActionToasts();
+        useUiStore.getState().setView('dashboard');
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -100,5 +102,61 @@ describe('useUiStore navigation selection and toasts', () => {
     it('ignores a non-object options argument', () => {
         useUiStore.getState().showToast('Plain', 'info', 'oops' as unknown as null);
         expect(useUiStore.getState().toast).toMatchObject({ message: 'Plain', type: 'info' });
+    });
+
+    it('a toast with goTo waits until its view is opened, and does not take the passing slot', () => {
+        const ui = useUiStore.getState();
+        ui.showToast('3 new lore items are waiting for your review.', 'info', { goTo: 'lore' });
+        ui.showToast('Scene 4 completed!');
+        vi.advanceTimersByTime(60_000);
+        expect(useUiStore.getState().toast).toBeNull();
+        expect(useUiStore.getState().actionToasts).toMatchObject([
+            { message: '3 new lore items are waiting for your review.', type: 'info', goTo: 'lore' }
+        ]);
+
+        ui.openActionToast('lore');
+        expect(useUiStore.getState().view).toBe('lore');
+        expect(useUiStore.getState().actionToasts).toEqual([]);
+    });
+
+    it('keeps one waiting toast per view, updated where it sits, and drops errors last', () => {
+        const ui = useUiStore.getState();
+        ui.showToast('2 waiting', 'info', { goTo: 'lore' });
+        ui.showToast('Paused', 'error', { goTo: 'logs' });
+        ui.showToast('5 waiting', 'info', { goTo: 'lore' });
+        expect(useUiStore.getState().actionToasts.map((t) => [t.goTo, t.message])).toEqual([
+            ['lore', '5 waiting'],
+            ['logs', 'Paused']
+        ]);
+        ui.showToast('Weave', 'warning', { goTo: 'structure' });
+        ui.showToast('Write', 'warning', { goTo: 'writer' });
+        expect(useUiStore.getState().actionToasts.map((t) => t.goTo)).toEqual(['logs', 'structure', 'writer']);
+        ui.clearActionToasts();
+        expect(useUiStore.getState().actionToasts).toEqual([]);
+    });
+
+    it('a dismissed waiting toast stays away until its view is opened', () => {
+        const ui = useUiStore.getState();
+        ui.showToast('2 waiting', 'info', { goTo: 'lore' });
+        ui.dismissActionToast('lore');
+        ui.showToast('4 waiting', 'info', { goTo: 'lore' });
+        expect(useUiStore.getState().actionToasts).toEqual([]);
+        expect(useUiStore.getState().toast).toBeNull();
+
+        ui.setView('lore');
+        ui.setView('dashboard');
+        ui.showToast('1 waiting', 'info', { goTo: 'lore' });
+        expect(useUiStore.getState().actionToasts.map((t) => t.message)).toEqual(['1 waiting']);
+    });
+
+    it('a toast with goTo for the view already open is a plain passing toast', () => {
+        const ui = useUiStore.getState();
+        ui.setView('structure');
+        ui.showToast('Please weave sequences first.', 'warning', { goTo: 'structure' });
+        expect(useUiStore.getState().actionToasts).toEqual([]);
+        expect(useUiStore.getState().toast).toMatchObject({ message: 'Please weave sequences first.' });
+        expect(useUiStore.getState().toast?.goTo).toBeUndefined();
+        vi.advanceTimersByTime(3500);
+        expect(useUiStore.getState().toast).toBeNull();
     });
 });

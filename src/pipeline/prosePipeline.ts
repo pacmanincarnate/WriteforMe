@@ -22,8 +22,11 @@ import {
     getDeterministicVoiceSeed,
     getVoiceDescriptionForCharacter,
     isAudioDramaScriptText,
+    isFullCastStory,
     normalizeAudioDramaScript,
     parseAudioDramaScript,
+    sceneAudioText,
+    type PerformanceSheet,
     type AudioStoryLike
 } from '@/domain/audio';
 import {
@@ -41,6 +44,7 @@ import {
     actForSequence,
     buildLengthMandateBlock,
     computeSceneWordTarget,
+    contentDialXml,
     formatSceneSummary,
     getSceneActiveCast,
     insertTargetWordCount,
@@ -85,6 +89,7 @@ import {
 } from '@/utils';
 import { checkSceneForSecretLeaks } from './secretLeak';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
 import {
     asArray,
     asNumber,
@@ -98,13 +103,16 @@ import {
 import { getCharacterDetails, runArchivistForScene } from './continuityPipeline';
 import { DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA } from './directiveReview';
 import { runAgentWithEscalation } from './escalation';
+import { gatherCharacterLines } from './characterLines';
 import { checkSceneForTheDead } from './deadCheck';
 import { buildProseContext, type ProseContextCastMember } from './proseContext';
 import { markRestorePoint } from './restorePoint';
 import { generateScenes } from './sceneBlueprints';
 import { auditTextAgainstContract } from './series';
+import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
+import { tagScenePerformance } from './performanceSheet';
 import { runAudioDramaVoiceDirectorPass } from './voiceDirector';
 
 export interface CascadeSceneOptions {
@@ -784,18 +792,11 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 const insertedRawDesc = extractXML('description');
 
                 const rawCharactersPresent = extractXML('characters_present');
-                const parsedBridgeTokens = rawCharactersPresent
-                    ? rawCharactersPresent
-                          .split(/[,;\n]+|(?:\band\b)/i)
-                          .map((cs) => cs.trim().replace(/^-\s*/, ''))
-                          .filter(Boolean)
-                    : [];
+                const parsedBridgeTokens = splitCharacterList(rawCharactersPresent || '');
                 const bridgeHadPlaceholder = parsedBridgeTokens.some((cs) =>
                     isSerializationPlaceholder(cs)
                 );
-                const cleanBridgeTokens = parsedBridgeTokens.filter(
-                    (cs) => !isSerializationPlaceholder(cs)
-                );
+                const cleanBridgeTokens = cleanCharacterNames(parsedBridgeTokens);
                 const fallbackSceneCast = (
                     Array.isArray(scene.characters_present) && scene.characters_present.length > 0
                         ? asArray(scene.characters_present)
@@ -1398,6 +1399,21 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
 
         const dynamicBannedList = getDynamicBannedPhrases(recentProseCombined, dynamicExclusions);
 
+        // Characters write their own lines (opt-in): asked once, for a fresh draft only. A revision
+        // keeps the dialogue it already has.
+        let characterLinesBlock = '';
+        if (forceFullRewrite || !existingProseText) {
+            characterLinesBlock = await gatherCharacterLines(ctx, {
+                story: storyToUse as never,
+                scene,
+                seq,
+                s,
+                scenesInSequence: scenesList.length,
+                sequenceNumber: Number(sequenceData.number || seq + 1 || 1),
+                activeCast: activeCast as unknown as ProseContextCastMember[]
+            });
+        }
+
         const getProseContext = () => {
             const liveStory = ctx.getStory() || storyToUse;
             const liveScenesMap = asRecord(liveStory.scenes);
@@ -1442,7 +1458,8 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                     rollingDialogueStats,
                     existingProseText: forceFullRewrite ? '' : existingProseText,
                     existingCritique: forceFullRewrite ? '' : existingCritique,
-                    forceFullRewrite
+                    forceFullRewrite,
+                    characterLinesBlock
                 }) +
                 (dynamicBannedList.length > 0
                     ? `
@@ -1851,7 +1868,7 @@ Scene Pacing Tempo: ${asString(scene.scene_pacing_tempo) || 'Melodic sentence rh
 Value Shift: ${asString(scene.start_valence || vsObj?.start_state) || 'Start'} -> ${asString(scene.end_valence || vsObj?.end_state) || 'End'}
 </scene_blueprint>
 
-${prePolishSlopBlock}<draft_prose>
+${contentDialXml(storyToUse.content_dial)}${prePolishSlopBlock}<draft_prose>
 ${finalProseText}
 </draft_prose>
 ${
@@ -1941,8 +1958,9 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                 );
                 if (!leakCheck.fixed) {
                     ctx.showToast(
-                        `Sequence ${seq + 1}, Scene ${s + 1} may give away a secret before its reveal. See the pipeline log.`,
-                        'warning'
+                        `Sequence ${seq + 1}, Scene ${s + 1} may give away a secret before its reveal.`,
+                        'warning',
+                        { goTo: 'logs' }
                     );
                 }
             }
@@ -2181,6 +2199,32 @@ ${auditLines}
             }
         }
 
+        // PHASE 4D: FULL-CAST NOVEL PERFORMANCE SHEET (the prose is not touched)
+        let performanceSheet: PerformanceSheet | null = null;
+        if (isFullCastStory(storyToUse) && finalProseText && finalProseText.length > 150) {
+            ctx.setLoadingStep(`Casting the lines of Sequence ${seq + 1}, Scene ${s + 1}...`);
+            const tagRes = await tagScenePerformance(ctx, {
+                proseText: finalProseText,
+                story: storyToUse,
+                seq,
+                s
+            });
+            if (tagRes) {
+                performanceSheet = tagRes.sheet;
+                ctx.logPipelineValidation(
+                    `Performance Tagger (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    true,
+                    `${tagRes.voiced} of ${tagRes.quotes} spoken lines given to a cast voice${tagRes.tagged ? '' : ' from the prose alone (the model gave no answer)'}.`,
+                    null,
+                    {
+                        tierName: 'Performance Tagger',
+                        type: 'performance_tagger',
+                        actionTaken: 'Stored the performance sheet beside the scene; prose unchanged.'
+                    }
+                );
+            }
+        }
+
         // PHASE 4C: AUDIO DRAMA VOICE DIRECTOR SURGICAL PASS
         if (
             enableAudioDramaDirectionPass &&
@@ -2297,7 +2341,10 @@ ${auditLines}
             const nextCharStates = { ...asRecord(prev.character_states) };
             if (Array.isArray(characterStateUpdates)) {
                 characterStateUpdates.forEach((u) => {
-                    const charName = asString(u?.character_name || u?.character || u?.name);
+                    const charName = resolveStateName(
+                        asString(u?.character_name || u?.character || u?.name),
+                        asArray<StateCastLike>(prev.cast)
+                    );
                     if (charName) {
                         nextCharStates[charName] = {
                             ...asRecord(nextCharStates[charName]),
@@ -2379,11 +2426,26 @@ ${auditLines}
                     ...asRecord(prev.prose),
                     [sId]: proseEntry
                 },
+                ...(performanceSheet
+                    ? {
+                          performance_sheets: {
+                              ...asRecord(prev.performance_sheets),
+                              [sId]: performanceSheet
+                          }
+                      }
+                    : {}),
                 character_states: nextCharStates
             };
         });
 
         let archivedStory = await runArchivistForScene(ctx, preArchivistStory, seq, s);
+
+        if (isFullCastStory(archivedStory) && finalProseText) {
+            archivedStory = ensureAudioDramaVoicesRegistered(
+                parseAudioDramaScript(sceneAudioText(archivedStory, seq, s, finalProseText)),
+                archivedStory as AudioStoryLike
+            ) as unknown as PipelineStory;
+        }
 
         if (asString(archivedStory.writing_mode) === 'audio_drama' && finalProseText) {
             const draftedScriptChunks = parseAudioDramaScript(finalProseText);

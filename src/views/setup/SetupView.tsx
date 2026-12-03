@@ -6,19 +6,37 @@
 
 import React from 'react';
 import {
-    Book,
     ChevronDown,
-    Headphones,
     Loader2,
     LoreFileCard,
     Sparkles,
     Upload,
+    WRITING_MODE_ICONS,
     Feather,
     type LoreFileItem
 } from '@/components';
 import { generateRandomArchetypes, VIEW_LABELS, type ArchetypeOption } from '@/config';
-import { WRITING_MODE_LABELS, WRITING_MODE_TITLE } from '@/config';
-import { LENGTH_CONTROL } from '@/domain/story';
+import {
+    WRITING_MODE_LABELS,
+    WRITING_MODE_ORDER,
+    WRITING_MODE_TITLE,
+    writingModeId,
+    type WritingModeId
+} from '@/config';
+import {
+    CONTENT_DIAL_TITLE,
+    CONTENT_LEVELS,
+    CONTENT_PRESETS,
+    LENGTH_CONTROL,
+    type ContentPreset
+} from '@/domain/story';
+
+/** How each mode sounds; the one place the three are told apart. */
+const WRITING_MODE_BLURBS: Record<WritingModeId, string> = {
+    novel: 'One narrator reads it all',
+    full_cast: 'Characters voice their own lines',
+    audio_drama: 'A script for a cast and narrator'
+};
 
 export interface SetupViewProps {
     inputTitle: string;
@@ -43,6 +61,9 @@ export interface SetupViewProps {
     setInputSerialRotation?: (rotation: 'anchored' | 'ensemble') => void;
     inputWritingMode: string;
     setInputWritingMode: (mode: string) => void;
+    /** Content dial preset for the new story; '' leaves it without a dial. Optional so older callers still fit. */
+    inputContentPreset?: string;
+    setInputContentPreset?: (preset: string) => void;
     archetypeOptions: ArchetypeOption[];
     setArchetypeOptions: (options: ArchetypeOption[]) => void;
     importedLoreFiles: LoreFileItem[];
@@ -86,6 +107,8 @@ export function SetupView({
     setInputSerialRotation,
     inputWritingMode,
     setInputWritingMode,
+    inputContentPreset = '',
+    setInputContentPreset,
     archetypeOptions,
     setArchetypeOptions,
     importedLoreFiles,
@@ -119,83 +142,36 @@ export function SetupView({
             />
 
             <div className="mb-4 text-left">
-                <label className="text-xs font-bold text-ink-400 uppercase tracking-wider font-mono mb-2 block">
+                <div id="setup-writing-mode" className="text-xs font-bold text-ink-400 uppercase tracking-wider font-mono mb-2 block">
                     {WRITING_MODE_TITLE}
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                        type="button"
-                        onClick={() => setInputWritingMode('novel')}
-                        className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
-                            inputWritingMode !== 'audio_drama'
-                                ? 'bg-surface border-gold ring-1 ring-gold/40 shadow-xs'
-                                : 'bg-surface/50 border-edge-strong hover:border-stone-400 hover:bg-lift'
-                        }`}
-                    >
-                        <div className="flex items-center justify-between mb-1.5">
-                            <div className="flex items-center gap-2">
-                                <Book
-                                    size={16}
-                                    className={
-                                        inputWritingMode !== 'audio_drama'
-                                            ? 'text-gold-ink'
-                                            : 'text-ink-400'
-                                    }
-                                />
-                                <span className="font-bold text-sm text-ink-900 font-serif">
-                                    {WRITING_MODE_LABELS.novel}
-                                </span>
-                            </div>
-                            {inputWritingMode !== 'audio_drama' && (
-                                <span className="w-2 h-2 rounded-full bg-gold" />
-                            )}
-                        </div>
-                        <p className="text-xs text-ink-500 leading-snug">
-                            Traditional narrative prose with rich scene description, narrative
-                            pacing, and dialogue tags.
-                        </p>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setInputWritingMode('audio_drama')}
-                        className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
-                            inputWritingMode === 'audio_drama'
-                                ? 'bg-surface border-gold ring-1 ring-gold/40 shadow-xs'
-                                : 'bg-surface/50 border-edge-strong hover:border-stone-400 hover:bg-lift'
-                        }`}
-                    >
-                        <div className="flex items-center justify-between mb-1.5">
-                            <div className="flex items-center gap-2">
-                                <Headphones
-                                    size={16}
-                                    className={
-                                        inputWritingMode === 'audio_drama'
-                                            ? 'text-gold-ink'
-                                            : 'text-ink-400'
-                                    }
-                                />
-                                <span className="font-bold text-sm text-ink-900 font-serif">
-                                    {WRITING_MODE_LABELS.audio_drama}
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-bold font-mono uppercase px-2 py-0.5 rounded bg-gold/15 text-gold-ink border border-gold/30">
-                                    Qwen 3 TTS
-                                </span>
-                                {inputWritingMode === 'audio_drama' && (
-                                    <span className="w-2 h-2 rounded-full bg-gold" />
-                                )}
-                            </div>
-                        </div>
-                        <p className="text-xs text-ink-500 leading-snug">
-                            Multi-voice script formatted as{' '}
-                            <code className="text-xs bg-inset px-1.5 py-0.5 rounded text-ink-700 font-mono">
-                                Speaker: (expression) Text
-                            </code>{' '}
-                            with automatic Narrator.
-                        </p>
-                    </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-labelledby="setup-writing-mode">
+                    {WRITING_MODE_ORDER.map((mode) => {
+                        const picked = writingModeId(inputWritingMode) === mode;
+                        const Icon = WRITING_MODE_ICONS[mode];
+                        return (
+                            <button
+                                key={mode}
+                                type="button"
+                                role="radio"
+                                aria-checked={picked}
+                                onClick={() => setInputWritingMode(mode)}
+                                className={`p-3.5 rounded-xl border text-left transition-all flex flex-col cursor-pointer ${
+                                    picked
+                                        ? 'bg-surface border-gold ring-1 ring-gold/40 shadow-xs'
+                                        : 'bg-surface/50 border-edge-strong hover:border-stone-400 hover:bg-lift'
+                                }`}
+                            >
+                                <div className="flex items-center gap-2 mb-1.5">
+                                    <Icon size={16} className={picked ? 'text-gold-ink' : 'text-ink-400'} />
+                                    <span className="font-bold text-sm text-ink-900 font-serif">
+                                        {WRITING_MODE_LABELS[mode]}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-ink-500 leading-snug text-pretty">{WRITING_MODE_BLURBS[mode]}</p>
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
 
@@ -360,6 +336,27 @@ export function SetupView({
                 onChange={(e) => setInputAuthorNote(e.target.value)}
             />
 
+            {setInputContentPreset && (
+                <div className="mb-4 relative">
+                    <div className="absolute right-3.5 top-3.5 text-ink-400 pointer-events-none">
+                        <ChevronDown size={15} />
+                    </div>
+                    <select
+                        aria-label={CONTENT_DIAL_TITLE}
+                        className="w-full bg-surface border border-edge-strong rounded-xl p-3.5 pr-10 text-xs text-ink-700 focus:border-gold outline-none appearance-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium"
+                        value={inputContentPreset}
+                        onChange={(e) => setInputContentPreset(e.target.value)}
+                    >
+                        <option value="">{CONTENT_DIAL_TITLE}: not set</option>
+                        {(Object.keys(CONTENT_PRESETS) as ContentPreset[]).map((preset) => (
+                            <option key={preset} value={preset}>
+                                {CONTENT_DIAL_TITLE}: {CONTENT_LEVELS[CONTENT_PRESETS[preset]]}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
             {/* Import Lore UI */}
             <div
                 onDragOver={(e) => {
@@ -431,7 +428,7 @@ export function SetupView({
                             </span>
                             <button
                                 onClick={clearImportedLore}
-                                className="text-ink-500 hover:text-blush-600 cursor-pointer font-mono text-[11px]"
+                                className="text-ink-500 hover:text-blush-600 cursor-pointer font-mono text-[0.6875rem]"
                             >
                                 Clear all
                             </button>

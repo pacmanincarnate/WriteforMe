@@ -33,7 +33,7 @@ export function LatestCastCard({ character, onOpenCast }: LatestCastCardProps) {
     return (
         <div className="latest-cast-card p-5 rounded-2xl bg-surface border border-edge shadow-sm space-y-3">
             <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-bold shrink-0">
+                <span className="text-[0.625rem] uppercase font-mono px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-sage-800 font-bold shrink-0">
                     Cast Member
                 </span>
                 <span className="font-serif font-bold text-ink-900 text-sm truncate min-w-0">

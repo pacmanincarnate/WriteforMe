@@ -18,6 +18,19 @@ structure, writing and revision, continuity and lore, the Editorial Desk, and bo
 - **Reset to default** removes your wording. Saving text identical to the default does the same.
 - A saved wording is used from the next model call. No reload is needed.
 
+## Export and import
+
+**Export** downloads one JSON file (`ellipsisprose-prompts-<date>.json`) holding only the prompts you have
+reworded. **Import** reads such a file back, on this machine or another.
+
+- Import merges. A prompt in the file replaces your saved wording of the same prompt; prompts the file does not
+  mention are left alone. When the file would replace a prompt you have edited, it names them and asks first.
+- A wording that lacks a tag this version needs is still imported and flagged "Not in use", the same as after an
+  update. Nothing in the file is thrown away for that reason.
+- A prompt name this version does not have is skipped and counted in the message.
+- The file keeps the fingerprint of the default each wording replaced, so "New default" still shows after a move
+  to a newer version.
+
 ## What is and is not editable
 
 Editable: every system prompt in the registry (`PROMPTS` in `src/prompts/`, `SERIES_PROMPTS` and `SERIAL_PROMPTS`), about sixty.
@@ -34,7 +47,7 @@ to drop, and the edit box lists no tags.
 
 | Part | File |
 | --- | --- |
-| List, checks, apply | `src/prompts/overrides.ts` |
+| List, checks, apply, export, import | `src/prompts/overrides.ts` |
 | Storage and state | `src/hooks/usePromptOverrides.ts` |
 | Settings tab | `src/views/settings/SettingsPromptsTab.tsx` |
 | Applied at startup | `hydrateAllStoresFromStorage` in `src/stores/index.ts` |

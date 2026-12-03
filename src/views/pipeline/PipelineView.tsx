@@ -150,7 +150,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                                 isGenerating ? 'bg-gold animate-ping' : 'bg-stone-400'
                             }`}
                         ></span>
-                        <span className="truncate max-w-[260px]">
+                        <span className="truncate max-w-[16.25rem]">
                             {isAudioAutopilotRunning
                                 ? `${audioAutopilotProgress?.currentSceneLabel || 'Audio'} · ${
                                       audioAutopilotProgress?.stageLabel || activeInfo.humanHeadline
@@ -198,16 +198,16 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                             />
                             <span>Audio Production</span>
                             {isAudioAutopilotRunning ? (
-                                <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-gold text-white animate-pulse">
+                                <span className="text-[0.59375rem] font-mono px-1.5 py-0.5 rounded-full bg-gold text-white animate-pulse">
                                     LIVE
                                 </span>
                             ) : isAudioAutopilotQueued ? (
-                                <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-ember-tint text-ember-800 border border-ember-edge">
+                                <span className="text-[0.59375rem] font-mono px-1.5 py-0.5 rounded-full bg-ember-tint text-ember-800 border border-ember-edge">
                                     QUEUED
                                 </span>
                             ) : audioProgress.totalDrafted > 0 ? (
                                 <span
-                                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                                    className={`text-[0.625rem] font-mono px-1.5 py-0.5 rounded-full ${
                                         pipelineDisplayMode === 'audio'
                                             ? 'bg-white/15 text-btn-ink'
                                             : 'bg-surface text-ink-600 border border-edge'

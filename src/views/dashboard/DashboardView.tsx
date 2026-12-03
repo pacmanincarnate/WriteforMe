@@ -10,12 +10,10 @@ import { ContentDialPanel } from './ContentDialPanel';
 import {
     CollapsibleProse,
     FoldedSection,
-    Book,
     CheckCircle2,
     Edit3,
     EditButton,
     EditorialSubNav,
-    Headphones,
     Loader2,
     Plus,
     RefreshCw,
@@ -23,9 +21,15 @@ import {
     Sparkles,
     Trash2,
     Workflow,
+    WRITING_MODE_ICONS,
     type EditorialSubNavProps
 } from '@/components';
-import { WRITING_MODE_LABELS, WRITING_MODE_TITLE, writingModeLabel } from '@/config';
+import {
+    WRITING_MODE_LABELS,
+    WRITING_MODE_ORDER,
+    WRITING_MODE_TITLE,
+    writingModeId
+} from '@/config';
 import {
     STORY_SO_FAR_BLOATED_WORD_THRESHOLD,
     ensureStoryMemory
@@ -40,11 +44,15 @@ import {
     parseStructuredStyle,
     parseStructuredTone,
     resolveCharacter,
-    translateLoadingStepToHuman
+    translateLoadingStepToHuman,
+    narrationSummary
 } from '@/domain/story';
+import { pronunciationSummary } from '@/domain/audio';
 import { storyStore } from '@/services/storage';
 import { countWords, parseMarkdown } from '@/utils';
 import { DashboardEpistemicPanel } from './DashboardEpistemicPanel';
+import { NarrationPicker } from './NarrationPicker';
+import { PronunciationList } from './PronunciationList';
 import { DashboardFolioSidebar } from './DashboardFolioSidebar';
 import { DashboardSerialPanel } from './DashboardSerialPanel';
 import { DashboardSeriesPanel } from './DashboardSeriesPanel';
@@ -144,7 +152,7 @@ export function DashboardView({
                 selectedScene={selectedScene}
             />
             {/* Split Layout: Left Column (Book Cover & Folio Stats), Right Column (Editorial Canvas) */}
-            <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 items-stretch lg:items-start">
+            <div className="flex flex-col xl:flex-row gap-4 xl:gap-8 items-stretch xl:items-start">
                 <DashboardFolioSidebar
                     story={story}
                     setStory={setStory}
@@ -186,7 +194,7 @@ export function DashboardView({
                 />
 
                 {/* RIGHT COLUMN: Rich Editorial Canvas (Full-Width Stacked Structure) */}
-                <div className="contents lg:block flex-1 lg:space-y-6 min-w-0 w-full">
+                <div className="contents xl:block flex-1 xl:space-y-6 min-w-0 w-full">
                     {story?.id &&
                         initializingStoryId === story.id &&
                         (() => {
@@ -212,7 +220,7 @@ export function DashboardView({
                             const isCastDone = castTotal > 0 && interviewedTotal >= castTotal;
                             const isArcDone = Boolean(story.core_thematic_argument);
                             return (
-                                <div className="-order-3 lg:order-none bg-surface p-5 sm:p-6 rounded-2xl border border-gold-edge shadow-sm space-y-4 animate-fade-in">
+                                <div className="-order-3 xl:order-none bg-surface p-5 sm:p-6 rounded-2xl border border-gold-edge shadow-sm space-y-4 animate-fade-in">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <div className="w-9 h-9 rounded-xl bg-gold-tint border border-gold-edge text-gold-ink flex items-center justify-center shrink-0">
@@ -306,7 +314,7 @@ export function DashboardView({
                         story.concept &&
                         !story.status_quo &&
                         (!story.cast || story.cast.length === 0) && (
-                            <div className="-order-3 lg:order-none bg-surface p-5 rounded-2xl border border-edge-strong shadow-sm flex flex-wrap items-center justify-between gap-3">
+                            <div className="-order-3 xl:order-none bg-surface p-5 rounded-2xl border border-edge-strong shadow-sm flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <div className="text-xs font-bold text-ink-900 font-serif">
                                         Story Bible Ready to Initialize
@@ -328,7 +336,7 @@ export function DashboardView({
                         )}
 
                     {/* Title */}
-                    <div className="-order-4 lg:order-none bg-surface px-5 sm:px-8 py-4 rounded-2xl border border-edge shadow-sm">
+                    <div className="-order-4 xl:order-none bg-surface px-5 sm:px-8 py-4 rounded-2xl border border-edge shadow-sm">
                         <div>
                             <input
                                 aria-label="Story title"
@@ -353,26 +361,26 @@ export function DashboardView({
                         const needsCompression =
                             soFarWords > STORY_SO_FAR_BLOATED_WORD_THRESHOLD || hasLegacySpatialBloat;
                         return (
-                            <div className="-order-1 lg:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-2">
+                            <div className="-order-1 xl:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-2">
                                 <div className="flex flex-wrap justify-between items-center gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-[15px] font-semibold text-ink-900">
+                                        <span className="text-[0.9375rem] font-semibold text-ink-900">
                                             Story so far
                                         </span>
                                         {soFarWords > 0 && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-subtle text-ink-600 border border-edge-soft">
+                                            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono bg-subtle text-ink-600 border border-edge-soft">
                                                 {soFarWords.toLocaleString()} words
                                             </span>
                                         )}
                                         {(actSumCount > 0 || seqSumCount > 0) && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                                            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                                                 {actSumCount > 0 ? `${actSumCount} Act${actSumCount > 1 ? 's' : ''}` : ''}
                                                 {actSumCount > 0 && seqSumCount > 0 ? ' · ' : ''}
                                                 {seqSumCount > 0 ? `${seqSumCount} Seq${seqSumCount > 1 ? 's' : ''} compressed` : ''}
                                             </span>
                                         )}
                                         {needsCompression && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                                            <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-mono bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                                                 Needs Compression
                                             </span>
                                         )}
@@ -384,7 +392,7 @@ export function DashboardView({
                                                 onClick={() => rebuildStorySoFar()}
                                                 disabled={loading || continuousAutopilot}
                                                 title="Compress completed sequences/acts and rebuild Story So Far from drafted scenes"
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-edge bg-subtle hover:bg-surface text-ink-700 hover:text-ink-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.6875rem] font-semibold border border-edge bg-subtle hover:bg-surface text-ink-700 hover:text-ink-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                             >
                                                 <RefreshCw size={11} className={loading ? 'animate-spin' : ''} />
                                                 Compress / Rebuild
@@ -421,7 +429,7 @@ export function DashboardView({
                                 </div>
                                 {soFarText ? (
                                     <CollapsibleProse
-                                        className="text-[15px] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
+                                        className="text-[0.9375rem] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
                                         html={parseMarkdown(soFarText)}
                                     />
                                 ) : (
@@ -433,11 +441,11 @@ export function DashboardView({
                         );
                     })()}
 
-                    <div className="-order-1 lg:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-6">
+                    <div className="-order-1 xl:order-none bg-surface p-5 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-6">
                         {/* Concept & Logline */}
                         <div className="space-y-2">
                             <div className="flex justify-between items-center">
-                                <span className="text-[15px] font-semibold text-ink-900">
+                                <span className="text-[0.9375rem] font-semibold text-ink-900">
                                     Concept
                                 </span>
                                 <EditButton
@@ -451,7 +459,7 @@ export function DashboardView({
                                 />
                             </div>
                             <CollapsibleProse
-                                className="font-serif text-[16.5px] text-ink-800 leading-[1.75] prose max-w-none py-1"
+                                className="font-serif text-[1.03125rem] text-ink-800 leading-[1.75] prose max-w-none py-1"
                                 html={parseMarkdown(story.concept || 'No concept generated yet.')}
                             />
                         </div>
@@ -459,7 +467,7 @@ export function DashboardView({
                         {/* Author's Note */}
                         <div className="pt-4 border-t border-edge-soft space-y-2">
                             <div className="flex justify-between items-center">
-                                <span className="text-[15px] font-semibold text-ink-900">
+                                <span className="text-[0.9375rem] font-semibold text-ink-900">
                                     Author&apos;s note
                                 </span>
                                 <EditButton
@@ -476,7 +484,7 @@ export function DashboardView({
                                 />
                             </div>
                             <CollapsibleProse
-                                className="font-serif text-[15.5px] text-ink-800 leading-[1.75] prose max-w-none bg-gold-tint/35 border-l-2 border-gold pl-4 py-2.5 rounded-r-xl"
+                                className="font-serif text-[0.96875rem] text-ink-800 leading-[1.75] prose max-w-none bg-gold-tint/35 border-l-2 border-gold pl-4 py-2.5 rounded-r-xl"
                                 html={parseMarkdown(
                                     story.author_note ||
                                         "No author's note set. Click edit to add global creative direction."
@@ -510,7 +518,7 @@ export function DashboardView({
                                     />
                                 </div>
                                 <CollapsibleProse
-                                    className="text-[15px] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
+                                    className="text-[0.9375rem] text-ink-700 leading-[1.75] prose max-w-none py-1 font-serif"
                                     html={parseMarkdown(story.status_quo)}
                                 />
                             </div>
@@ -518,109 +526,66 @@ export function DashboardView({
 
                     </div>
 
-                    <FoldedSection
-                        title={WRITING_MODE_TITLE}
-                        summary={writingModeLabel(story.writing_mode)}
-                    >
+                    <div className="bg-surface rounded-2xl border border-edge shadow-sm px-5 sm:px-8 py-3 min-h-[4rem] flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span id="overview-writing-mode" className="grow-[999] text-[0.9375rem] font-semibold text-ink-900">
+                            {WRITING_MODE_TITLE}
+                        </span>
                         <div
-                            className="grid grid-cols-2 p-1 bg-inset rounded-xl border border-edge gap-1"
+                            className="grow min-w-0 flex p-1 bg-inset rounded-xl border border-edge gap-1"
                             role="radiogroup"
-                            aria-label={WRITING_MODE_TITLE}
+                            aria-labelledby="overview-writing-mode"
                         >
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked={story.writing_mode !== 'audio_drama'}
-                                onClick={() => {
-                                    if (story.writing_mode === 'novel') return;
-                                    setStory((prev) => {
-                                        const updated = { ...prev, writing_mode: 'novel' };
-                                        if (storyStore?.saveStory && updated.id) {
-                                            storyStore
-                                                .saveStory(
-                                                    updated.id,
-                                                    updated as unknown as Parameters<
-                                                        typeof storyStore.saveStory
-                                                    >[1]
-                                                )
-                                                .catch((err) =>
-                                                    console.warn(
-                                                        'Failed saving writing mode change:',
-                                                        err
-                                                    )
-                                                );
-                                        }
-                                        return updated;
-                                    });
-                                    showToast(`${WRITING_MODE_TITLE} switched to ${WRITING_MODE_LABELS.novel}`, 'info');
-                                }}
-                                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                    story.writing_mode !== 'audio_drama'
-                                        ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
-                                        : 'text-ink-500 hover:text-ink-800'
-                                }`}
-                            >
-                                <Book
-                                    size={14}
-                                    className={
-                                        story.writing_mode !== 'audio_drama'
-                                            ? 'text-gold-ink'
-                                            : 'text-ink-400'
-                                    }
-                                />
-                                <span>{WRITING_MODE_LABELS.novel}</span>
-                            </button>
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked={story.writing_mode === 'audio_drama'}
-                                onClick={() => {
-                                    if (story.writing_mode === 'audio_drama') return;
-                                    setStory((prev) => {
-                                        const updated = {
-                                            ...prev,
-                                            writing_mode: 'audio_drama'
-                                        };
-                                        if (storyStore?.saveStory && updated.id) {
-                                            storyStore
-                                                .saveStory(
-                                                    updated.id,
-                                                    updated as unknown as Parameters<
-                                                        typeof storyStore.saveStory
-                                                    >[1]
-                                                )
-                                                .catch((err) =>
-                                                    console.warn(
-                                                        'Failed saving writing mode change:',
-                                                        err
-                                                    )
-                                                );
-                                        }
-                                        return updated;
-                                    });
-                                    showToast(
-                                        `${WRITING_MODE_TITLE} switched to ${WRITING_MODE_LABELS.audio_drama}`,
-                                        'info'
-                                    );
-                                }}
-                                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                    story.writing_mode === 'audio_drama'
-                                        ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
-                                        : 'text-ink-500 hover:text-ink-800'
-                                }`}
-                            >
-                                <Headphones
-                                    size={14}
-                                    className={
-                                        story.writing_mode === 'audio_drama'
-                                            ? 'text-gold-ink'
-                                            : 'text-ink-400'
-                                    }
-                                />
-                                <span>{WRITING_MODE_LABELS.audio_drama}</span>
-                            </button>
+                            {WRITING_MODE_ORDER.map((mode) => {
+                                const picked = writingModeId(story.writing_mode) === mode;
+                                const Icon = WRITING_MODE_ICONS[mode];
+                                return (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={picked}
+                                        onClick={() => {
+                                            if (picked) return;
+                                            setStory((prev) => {
+                                                const updated = { ...prev, writing_mode: mode };
+                                                if (storyStore?.saveStory && updated.id) {
+                                                    storyStore
+                                                        .saveStory(
+                                                            updated.id,
+                                                            updated as unknown as Parameters<
+                                                                typeof storyStore.saveStory
+                                                            >[1]
+                                                        )
+                                                        .catch((err) =>
+                                                            console.warn(
+                                                                'Failed saving writing mode change:',
+                                                                err
+                                                            )
+                                                        );
+                                                }
+                                                return updated;
+                                            });
+                                            showToast(
+                                                `${WRITING_MODE_TITLE} switched to ${WRITING_MODE_LABELS[mode]}`,
+                                                'info'
+                                            );
+                                        }}
+                                        className={`flex-1 whitespace-nowrap py-2 px-2 sm:px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                                            picked
+                                                ? 'bg-surface text-ink-900 shadow-2xs border border-edge-strong'
+                                                : 'text-ink-500 hover:text-ink-800'
+                                        }`}
+                                    >
+                                        <Icon
+                                            size={14}
+                                            className={`hidden sm:block shrink-0 ${picked ? 'text-gold-ink' : 'text-ink-400'}`}
+                                        />
+                                        <span>{WRITING_MODE_LABELS[mode]}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
-                    </FoldedSection>
+                    </div>
 
                     {/* Macro Story Arc & Thematic Thesis Card (Tier 1.1) */}
                     <FoldedSection
@@ -1107,9 +1072,15 @@ export function DashboardView({
                     {/* Prose Engineering & Stylistic Mechanics Card (Tier 0.1) */}
                     <FoldedSection
                         title={isInspectorMode ? 'Prose style (Tier 0.1)' : 'Prose style'}
-                        summary={parsedStyle.focalizerBias || undefined}
+                        summary={narrationSummary(story.style)}
                     >
                         <div className="space-y-4">
+                            <NarrationPicker
+                                style={story.style}
+                                onChange={(change) =>
+                                    setStory((prev) => ({ ...prev, style: { ...prev.style, ...change } }))
+                                }
+                            />
                             {/* Focalizer Bias */}
                             {parsedStyle.focalizerBias && (
                                 <div className="p-4 sm:p-5 bg-inset rounded-xl border border-edge-strong space-y-2">
@@ -1984,6 +1955,13 @@ export function DashboardView({
                                 })}
                             </div>
                         )}
+                    </FoldedSection>
+
+                    <FoldedSection title="Pronunciation" summary={pronunciationSummary(story.pronunciations)}>
+                        <PronunciationList
+                            list={story.pronunciations}
+                            onChange={(pronunciations) => setStory((prev) => ({ ...prev, pronunciations }))}
+                        />
                     </FoldedSection>
                 </div>
             </div>

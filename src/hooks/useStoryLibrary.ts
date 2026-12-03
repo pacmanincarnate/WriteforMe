@@ -23,6 +23,7 @@ import {
     type LibraryStores,
     type StoryRecord
 } from '@/services/storage';
+import { useUiStore } from '@/stores';
 import { safeLocalStorageSet } from '@/utils';
 
 type ToastVariant = 'success' | 'error' | 'info' | 'warning';
@@ -119,6 +120,11 @@ export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({
         }
         // Deliberately keyed on view and story switches only.
     }, [view, activeStoryId]);
+
+    // A waiting toast opens a screen of the story it was raised for, so it does not outlive that story.
+    useEffect(() => {
+        useUiStore.getState().clearActionToasts();
+    }, [activeStoryId]);
 
     useEffect(() => {
         safeLocalStorageSet(LIBRARY_VIEW_MODE_STORAGE_KEY, libraryViewMode);

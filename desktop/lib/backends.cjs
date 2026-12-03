@@ -134,6 +134,17 @@ const AUDIO_MODEL_PACKS = Object.freeze([
             { url: 'https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin', to: 'vad/earshot-vad-f16.gguf' }
         ],
         licenseUrl: 'https://huggingface.co/ggerganov/whisper.cpp'
+    },
+    {
+        id: 'wave4',
+        name: 'ACE-Step 1.5 XL Turbo (background music, optional)',
+        sizeHint: '10.7 GB',
+        // The XL packages are community-hosted; audio.cpp's own model list (model_specs/ace_step.json)
+        // points at this repository for them. Q8 DiT with a full-precision planner.
+        files: [
+            { url: 'https://huggingface.co/CaptainArni/audio.cpp-gguf/resolve/main/ACE-Step1.5-GGUF/xl-turbo-q8dit/ace-step-1.5-xl-turbo-q8dit.gguf', to: 'ACE-Step1.5-GGUF/xl-turbo-q8dit/ace-step-1.5-xl-turbo-q8dit.gguf' }
+        ],
+        licenseUrl: 'https://huggingface.co/CaptainArni/audio.cpp-gguf/tree/main/ACE-Step1.5-GGUF'
     }
 ]);
 

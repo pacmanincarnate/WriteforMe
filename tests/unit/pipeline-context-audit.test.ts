@@ -262,7 +262,7 @@ describe('pipeline context audit regressions', () => {
         );
         const numericGraph = ensureEpistemicGraph(updatedNumeric || {});
         const marcusEdge = numericGraph.holds_belief_edges.find(
-            (e) => e.holder_id === 'char_marcus_cole' && e.proposition_id === 'prop_customs_seal'
+            (e) => e.holder_id === 'char_c_marcus' && e.proposition_id === 'prop_customs_seal'
         );
         expect(marcusEdge?.acquired_at_scene).toBe('5.3');
     });

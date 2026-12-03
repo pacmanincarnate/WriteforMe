@@ -125,7 +125,7 @@ export const SettingsLocalEmbedding: React.FC<SettingsLocalEmbeddingProps> = ({ 
             </select>
             <Progress status={status} retry={retry} />
             {koboldUrl && (
-                <p className="text-[11px] text-ink-500">
+                <p className="text-[0.6875rem] text-ink-500">
                     KoboldCPP embeddings are used automatically ahead of llama.cpp whenever KoboldCPP is running with embeddings enabled.
                 </p>
             )}

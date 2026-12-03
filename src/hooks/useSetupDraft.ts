@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { STORAGE_KEYS } from '@/config';
+import { STORAGE_KEYS, writingModeId, type WritingModeId } from '@/config';
+import { CONTENT_PRESETS, type ContentPreset } from '@/domain/story/contentDial';
 import { safeLocalStorageSet } from '@/utils';
 
 export const SETUP_DRAFT_STORAGE_KEYS = {
@@ -20,11 +21,16 @@ export const SETUP_DRAFT_STORAGE_KEYS = {
     seriesOpener: STORAGE_KEYS.draftSeriesOpener,
     seriesTitle: STORAGE_KEYS.draftSeriesTitle,
     serial: STORAGE_KEYS.draftSerial,
-    serialRotation: STORAGE_KEYS.draftSerialRotation
+    serialRotation: STORAGE_KEYS.draftSerialRotation,
+    contentPreset: STORAGE_KEYS.draftContentPreset
 } as const;
 
-export type SetupWritingMode = 'novel' | 'audio_drama';
+export type SetupWritingMode = WritingModeId;
 export type SetupSerialRotation = 'anchored' | 'ensemble';
+/** The content dial preset picked for the new story; '' leaves the story without a dial. */
+export type SetupContentPreset = ContentPreset | '';
+
+const asContentPreset = (value: string): SetupContentPreset => (value in CONTENT_PRESETS ? (value as ContentPreset) : '');
 
 export const DEFAULT_SETUP_BOOK_TYPE = 'popular';
 export const DEFAULT_SETUP_CUSTOM_WORDS = 80000;
@@ -54,6 +60,8 @@ export interface UseSetupDraftResult {
     /** Cast rotation for a serial: the lead stays in every arc, or anyone may sit one out. */
     inputSerialRotation: SetupSerialRotation;
     setInputSerialRotation: Dispatch<SetStateAction<SetupSerialRotation>>;
+    inputContentPreset: SetupContentPreset;
+    setInputContentPreset: (preset: string) => void;
     /** Puts every field back to its default and removes the stored draft. */
     resetSetupDraftFields: () => void;
 }
@@ -67,7 +75,7 @@ function readDraftString(key: string, fallback = ''): string {
 }
 
 function readDraftWritingMode(): SetupWritingMode {
-    return readDraftString(SETUP_DRAFT_STORAGE_KEYS.writingMode) === 'audio_drama' ? 'audio_drama' : 'novel';
+    return writingModeId(readDraftString(SETUP_DRAFT_STORAGE_KEYS.writingMode));
 }
 
 function readDraftCustomWords(): number {
@@ -107,6 +115,14 @@ export function useSetupDraft(): UseSetupDraftResult {
     const [inputSerialRotation, setInputSerialRotation] = useState<SetupSerialRotation>(() =>
         readDraftString(SETUP_DRAFT_STORAGE_KEYS.serialRotation) === 'ensemble' ? 'ensemble' : 'anchored'
     );
+
+    const [inputContentPreset, setContentPreset] = useState<SetupContentPreset>(() =>
+        asContentPreset(readDraftString(SETUP_DRAFT_STORAGE_KEYS.contentPreset))
+    );
+    const setInputContentPreset = useCallback((preset: string) => setContentPreset(asContentPreset(preset)), []);
+    useEffect(() => {
+        persistDraftText(SETUP_DRAFT_STORAGE_KEYS.contentPreset, inputContentPreset);
+    }, [inputContentPreset]);
 
     useEffect(() => {
         persistDraftText(SETUP_DRAFT_STORAGE_KEYS.title, inputTitle);
@@ -150,6 +166,7 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputSeriesTitle('');
         setInputSerial(false);
         setInputSerialRotation('anchored');
+        setContentPreset('');
         try {
             for (const key of Object.values(SETUP_DRAFT_STORAGE_KEYS)) localStorage.removeItem(key);
         } catch {
@@ -178,6 +195,8 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputSerial,
         inputSerialRotation,
         setInputSerialRotation,
+        inputContentPreset,
+        setInputContentPreset,
         resetSetupDraftFields
     };
 }

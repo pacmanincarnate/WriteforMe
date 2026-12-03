@@ -7,6 +7,7 @@
 import {
     analyzeAudioDramaExpressiveness,
     getVoiceDescriptionForCharacter,
+    isFullCastStory,
     normalizeAudioDramaScript,
     type AudioDramaExpressivenessReport,
     type AudioStoryLike,
@@ -32,6 +33,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { handleTagScenePerformance } from './performanceSheet';
 
 export interface VoiceDirectorPassParams {
     proseText?: string;
@@ -246,6 +248,10 @@ export async function handleDirectSceneVoices(
     const s =
         sceneIdx !== undefined && sceneIdx !== null ? Number(sceneIdx) : Number(selectedSc || 0);
     const liveStory = ctx.getStory();
+    if (liveStory && isFullCastStory(liveStory)) {
+        await handleTagScenePerformance(ctx, seq, s);
+        return;
+    }
     if (!liveStory || asString(liveStory.writing_mode) !== 'audio_drama') return;
 
     const sId = `${seq}-${s}`;

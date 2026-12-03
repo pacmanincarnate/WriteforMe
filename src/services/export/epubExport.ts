@@ -23,7 +23,8 @@ import type {
 
 export interface EpubExportDependencies {
     imageStore?: Pick<ImageStore, 'getImage'>;
-    audioStore?: Pick<AudioStore, 'getAllStoryAudioRecords'>;
+    audioStore?: Pick<AudioStore, 'getAllStoryAudioRecords'> &
+        Partial<Pick<AudioStore, 'getAllStorySequenceAudioRecords'>>;
 }
 
 export interface EpubExportResult {
@@ -38,6 +39,15 @@ interface EpubAudioManifestItem {
     textHash: string;
     cueCount: number;
     cueTimeline: unknown[] | null;
+}
+
+/** A sequence MP3 (scenes stitched together), kept so an import restores it. */
+interface EpubSequenceAudioManifestItem {
+    href: string;
+    durationSec: number;
+    includedSceneIndices: number[];
+    totalScenesInStructure: number;
+    sceneHashes: Record<string, string>;
 }
 
 interface EpubValidSceneItem {
@@ -240,6 +250,7 @@ export async function buildStoryEpubBlob(
         }
     }
     const audioManifest: Record<string, EpubAudioManifestItem> = {};
+    const sequenceAudioManifest: Record<string, EpubSequenceAudioManifestItem> = {};
 
     // 1. Mimetype (must be first, no compression)
     zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
@@ -1057,6 +1068,34 @@ ${navListItems}
     );
 
     // 5. NCX (TOC)
+    // Sequence MP3s are stored apart from scene audio. They are not shown in the book, but they
+    // travel with it so the EPUB holds everything the story has.
+    if (story.id && typeof targetAudioStore.getAllStorySequenceAudioRecords === 'function') {
+        try {
+            const sequenceRecords = await targetAudioStore.getAllStorySequenceAudioRecords(story.id);
+            for (const rec of sequenceRecords || []) {
+                if (!rec || !rec.blob) continue;
+                const seqIdx = Number(rec.seqIdx);
+                const audioFilename = `sequence_${seqIdx}.mp3`;
+                audioFolder.file(audioFilename, await rec.blob.arrayBuffer(), {
+                    compression: 'STORE'
+                });
+                manifestItems.push(
+                    `<item id="audio_sequence_${seqIdx}" href="Audio/${audioFilename}" media-type="audio/mpeg"/>`
+                );
+                sequenceAudioManifest[String(seqIdx)] = {
+                    href: `Audio/${audioFilename}`,
+                    durationSec: rec.durationSec || 0,
+                    includedSceneIndices: rec.includedSceneIndices || [],
+                    totalScenesInStructure: rec.totalScenesInStructure || 0,
+                    sceneHashes: rec.sceneHashes || {}
+                };
+            }
+        } catch (sequenceAudioErr) {
+            console.warn('Could not fetch sequence audio for EPUB export:', sequenceAudioErr);
+        }
+    }
+
     const ncx = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
@@ -1104,10 +1143,12 @@ ${navListItems}
         story: StoryExportInput;
         images: Record<string, string>;
         audioManifest: Record<string, EpubAudioManifestItem>;
+        sequenceAudioManifest: Record<string, EpubSequenceAudioManifestItem>;
     } = {
         story,
         images: {},
-        audioManifest
+        audioManifest,
+        sequenceAudioManifest
     };
     if (imagesMap.cover && story.id) {
         dbExport.images[`cover_${story.id}`] = imagesMap.cover;

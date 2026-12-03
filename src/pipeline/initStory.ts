@@ -28,6 +28,9 @@ import {
 import {
     buildGenreToneBlocks,
     computePacingRanges,
+    CONTENT_PRESETS,
+    contentDialFromPreset,
+    type ContentPreset,
     extractCharacterBrief,
     extractRelationship,
     formatLoreForPrompt,
@@ -35,7 +38,8 @@ import {
     parseStoryArcXml,
     parseStructuredGenre,
     parseStructuredStyle,
-    parseStructuredTone
+    parseStructuredTone,
+    readRememberedNarration
 } from '@/domain/story';
 import {
     createSeriesOpener,
@@ -156,6 +160,10 @@ export async function createStoryEntityFromSetup(
     const capturedTitle = (setupDraft.inputTitle || '').trim() || 'My New Story';
     const capturedAuthorNote = setupDraft.inputAuthorNote || '';
     const capturedWritingMode = setupDraft.inputWritingMode || 'novel';
+    const capturedContentPreset =
+        setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
+            ? (setupDraft.inputContentPreset as ContentPreset)
+            : null;
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';
@@ -191,6 +199,7 @@ export async function createStoryEntityFromSetup(
         target_word_count: resolvedTargetWords,
         concept: conceptToUse,
         author_note: capturedAuthorNote,
+        ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
         lore: rawUploadChunks,
         threads: [
             {
@@ -1118,6 +1127,8 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
         const parsedStyleRec = asRecord(parsedStyleObj);
 
         const tier01Style = {
+            // The point of view and tense last picked on any story; nothing stored means the fallback.
+            ...readRememberedNarration(),
             genre: parsedGenreObj.primaryEngine || (genre ? stripXmlTags(genre) : 'Fiction'),
             genre_raw: genre,
             primary_engine: parsedGenreObj.primaryEngine,
@@ -1530,8 +1541,9 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 arcErr
             );
             ctx.showToast(
-                "Story Bible initialized! Story Arc failed to generate — click 'Run Story Arc Agent' in Overview to generate arcs.",
-                'warning'
+                'Story Bible initialized, but the Story Arc failed to generate.',
+                'warning',
+                { goTo: 'dashboard' }
             );
         }
 
@@ -1580,12 +1592,15 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         ctx.refreshLibrary?.().catch(() => {});
         if (storyArcGenerated) {
             ctx.showToast(
-                "Story Bible & Arcs initialized! Click 'Structure Acts & Sequences' to develop narrative structure."
+                'Story Bible & Arcs initialized! Acts and sequences come next.',
+                'success',
+                isAutopilot ? undefined : { goTo: 'structure' }
             );
         } else {
             ctx.showToast(
-                "Story Bible initialized! Click 'Run Story Arc Agent' in Overview to generate story arcs.",
-                'info'
+                'Story Bible initialized! The Story Arc comes next.',
+                'info',
+                isAutopilot ? undefined : { goTo: 'dashboard' }
             );
         }
         return finalStory;

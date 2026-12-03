@@ -36,6 +36,11 @@ export interface LoreCardProps {
     onDelete?: (index: number) => void;
 }
 
+/** Models often title an act "Act 1: ..."; the option already says which act it is. */
+function actTitleWithoutNumber(title?: string): string {
+    return (title || '').replace(/^Act\s+[0-9IVXLCDM]+[:\s-]*/i, '').trim();
+}
+
 export const LoreCard = React.memo(function LoreCard({
     lore,
     index,
@@ -53,7 +58,7 @@ export const LoreCard = React.memo(function LoreCard({
 
     return (
         <div className="min-w-0 bg-surface rounded-2xl border border-edge p-5 transition-all hover:border-gold-edge shadow-sm space-y-3">
-            <div className="flex flex-col md:flex-row justify-between items-start gap-3">
+            <div className="flex flex-col xl:flex-row justify-between items-start gap-3">
                 <h3 className="font-bold text-base font-serif text-ink-900 flex items-start gap-2 min-w-0 max-w-full">
                     <span className="min-w-0 whitespace-normal break-words">{lore.topic}</span>
                     <EditButton
@@ -62,10 +67,10 @@ export const LoreCard = React.memo(function LoreCard({
                         onSave={() => onEditTopic?.(lore.topic)}
                     />
                 </h3>
-                <div className="flex items-start gap-2 self-stretch md:self-auto min-w-0 md:shrink-0">
-                    <div className="flex flex-col gap-1 text-xs bg-inset p-2 rounded-xl border border-edge-strong flex-1 min-w-0 md:min-w-[200px]">
+                <div className="flex items-start gap-2 self-stretch xl:self-auto min-w-0 xl:shrink-0">
+                    <div className="flex flex-col gap-1 text-xs bg-inset p-2 rounded-xl border border-edge-strong flex-1 min-w-0 xl:min-w-[12.5rem] xl:max-w-xs">
                         <div className="flex items-center justify-between gap-2 border-b border-edge-strong pb-1 mb-0.5">
-                            <span className="text-ink-400 font-mono font-bold uppercase text-[11px]">
+                            <span className="text-ink-400 font-mono font-bold uppercase text-[0.6875rem]">
                                 Valid Act
                             </span>
                             <select
@@ -75,13 +80,13 @@ export const LoreCard = React.memo(function LoreCard({
                             >
                                 {acts.map((a) => (
                                     <option key={a.number} value={a.number}>
-                                        Act {a.number}: {a.title ? a.title.substring(0, 20) : ''}...
+                                        Act {a.number}: {actTitleWithoutNumber(a.title).substring(0, 20)}...
                                     </option>
                                 ))}
                             </select>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-ink-400 font-mono font-bold uppercase text-[11px]">
+                            <span className="text-ink-400 font-mono font-bold uppercase text-[0.6875rem]">
                                 Valid Scene
                             </span>
                             <select
@@ -127,7 +132,7 @@ export const LoreCard = React.memo(function LoreCard({
                     <button
                         type="button"
                         onClick={() => setIsExpanded((prev) => !prev)}
-                        className="text-[11px] font-mono text-gold-ink hover:underline font-semibold block cursor-pointer"
+                        className="text-[0.6875rem] font-mono text-gold-ink hover:underline font-semibold block cursor-pointer"
                     >
                         {isExpanded
                             ? 'Show less'

@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
+import { NARRATIVE_MODES, inferNarrativeModeForScene } from '@/config';
 import { cacheOrderProblems } from '@/domain/prompt/cacheLayout';
 import {
     contentDialFromPreset,
@@ -41,8 +42,23 @@ describe('the content dial', () => {
         expect(xml).toContain('- Sex: off the page: if it happens, it happens between scenes.');
         expect(xml).toContain('- Horror: unflinching: explicit and on the page, in full.');
         expect(xml).toContain('- Fade to black: torture, harm to children.');
-        expect(xml).toContain('A limit is a ceiling, not a target');
+        expect(xml).toContain('a limit is a ceiling, not a target');
+        expect(xml).toContain('Every character in a sexual or romantic scene is an adult.');
         expect(contentDialXml(contentDialFromPreset('restrained'))).not.toContain('Fade to black');
+    });
+
+    it('makes unflinching a commitment, in the dial and in the intimacy lens', () => {
+        const xml = contentDialXml(contentDialFromPreset('unflinching'));
+        expect(xml).toContain('- Sex: unflinching: explicit and on the page, in full.');
+        expect(xml).toContain('Unflinching is a commitment.');
+        expect(xml).toContain('Do not fade out, cut away, skip ahead');
+        const lens = NARRATIVE_MODES.INTIMACY_COORDINATOR.prompt;
+        expect(lens).toContain('Stay in the room.');
+        expect(lens).toContain('<content_limits>');
+        expect(lens).toContain('Every participant is an adult, always.');
+        expect(inferNarrativeModeForScene({ scene_events: 'They finally have sex in the flat above the shop.' })).toBe(
+            'INTIMACY_COORDINATOR'
+        );
     });
 
     it('travels with the author note, and alone when there is no note', () => {

@@ -146,7 +146,7 @@ export function LogsHeader({
                         >
                             {tab}
                             {tab === 'errors' && errors > 0 && (
-                                <span className="text-[10px] font-mono font-bold bg-rose-600 text-white px-1.5 rounded-full">
+                                <span className="text-[0.625rem] font-mono font-bold bg-rose-600 text-white px-1.5 rounded-full">
                                     {errors > 99 ? '99+' : errors}
                                 </span>
                             )}

@@ -1,4 +1,4 @@
-export type WritingMode = 'novel' | 'audio_drama' | 'screenplay' | 'short_story' | string;
+export type WritingMode = 'novel' | 'full_cast' | 'audio_drama' | 'screenplay' | 'short_story' | string;
 
 export interface Act {
     number: number;
@@ -175,6 +175,10 @@ export interface Story {
         genre?: string;
         mood?: string;
         writing_guide?: string;
+        /** One of `NARRATION_POV_OPTIONS`. */
+        pov?: string;
+        /** One of `NARRATION_TENSE_OPTIONS`. */
+        tense?: string;
     };
     cast?: CastMember[];
     characters?: CastMember[];
@@ -183,6 +187,16 @@ export interface Story {
     scenes?: Record<string, SceneBlueprint[]>;
     beats?: Record<string, BeatItem[]>;
     prose?: Record<string, ProseEntry | string>;
+    /**
+     * Full-Cast Novel: who speaks each quoted line of a scene and how, keyed like `prose`.
+     * See `src/domain/audio/performanceSheet.ts`.
+     */
+    performance_sheets?: Record<string, { version: 1; lines: Record<string, unknown> }>;
+    /**
+     * How written terms are said aloud ("602" as "six-oh-two"). Only the text handed to the
+     * voices changes. See `src/domain/audio/pronunciation.ts`.
+     */
+    pronunciations?: Array<{ term: string; spoken: string }>;
     lore?: LoreItem[];
     /** Keyed by `"<from>-><to>"` (see `createDefaultStoryTemplate`). */
     relationships?: Record<string, Relationship>;

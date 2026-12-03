@@ -17,6 +17,7 @@ import {
 } from '@/utils';
 import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
 import { contentDialXml } from './contentDial';
+import { narrationSpecLines } from './narration';
 
 export interface CharacterArcEntry {
     char_id: string;
@@ -1042,7 +1043,7 @@ export function buildGenreToneStyleBlocks(
 
     let techLines = '';
     if (includeTechnicalSpecs) {
-        techLines = `\n  <narrative_pov>${style.pov || 'Third-Person Limited'}</narrative_pov>\n  <narrative_tense>${style.tense || 'Present Tense'}</narrative_tense>`;
+        techLines = narrationSpecLines(style);
     }
 
     const styleBlock = `<writing_style_description>

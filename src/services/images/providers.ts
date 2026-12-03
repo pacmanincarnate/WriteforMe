@@ -8,6 +8,7 @@ import { fetchWithTimeout } from '@/services/http';
 import { withCloudActivity } from '@/services/vram';
 import { generateComfyImage, type ComfyGenerationOptions } from './comfyui';
 import { generateOpenAiImage } from './openai';
+import { referenceParts, withReferenceNote, type ImageReference } from './references';
 
 export type ImageProviderName = 'comfyui' | 'gemini' | 'openrouter' | 'openai' | string;
 
@@ -19,6 +20,20 @@ export interface ImageGenerationConfig {
     fallbackOpenRouterKey?: string;
     onModelMigrated?: (nextModel: string) => void;
     comfy?: ComfyGenerationOptions;
+    /** Character portraits to keep faces consistent. Sent only where the provider takes pictures. */
+    references?: ReadonlyArray<ImageReference>;
+    /** Told what the provider says the image used, when it says. Not called for ComfyUI. */
+    onUsage?: (usage: ImageUsage) => void;
+}
+
+/** What a cloud provider reported for one generated image. */
+export interface ImageUsage {
+    /** The model the request went to, after defaults and migrations. */
+    model: string;
+    promptTokens?: number | null;
+    responseTokens?: number | null;
+    /** Dollars the provider says it charged (OpenRouter). */
+    reportedCost?: number | null;
 }
 
 interface GeminiImageApiResponse {
@@ -38,6 +53,7 @@ interface GeminiImageApiResponse {
             }>;
         };
     }>;
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
 }
 
 interface OpenRouterImageDataItem {
@@ -57,6 +73,7 @@ interface OpenRouterImageResponse {
             }>;
         };
     }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number | null };
 }
 
 function detectBase64ImageMimeType(b64: string): string {
@@ -95,7 +112,17 @@ async function fetchImageUrlAsDataUrl(imgUrl: string): Promise<string> {
     });
 }
 
-async function extractOpenRouterImageDataUrl(data: OpenRouterImageResponse): Promise<string> {
+async function extractOpenRouterImageDataUrl(
+    data: OpenRouterImageResponse,
+    model: string,
+    onUsage: ImageGenerationConfig['onUsage']
+): Promise<string> {
+    onUsage?.({
+        model,
+        promptTokens: data.usage?.prompt_tokens,
+        responseTokens: data.usage?.completion_tokens,
+        reportedCost: data.usage?.cost
+    });
     const item = data.data?.[0];
     if (item) {
         const b64 = typeof item.b64_json === 'string' ? item.b64_json.trim() : '';
@@ -149,6 +176,7 @@ export async function generateImage(
     const prov = config.provider;
     const model = config.model;
     const key = config.apiKey || fallbackKeyFor(prov, config);
+    const references = (config.references || []).filter((reference) => referenceParts(reference.dataUrl));
 
     if (prov === 'comfyui') {
         const comfyOpts: ComfyGenerationOptions = config.comfy || { unet: '', clip: '', vae: '' };
@@ -159,7 +187,7 @@ export async function generateImage(
         if (!key) {
             throw new Error('OpenAI image generation needs an OpenAI API key. Add one in Settings.');
         }
-        return withCloudActivity(() => generateOpenAiImage(prompt, aspectRatio, model, key));
+        return withCloudActivity(() => generateOpenAiImage(prompt, aspectRatio, model, key, config.onUsage, references));
     }
 
     if (!key) {
@@ -199,6 +227,8 @@ export async function generateImage(
             }
 
             const data = (await response.json()) as GeminiImageApiResponse;
+            // Imagen bills per image and reports no usage.
+            config.onUsage?.({ model: cleanModel });
             const b64 =
                 data.predictions?.[0]?.bytesBase64Encoded ||
                 data.predictions?.[0]?.image?.imageBytes ||
@@ -220,7 +250,17 @@ export async function generateImage(
                 ? `${prompt} (Aspect ratio: ${aspectRatio})`
                 : prompt;
         const payload = {
-            contents: [{ parts: [{ text: promptWithAspect }] }],
+            contents: [
+                {
+                    parts: [
+                        { text: withReferenceNote(promptWithAspect, references) },
+                        ...references.map((reference) => {
+                            const parts = referenceParts(reference.dataUrl)!;
+                            return { inlineData: { mimeType: parts.mimeType, data: parts.base64 } };
+                        })
+                    ]
+                }
+            ],
             generationConfig: { responseModalities: ['IMAGE'] }
         };
 
@@ -240,6 +280,11 @@ export async function generateImage(
         }
 
         const data = (await response.json()) as GeminiImageApiResponse;
+        config.onUsage?.({
+            model: cleanModel,
+            promptTokens: data.usageMetadata?.promptTokenCount,
+            responseTokens: data.usageMetadata?.candidatesTokenCount
+        });
         const imagePart = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
         if (imagePart?.inlineData?.data) {
             const mimeType = imagePart.inlineData.mimeType || 'image/jpeg';
@@ -271,6 +316,44 @@ export async function generateImage(
             'X-Title': APP_HTTP_HEADERS.title
         };
 
+        // Pictures go in through chat. A model that will not take them gets the plain request below.
+        if (references.length > 0) {
+            const referenceResponse = await fetchWithTimeout(
+                CLOUD_API_URLS.openRouterChat,
+                {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        model: cleanModel,
+                        messages: [
+                            {
+                                role: 'user',
+                                content: [
+                                    { type: 'text', text: withReferenceNote(prompt, references) },
+                                    ...references.map((reference) => ({
+                                        type: 'image_url',
+                                        image_url: { url: reference.dataUrl }
+                                    }))
+                                ]
+                            }
+                        ],
+                        modalities: ['image', 'text'],
+                        ...(cleanAspectRatio ? { image_config: { aspect_ratio: cleanAspectRatio } } : {})
+                    })
+                },
+                120000
+            );
+            if (referenceResponse.ok) {
+                const referenceData = (await referenceResponse.json()) as OpenRouterImageResponse;
+                const hasImage =
+                    Boolean(referenceData.data?.[0]) || Boolean(referenceData.choices?.[0]?.message?.images?.[0]);
+                if (hasImage) return extractOpenRouterImageDataUrl(referenceData, cleanModel, config.onUsage);
+                console.warn('OpenRouter returned no image for the request with reference images.');
+            } else {
+                console.warn(`OpenRouter would not take reference images: ${await referenceResponse.text()}`);
+            }
+        }
+
         const payload: Record<string, unknown> = {
             model: cleanModel,
             prompt,
@@ -292,7 +375,7 @@ export async function generateImage(
 
         if (response.ok) {
             const data = (await response.json()) as OpenRouterImageResponse;
-            return extractOpenRouterImageDataUrl(data);
+            return extractOpenRouterImageDataUrl(data, cleanModel, config.onUsage);
         }
 
         const errText = await response.text();
@@ -313,7 +396,7 @@ export async function generateImage(
             );
             if (retryResponse.ok) {
                 const retryData = (await retryResponse.json()) as OpenRouterImageResponse;
-                return extractOpenRouterImageDataUrl(retryData);
+                return extractOpenRouterImageDataUrl(retryData, cleanModel, config.onUsage);
             }
             const retryErrText = await retryResponse.text();
             throw new Error(`OpenRouter Image API failed: ${retryResponse.status} - ${retryErrText}`);
@@ -335,7 +418,7 @@ export async function generateImage(
             );
             if (chatResponse.ok) {
                 const chatData = (await chatResponse.json()) as OpenRouterImageResponse;
-                return extractOpenRouterImageDataUrl(chatData);
+                return extractOpenRouterImageDataUrl(chatData, cleanModel, config.onUsage);
             }
             const chatErrText = await chatResponse.text();
             throw new Error(`OpenRouter Image API failed: ${chatResponse.status} - ${chatErrText}`);

@@ -18,13 +18,28 @@ import {
     DEFAULT_TOKEN_LIMITS,
     NANO_GPT_DEFAULT_MODELS,
     STORAGE_KEYS,
+    CUSTOM_SCHEME,
+    DEFAULT_DARK_SCHEME,
+    LIGHT_SCHEME,
     TTS_PIPELINE_TIERS,
+    applyInterfaceFontToDom,
+    applyMotionToDom,
+    applyUiScaleToDom,
+    cleanInterfaceFont,
+    cleanMotion,
+    clampReaderTextSize,
+    clampUiScale,
     migrateAudioDramaSettings,
     resolveStoredApiTimeout,
     type AudioDramaSettings,
+    type InterfaceFont,
+    type MotionPreference,
     type ReaderSettings
 } from '@/config';
+import { isPalette, type Palette } from '@/domain/appearance';
 import { normalizeSlopConfig } from '@/domain/slop';
+import { applyColorSchemeToDom, resolveColorScheme, systemPrefersDark } from './colorSchemeDom';
+import { loadAtkinson, loadOpenDyslexic } from '@/services/fonts';
 import type { ComfyOptionsCatalog, ComfyStatusInfo } from '@/services/images';
 import type {
     CodexModelInfo,
@@ -55,6 +70,15 @@ export type ThemeMode = 'light' | 'dark' | string;
 
 export interface SettingsState {
     theme: ThemeMode;
+    /** A scheme id from `COLOR_SCHEMES`, or `custom`. `theme` is the light or dark base it sits on. */
+    colorScheme: string;
+    /** The dark scheme the header's light/dark button goes back to. */
+    darkScheme: string;
+    themeFollowsSystem: boolean;
+    customPalette: Palette | null;
+    uiScale: number;
+    interfaceFont: InterfaceFont;
+    motion: MotionPreference;
     enableReview: boolean;
     enableStylePolish: boolean;
     enableAudioDramaDirectionPass: boolean;
@@ -142,6 +166,15 @@ export interface SettingsState {
 export interface SettingsStoreActions {
     setTheme: (nextOrUpdater: ThemeMode | ((prev: ThemeMode) => ThemeMode)) => void;
     toggleTheme: () => void;
+    setColorScheme: (id: string) => void;
+    setThemeFollowsSystem: (on: boolean) => void;
+    /** Re-reads the computer's light or dark setting while `themeFollowsSystem` is on. */
+    syncSystemTheme: () => void;
+    /** Saves the writer's own four colours and switches to them. */
+    applyCustomPalette: (palette: Palette) => void;
+    setUiScale: (scale: number) => void;
+    setInterfaceFont: (font: InterfaceFont) => void;
+    setMotion: (motion: MotionPreference) => void;
     updateSetting: <K extends keyof SettingsState>(
         key: K,
         value: SettingsState[K],
@@ -175,6 +208,41 @@ export function applyThemeToDom(theme: ThemeMode): void {
         document.documentElement.classList.remove('dark');
         document.documentElement.setAttribute('data-theme', 'light');
     }
+}
+
+type ColorSchemeState = Pick<
+    SettingsState,
+    'theme' | 'colorScheme' | 'darkScheme' | 'themeFollowsSystem' | 'customPalette'
+>;
+
+/** A browser that only ever saved `theme` (before colour schemes) keeps its light or dark. */
+function readInitialColorScheme(): ColorSchemeState {
+    const savedTheme = readStorageString(STORAGE_KEYS.theme, 'light');
+    const savedPalette = readStorageJson<unknown>(STORAGE_KEYS.customPalette, null);
+    const customPalette = isPalette(savedPalette) ? savedPalette : null;
+    const themeFollowsSystem = readStorageBool(STORAGE_KEYS.themeFollowsSystem, false);
+    const savedDark = resolveColorScheme(
+        readStorageString(STORAGE_KEYS.darkScheme, DEFAULT_DARK_SCHEME),
+        customPalette,
+        true
+    );
+    const darkScheme = savedDark.theme === 'dark' ? savedDark.id : DEFAULT_DARK_SCHEME;
+    const wanted = themeFollowsSystem
+        ? systemPrefersDark()
+            ? darkScheme
+            : LIGHT_SCHEME
+        : readStorageString(
+              STORAGE_KEYS.colorScheme,
+              savedTheme === 'dark' ? darkScheme : LIGHT_SCHEME
+          );
+    const resolved = resolveColorScheme(wanted, customPalette, savedTheme === 'dark');
+    return {
+        theme: resolved.theme,
+        colorScheme: resolved.id,
+        darkScheme,
+        themeFollowsSystem,
+        customPalette
+    };
 }
 
 export function readInitialSettingsState(): SettingsState {
@@ -211,6 +279,7 @@ export function readInitialSettingsState(): SettingsState {
         ? {
               ...DEFAULT_READER_SETTINGS,
               ...savedReader,
+              fontSize: clampReaderTextSize(savedReader.fontSize),
               ttsDevice: savedReader.ttsDevice === 'auto' ? 'wasm' : savedReader.ttsDevice || 'wasm'
           }
         : { ...DEFAULT_READER_SETTINGS };
@@ -237,7 +306,10 @@ export function readInitialSettingsState(): SettingsState {
     }
 
     return {
-        theme: readStorageString(STORAGE_KEYS.theme, 'light'),
+        ...readInitialColorScheme(),
+        uiScale: clampUiScale(readStorageNullableString(STORAGE_KEYS.uiScale)),
+        interfaceFont: cleanInterfaceFont(readStorageNullableString(STORAGE_KEYS.interfaceFont)),
+        motion: cleanMotion(readStorageNullableString(STORAGE_KEYS.motion)),
         enableReview: readStorageBool(STORAGE_KEYS.enableReview, true),
         enableStylePolish: readStorageBool(STORAGE_KEYS.enableStylePolish, true),
         enableAudioDramaDirectionPass: readStorageBool(
@@ -392,22 +464,84 @@ export function readInitialSettingsState(): SettingsState {
     };
 }
 
+/** Fetches the typeface the first time it is chosen, then points the interface at it. */
+function showInterfaceFont(font: InterfaceFont): void {
+    if (font === 'atkinson') void loadAtkinson();
+    if (font === 'opendyslexic') void loadOpenDyslexic();
+    applyInterfaceFontToDom(font);
+}
+
+/** Draws a scheme and remembers it; a dark one also becomes what the light/dark button returns to. */
+function showColorScheme(
+    id: string,
+    get: () => SettingsStore,
+    set: (partial: Partial<SettingsState>) => void
+): void {
+    const resolved = resolveColorScheme(id, get().customPalette, get().theme === 'dark');
+    const darkScheme = resolved.theme === 'dark' ? resolved.id : get().darkScheme;
+    set({ colorScheme: resolved.id, theme: resolved.theme, darkScheme });
+    applyColorSchemeToDom(resolved);
+    writeStorageValue(STORAGE_KEYS.colorScheme, resolved.id);
+    writeStorageValue(STORAGE_KEYS.darkScheme, darkScheme);
+    writeStorageValue(STORAGE_KEYS.theme, resolved.theme);
+}
+
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
     ...readInitialSettingsState(),
 
     setTheme: (nextOrUpdater) => {
         const next =
             typeof nextOrUpdater === 'function' ? nextOrUpdater(get().theme) : nextOrUpdater;
-        set({ theme: next });
-        applyThemeToDom(next);
-        writeStorageValue(STORAGE_KEYS.theme, next);
+        get().setColorScheme(next === 'dark' ? get().darkScheme : LIGHT_SCHEME);
+    },
+
+    setColorScheme: (id) => {
+        writeStorageValue(STORAGE_KEYS.themeFollowsSystem, 'false');
+        set({ themeFollowsSystem: false });
+        showColorScheme(id, get, set);
+    },
+
+    setThemeFollowsSystem: (on) => {
+        set({ themeFollowsSystem: on });
+        writeStorageValue(STORAGE_KEYS.themeFollowsSystem, String(on));
+        if (on) get().syncSystemTheme();
+    },
+
+    syncSystemTheme: () => {
+        if (!get().themeFollowsSystem) return;
+        showColorScheme(systemPrefersDark() ? get().darkScheme : LIGHT_SCHEME, get, set);
+    },
+
+    applyCustomPalette: (palette) => {
+        if (!isPalette(palette)) return;
+        set({ customPalette: palette });
+        writeStorageValue(STORAGE_KEYS.customPalette, JSON.stringify(palette));
+        get().setColorScheme(CUSTOM_SCHEME);
+    },
+
+    setInterfaceFont: (font) => {
+        const next = cleanInterfaceFont(font);
+        set({ interfaceFont: next });
+        showInterfaceFont(next);
+        writeStorageValue(STORAGE_KEYS.interfaceFont, next);
+    },
+
+    setMotion: (motion) => {
+        const next = cleanMotion(motion);
+        set({ motion: next });
+        applyMotionToDom(next);
+        writeStorageValue(STORAGE_KEYS.motion, next);
+    },
+
+    setUiScale: (scale) => {
+        const next = clampUiScale(scale);
+        set({ uiScale: next });
+        applyUiScaleToDom(next);
+        writeStorageValue(STORAGE_KEYS.uiScale, String(next));
     },
 
     toggleTheme: () => {
-        const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
-        set({ theme: next });
-        applyThemeToDom(next);
-        writeStorageValue(STORAGE_KEYS.theme, next);
+        get().setColorScheme(get().theme === 'dark' ? LIGHT_SCHEME : get().darkScheme);
     },
 
     updateSetting: (key, value, storageKey) => {
@@ -508,6 +642,11 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     hydrateFromStorage: () => {
         const hydrated = readInitialSettingsState();
         set(hydrated);
-        applyThemeToDom(hydrated.theme);
+        applyColorSchemeToDom(
+            resolveColorScheme(hydrated.colorScheme, hydrated.customPalette, hydrated.theme === 'dark')
+        );
+        applyUiScaleToDom(hydrated.uiScale);
+        showInterfaceFont(hydrated.interfaceFont);
+        applyMotionToDom(hydrated.motion);
     }
 }));

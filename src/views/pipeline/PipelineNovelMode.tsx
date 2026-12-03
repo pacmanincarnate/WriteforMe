@@ -105,7 +105,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                         <span className="text-3xl sm:text-4xl font-serif font-bold text-gold-ink tabular-nums">
                             {novelProgress.overallPct}%
                         </span>
-                        <span className="text-[11px] font-mono uppercase tracking-wider text-ink-500 font-semibold">
+                        <span className="text-[0.6875rem] font-mono uppercase tracking-wider text-ink-500 font-semibold">
                             Complete
                         </span>
                     </div>
@@ -125,48 +125,48 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                     {/* 4 KPI Summary Pills */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
                         <div className="p-3 rounded-xl bg-inset border border-edge">
-                            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold">
+                            <div className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold">
                                 Scenes Drafted
                             </div>
                             <div className="text-sm font-serif font-bold text-ink-900 mt-0.5 tabular-nums">
                                 {novelProgress.completedScenes} / {novelProgress.isSceneCountEstimated ? '~' : ''}
                                 {novelProgress.estimatedTotalScenes}
                             </div>
-                            <div className="text-[11px] text-ink-500 font-mono">
+                            <div className="text-[0.6875rem] text-ink-500 font-mono">
                                 {novelProgress.plannedTotalScenes} planned
                                 {novelProgress.isSceneCountEstimated ? ' · est. total' : ''}
                             </div>
                         </div>
                         <div className="p-3 rounded-xl bg-inset border border-edge">
-                            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold">
+                            <div className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold">
                                 Manuscript Words
                             </div>
                             <div className="text-sm font-serif font-bold text-ink-900 mt-0.5 tabular-nums">
                                 {novelProgress.wordsWritten.toLocaleString()}
                             </div>
-                            <div className="text-[11px] text-ink-500 font-mono">
+                            <div className="text-[0.6875rem] text-ink-500 font-mono">
                                 of {novelProgress.targetWords.toLocaleString()} target
                             </div>
                         </div>
                         <div className="p-3 rounded-xl bg-inset border border-edge">
-                            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold">
+                            <div className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold">
                                 Story Sequences
                             </div>
                             <div className="text-sm font-serif font-bold text-ink-900 mt-0.5 tabular-nums">
                                 {novelProgress.wovenSeqCount} / 8 woven
                             </div>
-                            <div className="text-[11px] text-ink-500 font-mono">
+                            <div className="text-[0.6875rem] text-ink-500 font-mono">
                                 {novelProgress.actsCount} Acts · {novelProgress.seqCount}/8 mapped
                             </div>
                         </div>
                         <div className="p-3 rounded-xl bg-inset border border-edge">
-                            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-500 font-bold">
+                            <div className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-500 font-bold">
                                 Cast &amp; Bible
                             </div>
                             <div className="text-sm font-serif font-bold text-ink-900 mt-0.5 tabular-nums">
                                 {novelProgress.castCount} Cast
                             </div>
-                            <div className="text-[11px] text-ink-500 font-mono">
+                            <div className="text-[0.6875rem] text-ink-500 font-mono">
                                 {novelProgress.interviewedCount} profiled · {(story.lore || []).length} lore
                             </div>
                         </div>
@@ -178,11 +178,11 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                     <div className="p-4 rounded-xl bg-gold-tint/35 border border-gold-edge flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-tint text-gold-ink border border-gold-edge">
+                                <span className="inline-flex items-center gap-1.5 text-[0.625rem] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-tint text-gold-ink border border-gold-edge">
                                     <Loader2 size={10} className="animate-spin" />
                                     Working On Right Now
                                 </span>
-                                <span className="text-[11px] font-mono font-semibold text-gold-ink">
+                                <span className="text-[0.6875rem] font-mono font-semibold text-gold-ink">
                                     {activeInfo.phaseLabel}
                                 </span>
                             </div>
@@ -218,7 +218,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                         <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                                 <span
-                                    className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                    className={`text-[0.625rem] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                                         nextUp?.elementType === 'complete'
                                             ? 'bg-sage-tint text-sage-800 border-sage-edge'
                                             : 'bg-surface text-ink-600 border-edge-strong'
@@ -337,7 +337,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                             Novel Structure Map · 3 Acts · 8 Sequences
                         </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-ink-500">
+                    <div className="flex flex-wrap items-center gap-3 text-[0.6875rem] font-mono text-ink-500">
                         <span className="inline-flex items-center gap-1">
                             <span className="w-2 h-2 rounded-full bg-emerald-500" /> Complete
                         </span>
@@ -380,7 +380,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                             >
                                 <div className="space-y-1">
                                     <div className="flex items-center justify-between gap-1">
-                                        <span className="text-[10px] font-mono font-bold text-ink-500">
+                                        <span className="text-[0.625rem] font-mono font-bold text-ink-500">
                                             Act {seqItem.actNumber} · S{seqItem.number}
                                         </span>
                                         {isWorkingSeq ? (
@@ -395,7 +395,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                 </div>
 
                                 <div className="space-y-1">
-                                    <div className="flex items-center justify-between text-[10px] font-mono text-ink-600">
+                                    <div className="flex items-center justify-between text-[0.625rem] font-mono text-ink-600">
                                         <span>
                                             {seqItem.completedScenes}/
                                             {seqItem.isWoven ? seqItem.plannedScenes : `~${seqItem.estimatedScenes}`}
@@ -458,7 +458,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         </h4>
                                     </div>
                                     <span
-                                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
+                                        className={`text-[0.625rem] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
                                             isActive
                                                 ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
                                                 : ph.status === 'complete'
@@ -485,7 +485,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                     />
                                 </div>
                                 <div className="flex items-center justify-between text-xs pt-2 border-t border-edge-subtle/50">
-                                    <span className="text-ink-400 font-mono text-[11px]">
+                                    <span className="text-ink-400 font-mono text-[0.6875rem]">
                                         {story.core_thematic_argument
                                             ? 'Story Arc Established'
                                             : story.status_quo
@@ -495,7 +495,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => setView('dashboard')}
-                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
+                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[0.6875rem] cursor-pointer"
                                     >
                                         <span>Overview</span>
                                         <ChevronRight size={11} />
@@ -527,7 +527,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         </h4>
                                     </div>
                                     <span
-                                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
+                                        className={`text-[0.625rem] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
                                             isActive
                                                 ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
                                                 : ph.status === 'complete'
@@ -554,13 +554,13 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                     />
                                 </div>
                                 <div className="flex items-center justify-between text-xs pt-2 border-t border-edge-subtle/50">
-                                    <span className="text-ink-400 font-mono text-[11px]">
+                                    <span className="text-ink-400 font-mono text-[0.6875rem]">
                                         {(story.lore || []).length} Lore Archives
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => setView('cast')}
-                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
+                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[0.6875rem] cursor-pointer"
                                     >
                                         <span>Cast Bible</span>
                                         <ChevronRight size={11} />
@@ -592,7 +592,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         </h4>
                                     </div>
                                     <span
-                                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
+                                        className={`text-[0.625rem] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
                                             isActive
                                                 ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
                                                 : ph.status === 'complete'
@@ -619,13 +619,13 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                     />
                                 </div>
                                 <div className="flex items-center justify-between text-xs pt-2 border-t border-edge-subtle/50">
-                                    <span className="text-ink-400 font-mono text-[11px]">
+                                    <span className="text-ink-400 font-mono text-[0.6875rem]">
                                         {novelProgress.plannedTotalScenes} Planned Scenes
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => setView('structure')}
-                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
+                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[0.6875rem] cursor-pointer"
                                     >
                                         <span>Story Outline</span>
                                         <ChevronRight size={11} />
@@ -657,7 +657,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         </h4>
                                     </div>
                                     <span
-                                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
+                                        className={`text-[0.625rem] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
                                             isActive
                                                 ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
                                                 : ph.status === 'complete'
@@ -676,7 +676,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         : 'Scene-by-scene prose drafting with Continuity Bridge, Style Polish, and Continuity Auditor.'}
                                 </p>
                                 <div className="space-y-1.5 pt-2 border-t border-edge-subtle/50">
-                                    <div className="flex items-center justify-between text-[11px] font-mono text-ink-500">
+                                    <div className="flex items-center justify-between text-[0.6875rem] font-mono text-ink-500">
                                         <span>Estimated Prose Completion</span>
                                         <span>{ph.pct}%</span>
                                     </div>
@@ -715,7 +715,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         </h4>
                                     </div>
                                     <span
-                                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
+                                        className={`text-[0.625rem] font-mono uppercase px-2 py-0.5 rounded-full font-bold border ${
                                             isActive
                                                 ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
                                                 : ph.status === 'complete'
@@ -742,7 +742,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => setPipelineDisplayMode('audio')}
-                                        className="text-plum-700 hover:underline font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
+                                        className="text-plum-700 hover:underline font-semibold flex items-center gap-1 text-[0.6875rem] cursor-pointer"
                                     >
                                         <Headphones size={11} />
                                         <span>
@@ -752,7 +752,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => setView('editorial')}
-                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[11px] cursor-pointer"
+                                        className="text-gold-ink hover:underline font-semibold flex items-center gap-1 text-[0.6875rem] cursor-pointer"
                                     >
                                         <span>Editorial Studio</span>
                                         <ChevronRight size={11} />
@@ -797,7 +797,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-inset border border-edge text-xs"
                                     >
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <span className="text-[11px] font-mono text-ink-400 shrink-0">
+                                            <span className="text-[0.6875rem] font-mono text-ink-400 shrink-0">
                                                 {entry.timestamp}
                                             </span>
                                             <span className="font-mono font-bold text-ink-800 truncate">
@@ -806,12 +806,12 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                         </div>
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             {entry.durationSec && (
-                                                <span className="text-[10px] font-mono text-ink-500">
+                                                <span className="text-[0.625rem] font-mono text-ink-500">
                                                     {entry.durationSec}s
                                                 </span>
                                             )}
                                             <span
-                                                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                                                className={`text-[0.625rem] font-mono font-bold px-2 py-0.5 rounded-full border ${
                                                     entry.status === 'success'
                                                         ? 'bg-sage-tint border-sage-edge text-sage-800'
                                                         : entry.status === 'error' ||
@@ -855,7 +855,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                         <div className="p-5 rounded-2xl bg-surface border border-edge shadow-sm space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-gold-tint border border-gold-edge text-gold-ink font-bold shrink-0">
+                                    <span className="text-[0.625rem] uppercase font-mono px-2 py-0.5 rounded-full bg-gold-tint border border-gold-edge text-gold-ink font-bold shrink-0">
                                         Latest Scene Prose
                                     </span>
                                     <span className="text-xs text-ink-500 font-mono font-medium truncate">
@@ -919,7 +919,7 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                         <div className="p-5 rounded-2xl bg-surface border border-edge shadow-sm space-y-3">
                             <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-mist-200 border border-edge-strong text-ink-700 font-bold shrink-0">
+                                    <span className="text-[0.625rem] uppercase font-mono px-2 py-0.5 rounded-full bg-mist-200 border border-edge-strong text-ink-700 font-bold shrink-0">
                                         Sequence Blueprint
                                     </span>
                                     <span className="font-serif font-bold text-ink-900 text-sm truncate">

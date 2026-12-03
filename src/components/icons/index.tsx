@@ -342,6 +342,7 @@ export {
     ArrowLeft,
     ArrowRight,
     ArrowUpRight,
+    Bell,
     Book,
     Bookmark,
     BookOpen,
