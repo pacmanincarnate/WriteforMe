@@ -554,6 +554,12 @@
             background-color: rgba(201, 169, 110, 0.32);
         }
 
+        /* The full editor's selection, kept visible while the rewrite note is typed (SelectionEcho). */
+        mark.selection-echo-mark {
+            color: transparent;
+            background-color: rgba(201, 169, 110, 0.5);
+        }
+
         /* A change to a passage: the words a rewrite or hand edit put in, marked in the scene
            after saving and in the redline before it; and the words it took out. The underline
            is there so the mark does not rest on colour alone. */
