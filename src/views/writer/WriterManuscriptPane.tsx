@@ -6,6 +6,7 @@
 
 import React, { useRef } from 'react';
 import {
+    Highlighter,
     AlertTriangle,
     Anchor,
     Check,
@@ -30,7 +31,9 @@ import {
 } from '@/components';
 import { PassageRewriteBar } from './PassageRewriteBar';
 import { PassageSelectionPopover } from './PassageSelectionPopover';
+import { SelectionEcho } from './SelectionEcho';
 import { withSceneProseEdited } from '@/domain/story';
+import { useSceneChanges } from '@/hooks/useSceneChanges';
 import { storyStore } from '@/services/storage';
 import { countWords, formatReaderProse, readingMinutes } from '@/utils';
 import type {
@@ -38,6 +41,10 @@ import type {
     WriterManuscriptPaneProps,
     WriterProseRecord
 } from './types';
+
+/** The full editor's text box; SelectionEcho lies under it with the same box so their lines agree. */
+const INLINE_PROSE_BOX_CLASS =
+    'w-full font-serif text-[1.125rem] leading-[1.85] text-ink-900 bg-surface/90 border-l-2 border-gold-edge pl-6 pr-4 py-4 rounded-r-xl border-y border-r border-edge-soft shadow-inner';
 
 const STRUCTURAL_SLOP_IDS = new Set([
     'not_x_but_y',
@@ -147,6 +154,11 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
             : typeof rawSceneProse === 'string' && rawSceneProse.trim()
               ? { final: rawSceneProse }
               : null;
+
+    const sceneChanges = useSceneChanges(
+        (sceneProseObj as { before_edits?: unknown } | null)?.before_edits,
+        isEditingProseInline ? '' : String(sceneProseObj?.final || sceneProseObj?.draft || '')
+    );
 
     const saveSceneProse = (text: string) => {
         setStory((prev) => {
@@ -712,6 +724,24 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                     <span>{pillLabel}</span>
                                                 </button>
                                             )}
+                                            {sceneChanges.available && (
+                                                <button
+                                                    type="button"
+                                                    data-testid="writer-changes-toggle"
+                                                    aria-pressed={sceneChanges.shown}
+                                                    aria-label="Edits"
+                                                    aria-keyshortcuts="E"
+                                                    onClick={sceneChanges.toggle}
+                                                    className={`px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold border flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${sceneChanges.shown ? 'bg-btn border-transparent text-btn-ink' : 'bg-surface hover:bg-lift border-edge-strong hover:border-gold/50 text-ink-800'}`}
+                                                    title="Show edits (E)"
+                                                >
+                                                    <Highlighter
+                                                        size={12}
+                                                        className={`w-3 h-3 shrink-0 ${sceneChanges.shown ? '' : 'text-gold-ink'}`}
+                                                    />
+                                                    <span className="hidden sm:inline">Edits</span>
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -722,7 +752,8 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                 title="Edit Prose inline"
                                             >
                                                 <Edit3 size={12} className="w-3 h-3 text-gold-ink shrink-0" />
-                                                <span>Edit Prose</span>
+                                                <span className="sm:hidden">Edit</span>
+                                                <span className="hidden sm:inline">Edit Prose</span>
                                             </button>
                                             <button
                                                 type="button"
@@ -1054,23 +1085,26 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                         </button>
                                                     </div>
                                                 </div>
-                                                <textarea
-                                                    ref={inlineProseBoxRef}
-                                                    value={inlineProseDraft}
-                                                    onChange={(e) => setInlineProseDraft(e.target.value)}
-                                                    onKeyDown={(e) => {
-                                                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                                            e.preventDefault();
-                                                            commitInlineProse();
-                                                        } else if (e.key === 'Escape') {
-                                                            setIsEditingProseInline(false);
-                                                        }
-                                                    }}
-                                                    rows={Math.max(16, (inlineProseDraft.split('\n').length || 1) + 2)}
-                                                    className="w-full font-serif text-[1.125rem] leading-[1.85] text-ink-900 bg-surface/90 border-l-2 border-gold-edge pl-6 pr-4 py-4 rounded-r-xl border-y border-r border-edge-soft outline-none focus:ring-1 focus:ring-gold-edge transition-all shadow-inner resize-y"
-                                                    placeholder="Draft or polish prose directly in publication serif..."
-                                                    autoFocus
-                                                />
+<div className="relative">
+                                                    <SelectionEcho boxRef={inlineProseBoxRef} text={inlineProseDraft} className={INLINE_PROSE_BOX_CLASS} />
+                                                    <textarea
+                                                        ref={inlineProseBoxRef}
+                                                        value={inlineProseDraft}
+                                                        onChange={(e) => setInlineProseDraft(e.target.value)}
+                                                        onKeyDown={(e) => {
+                                                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                                                e.preventDefault();
+                                                                commitInlineProse();
+                                                            } else if (e.key === 'Escape') {
+                                                                setIsEditingProseInline(false);
+                                                            }
+                                                        }}
+                                                        rows={Math.max(16, (inlineProseDraft.split('\n').length || 1) + 2)}
+                                                        className={`${INLINE_PROSE_BOX_CLASS} relative block !bg-transparent outline-none focus:ring-1 focus:ring-gold-edge transition-all resize-y`}
+                                                        placeholder="Draft or polish prose directly in publication serif..."
+                                                        autoFocus
+                                                    />
+                                                </div>
                                                 {handleRewritePassage && (
                                                     <PassageRewriteBar
                                                         seqIdx={selectedSequence}
@@ -1096,6 +1130,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                 onSave={saveSceneProse}
                                                 onRewrite={handleRewritePassage}
                                                 rewriteDisabled={loading}
+                                                changes={sceneChanges.spans}
                                                 onDoubleClick={() => {
                                                     setInlineProseDraft(proseText);
                                                     setIsEditingProseInline(true);

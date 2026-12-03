@@ -148,3 +148,47 @@ export function passageChangedSpans(original: string, rewrite: string): { start:
     });
     return spans;
 }
+
+/** Past this share of marked text a scene was not edited but rewritten, and marking it says nothing. */
+export const SCENE_CHANGED_MAX_SHARE = 0.5;
+
+/**
+ * Where a whole scene differs from an earlier version of itself, as offsets into `after`: what
+ * the Edits switch marks. Paragraphs that still match are skipped, and only the ones between
+ * them are compared word by word, so a few edits in a long scene stay cheap. `null` when there
+ * is nothing to mark, or when so much differs that this is a different scene.
+ */
+export function sceneChangedSpans(before: string, after: string): { start: number; end: number }[] | null {
+    if (!before || !after || before === after) return null;
+    const paragraphs = (text: string): string[] => text.split(/(\n\s*\n)/).filter(Boolean);
+    const ops = steps(paragraphs(before), paragraphs(after));
+    if (!ops) return null;
+
+    const spans: { start: number; end: number }[] = [];
+    let at = 0;
+    let cut = '';
+    let added = '';
+    const flush = (): void => {
+        if (added) {
+            for (const span of passageChangedSpans(cut, added)) {
+                spans.push({ start: at + span.start, end: at + span.end });
+            }
+        }
+        at += added.length;
+        cut = '';
+        added = '';
+    };
+    for (const op of ops) {
+        if (op.kind === 'cut') cut += op.token;
+        else if (op.kind === 'added') added += op.token;
+        else {
+            flush();
+            at += op.token.length;
+        }
+    }
+    flush();
+
+    const marked = spans.reduce((sum, span) => sum + span.end - span.start, 0);
+    if (!marked || marked / after.length > SCENE_CHANGED_MAX_SHARE) return null;
+    return spans;
+}

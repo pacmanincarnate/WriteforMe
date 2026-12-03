@@ -71,7 +71,12 @@ export const PassageRewriteBar: React.FC<PassageRewriteBarProps> = ({
     const canUndo = Boolean(undo && undo.after === draft);
 
     return (
-        <div className="border border-edge rounded-xl bg-inset p-3 space-y-2" data-testid="passage-rewrite-bar">
+        // Stays at the foot of the window while the scene is taller than it, so the selected passage
+        // is still on screen while the note is typed.
+        <div
+            className="sticky bottom-3 z-10 border border-edge rounded-xl bg-inset p-3 space-y-2 shadow-sm"
+            data-testid="passage-rewrite-bar"
+        >
             <div className="flex flex-col sm:flex-row gap-2">
                 <input
                     type="text"

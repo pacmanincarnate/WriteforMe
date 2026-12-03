@@ -17,7 +17,7 @@ import {
     type PassageDiffPart
 } from '@/domain/editing';
 import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewrite';
-import { landedChange, landedRanges, setPassageMark, type LandedChange } from './passageMarks';
+import { landedChange, landedRanges, setPassageMark, spanRanges, type LandedChange } from './passageMarks';
 
 export interface PassageSelectionPopoverProps {
     seqIdx: number;
@@ -31,6 +31,8 @@ export interface PassageSelectionPopoverProps {
     /** True while a run is in flight: a rewrite would queue behind it, so it is not offered. */
     rewriteDisabled?: boolean;
     onDoubleClick?: () => void;
+    /** Spans of `text` to keep marked as changed (the Edits switch), or nothing when it is off. */
+    changes?: { start: number; end: number }[] | null;
 }
 
 /** The selected passage: where it is in the stored text and where it sits on the page. */
@@ -109,7 +111,8 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
     onSave,
     onRewrite,
     rewriteDisabled = false,
-    onDoubleClick
+    onDoubleClick,
+    changes = null
 }) => {
     const wrapRef = useRef<HTMLDivElement | null>(null);
     const proseRef = useRef<HTMLDivElement | null>(null);
@@ -204,11 +207,15 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
         setPassageMark('passage-target', marked ? [marked] : null);
         return () => setPassageMark('passage-target', null);
     }, [marked]);
-    const added = target && stage.kind === 'kept' ? stage.added : null;
+    // With the Edits switch on, everything changed in the scene is marked; without it, only
+    // the change just saved, until it is put away.
+    const justSaved = target && stage.kind === 'kept' ? stage.added : null;
     useEffect(() => {
+        const prose = proseRef.current;
+        const added = changes && prose ? spanRanges(prose, text, changes) : justSaved;
         setPassageMark('passage-added', added);
         return () => setPassageMark('passage-added', null);
-    }, [added]);
+    }, [justSaved, changes, text, html]);
 
     // A saved change is put away by a click on the scene (which may start a new selection) or
     // Esc. Clicks elsewhere leave it, so a stray one does not lose the way back. Ctrl/Cmd + Z

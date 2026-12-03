@@ -38,11 +38,8 @@ export function landedChange(before: string, start: number, end: number, replace
     };
 }
 
-/**
- * The saved change as ranges in the rendered scene: the whole new passage, and the new words in
- * it. `null` when the passage cannot be found on the page (or nothing was left of it).
- */
-export function landedRanges(prose: HTMLElement, change: LandedChange): { whole: Range; added: Range[] } | null {
+/** The rendered scene's text, and a way to turn offsets into it back into a DOM range. */
+function renderedText(prose: HTMLElement): { rendered: string; range: (span: { start: number; end: number }) => Range } {
     const nodes: { node: Text; at: number }[] = [];
     let rendered = '';
     const walker = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT);
@@ -50,9 +47,6 @@ export function landedRanges(prose: HTMLElement, change: LandedChange): { whole:
         nodes.push({ node: node as Text, at: rendered.length });
         rendered += node.nodeValue || '';
     }
-    const found = locateRendered(rendered, change.after, change.start, change.end, change.added);
-    if (!found) return null;
-
     /** The text node holding rendered offset `at`; an end offset belongs to the node it closes. */
     const point = (at: number, closing: boolean): [Text, number] => {
         let i = nodes.length - 1;
@@ -65,5 +59,28 @@ export function landedRanges(prose: HTMLElement, change: LandedChange): { whole:
         r.setEnd(...point(span.end, true));
         return r;
     };
+    return { rendered, range };
+}
+
+/**
+ * The saved change as ranges in the rendered scene: the whole new passage, and the new words in
+ * it. `null` when the passage cannot be found on the page (or nothing was left of it).
+ */
+export function landedRanges(prose: HTMLElement, change: LandedChange): { whole: Range; added: Range[] } | null {
+    const { rendered, range } = renderedText(prose);
+    const found = locateRendered(rendered, change.after, change.start, change.end, change.added);
+    if (!found) return null;
     return { whole: range(found.whole), added: found.inner.map(range) };
+}
+
+/**
+ * Spans of the stored scene `text` as ranges in the rendered scene, for the Edits switch. Each
+ * is found on its own, so one that cannot be placed is left out and the rest still show.
+ */
+export function spanRanges(prose: HTMLElement, text: string, spans: { start: number; end: number }[]): Range[] {
+    const { rendered, range } = renderedText(prose);
+    return spans
+        .map((span) => locateRendered(rendered, text, span.start, span.end)?.whole)
+        .filter((span): span is { start: number; end: number } => Boolean(span))
+        .map(range);
 }

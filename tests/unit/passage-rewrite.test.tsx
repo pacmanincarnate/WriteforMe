@@ -8,6 +8,7 @@ import {
     passageChangedSpans,
     passageDiff,
     passageFromAnswer,
+    sceneChangedSpans,
     passageRewriteProblem,
     passageSelection,
     passageSurroundings,
@@ -19,6 +20,8 @@ import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { withSceneProseEdited } from '@/domain/story';
 import { PassageRewriteBar } from '@/views/writer/PassageRewriteBar';
 import { PassageSelectionPopover } from '@/views/writer/PassageSelectionPopover';
+import { SelectionEcho } from '@/views/writer/SelectionEcho';
+import { useSceneChanges } from '@/hooks/useSceneChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -302,9 +305,35 @@ describe('saving a scene the author changed', () => {
     it('replaces the text, keeps the rest of the entry and clears the stale flag', () => {
         const story = { id: 's', prose: { '0-0': { final: 'old', draft: 'd', stale: true }, '0-1': 'other' } };
         const next = withSceneProseEdited(story, '0-0', 'new');
-        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true });
+        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true, before_edits: 'old' });
         expect(next.prose['0-1']).toBe('other');
         expect(story.prose['0-0']).toEqual({ final: 'old', draft: 'd', stale: true });
+    });
+});
+
+describe('what the Edits switch marks', () => {
+    const before = 'The lamp guttered in the draught.\n\nShe felt very scared and her heart was beating fast.\n\nOutside, the bell rang twice.';
+
+    it('keeps the text from before the first edit, and drops it when the scene is edited back', () => {
+        const story = { prose: { '0-0': { final: 'one' } } as Record<string, unknown> };
+        const once = withSceneProseEdited(story, '0-0', 'two');
+        const twice = withSceneProseEdited(once, '0-0', 'three');
+        expect((twice.prose!['0-0'] as { before_edits?: string }).before_edits).toBe('one');
+        expect(withSceneProseEdited(twice, '0-0', 'one').prose!['0-0']).toEqual({ final: 'one', user_edited: true });
+        // A scene written by hand from nothing has no earlier text.
+        expect(withSceneProseEdited({ prose: {} as Record<string, unknown> }, '0-0', 'new').prose['0-0']).toEqual({ final: 'new', user_edited: true });
+    });
+
+    it('marks only the words that changed, wherever they are in the scene', () => {
+        const after = before.replace('felt very scared', 'was afraid').replace('rang twice', 'rang three times');
+        const spans = sceneChangedSpans(before, after)!;
+        expect(spans.map((s) => after.slice(s.start, s.end))).toEqual(['was afraid', 'three times']);
+    });
+
+    it('has nothing to mark for the same text, or for a scene that was rewritten', () => {
+        expect(sceneChangedSpans(before, before)).toBeNull();
+        expect(sceneChangedSpans('', before)).toBeNull();
+        expect(sceneChangedSpans(before, 'Fear had her by the throat. Nothing else in the room moved at all.')).toBeNull();
     });
 });
 
@@ -496,5 +525,75 @@ describe('the selection menu in the read view', () => {
         expect(host.querySelector('p')!.textContent).toBe(SCENE);
         expect(host.querySelector('[data-testid="passage-kept"]')).toBeNull();
 
+    });
+});
+
+describe('the full editor keeps its selection in view', () => {
+    it('marks the selection while the text box is blurred, and lets go when it has focus again', () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const root = createRoot(host);
+        const Editor = () => {
+            const ref = useRef<HTMLTextAreaElement | null>(null);
+            return (
+                <div>
+                    <SelectionEcho boxRef={ref} text={SCENE} className="x" />
+                    <textarea ref={ref} defaultValue={SCENE} />
+                </div>
+            );
+        };
+        act(() => root.render(<Editor />));
+        const box = host.querySelector('textarea')!;
+        act(() => {
+            box.focus();
+            box.setSelectionRange(START, END);
+            box.dispatchEvent(new FocusEvent('blur'));
+        });
+        expect(host.querySelector('mark')!.textContent).toBe(SCENE.slice(START, END));
+        act(() => {
+            box.dispatchEvent(new FocusEvent('focus'));
+        });
+        expect(host.querySelector('mark')).toBeNull();
+        act(() => root.unmount());
+        host.remove();
+    });
+});
+
+describe('the Edits switch', () => {
+    it('is offered only for an edited scene, flips on E, and stays out of text boxes', () => {
+        localStorage.clear();
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const root = createRoot(host);
+        const after = SCENE.replace('rang twice', 'rang three times');
+        const Probe = ({ before }: { before?: string }) => {
+            const c = useSceneChanges(before, after);
+            return (
+                <div data-state={`${c.available}|${c.shown}|${c.spans?.length ?? 'none'}`}>
+                    <input />
+                </div>
+            );
+        };
+        const state = () => host.firstElementChild!.getAttribute('data-state');
+        const press = (target: Element, init: KeyboardEventInit = {}) =>
+            act(() => {
+                target.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true, ...init }));
+            });
+
+        act(() => root.render(<Probe />));
+        expect(state()).toBe('false|false|none');
+        press(document.body);
+        expect(state()).toBe('false|false|none');
+
+        act(() => root.render(<Probe before={SCENE} />));
+        expect(state()).toBe('true|false|none');
+        press(host.querySelector('input')!);
+        press(document.body, { ctrlKey: true });
+        expect(state()).toBe('true|false|none');
+        press(document.body);
+        expect(state()).toBe('true|true|1');
+        act(() => root.unmount());
+        host.remove();
+        localStorage.clear();
     });
 });
