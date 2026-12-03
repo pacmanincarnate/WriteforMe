@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     PASSAGE_MAX_CHARS,
     locatePassage,
+    locateRendered,
+    passageChangedSpans,
+    passageDiff,
     passageFromAnswer,
     passageRewriteProblem,
     passageSelection,
@@ -227,6 +230,74 @@ describe('finding a passage selected in the read view', () => {
     });
 });
 
+describe('reading a rewrite against the original', () => {
+    const original = 'She felt very scared and her heart was beating very fast in her chest.';
+    const rewrite = 'She was afraid, and her heart was beating fast in her chest.';
+
+    it('gives each change as what was cut and then what replaced it', () => {
+        expect(passageDiff(original, rewrite)).toEqual([
+            { kind: 'same', text: 'She ' },
+            { kind: 'cut', text: 'felt very scared' },
+            { kind: 'added', text: 'was afraid,' },
+            { kind: 'same', text: ' and her heart was beating' },
+            { kind: 'cut', text: ' very' },
+            { kind: 'same', text: ' fast in her chest.' }
+        ]);
+    });
+
+    it('reads back as the original and as the rewrite', () => {
+        const parts = passageDiff(original, rewrite)!;
+        const join = (drop: string) => parts.filter((p) => p.kind !== drop).map((p) => p.text).join('');
+        expect(join('added')).toBe(original);
+        expect(join('cut')).toBe(rewrite);
+    });
+
+    it('joins changes split only by a space, and never shows a kept word as changed', () => {
+        expect(passageDiff('The old grey house stood empty.', 'The new white house stood empty.')).toEqual([
+            { kind: 'same', text: 'The ' },
+            { kind: 'cut', text: 'old grey' },
+            { kind: 'added', text: 'new white' },
+            { kind: 'same', text: ' house stood empty.' }
+        ]);
+        const parts = passageDiff('He went to the old house by the river.', 'He ran to a new house by the river.')!;
+        expect(parts.filter((p) => p.kind !== 'same').map((p) => p.text)).toEqual(['went', 'ran', 'the old', 'a new']);
+    });
+
+    it('is not a redline when almost nothing survived', () => {
+        expect(passageDiff(original, 'Fear had her by the throat.')).toBeNull();
+        expect(passageChangedSpans(original, 'Fear had her.')).toEqual([{ start: 0, end: 13 }]);
+    });
+
+    it('says where the new words are in the rewrite', () => {
+        const spans = passageChangedSpans('The lamp guttered in the draught.', 'The lamp guttered in the cold draught.');
+        expect(spans).toEqual([{ start: 25, end: 29 }]);
+        // Where words only came out, the word on each side of the gap is marked.
+        const trimmed = 'The lamp guttered in the draught.';
+        const seam = passageChangedSpans('The lamp guttered badly in the draught.', trimmed);
+        expect(seam.map((s) => trimmed.slice(s.start, s.end))).toEqual(['guttered in']);
+    });
+});
+
+describe('finding a saved passage on the page', () => {
+    it('reads past markdown marks and paragraph breaks, and places the new words', () => {
+        const source = 'The *lamp* guttered.\n\nShe was afraid, and ran.\n\nThe lamp went out.';
+        const rendered = 'The lamp guttered.She was afraid, and ran.The lamp went out.';
+        const start = source.indexOf('She');
+        const end = source.indexOf(' ran.') + 5;
+        const found = locateRendered(rendered, source, start, end, [{ start: 4, end: 15 }])!;
+        expect(rendered.slice(found.whole.start, found.whole.end)).toBe('She was afraid, and ran.');
+        expect(found.inner.map((s) => rendered.slice(s.start, s.end))).toEqual(['was afraid,']);
+    });
+
+    it('picks the occurrence that was changed, and finds nothing for words not on the page', () => {
+        const source = 'The lamp. A door. The lamp.';
+        const found = locateRendered(source, source, 18, 26)!;
+        expect(found.whole).toEqual({ start: 18, end: 26 });
+        expect(locateRendered('Another page entirely.', source, 18, 26)).toBeNull();
+        expect(locateRendered(source, source, 5, 5)).toBeNull();
+    });
+});
+
 describe('saving a scene the author changed', () => {
     it('replaces the text, keeps the rest of the entry and clears the stale flag', () => {
         const story = { id: 's', prose: { '0-0': { final: 'old', draft: 'd', stale: true }, '0-1': 'other' } };
@@ -361,5 +432,69 @@ describe('the selection menu in the read view', () => {
         expect(h.host.textContent).toContain('The model returned nothing.');
         expect(h.button('Rewrite')!.disabled).toBe(false);
         expect(h.onSave).not.toHaveBeenCalled();
+    });
+    it('shows a rewrite as a redline, and after Keep marks the scene and offers Undo', async () => {
+        const rewrite = 'She was afraid, and her heart was beating fast in her chest.';
+        Range.prototype.getClientRects = () => [new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList;
+        const saved: string[] = [];
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const root = createRoot(host);
+        roots.push(root);
+        const Scene = () => {
+            const [text, setText] = useState(SCENE);
+            return (
+                <PassageSelectionPopover
+                    seqIdx={0}
+                    sceneIdx={0}
+                    text={text}
+                    html={`<p>${text}</p>`}
+                    onSave={(next) => {
+                        saved.push(next);
+                        setText(next);
+                    }}
+                    onRewrite={async (req) => ({
+                        ok: true,
+                        text: req.text.slice(0, req.start) + rewrite + req.text.slice(req.end),
+                        start: req.start,
+                        end: req.start + rewrite.length,
+                        original: req.text.slice(req.start, req.end),
+                        rewrite
+                    })}
+                />
+            );
+        };
+        act(() => root.render(<Scene />));
+        const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+        const node = host.querySelector('p')!.firstChild!;
+        const range = document.createRange();
+        range.setStart(node, START);
+        range.setEnd(node, END);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        vi.useFakeTimers();
+        act(() => {
+            document.dispatchEvent(new Event('selectionchange'));
+            vi.advanceTimersByTime(300);
+        });
+        vi.useRealTimers();
+        act(() => button('Rewrite')!.click());
+        await act(async () => button('Rewrite')!.click());
+
+        const result = host.querySelector('[data-testid="passage-result"]')!;
+        expect([...result.querySelectorAll('del')].map((d) => d.textContent)).toEqual(['felt very scared', ' very']);
+        expect([...result.querySelectorAll('ins')].map((d) => d.textContent)).toEqual(['was afraid,']);
+
+        act(() => button('Keep')!.click());
+        const after = SCENE.slice(0, START) + rewrite + SCENE.slice(END);
+        expect(saved).toEqual([after]);
+        expect(host.querySelector('[data-testid="passage-panel"]')).toBeNull();
+        expect(host.querySelector('[data-testid="passage-kept"]')).not.toBeNull();
+
+        act(() => button('Undo')!.click());
+        expect(saved).toEqual([after, SCENE]);
+        expect(host.querySelector('p')!.textContent).toBe(SCENE);
+        expect(host.querySelector('[data-testid="passage-kept"]')).toBeNull();
+
     });
 });

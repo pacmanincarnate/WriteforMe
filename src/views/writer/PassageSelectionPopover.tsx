@@ -2,13 +2,22 @@
  * @module views/writer/PassageSelectionPopover
  * The scene as it is read, with one quiet addition: select some of it and a small menu offers
  * Edit (change those words by hand) or Rewrite (ask the model for that passage only, then keep
- * or discard what comes back). Nothing shows until text is selected. See docs/PASSAGE_REWRITE.md.
+ * or discard what comes back, shown as a redline against the original). A saved change stays
+ * marked in the scene with Undo under its paragraph until the scene is clicked again. Nothing
+ * shows until text is selected. See docs/PASSAGE_REWRITE.md.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from '@/components';
-import { PASSAGE_INSTRUCTION_MAX_CHARS, PASSAGE_MIN_CHARS, locatePassage } from '@/domain/editing';
+import {
+    PASSAGE_INSTRUCTION_MAX_CHARS,
+    PASSAGE_MIN_CHARS,
+    locatePassage,
+    passageDiff,
+    type PassageDiffPart
+} from '@/domain/editing';
 import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewrite';
+import { landedChange, landedRanges, setPassageMark, type LandedChange } from './passageMarks';
 
 export interface PassageSelectionPopoverProps {
     seqIdx: number;
@@ -44,9 +53,11 @@ type Stage =
     | { kind: 'edit'; draft: string }
     | { kind: 'ask'; instruction: string; problem?: string }
     | { kind: 'busy'; instruction: string }
-    | { kind: 'result'; instruction: string; rewrite: string; nextText: string };
+    /** `redline` is the rewrite against the original, or null when they share too little to read that way. */
+    | { kind: 'result'; instruction: string; rewrite: string; redline: PassageDiffPart[] | null }
+    /** A change was saved: its new words are marked in the scene and `before` puts the old ones back. */
+    | { kind: 'kept'; before: string; added: Range[] };
 
-const HIGHLIGHT = 'passage-target';
 const SETTLE_MS = 200;
 /** Half the menu's width plus a margin, so it never leaves the column. */
 const MENU_HALF_PX = 84;
@@ -62,11 +73,32 @@ const mainButton =
 /** Room left between the selected paragraph, the panel under it, and the next paragraph. */
 const PANEL_GAP_PX = 12;
 
-function setHighlight(range: Range | null): void {
-    const registry = typeof CSS !== 'undefined' ? CSS.highlights : undefined;
-    if (!registry || typeof Highlight === 'undefined') return;
-    if (range) registry.set(HIGHLIGHT, new Highlight(range));
-    else registry.delete(HIGHLIGHT);
+/** Where a range of the scene sits in the frame the menu and panels are placed in. */
+function placed(
+    wrap: HTMLElement,
+    prose: HTMLElement,
+    range: Range
+): Omit<Target, 'start' | 'end'> | null {
+    // A selection dragged past a paragraph's end reports an empty box at the start of the next
+    // one, so only the boxes that hold text decide where the selection is.
+    const boxes = [...range.getClientRects()].filter((r) => r.width > 0);
+    const frame = wrap.getBoundingClientRect();
+    const top = Math.min(...boxes.map((r) => r.top));
+    const bottom = Math.max(...boxes.map((r) => r.bottom));
+    const left = Math.min(...boxes.map((r) => r.left));
+    const right = Math.max(...boxes.map((r) => r.right));
+    const block = [...prose.children].reverse().find((el) => el.getBoundingClientRect().top < bottom);
+    if (!boxes.length || !(block instanceof HTMLElement)) return null;
+    const centre = (left + right) / 2 - frame.left;
+    return {
+        top: top - frame.top,
+        bottom: bottom - frame.top,
+        centre: Math.max(MENU_HALF_PX, Math.min(frame.width - MENU_HALF_PX, centre)),
+        column: { left: prose.offsetLeft, width: prose.offsetWidth },
+        block,
+        blockBottom: block.getBoundingClientRect().bottom - frame.top,
+        range: range.cloneRange()
+    };
 }
 
 export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = ({
@@ -84,6 +116,8 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
     const panelRef = useRef<HTMLDivElement | null>(null);
     const dragging = useRef(false);
     const run = useRef(0);
+    /** The change just handed to `onSave`, until the scene comes back with it in place. */
+    const landed = useRef<LandedChange | null>(null);
     const [target, setTarget] = useState<Target | null>(null);
     const [stage, setStage] = useState<Stage>({ kind: 'menu' });
     const stageKind = stage.kind;
@@ -116,30 +150,8 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
             setTarget(null);
             return;
         }
-        // A selection dragged past a paragraph's end reports an empty box at the start of the next
-        // one, so only the boxes that hold text decide where the selection is.
-        const boxes = [...range.getClientRects()].filter((r) => r.width > 0);
-        const frame = wrap.getBoundingClientRect();
-        const top = Math.min(...boxes.map((r) => r.top));
-        const bottom = Math.max(...boxes.map((r) => r.bottom));
-        const left = Math.min(...boxes.map((r) => r.left));
-        const right = Math.max(...boxes.map((r) => r.right));
-        const block = [...prose.children].reverse().find((el) => el.getBoundingClientRect().top < bottom);
-        if (!boxes.length || !(block instanceof HTMLElement)) {
-            setTarget(null);
-            return;
-        }
-        const centre = (left + right) / 2 - frame.left;
-        setTarget({
-            ...found,
-            top: top - frame.top,
-            bottom: bottom - frame.top,
-            centre: Math.max(MENU_HALF_PX, Math.min(frame.width - MENU_HALF_PX, centre)),
-            column: { left: prose.offsetLeft, width: prose.offsetWidth },
-            block,
-            blockBottom: block.getBoundingClientRect().bottom - frame.top,
-            range: range.cloneRange()
-        });
+        const place = placed(wrap, prose, range);
+        setTarget(place ? { ...found, ...place } : null);
     }, [text]);
 
     // Follow the selection while only the menu is showing. A mouse drag is read once, on release.
@@ -166,20 +178,66 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
         };
     }, [stageKind, readSelection]);
 
-    // The scene changed under the selection (saved, regenerated, another scene): start over.
+    // The scene changed under the selection (regenerated, another scene): start over. When it
+    // changed because of a save made here, the new words stay marked, with Undo beside them.
     useEffect(() => {
-        close();
+        const change = landed.current;
+        landed.current = null;
+        const wrap = wrapRef.current;
+        const prose = proseRef.current;
+        const ranges = change && change.after === text && prose ? landedRanges(prose, change) : null;
+        const place = ranges && wrap && prose ? placed(wrap, prose, ranges.whole) : null;
+        if (!change || !ranges || !place) {
+            close();
+            return;
+        }
+        run.current++;
+        window.getSelection()?.removeAllRanges();
+        setTarget({ start: change.start, end: change.end, ...place });
+        setStage({ kind: 'kept', before: change.before, added: ranges.added });
     }, [text, seqIdx, sceneIdx, close]);
 
     // Once a panel has focus the browser's own selection is gone, so the passage is marked instead.
-    const marked = target && stageKind !== 'menu' ? target.range : null;
+    const open = target !== null && stageKind !== 'menu';
+    const marked = open && stageKind !== 'kept' ? target.range : null;
     useEffect(() => {
-        setHighlight(marked);
-        return () => setHighlight(null);
+        setPassageMark('passage-target', marked ? [marked] : null);
+        return () => setPassageMark('passage-target', null);
     }, [marked]);
+    const added = target && stage.kind === 'kept' ? stage.added : null;
+    useEffect(() => {
+        setPassageMark('passage-added', added);
+        return () => setPassageMark('passage-added', null);
+    }, [added]);
+
+    // A saved change is put away by a click on the scene (which may start a new selection) or
+    // Esc. Clicks elsewhere leave it, so a stray one does not lose the way back. Ctrl/Cmd + Z
+    // undoes it unless a text box has the key.
+    const keptBefore = stage.kind === 'kept' ? stage.before : null;
+    useEffect(() => {
+        if (keptBefore === null) return;
+        const onDown = (e: MouseEvent): void => {
+            if (e.target instanceof Node && proseRef.current?.contains(e.target)) close();
+        };
+        const onKey = (e: KeyboardEvent): void => {
+            const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, [contenteditable="true"]');
+            if (e.key === 'Escape') close();
+            else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
+                e.preventDefault();
+                onSave(keptBefore);
+                close();
+            }
+        };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [keptBefore, close, onSave]);
 
     // A panel never covers the scene: the paragraph above it makes room, so the rest moves down.
-    const host = target && stageKind !== 'menu' ? target.block : null;
+    const host = open ? target.block : null;
     useEffect(() => {
         const panel = panelRef.current;
         if (!host || !panel) return;
@@ -225,11 +283,17 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
     }
 
     const passage = text.slice(target.start, target.end);
-    const save = (nextText: string): void => {
-        onSave(nextText);
+    /** Puts `replacement` where the passage is and saves the scene. */
+    const save = (replacement: string): void => {
+        const change = landedChange(text, target.start, target.end, replacement);
+        landed.current = change;
+        onSave(change.after);
         close();
     };
-    const saveEdit = (draft: string): void => save(text.slice(0, target.start) + draft + text.slice(target.end));
+    const undo = (before: string): void => {
+        onSave(before);
+        close();
+    };
 
     const rewrite = async (instruction: string): Promise<void> => {
         if (!onRewrite) return;
@@ -244,7 +308,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
         if (mine !== run.current) return;
         setStage(
             result.ok
-                ? { kind: 'result', instruction, rewrite: result.rewrite, nextText: result.text }
+                ? { kind: 'result', instruction, rewrite: result.rewrite, redline: passageDiff(passage, result.rewrite) }
                 : { kind: 'ask', instruction, problem: result.problem }
         );
     };
@@ -264,7 +328,19 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
         <div ref={wrapRef} className="relative">
             {prose}
 
-            {stage.kind === 'menu' ? (
+            {stage.kind === 'kept' ? (
+                // Under the changed paragraph, in the slot the panel just left, so it covers no text.
+                <div
+                    ref={panelRef}
+                    data-testid="passage-kept"
+                    style={{ top: target.blockBottom + PANEL_GAP_PX, left: target.column.left }}
+                    className="absolute z-30 scroll-my-24"
+                >
+                    <button type="button" className={`${quietButton} ${size}`} onClick={() => undo(stage.before)}>
+                        Undo
+                    </button>
+                </div>
+            ) : stage.kind === 'menu' ? (
                 <div
                     role="toolbar"
                     aria-label="Selected passage"
@@ -310,7 +386,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                                 onKeyDown={(e) => {
                                     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                                         e.preventDefault();
-                                        saveEdit(stage.draft);
+                                        save(stage.draft);
                                     }
                                 }}
                                 rows={Math.min(14, Math.max(2, Math.ceil(stage.draft.length / 70) + stage.draft.split('\n').length - 1))}
@@ -325,7 +401,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                                     type="button"
                                     className={`${mainButton} ${size}`}
                                     disabled={stage.draft === passage}
-                                    onClick={() => saveEdit(stage.draft)}
+                                    onClick={() => save(stage.draft)}
                                 >
                                     Save
                                 </button>
@@ -391,7 +467,21 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                                 data-testid="passage-result"
                                 className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap px-1 font-serif text-[1.125rem] leading-[1.85] text-ink-900"
                             >
-                                {stage.rewrite}
+                                {stage.redline
+                                    ? stage.redline.map((part, at) =>
+                                          part.kind === 'cut' ? (
+                                              <del key={at} className="passage-cut">
+                                                  {part.text}
+                                              </del>
+                                          ) : part.kind === 'added' ? (
+                                              <ins key={at} className="passage-added">
+                                                  {part.text}
+                                              </ins>
+                                          ) : (
+                                              part.text
+                                          )
+                                      )
+                                    : <ins className="passage-added">{stage.rewrite}</ins>}
                             </p>
                             <div className="flex items-center gap-3">
                                 <button type="button" className={`${quietButton} ${size}`} onClick={close}>
@@ -404,7 +494,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                                 >
                                     Try again
                                 </button>
-                                <button type="button" className={`${mainButton} ${size}`} onClick={() => save(stage.nextText)}>
+                                <button type="button" className={`${mainButton} ${size}`} onClick={() => save(stage.rewrite)}>
                                     Keep
                                 </button>
                             </div>
