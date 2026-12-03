@@ -34,6 +34,7 @@ import { prepareLibraryStorySelection } from '@/domain/lifecycle';
 import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
 
 import { copyVerboseLogToClipboard } from '@/services/browser';
+import { exportSceneAudioDramaTxt, type StoryExportInput } from '@/services/export';
 
 import {
     diskSettingsVault,
@@ -1623,15 +1624,7 @@ import {
 
                 if (story.writing_mode === 'audio_drama') {
                     try {
-                        const blob = new Blob([text.trim()], { type: "text/plain" });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement("a");
-                        link.href = url;
-                        link.download = `${story.title ? story.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() : 'untitled'}_scene_${scene.number}_drama.txt`;
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        URL.revokeObjectURL(url);
+                        exportSceneAudioDramaTxt(story as StoryExportInput, seq + 1, sc + 1, text.trim());
                         showToast("Scene exported as Audio Drama txt.", "success");
                     } catch (err) {
                         showToast("Export failed: " + (err as Error).message, "error");

@@ -20,11 +20,14 @@ import type {
     ExportLedgerFact,
     StoryExportInput
 } from './audioDramaTxtExport';
+import { buildStoryExportFilename } from './exportFilename';
 
 export interface EpubExportDependencies {
     imageStore?: Pick<ImageStore, 'getImage'>;
     audioStore?: Pick<AudioStore, 'getAllStoryAudioRecords'> &
         Partial<Pick<AudioStore, 'getAllStorySequenceAudioRecords'>>;
+    increment?: boolean;
+    date?: Date;
 }
 
 export interface EpubExportResult {
@@ -178,8 +181,6 @@ export async function buildStoryEpubBlob(
     const targetAudioStore = deps.audioStore ?? defaultAudioStore;
 
     const zip = new JSZip();
-    const cleanTitle = story.title ? story.title : 'My Story';
-    const safeFilename = cleanTitle.replace(/[^a-zA-Z0-9]/g, '_');
 
     // Fetch all image keys for this story from IndexedDB / Disk Vault
     const imagesMap: Record<string, string> = {};
@@ -1162,7 +1163,12 @@ ${navListItems}
 
     // 7. Generate
     const content = await zip.generateAsync({ type: 'blob' });
-    const filename = `ellipsisprose_export_${safeFilename}_${new Date().toISOString().slice(0, 10)}.epub`;
+    const filename = buildStoryExportFilename(story, {
+        format: 'epub',
+        ext: 'epub',
+        date: deps.date,
+        increment: deps.increment ?? false
+    });
     return {
         blob: content,
         filename,
@@ -1175,7 +1181,10 @@ export async function exportStoryEpub(
     story: StoryExportInput,
     deps: EpubExportDependencies = {}
 ): Promise<EpubExportResult> {
-    const result = await buildStoryEpubBlob(story, deps);
+    const result = await buildStoryEpubBlob(story, {
+        ...deps,
+        increment: deps.increment ?? true
+    });
     const url = URL.createObjectURL(result.blob);
     const link = document.createElement('a');
     link.href = url;

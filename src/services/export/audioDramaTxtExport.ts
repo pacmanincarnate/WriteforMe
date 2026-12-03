@@ -11,6 +11,7 @@ import {
 } from '@/domain/audio';
 import { actForSequence, parseActNumber } from '@/domain/story';
 import type { ProseEntry, Sequence } from '@/types';
+import { buildStoryExportFilename, formatSceneScopeTag } from './exportFilename';
 
 export interface ExportLegacyChapter {
     number?: number;
@@ -59,11 +60,6 @@ function extractProseString(proseObj: ProseEntry | string | undefined): string {
 /** Builds a printable multi-voice Audio Drama script and returns script text, filename, and exported scene count. */
 export function buildAudioDramaTxtScript(story: StoryExportInput): AudioDramaTxtBuildResult {
     const cleanTitle = story.title ? story.title.trim() : 'Untitled Audio Drama';
-    const safeFilename =
-        cleanTitle
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '_')
-            .replace(/^_+|_+$/g, '') || 'audio_drama';
 
     let output = '';
     output += `================================================================================\n`;
@@ -166,7 +162,11 @@ export function buildAudioDramaTxtScript(story: StoryExportInput): AudioDramaTxt
 
     return {
         content: output,
-        filename: `${safeFilename}_audio_drama.txt`,
+        filename: buildStoryExportFilename(story, {
+            format: 'audio_drama_txt',
+            ext: 'txt',
+            increment: false
+        }),
         sceneCount: totalScenesExported
     };
 }
@@ -178,14 +178,44 @@ export function exportAudioDramaTxt(story: StoryExportInput): AudioDramaTxtBuild
         return result;
     }
 
+    const filename = buildStoryExportFilename(story, {
+        format: 'audio_drama_txt',
+        ext: 'txt',
+        increment: true
+    });
     const blob = new Blob([result.content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = result.filename;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    return result;
+    return { ...result, filename };
+}
+
+/** Downloads a single scene's Audio Drama `.txt` script and returns its filename. */
+export function exportSceneAudioDramaTxt(
+    story: StoryExportInput,
+    seqNum: number,
+    sceneNum: number,
+    content: string
+): string {
+    const filename = buildStoryExportFilename(story, {
+        format: `scene_drama_txt:${seqNum}.${sceneNum}`,
+        scopeTag: formatSceneScopeTag(seqNum, sceneNum),
+        ext: 'txt',
+        increment: true
+    });
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    return filename;
 }
