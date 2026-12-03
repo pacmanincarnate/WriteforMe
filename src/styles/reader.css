@@ -553,3 +553,43 @@
         ::highlight(passage-target) {
             background-color: rgba(201, 169, 110, 0.32);
         }
+
+        /* A change to a passage: the words a rewrite or hand edit put in, marked in the scene
+           after saving and in the redline before it; and the words it took out. The underline
+           is there so the mark does not rest on colour alone. */
+        ::highlight(passage-added) {
+            background-color: rgba(64, 160, 120, 0.26);
+            text-decoration: underline rgba(4, 120, 87, 0.55) 1px;
+        }
+
+        ins.passage-added {
+            background-color: rgba(64, 160, 120, 0.26);
+            text-decoration: underline rgba(4, 120, 87, 0.55) 1px;
+            text-underline-offset: 0.22em;
+            border-radius: 0.2em;
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+        }
+
+        .dark ::highlight(passage-added),
+        [data-theme="dark"] ::highlight(passage-added) {
+            background-color: rgba(110, 200, 160, 0.3);
+            text-decoration-color: rgba(150, 225, 190, 0.7);
+        }
+
+        .dark ins.passage-added,
+        [data-theme="dark"] ins.passage-added {
+            background-color: rgba(110, 200, 160, 0.3);
+            text-decoration-color: rgba(150, 225, 190, 0.7);
+        }
+
+        del.passage-cut {
+            color: var(--ink-600);
+            text-decoration: line-through var(--ink-400) 1px;
+        }
+
+        /* Struck words running straight into their replacement read as one word. */
+        del.passage-cut + ins.passage-added {
+            margin-left: 0.25em;
+        }
+
