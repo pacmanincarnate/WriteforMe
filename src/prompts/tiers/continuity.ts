@@ -140,7 +140,7 @@ Output format:
   "cast_updates": [
     {
       "name": "Character Name",
-      "append_history": "new history to append",
+      "append_history": "Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).",
       "append_story_events": "new event description to append",
       "update_goals": "how their active yearning, emotional drive, or personal stakes deepened or evolved in this scene (focus on human drive rather than a dry task checklist)"
     }

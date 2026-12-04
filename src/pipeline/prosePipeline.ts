@@ -1498,6 +1498,7 @@ ${dynamicBannedList.map((p) => `- ${p}`).join('\n')}
             currentSceneCritique: forceFullRewrite ? '' : existingCritique,
             sequenceData,
             sceneNumber: s + 1,
+            currentCoord: `${Number(sequenceData?.number || seq + 1)}.${s + 1}`,
             forceFullRewrite,
             slopConfig,
             bannedPhrases

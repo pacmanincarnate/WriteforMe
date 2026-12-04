@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     consolidateCastMember,
@@ -13,6 +15,8 @@ import {
     type WorldUpdateStoryState
 } from '@/domain/continuity/worldUpdates';
 import { cleanPreservedCastMember } from '@/domain/lifecycle/rollback';
+import { PROMPTS } from '@/prompts';
+import { executeLocalTool } from '@/services/llm/tools';
 import { applyCastNestedFieldUpdate } from '@/views/cast/CastView';
 import type { CastDetails, CastMember, CastTimelineEntry } from '@/types';
 
@@ -478,5 +482,136 @@ describe('Cast Timeline: CastView manual edit clears stale entries', () => {
         );
         expect(afterEventsEdit.story_events).toBe('User rewritten events.');
         expect(afterEventsEdit.story_event_entries).toEqual([]);
+    });
+});
+
+describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped Tool Reads', () => {
+    it('restricts append_history to pre-story backstory only in continuity.ts and continuityPipeline.ts', () => {
+        const expectedRule =
+            'Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).';
+
+        expect(PROMPTS.archivist).toContain(`"append_history": "${expectedRule}"`);
+
+        const pipelineSrc = fs.readFileSync(
+            path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts'),
+            'utf8'
+        );
+        expect(pipelineSrc).toContain(`"append_history": "${expectedRule}"`);
+    });
+
+    it('inspect_character_state excludes > currentCoord history_entries and story_event_entries while preserving <= currentCoord and baseline', () => {
+        const story = {
+            cast: [
+                {
+                    id: 'C1',
+                    name: 'Clara Vance',
+                    role: 'Protagonist',
+                    core_flaw: 'Trusts nobody',
+                    core_desire: 'Uncover the harbor truth',
+                    details: {
+                        history:
+                            'Raised at the lighthouse.\n[New]: Author note.\n[New]: Found the brass key.\n[New]: Burned the harbor ledger.',
+                        history_entries: [
+                            { coord: 'user', text: 'Author note.', source: 'user' as const },
+                            { coord: '1.2', text: 'Found the brass key.', source: 'archivist' as const },
+                            { coord: '2.3', text: 'Burned the harbor ledger.', source: 'archivist' as const }
+                        ],
+                        story_events:
+                            'Arrived at the pier.\n- Unlocked the boathouse.\n- Escaped on the cutter.',
+                        story_event_entries: [
+                            { coord: '1.1', text: 'Unlocked the boathouse.', source: 'archivist' as const },
+                            { coord: '2.3', text: 'Escaped on the cutter.', source: 'archivist' as const }
+                        ]
+                    }
+                }
+            ],
+            character_states: {
+                'Clara Vance': {
+                    physical_state: 'Soaked from rain',
+                    emotional_state: 'Wary',
+                    unresolved_tension: 'Who tipped off the harbor master?'
+                }
+            }
+        };
+
+        // Rewriting scene 1.2: should include baseline, user, 1.1, 1.2; must NOT leak 2.3
+        const resWithState = executeLocalTool(
+            'inspect_character_state',
+            { character_id: 'Clara Vance' },
+            { story, sequenceData: { number: 1 }, sceneNumber: 2 }
+        ) as { found: boolean; state: Record<string, unknown> };
+
+        expect(resWithState.found).toBe(true);
+        expect(resWithState.state.history).toBe(
+            'Raised at the lighthouse.\n[New]: Author note.\n[New]: Found the brass key.'
+        );
+        expect(resWithState.state.history).not.toContain('Burned the harbor ledger.');
+        expect(resWithState.state.story_events).toBe('Arrived at the pier.\n- Unlocked the boathouse.');
+        expect(resWithState.state.story_events).not.toContain('Escaped on the cutter.');
+
+        // Fallback branch when character_states has no entry for the character
+        const storyWithoutCharState = {
+            ...story,
+            character_states: {}
+        };
+        const resFallback = executeLocalTool(
+            'inspect_character_state',
+            { character_id: 'Clara Vance' },
+            { story: storyWithoutCharState, currentCoord: '1.2' }
+        ) as { found: boolean; state: Record<string, unknown> };
+
+        expect(resFallback.found).toBe(true);
+        expect(resFallback.state.history).toBe(
+            'Raised at the lighthouse.\n[New]: Author note.\n[New]: Found the brass key.'
+        );
+        expect(resFallback.state.story_events).toBe('Arrived at the pier.\n- Unlocked the boathouse.');
+    });
+
+    it('inspect_character_state preserves secret_vault mask.history_mask over coordinate-scoped history', () => {
+        const story = {
+            cast: [
+                {
+                    id: 'C1',
+                    name: 'Clara Vance',
+                    role: 'Protagonist',
+                    details: {
+                        history: 'Raised at the lighthouse.\n[New]: Secretly stole the cipher.',
+                        history_entries: [
+                            { coord: '1.1', text: 'Secretly stole the cipher.', source: 'archivist' as const }
+                        ]
+                    }
+                }
+            ],
+            character_states: {
+                'Clara Vance': {
+                    emotional_state: 'Guilty about stealing the cipher'
+                }
+            },
+            secret_vault: [
+                {
+                    status: 'hidden',
+                    truth: 'stole the cipher',
+                    reveal_anchor: { sequence_number: 5 },
+                    cover_story: {
+                        character_masks: {
+                            'Clara Vance': {
+                                apparent_flaw: 'Overly cautious',
+                                history_mask: 'Raised at the lighthouse; has never touched a cipher.'
+                            }
+                        }
+                    }
+                }
+            ]
+        };
+
+        const res = executeLocalTool(
+            'inspect_character_state',
+            { character_id: 'Clara Vance' },
+            { story, sequenceData: { number: 1 }, sceneNumber: 2 }
+        ) as { found: boolean; state: Record<string, unknown> };
+
+        expect(res.found).toBe(true);
+        expect(res.state.history).toBe('Raised at the lighthouse; has never touched a cipher.');
+        expect(res.state.history).not.toContain('Secretly stole the cipher.');
     });
 });
