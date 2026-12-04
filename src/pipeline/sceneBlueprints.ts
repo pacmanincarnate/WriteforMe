@@ -23,6 +23,7 @@ import {
     pruneStoryMemoryForSequence,
     renderStorySoFar,
     resolveSequenceParentAct,
+    selectActivePropositionsForPrompt,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
@@ -623,15 +624,36 @@ export async function generateScenes(
         const worldPrimerBlock = formatLoreForPrompt(asString(storyToUse.world_primer) || null, null);
         const sequenceLoreBlock = formatLoreForPrompt(null, seqLoreDocs);
 
-        const castRosterBlock = `<cast_roster>\n${asArray<CastMember & Record<string, unknown>>(storyToUse.cast).map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
+        const storyCastList = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
+        const castRosterBlock = `<cast_roster>\n${storyCastList.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
+        const seqCastNamesRaw = [
+            ...asArray<unknown>(currentSequence.cast_names),
+            ...asArray<unknown>(currentSequence.characters),
+            ...asArray<unknown>(currentSequence.active_cast),
+            ...(currentSequence.pov_character ? [currentSequence.pov_character] : [])
+        ]
+            .map((v) => asString(v).trim().toLowerCase())
+            .filter(Boolean);
+        const matchedSeqCast =
+            seqCastNamesRaw.length > 0
+                ? storyCastList.filter((c) => {
+                      const cName = asString(c.name).trim().toLowerCase();
+                      const cId = asString(c.id).trim().toLowerCase();
+                      return seqCastNamesRaw.some(
+                          (n) => (cName && (cName === n || cName.includes(n))) || (cId && cId === n)
+                      );
+                  })
+                : [];
+        const activeCastInSeq = matchedSeqCast.length > 0 ? matchedSeqCast : storyCastList;
         const epGraph = ensureEpistemicGraph(storyToUse as ContinuityStoryState);
-        const epPropLines = Object.values(epGraph.propositions || {})
-            .filter((p) => !p.secret_id)
-            .slice(0, 15)
-            .map(
-                (p) =>
-                    `- Proposition [${p.id}]: "${p.claim_text}" (Objective Status: ${p.objective_truth})`
-            );
+        const epPropLines = selectActivePropositionsForPrompt(epGraph, activeCastInSeq, {
+            limit: 20,
+            includeRootLies: true,
+            excludeSecrets: true
+        }).map(
+            (p) =>
+                `- Proposition [${p.id}]: "${p.claim_text}" (Objective Status: ${p.objective_truth})`
+        );
         const seqSecretLines = Array.isArray(storyToUse.secret_vault)
             ? asArray<Record<string, unknown>>(storyToUse.secret_vault).map(
                   (s) =>

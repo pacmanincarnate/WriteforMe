@@ -550,8 +550,122 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
     graph.holds_belief_edges = holds;
     graph.second_order_edges = secondOrder;
     normalizeEpistemicGraphShape(graph);
+    deduplicateActiveBeliefEdges(graph, storyState);
     storyState.epistemic_graph = graph;
     return graph;
+}
+
+/**
+ * Enforces the single-active-edge invariant per `(holder_id, proposition_id)` on `holds_belief_edges`.
+ * When multiple non-archived, non-invalidated edges exist for the same pair, keeps the latest
+ * (highest `acquired_at_scene`, tie-breaking by last array index) and invalidates older duplicates.
+ */
+function deduplicateActiveBeliefEdges(
+    graph: EpistemicGraph,
+    storyState: ContinuityStoryState = {}
+): void {
+    const edges = Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
+    const groups = new Map<string, Array<{ edge: EpistemicBeliefEdge; index: number }>>();
+
+    edges.forEach((edge, index) => {
+        if (
+            !edge ||
+            edge.archived ||
+            (edge.invalidated_at_scene !== null && edge.invalidated_at_scene !== undefined)
+        ) {
+            return;
+        }
+        const key = `${edge.holder_id}::${edge.proposition_id}`;
+        const bucket = groups.get(key);
+        if (bucket) {
+            bucket.push({ edge, index });
+        } else {
+            groups.set(key, [{ edge, index }]);
+        }
+    });
+
+    groups.forEach((entries) => {
+        if (entries.length <= 1) return;
+        let winner = entries[0];
+        for (let i = 1; i < entries.length; i++) {
+            const candidate = entries[i];
+            const cmp = compareSceneCoordinates(
+                candidate.edge.acquired_at_scene || '0.0',
+                winner.edge.acquired_at_scene || '0.0',
+                storyState
+            );
+            if (cmp > 0 || (cmp === 0 && candidate.index > winner.index)) {
+                winner = candidate;
+            }
+        }
+        const invalidationCoord = winner.edge.acquired_at_scene || '0.0';
+        entries.forEach(({ edge }) => {
+            if (edge !== winner.edge) {
+                edge.invalidated_at_scene = invalidationCoord;
+            }
+        });
+    });
+}
+
+/**
+ * Selects active epistemic propositions for prompt injection, prioritizing emergent
+ * (non-root) propositions over `HOLDS_ROOT_LIE` / `NEEDS_TRUTH` and scoping root items
+ * to `activeCast` so root character-arc entries never crowd out emergent story facts.
+ */
+export function selectActivePropositionsForPrompt(
+    graph: EpistemicGraph,
+    activeCast: Array<{ id?: string; name?: string }> = [],
+    options?: { limit?: number; includeRootLies?: boolean; excludeSecrets?: boolean }
+): EpistemicProposition[] {
+    const limit = typeof options?.limit === 'number' ? options.limit : 20;
+    const includeRootLies = options?.includeRootLies !== false;
+    const excludeSecrets = Boolean(options?.excludeSecrets);
+
+    const activeCastIds = new Set<string>();
+    (Array.isArray(activeCast) ? activeCast : []).forEach((c) => {
+        if (!c) return;
+        if (c.id) activeCastIds.add(normalizeEntityId(c.id));
+        if (c.name) activeCastIds.add(normalizeEntityId(c.name));
+    });
+
+    const isCastRelated = (p: EpistemicProposition): boolean => {
+        if (activeCastIds.size === 0) return false;
+        const subId = p.subject_id ? normalizeEntityId(p.subject_id) : '';
+        const objId = p.object_id ? normalizeEntityId(p.object_id) : '';
+        return (Boolean(subId) && activeCastIds.has(subId)) || (Boolean(objId) && activeCastIds.has(objId));
+    };
+
+    const validProps = Object.values(graph?.propositions || {}).filter((p) => {
+        if (!p) return false;
+        if (p.world_valid_to_scene !== null && p.world_valid_to_scene !== undefined) return false;
+        if (excludeSecrets && Boolean(p.secret_id)) return false;
+        return true;
+    });
+
+    const isRootPredicate = (predicate: string): boolean =>
+        predicate === 'HOLDS_ROOT_LIE' || predicate === 'NEEDS_TRUTH';
+
+    const emergent = validProps.filter((p) => !isRootPredicate(p.predicate));
+    emergent.sort((a, b) => {
+        if (activeCastIds.size > 0) {
+            const aRel = isCastRelated(a) ? 1 : 0;
+            const bRel = isCastRelated(b) ? 1 : 0;
+            if (aRel !== bRel) return bRel - aRel;
+        }
+        return compareSceneCoordinates(
+            b.world_valid_from_scene || '0.0',
+            a.world_valid_from_scene || '0.0'
+        );
+    });
+
+    const scopedRoot = includeRootLies
+        ? validProps.filter((p) => {
+              if (!isRootPredicate(p.predicate)) return false;
+              return activeCastIds.size === 0 || isCastRelated(p);
+          })
+        : [];
+
+    return [...emergent, ...scopedRoot].slice(0, Math.max(0, limit));
 }
 
 /** Archives second-order deception edges once a secret is revealed on page. */
@@ -1355,15 +1469,24 @@ export async function commitEpistemicSceneDeltas(
 
         if (!propId) continue;
 
-        const existingEdge = graph.holds_belief_edges.find(
+        const existingEdges = graph.holds_belief_edges.filter(
             (e) =>
                 e.holder_id === holderId &&
                 e.proposition_id === propId &&
                 isBeliefActiveAt(e, sceneCoord, storyState)
         );
-        if (existingEdge) {
-            existingEdge.invalidated_at_scene = sceneCoord;
-        }
+        existingEdges.forEach((e) => {
+            e.invalidated_at_scene = sceneCoord;
+        });
+        const existingEdge = existingEdges.reduce<EpistemicBeliefEdge | undefined>((latest, e) => {
+            if (!latest) return e;
+            const cmp = compareSceneCoordinates(
+                e.acquired_at_scene || '0.0',
+                latest.acquired_at_scene || '0.0',
+                storyState
+            );
+            return cmp >= 0 ? e : latest;
+        }, undefined);
 
         const newEdge: EpistemicBeliefEdge = {
             id: `hb_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,

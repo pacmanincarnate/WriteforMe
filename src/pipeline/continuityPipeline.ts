@@ -25,6 +25,7 @@ import {
     renderStorySoFar,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta,
+    selectActivePropositionsForPrompt,
     upsertSceneMemoryDelta,
     type ContinuityStoryState,
     type WorldUpdatesPayload
@@ -639,8 +640,11 @@ export async function runArchivistForScene(
                 ? `<target_epistemic_deltas>\n${JSON.stringify(targetDeltas, null, 2)}\n</target_epistemic_deltas>\n`
                 : '';
         const epGraphForArchivist = ensureEpistemicGraph(storyState as ContinuityStoryState);
-        const activePropsList = Object.values(epGraphForArchivist.propositions || {})
-            .slice(0, 20)
+        const activePropsList = selectActivePropositionsForPrompt(
+            epGraphForArchivist,
+            activeCast,
+            { limit: 25, includeRootLies: true }
+        )
             .map((p) => `- ${p.id}: "${p.claim_text}" (Truth: ${p.objective_truth})`)
             .join('\n');
         const activePropsBlock = activePropsList
