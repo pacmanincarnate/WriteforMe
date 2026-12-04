@@ -3,7 +3,8 @@
  * Legacy chapter-to-8-sequence story migration and schema/voice/blueprint hydration pass.
  */
 
-import type { Act, CastMember, Sequence, Story, StoryMemory } from '@/types';
+import type { Act, CastMember, Sequence, Story, StoryMemory, StoryMemorySceneEntry } from '@/types';
+import { consolidateCastMember, isCastFieldLocked } from '@/domain/cast';
 import { moveSheetOutOfInterview } from '@/domain/imports';
 import type { AudioStoryLike } from '@/domain/audio';
 import {
@@ -107,19 +108,44 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     if (!storyData || typeof storyData !== 'object') return storyData;
     const story = { ...(storyData as unknown as MigratedStory) };
 
-    if (Array.isArray(story.cast)) story.cast = story.cast.map((member) => moveSheetOutOfInterview(member));
+    // 1. Fold legacy `characters` -> `cast` and delete `characters`
+    if (Array.isArray((story as Record<string, unknown>).characters)) {
+        if (!Array.isArray(story.cast) || story.cast.length === 0) {
+            story.cast = (story as Record<string, unknown>).characters as MigrationCastMember[];
+        }
+        delete (story as Record<string, unknown>).characters;
+    }
+
+    // 2. Consolidate cast members & migrate lock keys
+    const nextUserEdited: Record<string, boolean> = {};
+    if (story.user_edited && typeof story.user_edited === 'object') {
+        for (const [k, v] of Object.entries(story.user_edited)) {
+            if (v) nextUserEdited[k] = true;
+        }
+    }
+    if (Array.isArray(story.cast)) {
+        story.cast = story.cast.map((member, idx) =>
+            consolidateCastMember(
+                moveSheetOutOfInterview(member) as Record<string, unknown>,
+                idx,
+                nextUserEdited
+            ) as MigrationCastMember
+        );
+    }
+    if (Object.keys(nextUserEdited).length > 0 || story.user_edited) {
+        story.user_edited = nextUserEdited;
+    }
+
+    // 3. Fold legacy `narrator_voice_profile` -> `narrator_vocal_cadence`
+    const legacyNarratorVoice = (story as Record<string, unknown>).narrator_voice_profile;
+    if (typeof legacyNarratorVoice === 'string' && legacyNarratorVoice.trim() && !story.narrator_vocal_cadence) {
+        story.narrator_vocal_cadence = legacyNarratorVoice.trim();
+    }
+    delete (story as Record<string, unknown>).narrator_voice_profile;
 
     story.continuity_ledger = Array.isArray(story.continuity_ledger)
         ? story.continuity_ledger
         : [];
-    story.knowledge_graph =
-        story.knowledge_graph &&
-        typeof story.knowledge_graph === 'object' &&
-        Array.isArray(story.knowledge_graph.nodes) &&
-        Array.isArray(story.knowledge_graph.edges)
-            ? story.knowledge_graph
-            : { nodes: [], edges: [] };
-    story.event_log = Array.isArray(story.event_log) ? story.event_log : [];
     if (Array.isArray(story.lore)) {
         story.lore = migrateLoreTitles(story.lore);
     }
@@ -227,6 +253,26 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
 
     if (Array.isArray(story.sequences) && story.sequences.length > 0) {
         story.sequences = normalizeSequences(story.sequences) as Sequence[];
+        story.sequences.forEach((seq, seqIdx) => {
+            if (Array.isArray(seq.scenes)) {
+                seq.scenes = seq.scenes.map((sc, scIdx) =>
+                    normalizeSceneBlueprint(
+                        (sc as Record<string, unknown>) || {},
+                        scIdx,
+                        Number(seq.number) || seqIdx + 1,
+                        story.cast || []
+                    )
+                );
+            }
+        });
+    }
+
+    if (Array.isArray((story as Record<string, unknown>).bridge_scenes)) {
+        (story as Record<string, unknown>).bridge_scenes = (
+            (story as Record<string, unknown>).bridge_scenes as Array<Record<string, unknown>>
+        ).map((bs, idx) =>
+            normalizeSceneBlueprint(bs || {}, idx, 1, story.cast || [])
+        );
     }
 
     if (Array.isArray(story.acts) && story.acts.length > 0) {
@@ -340,32 +386,25 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
         story.character_states = {};
     }
     story.character_states = repairCharacterStates(story.character_states, story.cast);
+    for (const state of Object.values(story.character_states)) {
+        if (state && typeof state === 'object') {
+            delete state.goals;
+            delete state.vocal_cadence;
+        }
+    }
     if (Array.isArray(story.cast)) {
         story.cast.forEach((c, cIdx) => {
             if (!c || !c.name) return;
-            const isUserEditedCadence = Boolean(
-                c.user_edited_cadence ||
-                    story.user_edited?.[`cast.${c.name}.vocal_cadence`] ||
-                    story.user_edited?.[`cast.${cIdx}.vocal_cadence`]
-            );
+            const isUserEditedCadence = isCastFieldLocked(story, c, 'vocal_cadence', cIdx);
             if (!isUserEditedCadence || !String(c.vocal_cadence || '').trim()) {
                 c.vocal_cadence = getVoiceDescriptionForCharacter(c, audioStory);
             }
             if (typeof c.voice_seed !== 'number' || !Number.isFinite(c.voice_seed)) {
                 c.voice_seed = getDeterministicVoiceSeed(c, audioStory);
             }
-            const isUserEditedRefText = Boolean(
-                c.user_edited_reference_text ||
-                    story.user_edited?.[`cast.${c.name}.reference_text`] ||
-                    story.user_edited?.[`cast.${cIdx}.reference_text`]
-            );
+            const isUserEditedRefText = isCastFieldLocked(story, c, 'reference_text', cIdx);
             if (!isUserEditedRefText) {
-                const interviewSrc =
-                    c.details?.deep_profile ||
-                    c.interview_psychology ||
-                    c.deep_profile ||
-                    c.canonical_interview_voice ||
-                    '';
+                const interviewSrc = c.details?.deep_profile || '';
                 if (isLegacyInterviewSample(c.voice_sample, interviewSrc)) {
                     c.voice_sample = spokenSample(interviewSrc);
                 }
@@ -388,12 +427,8 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
                     physical_state: 'Standard active condition',
                     emotional_state: c.core_flaw || 'Baseline tension',
                     unresolved_tension: c.core_flaw || '',
-                    location: 'Active scene',
-                    goals: c.core_desire || c.details?.goals || '',
-                    vocal_cadence: c.vocal_cadence
+                    location: 'Active scene'
                 };
-            } else {
-                story.character_states![c.name].vocal_cadence = c.vocal_cadence;
             }
         });
     }
@@ -430,13 +465,15 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
                   '';
         return typeof txt === 'string' && txt.trim().length > 0;
     });
+    const legacyEventLog = Array.isArray(story.event_log) ? story.event_log : [];
     story.story_memory = ensureStoryMemory(story.story_memory);
-    if (!hasDraftedProse) {
+    if (!hasDraftedProse && legacyEventLog.length === 0) {
         if (story.story_so_far) {
             story.story_so_far = '';
         }
         story.story_memory = createEmptyStoryMemory();
     } else if (
+        hasDraftedProse &&
         story.story_so_far &&
         Object.keys(story.story_memory.acts).length === 0 &&
         Object.keys(story.story_memory.sequences).length === 0 &&
@@ -448,6 +485,70 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
             story.story_so_far = cleanedLegacy;
         }
     }
+
+    // Backfill story_memory.scenes from legacy event_log when story_memory.scenes is empty
+    if (Object.keys(story.story_memory.scenes).length === 0 && legacyEventLog.length > 0) {
+        const backfilledScenes: Record<string, StoryMemorySceneEntry> = {};
+        legacyEventLog.forEach((rawEv, idx) => {
+            if (!rawEv || typeof rawEv !== 'object') return;
+            const ev = rawEv as Record<string, unknown>;
+            const synopsis = String(
+                ev.summary || (Array.isArray(ev.key_events) ? ev.key_events.join(' ') : '') || ''
+            ).trim();
+            if (!synopsis) return;
+
+            let seqIdx = 0;
+            let sceneIdx = idx;
+            let sceneNumber = `1.${idx + 1}`;
+            const rawSceneId = typeof ev.scene_id === 'string' ? ev.scene_id.trim() : '';
+            const dotMatch = /^(\d+)\.(\d+)$/.exec(rawSceneId);
+            const dashMatch = /^(\d+)-(\d+)$/.exec(rawSceneId);
+            if (dotMatch) {
+                const seqNum = Math.max(1, Number(dotMatch[1]));
+                const scNum = Math.max(1, Number(dotMatch[2]));
+                seqIdx = seqNum - 1;
+                sceneIdx = scNum - 1;
+                sceneNumber = `${seqNum}.${scNum}`;
+            } else if (dashMatch) {
+                seqIdx = Number(dashMatch[1]);
+                sceneIdx = Number(dashMatch[2]);
+                sceneNumber = `${seqIdx + 1}.${sceneIdx + 1}`;
+            } else if (typeof ev.sequence === 'number' && typeof ev.scene === 'number') {
+                seqIdx = Math.max(0, ev.sequence);
+                sceneIdx = Math.max(0, ev.scene);
+                sceneNumber = `${seqIdx + 1}.${sceneIdx + 1}`;
+            }
+
+            const key = `${seqIdx}-${sceneIdx}`;
+            const sceneList = Array.isArray(story.scenes?.[String(seqIdx)])
+                ? (story.scenes?.[String(seqIdx)] as Array<Record<string, unknown>>)
+                : [];
+            const matchingScene = sceneList[sceneIdx];
+            const title =
+                typeof matchingScene?.title === 'string' && matchingScene.title.trim()
+                    ? matchingScene.title.trim()
+                    : `Scene ${sceneNumber}`;
+            const updatedAt = typeof ev.timestamp === 'number' ? ev.timestamp : Date.now();
+
+            backfilledScenes[key] = {
+                key,
+                seqIdx,
+                sceneIdx,
+                sceneNumber,
+                title,
+                synopsis,
+                updatedAt
+            };
+        });
+        story.story_memory = {
+            ...story.story_memory,
+            scenes: backfilledScenes
+        };
+    }
+
+    delete story.knowledge_graph;
+    delete story.event_log;
+    delete (story as Record<string, unknown>).graph_edges;
 
     if (!Array.isArray(story.slop_allowlist)) {
         story.slop_allowlist = [];

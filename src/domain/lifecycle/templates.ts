@@ -35,13 +35,10 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     prose: Record<string, unknown>;
     continuity_ledger: unknown[];
     relationships: Record<string, unknown>;
-    graph_edges: unknown[];
-    knowledge_graph: { nodes: unknown[]; edges: unknown[] };
     secret_vault: unknown[];
     epistemic_graph: EpistemicGraph;
     editorial_harness: unknown | null;
     slop_allowlist: unknown[];
-    event_log: unknown[];
     generation_ranges: {
         scenes_per_sequence: {
             min: number;
@@ -78,13 +75,10 @@ export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTe
         prose: {},
         continuity_ledger: [],
         relationships: {},
-        graph_edges: [],
-        knowledge_graph: { nodes: [], edges: [] },
         secret_vault: [],
         epistemic_graph: initEpistemicGraph(),
         editorial_harness: null,
         slop_allowlist: [],
-        event_log: [],
         generation_ranges: {
             scenes_per_sequence: {
                 min: 3,

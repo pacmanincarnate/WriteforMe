@@ -31,7 +31,6 @@ export interface SceneBlueprint {
     type?: string;
     pov_character?: string;
     characters_present?: string[];
-    cast_names?: string[];
     cast_ids?: string[];
     location?: string;
     setting?: string;
@@ -46,6 +45,15 @@ export interface SceneBlueprint {
     [key: string]: unknown;
 }
 
+export interface CastDetails {
+    deep_profile?: string;
+    appearance?: string;
+    history?: string;
+    story_events?: string;
+    aliases?: unknown[];
+    [key: string]: unknown;
+}
+
 export interface CastMember {
     id?: string;
     name: string;
@@ -53,8 +61,13 @@ export interface CastMember {
     core_flaw?: string;
     core_desire?: string;
     vocal_cadence?: string;
+    super_objective?: string;
+    corner_role?: string;
+    secret_id?: string;
+    reference_text?: string;
+    audio_voice_id?: string;
     voice_seed?: number | string;
-    details?: Record<string, unknown>;
+    details?: CastDetails;
     [key: string]: unknown;
 }
 
@@ -181,7 +194,9 @@ export interface Story {
         tense?: string;
     };
     cast?: CastMember[];
-    characters?: CastMember[];
+    user_edited?: Record<string, boolean | undefined>;
+    narrator_vocal_cadence?: string;
+    narrator_voice_seed?: number;
     acts?: Act[];
     sequences?: Sequence[];
     scenes?: Record<string, SceneBlueprint[]>;

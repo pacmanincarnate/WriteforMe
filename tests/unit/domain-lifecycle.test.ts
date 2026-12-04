@@ -155,6 +155,10 @@ describe('Lifecycle Domain: rollback and migration', () => {
         expect(migrated.story_so_far).toBe('');
         expect(typeof migrated.narrator_vocal_cadence).toBe('string');
         expect((migrated.lore as Array<{ topic: string }>)[0].topic).toContain('Oakhaven');
+        expect(migrated.knowledge_graph).toBeUndefined();
+        expect(migrated.event_log).toBeUndefined();
+        expect(migrated.graph_edges).toBeUndefined();
+        expect(migrated.characters).toBeUndefined();
     });
 });
 
