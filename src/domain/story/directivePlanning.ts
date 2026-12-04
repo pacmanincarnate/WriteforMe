@@ -98,13 +98,10 @@ export function getSceneActiveCast(
         return out;
     };
 
-    const castNames = flattenList(scene.cast_names);
     const castIds = flattenList(scene.cast_ids);
     const presNames = flattenList(scene.characters_present);
-    const chars = flattenList(scene.characters);
-    const scCast = flattenList(scene.cast);
 
-    const allIdentifiers = [...castIds, ...castNames, ...presNames, ...chars, ...scCast];
+    const allIdentifiers = [...castIds, ...presNames];
 
     let activeCast = castList.filter((ch) => {
         const chName = (ch.name || '').trim().toLowerCase();
@@ -218,11 +215,11 @@ export function canonicalizeModalityHand(
     return Array.isArray(fallback) ? fallback : [];
 }
 
-/** Resolves `cast_ids`, `cast_names`, and `characters_present` from raw cast inputs. */
+/** Resolves `cast_ids` and `characters_present` from raw cast inputs. */
 export function resolveSceneCastFields(
     rawCast: unknown,
     storyCast: ReadonlyArray<{ id?: string; name?: string }> = []
-): { cast_ids: string[]; cast_names: string[]; characters_present: string[] } {
+): { cast_ids: string[]; characters_present: string[] } {
     const parsedCast = Array.isArray(rawCast)
         ? rawCast
               .map((n) =>
@@ -247,12 +244,12 @@ export function resolveSceneCastFields(
         })
         .filter(Boolean);
 
-    const castNames = castIds.map((id, idx) => {
+    const charactersPresent = castIds.map((id, idx) => {
         const char = (storyCast || []).find((c) => c.id === id);
         return char?.name || parsedCast[idx];
     });
 
-    return { cast_ids: castIds, cast_names: castNames, characters_present: [...castNames] };
+    return { cast_ids: castIds, characters_present: charactersPresent };
 }
 
 /** Appends a future-mandate bullet line to an existing text block without duplicating identical text. */
@@ -409,7 +406,7 @@ export function parseDirectivePlan(planText: string): DirectivePlan {
                 details.mode_override = modeVal;
             }
             setIfPresent('scene_type');
-            setIfPresent('cast_names', 'characters_present');
+            setIfPresent('characters_present', 'cast_names');
             setIfPresent('act_mandate', 'mandate');
             setIfPresent('core_tension');
             setIfPresent('thematic_reversal');

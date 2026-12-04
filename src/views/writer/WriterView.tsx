@@ -83,8 +83,7 @@ function parseLooseCharacterList(val: unknown): string[] {
 
 function buildDraftFromScene(sc: WriterSceneRecord): SceneBlueprintDraft {
     const vs = parseValueShiftInput(sc.value_shift);
-    const presDraftChars = extractCleanNames(sc.characters_present);
-    const chars = presDraftChars.length > 0 ? presDraftChars : extractCleanNames(sc.cast_names);
+    const chars = extractCleanNames(sc.characters_present);
 
     const deltas: WriterTargetEpistemicDelta[] = Array.isArray(sc.target_epistemic_deltas)
         ? sc.target_epistemic_deltas.map((d) => ({
@@ -271,10 +270,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
         currentScene.scene_type === 'scene';
     const allModalityNames = Object.values(STRUCTURAL_MODALITIES || {}).map((m) => m.name);
 
-    const presentCharList = (() => {
-        const pres = extractCleanNames(currentScene.characters_present);
-        return pres.length > 0 ? pres : extractCleanNames(currentScene.cast_names);
-    })();
+    const presentCharList = extractCleanNames(currentScene.characters_present);
     const availableCastToAdd = (story.cast || [])
         .map((c) => c?.name)
         .filter(
@@ -334,7 +330,6 @@ export const WriterView: React.FC<WriterViewProps> = ({
             transition_jump: d.transition_jump,
             dominant_narrative_mode: d.dominant_narrative_mode,
             characters_present: Array.isArray(d.characters_present) ? [...d.characters_present] : [],
-            cast_names: Array.isArray(d.characters_present) ? [...d.characters_present] : [],
             objective: d.objective,
             goal: d.objective,
             scene_events: d.scene_events,
@@ -366,7 +361,6 @@ export const WriterView: React.FC<WriterViewProps> = ({
 
     const activeStates: WriterActiveCharacterState[] = (() => {
         const rawChars = [
-            ...parseLooseCharacterList(currentScene.cast_names),
             ...parseLooseCharacterList(currentScene.characters_present),
             ...parseLooseCharacterList(currentScene.cast_ids)
         ];
@@ -965,8 +959,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         onClick={() => {
                                             const nextList = presentCharList.filter((_, i) => i !== cIdx);
                                             updateSceneBlueprint(selectedSequence, selectedScene, {
-                                                characters_present: [...nextList],
-                                                cast_names: [...nextList]
+                                                characters_present: [...nextList]
                                             });
                                         }}
                                         className="text-ink-400 hover:text-blush-600 transition-colors cursor-pointer"
@@ -998,16 +991,14 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                                     )
                                                 ];
                                                 updateSceneBlueprint(selectedSequence, selectedScene, {
-                                                    characters_present: [...nextList],
-                                                    cast_names: [...nextList]
+                                                    characters_present: [...nextList]
                                                 });
                                             }
                                         });
                                     } else {
                                         const nextList = [...presentCharList, chosen];
                                         updateSceneBlueprint(selectedSequence, selectedScene, {
-                                            characters_present: [...nextList],
-                                            cast_names: [...nextList]
+                                            characters_present: [...nextList]
                                         });
                                     }
                                 }}

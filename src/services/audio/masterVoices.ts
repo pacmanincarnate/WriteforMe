@@ -5,6 +5,7 @@
  * non-destructive cast voice registration.
  */
 
+import { isCastFieldLocked } from '@/domain/cast';
 import {
     DEFAULT_SERVICE_URLS,
     migrateAudioDramaSettings,
@@ -738,11 +739,7 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
         let charChanged = false;
         const fillPatch: CastFillPatch = {};
         const updatedChar: VoiceCastMember = { ...c };
-        const isUserEditedCadence = Boolean(
-            updatedChar.user_edited_cadence ||
-                nextStory.user_edited?.[`cast.${updatedChar.name}.vocal_cadence`] ||
-                nextStory.user_edited?.[`cast.${i}.vocal_cadence`]
-        );
+        const isUserEditedCadence = isCastFieldLocked(nextStory, updatedChar, 'vocal_cadence', i);
         const hasCustomEditedText =
             isUserEditedCadence && Boolean(String(updatedChar.vocal_cadence || '').trim());
         if (
@@ -769,18 +766,9 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
             fillPatch.voice_seed = updatedChar.voice_seed;
             charChanged = true;
         }
-        const isUserEditedRefText = Boolean(
-            updatedChar.user_edited_reference_text ||
-                nextStory.user_edited?.[`cast.${updatedChar.name}.reference_text`] ||
-                nextStory.user_edited?.[`cast.${i}.reference_text`]
-        );
+        const isUserEditedRefText = isCastFieldLocked(nextStory, updatedChar, 'reference_text', i);
         if (!isUserEditedRefText) {
-            const interviewSrc =
-                updatedChar.details?.deep_profile ||
-                updatedChar.interview_psychology ||
-                updatedChar.deep_profile ||
-                updatedChar.canonical_interview_voice ||
-                '';
+            const interviewSrc = updatedChar.details?.deep_profile || '';
             const derivedRef = extractPersonalizedReferenceTextFromInterview(interviewSrc, {
                 characterName: updatedChar.name
             });
@@ -924,11 +912,7 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
                     if (!fill) return pc;
                     const mc = { ...pc };
                     let mcChanged = false;
-                    const pEditedCad = Boolean(
-                        pc.user_edited_cadence ||
-                            prev.user_edited?.[`cast.${pc.name}.vocal_cadence`] ||
-                            prev.user_edited?.[`cast.${pIdx}.vocal_cadence`]
-                    );
+                    const pEditedCad = isCastFieldLocked(prev, pc, 'vocal_cadence', pIdx);
                     if (
                         fill.vocal_cadence &&
                         (!mc.vocal_cadence ||
@@ -946,11 +930,7 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
                         mc.voice_seed = fill.voice_seed;
                         mcChanged = true;
                     }
-                    const pEditedRef = Boolean(
-                        pc.user_edited_reference_text ||
-                            prev.user_edited?.[`cast.${pc.name}.reference_text`] ||
-                            prev.user_edited?.[`cast.${pIdx}.reference_text`]
-                    );
+                    const pEditedRef = isCastFieldLocked(prev, pc, 'reference_text', pIdx);
                     if (!pEditedRef) {
                         if (fill.reference_text && !mc.reference_text) {
                             mc.reference_text = fill.reference_text;

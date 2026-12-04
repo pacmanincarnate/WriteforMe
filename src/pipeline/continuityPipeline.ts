@@ -28,6 +28,7 @@ import {
     type ContinuityStoryState,
     type WorldUpdatesPayload
 } from '@/domain/continuity';
+import { isCastFieldLocked, sanitizeInterviewTranscript } from '@/domain/cast';
 import { computeChangeRatio, SURGICAL_MAX_CHANGE_RATIO } from '@/domain/editing';
 import { characterSheetBlock } from '@/domain/imports';
 import { createStoryNameRoll } from './nameBank';
@@ -949,11 +950,10 @@ export async function generateCharacterProfile(
         typeof charOrName === 'object' && charOrName !== null ? charOrName : null;
 
     if (charObj) {
-        const details = asRecord(charObj.details);
         charName = asString(charObj.name, 'Character');
         charRole = asString(charObj.role, 'Supporting');
-        flaw = asString(charObj.core_flaw) || asString(details.history) || 'Unspecified flaw';
-        desire = asString(charObj.core_desire) || asString(details.goals) || 'Unspecified desire';
+        flaw = asString(charObj.core_flaw) || 'Unspecified flaw';
+        desire = asString(charObj.core_desire) || 'Unspecified desire';
         cadence = asString(charObj.vocal_cadence, 'Distinct speech cadence');
         storyCtx =
             typeof charRoleOrStoryContext === 'object' && charRoleOrStoryContext !== null
@@ -1059,7 +1059,7 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
     const parsedCadence = extractTag(interviewOutput, 'vocal_cadence');
     const parsedYearning = extractTag(interviewOutput, 'core_yearning');
     return {
-        deep_profile: decodeXmlEntities(interviewText),
+        deep_profile: sanitizeInterviewTranscript(decodeXmlEntities(interviewText)),
         vocal_cadence: parsedCadence ? decodeXmlEntities(parsedCadence).trim() : cadence,
         core_yearning: parsedYearning ? decodeXmlEntities(parsedYearning).trim() : ''
     };
@@ -1109,7 +1109,7 @@ export async function getCharacterDetails(
         target.voice_sample = spokenSample(deepProfileText);
     }
     const cleanedInterviewCadence = cleanCharacterNameFromVoiceProfile(parsedCadence, [char.name]);
-    if (!target.user_edited_cadence) {
+    if (!isCastFieldLocked(currentStory, target, 'vocal_cadence')) {
         if (isValidQwenVoiceProfile(cleanedInterviewCadence)) {
             target.vocal_cadence = cleanedInterviewCadence;
         } else if (!isValidQwenVoiceProfile(asString(target.vocal_cadence))) {
@@ -1120,12 +1120,11 @@ export async function getCharacterDetails(
             );
         }
     }
-    if (parsedYearning && parsedYearning.trim()) {
+    if (parsedYearning && parsedYearning.trim() && !isCastFieldLocked(currentStory, target, 'core_desire')) {
         target.core_desire = parsedYearning.trim();
-        targetDetails.goals = parsedYearning.trim();
     }
     target.details = targetDetails;
-    if (!target.user_edited_reference_text && deepProfileText) {
+    if (!isCastFieldLocked(currentStory, target, 'reference_text') && deepProfileText) {
         const personalizedRef = extractPersonalizedReferenceTextFromInterview(deepProfileText);
         if (personalizedRef) {
             target.reference_text = personalizedRef;

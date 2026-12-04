@@ -21,7 +21,7 @@ import {
     sanitizeVoiceReferenceText,
     type AudioStoryLike
 } from '@/domain/audio';
-import { splitCharacterRole, withShortRole } from '@/domain/cast';
+import { isCastFieldLocked, lockCastField, splitCharacterRole, withShortRole } from '@/domain/cast';
 import { CAST_FILE_ACCEPT, useCastImport } from '@/hooks';
 import { CastBoardPanel } from './CastBoardPanel';
 import { CastCards } from './CastCards';
@@ -124,14 +124,8 @@ export function CastView({
                 ...newCast[idx]
             };
             const charName = targetChar.name || `Character ${idx + 1}`;
-            const nextUserEdited: Record<string, boolean> = {
+            let nextUserEdited: Record<string, boolean> = {
                 ...(prev.user_edited || {})
-            };
-            const nextCharacterStates: Record<
-                string,
-                Record<string, unknown>
-            > = {
-                ...(prev.character_states || {})
             };
 
             if (field === 'vocal_cadence') {
@@ -141,30 +135,7 @@ export function CastView({
                 );
                 if (!cleaned) return null;
                 targetChar.vocal_cadence = cleaned;
-                targetChar.vocal_profile = cleaned;
-                targetChar.voice_profile = cleaned;
-                targetChar.voice_description = cleaned;
-                targetChar.user_edited_cadence = true;
-                targetChar.is_user_edited = true;
-                targetChar.user_edited = true;
-                if (
-                    targetChar.details &&
-                    typeof targetChar.details === 'object'
-                ) {
-                    targetChar.details = {
-                        ...targetChar.details,
-                        vocal_profile: cleaned
-                    };
-                }
-                if (nextCharacterStates[charName]) {
-                    nextCharacterStates[charName] = {
-                        ...nextCharacterStates[charName],
-                        vocal_cadence: cleaned
-                    };
-                }
-                nextUserEdited[`cast.${charName}.vocal_cadence`] = true;
-                nextUserEdited[`cast.${idx}.vocal_cadence`] = true;
-                nextUserEdited[`cast.${charName}`] = true;
+                nextUserEdited = lockCastField(nextUserEdited, targetChar, 'vocal_cadence');
             } else if (field === 'reference_text') {
                 const cleanedRef = sanitizeVoiceReferenceText(
                     String(newValue || '').trim()
@@ -177,13 +148,7 @@ export function CastView({
                     return null;
                 }
                 targetChar.reference_text = cleanedRef;
-                targetChar.user_edited_reference_text = true;
-                targetChar.is_user_edited = true;
-                targetChar.user_edited = true;
-                nextUserEdited[`cast.${charName}.reference_text`] =
-                    true;
-                nextUserEdited[`cast.${idx}.reference_text`] = true;
-                nextUserEdited[`cast.${charName}`] = true;
+                nextUserEdited = lockCastField(nextUserEdited, targetChar, 'reference_text');
             } else if (field === 'voice_seed') {
                 const parsed = parseInt(
                     String(newValue || '').replace(/[^0-9]/g, ''),
@@ -209,8 +174,7 @@ export function CastView({
                 };
                 if (
                     field === 'details.deep_profile' &&
-                    !targetChar.user_edited_reference_text &&
-                    !nextUserEdited[`cast.${charName}.reference_text`]
+                    !isCastFieldLocked(prev, targetChar, 'reference_text', idx)
                 ) {
                     const refreshedRef =
                         extractPersonalizedReferenceTextFromInterview(
@@ -222,25 +186,21 @@ export function CastView({
                 }
             } else {
                 targetChar[field] = newValue;
+                if (field === 'core_desire' || field === 'core_flaw') {
+                    nextUserEdited = lockCastField(nextUserEdited, targetChar, field);
+                }
             }
 
             newCast[idx] = field === 'role' ? withShortRole(targetChar) : targetChar;
             return {
                 ...prev,
                 cast: newCast,
-                character_states: nextCharacterStates,
                 user_edited: nextUserEdited
             };
         };
 
         const baseCheck = storyRef.current || story;
-        const existingRefEdited = Boolean(
-            (c as unknown as Record<string, unknown>)
-                .user_edited_reference_text ||
-                baseCheck?.user_edited?.[
-                    `cast.${c.name}.reference_text`
-                ]
-        );
+        const existingRefEdited = isCastFieldLocked(baseCheck, c, 'reference_text', i);
         const affectsVoice =
             isVoiceEdit ||
             (field === 'details.deep_profile' && !existingRefEdited);
@@ -342,7 +302,6 @@ export function CastView({
                     the_wake_up_call: '',
                     details: {
                         history: 'Introduced by the author.',
-                        goals: 'Pursuing their personal goal within the story world.',
                         story_events: 'Newly added to cast.'
                     },
                     voice: {

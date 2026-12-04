@@ -8,6 +8,7 @@
 import type { CastMember, Story } from '@/types';
 import { migrateAudioDramaSettings } from '@/config';
 import type { AudioDramaSettings } from '@/config';
+import { isCastFieldLocked } from '@/domain/cast';
 import { resolveCharacter } from '@/domain/story';
 import { parseAudioDramaScript } from './scriptParser';
 import { extractSpokenLines, stripInterviewQuestions } from './spokenLines';
@@ -18,16 +19,8 @@ export interface VoiceCastMember extends Partial<CastMember> {
     age?: string | number;
     corner_role?: string;
     archetype?: string;
-    vocal_profile?: string;
-    voice_profile?: string;
-    voice_description?: string;
     voice?: unknown;
-    user_edited_cadence?: boolean;
     reference_text?: string;
-    user_edited_reference_text?: boolean;
-    interview_psychology?: string;
-    deep_profile?: string;
-    canonical_interview_voice?: string;
     way_of_living?: string;
     why_it_makes_sense?: string;
     what_it_costs_them?: string;
@@ -38,14 +31,12 @@ export interface VoiceCastMember extends Partial<CastMember> {
     details?: {
         history?: string;
         deep_profile?: string;
-        vocal_profile?: string;
         [key: string]: unknown;
     };
 }
 
 export interface AudioStoryLike extends Partial<Story> {
     narrator_vocal_cadence?: string;
-    narrator_voice_profile?: string;
     narrator_voice_seed?: number;
     narrator_reference_text?: string;
     user_edited?: Record<string, boolean | undefined>;
@@ -344,14 +335,9 @@ export function synthesizeVoiceDesignProfile(
         charObj?.corner_role || ''
     ].join(' ');
 
-    const rawCadenceText =
-        (!isLegacyBoilerplateVoiceProfile(charObj?.vocal_cadence)
-            ? charObj?.vocal_cadence || ''
-            : '') +
-        ' ' +
-        (!isLegacyBoilerplateVoiceProfile(charObj?.voice_description)
-            ? charObj?.voice_description || ''
-            : '');
+    const rawCadenceText = !isLegacyBoilerplateVoiceProfile(charObj?.vocal_cadence)
+        ? charObj?.vocal_cadence || ''
+        : '';
 
     const traitsAndPsychologyText = [
         rawCadenceText,
@@ -1149,21 +1135,13 @@ export function getVoiceReferenceTextForCharacter(
     const { found } = resolveCastMemberForSpeaker(speakerName, story);
 
     if (found) {
-        const isCustom = Boolean(
-            found.user_edited_reference_text ||
-                story?.user_edited?.[`cast.${found.name}.reference_text`]
-        );
+        const isCustom = isCastFieldLocked(story, found, 'reference_text');
         const storedRef = sanitizeVoiceReferenceText(found.reference_text || '');
         if (isCustom && storedRef) {
             return storedRef;
         }
 
-        const interviewSource =
-            found.details?.deep_profile ||
-            found.interview_psychology ||
-            found.deep_profile ||
-            found.canonical_interview_voice ||
-            '';
+        const interviewSource = found.details?.deep_profile || '';
         const extracted = extractPersonalizedReferenceTextFromInterview(interviewSource, {
             characterName: found.name
         });
@@ -1214,7 +1192,7 @@ export function getVoiceDescriptionForCharacter(
     const cleanName = passedObj ? String(passedObj.name || '').trim() : String(speakerName || '').trim();
 
     if (!cleanName || cleanName.toLowerCase() === 'narrator') {
-        const customNarrator = story?.narrator_vocal_cadence || story?.narrator_voice_profile || '';
+        const customNarrator = story?.narrator_vocal_cadence || '';
         const defaultGenericNarrator =
             'A calm, middle-aged male voice, with a measured pace, low pitch, and a deep, magnetic tone, suitable for audiobook and audio drama narration.';
         const isUserEditedNarrator = Boolean(story?.user_edited?.narrator_vocal_cadence);
@@ -1236,10 +1214,11 @@ export function getVoiceDescriptionForCharacter(
     let desc: string;
     if (found) {
         const foundIdx = castList.indexOf(found);
-        const isUserEditedCadence = Boolean(
-            found.user_edited_cadence ||
-                story?.user_edited?.[`cast.${found.name}.vocal_cadence`] ||
-                (foundIdx >= 0 && story?.user_edited?.[`cast.${foundIdx}.vocal_cadence`])
+        const isUserEditedCadence = isCastFieldLocked(
+            story,
+            found,
+            'vocal_cadence',
+            foundIdx >= 0 ? foundIdx : undefined
         );
         const directUserCadence = cleanCharacterNameFromVoiceProfile(found.vocal_cadence || '', [
             cleanName,
@@ -1250,10 +1229,6 @@ export function getVoiceDescriptionForCharacter(
         } else {
             const cadenceCandidates = [
                 found.vocal_cadence,
-                found.vocal_profile,
-                found.voice_profile,
-                found.voice_description,
-                found.details?.vocal_profile,
                 typeof found.voice === 'string' ? found.voice : ''
             ].map((c) => cleanCharacterNameFromVoiceProfile(c || '', [cleanName, found.name]));
             const primaryUsable =
@@ -1311,26 +1286,11 @@ export function getVoiceDescriptionForCharacter(
                 if (hasGenderRegisterContradiction(safeChar.vocal_cadence)) {
                     delete safeChar.vocal_cadence;
                 }
-                if (hasGenderRegisterContradiction(safeChar.vocal_profile)) {
-                    delete safeChar.vocal_profile;
-                }
-                if (hasGenderRegisterContradiction(safeChar.voice_profile)) {
-                    delete safeChar.voice_profile;
-                }
-                if (hasGenderRegisterContradiction(safeChar.voice_description)) {
-                    delete safeChar.voice_description;
-                }
                 if (
                     typeof safeChar.voice === 'string' &&
                     hasGenderRegisterContradiction(safeChar.voice)
                 ) {
                     delete safeChar.voice;
-                }
-                if (
-                    safeChar.details &&
-                    hasGenderRegisterContradiction(safeChar.details.vocal_profile)
-                ) {
-                    safeChar.details = { ...safeChar.details, vocal_profile: undefined };
                 }
                 desc = synthesizeVoiceDesignProfile(safeChar, safeChar.name || cleanName, story);
             }

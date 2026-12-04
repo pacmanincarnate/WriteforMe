@@ -29,6 +29,7 @@ import {
     type PerformanceSheet,
     type AudioStoryLike
 } from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast';
 import {
     buildUpcomingBoundaryGuardInfo,
     compileActiveState,
@@ -1235,20 +1236,15 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
             name: 'Narrator',
             vocal_cadence: narratorProfile,
             voice_seed: getDeterministicVoiceSeed('Narrator', storyToUse as AudioStoryLike),
-            deep_profile: `The omnipresent Narrator of this audio drama. Voice Profile (Breeze 2 Instruct): "${narratorProfile}". Responsible for setting the scene, bridging dialogue, describing physical actions, and establishing atmosphere aloud.`
+            details: {
+                deep_profile: `The omnipresent Narrator of this audio drama. Voice Profile (Breeze 2 Instruct): "${narratorProfile}". Responsible for setting the scene, bridging dialogue, describing physical actions, and establishing atmosphere aloud.`
+            }
         });
     }
 
     for (const ch of activeCast) {
         const chDetails = asOptionalRecord(ch?.details);
-        if (
-            ch &&
-            ch.name &&
-            ch.name !== 'Narrator' &&
-            !chDetails?.deep_profile &&
-            !ch.interview_psychology &&
-            !ch.deep_profile
-        ) {
+        if (ch && ch.name && ch.name !== 'Narrator' && !chDetails?.deep_profile) {
             ctx.setLoadingStep(`Pre-fetching profile for ${ch.name}...`);
             await getCharacterDetails(ctx, ch.name, mutableCast);
             castWasUpdated = true;
@@ -1264,19 +1260,16 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 return {
                     ...pc,
                     voice_sample: pc.voice_sample || updatedCh.voice_sample,
-                    vocal_cadence: pc.user_edited_cadence
+                    vocal_cadence: isCastFieldLocked(prev, pc as CastMember, 'vocal_cadence')
                         ? pc.vocal_cadence
                         : updatedCh.vocal_cadence || pc.vocal_cadence,
-                    core_desire: pc.user_edited_goals
+                    core_desire: isCastFieldLocked(prev, pc as CastMember, 'core_desire')
                         ? pc.core_desire
                         : pc.core_desire || updatedCh.core_desire,
                     details: {
                         ...pcDetails,
                         deep_profile:
-                            asString(pcDetails.deep_profile) || asString(updDetails.deep_profile),
-                        goals: pc.user_edited_goals
-                            ? asString(pcDetails.goals) || pc.core_desire
-                            : asString(pcDetails.goals) || asString(updDetails.goals)
+                            asString(pcDetails.deep_profile) || asString(updDetails.deep_profile)
                     }
                 };
             });
@@ -1806,11 +1799,7 @@ BEGIN PROSE CRITIQUE REVIEW`;
                     .filter(Boolean)
                     .map((ch) => {
                         const details = asRecord(ch.details);
-                        const rawInterview =
-                            asString(details.deep_profile) ||
-                            asString(ch.interview_psychology) ||
-                            asString(ch.deep_profile) ||
-                            asString(details.personality);
+                        const rawInterview = asString(details.deep_profile);
                         if (!rawInterview || rawInterview.length < 20) return '';
                         return `<character_canonical_voice name="${ch.name || 'Character'}">
 ${rawInterview}
@@ -2459,7 +2448,6 @@ ${auditLines}
             const prevCast = asArray<Record<string, unknown>>(prev.cast);
             const archCast = asArray<Record<string, unknown>>(archivedStory.cast);
             const baseCast = archCast.length > 0 ? archCast : prevCast;
-            const userEditedMap = asRecord(prev.user_edited);
 
             const mergedCast: Record<string, unknown>[] = baseCast.map(
                 (c, cIdx): Record<string, unknown> => {
@@ -2470,67 +2458,44 @@ ${auditLines}
                     prevChar?.voice_seed ||
                     c.voice_seed ||
                     getDeterministicVoiceSeed({ name: cName }, prev as AudioStoryLike);
-                const isRefTextEdited = Boolean(
-                    prevChar?.user_edited_reference_text ||
-                        userEditedMap[`cast.${cIdx}.reference_text`] ||
-                        userEditedMap[`cast.${cName}.reference_text`]
-                );
+                const prevCastMember = prevChar as CastMember | undefined;
+                const isRefTextEdited = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'reference_text', cIdx)
+                    : false;
                 const resolvedRefText = isRefTextEdited
                     ? asString(prevChar?.reference_text) || asString(c.reference_text)
                     : asString(c.reference_text) || asString(prevChar?.reference_text);
-                const isCharEdited =
-                    prevChar &&
-                    Boolean(
-                        prevChar.is_user_edited ||
-                            prevChar.user_edited ||
-                            prevChar.user_edited_goals ||
-                            prevChar.user_edited_cadence ||
-                            prevChar.user_edited_flaw ||
-                            prevChar.user_edited_role ||
-                            prevChar.user_edited_reference_text ||
-                            userEditedMap[`cast.${cIdx}.goals`] ||
-                            userEditedMap[`cast.${cName}.goals`] ||
-                            userEditedMap[`cast.${cIdx}.core_desire`] ||
-                            userEditedMap[`cast.${cName}.core_desire`] ||
-                            userEditedMap[`cast.${cIdx}.vocal_cadence`] ||
-                            userEditedMap[`cast.${cName}.vocal_cadence`] ||
-                            userEditedMap[`cast.${cIdx}.reference_text`] ||
-                            userEditedMap[`cast.${cName}.reference_text`] ||
-                            userEditedMap[`cast.${cIdx}.role`] ||
-                            userEditedMap[`cast.${cName}.role`] ||
-                            userEditedMap[`cast.${cIdx}.flaw`] ||
-                            userEditedMap[`cast.${cName}.flaw`]
-                    );
+                const roleLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'role', cIdx)
+                    : false;
+                const desireLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'core_desire', cIdx)
+                    : false;
+                const flawLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'core_flaw', cIdx)
+                    : false;
+                const cadenceLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'vocal_cadence', cIdx)
+                    : false;
+                const isCharEdited = Boolean(
+                    prevCastMember &&
+                        (isCastFieldLocked(prev, prevCastMember, 'all', cIdx) ||
+                            roleLocked ||
+                            desireLocked ||
+                            flawLocked ||
+                            cadenceLocked ||
+                            isRefTextEdited)
+                );
 
                 if (isCharEdited && prevChar) {
                     const prevDetails = asRecord(prevChar.details);
                     const archDetails = asRecord(c.details);
-                    const roleLocked = Boolean(
-                        prevChar.user_edited_role ||
-                            userEditedMap[`cast.${cIdx}.role`] ||
-                            userEditedMap[`cast.${cName}.role`]
-                    );
-                    const goalsLocked = Boolean(
-                        prevChar.user_edited_goals ||
-                            userEditedMap[`cast.${cIdx}.goals`] ||
-                            userEditedMap[`cast.${cName}.goals`]
-                    );
-                    const flawLocked = Boolean(
-                        prevChar.user_edited_flaw ||
-                            userEditedMap[`cast.${cIdx}.flaw`] ||
-                            userEditedMap[`cast.${cName}.flaw`]
-                    );
-                    const cadenceLocked = Boolean(
-                        prevChar.user_edited_cadence ||
-                            userEditedMap[`cast.${cIdx}.vocal_cadence`] ||
-                            userEditedMap[`cast.${cName}.vocal_cadence`]
-                    );
                     return {
                         ...prevChar,
                         ...c,
                         role: roleLocked ? prevChar.role : c.role || prevChar.role,
-                        core_desire: goalsLocked
-                            ? prevChar.core_desire || prevDetails.goals
+                        core_desire: desireLocked
+                            ? prevChar.core_desire
                             : c.core_desire || prevChar.core_desire,
                         core_flaw: flawLocked
                             ? prevChar.core_flaw
@@ -2540,21 +2505,14 @@ ${auditLines}
                             : c.vocal_cadence || prevChar.vocal_cadence,
                         voice_seed: resolvedSeed,
                         ...(resolvedRefText ? { reference_text: resolvedRefText } : {}),
-                        user_edited_cadence: cadenceLocked,
-                        user_edited_reference_text: isRefTextEdited,
                         details: {
                             ...archDetails,
                             ...prevDetails,
                             history: asString(archDetails.history) || asString(prevDetails.history),
                             story_events:
                                 asString(archDetails.story_events) ||
-                                asString(prevDetails.story_events),
-                            goals: goalsLocked
-                                ? asString(prevDetails.goals) || asString(prevChar.core_desire)
-                                : asString(archDetails.goals) || asString(prevDetails.goals)
-                        },
-                        is_user_edited: true,
-                        user_edited: true
+                                asString(prevDetails.story_events)
+                        }
                     };
                 }
                 return {

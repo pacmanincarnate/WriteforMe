@@ -538,10 +538,6 @@ export async function generateScenes(
                             hadCharPlaceholder && charList.length === 0
                                 ? ['[Circular]']
                                 : [...charList],
-                        cast_names:
-                            hadCharPlaceholder && charList.length === 0
-                                ? ['[Circular]']
-                                : [...charList],
                         goal,
                         objective: goal,
                         value_shift: parsedValueShift,
@@ -873,13 +869,8 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                                         .filter((x) => x && !isSerializationPlaceholder(x));
                                 const repairedCast = cleanRepairCast(cScene.characters_present);
                                 const origPresCast = cleanRepairCast(orig.characters_present);
-                                const origNamesCast = cleanRepairCast(orig.cast_names);
                                 const nextCast =
-                                    repairedCast.length > 0
-                                        ? repairedCast
-                                        : origPresCast.length > 0
-                                          ? origPresCast
-                                          : origNamesCast;
+                                    repairedCast.length > 0 ? repairedCast : origPresCast;
                                 const repairedScene = normalizeSceneBlueprint(
                                     {
                                         ...orig,
@@ -892,7 +883,6 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                                         transition_jump: nextTransition,
                                         entrance_conditions: nextEntrance,
                                         characters_present: [...nextCast],
-                                        cast_names: [...nextCast],
                                         goal: nextGoal,
                                         objective: nextGoal,
                                         scene_events: nextEvents,
@@ -1010,7 +1000,6 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                             surface_activity: cascadeVal(sc.surface_activity) as string,
                             the_hinge_moment: cascadeVal(sc.the_hinge_moment) as string,
                             exit_hook: cascadeVal(sc.exit_hook) as string,
-                            cast_names: cascadeVal(sc.cast_names) as string[],
                             characters_present: cascadeVal(sc.characters_present) as string[]
                         }));
                         ctx.showToast(

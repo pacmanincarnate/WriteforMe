@@ -94,7 +94,8 @@ describe('Markdown character sheets', () => {
             appearance: 'Species: Human\nAge: 41\nHair: grey, tied back, never cut'
         });
         expect(member.details.history).toContain('She has not missed a crossing in nine years.');
-        expect(member.details.goals).toBe('Goals (Immediate): get the ferry through the flood season\nGoals (Long Term): buy the east landing');
+        expect((member.details as Record<string, unknown>).goals).toBeUndefined();
+        expect(member.details.sheet).toContain('Goals (Immediate): get the ferry through the flood season');
         expect(member.details.sheet_relationships).toHaveLength(3);
 
         const profile = member.details.sheet;
@@ -256,7 +257,8 @@ __Wants:__ a ship with her own name on it
             core_flaw: 'trusts a good story over a true one',
             core_desire: 'a ship with her own name on it'
         });
-        expect(got.details.goals).toBe('Motivation: pay off the Marrow debt');
+        expect((got.details as Record<string, unknown>).goals).toBeUndefined();
+        expect(got.details.sheet).toContain('Motivation: pay off the Marrow debt');
         expect(got.details.sheet).toContain('tags: smuggler, pilot');
     });
 

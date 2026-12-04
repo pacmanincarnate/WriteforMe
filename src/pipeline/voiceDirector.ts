@@ -114,9 +114,8 @@ export async function runAudioDramaVoiceDirectorPass(
     const charCast = castList.filter((c) => c && c.name && c.name.toLowerCase() !== 'narrator');
     const castLines = charCast
         .map((ch) => {
-            const details = asRecord(ch.details);
-            const flaw = asString(ch.core_flaw) || asString(details.history) || 'Guarded';
-            const desire = asString(ch.core_desire) || asString(details.goals) || 'Unspecified';
+            const flaw = asString(ch.core_flaw) || 'Guarded';
+            const desire = asString(ch.core_desire) || 'Unspecified';
             const cadence =
                 getVoiceDescriptionForCharacter(
                     ch as VoiceCastMember,

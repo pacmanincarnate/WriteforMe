@@ -40,7 +40,7 @@ describe('sceneReaderParts', () => {
             'Mara',
             'Tomas'
         ]);
-        expect(sceneCastNames({ cast_names: 'Mara, Tomas' })).toEqual(['Mara', 'Tomas']);
+        expect(sceneCastNames({ characters_present: 'Mara, Tomas' })).toEqual(['Mara', 'Tomas']);
     });
 });
 

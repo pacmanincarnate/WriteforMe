@@ -30,7 +30,7 @@ export const DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA = `<output_format_description
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
-CRITICAL AUDIT DIRECTIVE: Compare <generated_prose> against <scene_blueprint> (especially scene_events, objective, surface_activity, main_character_heart, other_character_heart, the_hinge_moment, value_shift, exit_hook, plot_commitments, pov_character, setting, and cast_names). Verify that every crucial plot event, wager, rule, turning point, and character commitment in the scene blueprint is realized with fidelity. If the prose softens, dilutes, contradicts, or omits a core scene blueprint commitment or turning point, mark <status>FAIL</status> with CRITICAL severity under category: CHOREOGRAPHY, quote the mismatch, and demand a fix.
+CRITICAL AUDIT DIRECTIVE: Compare <generated_prose> against <scene_blueprint> (especially scene_events, objective, surface_activity, main_character_heart, other_character_heart, the_hinge_moment, value_shift, exit_hook, plot_commitments, pov_character, setting, and characters_present). Verify that every crucial plot event, wager, rule, turning point, and character commitment in the scene blueprint is realized with fidelity. If the prose softens, dilutes, contradicts, or omits a core scene blueprint commitment or turning point, mark <status>FAIL</status> with CRITICAL severity under category: CHOREOGRAPHY, quote the mismatch, and demand a fix.
 
 Output Schema:
 <response>
@@ -109,7 +109,7 @@ export function buildDirectiveReviewContext(
         'entrance_conditions',
         'exit_conditions',
         'plot_commitments',
-        'cast_names',
+        'characters_present',
         'description'
     ];
     const blueprint = Object.fromEntries(
@@ -117,7 +117,7 @@ export function buildDirectiveReviewContext(
             key,
             scene[key] !== undefined
                 ? scene[key]
-                : key === 'cast_names' || key === 'modality_hand'
+                : key === 'characters_present' || key === 'modality_hand'
                   ? []
                   : ''
         ])

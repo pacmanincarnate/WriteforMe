@@ -23,6 +23,7 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast';
 import { parseMarkdown } from '@/utils';
 import { CORNER_ROLE_OPTIONS, cornerRoleLabel, STORY_ROLE_PRESETS } from '@/config';
 import { EditButton } from '../common/EditButton';
@@ -46,10 +47,8 @@ export interface CharacterCardCharacter extends VoiceCastMember {
     voice_seed?: number;
     details?: {
         story_events?: string;
-        goals?: string;
         history?: string;
         deep_profile?: string;
-        vocal_profile?: string;
         [key: string]: unknown;
     };
 }
@@ -114,21 +113,14 @@ export function CharacterCard({
     const resolvedSigHash = resolveSpeakerVoiceIdentity(c, story)?.sigHash || '';
     const resolvedReferenceSeconds = Math.round(estimateReferenceTextSeconds(resolvedReferenceText));
     const resolvedReferenceWords = (String(resolvedReferenceText || '').match(/\b[\w'’]+\b/g) || []).length;
-    const isCustomReferenceText = Boolean(
-        c.user_edited_reference_text || story?.user_edited?.[`cast.${c.name}.reference_text`]
-    );
+    const isCustomReferenceText = isCastFieldLocked(story, c, 'reference_text');
     const isRefMatchingProfile = Boolean(
         resolvedReferenceText &&
             resolvedVoiceProfile &&
             resolvedReferenceText.trim().replace(/[.!?]+$/g, '').toLowerCase() ===
                 resolvedVoiceProfile.trim().replace(/[.!?]+$/g, '').toLowerCase()
     );
-    const interviewSourceForBadge =
-        c.details?.deep_profile ||
-        c.interview_psychology ||
-        c.deep_profile ||
-        c.canonical_interview_voice ||
-        '';
+    const interviewSourceForBadge = c.details?.deep_profile || '';
     const hasInterviewSource = Boolean(
         extractPersonalizedReferenceTextFromInterview(interviewSourceForBadge)
     );
@@ -515,19 +507,44 @@ export function CharacterCard({
                                 <EditButton
                                     className="p-1.5 min-w-7 min-h-7 shrink-0"
                                     title="Yearning & Motivation"
-                                    value={c.details?.goals}
+                                    value={c.core_desire}
                                     onSave={() =>
                                         onEdit(
-                                            'details.goals',
+                                            'core_desire',
                                             'Yearning & Motivation',
-                                            c.details?.goals
+                                            c.core_desire
                                         )
                                     }
                                 />
                             )}
                         </div>
                         <div className="text-xs text-ink-800 leading-relaxed">
-                            {c.details?.goals || 'Quiet yearning yet to unfold.'}
+                            {c.core_desire || 'Quiet yearning yet to unfold.'}
+                        </div>
+                    </div>
+
+                    <div className="bg-inset p-5 rounded-xl border border-edge-strong md:col-span-2">
+                        <div className="flex justify-between items-center gap-2 mb-1.5">
+                            <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
+                                Safety Habit / Core Flaw
+                            </div>
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1.5 min-w-7 min-h-7 shrink-0"
+                                    title="Safety Habit / Core Flaw"
+                                    value={c.core_flaw}
+                                    onSave={() =>
+                                        onEdit(
+                                            'core_flaw',
+                                            'Safety Habit / Core Flaw',
+                                            c.core_flaw
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                        <div className="text-xs text-ink-800 leading-relaxed">
+                            {c.core_flaw || 'Click edit to define safety habit / core flaw.'}
                         </div>
                     </div>
                 </div>

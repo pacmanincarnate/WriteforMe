@@ -540,7 +540,7 @@ export async function runDirectivePlanner(
                         the_hinge_moment: asString(scene.the_hinge_moment),
                         value_shift: asString(scene.value_shift),
                         exit_hook: asString(scene.exit_hook),
-                        cast_names: scene.cast_names || scene.characters_present || [],
+                        characters_present: scene.characters_present || [],
                         has_written_prose: Boolean(proseFinal),
                         prose_word_count: proseFinal ? countWords(proseFinal) : 0
                     };
@@ -705,7 +705,7 @@ Output Schema:
         <!-- MODIFY_ACT: <title/><act_mandate/><core_tension/><thematic_reversal/><world_building_developments/> -->
         <!-- MODIFY_SEQUENCE: <title/><sequence_function/><dramatic_question/><starting_state/><description/><sequence_objective/><four_corner_movement/><threads_advanced/><characters_in_focus/><sequence_climax/><ending_hook/><next_sequence_boundary_guard/> -->
         <!-- ADD_SEQUENCE: <title/><sequence_function/><dramatic_question/><starting_state/><description/><sequence_objective/><four_corner_movement/><next_sequence_boundary_guard/><insert_at_idx>2</insert_at_idx> | DELETE_SEQUENCE: no details needed -->
-        <!-- MODIFY_SCENE / ADD_SCENE (for developed sequences; include full Scene Blueprint fields): <insert_at_idx/><title/><pov_character/><setting/><dominant_narrative_mode/><scene_type>PROACTIVE</scene_type><objective/><scene_events/><atmospheric_overview/><modality_hand/><surface_activity/><main_character_heart/><other_character_heart/><the_hinge_moment/><value_shift>Start -&gt; End</value_shift><exit_hook/><transition_jump/><entrance_conditions/><exit_conditions/><epistemic_friction_level/><activation_contexts/><cast_names>A, B</cast_names><plot_commitments/><description/> -->
+        <!-- MODIFY_SCENE / ADD_SCENE (for developed sequences; include full Scene Blueprint fields): <insert_at_idx/><title/><pov_character/><setting/><dominant_narrative_mode/><scene_type>PROACTIVE</scene_type><objective/><scene_events/><atmospheric_overview/><modality_hand/><surface_activity/><main_character_heart/><other_character_heart/><the_hinge_moment/><value_shift>Start -&gt; End</value_shift><exit_hook/><transition_jump/><entrance_conditions/><exit_conditions/><epistemic_friction_level/><activation_contexts/><characters_present>A, B</characters_present><plot_commitments/><description/> -->
         <!-- MOVE_SCENE: <to_idx>1</to_idx> within the target sequence only. | DELETE_SCENE: no details needed -->
         <!-- SURGICAL_PATCH_PROSE: <instructions>...</instructions> (or exact <find_text>/<replace_text> copied verbatim from target_scene_details) -->
         <!-- LINE_EDIT_PROSE: <find_text/><replace_text/> or <line_edits><edit><find/><replace/></edit></line_edits> copied verbatim from target_scene_details -->

@@ -46,7 +46,7 @@ const LEGACY_CHAR_BOOLEAN_LOCKS: Array<[string, LockableCastField]> = [
     ['user_edited_reference_text', 'reference_text']
 ];
 
-function resolveCastIdentifier(char: Pick<CastMember, 'id' | 'name'>, fallbackIdx?: number): string {
+function resolveCastIdentifier(char: Pick<CastMember, 'id'> & { name?: string }, fallbackIdx?: number): string {
     const id = typeof char.id === 'string' ? char.id.trim() : '';
     if (id) return id;
     const name = typeof char.name === 'string' ? char.name.trim() : '';
@@ -61,7 +61,7 @@ function normalizeLockField(rawField: string): LockableCastField | null {
 
 /** Returns the canonical `story.user_edited` key for a cast member and field. */
 export const castLockKey = (
-    char: Pick<CastMember, 'id' | 'name'>,
+    char: Pick<CastMember, 'id'> & { name?: string },
     field: LockableCastField
 ): string => {
     const idOrName = resolveCastIdentifier(char);
@@ -70,8 +70,8 @@ export const castLockKey = (
 
 /** Checks whether a cast member's field (or the whole character) is locked against AI overwrites. */
 export const isCastFieldLocked = (
-    story: Pick<Story, 'user_edited'> | null | undefined,
-    char: CastMember,
+    story: { user_edited?: Record<string, boolean | undefined> } | null | undefined,
+    char: Pick<CastMember, 'id'> & { name?: string },
     field: LockableCastField,
     legacyIdx?: number
 ): boolean => {
@@ -112,7 +112,7 @@ export const isCastFieldLocked = (
 /** Returns an updated `user_edited` map with the canonical lock key set to `true`. */
 export const lockCastField = (
     userEdited: Record<string, boolean> | undefined,
-    char: Pick<CastMember, 'id' | 'name'>,
+    char: Pick<CastMember, 'id'> & { name?: string },
     field: LockableCastField
 ): Record<string, boolean> => ({
     ...(userEdited || {}),

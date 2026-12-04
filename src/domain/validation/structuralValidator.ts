@@ -53,7 +53,6 @@ export interface ValidationContext {
     };
     writing_mode?: string;
     characters_present?: unknown;
-    cast_names?: unknown;
     activeCast?: unknown;
     targetPacingMode?: string;
     slopConfig?: Partial<SlopConfig> & { enableSlopAudit?: boolean };
@@ -258,9 +257,7 @@ export function validateStructuralOutput(
             const presentList = (
                 Array.isArray(sc.characters_present) && sc.characters_present.length
                     ? sc.characters_present
-                    : Array.isArray(sc.cast_names) && sc.cast_names.length
-                      ? sc.cast_names
-                      : sc.cast_ids || []
+                    : sc.cast_ids || []
             ) as unknown[];
             if (validCast.size > 0 && Array.isArray(presentList)) {
                 const allCastForValidation: CastMember[] = [...(context.cast || [])];
@@ -310,9 +307,7 @@ export function validateStructuralOutput(
             const presentList = (
                 Array.isArray(sc.characters_present) && sc.characters_present.length
                     ? sc.characters_present
-                    : Array.isArray(sc.cast_names) && sc.cast_names.length
-                      ? sc.cast_names
-                      : sc.cast_ids || []
+                    : sc.cast_ids || []
             ) as unknown[];
             if (presentList.length <= 1) {
                 consecutiveSolo++;

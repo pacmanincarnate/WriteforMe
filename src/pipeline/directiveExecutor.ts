@@ -1155,12 +1155,15 @@ export async function executeDirectivePlan(
                                         .filter(Boolean)
                                   : [];
                         }
-                        if (details.cast_names !== undefined) {
+                        const rawPresent =
+                            details.characters_present !== undefined
+                                ? details.characters_present
+                                : details.cast_names;
+                        if (rawPresent !== undefined) {
                             const resolvedCast = resolveSceneCastFields(
-                                details.cast_names,
+                                rawPresent,
                                 asArray<CastMember>(currentStory.cast)
                             );
-                            scene.cast_names = resolvedCast.cast_names;
                             scene.characters_present = resolvedCast.characters_present;
                             scene.cast_ids = resolvedCast.cast_ids;
                         }
@@ -1208,7 +1211,7 @@ export async function executeDirectivePlan(
                             'the_hinge_moment',
                             'value_shift',
                             'exit_hook',
-                            'cast_names',
+                            'characters_present',
                             'plot_commitments'
                         ].filter(
                             (field) =>
@@ -1306,7 +1309,7 @@ export async function executeDirectivePlan(
                     const sequenceNum = Number(seqObj?.number || seqIdx + 1);
                     const newSceneNum = `${sequenceNum}.${insertIdx + 1}`;
                     const resolvedCast = resolveSceneCastFields(
-                        details.cast_names || '',
+                        details.characters_present ?? details.cast_names ?? '',
                         asArray<CastMember>(currentStory.cast)
                     );
                     const parsedValueShift = parseValueShiftInput(details.value_shift);
@@ -1328,7 +1331,9 @@ export async function executeDirectivePlan(
                         number: newSceneNum,
                         title: asString(details.title) || 'New Scene',
                         pov_character:
-                            asString(details.pov_character) || resolvedCast.cast_names[0] || '',
+                            asString(details.pov_character) ||
+                            resolvedCast.characters_present[0] ||
+                            '',
                         setting: asString(details.setting),
                         goal: asString(details.objective),
                         objective: asString(details.objective),
@@ -1361,7 +1366,6 @@ export async function executeDirectivePlan(
                             asString(details.dominant_narrative_mode || details.mode_override) ||
                             'BASELINE_NEUTRAL',
                         cast_ids: resolvedCast.cast_ids,
-                        cast_names: resolvedCast.cast_names,
                         characters_present: resolvedCast.characters_present,
                         thread_ids: ['T1'],
                         active_thread_ids: ['T1'],

@@ -265,8 +265,8 @@ export function isGeneratedCastMemberForStage(
 /** Strips prose-time `[New]:` mutations and post-setup event bullets from preserved cast profiles. */
 export function cleanPreservedCastMember(
     char: RollbackCastMember,
-    idx: number,
-    sourceStory?: RollbackStoryState | null
+    _idx?: number,
+    _sourceStory?: RollbackStoryState | null
 ): RollbackCastMember {
     const nextChar: RollbackCastMember = { ...char };
     const prevDetails =
@@ -276,7 +276,7 @@ export function cleanPreservedCastMember(
             const strippedHistory = prevDetails.history
                 .replace(/(?:^|\n)\[New\]:[\s\S]*$/m, '')
                 .trim();
-            prevDetails.history = strippedHistory || char.core_flaw || '';
+            prevDetails.history = strippedHistory;
         }
         if (typeof prevDetails.story_events === 'string') {
             if (prevDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
@@ -289,17 +289,7 @@ export function cleanPreservedCastMember(
                     .trim();
             }
         }
-        const userEdited = sourceStory?.user_edited || {};
-        const isGoalsUserEdited = Boolean(
-            char.user_edited_goals ||
-                userEdited[`cast.${idx}.goals`] ||
-                userEdited[`cast.${char.name}.goals`] ||
-                userEdited[`cast.${idx}.core_desire`] ||
-                userEdited[`cast.${char.name}.core_desire`]
-        );
-        if (!isGoalsUserEdited && char.core_desire) {
-            prevDetails.goals = char.core_desire;
-        }
+        delete prevDetails.goals;
         nextChar.details = prevDetails;
     }
     return nextChar;
@@ -318,10 +308,8 @@ export function rebuildBaselineCharacterStates(
             physical_state: 'Baseline active condition',
             emotional_state: c.core_flaw || 'Baseline tension',
             location: 'Starting status quo',
-            goals: c.core_desire || '',
             unresolved_tension: c.core_flaw || '',
             held_items: [],
-            vocal_cadence: c.vocal_cadence || '',
             relationships_status: {}
         };
     });
