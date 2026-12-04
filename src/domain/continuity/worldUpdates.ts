@@ -399,7 +399,7 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
         if (resolvedTokens.size > 0) {
             for (let i = 0; i < newLedger.length; i++) {
                 const entry = newLedger[i];
-                if (entry.status === 'resolved') continue;
+                if (entry.status === 'resolved' || entry.resolved_at_scene) continue;
                 const tag = String(entry.tracking_tag || '').trim().toLowerCase();
                 const key = String(entry.key || '').trim().toLowerCase();
                 if ((tag && resolvedTokens.has(tag)) || (key && resolvedTokens.has(key))) {
@@ -461,7 +461,9 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     const e = newLedger[i];
                     if (e.status === 'resolved' || e.resolved_at_scene) continue;
                     const ePersistence =
-                        typeof e.persistence === 'string' ? e.persistence.trim().toLowerCase() : 'permanent';
+                        typeof e.persistence === 'string' && e.persistence.trim()
+                            ? e.persistence.trim().toLowerCase()
+                            : 'permanent';
                     if (ePersistence === 'permanent') continue;
 
                     const sameSlot =
