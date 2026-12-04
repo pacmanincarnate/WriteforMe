@@ -7,6 +7,13 @@ import {
     rollbackCastTimelineToCoord,
     upsertCastTimelineEntry
 } from '@/domain/cast/canonicalCast';
+import {
+    applyWorldUpdates,
+    rollbackCastHistoryForScene,
+    type WorldUpdateStoryState
+} from '@/domain/continuity/worldUpdates';
+import { cleanPreservedCastMember } from '@/domain/lifecycle/rollback';
+import { applyCastNestedFieldUpdate } from '@/views/cast/CastView';
 import type { CastDetails, CastMember, CastTimelineEntry } from '@/types';
 
 describe('Cast Timeline: extractBaselineText', () => {
@@ -240,5 +247,236 @@ describe('Cast Timeline: consolidateCastMember backfill', () => {
         expect(consolidated.details?.story_event_entries).toEqual([
             { coord: '0.0', text: 'Locked the gate.', source: 'init' }
         ]);
+    });
+});
+
+describe('Cast Timeline: worldUpdates.ts integration', () => {
+    it('upserts scene history & story_events and replaces on scene rewrite without duplication', () => {
+        const baseStory: WorldUpdateStoryState = {
+            cast: [
+                {
+                    id: 'C1',
+                    name: 'Clara Vance',
+                    details: {
+                        history: 'Raised at the lighthouse.',
+                        story_events: 'Identified in conceptual worldbuilding'
+                    }
+                }
+            ],
+            lore: [],
+            relationships: {},
+            continuity_ledger: [],
+            character_states: {}
+        };
+
+        const firstPass = applyWorldUpdates(
+            baseStory,
+            {
+                cast_updates: [
+                    {
+                        name: 'Clara Vance',
+                        append_history: 'Found the brass ledger.',
+                        append_story_events: 'Unlocked the sea gate.'
+                    }
+                ]
+            },
+            [],
+            2,
+            3
+        );
+
+        expect(firstPass.cast?.[0]?.details?.history_entries).toEqual([
+            { coord: '2.3', text: 'Found the brass ledger.', source: 'archivist' }
+        ]);
+        expect(firstPass.cast?.[0]?.details?.history).toBe(
+            'Raised at the lighthouse.\n[New]: Found the brass ledger.'
+        );
+        expect(firstPass.cast?.[0]?.details?.story_event_entries).toEqual([
+            { coord: '2.3', text: 'Unlocked the sea gate.', source: 'archivist' }
+        ]);
+        expect(firstPass.cast?.[0]?.details?.story_events).toBe(
+            'Identified in conceptual worldbuilding\n- Unlocked the sea gate.'
+        );
+
+        // Rewrite at the same scene coordinate (2.3) should replace instead of duplicating
+        const rewritePass = applyWorldUpdates(
+            firstPass,
+            {
+                cast_updates: [
+                    {
+                        name: 'Clara Vance',
+                        append_history: 'Found the silver key instead.',
+                        append_story_events: 'Sealed the sea gate.'
+                    }
+                ]
+            },
+            [],
+            2,
+            '2.3'
+        );
+
+        expect(rewritePass.cast?.[0]?.details?.history_entries).toEqual([
+            { coord: '2.3', text: 'Found the silver key instead.', source: 'archivist' }
+        ]);
+        expect(rewritePass.cast?.[0]?.details?.history).toBe(
+            'Raised at the lighthouse.\n[New]: Found the silver key instead.'
+        );
+        expect(rewritePass.cast?.[0]?.details?.story_event_entries).toEqual([
+            { coord: '2.3', text: 'Sealed the sea gate.', source: 'archivist' }
+        ]);
+        expect(rewritePass.cast?.[0]?.details?.story_events).toBe(
+            'Identified in conceptual worldbuilding\n- Sealed the sea gate.'
+        );
+    });
+
+    it('merges new_characters history into existing cast via upsertCastTimelineEntry', () => {
+        const baseStory: WorldUpdateStoryState = {
+            cast: [
+                {
+                    id: 'C1',
+                    name: 'Clara Vance',
+                    details: { history: 'Raised at the lighthouse.' }
+                }
+            ],
+            lore: [],
+            relationships: {},
+            continuity_ledger: [],
+            character_states: {}
+        };
+
+        const merged = applyWorldUpdates(
+            baseStory,
+            {
+                new_characters: [
+                    {
+                        name: 'Clara Vance',
+                        details: { history: 'Spotted boarding the schooner.' }
+                    }
+                ]
+            },
+            [],
+            1,
+            2
+        );
+
+        expect(merged.cast?.[0]?.details?.history_entries).toEqual([
+            { coord: '1.2', text: 'Spotted boarding the schooner.', source: 'archivist' }
+        ]);
+        expect(merged.cast?.[0]?.details?.history).toBe(
+            'Raised at the lighthouse.\n[New]: Spotted boarding the schooner.'
+        );
+    });
+
+    it('rollbackCastHistoryForScene rolls back all cast members to targetCoord', () => {
+        const story: WorldUpdateStoryState = {
+            cast: [
+                {
+                    id: 'C1',
+                    name: 'Clara Vance',
+                    details: {
+                        history: 'Raised at the lighthouse.\n[New]: User note.\n[New]: Scene 1.1.\n[New]: Scene 2.1.',
+                        history_entries: [
+                            { coord: 'user', text: 'User note.', source: 'user' },
+                            { coord: '1.1', text: 'Scene 1.1.', source: 'archivist' },
+                            { coord: '2.1', text: 'Scene 2.1.', source: 'archivist' }
+                        ],
+                        story_events: 'Identified in conceptual worldbuilding\n- Act 1 event.\n- Act 2 event.',
+                        story_event_entries: [
+                            { coord: '1.1', text: 'Act 1 event.', source: 'archivist' },
+                            { coord: '2.1', text: 'Act 2 event.', source: 'archivist' }
+                        ]
+                    }
+                }
+            ]
+        };
+
+        const rolled = rollbackCastHistoryForScene(story, '1.1');
+        expect(rolled.cast?.[0]?.details?.history_entries).toEqual([
+            { coord: 'user', text: 'User note.', source: 'user' },
+            { coord: '1.1', text: 'Scene 1.1.', source: 'archivist' }
+        ]);
+        expect(rolled.cast?.[0]?.details?.history).toBe(
+            'Raised at the lighthouse.\n[New]: User note.\n[New]: Scene 1.1.'
+        );
+        expect(rolled.cast?.[0]?.details?.story_event_entries).toEqual([
+            { coord: '1.1', text: 'Act 1 event.', source: 'archivist' }
+        ]);
+        expect(rolled.cast?.[0]?.details?.story_events).toBe(
+            'Identified in conceptual worldbuilding\n- Act 1 event.'
+        );
+    });
+});
+
+describe('Cast Timeline: cleanPreservedCastMember', () => {
+    it('preserves baseline backstory after legacy [New]: lines and rolls back structured entries to 0.0', () => {
+        const preserved = cleanPreservedCastMember({
+            id: 'C1',
+            name: 'Clara Vance',
+            details: {
+                history:
+                    'Raised at the lighthouse.\n[New]: Scene 1 mutation.\nTrained as a cartographer.',
+                story_events: 'Identified in conceptual worldbuilding\n- Met Rowan.'
+            }
+        });
+
+        expect(preserved.details?.history).toBe(
+            'Raised at the lighthouse.\nTrained as a cartographer.'
+        );
+        expect(preserved.details?.story_events).toBe('Identified in conceptual worldbuilding');
+
+        const structured = cleanPreservedCastMember({
+            id: 'C2',
+            name: 'Rowan',
+            details: {
+                history: 'Former harbor pilot.\n[New]: Author note.\n[New]: Scene 1.2 action.',
+                history_entries: [
+                    { coord: 'user', text: 'Author note.', source: 'user' },
+                    { coord: '1.2', text: 'Scene 1.2 action.', source: 'archivist' }
+                ],
+                story_events: 'Newly added to cast.\n- Boarded the cutter.',
+                story_event_entries: [
+                    { coord: '1.2', text: 'Boarded the cutter.', source: 'archivist' }
+                ]
+            }
+        });
+
+        expect(structured.details?.history_entries).toEqual([
+            { coord: 'user', text: 'Author note.', source: 'user' }
+        ]);
+        expect(structured.details?.history).toBe('Former harbor pilot.\n[New]: Author note.');
+        expect(structured.details?.story_event_entries).toEqual([]);
+        expect(structured.details?.story_events).toBe('Newly added to cast.');
+    });
+});
+
+describe('Cast Timeline: CastView manual edit clears stale entries', () => {
+    it('clears history_entries on details.history edit and story_event_entries on details.story_events edit', () => {
+        const initialDetails: CastDetails = {
+            history: 'Old backstory.\n[New]: Stale scene note.',
+            history_entries: [{ coord: '1.1', text: 'Stale scene note.', source: 'archivist' }],
+            story_events: 'Initial.\n- Stale event.',
+            story_event_entries: [{ coord: '1.1', text: 'Stale event.', source: 'archivist' }]
+        };
+
+        const afterHistoryEdit = applyCastNestedFieldUpdate(
+            initialDetails,
+            'details.history',
+            'history',
+            'User rewritten backstory.'
+        );
+        expect(afterHistoryEdit.history).toBe('User rewritten backstory.');
+        expect(afterHistoryEdit.history_entries).toEqual([]);
+        expect(afterHistoryEdit.story_event_entries).toEqual([
+            { coord: '1.1', text: 'Stale event.', source: 'archivist' }
+        ]);
+
+        const afterEventsEdit = applyCastNestedFieldUpdate(
+            afterHistoryEdit,
+            'details.story_events',
+            'story_events',
+            'User rewritten events.'
+        );
+        expect(afterEventsEdit.story_events).toBe('User rewritten events.');
+        expect(afterEventsEdit.story_event_entries).toEqual([]);
     });
 });

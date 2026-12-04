@@ -2494,6 +2494,16 @@ ${auditLines}
                 if (isCharEdited && prevChar) {
                     const prevDetails = asRecord(prevChar.details);
                     const archDetails = asRecord(c.details);
+                    const historyEntries = Array.isArray(archDetails.history_entries)
+                        ? archDetails.history_entries
+                        : Array.isArray(prevDetails.history_entries)
+                          ? prevDetails.history_entries
+                          : undefined;
+                    const storyEventEntries = Array.isArray(archDetails.story_event_entries)
+                        ? archDetails.story_event_entries
+                        : Array.isArray(prevDetails.story_event_entries)
+                          ? prevDetails.story_event_entries
+                          : undefined;
                     return {
                         ...prevChar,
                         ...c,
@@ -2515,7 +2525,9 @@ ${auditLines}
                             history: asString(archDetails.history) || asString(prevDetails.history),
                             story_events:
                                 asString(archDetails.story_events) ||
-                                asString(prevDetails.story_events)
+                                asString(prevDetails.story_events),
+                            ...(historyEntries ? { history_entries: historyEntries } : {}),
+                            ...(storyEventEntries ? { story_event_entries: storyEventEntries } : {})
                         }
                     };
                 }

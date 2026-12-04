@@ -31,6 +31,22 @@ export type CastCharacterRecord = CharacterCardCharacter & {
     name: string;
 };
 
+/** Updates a nested cast field and clears stale timeline entries when the user edits history or story_events. */
+export const applyCastNestedFieldUpdate = <T extends Record<string, unknown>>(
+    parentObj: T,
+    field: string,
+    child: string,
+    newValue: string
+): T => ({
+    ...parentObj,
+    [child]: newValue,
+    ...(field === 'details.history'
+        ? { history_entries: [] }
+        : field === 'details.story_events'
+          ? { story_event_entries: [] }
+          : {})
+});
+
 export interface CastStory extends AudioStoryLike {
     cast?: CastCharacterRecord[];
     character_states?: Record<string, Record<string, unknown>>;
@@ -137,52 +153,32 @@ export function CastView({
                 targetChar.vocal_cadence = cleaned;
                 nextUserEdited = lockCastField(nextUserEdited, targetChar, 'vocal_cadence');
             } else if (field === 'reference_text') {
-                const cleanedRef = sanitizeVoiceReferenceText(
-                    String(newValue || '').trim()
-                );
+                const cleanedRef = sanitizeVoiceReferenceText(String(newValue || '').trim());
                 if (!cleanedRef) {
-                    showToast(
-                        'Reference text cannot be empty',
-                        'warning'
-                    );
+                    showToast('Reference text cannot be empty', 'warning');
                     return null;
                 }
                 targetChar.reference_text = cleanedRef;
                 nextUserEdited = lockCastField(nextUserEdited, targetChar, 'reference_text');
             } else if (field === 'voice_seed') {
-                const parsed = parseInt(
-                    String(newValue || '').replace(/[^0-9]/g, ''),
-                    10
-                );
+                const parsed = parseInt(String(newValue || '').replace(/[^0-9]/g, ''), 10);
                 if (!Number.isFinite(parsed) || parsed <= 0) {
-                    showToast(
-                        'Please enter a valid positive integer seed',
-                        'warning'
-                    );
+                    showToast('Please enter a valid positive integer seed', 'warning');
                     return null;
                 }
                 targetChar.voice_seed = parsed;
                 nextUserEdited[`cast.${charName}.voice_seed`] = true;
             } else if (field.includes('.')) {
                 const [parent, child] = field.split('.');
-                const parentObj =
-                    (targetChar[parent] as Record<string, unknown>) ||
-                    {};
-                targetChar[parent] = {
-                    ...parentObj,
-                    [child]: newValue
-                };
-                if (
-                    field === 'details.deep_profile' &&
-                    !isCastFieldLocked(prev, targetChar, 'reference_text', idx)
-                ) {
-                    const refreshedRef =
-                        extractPersonalizedReferenceTextFromInterview(
-                            newValue
-                        );
-                    if (refreshedRef) {
-                        targetChar.reference_text = refreshedRef;
-                    }
+                targetChar[parent] = applyCastNestedFieldUpdate(
+                    (targetChar[parent] as Record<string, unknown>) || {},
+                    field,
+                    child,
+                    newValue
+                );
+                if (field === 'details.deep_profile' && !isCastFieldLocked(prev, targetChar, 'reference_text', idx)) {
+                    const refreshedRef = extractPersonalizedReferenceTextFromInterview(newValue);
+                    if (refreshedRef) targetChar.reference_text = refreshedRef;
                 }
             } else {
                 targetChar[field] = newValue;
