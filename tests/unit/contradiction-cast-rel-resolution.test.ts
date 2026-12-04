@@ -63,8 +63,7 @@ describe('applyWorldUpdates new_characters alias merging', () => {
                     voice_seed: 424242,
                     details: {
                         history: 'Rose through finance.',
-                        story_events: '',
-                        evolution: ''
+                        story_events: ''
                     }
                 }
             ],

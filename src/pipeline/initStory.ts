@@ -1105,9 +1105,7 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                 physical_state: 'Baseline active condition',
                 emotional_state: c.core_flaw || 'Baseline tension',
                 location: 'Starting status quo',
-                unresolved_tension: c.core_flaw || '',
-                held_items: [],
-                relationships_status: {}
+                unresolved_tension: c.core_flaw || ''
             };
         });
 

@@ -70,7 +70,6 @@ export interface CastMember {
     core_flaw?: string;
     core_desire?: string;
     vocal_cadence?: string;
-    super_objective?: string;
     corner_role?: string;
     secret_id?: string;
     reference_text?: string;

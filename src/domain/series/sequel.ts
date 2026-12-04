@@ -276,8 +276,7 @@ export function mergeCarriedCharacterStates(
                   physical_state: clean(prior.physical_state) || state.physical_state,
                   emotional_state: clean(prior.emotional_state) || state.emotional_state,
                   location: clean(prior.location) || state.location,
-                  unresolved_tension: clean(prior.unresolved_tension) || state.unresolved_tension,
-                  held_items: Array.isArray(prior.held_items) ? prior.held_items : state.held_items
+                  unresolved_tension: clean(prior.unresolved_tension) || state.unresolved_tension
               }
             : state;
     });

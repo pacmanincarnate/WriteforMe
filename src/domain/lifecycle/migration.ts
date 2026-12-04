@@ -428,6 +428,8 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
         if (state && typeof state === 'object') {
             delete state.goals;
             delete state.vocal_cadence;
+            delete state.held_items;
+            delete state.relationships_status;
         }
     }
     if (Array.isArray(story.cast)) {
