@@ -54,6 +54,7 @@ export interface ProseContextCastMember extends Partial<CastMember>, Record<stri
     human_sympathy?: string;
     the_wake_up_call?: string;
     details?: {
+        appearance?: string;
         history?: string;
         goals?: string;
         deep_profile?: string;
@@ -191,6 +192,9 @@ export function sanitizeActiveCast(
                         ignoreWords: castNameWords
                     });
                 if (cloned.details.deep_profile) cloned.details.deep_profile = scrub(cloned.details.deep_profile);
+                if (typeof cloned.details.appearance === 'string' && cloned.details.appearance) {
+                    cloned.details.appearance = scrub(cloned.details.appearance);
+                }
                 if (typeof cloned.details.sheet === 'string') cloned.details.sheet = scrub(cloned.details.sheet);
                 if (cloned.deep_profile) cloned.deep_profile = scrub(cloned.deep_profile);
             }
@@ -662,10 +666,12 @@ ${sanitizedActiveCast
             .filter(Boolean)
             .join('\n');
         const stands = sideLine(sideOfMember(castBoard, ch));
+        const appearance =
+            typeof ch.details?.appearance === 'string' ? ch.details.appearance.trim() : '';
         return `<character_profile>
   <name>${ch.name || 'Character'}</name>
   <role>${ch.role || 'Character'}</role>
-${stands ? `  <stands_with>${stands}</stands_with>\n` : ''}${cornerXml ? `${cornerXml}\n` : ''}  <psychological_wound>${flaw}</psychological_wound>
+${stands ? `  <stands_with>${stands}</stands_with>\n` : ''}${appearance ? `  <appearance>${appearance}</appearance>\n` : ''}${cornerXml ? `${cornerXml}\n` : ''}  <psychological_wound>${flaw}</psychological_wound>
   <core_yearning>${desire}</core_yearning>
   <vocal_cadence>${cadence}</vocal_cadence>
 </character_profile>`;

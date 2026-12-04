@@ -41,7 +41,18 @@ const RETIRED_PROPERTY_ACCESS_PATTERNS: Array<{ label: string; regex: RegExp }> 
     { label: '.user_edited_flaw', regex: /\.user_edited_flaw\b/ },
     { label: '.cast_names', regex: /\.cast_names\b/ },
     { label: 'details.goals', regex: /details\.goals\b/ },
-    { label: 'details?.goals', regex: /details\?\.goals\b/ }
+    { label: 'details?.goals', regex: /details\?\.goals\b/ },
+    { label: 'super_objective', regex: /\bsuper_objective\b/ },
+    { label: 'details.evolution', regex: /details\.evolution\b/ },
+    { label: 'details?.evolution', regex: /details\?\.evolution\b/ },
+    { label: 'evolution property', regex: /\bevolution\s*[?:]/ },
+    { label: 'details.relationships', regex: /details\.relationships\b/ },
+    { label: 'details?.relationships', regex: /details\?\.relationships\b/ },
+    { label: 'details.extra_notes', regex: /details\.extra_notes\b/ },
+    { label: 'details?.extra_notes', regex: /details\?\.extra_notes\b/ },
+    { label: '.extra_notes', regex: /\.extra_notes\b/ },
+    { label: 'held_items', regex: /\bheld_items\b/ },
+    { label: 'relationships_status', regex: /\brelationships_status\b/ }
 ];
 
 function walkSourceFiles(dir: string): string[] {
@@ -101,6 +112,7 @@ describe('character & continuity single-source invariants', () => {
                     interview_psychology: 'Speaks in careful nautical metaphors.',
                     canonical_interview_voice: 'Speaks in careful nautical metaphors.',
                     deep_profile: 'Secretly fears the sea wall will fail.',
+                    super_objective: 'Keep the lighthouse lit at all costs.',
                     is_user_edited: true,
                     user_edited_cadence: true,
                     user_edited_goals: true,
@@ -111,7 +123,10 @@ describe('character & continuity single-source invariants', () => {
                         history: 'Raised at the lighthouse.',
                         goals: 'Protect the archive.',
                         vocal_profile: 'Low, steady, salt-worn alto',
-                        personality: 'Stoic, watchful'
+                        personality: 'Stoic, watchful',
+                        evolution: 'Growing more trusting.',
+                        relationships: 'Strained with Rowan.',
+                        extra_notes: 'Legacy extra note.'
                     }
                 }
             ],
@@ -125,6 +140,8 @@ describe('character & continuity single-source invariants', () => {
                     location: 'Lantern room',
                     goals: 'Protect the archive.',
                     vocal_cadence: 'Low, steady, salt-worn alto',
+                    held_items: ['brass key'],
+                    relationships_status: { 'Rowan Mercer': 'tense' },
                     last_updated_scene: '1.1'
                 }
             },
@@ -209,6 +226,7 @@ describe('character & continuity single-source invariants', () => {
                 'interview_psychology',
                 'canonical_interview_voice',
                 'deep_profile',
+                'super_objective',
                 'is_user_edited',
                 'user_edited_cadence',
                 'user_edited_goals',
@@ -223,6 +241,9 @@ describe('character & continuity single-source invariants', () => {
                 expect(details).not.toHaveProperty('goals');
                 expect(details).not.toHaveProperty('vocal_profile');
                 expect(details).not.toHaveProperty('personality');
+                expect(details).not.toHaveProperty('evolution');
+                expect(details).not.toHaveProperty('relationships');
+                expect(details).not.toHaveProperty('extra_notes');
             }
         }
 
@@ -234,6 +255,8 @@ describe('character & continuity single-source invariants', () => {
         for (const state of Object.values(charStates)) {
             expect(state).not.toHaveProperty('goals');
             expect(state).not.toHaveProperty('vocal_cadence');
+            expect(state).not.toHaveProperty('held_items');
+            expect(state).not.toHaveProperty('relationships_status');
         }
 
         // Scene retired keys
@@ -271,7 +294,11 @@ describe('character & continuity single-source invariants', () => {
             'user_edited_reference_text',
             'cast_names',
             'first_order_edges',
-            'provenance_log'
+            'provenance_log',
+            'super_objective',
+            'held_items',
+            'relationships_status',
+            'extra_notes'
         ]) {
             expect(serialized).not.toContain(`"${retiredKey}":`);
         }

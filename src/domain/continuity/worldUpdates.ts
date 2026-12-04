@@ -46,7 +46,6 @@ export interface NewCharacterDelta extends VoiceCastMember {
         history_entries?: CastTimelineEntry[];
         story_event_entries?: CastTimelineEntry[];
         goals?: string;
-        evolution?: string;
         [key: string]: unknown;
     };
 }
@@ -173,7 +172,7 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
             if (idx !== -1) {
                 const char = { ...newCast[idx] };
                 if (!char.details) {
-                    char.details = { history: '', story_events: '', evolution: '' };
+                    char.details = { history: '', story_events: '' };
                 } else {
                     char.details = { ...char.details };
                 }
@@ -234,7 +233,7 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     }
                     let existingDetails: NonNullable<NewCharacterDelta['details']> = existing.details
                         ? { ...existing.details }
-                        : { history: '', story_events: '', evolution: '' };
+                        : { history: '', story_events: '' };
                     const incomingHistory = nc.details?.history || nc.description || '';
                     if (incomingHistory && !existingDetails.history) {
                         existingDetails.history = incomingHistory;
@@ -276,17 +275,17 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
             if (!newChar.details) {
                 newChar.details = {
                     history: nc.description || '',
-                    story_events: '',
-                    evolution: ''
+                    story_events: ''
                 };
             } else if (typeof newChar.details === 'object') {
-                const restDetails = { ...newChar.details };
-                delete (restDetails as Record<string, unknown>).goals;
+                const restDetails: Record<string, unknown> = { ...newChar.details };
+                for (const retiredKey of ['goals', 'evolution', 'relationships', 'extra_notes']) {
+                    delete restDetails[retiredKey];
+                }
                 newChar.details = {
                     ...restDetails,
                     history: newChar.details.history || nc.description || '',
-                    story_events: newChar.details.story_events || '',
-                    evolution: newChar.details.evolution || ''
+                    story_events: newChar.details.story_events || ''
                 };
             }
             if (!newChar.core_flaw) {

@@ -1107,6 +1107,7 @@ export function formatCanonicalWorldFactsForArchivist(
 
     const canonicalLines: string[] = [];
     const transientLines: string[] = [];
+    const permanentAppearanceKeys = new Set<string>();
 
     for (const entry of activeLedger) {
         const category = String(entry.category || 'Fact').trim();
@@ -1125,10 +1126,34 @@ export function formatCanonicalWorldFactsForArchivist(
 
         if (persistence === 'permanent') {
             canonicalLines.push(`- [${category}] ${key}: ${value}`);
+            if (category.toLowerCase() === 'appearance') {
+                permanentAppearanceKeys.add(value.toLowerCase());
+            }
         } else {
             const tag = typeof entry.tracking_tag === 'string' && entry.tracking_tag ? ` (tag: ${entry.tracking_tag})` : '';
             transientLines.push(`- [${category} | ${persistence}] ${key}: ${value}${tag}`);
         }
+    }
+
+    const physicalCanonLines: string[] = [];
+    const seenPhysicalCanonNames = new Set<string>();
+    for (const member of activeCast) {
+        if (!member || typeof member === 'string') continue;
+        const charName = String(member.name || '').trim();
+        const details = 'details' in member ? member.details : undefined;
+        const appearance =
+            details && typeof details === 'object' && 'appearance' in details && typeof details.appearance === 'string'
+                ? details.appearance.trim()
+                : '';
+        if (!charName || !appearance) continue;
+        const charKey = charName.toLowerCase();
+        if (seenPhysicalCanonNames.has(charKey)) continue;
+        seenPhysicalCanonNames.add(charKey);
+        if (permanentAppearanceKeys.has(appearance.toLowerCase())) continue;
+        physicalCanonLines.push(`- [Physical Canon] ${charName} Appearance: ${appearance}`);
+    }
+    if (physicalCanonLines.length > 0) {
+        canonicalLines.unshift(...physicalCanonLines);
     }
 
     const loreList = Array.isArray(storyState.lore) ? storyState.lore : [];

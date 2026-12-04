@@ -299,10 +299,13 @@ export const consolidateCastMember = (
         }
     }
 
-    // 6. Delete all legacy alias fields from details & top-level
+    // 6. Delete all legacy alias fields & retired dead fields from details & top-level
     delete rawDetails.vocal_profile;
     delete rawDetails.personality;
     delete rawDetails.goals;
+    delete rawDetails.evolution;
+    delete rawDetails.relationships;
+    delete rawDetails.extra_notes;
     if (sanitizedDeepProfile) {
         rawDetails.deep_profile = sanitizedDeepProfile;
     }
@@ -322,6 +325,7 @@ export const consolidateCastMember = (
     delete consolidated.interview_psychology;
     delete consolidated.deep_profile;
     delete consolidated.canonical_interview_voice;
+    delete consolidated.super_objective;
     for (const [prop] of LEGACY_CHAR_BOOLEAN_LOCKS) {
         delete consolidated[prop];
     }

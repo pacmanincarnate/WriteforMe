@@ -234,7 +234,7 @@ You will receive the following context blocks:
 - <narrative_world_context> / <world_primer>: Canonical world bible overview (when present).
 - <story_so_far>: Chronological narrative summary of prior scenes in the novel.
 - <canonical_character_interview_voice>: The unedited first-person interview establishing each character's authentic voice and idioms.
-- <active_characters_profiles>: Characters participating in this scene.
+- <active_characters_profiles>: Characters participating in this scene (profiles, roles, <appearance> when specified, flaws, desires, and vocal cadences).
 - <active_state>: Unified ground truth including <continuity_ledger> (active canon facts and inventory), <relational_ground_truth> (interpersonal relationship dynamics), <verified_character_locations_and_states>, <focalized_epistemic_projection>, and <epistemic_tension_and_behavioral_directives>.
 - <lore_context>: Scene-relevant canonical world rules, factions, and physical environment constraints (standalone or inside <narrative_world_context>).
 - <continuity_ledger>: Active canon facts and inventory (nested inside <active_state> during scene drafting, or standalone during directive verification).
@@ -343,7 +343,7 @@ You will receive the following context blocks:
 - <narrative_world_context> / <world_primer>: Canonical world bible overview (when present).
 - <story_so_far>: Chronological narrative summary of prior scenes in the novel.
 - <canonical_character_interview_voice>: The unedited first-person interview establishing each character's authentic voice and idioms.
-- <active_characters_profiles>: Characters participating in this scene.
+- <active_characters_profiles>: Characters participating in this scene (profiles, roles, <appearance> when specified, flaws, desires, and vocal cadences).
 - <active_state>: Unified ground truth including <continuity_ledger> (active canon facts and inventory), <relational_ground_truth> (interpersonal relationship dynamics), <verified_character_locations_and_states>, <focalized_epistemic_projection>, and <epistemic_tension_and_behavioral_directives>.
 - <lore_context>: Scene-relevant canonical world rules, factions, and physical environment constraints (standalone or inside <narrative_world_context>).
 - <previous_context>: Previous scene description and prose.

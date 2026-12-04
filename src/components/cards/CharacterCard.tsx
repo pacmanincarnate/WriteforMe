@@ -46,6 +46,7 @@ export interface CharacterCardCharacter extends VoiceCastMember {
     vocal_cadence?: string;
     voice_seed?: number;
     details?: {
+        appearance?: string;
         story_events?: string;
         history?: string;
         deep_profile?: string;
@@ -548,6 +549,33 @@ export function CharacterCard({
                         </div>
                     </div>
                 </div>
+
+                {c.details?.appearance && (
+                    <div className="bg-inset p-4 rounded-xl border border-edge-strong">
+                        <div className="flex justify-between items-center gap-2 mb-1">
+                            <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
+                                Physical Appearance
+                            </div>
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1.5 min-w-7 min-h-7 shrink-0"
+                                    title="Physical Appearance"
+                                    value={c.details?.appearance}
+                                    onSave={() =>
+                                        onEdit(
+                                            'details.appearance',
+                                            'Physical Appearance',
+                                            c.details?.appearance || ''
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                        <div className="text-xs text-ink-700 leading-relaxed whitespace-pre-wrap">
+                            {c.details.appearance}
+                        </div>
+                    </div>
+                )}
 
                 {c.details?.history && (
                     <div className="bg-inset p-5 rounded-xl border border-edge-strong">

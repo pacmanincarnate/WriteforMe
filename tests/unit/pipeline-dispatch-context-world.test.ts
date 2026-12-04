@@ -428,7 +428,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
                         id: 'c1',
                         name: 'Maren Vance',
                         role: 'Lead',
-                        details: { history: 'Harbor clerk', goals: 'User locked goal', story_events: '', evolution: '' }
+                        details: { history: 'Harbor clerk', goals: 'User locked goal', story_events: '' }
                     }
                 ],
                 user_edited: { 'cast.0.goals': true },

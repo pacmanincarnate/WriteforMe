@@ -41,6 +41,8 @@ import {
     normalizeSceneBlueprint,
     parseActNumber,
     parseValueShiftInput,
+    resolveCharacter,
+    sanitizeStoryContextForPosition,
     scenePlannerBookendsBlock
 } from '@/domain/story';
 import { applySerialSequencePlan, formatLongformSceneDirectives, planSerialSequence } from '@/domain/serial';
@@ -625,7 +627,6 @@ export async function generateScenes(
         const sequenceLoreBlock = formatLoreForPrompt(null, seqLoreDocs);
 
         const storyCastList = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
-        const castRosterBlock = `<cast_roster>\n${storyCastList.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
         const seqCastNamesRaw = [
             ...asArray<unknown>(currentSequence.cast_names),
             ...asArray<unknown>(currentSequence.characters),
@@ -686,6 +687,40 @@ export async function generateScenes(
             const liveSeqs = asArray<Record<string, unknown>>(liveStoryForScenes.sequences);
             const liveSequence = liveSeqs[seqIdx] || currentSequence;
             const liveSeqNum = Number(liveSequence.number || currentSeqNum);
+            const sanitizedRosterStory = sanitizeStoryContextForPosition(
+                liveStoryForScenes as Partial<Story> & Record<string, unknown>,
+                Number(liveSequence.parent_act || actForSequence(liveSeqNum)),
+                liveSeqNum
+            );
+            const rosterCastList = asArray<CastMember & Record<string, unknown>>(sanitizedRosterStory.cast);
+            const rosterArcs = asArray<Record<string, unknown>>(sanitizedRosterStory.character_arcs);
+            const castRosterBlock = `<cast_roster>\n${rosterCastList
+                .map((c, idx) => {
+                    const matchedArc =
+                        rosterArcs.find((arc) => {
+                            const resolved = resolveCharacter(arc.char_id, rosterCastList);
+                            return Boolean(
+                                resolved &&
+                                    ((c.id && resolved.id === c.id) || resolved.name === c.name)
+                            );
+                        }) ||
+                        (rosterArcs[idx] && !rosterArcs[idx].char_id ? rosterArcs[idx] : undefined);
+                    const extras = [
+                        c.human_sympathy ? `Human Sympathy: ${asString(c.human_sympathy)}` : '',
+                        matchedArc?.arc_catalyst
+                            ? `Arc Catalyst: ${asString(matchedArc.arc_catalyst)}`
+                            : '',
+                        matchedArc?.web_pressure
+                            ? `Web Dynamic: ${asString(matchedArc.web_pressure)}`
+                            : '',
+                        liveSeqNum >= 7 && matchedArc?.truth_needed
+                            ? `Realization / Truth: ${asString(matchedArc.truth_needed)}`
+                            : ''
+                    ].filter(Boolean);
+                    const extrasSuffix = extras.length > 0 ? `, ${extras.join(', ')}` : '';
+                    return `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}${extrasSuffix}`;
+                })
+                .join('\n')}\n</cast_roster>`;
             const activeActDef = resolveNarrativeActForSequence(seqIdx, liveSeqs, liveSequence);
             const activeSeqDef = resolveNarrativeSequenceForIndex(seqIdx, liveSeqs, liveSequence);
             const activeActAndSeqXml = formatActiveActAndSequenceXml(activeActDef, activeSeqDef);
