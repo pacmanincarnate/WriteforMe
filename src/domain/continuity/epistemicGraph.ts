@@ -17,7 +17,12 @@ import {
 import type { BeliefEdgeLike, ContinuityStoryState } from './ledger';
 import { findCastMember, normalizeEntityId, repairEntityIds, resolveEntityId } from './entityIds';
 
-export { findCastMember, normalizeEntityId, resolveEntityId } from './entityIds';
+export {
+    findCastMember,
+    normalizeEntityId,
+    resolveEntityId,
+    resolveRelationshipEndpoints
+} from './entityIds';
 
 export interface EpistemicEntity {
     id: string;

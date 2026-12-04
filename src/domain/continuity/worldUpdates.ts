@@ -14,6 +14,7 @@ import {
 } from '@/domain/audio';
 import { isCastFieldLocked } from '@/domain/cast/canonicalCast';
 import { resolveStateName, type StateCastLike } from './characterStates';
+import { findCastMember, resolveRelationshipEndpoints } from './entityIds';
 import { isLegacyValenceEntry } from '@/domain/story';
 import { parseSceneCoordinates, type ContinuityStoryState } from './ledger';
 
@@ -25,6 +26,7 @@ export interface CastUpdateDelta {
 }
 
 export interface NewCharacterDelta extends VoiceCastMember {
+    aliases?: string[];
     description?: string;
     details?: {
         history?: string;
@@ -128,7 +130,11 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     const newCast: NewCharacterDelta[] = [...(baseStory.cast || [])];
     if (updates.cast_updates) {
         updates.cast_updates.forEach((up) => {
-            const idx = newCast.findIndex((c) => c.name === up.name);
+            let idx = newCast.findIndex((c) => c.name === up.name);
+            if (idx === -1 && up.name) {
+                const matched = findCastMember(up.name, newCast);
+                if (matched) idx = newCast.indexOf(matched);
+            }
             if (idx !== -1) {
                 const char = { ...newCast[idx] };
                 if (!char.details) {
@@ -157,6 +163,55 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
 
     if (updates.new_characters) {
         updates.new_characters.forEach((nc) => {
+            const matchedExisting = nc.name ? findCastMember(nc.name, newCast) : undefined;
+            if (matchedExisting) {
+                const existingIdx = newCast.indexOf(matchedExisting);
+                if (existingIdx !== -1) {
+                    const existing = newCast[existingIdx];
+                    const merged: NewCharacterDelta = { ...existing };
+                    const incomingName = typeof nc.name === 'string' ? nc.name.trim() : '';
+                    const existingAliases = Array.isArray(existing.aliases)
+                        ? existing.aliases.filter(
+                              (a): a is string => typeof a === 'string' && a.trim().length > 0
+                          )
+                        : [];
+                    if (
+                        incomingName &&
+                        incomingName.toLowerCase() !==
+                            String(existing.name || '').trim().toLowerCase() &&
+                        !existingAliases.some(
+                            (a) => a.toLowerCase() === incomingName.toLowerCase()
+                        )
+                    ) {
+                        merged.aliases = [...existingAliases, incomingName];
+                    }
+                    const existingDetails = existing.details
+                        ? { ...existing.details }
+                        : { history: '', story_events: '', evolution: '' };
+                    const incomingHistory = nc.details?.history || nc.description || '';
+                    if (incomingHistory && !existingDetails.history) {
+                        existingDetails.history = incomingHistory;
+                    } else if (
+                        incomingHistory &&
+                        !String(existingDetails.history).includes(incomingHistory)
+                    ) {
+                        existingDetails.history = `${existingDetails.history}\n[New]: ${incomingHistory}`;
+                    }
+                    if (nc.details?.story_events && !existingDetails.story_events) {
+                        existingDetails.story_events = nc.details.story_events;
+                    }
+                    merged.details = existingDetails;
+                    if (!merged.core_flaw && nc.core_flaw) {
+                        merged.core_flaw = nc.core_flaw;
+                    }
+                    if (!merged.core_desire && nc.core_desire) {
+                        merged.core_desire = nc.core_desire;
+                    }
+                    newCast[existingIdx] = merged;
+                    return;
+                }
+            }
+
             const newChar: NewCharacterDelta = { ...nc };
             if (!newChar.id) {
                 newChar.id =
@@ -235,17 +290,31 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     const newRels: Record<string, RelationshipRecord> = { ...(baseStory.relationships || {}) };
     if (updates.relationship_updates) {
         updates.relationship_updates.forEach((up) => {
-            const key = `${up.from}->${up.to}`;
-            if (!newRels[key]) {
-                newRels[key] = { current: '', history: [] };
-            } else {
-                newRels[key] = { ...newRels[key], history: [...(newRels[key].history || [])] };
+            const { from: resolvedFroms, to: resolvedTos } = resolveRelationshipEndpoints(
+                up.from,
+                up.to,
+                newCast
+            );
+            if (resolvedFroms.length === 0 || resolvedTos.length === 0) return;
+            for (const fromName of resolvedFroms) {
+                for (const toName of resolvedTos) {
+                    if (fromName === toName) continue;
+                    const key = `${fromName}->${toName}`;
+                    if (!newRels[key]) {
+                        newRels[key] = { current: '', history: [] };
+                    } else {
+                        newRels[key] = {
+                            ...newRels[key],
+                            history: [...(newRels[key].history || [])]
+                        };
+                    }
+                    newRels[key].current = up.new_feeling || '';
+                    newRels[key].history.push({
+                        chapter: `Act ${activeActNum}, Scene ${activeSceneNum}`,
+                        change: `${up.new_feeling || ''} (${up.trigger || ''})`
+                    });
+                }
             }
-            newRels[key].current = up.new_feeling || '';
-            newRels[key].history.push({
-                chapter: `Act ${activeActNum}, Scene ${activeSceneNum}`,
-                change: `${up.new_feeling || ''} (${up.trigger || ''})`
-            });
         });
     }
 

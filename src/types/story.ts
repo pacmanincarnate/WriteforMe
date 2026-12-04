@@ -57,6 +57,7 @@ export interface CastDetails {
 export interface CastMember {
     id?: string;
     name: string;
+    aliases?: string[];
     role?: string;
     core_flaw?: string;
     core_desire?: string;

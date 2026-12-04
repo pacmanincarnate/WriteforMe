@@ -8,6 +8,7 @@
 export interface CastEntityLike {
     id?: unknown;
     name?: unknown;
+    aliases?: unknown;
 }
 
 const TYPE_PREFIX = /^(?:char|obj|loc|meta)_/;
@@ -29,10 +30,118 @@ function nameTokens(value: unknown): string[] {
 /** A remark is sentence-like: long enough that it cannot be the rest of somebody's name. */
 const MIN_REMARK_TOKENS = 3;
 
+const MULTI_WORD_TITLES: ReadonlyArray<readonly string[]> = [
+    ['vice', 'president'],
+    ['prime', 'minister'],
+    ['chief', 'executive'],
+    ['lieutenant', 'colonel'],
+    ['major', 'general'],
+    ['rear', 'admiral'],
+    ['secretary', 'general']
+];
+
+const SINGLE_WORD_TITLES = new Set([
+    'mr',
+    'mrs',
+    'ms',
+    'miss',
+    'mx',
+    'dr',
+    'doctor',
+    'prof',
+    'professor',
+    'sir',
+    'lady',
+    'lord',
+    'dame',
+    'president',
+    'vp',
+    'ceo',
+    'director',
+    'captain',
+    'capt',
+    'colonel',
+    'col',
+    'general',
+    'gen',
+    'major',
+    'maj',
+    'lieutenant',
+    'lt',
+    'sergeant',
+    'sgt',
+    'detective',
+    'det',
+    'inspector',
+    'insp',
+    'officer',
+    'chief',
+    'mayor',
+    'senator',
+    'sen',
+    'governor',
+    'gov',
+    'judge',
+    'reverend',
+    'rev',
+    'father',
+    'brother',
+    'sister',
+    'agent',
+    'counselor',
+    'chancellor',
+    'king',
+    'queen',
+    'prince',
+    'princess',
+    'duke',
+    'duchess'
+]);
+
+interface StrippedNameTokens {
+    title: string | null;
+    rest: string[];
+}
+
+function stripLeadingTitle(tokens: readonly string[]): StrippedNameTokens {
+    for (const multi of MULTI_WORD_TITLES) {
+        if (
+            tokens.length > multi.length &&
+            multi.every((part, idx) => tokens[idx] === part)
+        ) {
+            return { title: multi.join('_'), rest: tokens.slice(multi.length) };
+        }
+    }
+    if (tokens.length > 1 && SINGLE_WORD_TITLES.has(tokens[0])) {
+        return { title: tokens[0], rest: tokens.slice(1) };
+    }
+    return { title: null, rest: [...tokens] };
+}
+
+function hasConflictingTitle(a: string | null, b: string | null): boolean {
+    return Boolean(a && b && a !== b);
+}
+
+function getMemberAliases(member: CastEntityLike): string[] {
+    if (!Array.isArray(member.aliases)) return [];
+    return member.aliases
+        .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+        .map((a) => a.trim());
+}
+
+function getMemberNameCandidates(member: CastEntityLike): string[] {
+    const out: string[] = [];
+    if (member.name) out.push(String(member.name).trim());
+    out.push(...getMemberAliases(member));
+    return out.filter(Boolean);
+}
+
 /**
- * Finds the cast member a raw name or ID refers to. Matches, in order: the member's id or name;
- * the member's name followed by a remark ("Name (suspects)", "Name has guessed the rest"); and a
- * shortened name that fits exactly one member ("Cass Whitley" for `Cassandra "Cass" Whitley`).
+ * Finds the cast member a raw name or ID refers to. Matches, in order: the member's id, name,
+ * or alias; the member's name followed by a remark ("Name (suspects)", "Name has guessed the
+ * rest"); title-stripped exact name/alias matches without conflicting honorifics; and a shortened
+ * name or unique surname that fits exactly one member ("Cass Whitley" for `Cassandra "Cass"
+ * Whitley`, "Vance" for `Elena Vance`).
  */
 export function findCastMember<T extends CastEntityLike>(
     rawIdOrName: unknown,
@@ -46,7 +155,8 @@ export function findCastMember<T extends CastEntityLike>(
     const exact = members.find(
         (c) =>
             (c.id && normalizeEntityId(c.id) === cleanId) ||
-            (c.name && normalizeEntityId(c.name) === cleanId)
+            (c.name && normalizeEntityId(c.name) === cleanId) ||
+            getMemberAliases(c).some((alias) => normalizeEntityId(alias) === cleanId)
     );
     if (exact) return exact;
 
@@ -73,12 +183,96 @@ export function findCastMember<T extends CastEntityLike>(
     });
     if (best) return best;
 
-    if (tokens.length < 2) return undefined;
-    const partial = members.filter((c) => {
-        const nameParts = nameTokens(c.name);
-        return tokens.every((t) => nameParts.includes(t));
-    });
-    return partial.length === 1 ? partial[0] : undefined;
+    const { title: queryTitle, rest: queryRest } = stripLeadingTitle(tokens);
+    if (queryRest.length === 0) return undefined;
+
+    const titleStrippedExact = members.filter((c) =>
+        getMemberNameCandidates(c).some((candidate) => {
+            const { title: memberTitle, rest: memberRest } = stripLeadingTitle(
+                nameTokens(candidate)
+            );
+            if (hasConflictingTitle(queryTitle, memberTitle)) return false;
+            return (
+                memberRest.length === queryRest.length &&
+                memberRest.every((part, idx) => part === queryRest[idx])
+            );
+        })
+    );
+    if (titleStrippedExact.length === 1) return titleStrippedExact[0];
+
+    if (queryRest.length >= 2) {
+        const partial = members.filter((c) =>
+            getMemberNameCandidates(c).some((candidate) => {
+                const { title: memberTitle, rest: memberRest } = stripLeadingTitle(
+                    nameTokens(candidate)
+                );
+                if (hasConflictingTitle(queryTitle, memberTitle)) return false;
+                return queryRest.every((t) => memberRest.includes(t));
+            })
+        );
+        return partial.length === 1 ? partial[0] : undefined;
+    }
+
+    const singleToken = queryRest[0];
+    const uniqueSingleToken = members.filter((c) =>
+        getMemberNameCandidates(c).some((candidate) => {
+            const { title: memberTitle, rest: memberRest } = stripLeadingTitle(
+                nameTokens(candidate)
+            );
+            if (hasConflictingTitle(queryTitle, memberTitle)) return false;
+            return memberRest.includes(singleToken);
+        })
+    );
+    return uniqueSingleToken.length === 1 ? uniqueSingleToken[0] : undefined;
+}
+
+function resolveEndpointList(
+    rawEndpoint: unknown,
+    cast: readonly CastEntityLike[] | null | undefined
+): string[] {
+    const trimmed = String(rawEndpoint ?? '').trim();
+    if (!trimmed || /^(?:obj|loc|meta)_/i.test(trimmed)) return [];
+
+    const splitParts = trimmed
+        .split(/\s+(?:and|&)\s+|,\s*/i)
+        .map((part) => part.trim())
+        .filter(Boolean);
+    if (splitParts.length > 1) {
+        const resolved: string[] = [];
+        for (const part of splitParts) {
+            const member = findCastMember(part, cast);
+            if (!member) continue;
+            const canonical = String(member.name || part).trim();
+            if (canonical && !resolved.includes(canonical)) {
+                resolved.push(canonical);
+            }
+        }
+        if (resolved.length > 0) return resolved;
+        return [];
+    }
+
+    const direct = findCastMember(trimmed, cast);
+    if (direct) {
+        const canonical = String(direct.name || trimmed).trim();
+        return canonical ? [canonical] : [];
+    }
+    return [];
+}
+
+/**
+ * Resolves relationship `from` and `to` strings into canonical individual cast names, splitting
+ * compound endpoints like `"Brittany Cox and Riko Tanaka"` when individual members exist in
+ * `cast` and returning empty arrays for unresolvable collective phrases like `"The Six Women"`.
+ */
+export function resolveRelationshipEndpoints(
+    rawFrom: unknown,
+    rawTo: unknown,
+    cast: readonly CastEntityLike[] | null | undefined
+): { from: string[]; to: string[] } {
+    return {
+        from: resolveEndpointList(rawFrom, cast),
+        to: resolveEndpointList(rawTo, cast)
+    };
 }
 
 /** The canonical graph ID for a raw name or ID: the cast member's when it names one. */

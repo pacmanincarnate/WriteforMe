@@ -40,7 +40,6 @@ import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 
 export interface ProseContextCastMember extends Partial<CastMember>, Record<string, unknown> {
     name?: string;
-    aliases?: unknown[];
     interview_psychology?: string;
     deep_profile?: string;
     corner_role?: string;
