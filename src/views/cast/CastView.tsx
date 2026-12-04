@@ -181,6 +181,8 @@ export function CastView({
                     const refreshedRef = extractPersonalizedReferenceTextFromInterview(newValue);
                     if (refreshedRef) targetChar.reference_text = refreshedRef;
                 }
+            } else if (field === 'aliases') {
+                targetChar.aliases = Array.from(new Set(String(newValue || '').split(',').map((s) => s.trim()).filter(Boolean)));
             } else {
                 targetChar[field] = newValue;
                 if (field === 'core_desire' || field === 'core_flaw') {
@@ -339,11 +341,7 @@ export function CastView({
                 </div>
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                     <input
-                        type="file"
-                        id="characterCardFileInput"
-                        accept={CAST_FILE_ACCEPT}
-                        multiple
-                        className="hidden"
+                        type="file" id="characterCardFileInput" accept={CAST_FILE_ACCEPT} multiple className="hidden"
                         onChange={(e) => {
                             const files = Array.from(e.target.files || []);
                             e.target.value = '';
@@ -372,6 +370,7 @@ export function CastView({
 
             <CastCards
                 story={story}
+                setView={setView}
                 loadedImages={loadedImages}
                 portraitLoading={portraitLoading}
                 isAnyAudioPlaying={isAnyAudioPlaying}

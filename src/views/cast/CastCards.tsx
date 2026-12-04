@@ -11,6 +11,7 @@ import { castCardAnchorId } from './CastQuickJumpBar';
 export interface CastCardsProps extends Pick<
     CastViewProps,
     | 'story'
+    | 'setView'
     | 'loadedImages'
     | 'portraitLoading'
     | 'isAnyAudioPlaying'
@@ -34,6 +35,7 @@ interface ReaderTarget {
 
 export function CastCards({
     story,
+    setView,
     loadedImages,
     portraitLoading,
     isAnyAudioPlaying,
@@ -94,6 +96,7 @@ export function CastCards({
                             editField(c, i, field, title, val);
                         }}
                         onEditInline={(field, value) => saveCastField(c, i, field, value)}
+                        onNavigateView={setView}
                         onRead={(section) => setReader({ index: i, section: section || lastSection })}
                     />
                 </div>
