@@ -514,9 +514,18 @@ export function dismissStaleProse<T extends SceneEditableStory>(story: T, seqIdx
     };
 }
 
+/** The text a scene's prose entry holds, whichever shape it was stored in. */
+function proseEntryText(entry: unknown): string {
+    if (typeof entry === 'string') return entry;
+    const final = (entry as { final?: unknown } | null | undefined)?.final;
+    return typeof final === 'string' ? final : '';
+}
+
 /**
  * The story with one scene's prose replaced by the author's own text. Whatever else the entry
  * holds (draft, critique) is kept; the stale flag goes, because the author has just seen it.
+ * The first edit keeps the text it replaced as `before_edits`, which is what the Writer's
+ * Edits switch compares against; editing back to that text drops it again.
  */
 export function withSceneProseEdited<S extends { prose?: Record<string, unknown> }>(
     story: S,
@@ -530,5 +539,8 @@ export function withSceneProseEdited<S extends { prose?: Record<string, unknown>
         user_edited: true
     };
     delete entry.stale;
+    const was = typeof entry.before_edits === 'string' && entry.before_edits ? entry.before_edits : proseEntryText(existing);
+    if (was && was !== text) entry.before_edits = was;
+    else delete entry.before_edits;
     return { ...story, prose: { ...(story.prose || {}), [sceneKey]: entry } };
 }
