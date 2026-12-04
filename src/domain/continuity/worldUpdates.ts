@@ -12,7 +12,13 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
-import { isCastFieldLocked } from '@/domain/cast/canonicalCast';
+import {
+    isCastFieldLocked,
+    rollbackCastTimelineToCoord,
+    upsertCastTimelineEntry,
+    type CastTimelineStoryState
+} from '@/domain/cast/canonicalCast';
+import type { CastTimelineEntry } from '@/types';
 import { resolveStateName, type StateCastLike } from './characterStates';
 import { findCastMember, resolveRelationshipEndpoints } from './entityIds';
 import { isLegacyValenceEntry } from '@/domain/story';
@@ -37,6 +43,8 @@ export interface NewCharacterDelta extends VoiceCastMember {
     details?: {
         history?: string;
         story_events?: string;
+        history_entries?: CastTimelineEntry[];
+        story_event_entries?: CastTimelineEntry[];
         goals?: string;
         evolution?: string;
         [key: string]: unknown;
@@ -141,6 +149,19 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
 ): TStory {
     if (!baseStory || !updates) return baseStory;
 
+    const coords = parseSceneCoordinates(
+        activeSceneNum,
+        baseStory as unknown as ContinuityStoryState
+    );
+    const parsedAct = Number(activeActNum);
+    const validAct = Number.isFinite(parsedAct) && parsedAct > 0 ? parsedAct : coords.act || 1;
+    const validSeq = coords.sequence || 1;
+    const validScn = coords.scene || 1;
+    const sceneCoord =
+        typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
+            ? activeSceneNum.trim()
+            : `${validAct}.${validScn}`;
+
     const newCast: NewCharacterDelta[] = [...(baseStory.cast || [])];
     if (updates.cast_updates) {
         updates.cast_updates.forEach((up) => {
@@ -157,10 +178,22 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     char.details = { ...char.details };
                 }
                 if (up.append_history) {
-                    char.details.history = `${char.details.history || ''}\n[New]: ${up.append_history}`;
+                    char.details = upsertCastTimelineEntry(
+                        char.details,
+                        'history',
+                        sceneCoord,
+                        up.append_history,
+                        'archivist'
+                    );
                 }
                 if (up.append_story_events) {
-                    char.details.story_events = `${char.details.story_events || ''}\n- ${up.append_story_events}`;
+                    char.details = upsertCastTimelineEntry(
+                        char.details,
+                        'story_events',
+                        sceneCoord,
+                        up.append_story_events,
+                        'archivist'
+                    );
                 }
                 const isGoalsUserEdited = Boolean(
                     isCastFieldLocked(baseStory, { ...char, name: char.name || '' }, 'core_desire', idx) ||
@@ -199,17 +232,20 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     ) {
                         merged.aliases = [...existingAliases, incomingName];
                     }
-                    const existingDetails = existing.details
+                    let existingDetails: NonNullable<NewCharacterDelta['details']> = existing.details
                         ? { ...existing.details }
                         : { history: '', story_events: '', evolution: '' };
                     const incomingHistory = nc.details?.history || nc.description || '';
                     if (incomingHistory && !existingDetails.history) {
                         existingDetails.history = incomingHistory;
-                    } else if (
-                        incomingHistory &&
-                        !String(existingDetails.history).includes(incomingHistory)
-                    ) {
-                        existingDetails.history = `${existingDetails.history}\n[New]: ${incomingHistory}`;
+                    } else if (incomingHistory) {
+                        existingDetails = upsertCastTimelineEntry(
+                            existingDetails,
+                            'history',
+                            sceneCoord,
+                            incomingHistory,
+                            'archivist'
+                        );
                     }
                     if (nc.details?.story_events && !existingDetails.story_events) {
                         existingDetails.story_events = nc.details.story_events;
@@ -377,13 +413,6 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
         .filter((e) => e && !isLegacyValenceEntry(e))
         .map((e) => ({ ...e }));
 
-    const coords = parseSceneCoordinates(
-        activeSceneNum,
-        baseStory as unknown as ContinuityStoryState
-    );
-    const validAct = typeof activeActNum === 'number' ? activeActNum : coords.act || 1;
-    const validSeq = coords.sequence || 1;
-    const validScn = coords.scene || 1;
     const sceneRef =
         typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
             ? `Scene ${activeSceneNum}`
@@ -555,5 +584,25 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
         character_states: newCharStates,
         relationships: newRels,
         continuity_ledger: newLedger
+    };
+}
+
+/** Rolls back every cast member's timeline history/story_events to `targetCoord` (inclusive). */
+export function rollbackCastHistoryForScene<TStory extends WorldUpdateStoryState>(
+    story: TStory,
+    targetCoord: unknown
+): TStory {
+    if (!story || !Array.isArray(story.cast)) return story;
+    return {
+        ...story,
+        cast: story.cast.map((char) => {
+            if (!char || !char.details) return char;
+            const rolled = rollbackCastTimelineToCoord(
+                { ...char, name: char.name || '' },
+                targetCoord,
+                story as CastTimelineStoryState
+            );
+            return { ...char, details: rolled.details };
+        })
     };
 }

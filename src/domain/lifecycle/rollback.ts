@@ -5,6 +5,7 @@
  */
 
 import type { Act, CastMember, LoreItem, Relationship, SecretEntry, Sequence } from '@/types';
+import { extractBaselineText, rollbackCastTimelineToCoord } from '@/domain/cast/canonicalCast';
 import { computePacingRanges } from '@/domain/story';
 import {
     createEmptyStoryMemory,
@@ -264,31 +265,33 @@ export function isGeneratedCastMemberForStage(
 
 /** Strips prose-time `[New]:` mutations and post-setup event bullets from preserved cast profiles. */
 export function cleanPreservedCastMember(char: RollbackCastMember): RollbackCastMember {
-    const nextChar: RollbackCastMember = { ...char };
-    const prevDetails =
-        char.details && typeof char.details === 'object' ? { ...char.details } : null;
-    if (prevDetails) {
-        if (typeof prevDetails.history === 'string') {
-            const strippedHistory = prevDetails.history
-                .replace(/(?:^|\n)\[New\]:[\s\S]*$/m, '')
-                .trim();
-            prevDetails.history = strippedHistory;
-        }
-        if (typeof prevDetails.story_events === 'string') {
-            if (prevDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
-                prevDetails.story_events = 'Identified in conceptual worldbuilding';
-            } else if (prevDetails.story_events.startsWith('Newly added to cast.')) {
-                prevDetails.story_events = 'Newly added to cast.';
-            } else {
-                prevDetails.story_events = prevDetails.story_events
-                    .replace(/(?:^|\n)-\s[\s\S]*$/m, '')
-                    .trim();
-            }
-        }
-        delete (prevDetails as Record<string, unknown>)['goals'];
-        nextChar.details = prevDetails;
+    if (!char.details || typeof char.details !== 'object') {
+        return { ...char };
     }
-    return nextChar;
+    const rolled = rollbackCastTimelineToCoord(char, '0.0');
+    const nextDetails: NonNullable<RollbackCastMember['details']> = {
+        ...(rolled.details || {})
+    };
+    if (!Array.isArray(nextDetails.history_entries) && typeof nextDetails.history === 'string') {
+        nextDetails.history = extractBaselineText(nextDetails.history, 'history');
+    }
+    if (
+        !Array.isArray(nextDetails.story_event_entries) &&
+        typeof nextDetails.story_events === 'string'
+    ) {
+        if (nextDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
+            nextDetails.story_events = 'Identified in conceptual worldbuilding';
+        } else if (nextDetails.story_events.startsWith('Newly added to cast.')) {
+            nextDetails.story_events = 'Newly added to cast.';
+        } else {
+            nextDetails.story_events = extractBaselineText(
+                nextDetails.story_events,
+                'story_events'
+            );
+        }
+    }
+    delete (nextDetails as Record<string, unknown>)['goals'];
+    return { ...rolled, details: nextDetails };
 }
 
 /** Rebuilds baseline runtime character state entries for surviving cast members. */

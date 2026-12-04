@@ -12,12 +12,17 @@ import {
     isAudioDramaScriptText
 } from '@/domain/audio';
 import {
+    extractBaselineText,
+    filterCastEntriesUpToCoord,
+    renderCastTimelineText
+} from '@/domain/cast';
+import {
     projectFocalizedSubgraph,
     queryRecentSceneMemory,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, scanTextForSlop } from '@/domain/slop';
-import type { SlopConfig, Story } from '@/types';
+import type { CastTimelineEntry, SlopConfig, Story } from '@/types';
 import { safeEscapeRegex } from '@/utils';
 import type { LlmToolDefinition } from './types';
 
@@ -74,6 +79,7 @@ export interface LocalToolContext {
     activeCast?: Array<{ name?: string; id?: string; details?: Record<string, unknown> }>;
     sequenceData?: { number?: number | string };
     sceneNumber?: number;
+    currentCoord?: string;
     forceFullRewrite?: boolean;
     writing_mode?: string;
     slopConfig?: (SlopConfig & { enableSlopAudit?: boolean }) | null;
@@ -271,6 +277,35 @@ export function executeLocalTool(
             (currentScene?.number ? String(currentScene.number).split('.')[0] : 1) ||
             1
     );
+    const resolvedCoord = (() => {
+        if (typeof context.currentCoord === 'string' && context.currentCoord.trim()) {
+            return context.currentCoord.trim();
+        }
+        const sceneNumStr =
+            currentScene?.number !== undefined ? String(currentScene.number).trim() : '';
+        if (sceneNumStr && sceneNumStr.includes('.')) {
+            return sceneNumStr;
+        }
+        if (
+            context.sequenceData?.number !== undefined ||
+            context.sceneNumber !== undefined ||
+            sceneNumStr
+        ) {
+            const seqPart = Number(
+                context.sequenceData?.number || (sceneNumStr ? sceneNumStr.split('.')[0] : 1) || 1
+            );
+            const scenePart = Number(context.sceneNumber || sceneNumStr || 1);
+            if (
+                Number.isFinite(seqPart) &&
+                Number.isFinite(scenePart) &&
+                seqPart >= 1 &&
+                scenePart >= 1
+            ) {
+                return `${seqPart}.${scenePart}`;
+            }
+        }
+        return '';
+    })();
     const unrevealedVaultSecrets: LocalToolSecretEntry[] = Array.isArray(story.secret_vault)
         ? (story.secret_vault as LocalToolSecretEntry[]).filter(
               (sec) =>
@@ -384,6 +419,51 @@ export function executeLocalTool(
                   }
                 : { canonical_interview_voice: canonicalVoice };
 
+            const scopedTimelinePayload: Record<string, string> = {};
+            const details = castMember?.details;
+            if (details) {
+                if (Array.isArray(details.history_entries) && resolvedCoord) {
+                    const baselineHistory = extractBaselineText(
+                        typeof details.history === 'string' ? details.history : undefined,
+                        'history'
+                    );
+                    const filteredHistory = filterCastEntriesUpToCoord(
+                        details.history_entries as CastTimelineEntry[],
+                        resolvedCoord,
+                        story
+                    );
+                    scopedTimelinePayload.history = renderCastTimelineText(
+                        baselineHistory,
+                        filteredHistory,
+                        'history'
+                    );
+                } else if (typeof details.history === 'string' && details.history.trim()) {
+                    scopedTimelinePayload.history = details.history;
+                }
+
+                if (Array.isArray(details.story_event_entries) && resolvedCoord) {
+                    const baselineEvents = extractBaselineText(
+                        typeof details.story_events === 'string' ? details.story_events : undefined,
+                        'story_events'
+                    );
+                    const filteredEvents = filterCastEntriesUpToCoord(
+                        details.story_event_entries as CastTimelineEntry[],
+                        resolvedCoord,
+                        story
+                    );
+                    scopedTimelinePayload.story_events = renderCastTimelineText(
+                        baselineEvents,
+                        filteredEvents,
+                        'story_events'
+                    );
+                } else if (
+                    typeof details.story_events === 'string' &&
+                    details.story_events.trim()
+                ) {
+                    scopedTimelinePayload.story_events = details.story_events;
+                }
+            }
+
             const matchKey = Object.keys(characterStates).find(
                 (k) => k.toLowerCase() === charQuery || k.toLowerCase().includes(charQuery)
             );
@@ -394,6 +474,7 @@ export function executeLocalTool(
                     state: sanitizeStateObj(
                         {
                             ...characterStates[matchKey],
+                            ...scopedTimelinePayload,
                             ...canonicalVoicePayload
                         },
                         matchKey,
@@ -414,6 +495,7 @@ export function executeLocalTool(
                             goals: castMember.core_desire || '',
                             vocal_cadence: castMember.vocal_cadence || '',
                             unresolved_tension: castMember.core_flaw || '',
+                            ...scopedTimelinePayload,
                             ...canonicalVoicePayload
                         },
                         castMember.name,
