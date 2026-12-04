@@ -479,7 +479,10 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                     concept: currStory.concept || s.inputConcept || '',
                     writingMode: currStory.writingMode || 'novel',
                     acts: currStory.acts || [],
-                    characters: (currStory.characters || []).map((c) => ({
+                    characters: (Array.isArray(currStory.cast)
+                        ? (currStory.cast as Array<Record<string, unknown>>)
+                        : []
+                    ).map((c) => ({
                         name: c.name,
                         role: c.role,
                         archetype: c.archetype,

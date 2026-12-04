@@ -40,7 +40,9 @@ const PROFILE_FIELDS: Array<[field: string, label: string]> = [
     ['how_they_ended_up', 'How They Ended Up'],
     ['the_wake_up_call', 'The Wake-Up Call'],
     ['details.story_events', 'Current Status & Arc'],
-    ['details.goals', 'Core Yearning & Motivation']
+    ['core_desire', 'Core Yearning & Motivation'],
+    ['core_flaw', 'Safety Habit / Core Flaw'],
+    ['vocal_cadence', 'Vocal Cadence & Speech']
 ];
 
 const SINGLE_FIELDS: Array<[id: ReaderSectionId, field: string]> = [

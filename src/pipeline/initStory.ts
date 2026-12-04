@@ -17,7 +17,7 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
-import { withShortRole } from '@/domain/cast';
+import { isCastFieldLocked, sanitizeInterviewTranscript, withShortRole } from '@/domain/cast';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { buildUploadLoreChunks, computeLoreFingerprint } from '@/domain/lore';
 import {
@@ -1105,10 +1105,8 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                 physical_state: 'Baseline active condition',
                 emotional_state: c.core_flaw || 'Baseline tension',
                 location: 'Starting status quo',
-                goals: c.core_desire || '',
                 unresolved_tension: c.core_flaw || '',
                 held_items: [],
-                vocal_cadence: c.vocal_cadence || '',
                 relationships_status: {}
             };
         });
@@ -1297,8 +1295,9 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 `Character Developer (${char.name})`,
                 'prose'
             );
-            let interviewText =
-                decodeXmlEntities(extractTag(interviewOutput, 'first_person_interview') || interviewOutput);
+            let interviewText = sanitizeInterviewTranscript(
+                decodeXmlEntities(extractTag(interviewOutput, 'first_person_interview') || interviewOutput)
+            );
 
             if (
                 interviewText &&
@@ -1347,9 +1346,8 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 char.core_desire = decodeXmlEntities(parsedYearning.trim());
             }
             char.details = {
-                history: char.core_flaw,
+                history: '',
                 story_events: 'Identified in conceptual worldbuilding',
-                goals: char.core_desire,
                 deep_profile: interviewText
             };
             const extractedTier02Cadence = cleanCharacterNameFromVoiceProfile(
@@ -1375,7 +1373,7 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
             if (typeof char.voice_seed !== 'number' || !Number.isFinite(char.voice_seed)) {
                 char.voice_seed = getDeterministicVoiceSeed(char, null);
             }
-            if (!char.user_edited_reference_text && interviewText) {
+            if (!isCastFieldLocked(initialStoryState, char, 'reference_text') && interviewText) {
                 const personalizedRef = extractPersonalizedReferenceTextFromInterview(interviewText);
                 if (personalizedRef) {
                     char.reference_text = personalizedRef;
@@ -1386,19 +1384,9 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 const updatedCast = asArray<CastMember & Record<string, unknown>>(prev.cast).map(
                     (c) => (c.id === char.id || c.name === char.name ? { ...c, ...char } : c)
                 );
-                const updatedStates = { ...asRecord(prev.character_states) };
-                if (updatedStates[char.name]) {
-                    const prevCharState = asRecord(updatedStates[char.name]);
-                    updatedStates[char.name] = {
-                        ...prevCharState,
-                        goals: char.core_desire || prevCharState.goals,
-                        vocal_cadence: char.vocal_cadence || prevCharState.vocal_cadence
-                    };
-                }
                 return {
                     ...prev,
-                    cast: updatedCast,
-                    character_states: updatedStates
+                    cast: updatedCast
                 };
             });
 

@@ -84,7 +84,6 @@ export function hydrateStoredStory(stored: StoredStory, id: string): HydratedSto
         worldPrimer,
         story: {
             relationships: {},
-            graph_edges: [],
             ...migrated,
             world_primer: worldPrimer,
             continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
@@ -110,7 +109,6 @@ export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
         worldPrimer,
         story: {
             relationships: {},
-            graph_edges: [],
             ...migrated,
             world_primer: worldPrimer,
             continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
@@ -129,7 +127,6 @@ export function prepareLibraryStorySelection(data: StoredStory, id: string): Sto
     const migrated = migrateStoryToSequences(data);
     return {
         relationships: {},
-        graph_edges: [],
         ...migrated,
         continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),

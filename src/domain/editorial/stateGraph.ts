@@ -238,7 +238,7 @@ export function compileNarrativeStateGraph(
 
     const epistemicGraph = (story?.epistemic_graph || {
         propositions: [],
-        first_order_edges: []
+        holds_belief_edges: []
     }) as Record<string, unknown>;
     const propositionsList = (
         Array.isArray(epistemicGraph.propositions)
@@ -246,7 +246,7 @@ export function compileNarrativeStateGraph(
             : Object.values((epistemicGraph.propositions || {}) as Record<string, unknown>)
     ) as Array<Record<string, unknown>>;
     const beliefEdges = (
-        Array.isArray(epistemicGraph.first_order_edges) ? epistemicGraph.first_order_edges : []
+        Array.isArray(epistemicGraph.holds_belief_edges) ? epistemicGraph.holds_belief_edges : []
     ) as Array<Record<string, unknown>>;
 
     const characterEntities = (story?.cast || []).map((c, cIdx) => {

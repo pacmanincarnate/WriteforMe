@@ -305,10 +305,7 @@ export function buildStoryGrandfatherSet(
         }
 
         if (includeCast) {
-            const castArr = [
-                ...(Array.isArray(story.cast) ? story.cast : []),
-                ...(Array.isArray(story.characters) ? story.characters : [])
-            ];
+            const castArr = Array.isArray(story.cast) ? story.cast : [];
             for (let ci = 0; ci < castArr.length; ci++) {
                 const ch = castArr[ci] as (Record<string, unknown> | string | null | undefined);
                 if (!ch) continue;

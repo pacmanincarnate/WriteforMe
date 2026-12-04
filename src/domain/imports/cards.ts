@@ -239,7 +239,7 @@ export type ImportedCastMember = {
     how_they_ended_up: string;
     the_wake_up_call: string;
     voice_sample?: string;
-    details: { history: string; goals: string; story_events: string; deep_profile: string };
+    details: { history: string; story_events: string; deep_profile: string };
     voice: { tone: string; rhythm: string; tics: string[] };
 };
 
@@ -284,7 +284,6 @@ export function cardToCastMember(card: ImportedCard, id: string): ImportedCastMe
         ...(sample ? { voice_sample: sample } : {}),
         details: {
             history: description || personality,
-            goals: 'Pursuing their personal goal within the story world.',
             story_events: `Imported from a ${card.format}.`,
             deep_profile: profile
         },

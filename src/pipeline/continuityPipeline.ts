@@ -18,6 +18,7 @@ import {
 } from '@/domain/audio';
 import {
     buildFallbackSceneDelta,
+    createContinuityEntry,
     ensureEpistemicGraph,
     formatArchivistBlueprintContext,
     renderStorySoFar,
@@ -27,6 +28,7 @@ import {
     type ContinuityStoryState,
     type WorldUpdatesPayload
 } from '@/domain/continuity';
+import { isCastFieldLocked, sanitizeInterviewTranscript } from '@/domain/cast';
 import { computeChangeRatio, SURGICAL_MAX_CHANGE_RATIO } from '@/domain/editing';
 import { characterSheetBlock } from '@/domain/imports';
 import { createStoryNameRoll } from './nameBank';
@@ -167,7 +169,7 @@ export async function checkAndExecuteRSI(
             const scene = asRecord(scenes[sceneIdx]);
             const sId = `${seqIdx}-${sceneIdx}`;
 
-            const rawCast = scene.cast_names ?? scene.characters_present;
+            const rawCast = scene.characters_present;
             const sCast = Array.isArray(rawCast) ? rawCast : asStringArray(rawCast);
             const hasChar = sCast.some((c) => {
                 if (typeof c === 'string') return c.toLowerCase() === charName.toLowerCase();
@@ -244,13 +246,15 @@ BEGIN RETROACTIVE STATE INJECTION`;
     }
 
     const sceneIdStr = `${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`;
-    const newEdge = {
-        source: charName,
-        target: item,
-        relation: 'HAS',
-        learned_in_scene: sceneIdStr,
-        context: `Surgically injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1}`
-    };
+    const ledgerEntry = createContinuityEntry({
+        key: `${charName}: ${item}`,
+        value: `${charName} acquires ${item} (retroactively injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1})`,
+        category: 'Discovery',
+        source_scene: `Scene ${sceneIdStr}`,
+        valid_from_sequence: openSlot.seqNumber,
+        valid_from_scene: openSlot.sceneIdx + 1,
+        entity_id: charName
+    });
 
     const resolvedSlot = openSlot;
     ctx.setStory((prev) => {
@@ -274,12 +278,12 @@ BEGIN RETROACTIVE STATE INJECTION`;
             nextBeats[resolvedSlot.sId] = clonedBeats;
         }
 
-        const nextEdges = [...asArray(prev.graph_edges), newEdge];
+        const nextLedger = [...asArray(prev.continuity_ledger), ledgerEntry];
         return {
             ...prev,
             prose: nextProse,
             beats: nextBeats,
-            graph_edges: nextEdges
+            continuity_ledger: nextLedger
         };
     });
 
@@ -675,7 +679,7 @@ Output Schema:
   ],
   "continuity_facts": [
     {
-      "category": "Appearance | Object | Place | Opinion | Agreement",
+      "category": "Appearance | Object | Place | Agreement",
       "key": "Specific Subject (e.g. Elara Hair Color)",
       "detail": "Concrete detail established in the prose text.",
       "character": "Character Name or entity"
@@ -856,7 +860,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 scene
             );
             if (mergedStory) {
-                const sceneCast = scene.cast_names ?? scene.characters_present;
+                const sceneCast = scene.characters_present;
                 const seriesResult = applyLongformSceneReport(
                     mergedStory as Partial<Story>,
                     effectiveUpdates,
@@ -946,11 +950,10 @@ export async function generateCharacterProfile(
         typeof charOrName === 'object' && charOrName !== null ? charOrName : null;
 
     if (charObj) {
-        const details = asRecord(charObj.details);
         charName = asString(charObj.name, 'Character');
         charRole = asString(charObj.role, 'Supporting');
-        flaw = asString(charObj.core_flaw) || asString(details.history) || 'Unspecified flaw';
-        desire = asString(charObj.core_desire) || asString(details.goals) || 'Unspecified desire';
+        flaw = asString(charObj.core_flaw) || 'Unspecified flaw';
+        desire = asString(charObj.core_desire) || 'Unspecified desire';
         cadence = asString(charObj.vocal_cadence, 'Distinct speech cadence');
         storyCtx =
             typeof charRoleOrStoryContext === 'object' && charRoleOrStoryContext !== null
@@ -1056,7 +1059,7 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
     const parsedCadence = extractTag(interviewOutput, 'vocal_cadence');
     const parsedYearning = extractTag(interviewOutput, 'core_yearning');
     return {
-        deep_profile: decodeXmlEntities(interviewText),
+        deep_profile: sanitizeInterviewTranscript(decodeXmlEntities(interviewText)),
         vocal_cadence: parsedCadence ? decodeXmlEntities(parsedCadence).trim() : cadence,
         core_yearning: parsedYearning ? decodeXmlEntities(parsedYearning).trim() : ''
     };
@@ -1106,7 +1109,7 @@ export async function getCharacterDetails(
         target.voice_sample = spokenSample(deepProfileText);
     }
     const cleanedInterviewCadence = cleanCharacterNameFromVoiceProfile(parsedCadence, [char.name]);
-    if (!target.user_edited_cadence) {
+    if (!isCastFieldLocked(currentStory, target, 'vocal_cadence')) {
         if (isValidQwenVoiceProfile(cleanedInterviewCadence)) {
             target.vocal_cadence = cleanedInterviewCadence;
         } else if (!isValidQwenVoiceProfile(asString(target.vocal_cadence))) {
@@ -1117,12 +1120,11 @@ export async function getCharacterDetails(
             );
         }
     }
-    if (parsedYearning && parsedYearning.trim()) {
+    if (parsedYearning && parsedYearning.trim() && !isCastFieldLocked(currentStory, target, 'core_desire')) {
         target.core_desire = parsedYearning.trim();
-        targetDetails.goals = parsedYearning.trim();
     }
     target.details = targetDetails;
-    if (!target.user_edited_reference_text && deepProfileText) {
+    if (!isCastFieldLocked(currentStory, target, 'reference_text') && deepProfileText) {
         const personalizedRef = extractPersonalizedReferenceTextFromInterview(deepProfileText);
         if (personalizedRef) {
             target.reference_text = personalizedRef;

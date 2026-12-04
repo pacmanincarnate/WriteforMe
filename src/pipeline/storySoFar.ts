@@ -54,8 +54,8 @@ function formatThreadsXml(story: PipelineStory): string {
 
 /**
  * Ensures every scene with drafted prose in `story.prose` has a corresponding causal scene delta
- * inside `memory.scenes`. Preserves existing Archivist synopses and falls back to `event_log` or
- * deterministic blueprint summaries for legacy/unindexed scenes.
+ * inside `memory.scenes`. Preserves existing Archivist synopses and falls back to `scene.summary`
+ * or deterministic blueprint summaries for legacy/unindexed scenes.
  */
 export function backfillDraftedSceneDeltas(
     story: PipelineStory,
@@ -64,7 +64,6 @@ export function backfillDraftedSceneDeltas(
     let memory = ensureStoryMemory(memoryInput);
     const sequences = asArray<Record<string, unknown>>(story?.sequences);
     const proseMap = asRecord(story?.prose);
-    const eventLog = asArray<Record<string, unknown>>(story?.event_log);
     const scenesMap = asRecord(story?.scenes);
 
     const seqIndices = new Set<number>();
@@ -88,17 +87,10 @@ export function backfillDraftedSceneDeltas(
 
             const sceneNumber =
                 asString(sc.number) || `${Number(seqObj?.number || seqIdx + 1)}.${sceneIdx + 1}`;
-            const matchedEvent = eventLog.find(
-                (ev) =>
-                    asString(ev.scene_id) === sceneNumber ||
-                    asString(ev.scene_id) === `Scene ${sceneNumber}` ||
-                    (Number(ev.sequence) === Number(seqObj?.number || seqIdx + 1) &&
-                        Number(ev.scene) === sceneIdx + 1)
-            );
-            const eventSummary = sanitizeScenePlotDelta(asString(matchedEvent?.summary));
+            const sceneSummary = sanitizeScenePlotDelta(asString(sc.summary));
             const synopsis =
-                eventSummary.length >= 25
-                    ? eventSummary
+                sceneSummary.length >= 25
+                    ? sceneSummary
                     : buildFallbackSceneDelta(sc, seqIdx, sceneIdx, proseText);
 
             memory = {

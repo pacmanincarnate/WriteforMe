@@ -2043,9 +2043,13 @@ export function DirectiveActionCard({
                                         </label>
                                         <input
                                             type="text"
-                                            value={String(act.details.cast_names || '')}
+                                            value={String(act.details.characters_present || '')}
                                             onChange={(e) =>
-                                                onUpdateDetail(actIdx, 'cast_names', e.target.value)
+                                                onUpdateDetail(
+                                                    actIdx,
+                                                    'characters_present',
+                                                    e.target.value
+                                                )
                                             }
                                             className="bg-surface text-ink-900 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full"
                                             disabled={isExecutingDirective}

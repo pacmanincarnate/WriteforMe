@@ -232,7 +232,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
                 id: 'story_rsi',
                 sequences: [{ number: 1, title: 'Opening' }],
                 scenes: {
-                    '0': [{ title: 'Stairwell', cast_names: ['Nadia'] }]
+                    '0': [{ title: 'Stairwell', characters_present: ['Nadia'] }]
                 },
                 prose: {
                     '0-0': {
@@ -242,7 +242,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
                 beats: {
                     '0-0': [{ description: 'Nadia enters the stairwell.' }]
                 },
-                graph_edges: []
+                continuity_ledger: []
             },
             callAI
         );
@@ -257,14 +257,14 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         expect(res?.item).toBe('brass key');
         const next = getStorySnapshot() as {
             prose: Record<string, { final: string }>;
-            graph_edges: Array<{ source: string; target: string; relation: string }>;
+            continuity_ledger: Array<{ key: string; category: string; entity_id: string }>;
         };
         expect(next.prose['0-0'].final).toContain('slipped the brass key inside');
-        expect(next.graph_edges).toHaveLength(1);
-        expect(next.graph_edges[0]).toMatchObject({
-            source: 'Nadia',
-            target: 'brass key',
-            relation: 'HAS'
+        expect(next.continuity_ledger).toHaveLength(1);
+        expect(next.continuity_ledger[0]).toMatchObject({
+            key: 'Nadia: brass key',
+            category: 'Discovery',
+            entity_id: 'Nadia'
         });
     });
 

@@ -538,10 +538,6 @@ export async function generateScenes(
                             hadCharPlaceholder && charList.length === 0
                                 ? ['[Circular]']
                                 : [...charList],
-                        cast_names:
-                            hadCharPlaceholder && charList.length === 0
-                                ? ['[Circular]']
-                                : [...charList],
                         goal,
                         objective: goal,
                         value_shift: parsedValueShift,
@@ -630,6 +626,7 @@ export async function generateScenes(
         const castRosterBlock = `<cast_roster>\n${asArray<CastMember & Record<string, unknown>>(storyToUse.cast).map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
         const epGraph = ensureEpistemicGraph(storyToUse as ContinuityStoryState);
         const epPropLines = Object.values(epGraph.propositions || {})
+            .filter((p) => !p.secret_id)
             .slice(0, 15)
             .map(
                 (p) =>
@@ -679,6 +676,9 @@ export async function generateScenes(
             // comes first, what belongs to this sequence follows. The dispatcher finds the
             // shared start by itself when the planner runs again within five minutes.
 const bookendsBlock = scenePlannerBookendsBlock(liveStoryForScenes, liveSeqNum);
+            const seqDescTrimmed = asString(liveSequence.description).trim();
+            const seqObjTrimmed = asString(liveSequence.sequence_objective).trim();
+            const showSeqObjective = Boolean(seqObjTrimmed && seqObjTrimmed !== seqDescTrimmed);
                         let prompt = `<story_bible_context>
 Synthesized Authorial Persona: ${asString(liveStoryForScenes.synthesized_authorial_persona)}
 Genre Pacing & Rules: ${asString(liveStoryForScenes.genre_pacing_and_dialogue_rules)}
@@ -693,7 +693,7 @@ ${worldPrimerBlock ? `${worldPrimerBlock}\n\n` : ''}${castRosterBlock}
 
 Plan approximately ${targetIdeal} high-leverage Scene Blueprints for Sequence ${liveSeqNum}: ${asString(liveSequence.title)}.
 Sequence Description & Mandates: ${asString(liveSequence.description)}
-${liveSequence.starting_state ? `Sequence Starting State / Entry Anchor: ${asString(liveSequence.starting_state)}\n` : ''}${liveSequence.sequence_objective ? `Sequence Objective: ${asString(liveSequence.sequence_objective)}\n` : ''}${liveSequence.dramatic_question ? `Dramatic Question: ${asString(liveSequence.dramatic_question)}\n` : ''}${liveSequence.sequence_climax ? `Sequence Climax: ${asString(liveSequence.sequence_climax)}\n` : ''}${liveSequence.ending_hook ? `Sequence Ending Hook: ${asString(liveSequence.ending_hook)}\n` : ''}${liveSequence.next_sequence_boundary_guard ? `Sequence Boundary Guard (Do NOT Preempt Next Sequence): ${asString(liveSequence.next_sequence_boundary_guard)}\n` : ''}${liveSequence.four_corner_movement ? `\nSequence Four-Corner Movement (Safety Habit testing): ${asString(liveSequence.four_corner_movement)}\n` : ''}${liveStoryForScenes.heart_of_the_dilemma ? `\nCentral Human Dilemma: "${asString(liveStoryForScenes.heart_of_the_dilemma)}"\n` : ''}
+${liveSequence.starting_state ? `Sequence Starting State / Entry Anchor: ${asString(liveSequence.starting_state)}\n` : ''}${showSeqObjective ? `Sequence Objective: ${seqObjTrimmed}\n` : ''}${liveSequence.dramatic_question ? `Dramatic Question: ${asString(liveSequence.dramatic_question)}\n` : ''}${liveSequence.sequence_climax ? `Sequence Climax: ${asString(liveSequence.sequence_climax)}\n` : ''}${liveSequence.ending_hook ? `Sequence Ending Hook: ${asString(liveSequence.ending_hook)}\n` : ''}${liveSequence.next_sequence_boundary_guard ? `Sequence Boundary Guard (Do NOT Preempt Next Sequence): ${asString(liveSequence.next_sequence_boundary_guard)}\n` : ''}${liveSequence.four_corner_movement ? `\nSequence Four-Corner Movement (Safety Habit testing): ${asString(liveSequence.four_corner_movement)}\n` : ''}${liveStoryForScenes.heart_of_the_dilemma ? `\nCentral Human Dilemma: "${asString(liveStoryForScenes.heart_of_the_dilemma)}"\n` : ''}
 ${sceneTargetBlock}
 
 ${sceneContinuityBlock}
@@ -873,13 +873,8 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                                         .filter((x) => x && !isSerializationPlaceholder(x));
                                 const repairedCast = cleanRepairCast(cScene.characters_present);
                                 const origPresCast = cleanRepairCast(orig.characters_present);
-                                const origNamesCast = cleanRepairCast(orig.cast_names);
                                 const nextCast =
-                                    repairedCast.length > 0
-                                        ? repairedCast
-                                        : origPresCast.length > 0
-                                          ? origPresCast
-                                          : origNamesCast;
+                                    repairedCast.length > 0 ? repairedCast : origPresCast;
                                 const repairedScene = normalizeSceneBlueprint(
                                     {
                                         ...orig,
@@ -892,7 +887,6 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                                         transition_jump: nextTransition,
                                         entrance_conditions: nextEntrance,
                                         characters_present: [...nextCast],
-                                        cast_names: [...nextCast],
                                         goal: nextGoal,
                                         objective: nextGoal,
                                         scene_events: nextEvents,
@@ -1010,7 +1004,6 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                             surface_activity: cascadeVal(sc.surface_activity) as string,
                             the_hinge_moment: cascadeVal(sc.the_hinge_moment) as string,
                             exit_hook: cascadeVal(sc.exit_hook) as string,
-                            cast_names: cascadeVal(sc.cast_names) as string[],
                             characters_present: cascadeVal(sc.characters_present) as string[]
                         }));
                         ctx.showToast(

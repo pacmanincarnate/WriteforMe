@@ -18,6 +18,7 @@ import {
     Volume2,
     EditButton
 } from '@/components';
+import { isCastFieldLocked } from '@/domain/cast';
 import {
     DEFAULT_SERVICE_URLS,
     DEFAULT_TTS_MODELS,
@@ -62,13 +63,7 @@ function formatBackendBadge(
 function getCharacterInterviewSource(char: SettingsCastMember): string {
     const detailsDeep =
         char.details && typeof char.details === 'object' ? char.details.deep_profile : undefined;
-    return String(
-        detailsDeep ||
-            char.interview_psychology ||
-            char.deep_profile ||
-            char.canonical_interview_voice ||
-            ''
-    );
+    return String(detailsDeep || '');
 }
 
 export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
@@ -1039,10 +1034,7 @@ export const SettingsAudioDramaTab: React.FC<SettingsAudioDramaTabProps> = ({
                             const charSigHash =
                                 resolveSpeakerVoiceIdentity(char, story, audioDramaSettings)?.sigHash || '';
                             const charRefSec = Math.round(estimateReferenceTextSeconds(charRefText));
-                            const isCharRefCustom = Boolean(
-                                char.user_edited_reference_text ||
-                                    story?.user_edited?.[`cast.${charName}.reference_text`]
-                            );
+                            const isCharRefCustom = isCastFieldLocked(story, char, 'reference_text', cIdx);
                             const isCharRefMatchingProfile = Boolean(
                                 charRefText &&
                                     voiceDesc &&

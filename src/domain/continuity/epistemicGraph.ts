@@ -75,8 +75,6 @@ export interface EpistemicGraph {
     holds_belief_edges: EpistemicBeliefEdge[];
     second_order_edges: EpistemicSecondOrderEdge[];
     cascade_log: Array<Record<string, unknown>>;
-    first_order_edges?: EpistemicBeliefEdge[];
-    provenance_log?: Array<Record<string, unknown>>;
     [key: string]: unknown;
 }
 
@@ -153,66 +151,27 @@ export function normalizeEpistemicPropositionsMap(
         : {};
 }
 
-/** Defines compatibility accessor aliases (`first_order_edges`, `provenance_log`) on an EpistemicGraph. */
-export function ensureEpistemicGraphAccessors<T extends Record<string, unknown>>(target: T): T {
+/** Normalizes an EpistemicGraph's canonical arrays and strips legacy alias keys. */
+function normalizeEpistemicGraphShape<T extends Record<string, unknown>>(target: T): T {
     if (!target || typeof target !== 'object') return target;
-    const initialHolds = Array.isArray(target.holds_belief_edges)
-        ? target.holds_belief_edges
-        : Array.isArray(target.first_order_edges)
-          ? target.first_order_edges
-          : [];
-    (target as Record<string, unknown>).holds_belief_edges = initialHolds;
-
-    if (!Array.isArray(target.second_order_edges)) {
-        (target as Record<string, unknown>).second_order_edges = [];
+    const rec = target as Record<string, unknown>;
+    if (!Array.isArray(rec.holds_belief_edges)) {
+        rec.holds_belief_edges = Array.isArray(rec.first_order_edges)
+            ? rec.first_order_edges
+            : [];
     }
-
-    const initialCascade = Array.isArray(target.cascade_log)
-        ? target.cascade_log
-        : Array.isArray(target.provenance_log)
-          ? target.provenance_log
-          : [];
-    (target as Record<string, unknown>).cascade_log = initialCascade;
-
-    try {
-        delete target.first_order_edges;
-    } catch {
-        // Ignore non-configurable property errors
+    if (!Array.isArray(rec.second_order_edges)) {
+        rec.second_order_edges = [];
     }
-    try {
-        delete target.provenance_log;
-    } catch {
-        // Ignore non-configurable property errors
+    if (!Array.isArray(rec.cascade_log)) {
+        rec.cascade_log = Array.isArray(rec.provenance_log) ? rec.provenance_log : [];
     }
-
-    Object.defineProperty(target, 'first_order_edges', {
-        get() {
-            if (!Array.isArray(this.holds_belief_edges)) this.holds_belief_edges = [];
-            return this.holds_belief_edges;
-        },
-        set(val: unknown) {
-            this.holds_belief_edges = Array.isArray(val) ? val : [];
-        },
-        enumerable: true,
-        configurable: true
-    });
-
-    Object.defineProperty(target, 'provenance_log', {
-        get() {
-            if (!Array.isArray(this.cascade_log)) this.cascade_log = [];
-            return this.cascade_log;
-        },
-        set(val: unknown) {
-            this.cascade_log = Array.isArray(val) ? val : [];
-        },
-        enumerable: true,
-        configurable: true
-    });
-
+    delete rec.first_order_edges;
+    delete rec.provenance_log;
     return target;
 }
 
-/** Returns existing `storyState.epistemic_graph` with accessors or initializes a fresh GESM graph. */
+/** Returns existing `storyState.epistemic_graph` normalized or initializes a fresh GESM graph. */
 export function initEpistemicGraph(storyState: ContinuityStoryState = {}): EpistemicGraph {
     if (
         storyState &&
@@ -220,7 +179,7 @@ export function initEpistemicGraph(storyState: ContinuityStoryState = {}): Epist
         typeof storyState.epistemic_graph === 'object' &&
         (storyState.epistemic_graph as EpistemicGraph).propositions
     ) {
-        return ensureEpistemicGraphAccessors(storyState.epistemic_graph as EpistemicGraph);
+        return normalizeEpistemicGraphShape(storyState.epistemic_graph as EpistemicGraph);
     }
     const newGraph: EpistemicGraph = {
         version: 1,
@@ -238,7 +197,7 @@ export function initEpistemicGraph(storyState: ContinuityStoryState = {}): Epist
         second_order_edges: [],
         cascade_log: []
     };
-    return ensureEpistemicGraphAccessors(newGraph);
+    return newGraph;
 }
 
 /** Synchronizes cast, character arcs, secret vault, and opinion ledger entries into `epistemic_graph`. */
@@ -281,7 +240,10 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
     });
 
     const toId = (rawIdOrName: unknown) => resolveEntityId(rawIdOrName, castList);
-    ({ holds, secondOrder } = repairEntityIds({ entities, propositions, holds, secondOrder }, castList));
+    ({ holds, secondOrder } = repairEntityIds(
+        { entities, propositions, holds, secondOrder, cascadeLog: graph.cascade_log },
+        castList
+    ));
 
     const arcs = Array.isArray(storyState.character_arcs)
         ? (storyState.character_arcs as Array<Record<string, unknown>>)
@@ -582,7 +544,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
     graph.propositions = propositions;
     graph.holds_belief_edges = holds;
     graph.second_order_edges = secondOrder;
-    ensureEpistemicGraphAccessors(graph);
+    normalizeEpistemicGraphShape(graph);
     storyState.epistemic_graph = graph;
     return graph;
 }
