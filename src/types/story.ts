@@ -57,6 +57,7 @@ export interface CastDetails {
 export interface CastMember {
     id?: string;
     name: string;
+    aliases?: string[];
     role?: string;
     core_flaw?: string;
     core_desire?: string;
@@ -113,7 +114,7 @@ export interface Relationship {
     tension?: string;
     dynamic?: string;
     current?: string;
-    hidden_tension?: string;
+    hidden_tension?: string | null;
     trust_level?: number | string;
     history?: Array<{ chapter?: string; change?: string; [key: string]: unknown }>;
     [key: string]: unknown;

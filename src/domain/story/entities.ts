@@ -392,12 +392,16 @@ export function buildRelationshipFrictionBlock(
 
             const rawHiddenTension =
                 typeof rel.hidden_tension === 'string' ? rel.hidden_tension.trim() : '';
-            const hasTrustLevel = rel.trust_level !== undefined && rel.trust_level !== null;
+            const hasHiddenTension =
+                rawHiddenTension.length > 0 &&
+                !/^(?:none|null|n\/a|resolved)$/i.test(rawHiddenTension);
+            const hasTrustLevel =
+                rel.trust_level !== undefined && rel.trust_level !== null && rel.trust_level !== '';
 
             const pairLines = [
                 `  <pair source="${charA.name}" target="${charB.name}">`,
                 `    <surface_dynamic>${surfaceDynamic}</surface_dynamic>`,
-                ...(rawHiddenTension ? [`    <hidden_tension>${rawHiddenTension}</hidden_tension>`] : []),
+                ...(hasHiddenTension ? [`    <hidden_tension>${rawHiddenTension}</hidden_tension>`] : []),
                 ...(hasTrustLevel ? [`    <trust_level>${rel.trust_level}/10</trust_level>`] : []),
                 `  </pair>`
             ];

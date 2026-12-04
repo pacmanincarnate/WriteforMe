@@ -17,7 +17,6 @@ import {
 import { resolveCharacter } from './entities';
 
 export interface ActiveCastMember extends CastMember {
-    aliases?: unknown[];
     details?: {
         aliases?: unknown[];
         history?: string;

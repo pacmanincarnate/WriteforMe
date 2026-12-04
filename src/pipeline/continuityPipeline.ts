@@ -21,9 +21,11 @@ import {
     createContinuityEntry,
     ensureEpistemicGraph,
     formatArchivistBlueprintContext,
+    formatCanonicalWorldFactsForArchivist,
     renderStorySoFar,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta,
+    selectActivePropositionsForPrompt,
     upsertSceneMemoryDelta,
     type ContinuityStoryState,
     type WorldUpdatesPayload
@@ -638,13 +640,21 @@ export async function runArchivistForScene(
                 ? `<target_epistemic_deltas>\n${JSON.stringify(targetDeltas, null, 2)}\n</target_epistemic_deltas>\n`
                 : '';
         const epGraphForArchivist = ensureEpistemicGraph(storyState as ContinuityStoryState);
-        const activePropsList = Object.values(epGraphForArchivist.propositions || {})
-            .slice(0, 20)
+        const activePropsList = selectActivePropositionsForPrompt(
+            epGraphForArchivist,
+            activeCast,
+            { limit: 25, includeRootLies: true }
+        )
             .map((p) => `- ${p.id}: "${p.claim_text}" (Truth: ${p.objective_truth})`)
             .join('\n');
         const activePropsBlock = activePropsList
             ? `<active_epistemic_propositions>\n${activePropsList}\n</active_epistemic_propositions>\n`
             : '';
+        const canonicalFactsBlock = formatCanonicalWorldFactsForArchivist(
+            storyState as ContinuityStoryState,
+            activeCast,
+            asString(scene.setting || scene.location || scene.description || '')
+        );
 
         const archivistPrompt = `<output_format_description>
 FORMATTING DIRECTIVE: Output format must be strictly valid JSON. Do not write markdown code blocks, preamble, or explanations. Start directly with '{' and end with '}'.
@@ -664,10 +674,11 @@ Output Schema:
     {
       "name": "New Character Name",
       "role": "Their role (e.g. Ally, Antagonist, Witness)",
+      "core_desire": "their core yearning and motivation",
+      "core_flaw": "their defining internal flaw or blind spot",
       "details": {
         "history": "their backstory",
-        "story_events": "their initial scene events",
-        "goals": "their core yearning and motivation"
+        "story_events": "their initial scene events"
       }
     }
   ],
@@ -679,18 +690,25 @@ Output Schema:
   ],
   "continuity_facts": [
     {
-      "category": "Appearance | Object | Place | Agreement",
+      "category": "Appearance | Condition | Attire | Object | Place | Agreement",
       "key": "Specific Subject (e.g. Elara Hair Color)",
       "detail": "Concrete detail established in the prose text.",
-      "character": "Character Name or entity"
+      "character": "Character Name or entity",
+      "persistence": "permanent | sequence | scene",
+      "is_intentional_change": false
     }
+  ],
+  "resolved_facts": [
+    "Key or tracking_tag of any transient fact from <active_transient_facts> that was resolved, changed, or ended in this scene"
   ],
   "relationship_updates": [
     {
       "from": "Character A",
       "to": "Character B",
       "new_feeling": "New relationship dynamic",
-      "trigger": "Scene event that triggered this shift"
+      "trigger": "Scene event that triggered this shift",
+      "trust_level": 5,
+      "hidden_tension": "Unspoken friction or suspicion (set to null if a prior conflict or tension has resolved)"
     }
   ],
   "character_state_updates": [
@@ -717,13 +735,18 @@ Output Schema:
     }
   ]
 }
-CRITICAL MANDATE: For EVERY character listed in <cast_list> who participated in or was present during this scene, you MUST output their updated "character_state_updates" capturing their real-time emotional state, unresolved tension, physical condition, and location at the conclusion of the scene.
+CRITICAL MANDATE:
+- Reuse the EXACT character names from <cast_list> across "cast_updates", "relationship_updates", "character_state_updates", and "epistemic_transitions". NEVER add an existing <cast_list> character to "new_characters" under a title, nickname, or surname-only variant.
+- For "relationship_updates", emit ONLY individual cast-to-cast edges where both "from" and "to" are single individual character names (never collective/group phrases like "The Six Women" or compound names like "A and B"). Update "trust_level" (1-10) when trust shifts, and set "hidden_tension": null when a prior conflict or suspicion resolves.
+- For EVERY character listed in <cast_list> who participated in or was present during this scene, you MUST output their updated "character_state_updates" capturing their real-time emotional state, unresolved tension, physical condition, and location at the conclusion of the scene.
+- Preserve <canonical_world_facts> verbatim: NEVER alter established numbers, addresses, floor numbers, ownership, or permanent traits unless an explicit, on-page in-story change occurred, in which case set "is_intentional_change": true.
+- Mark temporary attire, posture, sweat, or transient physical conditions as "persistence": "scene" (or "sequence" if spanning the sequence), and list any resolved transient keys or tags from <active_transient_facts> in "resolved_facts".
 </output_format_description>
 ${formatLongformContinuityAddendum(storyState as Partial<Story>)}
 <current_lore_topics>
 ${currentLoreList}
 </current_lore_topics>
-${activePropsBlock}<cast_list>
+${canonicalFactsBlock ? `${canonicalFactsBlock}\n` : ''}${activePropsBlock}<cast_list>
 ${activeCast.map((ch) => ch.name).join(', ')}
 </cast_list>
 ${archivistBlueprint ? `${archivistBlueprint}\n` : ''}${epistemicContractBlock}<scene_text>

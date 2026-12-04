@@ -14,8 +14,15 @@ import {
 } from '@/domain/audio';
 import { isCastFieldLocked } from '@/domain/cast/canonicalCast';
 import { resolveStateName, type StateCastLike } from './characterStates';
+import { findCastMember, resolveRelationshipEndpoints } from './entityIds';
 import { isLegacyValenceEntry } from '@/domain/story';
-import { parseSceneCoordinates, type ContinuityStoryState } from './ledger';
+import {
+    canonicalizeTrackingSlot,
+    classifyFactPersistence,
+    parseSceneCoordinates,
+    type ContinuityStoryState,
+    type FactPersistence
+} from './ledger';
 
 export interface CastUpdateDelta {
     name?: string;
@@ -25,6 +32,7 @@ export interface CastUpdateDelta {
 }
 
 export interface NewCharacterDelta extends VoiceCastMember {
+    aliases?: string[];
     description?: string;
     details?: {
         history?: string;
@@ -40,6 +48,8 @@ export interface RelationshipUpdateDelta {
     to?: string;
     new_feeling?: string;
     trigger?: string;
+    trust_level?: number | string;
+    hidden_tension?: string | null;
 }
 
 export interface ContinuityFactDelta {
@@ -55,6 +65,8 @@ export interface ContinuityFactDelta {
     entity_id?: string;
     character_id?: string;
     tracking_tag?: string;
+    persistence?: FactPersistence | string;
+    is_intentional_change?: boolean;
     source_scene?: string;
     valid_from_act?: number;
     valid_from_sequence?: number;
@@ -79,6 +91,7 @@ export interface WorldUpdatesPayload {
     continuity_facts?: ContinuityFactDelta[];
     continuity_updates?: ContinuityFactDelta[];
     hard_facts?: ContinuityFactDelta[];
+    resolved_facts?: string[];
     character_state_updates?: CharacterStateUpdateDelta[];
 }
 
@@ -87,10 +100,13 @@ export interface ProcessedLoreEntry extends Record<string, unknown> {
     detail?: string;
     is_merged?: boolean;
     merged_from_topic?: string;
+    is_intentional_change?: boolean;
 }
 
 export interface RelationshipRecord {
     current: string;
+    hidden_tension?: string | null;
+    trust_level?: number;
     history: Array<{ chapter: string; change: string }>;
     [key: string]: unknown;
 }
@@ -128,7 +144,11 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     const newCast: NewCharacterDelta[] = [...(baseStory.cast || [])];
     if (updates.cast_updates) {
         updates.cast_updates.forEach((up) => {
-            const idx = newCast.findIndex((c) => c.name === up.name);
+            let idx = newCast.findIndex((c) => c.name === up.name);
+            if (idx === -1 && up.name) {
+                const matched = findCastMember(up.name, newCast);
+                if (matched) idx = newCast.indexOf(matched);
+            }
             if (idx !== -1) {
                 const char = { ...newCast[idx] };
                 if (!char.details) {
@@ -157,6 +177,55 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
 
     if (updates.new_characters) {
         updates.new_characters.forEach((nc) => {
+            const matchedExisting = nc.name ? findCastMember(nc.name, newCast) : undefined;
+            if (matchedExisting) {
+                const existingIdx = newCast.indexOf(matchedExisting);
+                if (existingIdx !== -1) {
+                    const existing = newCast[existingIdx];
+                    const merged: NewCharacterDelta = { ...existing };
+                    const incomingName = typeof nc.name === 'string' ? nc.name.trim() : '';
+                    const existingAliases = Array.isArray(existing.aliases)
+                        ? existing.aliases.filter(
+                              (a): a is string => typeof a === 'string' && a.trim().length > 0
+                          )
+                        : [];
+                    if (
+                        incomingName &&
+                        incomingName.toLowerCase() !==
+                            String(existing.name || '').trim().toLowerCase() &&
+                        !existingAliases.some(
+                            (a) => a.toLowerCase() === incomingName.toLowerCase()
+                        )
+                    ) {
+                        merged.aliases = [...existingAliases, incomingName];
+                    }
+                    const existingDetails = existing.details
+                        ? { ...existing.details }
+                        : { history: '', story_events: '', evolution: '' };
+                    const incomingHistory = nc.details?.history || nc.description || '';
+                    if (incomingHistory && !existingDetails.history) {
+                        existingDetails.history = incomingHistory;
+                    } else if (
+                        incomingHistory &&
+                        !String(existingDetails.history).includes(incomingHistory)
+                    ) {
+                        existingDetails.history = `${existingDetails.history}\n[New]: ${incomingHistory}`;
+                    }
+                    if (nc.details?.story_events && !existingDetails.story_events) {
+                        existingDetails.story_events = nc.details.story_events;
+                    }
+                    merged.details = existingDetails;
+                    if (!merged.core_flaw && nc.core_flaw) {
+                        merged.core_flaw = nc.core_flaw;
+                    }
+                    if (!merged.core_desire && nc.core_desire) {
+                        merged.core_desire = nc.core_desire;
+                    }
+                    newCast[existingIdx] = merged;
+                    return;
+                }
+            }
+
             const newChar: NewCharacterDelta = { ...nc };
             if (!newChar.id) {
                 newChar.id =
@@ -217,16 +286,30 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     const newLore: ProcessedLoreEntry[] = [...(baseStory.lore || [])];
     if (processedLoreStart && processedLoreStart.length > 0) {
         processedLoreStart.forEach((pItem) => {
-            if (pItem.is_merged) {
-                const idx = newLore.findIndex(
-                    (l) => l.topic === pItem.merged_from_topic || l.topic === pItem.topic
+            const targetTopic = String(pItem.merged_from_topic || pItem.topic || '')
+                .trim()
+                .toLowerCase();
+            const existingIdx = newLore.findIndex((l) => {
+                const lTopic = String(l.topic || '')
+                    .trim()
+                    .toLowerCase();
+                return (
+                    (Boolean(pItem.is_merged) &&
+                        Boolean(pItem.merged_from_topic) &&
+                        l.topic === pItem.merged_from_topic) ||
+                    (Boolean(targetTopic) && lTopic === targetTopic)
                 );
-                if (idx !== -1) {
-                    newLore[idx] = { ...newLore[idx], ...pItem };
-                } else {
-                    newLore.push(pItem);
+            });
+
+            if (existingIdx !== -1) {
+                const existing = newLore[existingIdx];
+                const hasExistingDetail =
+                    typeof existing.detail === 'string' && existing.detail.trim().length > 0;
+                if (hasExistingDetail && pItem.is_intentional_change !== true) {
+                    return;
                 }
-            } else if (!newLore.find((l) => l.topic === pItem.topic)) {
+                newLore[existingIdx] = { ...existing, ...pItem };
+            } else {
                 newLore.push(pItem);
             }
         });
@@ -235,47 +318,118 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     const newRels: Record<string, RelationshipRecord> = { ...(baseStory.relationships || {}) };
     if (updates.relationship_updates) {
         updates.relationship_updates.forEach((up) => {
-            const key = `${up.from}->${up.to}`;
-            if (!newRels[key]) {
-                newRels[key] = { current: '', history: [] };
-            } else {
-                newRels[key] = { ...newRels[key], history: [...(newRels[key].history || [])] };
+            const { from: resolvedFroms, to: resolvedTos } = resolveRelationshipEndpoints(
+                up.from,
+                up.to,
+                newCast
+            );
+            if (resolvedFroms.length === 0 || resolvedTos.length === 0) return;
+            for (const fromName of resolvedFroms) {
+                for (const toName of resolvedTos) {
+                    if (fromName === toName) continue;
+                    const key = `${fromName}->${toName}`;
+                    if (!newRels[key]) {
+                        newRels[key] = { current: '', history: [] };
+                    } else {
+                        newRels[key] = {
+                            ...newRels[key],
+                            history: [...(newRels[key].history || [])]
+                        };
+                    }
+                    newRels[key].current = up.new_feeling || '';
+                    if (up.trust_level !== undefined && up.trust_level !== null) {
+                        const trimmedTrust =
+                            typeof up.trust_level === 'string' ? up.trust_level.trim() : '';
+                        const parsedTrust =
+                            typeof up.trust_level === 'number'
+                                ? up.trust_level
+                                : typeof up.trust_level === 'string' && trimmedTrust.length > 0
+                                  ? Number(trimmedTrust)
+                                  : NaN;
+                        if (Number.isFinite(parsedTrust)) {
+                            newRels[key].trust_level = Math.max(1, Math.min(10, Math.round(parsedTrust)));
+                        }
+                    }
+                    if (up.hidden_tension !== undefined) {
+                        const trimmedTension =
+                            typeof up.hidden_tension === 'string' ? up.hidden_tension.trim() : '';
+                        if (
+                            up.hidden_tension === null ||
+                            trimmedTension.length === 0 ||
+                            /^(?:none|null|n\/a|resolved)$/i.test(trimmedTension)
+                        ) {
+                            delete newRels[key].hidden_tension;
+                        } else {
+                            newRels[key].hidden_tension = trimmedTension;
+                        }
+                    }
+                    newRels[key].history.push({
+                        chapter: `Act ${activeActNum}, Scene ${activeSceneNum}`,
+                        change: `${up.new_feeling || ''} (${up.trigger || ''})`
+                    });
+                }
             }
-            newRels[key].current = up.new_feeling || '';
-            newRels[key].history.push({
-                chapter: `Act ${activeActNum}, Scene ${activeSceneNum}`,
-                change: `${up.new_feeling || ''} (${up.trigger || ''})`
-            });
         });
     }
 
     // Ingest Hard Facts from Archivist & prune legacy valence shifts
-    const newLedger = (baseStory.continuity_ledger || []).filter(
-        (e) => e && !isLegacyValenceEntry(e)
+    const newLedger = (baseStory.continuity_ledger || [])
+        .filter((e) => e && !isLegacyValenceEntry(e))
+        .map((e) => ({ ...e }));
+
+    const coords = parseSceneCoordinates(
+        activeSceneNum,
+        baseStory as unknown as ContinuityStoryState
     );
+    const validAct = typeof activeActNum === 'number' ? activeActNum : coords.act || 1;
+    const validSeq = coords.sequence || 1;
+    const validScn = coords.scene || 1;
+    const sceneRef =
+        typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
+            ? `Scene ${activeSceneNum}`
+            : `Act ${validAct}, Scene ${validScn}`;
+
+    if (Array.isArray(updates.resolved_facts) && updates.resolved_facts.length > 0) {
+        const resolvedTokens = new Set(
+            updates.resolved_facts
+                .filter((t): t is string => typeof t === 'string')
+                .map((t) => t.trim().toLowerCase())
+                .filter(Boolean)
+        );
+        if (resolvedTokens.size > 0) {
+            for (let i = 0; i < newLedger.length; i++) {
+                const entry = newLedger[i];
+                if (entry.status === 'resolved' || entry.resolved_at_scene) continue;
+                const tag = String(entry.tracking_tag || '').trim().toLowerCase();
+                const key = String(entry.key || '').trim().toLowerCase();
+                if ((tag && resolvedTokens.has(tag)) || (key && resolvedTokens.has(key))) {
+                    newLedger[i] = {
+                        ...entry,
+                        status: 'resolved',
+                        resolved_at_scene: sceneRef
+                    };
+                }
+            }
+        }
+    }
 
     const cFacts =
         updates.continuity_facts || updates.continuity_updates || updates.hard_facts || [];
     if (Array.isArray(cFacts) && cFacts.length > 0) {
-        const coords = parseSceneCoordinates(
-            activeSceneNum,
-            baseStory as unknown as ContinuityStoryState
-        );
-        const validAct = typeof activeActNum === 'number' ? activeActNum : coords.act || 1;
-        const validSeq = coords.sequence || 1;
-        const validScn = coords.scene || 1;
-        const sceneRef =
-            typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
-                ? `Scene ${activeSceneNum}`
-                : `Act ${validAct}, Scene ${validScn}`;
-
         cFacts.forEach((cf) => {
             const category = cf.category || 'Fact';
             const key = (cf.key || cf.subject || cf.name || 'Fact').trim();
             const value = (cf.detail || cf.fact || cf.value || cf.description || '').trim();
             if (!key || !value) return;
 
-            const entityId = cf.character || cf.entity_id || cf.character_id || '';
+            const entityId = (cf.character || cf.entity_id || cf.character_id || '').trim();
+            const persistence = classifyFactPersistence(
+                category,
+                key,
+                value,
+                typeof cf.persistence === 'string' ? cf.persistence : undefined
+            );
+            const trackingSlot = canonicalizeTrackingSlot(category, entityId, key, persistence);
             const tag =
                 cf.tracking_tag ||
                 (entityId
@@ -283,13 +437,54 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     : `fact:${category.toLowerCase()}:${key.toLowerCase().replace(/\s+/g, '_')}`);
             const src = cf.source_scene || sceneRef;
 
-            const existingIdx = newLedger.findIndex(
-                (e) =>
-                    (e.tracking_tag && e.tracking_tag === tag) ||
-                    (typeof e.key === 'string' &&
+            if (persistence === 'permanent') {
+                const existingPermIdx = newLedger.findIndex(
+                    (e) =>
+                        e.status !== 'resolved' &&
+                        !e.resolved_at_scene &&
+                        (e.persistence === 'permanent' || !e.persistence) &&
+                        ((e.tracking_tag && e.tracking_tag === tag) ||
+                            (typeof e.key === 'string' &&
+                                e.key.toLowerCase() === key.toLowerCase() &&
+                                String(e.category || '').toLowerCase() === category.toLowerCase()))
+                );
+                if (existingPermIdx !== -1 && cf.is_intentional_change !== true) {
+                    // Earliest-established-fact wins unless explicitly marked as an intentional change
+                    return;
+                }
+                if (existingPermIdx !== -1) {
+                    newLedger.splice(existingPermIdx, 1);
+                }
+            } else {
+                // Transient fact: supersede any prior active transient entry in the same slot or matching tag/key
+                for (let i = 0; i < newLedger.length; i++) {
+                    const e = newLedger[i];
+                    if (e.status === 'resolved' || e.resolved_at_scene) continue;
+                    const ePersistence =
+                        typeof e.persistence === 'string' && e.persistence.trim()
+                            ? e.persistence.trim().toLowerCase()
+                            : 'permanent';
+                    if (ePersistence === 'permanent') continue;
+
+                    const sameSlot =
+                        Boolean(trackingSlot) &&
+                        (e.tracking_slot === trackingSlot || e.tracking_tag === trackingSlot);
+                    const sameTag = Boolean(e.tracking_tag && e.tracking_tag === tag);
+                    const sameKey =
+                        typeof e.key === 'string' &&
                         e.key.toLowerCase() === key.toLowerCase() &&
-                        String(e.category || '').toLowerCase() === category.toLowerCase())
-            );
+                        String(e.category || '').toLowerCase() === category.toLowerCase() &&
+                        String(e.entity_id || '').toLowerCase() === entityId.toLowerCase();
+
+                    if (sameSlot || sameTag || sameKey) {
+                        newLedger[i] = {
+                            ...e,
+                            status: 'resolved',
+                            resolved_at_scene: sceneRef
+                        };
+                    }
+                }
+            }
 
             const entry: Record<string, unknown> = {
                 key,
@@ -301,13 +496,12 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                 valid_from_scene: cf.valid_from_scene || validScn,
                 entity_id: entityId,
                 tracking_tag: tag,
+                ...(trackingSlot ? { tracking_slot: trackingSlot } : {}),
+                persistence,
                 created_at: Date.now(),
                 status: 'active'
             };
 
-            if (existingIdx !== -1) {
-                newLedger.splice(existingIdx, 1);
-            }
             newLedger.push(entry);
         });
     }
