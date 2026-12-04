@@ -5,6 +5,7 @@
  */
 
 import type { CastMember, Story } from '@/types';
+import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { decodeXmlEntities, extractTag, safeEscapeRegex } from '@/utils';
 
 export interface CharacterBrief {
@@ -254,8 +255,9 @@ export function buildCharacterArcsBlock(
         const displayName = charObj ? charObj.name : String(ca.char_id || `Character ${idx + 1}`);
         const badgeVal = includeCornerRole ? ca.corner_role || (charObj && charObj.corner_role) : '';
         const roleBadge = badgeVal ? ` [${badgeVal}]` : '';
+        const catalystStr = ca.arc_catalyst ? ` (Arc Catalyst: ${ca.arc_catalyst})` : '';
         const pressureStr = ca.web_pressure ? ` (Web Dynamic: ${ca.web_pressure})` : '';
-        return `- ${displayName}${roleBadge}: ${ca.description}${ca.lie_believed ? ` (Safety Habit/Lie: ${ca.lie_believed})` : ''}${ca.truth_needed ? ` (Truth Needed: ${ca.truth_needed})` : ''}${pressureStr}`;
+        return `- ${displayName}${roleBadge}: ${ca.description}${ca.lie_believed ? ` (Safety Habit/Lie: ${ca.lie_believed})` : ''}${ca.truth_needed ? ` (Truth Needed: ${ca.truth_needed})` : ''}${catalystStr}${pressureStr}`;
     });
     return `<character_psychological_arcs>\n${lines.join('\n')}\n</character_psychological_arcs>`;
 }
@@ -332,9 +334,32 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
         }
     });
 
+    const castNames = (story.cast || []).map((c) => c.name).filter((n): n is string => Boolean(n));
+    const arcTextFields = ['description', 'lie_believed', 'truth_needed', 'arc_catalyst', 'web_pressure'] as const;
+    const sanitizedArcs = Array.isArray(story.character_arcs)
+        ? (story.character_arcs as Array<Record<string, unknown>>).map((arc) => {
+              const cloned = { ...arc };
+              for (const field of arcTextFields) {
+                  const val = cloned[field];
+                  if (typeof val === 'string' && val) {
+                      let scrubbed = val;
+                      unrevealedSecrets.forEach((sec) => {
+                          scrubbed = scrubSecretFromText(scrubbed, sec, {
+                              placeholder: '[Private Personal Motivation]',
+                              ignoreWords: castNames
+                          });
+                      });
+                      cloned[field] = scrubbed;
+                  }
+              }
+              return cloned;
+          })
+        : undefined;
+
     return {
         ...story,
         cast: sanitizedCast,
+        ...(sanitizedArcs ? { character_arcs: sanitizedArcs } : {}),
         major_surprises_and_twists: sanitizedTwists
     };
 }

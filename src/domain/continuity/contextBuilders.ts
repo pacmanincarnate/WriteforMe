@@ -64,9 +64,12 @@ ${sanitizedCast
             c.why_it_makes_sense ? `Why it makes sense: ${c.why_it_makes_sense}` : '',
             c.what_it_costs_them ? `Cost: ${c.what_it_costs_them}` : '',
             c.way_of_living ? `Way of living: ${c.way_of_living}` : '',
+            c.why_it_is_appealing ? `Why it is appealing: ${c.why_it_is_appealing}` : '',
             c.shared_outlook ? `Shared outlook: ${c.shared_outlook}` : '',
+            c.why_they_are_tempting ? `Why they are tempting: ${c.why_they_are_tempting}` : '',
             c.the_hidden_trap ? `Hidden trap: ${c.the_hidden_trap}` : '',
             c.how_they_ended_up ? `How they ended up: ${c.how_they_ended_up}` : '',
+            c.human_sympathy ? `Human sympathy: ${c.human_sympathy}` : '',
             c.the_wake_up_call ? `Wake-up call: ${c.the_wake_up_call}` : ''
         ]
             .filter(Boolean)
