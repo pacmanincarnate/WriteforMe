@@ -137,4 +137,124 @@ describe('characterReaderSections canonical fields', () => {
         expect(fields).toContain('details.deep_profile');
         expect(fields).not.toContain('details.goals');
     });
+
+    it('includes human_sympathy, why_they_are_tempting, and comma-joined aliases when present', () => {
+        const enriched: CharacterCardCharacter = {
+            ...SAMPLE_CHAR,
+            aliases: ['VP Vance', 'Chief Vance'],
+            human_sympathy: 'Lost her brother to the same winter storm.',
+            why_they_are_tempting: 'Offers immediate warmth without questions.'
+        };
+        const sections = characterReaderSections(enriched);
+        const allParts = sections.flatMap((s) => s.parts);
+        const byField = Object.fromEntries(allParts.map((p) => [p.field, p.text]));
+
+        expect(byField.aliases).toBe('VP Vance, Chief Vance');
+        expect(byField.human_sympathy).toBe('Lost her brother to the same winter storm.');
+        expect(byField.why_they_are_tempting).toBe('Offers immediate warmth without questions.');
+    });
+});
+
+describe('CharacterCard UI expansion & Story Pulse', () => {
+    let host: HTMLDivElement;
+    let root: ReturnType<typeof createRoot>;
+
+    afterEach(() => {
+        act(() => root.unmount());
+        host.remove();
+    });
+
+    const click = (el: Element | null | undefined) =>
+        act(() => {
+            el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+
+    it('renders aliases, human_sympathy, why_they_are_tempting, audio_voice_id, and expandable Story Pulse', () => {
+        const onEdit = vi.fn();
+        const onNavigateView = vi.fn();
+        const enriched: CharacterCardCharacter = {
+            ...SAMPLE_CHAR,
+            id: 'c1',
+            name: 'Maren Vance',
+            corner_role: 'THE_COMFORTER',
+            aliases: ['Chief Vance'],
+            human_sympathy: 'Carries quiet grief from the harbor fire.',
+            why_they_are_tempting: 'Always keeps the kettle warm and never presses.',
+            audio_voice_id: 'voice_maren_01'
+        };
+        const story = {
+            cast: [enriched],
+            character_states: {
+                'Maren Vance': {
+                    location: 'Harbor Pier 4',
+                    emotional_state: 'Wary',
+                    physical_state: 'Rain-soaked coat',
+                    unresolved_tension: 'Hidden ledger key',
+                    last_updated_scene: 'Scene 3.2'
+                }
+            },
+            character_arcs: [
+                {
+                    char_id: 'c1',
+                    description: 'Learns to share the watch.',
+                    arc_catalyst: 'Breakwater alarm'
+                }
+            ],
+            relationships: {
+                'Maren Vance->Julian Vale': {
+                    current: 'Guarded respect',
+                    trust_level: 6
+                }
+            }
+        } as unknown as NonNullable<React.ComponentProps<typeof CharacterCard>['story']>;
+
+        host = document.createElement('div');
+        document.body.appendChild(host);
+        root = createRoot(host);
+        act(() => {
+            root.render(
+                <CharacterCard
+                    c={enriched}
+                    story={story}
+                    onEdit={onEdit}
+                    onNavigateView={onNavigateView}
+                />
+            );
+        });
+
+        expect(host.textContent).toContain('Known as:');
+        expect(host.textContent).toContain('Chief Vance');
+        expect(host.textContent).toContain('Carries quiet grief from the harbor fire.');
+        expect(host.textContent).toContain('Always keeps the kettle warm and never presses.');
+        expect(host.textContent).toContain('Voice: voice_maren_01');
+        expect(host.textContent).toContain('Story Pulse');
+
+        click(host.querySelector('[title="Edit Aliases (comma-separated)"]'));
+        expect(onEdit).toHaveBeenCalledWith(
+            'aliases',
+            'Known As / Aliases (comma-separated)',
+            'Chief Vance'
+        );
+
+        const pulseToggle = Array.from(host.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('Story Pulse')
+        );
+        click(pulseToggle);
+
+        expect(host.textContent).toContain('Harbor Pier 4');
+        expect(host.textContent).toContain('Learns to share the watch.');
+        expect(host.textContent).toContain('Maren Vance->Julian Vale:');
+        expect(host.textContent).toContain('Trust 6/10');
+
+        const dashJump = Array.from(host.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('Edit Arc in Dashboard')
+        );
+        const relJump = Array.from(host.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('View Web')
+        );
+        click(dashJump);
+        click(relJump);
+        expect(onNavigateView).toHaveBeenCalledWith('dashboard');
+        expect(onNavigateView).toHaveBeenCalledWith('relationships');
+    });
 });
