@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { CharacterCard, CharacterReader, type ReaderSectionId } from '@/components';
 import type { CastCharacterRecord, CastViewProps } from './CastView';
+import { castCardAnchorId } from './CastQuickJumpBar';
 
 export interface CastCardsProps extends Pick<
     CastViewProps,
@@ -68,33 +69,34 @@ export function CastCards({
     return (
         <div className="flex flex-col gap-6">
             {cast.map((c, i) => (
-                <CharacterCard
-                    key={i}
-                    c={c}
-                    story={story}
-                    onAuditionVoice={testAuditionCharacterVoice}
-                    onRecalibrateVoice={(target) =>
-                        testAuditionCharacterVoice(target, { forceRecalibrate: true })
-                    }
-                    onRerollVoiceSeed={handleRerollCharacterSeed}
-                    isAuditioningVoice={isAuditioningVoice}
-                    isAnyAudioPlaying={isAnyAudioPlaying}
-                    stopAllAudioPlayback={stopAllAudioPlayback}
-                    portraitSrc={portraitOf(c)}
-                    portraitLoading={!!portraitLoading[c.id || '']}
-                    onGeneratePortrait={generateCharacterPortrait}
-                    onUploadPortrait={uploadCharacterPortrait}
-                    onRemovePortrait={removeCharacterPortrait}
-                    onEdit={(field, title, val) => {
-                        if (field === 'reset_reference_text') {
-                            handleResetCharacterReferenceText(c);
-                            return;
+                <div key={i} id={castCardAnchorId(i)} className="scroll-mt-4">
+                    <CharacterCard
+                        c={c}
+                        story={story}
+                        onAuditionVoice={testAuditionCharacterVoice}
+                        onRecalibrateVoice={(target) =>
+                            testAuditionCharacterVoice(target, { forceRecalibrate: true })
                         }
-                        editField(c, i, field, title, val);
-                    }}
-                    onEditInline={(field, value) => saveCastField(c, i, field, value)}
-                    onRead={(section) => setReader({ index: i, section: section || lastSection })}
-                />
+                        onRerollVoiceSeed={handleRerollCharacterSeed}
+                        isAuditioningVoice={isAuditioningVoice}
+                        isAnyAudioPlaying={isAnyAudioPlaying}
+                        stopAllAudioPlayback={stopAllAudioPlayback}
+                        portraitSrc={portraitOf(c)}
+                        portraitLoading={!!portraitLoading[c.id || '']}
+                        onGeneratePortrait={generateCharacterPortrait}
+                        onUploadPortrait={uploadCharacterPortrait}
+                        onRemovePortrait={removeCharacterPortrait}
+                        onEdit={(field, title, val) => {
+                            if (field === 'reset_reference_text') {
+                                handleResetCharacterReferenceText(c);
+                                return;
+                            }
+                            editField(c, i, field, title, val);
+                        }}
+                        onEditInline={(field, value) => saveCastField(c, i, field, value)}
+                        onRead={(section) => setReader({ index: i, section: section || lastSection })}
+                    />
+                </div>
             ))}
             {reader && reading && (
                 <CharacterReader

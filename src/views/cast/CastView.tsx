@@ -25,6 +25,7 @@ import { isCastFieldLocked, lockCastField, splitCharacterRole, withShortRole } f
 import { CAST_FILE_ACCEPT, useCastImport } from '@/hooks';
 import { CastBoardPanel } from './CastBoardPanel';
 import { CastCards } from './CastCards';
+import { CastQuickJumpBar } from './CastQuickJumpBar';
 import { DeadRecordPanel } from './DeadRecordPanel';
 
 export type CastCharacterRecord = CharacterCardCharacter & {
@@ -327,9 +328,7 @@ export function CastView({
                 activeView={view}
                 onSelectView={setView}
                 story={story as EditorialSubNavProps['story']}
-                isInspectorMode={isInspectorMode}
-                selectedSequence={selectedSequence}
-                selectedScene={selectedScene}
+                isInspectorMode={isInspectorMode} selectedSequence={selectedSequence} selectedScene={selectedScene}
             />
             {/* Cast Header */}
             <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row sm:flex-wrap justify-between items-start sm:items-center gap-4">
@@ -367,6 +366,7 @@ export function CastView({
                 </div>
             </div>
 
+            <CastQuickJumpBar cast={story.cast || []} portraits={loadedImages.portraits} />
             <CastBoardPanel story={story} setStory={(updater) => setStory(updater)} />
             <DeadRecordPanel story={story} setStory={(updater) => setStory(updater)} />
 
