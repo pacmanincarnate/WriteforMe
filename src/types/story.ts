@@ -114,7 +114,7 @@ export interface Relationship {
     tension?: string;
     dynamic?: string;
     current?: string;
-    hidden_tension?: string;
+    hidden_tension?: string | null;
     trust_level?: number | string;
     history?: Array<{ chapter?: string; change?: string; [key: string]: unknown }>;
     [key: string]: unknown;

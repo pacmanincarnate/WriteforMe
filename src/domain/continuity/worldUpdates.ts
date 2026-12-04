@@ -42,6 +42,8 @@ export interface RelationshipUpdateDelta {
     to?: string;
     new_feeling?: string;
     trigger?: string;
+    trust_level?: number | string;
+    hidden_tension?: string | null;
 }
 
 export interface ContinuityFactDelta {
@@ -93,6 +95,8 @@ export interface ProcessedLoreEntry extends Record<string, unknown> {
 
 export interface RelationshipRecord {
     current: string;
+    hidden_tension?: string | null;
+    trust_level?: number;
     history: Array<{ chapter: string; change: string }>;
     [key: string]: unknown;
 }
@@ -309,6 +313,30 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                         };
                     }
                     newRels[key].current = up.new_feeling || '';
+                    if (up.trust_level !== undefined && up.trust_level !== null && up.trust_level !== '') {
+                        const parsedTrust =
+                            typeof up.trust_level === 'number'
+                                ? up.trust_level
+                                : typeof up.trust_level === 'string'
+                                  ? Number(up.trust_level.trim())
+                                  : NaN;
+                        if (Number.isFinite(parsedTrust)) {
+                            newRels[key].trust_level = Math.max(1, Math.min(10, Math.round(parsedTrust)));
+                        }
+                    }
+                    if (up.hidden_tension !== undefined) {
+                        const trimmedTension =
+                            typeof up.hidden_tension === 'string' ? up.hidden_tension.trim() : '';
+                        if (
+                            up.hidden_tension === null ||
+                            trimmedTension.length === 0 ||
+                            /^(?:none|null|n\/a|resolved)$/i.test(trimmedTension)
+                        ) {
+                            delete newRels[key].hidden_tension;
+                        } else {
+                            newRels[key].hidden_tension = trimmedTension;
+                        }
+                    }
                     newRels[key].history.push({
                         chapter: `Act ${activeActNum}, Scene ${activeSceneNum}`,
                         change: `${up.new_feeling || ''} (${up.trigger || ''})`

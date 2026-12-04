@@ -691,7 +691,9 @@ Output Schema:
       "from": "Character A",
       "to": "Character B",
       "new_feeling": "New relationship dynamic",
-      "trigger": "Scene event that triggered this shift"
+      "trigger": "Scene event that triggered this shift",
+      "trust_level": 5,
+      "hidden_tension": "Unspoken friction or suspicion (set to null if a prior conflict or tension has resolved)"
     }
   ],
   "character_state_updates": [
@@ -720,7 +722,7 @@ Output Schema:
 }
 CRITICAL MANDATE:
 - Reuse the EXACT character names from <cast_list> across "cast_updates", "relationship_updates", "character_state_updates", and "epistemic_transitions". NEVER add an existing <cast_list> character to "new_characters" under a title, nickname, or surname-only variant.
-- For "relationship_updates", emit ONLY individual cast-to-cast edges where both "from" and "to" are single individual character names (never collective/group phrases like "The Six Women" or compound names like "A and B").
+- For "relationship_updates", emit ONLY individual cast-to-cast edges where both "from" and "to" are single individual character names (never collective/group phrases like "The Six Women" or compound names like "A and B"). Update "trust_level" (1-10) when trust shifts, and set "hidden_tension": null when a prior conflict or suspicion resolves.
 - For EVERY character listed in <cast_list> who participated in or was present during this scene, you MUST output their updated "character_state_updates" capturing their real-time emotional state, unresolved tension, physical condition, and location at the conclusion of the scene.
 </output_format_description>
 ${formatLongformContinuityAddendum(storyState as Partial<Story>)}
