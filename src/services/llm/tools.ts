@@ -364,6 +364,27 @@ export function executeLocalTool(
                 castMember?.deep_profile ||
                 '';
 
+            const isInActiveCast = Boolean(
+                Array.isArray(activeCast) &&
+                    activeCast.some((ac) => {
+                        if (!ac) return false;
+                        const acObj = ac as { id?: string; name?: string };
+                        const acName = String(acObj.name || '').trim().toLowerCase();
+                        const acId = String(acObj.id || '').trim().toLowerCase();
+                        const targetName = String(castMember?.name || '').trim().toLowerCase();
+                        const targetId = String(castMember?.id || '').trim().toLowerCase();
+                        if (targetId && acId && targetId === acId) return true;
+                        if (targetName && acName && targetName === acName) return true;
+                        return Boolean(acName && acName === charQuery);
+                    })
+            );
+            const canonicalVoicePayload = isInActiveCast
+                ? {
+                      canonical_interview_voice_note:
+                          'Already provided in <canonical_character_interview_voice> for active cast.'
+                  }
+                : { canonical_interview_voice: canonicalVoice };
+
             const matchKey = Object.keys(characterStates).find(
                 (k) => k.toLowerCase() === charQuery || k.toLowerCase().includes(charQuery)
             );
@@ -374,7 +395,7 @@ export function executeLocalTool(
                     state: sanitizeStateObj(
                         {
                             ...characterStates[matchKey],
-                            canonical_interview_voice: canonicalVoice
+                            ...canonicalVoicePayload
                         },
                         matchKey,
                         castMember?.id
@@ -394,7 +415,7 @@ export function executeLocalTool(
                             goals: castMember.core_desire || '',
                             vocal_cadence: castMember.vocal_cadence || '',
                             unresolved_tension: castMember.core_flaw || '',
-                            canonical_interview_voice: canonicalVoice
+                            ...canonicalVoicePayload
                         },
                         castMember.name,
                         castMember.id

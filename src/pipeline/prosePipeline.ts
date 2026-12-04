@@ -106,7 +106,14 @@ import { DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA } from './directiveReview';
 import { runAgentWithEscalation } from './escalation';
 import { gatherCharacterLines } from './characterLines';
 import { checkSceneForTheDead } from './deadCheck';
-import { buildProseContext, type ProseContextCastMember } from './proseContext';
+import {
+    buildCanonicalInterviewsBlock,
+    buildProseContext,
+    sanitizeActiveCast,
+    unrevealedSecretsAt,
+    type ProseContextCastMember,
+    type ProseContextStoryInput
+} from './proseContext';
 import { markRestorePoint } from './restorePoint';
 import { generateScenes } from './sceneBlueprints';
 import { auditTextAgainstContract } from './series';
@@ -1795,18 +1802,19 @@ BEGIN PROSE CRITIQUE REVIEW`;
                     ? `<detected_slop_audit>\nThe following AI-slop defects, scene-closing tells, or clustered cliché patterns were detected in the draft below. Resolve hard defects and trailing scene-closers completely, and rework repeated fallbacks naturally:\n${formatSlopAuditForPrompt(prePolishSlopAudit, { maxItems: 12, includeSentences: true })}\n</detected_slop_audit>\n\n`
                     : '';
 
-                const canonicalInterviews = activeCast
-                    .filter(Boolean)
-                    .map((ch) => {
-                        const details = asRecord(ch.details);
-                        const rawInterview = asString(details.deep_profile);
-                        if (!rawInterview || rawInterview.length < 20) return '';
-                        return `<character_canonical_voice name="${ch.name || 'Character'}">
-${rawInterview}
-</character_canonical_voice>`;
-                    })
-                    .filter(Boolean)
-                    .join('\n\n');
+                const polishSeqNum = Number(sequenceData?.number || seq + 1) || 1;
+                const sanitizedPolishCast = sanitizeActiveCast(
+                    activeCast as unknown as ProseContextCastMember[],
+                    unrevealedSecretsAt(
+                        storyToUse as unknown as ProseContextStoryInput,
+                        polishSeqNum
+                    )
+                );
+                const canonicalInterviews = buildCanonicalInterviewsBlock(sanitizedPolishCast, {
+                    includeSheets: false,
+                    includeMandate: false,
+                    includeVocalCadence: true
+                });
 
                 const modeRec = narrativeModeObj as unknown as Record<string, unknown>;
                 const modeName = asString(modeRec?.name);
@@ -1837,7 +1845,7 @@ ${rawInterview}
 
                 // The voices are the same scene after scene, so they open the prompt and stay cached.
                 const polishPrompt = `
-${canonicalInterviews ? `<canonical_character_interview_voice>\n${canonicalInterviews}\n</canonical_character_interview_voice>\n` : ''}
+${canonicalInterviews}
 ${polishActAndSeqXml}
 
 ${
@@ -2126,7 +2134,8 @@ ${auditLines}
                     {
                         sequence: Number(sequenceData?.number || 1),
                         scene: s + 1,
-                        act: asString(sequenceData?.parent_act)
+                        act: asString(sequenceData?.parent_act),
+                        includeRecentEvents: true
                     }
                 );
                 const upcomingBoundaryForAudit = buildUpcomingBoundaryGuardInfo({

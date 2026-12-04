@@ -8,6 +8,7 @@
 import type { CastMember } from '@/types';
 import { PROMPTS } from '@/prompts';
 import { isSerializationPlaceholder, tokenMatch } from '@/utils';
+import { buildRelationshipFrictionBlock, resolveCharacter } from '@/domain/story/entities';
 import { scrubSecretFromText } from './secretScrub';
 import { isAudioDramaScriptText } from '@/domain/audio';
 import { applySurgicalEditsDetailed } from '@/domain/editing';
@@ -152,7 +153,10 @@ export function compileActiveState(
     storyState: ContinuityStoryState = {},
     scene: Record<string, unknown> = {},
     activeCast: Array<CastMember | string> = [],
-    scopeOpts: Record<string, unknown> = {}
+    scopeOpts: { sequence?: number; scene?: number; includeRecentEvents?: boolean } & Record<
+        string,
+        unknown
+    > = {}
 ): string {
     const rawChars: unknown[] = [
         ...(Array.isArray(scene.characters_present)
@@ -206,30 +210,18 @@ export function compileActiveState(
             .filter(Boolean)
     );
 
-    const activeEdges: Array<{ source: string; target: string; relation: string }> = [];
     const connectedEntityNames = new Set<string>();
-    Object.entries(storyState.relationships || {}).forEach(([relKey, relData]) => {
+    Object.entries(storyState.relationships || {}).forEach(([relKey]) => {
         const parts = relKey.split('->');
         if (parts.length !== 2) return;
         const from = parts[0].trim();
         const to = parts[1].trim();
         if (!from || !to) return;
         if (!isActiveCharName(from) && !isActiveCharName(to)) return;
-        const relObj = (relData && typeof relData === 'object' ? relData : {}) as {
-            current?: unknown;
-        };
-        const currentFeeling =
-            typeof relObj.current === 'string' ? relObj.current : String(relData || '');
-        activeEdges.push({
-            source: from,
-            target: to,
-            relation: currentFeeling || 'neutral'
-        });
         connectedEntityNames.add(from.toLowerCase());
         connectedEntityNames.add(to.toLowerCase());
     });
 
-    const loreNodes: Array<{ type: string; name: string; status: string; summary: string }> = [];
     ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
         if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
         const topLower = l.topic.trim().toLowerCase();
@@ -255,53 +247,55 @@ export function compileActiveState(
             cat.includes('item');
         if (isItem) return;
         if (isLoc && ledgerPlaceKeys.has(topLower)) return;
-        const isRelevant =
-            (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) ||
-            connectedEntityNames.has(topLower);
-        if (!isRelevant) return;
-        const summary = (
-            (typeof l.detail === 'string' ? l.detail : '') ||
-            (typeof l.text === 'string' ? l.text : '')
-        )
-            .trim()
-            .slice(0, 150);
-        loreNodes.push({
-            type: isLoc ? 'location' : 'lore',
-            name: l.topic.trim(),
-            status: 'established',
-            summary
-        });
+        if (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) {
+            connectedEntityNames.add(topLower);
+        }
     });
 
-    const castNodes = (storyState.cast || []).filter((c) => {
-        if (!c || !c.name) return false;
-        const cLower = c.name.trim().toLowerCase();
-        return isActiveCharName(c.name) || connectedEntityNames.has(cLower);
+    const castPool = (Array.isArray(storyState.cast) ? storyState.cast : []) as CastMember[];
+    const resolvedActiveCast: CastMember[] = [];
+    const seenResolved = new Set<string>();
+    const pushResolvedMember = (member: CastMember | undefined) => {
+        if (!member || !member.name) return;
+        const key = member.name.trim().toLowerCase();
+        if (!key || seenResolved.has(key)) return;
+        seenResolved.add(key);
+        resolvedActiveCast.push(member);
+    };
+    (Array.isArray(activeCast) ? activeCast : []).forEach((item) => {
+        if (item && typeof item === 'object') {
+            pushResolvedMember(item);
+        } else if (typeof item === 'string') {
+            pushResolvedMember(resolveCharacter(item, castPool) || undefined);
+        }
+    });
+    charNames.forEach((cn) => {
+        if (!seenResolved.has(cn.toLowerCase())) {
+            pushResolvedMember(resolveCharacter(cn, castPool) || undefined);
+        }
     });
 
-    const recentEvents = queryRecentSceneMemory(storyState, { entityNames: charNames, limit: 4 });
-
-    const entityLines = [
-        ...loreNodes.map(
-            (n) =>
-                `- [${n.type.toUpperCase()}] ${n.name}: Status: ${n.status}${n.summary ? ` (detail: ${n.summary})` : ''}`
-        ),
-        ...castNodes.map((c) => {
-            if (!isActiveCharName(c.name || '')) {
-                return `- [CHARACTER] ${c.name} (Off-scene): Status: ${c.core_flaw || 'Active'}`;
-            }
-            return `- [CHARACTER] ${c.name}: Status: ${c.core_flaw || 'Active'}`;
-        })
-    ];
-
-    const edgeLines = activeEdges.map((e) => {
-        const rel = String(e.relation || '').trim();
-        return `- [RELATIONSHIP] ${e.source} -> ${e.target}: ${rel} [Status: Active]`;
-    });
-
-    const eventLines = recentEvents.map(
-        (ev) => `- ${ev.scene_id ? `[Scene ${ev.scene_id}] ` : ''}${ev.summary}`
+    const relationshipsMap = Array.isArray(storyState.relationships)
+        ? {}
+        : ((storyState.relationships || {}) as Record<string, Record<string, unknown>>);
+    const relationalGroundTruthBody = buildRelationshipFrictionBlock(
+        resolvedActiveCast,
+        relationshipsMap
     );
+
+    const includeRecentEvents = scopeOpts?.includeRecentEvents === true;
+    const recentEvents = includeRecentEvents
+        ? queryRecentSceneMemory(storyState, { entityNames: charNames, limit: 4 })
+        : [];
+    const recentEventChronologySnippet = includeRecentEvents
+        ? `<recent_event_chronology>\n${
+              recentEvents.length > 0
+                  ? recentEvents
+                        .map((ev) => `- ${ev.scene_id ? `[Scene ${ev.scene_id}] ` : ''}${ev.summary}`)
+                        .join('\n')
+                  : 'No prior recorded historical events for these entities.'
+          }\n</recent_event_chronology>\n`
+        : '';
 
     const currentSeqNum =
         Number(
@@ -420,11 +414,9 @@ export function compileActiveState(
 
     return `<active_state>
 ${continuityLedgerSnippet}<relational_ground_truth>
-${entityLines.length > 0 ? `Entities Present:\n${entityLines.join('\n')}\n` : 'Entities Present: Baseline cast condition.\n'}${edgeLines.length > 0 ? `Current Dynamics:\n${edgeLines.join('\n')}\n` : 'Current Dynamics: Baseline active relationships.\n'}</relational_ground_truth>
-${characterStatesSnippet}<recent_event_chronology>
-${eventLines.length > 0 ? eventLines.join('\n') : 'No prior recorded historical events for these entities.'}
-</recent_event_chronology>
-${epistemicProjectionSnippet}${epistemicDirectivesSnippet}</active_state>`;
+${relationalGroundTruthBody}
+</relational_ground_truth>
+${characterStatesSnippet}${recentEventChronologySnippet}${epistemicProjectionSnippet}${epistemicDirectivesSnippet}</active_state>`;
 }
 
 /** Tier 4 Dedicated Continuity Auditor: checks drafted scene prose against `<active_state>` and patches contradictions. */
