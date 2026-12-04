@@ -12,9 +12,8 @@ import {
     isAudioDramaScriptText
 } from '@/domain/audio';
 import {
-    initKnowledgeGraph,
     projectFocalizedSubgraph,
-    querySemanticEventLog,
+    queryRecentSceneMemory,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, scanTextForSlop } from '@/domain/slop';
@@ -819,26 +818,55 @@ export function executeLocalTool(
                 .toLowerCase();
             if (!q) return { error: 'No query provided to query_archivist.' };
 
-            const kg = initKnowledgeGraph(story);
-            const matchingNodes = kg.nodes.filter(
-                (n) =>
-                    (focus && n.name.toLowerCase().includes(focus)) ||
-                    q.toLowerCase().includes(n.name.toLowerCase()) ||
-                    (n.attributes &&
-                        Object.values(n.attributes).some((v) =>
-                            String(v).toLowerCase().includes(q.toLowerCase())
-                        ))
-            );
-            const matchingEdges = kg.edges.filter(
-                (e) =>
-                    (focus &&
-                        (e.source.toLowerCase().includes(focus) ||
-                            e.target.toLowerCase().includes(focus))) ||
-                    q.toLowerCase().includes(e.source.toLowerCase()) ||
-                    q.toLowerCase().includes(e.target.toLowerCase())
-            );
+            const qLower = q.toLowerCase();
+            const castList = Array.isArray(story.cast) ? story.cast : [];
+            const matchingEntities = castList
+                .filter((c) => {
+                    if (!c || !c.name) return false;
+                    const nameLower = c.name.toLowerCase();
+                    const searchable = `${c.name} ${c.role || ''} ${c.archetype || ''} ${c.core_desire || ''} ${c.core_flaw || ''}`.toLowerCase();
+                    return (
+                        (focus && nameLower.includes(focus)) ||
+                        qLower.includes(nameLower) ||
+                        searchable.includes(qLower)
+                    );
+                })
+                .map((c) => ({
+                    name: c.name,
+                    role: c.role || 'Character',
+                    archetype: c.archetype || '',
+                    core_desire: c.core_desire || '',
+                    core_flaw: c.core_flaw || ''
+                }));
 
-            const eventMatches = querySemanticEventLog(story, {
+            const matchingRelationships: Array<{
+                from: string;
+                to: string;
+                current: string;
+            }> = [];
+            Object.entries(story.relationships || {}).forEach(([relKey, relData]) => {
+                const parts = relKey.split('->');
+                if (parts.length !== 2) return;
+                const from = parts[0].trim();
+                const to = parts[1].trim();
+                const relObj = (relData && typeof relData === 'object' ? relData : {}) as {
+                    current?: unknown;
+                };
+                const current =
+                    typeof relObj.current === 'string' ? relObj.current : String(relData || '');
+                const matchesFocus =
+                    focus &&
+                    (from.toLowerCase().includes(focus) || to.toLowerCase().includes(focus));
+                const matchesQuery =
+                    qLower.includes(from.toLowerCase()) ||
+                    qLower.includes(to.toLowerCase()) ||
+                    current.toLowerCase().includes(qLower);
+                if (matchesFocus || matchesQuery) {
+                    matchingRelationships.push({ from, to, current });
+                }
+            });
+
+            const eventMatches = queryRecentSceneMemory(story, {
                 entityNames: focus ? [focus] : [],
                 query: q,
                 limit: 4
@@ -918,18 +946,8 @@ export function executeLocalTool(
             return {
                 query: q,
                 historical_ground_truth: {
-                    knowledge_graph_nodes: matchingNodes.map((n) => ({
-                        name: n.name,
-                        type: n.type,
-                        status: n.status,
-                        attributes: n.attributes
-                    })),
-                    knowledge_graph_edges: matchingEdges.map((e) => ({
-                        from: e.source,
-                        to: e.target,
-                        relation: e.relation,
-                        status: e.status
-                    })),
+                    entities: matchingEntities,
+                    relationships: matchingRelationships,
                     recent_events: eventMatches.map((ev) => ({
                         scene: ev.scene_id,
                         summary: ev.summary

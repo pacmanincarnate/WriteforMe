@@ -11,7 +11,6 @@ import {
     compileActiveState,
     compileEpistemicAsymmetryAndIrony,
     ensureEpistemicGraph,
-    ensureEpistemicGraphAccessors,
     extractProseTextTail,
     findIntersectingBeliefsForConsolidation,
     formatArchivistBlueprintContext,
@@ -20,21 +19,18 @@ import {
     formatSceneCoord,
     getSequenceScenesList,
     initEpistemicGraph,
-    initKnowledgeGraph,
     isBeliefActiveAt,
     isFactKnownAt,
-    logSemanticEvent,
     normalizeEntityId,
     normalizeEpistemicPropositionsMap,
     parseSceneCoordinates,
     projectFocalizedSubgraph,
-    querySemanticEventLog,
+    queryRecentSceneMemory,
     resolveEntityDisplayName,
     resolvePropositionMatch,
     rollbackEpistemicStateForScene,
     runContinuityAuditor,
     runEpistemicSleepCycle,
-    updateKnowledgeGraph,
     type ContinuityStoryState
 } from '@/domain/continuity';
 
@@ -162,7 +158,6 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         expect(normalizedProps.p1.claim_text).toBe('Marcus forged the seal');
 
         const graph = ensureEpistemicGraph(story);
-        ensureEpistemicGraphAccessors(graph);
         expect(resolvePropositionMatch('sec_forged_manifest', graph)?.id).toContain('sec_forged_manifest');
 
         const projection = projectFocalizedSubgraph(story, {
@@ -327,26 +322,24 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
         ).toContain('Brass customs key');
     });
 
-    it('updates KnowledgeGraph, queries Semantic Event Log, compiles active state, and runs Continuity Auditor', async () => {
+    it('queries recent scene memory, compiles active state, and runs Continuity Auditor', async () => {
         const story = makeSampleStoryState();
-        const kg = initKnowledgeGraph(story);
-        expect(kg.nodes.length).toBeGreaterThanOrEqual(2);
-
-        const nextKg = updateKnowledgeGraph(story, {
-            nodes: [{ id: 'loc_pier_4', type: 'location', name: 'Pier Four', status: 'soaked' }],
-            edges: [{ source: 'Elena Vance', target: 'Marcus Cole', type: 'suspicion', details: 'Guarded trust' }]
-        });
-        expect(nextKg.nodes.some((n) => n.name === 'Pier Four')).toBe(true);
-        story.knowledge_graph = nextKg;
-
-        story.event_log = logSemanticEvent(story, {
-            scene_id: '1.1',
-            sequence: 1,
-            scene: 1,
-            summary: 'Elena recovered a soaked shipping tag at Pier Four.',
-            entities_involved: ['Elena Vance', 'Pier Four']
-        });
-        expect(querySemanticEventLog(story, { entityNames: ['Elena Vance'] })).toHaveLength(1);
+        story.story_memory = {
+            acts: {},
+            sequences: {},
+            scenes: {
+                '1-1': {
+                    key: '1-1',
+                    seqIdx: 1,
+                    sceneIdx: 1,
+                    sceneNumber: '1.1',
+                    title: 'Pier Four',
+                    synopsis: 'Elena recovered a soaked shipping tag at Pier Four.',
+                    updatedAt: 1
+                }
+            }
+        };
+        expect(queryRecentSceneMemory(story, { entityNames: ['Elena'] })).toHaveLength(1);
 
         const activeState = compileActiveState(story, { setting: 'Pier Four', characters_present: ['Elena Vance', 'Marcus Cole'] }, []);
         expect(activeState).toContain('<active_state>');

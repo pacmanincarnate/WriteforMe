@@ -27,6 +27,46 @@ export interface BeliefEdgeLike {
     [key: string]: unknown;
 }
 
+export interface CreateContinuityEntryInput {
+    key: string;
+    value: string;
+    category?: string;
+    source_scene?: string;
+    valid_from_act?: number;
+    valid_from_sequence?: number;
+    valid_from_scene?: number;
+    entity_id?: string;
+    tracking_tag?: string;
+    status?: string;
+}
+
+/** Creates a normalized continuity ledger entry with canonical defaults. */
+export function createContinuityEntry(
+    input: CreateContinuityEntryInput
+): Record<string, unknown> {
+    const category = input.category || 'Fact';
+    const key = input.key.trim();
+    const entityId = input.entity_id || '';
+    const tag =
+        input.tracking_tag ||
+        (entityId
+            ? `entity:${entityId}:${key.toLowerCase().replace(/\s+/g, '_')}`
+            : `fact:${category.toLowerCase()}:${key.toLowerCase().replace(/\s+/g, '_')}`);
+    return {
+        key,
+        value: input.value.trim(),
+        category,
+        source_scene: input.source_scene || '',
+        valid_from_act: input.valid_from_act || 1,
+        valid_from_sequence: input.valid_from_sequence || 1,
+        valid_from_scene: input.valid_from_scene || 1,
+        entity_id: entityId,
+        tracking_tag: tag,
+        created_at: Date.now(),
+        status: input.status || 'active'
+    };
+}
+
 /** Parses heterogeneous scene coordinate inputs into `{ act, sequence, scene }`. */
 export function parseSceneCoordinates(
     coord: unknown,

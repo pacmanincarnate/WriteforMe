@@ -2627,11 +2627,8 @@ ${auditLines}
                     ...asRecord(archivedStory.relationships)
                 },
                 continuity_ledger: archivedStory.continuity_ledger || prev.continuity_ledger || [],
-                knowledge_graph: archivedStory.knowledge_graph ||
-                    prev.knowledge_graph || { nodes: [], edges: [] },
                 epistemic_graph: archivedStory.epistemic_graph || prev.epistemic_graph,
                 secret_vault: archivedStory.secret_vault || prev.secret_vault || [],
-                event_log: archivedStory.event_log || prev.event_log || [],
                 story_memory: archivedStory.story_memory || prev.story_memory,
                 story_so_far:
                     archivedStory.story_so_far !== undefined

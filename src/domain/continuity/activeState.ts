@@ -1,7 +1,8 @@
 /**
  * @module domain/continuity/activeState
- * Knowledge Graph synchronization, Semantic Event Log, Pre-Flight `<active_state>` compiler
- * combining Continuity Ledger + GESM Epistemic Graph, and Tier 4 Continuity Auditor.
+ * Recent scene memory queries, Pre-Flight `<active_state>` compiler
+ * combining Continuity Ledger + canonical cast/relationships/lore + GESM Epistemic Graph,
+ * and Tier 4 Continuity Auditor.
  */
 
 import type { CastMember } from '@/types';
@@ -19,41 +20,10 @@ import type { ContinuityStoryState } from './ledger';
 import { compileEpistemicAsymmetryAndIrony, projectFocalizedSubgraph } from './epistemicGraph';
 import { extractProseTextTail, formatSceneCharactersList } from './contextBuilders';
 
-export interface KnowledgeGraphNode {
-    id: string;
-    type: string;
-    name: string;
-    role?: string;
-    status: string;
-    attributes: Record<string, unknown>;
-    last_updated_scene: string | null;
-}
-
-export interface KnowledgeGraphEdge {
-    id: string;
-    source: string;
-    target: string;
-    type: string;
-    relation: string;
-    status: string;
-    details: string;
-    last_updated_scene: string | null;
-}
-
-export interface KnowledgeGraph {
-    nodes: KnowledgeGraphNode[];
-    edges: KnowledgeGraphEdge[];
-}
-
-export interface SemanticEventEntry {
-    id: string;
+export interface RecentSceneMemoryEntry {
     scene_id: string;
-    sequence: number | null;
-    scene: number | null;
+    title?: string;
     summary: string;
-    key_events: string[];
-    entities_involved: string[];
-    timestamp: number;
 }
 
 export type ContinuityAuditCallAIFn = (
@@ -83,281 +53,112 @@ export interface ContinuityAuditResult {
     patchesApplied: number;
 }
 
-/** Initializes or hydrates the Story Knowledge Graph from cast, lore, and relationship state. */
-export function initKnowledgeGraph(storyState: ContinuityStoryState = {}): KnowledgeGraph {
-    const kg = (storyState.knowledge_graph || { nodes: [], edges: [] }) as Partial<KnowledgeGraph>;
-    const nodes: KnowledgeGraphNode[] = Array.isArray(kg.nodes) ? [...kg.nodes] : [];
-    const edges: KnowledgeGraphEdge[] = Array.isArray(kg.edges) ? [...kg.edges] : [];
-
-    (storyState.cast || []).forEach((c) => {
-        if (!c || !c.name) return;
-        const id = c.id || `node_char_${c.name.toLowerCase().replace(/\s+/g, '_')}`;
-        if (!nodes.some((n) => n.name && n.name.toLowerCase() === c.name.toLowerCase())) {
-            nodes.push({
-                id,
-                type: 'character',
-                name: c.name,
-                role: c.role || 'Character',
-                status: c.core_flaw || 'active',
-                attributes: {
-                    vocal_cadence: c.vocal_cadence || '',
-                    core_desire: c.core_desire || ''
-                },
-                last_updated_scene: null
-            });
-        }
-    });
-
-    ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
-        if (!l || typeof l.topic !== 'string' || !l.topic) return;
-        const top = l.topic.toLowerCase();
-        const cat = String(l.category || l.type || '').toLowerCase();
-        const det = String(l.detail || l.text || '').toLowerCase();
-        const isLoc =
-            top.includes('location') ||
-            top.includes('setting') ||
-            top.includes('place') ||
-            top.includes('vault') ||
-            top.includes('bunker') ||
-            top.includes('station') ||
-            top.includes('room') ||
-            top.includes('city') ||
-            cat.includes('place') ||
-            cat.includes('location') ||
-            det.includes('location') ||
-            det.includes('underground bunker');
-        const isFac =
-            top.includes('faction') ||
-            top.includes('group') ||
-            top.includes('guild') ||
-            top.includes('clan') ||
-            top.includes('order') ||
-            cat.includes('faction');
-        const isItem =
-            top.includes('item') ||
-            top.includes('object') ||
-            top.includes('artifact') ||
-            top.includes('weapon') ||
-            top.includes('key') ||
-            cat.includes('object') ||
-            cat.includes('item');
-        const type = isLoc ? 'location' : isFac ? 'faction' : isItem ? 'item' : 'concept';
-        if (!nodes.some((n) => n.name && n.name.toLowerCase() === String(l.topic).toLowerCase())) {
-            nodes.push({
-                id: `node_${type}_${l.topic.toLowerCase().replace(/\s+/g, '_')}`,
-                type,
-                name: l.topic,
-                status: 'established',
-                attributes: { detail: l.detail || l.text || '' },
-                last_updated_scene: null
-            });
-        }
-    });
-
-    const rels = (storyState.relationships || {}) as Record<string, unknown>;
-    Object.entries(rels).forEach(([pairKey, data]) => {
-        if (!data) return;
-        const parts = pairKey.split('->');
-        if (parts.length === 2) {
-            const from = parts[0].trim();
-            const to = parts[1].trim();
-            const feeling =
-                typeof data === 'string'
-                    ? data
-                    : String((data as Record<string, unknown>).current || '');
-            if (
-                !edges.some(
-                    (e) => e.source === from && e.target === to && e.type === 'relationship'
-                )
-            ) {
-                edges.push({
-                    id: `edge_rel_${from}_${to}`.toLowerCase().replace(/\s+/g, '_'),
-                    source: from,
-                    target: to,
-                    type: 'relationship',
-                    relation: feeling || 'neutral',
-                    status: 'active',
-                    details: feeling,
-                    last_updated_scene: null
-                });
-            }
-        }
-    });
-
-    return { nodes, edges };
-}
-
-/** Merges incremental node and edge updates into the Knowledge Graph. */
-export function updateKnowledgeGraph(
+/** Queries canonical `story_memory.scenes` (with fallback to completed sequence scenes) in reverse chronological order. */
+export function queryRecentSceneMemory(
     storyState: ContinuityStoryState = {},
-    updates: {
-        nodes?: Array<Partial<KnowledgeGraphNode>>;
-        edges?: Array<Partial<KnowledgeGraphEdge>>;
-    } = {}
-): KnowledgeGraph {
-    const currentGraph = initKnowledgeGraph(storyState);
-    const nodes = [...currentGraph.nodes];
-    const edges = [...currentGraph.edges];
-
-    if (Array.isArray(updates.nodes)) {
-        updates.nodes.forEach((uNode) => {
-            if (!uNode || !uNode.name) return;
-            const existingIdx = nodes.findIndex(
-                (n) => n.name && n.name.toLowerCase() === uNode.name!.toLowerCase()
-            );
-            if (existingIdx !== -1) {
-                nodes[existingIdx] = {
-                    ...nodes[existingIdx],
-                    ...uNode,
-                    attributes: {
-                        ...(nodes[existingIdx].attributes || {}),
-                        ...(uNode.attributes || {})
-                    }
-                };
-            } else {
-                nodes.push({
-                    id:
-                        uNode.id ||
-                        `node_${uNode.type || 'entity'}_${uNode.name.toLowerCase().replace(/\s+/g, '_')}`,
-                    type: uNode.type || 'character',
-                    name: uNode.name,
-                    status: uNode.status || 'active',
-                    attributes: uNode.attributes || {},
-                    last_updated_scene: uNode.last_updated_scene || null
-                });
-            }
-        });
-    }
-
-    if (Array.isArray(updates.edges)) {
-        updates.edges.forEach((uEdge) => {
-            if (!uEdge || !uEdge.source || !uEdge.target) return;
-            const existingIdx = edges.findIndex(
-                (e) =>
-                    e.source &&
-                    e.target &&
-                    e.source.toLowerCase() === uEdge.source!.toLowerCase() &&
-                    e.target.toLowerCase() === uEdge.target!.toLowerCase() &&
-                    e.type === (uEdge.type || 'relationship')
-            );
-            if (existingIdx !== -1) {
-                edges[existingIdx] = { ...edges[existingIdx], ...uEdge };
-            } else {
-                edges.push({
-                    id:
-                        uEdge.id ||
-                        `edge_${uEdge.type || 'rel'}_${uEdge.source}_${uEdge.target}`
-                            .toLowerCase()
-                            .replace(/\s+/g, '_'),
-                    source: uEdge.source,
-                    target: uEdge.target,
-                    type: uEdge.type || 'relationship',
-                    relation: uEdge.relation || uEdge.details || 'connected',
-                    status: uEdge.status || 'active',
-                    details: uEdge.details || '',
-                    last_updated_scene: uEdge.last_updated_scene || null
-                });
-            }
-        });
-    }
-
-    return { nodes, edges };
-}
-
-/** Appends a scene event entry to the immutable Semantic Event Log copy. */
-export function logSemanticEvent(
-    storyState: ContinuityStoryState = {},
-    event: Partial<SemanticEventEntry> = {}
-): SemanticEventEntry[] {
-    const eventLog = Array.isArray(storyState.event_log)
-        ? [...(storyState.event_log as SemanticEventEntry[])]
-        : [];
-    if (!event || !event.summary) return eventLog;
-    const newEntry: SemanticEventEntry = {
-        id: event.id || `evt_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-        scene_id: event.scene_id || '',
-        sequence: event.sequence ?? null,
-        scene: event.scene ?? null,
-        summary: event.summary,
-        key_events: Array.isArray(event.key_events) ? event.key_events : [event.summary],
-        entities_involved: Array.isArray(event.entities_involved) ? event.entities_involved : [],
-        timestamp: Date.now()
-    };
-    eventLog.push(newEntry);
-    return eventLog;
-}
-
-/** Queries recent semantic events matching involved entity names or free-text terms. */
-export function querySemanticEventLog(
-    storyState: ContinuityStoryState = {},
-    {
-        entityNames = [],
-        query = '',
-        limit = 5
-    }: { entityNames?: string[]; query?: string; limit?: number } = {}
-): SemanticEventEntry[] {
-    const eventLog = Array.isArray(storyState.event_log)
-        ? (storyState.event_log as SemanticEventEntry[])
-        : [];
-    if (eventLog.length === 0) return [];
-
-    const cleanEntities = (entityNames || []).map((e) => String(e).toLowerCase().trim()).filter(Boolean);
+    opts: { entityNames?: string[]; query?: string; limit?: number } = {}
+): RecentSceneMemoryEntry[] {
+    const { entityNames = [], query = '', limit = 5 } = opts;
+    const cleanEntities = (Array.isArray(entityNames) ? entityNames : [])
+        .map((e) => String(e || '').toLowerCase().trim())
+        .filter(Boolean);
     const cleanQuery = String(query || '').toLowerCase().trim();
 
-    const matches: SemanticEventEntry[] = [];
-    for (let i = eventLog.length - 1; i >= 0; i--) {
-        const ev = eventLog[i];
+    const collected: Array<RecentSceneMemoryEntry & { sortOrder: number; searchText: string }> = [];
+    const mem = (storyState as Record<string, unknown>).story_memory as
+        | { scenes?: unknown }
+        | undefined;
+    const rawMemScenes = mem?.scenes;
+
+    if (rawMemScenes) {
+        const list: Array<Record<string, unknown>> = Array.isArray(rawMemScenes)
+            ? (rawMemScenes as Array<Record<string, unknown>>)
+            : typeof rawMemScenes === 'object'
+              ? Object.values(rawMemScenes as Record<string, Record<string, unknown>>)
+              : [];
+
+        list.forEach((sc, idx) => {
+            if (!sc || typeof sc !== 'object') return;
+            const summary = String(sc.synopsis || sc.summary || '').trim();
+            if (!summary) return;
+            const sceneId = String(sc.sceneNumber || sc.coord || sc.key || '').trim();
+            const title = typeof sc.title === 'string' ? sc.title.trim() : undefined;
+            const seqIdx = Number(sc.seqIdx) || 0;
+            const sceneIdx = Number(sc.sceneIdx) || 0;
+            const sortOrder =
+                seqIdx > 0 || sceneIdx > 0
+                    ? seqIdx * 1000 + sceneIdx
+                    : Number(sc.updatedAt) || idx + 1;
+            const pov = String(sc.pov || sc.pov_character || '');
+            collected.push({
+                scene_id: sceneId,
+                title,
+                summary,
+                sortOrder,
+                searchText: `${sceneId} ${title || ''} ${pov} ${summary}`.toLowerCase()
+            });
+        });
+    }
+
+    if (collected.length === 0 && Array.isArray(storyState.sequences)) {
+        (storyState.sequences as Array<Record<string, unknown>>).forEach((seq, sIdx) => {
+            const seqNum = Number(seq?.number) || sIdx + 1;
+            const scenes = Array.isArray(seq?.scenes)
+                ? (seq.scenes as Array<Record<string, unknown>>)
+                : [];
+            scenes.forEach((scn, scIdx) => {
+                if (!scn || typeof scn !== 'object') return;
+                const summary = String(scn.summary || scn.synopsis || '').trim();
+                if (!summary) return;
+                const sceneId = String(scn.number || `${seqNum}.${scIdx + 1}`).trim();
+                const title = typeof scn.title === 'string' ? scn.title.trim() : undefined;
+                const pov = String(scn.pov_character || '');
+                collected.push({
+                    scene_id: sceneId,
+                    title,
+                    summary,
+                    sortOrder: seqNum * 1000 + (scIdx + 1),
+                    searchText: `${sceneId} ${title || ''} ${pov} ${summary}`.toLowerCase()
+                });
+            });
+        });
+    }
+
+    collected.sort((a, b) => b.sortOrder - a.sortOrder);
+
+    const matches: RecentSceneMemoryEntry[] = [];
+    for (const item of collected) {
         let isMatch = false;
-
-        if (cleanEntities.length > 0) {
-            const evEntities = (ev.entities_involved || []).map((e) => String(e).toLowerCase());
-            for (const ce of cleanEntities) {
-                if (
-                    evEntities.some((ee) => ee.includes(ce) || ce.includes(ee)) ||
-                    (ev.summary && ev.summary.toLowerCase().includes(ce))
-                ) {
-                    isMatch = true;
-                    break;
-                }
-            }
+        if (cleanEntities.length > 0 && cleanEntities.some((en) => item.searchText.includes(en))) {
+            isMatch = true;
         }
-
-        if (!isMatch && cleanQuery) {
-            if (ev.summary && ev.summary.toLowerCase().includes(cleanQuery)) isMatch = true;
-            if (
-                Array.isArray(ev.key_events) &&
-                ev.key_events.some((k) => String(k).toLowerCase().includes(cleanQuery))
-            ) {
-                isMatch = true;
-            }
+        if (cleanQuery && item.searchText.includes(cleanQuery)) {
+            isMatch = true;
         }
-
         if (isMatch || (cleanEntities.length === 0 && !cleanQuery)) {
-            matches.push(ev);
+            matches.push({
+                scene_id: item.scene_id,
+                ...(item.title ? { title: item.title } : {}),
+                summary: item.summary
+            });
             if (matches.length >= limit) break;
         }
     }
     return matches;
 }
 
-/** Tier 3 Pre-Flight Router: compiles `<active_state>` combining Ledger, Knowledge Graph, States, and GESM. */
+/** Tier 3 Pre-Flight Router: compiles `<active_state>` combining Ledger, canonical cast/relationships/lore, States, and GESM. */
 export function compileActiveState(
     storyState: ContinuityStoryState = {},
     scene: Record<string, unknown> = {},
     activeCast: Array<CastMember | string> = [],
     scopeOpts: Record<string, unknown> = {}
 ): string {
-    const graph = initKnowledgeGraph(storyState);
     const rawChars: unknown[] = [
         ...(Array.isArray(scene.characters_present)
             ? scene.characters_present
             : scene.characters_present
               ? [scene.characters_present]
-              : []),
-        ...(Array.isArray(scene.cast_names)
-            ? scene.cast_names
-            : scene.cast_names
-              ? [scene.cast_names]
               : []),
         ...(Array.isArray(activeCast) ? activeCast : activeCast ? [activeCast] : [])
     ];
@@ -405,62 +206,97 @@ export function compileActiveState(
             .filter(Boolean)
     );
 
-    const activeEdges = graph.edges.filter((e) => {
-        if (!e || !e.source || !e.target) return false;
-        if (String(e.type || '').toLowerCase() === 'ownership') return false;
-        return isActiveCharName(e.source) || isActiveCharName(e.target);
-    });
-
+    const activeEdges: Array<{ source: string; target: string; relation: string }> = [];
     const connectedEntityNames = new Set<string>();
-    activeEdges.forEach((e) => {
-        if (e.source) connectedEntityNames.add(String(e.source).trim().toLowerCase());
-        if (e.target) connectedEntityNames.add(String(e.target).trim().toLowerCase());
+    Object.entries(storyState.relationships || {}).forEach(([relKey, relData]) => {
+        const parts = relKey.split('->');
+        if (parts.length !== 2) return;
+        const from = parts[0].trim();
+        const to = parts[1].trim();
+        if (!from || !to) return;
+        if (!isActiveCharName(from) && !isActiveCharName(to)) return;
+        const relObj = (relData && typeof relData === 'object' ? relData : {}) as {
+            current?: unknown;
+        };
+        const currentFeeling =
+            typeof relObj.current === 'string' ? relObj.current : String(relData || '');
+        activeEdges.push({
+            source: from,
+            target: to,
+            relation: currentFeeling || 'neutral'
+        });
+        connectedEntityNames.add(from.toLowerCase());
+        connectedEntityNames.add(to.toLowerCase());
     });
 
-    const activeNodes = graph.nodes.filter((n) => {
-        if (!n || !n.name) return false;
-        const nType = String(n.type || '').toLowerCase();
-        const nLower = String(n.name).trim().toLowerCase();
-        if (nType === 'item') return false;
-        if (nType === 'location' && ledgerPlaceKeys.has(nLower)) return false;
-        if (nType === 'character') {
-            return isActiveCharName(n.name) || connectedEntityNames.has(nLower);
-        }
-        return (Boolean(settingStr) && tokenMatch(settingStr, n.name)) || connectedEntityNames.has(nLower);
+    const loreNodes: Array<{ type: string; name: string; status: string; summary: string }> = [];
+    ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
+        if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
+        const topLower = l.topic.trim().toLowerCase();
+        const cat = String(l.category || l.type || '').toLowerCase();
+        const isLoc =
+            topLower.includes('location') ||
+            topLower.includes('setting') ||
+            topLower.includes('place') ||
+            topLower.includes('vault') ||
+            topLower.includes('bunker') ||
+            topLower.includes('station') ||
+            topLower.includes('room') ||
+            topLower.includes('city') ||
+            cat.includes('place') ||
+            cat.includes('location');
+        const isItem =
+            topLower.includes('item') ||
+            topLower.includes('object') ||
+            topLower.includes('artifact') ||
+            topLower.includes('weapon') ||
+            topLower.includes('key') ||
+            cat.includes('object') ||
+            cat.includes('item');
+        if (isItem) return;
+        if (isLoc && ledgerPlaceKeys.has(topLower)) return;
+        const isRelevant =
+            (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) ||
+            connectedEntityNames.has(topLower);
+        if (!isRelevant) return;
+        const summary = (
+            (typeof l.detail === 'string' ? l.detail : '') ||
+            (typeof l.text === 'string' ? l.text : '')
+        )
+            .trim()
+            .slice(0, 150);
+        loreNodes.push({
+            type: isLoc ? 'location' : 'lore',
+            name: l.topic.trim(),
+            status: 'established',
+            summary
+        });
     });
 
-    const recentEvents = querySemanticEventLog(storyState, { entityNames: charNames, limit: 4 });
+    const castNodes = (storyState.cast || []).filter((c) => {
+        if (!c || !c.name) return false;
+        const cLower = c.name.trim().toLowerCase();
+        return isActiveCharName(c.name) || connectedEntityNames.has(cLower);
+    });
 
-    const REDUNDANT_KG_ATTRS = new Set(['vocal_cadence', 'core_desire', 'backstory', 'recent_events']);
-    const orderedActiveNodes = [
-        ...activeNodes.filter((n) => String(n.type || '').toLowerCase() !== 'character'),
-        ...activeNodes.filter((n) => String(n.type || '').toLowerCase() === 'character')
+    const recentEvents = queryRecentSceneMemory(storyState, { entityNames: charNames, limit: 4 });
+
+    const entityLines = [
+        ...loreNodes.map(
+            (n) =>
+                `- [${n.type.toUpperCase()}] ${n.name}: Status: ${n.status}${n.summary ? ` (detail: ${n.summary})` : ''}`
+        ),
+        ...castNodes.map((c) => {
+            if (!isActiveCharName(c.name || '')) {
+                return `- [CHARACTER] ${c.name} (Off-scene): Status: ${c.core_flaw || 'Active'}`;
+            }
+            return `- [CHARACTER] ${c.name}: Status: ${c.core_flaw || 'Active'}`;
+        })
     ];
-    const entityLines = orderedActiveNodes.map((n) => {
-        const nType = String(n.type || 'entity').toLowerCase();
-        if (nType === 'character' && !isActiveCharName(n.name)) {
-            return `- [CHARACTER] ${n.name} (Off-scene): Status: ${n.status || 'Active'}`;
-        }
-        const attrs = n.attributes
-            ? Object.entries(n.attributes)
-                  .filter(
-                      ([k, v]) =>
-                          !REDUNDANT_KG_ATTRS.has(String(k).toLowerCase()) &&
-                          v !== null &&
-                          v !== undefined &&
-                          String(v).trim() !== ''
-                  )
-                  .map(([k, v]) => `${k}: ${v}`)
-                  .join(', ')
-            : '';
-        return `- [${nType.toUpperCase()}] ${n.name}: Status: ${n.status || 'Active'}${attrs ? ` (${attrs})` : ''}`;
-    });
 
     const edgeLines = activeEdges.map((e) => {
         const rel = String(e.relation || '').trim();
-        const det = String(e.details || '').trim();
-        const detailSuffix = det && det.toLowerCase() !== rel.toLowerCase() ? ` (${det})` : '';
-        return `- [${String(e.type || 'relationship').toUpperCase()}] ${e.source} -> ${e.target}: ${rel}${detailSuffix} [Status: ${e.status || 'Active'}]`;
+        return `- [RELATIONSHIP] ${e.source} -> ${e.target}: ${rel} [Status: Active]`;
     });
 
     const eventLines = recentEvents.map(

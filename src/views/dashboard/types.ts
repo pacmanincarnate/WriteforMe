@@ -174,10 +174,8 @@ export interface DashboardStory {
     lore?: unknown[];
     epistemic_graph?: {
         propositions?: DashboardEpistemicProposition[] | Record<string, DashboardEpistemicProposition>;
-        first_order_edges?: DashboardEpistemicBeliefEdge[];
         holds_belief_edges?: DashboardEpistemicBeliefEdge[];
         cascade_log?: Array<Record<string, unknown>>;
-        provenance_log?: Array<Record<string, unknown>>;
         sleep_cycle_log?: Array<Record<string, unknown>>;
         [key: string]: unknown;
     };

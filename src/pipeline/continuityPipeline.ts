@@ -18,6 +18,7 @@ import {
 } from '@/domain/audio';
 import {
     buildFallbackSceneDelta,
+    createContinuityEntry,
     ensureEpistemicGraph,
     formatArchivistBlueprintContext,
     renderStorySoFar,
@@ -244,13 +245,15 @@ BEGIN RETROACTIVE STATE INJECTION`;
     }
 
     const sceneIdStr = `${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`;
-    const newEdge = {
-        source: charName,
-        target: item,
-        relation: 'HAS',
-        learned_in_scene: sceneIdStr,
-        context: `Surgically injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1}`
-    };
+    const ledgerEntry = createContinuityEntry({
+        key: `${charName}: ${item}`,
+        value: `${charName} acquires ${item} (retroactively injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1})`,
+        category: 'Discovery',
+        source_scene: `Scene ${sceneIdStr}`,
+        valid_from_sequence: openSlot.seqNumber,
+        valid_from_scene: openSlot.sceneIdx + 1,
+        entity_id: charName
+    });
 
     const resolvedSlot = openSlot;
     ctx.setStory((prev) => {
@@ -274,12 +277,12 @@ BEGIN RETROACTIVE STATE INJECTION`;
             nextBeats[resolvedSlot.sId] = clonedBeats;
         }
 
-        const nextEdges = [...asArray(prev.graph_edges), newEdge];
+        const nextLedger = [...asArray(prev.continuity_ledger), ledgerEntry];
         return {
             ...prev,
             prose: nextProse,
             beats: nextBeats,
-            graph_edges: nextEdges
+            continuity_ledger: nextLedger
         };
     });
 
@@ -675,7 +678,7 @@ Output Schema:
   ],
   "continuity_facts": [
     {
-      "category": "Appearance | Object | Place | Opinion | Agreement",
+      "category": "Appearance | Object | Place | Agreement",
       "key": "Specific Subject (e.g. Elara Hair Color)",
       "detail": "Concrete detail established in the prose text.",
       "character": "Character Name or entity"

@@ -437,9 +437,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
                 continuity_ledger: [
                     { key: 'Valence (1.1)', value: 'shift', category: 'Valence Shift' }
                 ],
-                relationships: {},
-                knowledge_graph: { nodes: [], edges: [] },
-                event_log: []
+                relationships: {}
             },
             {
                 cast_updates: [
@@ -461,6 +459,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
             '1.1'
         );
 
+        expect(updatedStory.cast?.[0]?.core_desire).toBeUndefined();
         expect(updatedStory.cast?.[0]?.details?.goals).toBe('User locked goal');
         expect(updatedStory.cast?.[0]?.details?.history).toContain('Found stamped crate');
         expect(updatedStory.cast).toHaveLength(2);

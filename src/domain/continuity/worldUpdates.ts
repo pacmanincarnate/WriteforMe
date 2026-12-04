@@ -1,7 +1,7 @@
 /**
  * @module domain/continuity/worldUpdates
  * Pure post-scene continuity synchronization across cast profiles, world lore, relationships,
- * hard continuity ledger, Knowledge Graph, Semantic Event Log, and living character states.
+ * hard continuity ledger, and living character states.
  */
 
 import {
@@ -12,15 +12,9 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast/canonicalCast';
 import { resolveStateName, type StateCastLike } from './characterStates';
 import { isLegacyValenceEntry } from '@/domain/story';
-import {
-    logSemanticEvent,
-    updateKnowledgeGraph,
-    type KnowledgeGraph,
-    type KnowledgeGraphEdge,
-    type KnowledgeGraphNode
-} from './activeState';
 import { parseSceneCoordinates, type ContinuityStoryState } from './ledger';
 
 export interface CastUpdateDelta {
@@ -85,9 +79,6 @@ export interface WorldUpdatesPayload {
     continuity_facts?: ContinuityFactDelta[];
     continuity_updates?: ContinuityFactDelta[];
     hard_facts?: ContinuityFactDelta[];
-    nodes?: Partial<KnowledgeGraphNode>[];
-    edges?: Partial<KnowledgeGraphEdge>[];
-    event_log?: Record<string, unknown> | Array<Record<string, unknown>>;
     character_state_updates?: CharacterStateUpdateDelta[];
 }
 
@@ -120,8 +111,6 @@ export interface WorldUpdateStoryState extends Record<string, unknown> {
     lore?: ProcessedLoreEntry[];
     relationships?: Record<string, RelationshipRecord>;
     continuity_ledger?: Array<Record<string, unknown>>;
-    knowledge_graph?: KnowledgeGraph;
-    event_log?: unknown[];
     character_states?: Record<string, CharacterStateEntry>;
     user_edited?: Record<string, boolean | undefined>;
 }
@@ -143,7 +132,7 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
             if (idx !== -1) {
                 const char = { ...newCast[idx] };
                 if (!char.details) {
-                    char.details = { history: '', story_events: '', goals: '', evolution: '' };
+                    char.details = { history: '', story_events: '', evolution: '' };
                 } else {
                     char.details = { ...char.details };
                 }
@@ -155,12 +144,13 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                 }
                 const isGoalsUserEdited = Boolean(
                     char.user_edited_goals ||
+                        isCastFieldLocked(baseStory, { ...char, name: char.name || '' }, 'core_desire', idx) ||
                         baseStory.user_edited?.[`cast.${idx}.goals`] ||
-                        baseStory.user_edited?.[`cast.${char.name}.goals`] ||
-                        baseStory.user_edited?.[`cast.${idx}.core_desire`] ||
-                        baseStory.user_edited?.[`cast.${char.name}.core_desire`]
+                        baseStory.user_edited?.[`cast.${char.name}.goals`]
                 );
-                if (up.update_goals && !isGoalsUserEdited) char.details.goals = up.update_goals;
+                if (up.update_goals && !isGoalsUserEdited) {
+                    (char as Record<string, unknown>).core_desire = up.update_goals;
+                }
                 newCast[idx] = char;
             }
         });
@@ -183,23 +173,22 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                 newChar.details = {
                     history: nc.description || '',
                     story_events: '',
-                    goals: '',
                     evolution: ''
                 };
             } else if (typeof newChar.details === 'object') {
+                const { goals: _legacyGoals, ...restDetails } = newChar.details;
                 newChar.details = {
-                    ...newChar.details,
+                    ...restDetails,
                     history: newChar.details.history || nc.description || '',
                     story_events: newChar.details.story_events || '',
-                    goals: newChar.details.goals || '',
                     evolution: newChar.details.evolution || ''
                 };
             }
             if (!newChar.core_flaw) {
-                newChar.core_flaw = newChar.details?.history || 'Unspecified flaw';
+                newChar.core_flaw = 'Unspecified flaw';
             }
             if (!newChar.core_desire) {
-                newChar.core_desire = newChar.details?.goals || 'Unspecified desire';
+                newChar.core_desire = 'Unspecified desire';
             }
             const rawNewCadence = cleanCharacterNameFromVoiceProfile(newChar.vocal_cadence || '', [
                 newChar.name || ''
@@ -323,137 +312,6 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
         });
     }
 
-    // Tier 1: Update Relational Knowledge Graph
-    const kgNodes: Partial<KnowledgeGraphNode>[] = Array.isArray(updates.nodes)
-        ? [...updates.nodes]
-        : [];
-    const kgEdges: Partial<KnowledgeGraphEdge>[] = Array.isArray(updates.edges)
-        ? [...updates.edges]
-        : [];
-
-    if (updates.cast_updates) {
-        updates.cast_updates.forEach((up) => {
-            if (!up || !up.name) return;
-            kgNodes.push({
-                name: up.name,
-                type: 'character',
-                status: up.update_goals || 'active',
-                attributes: {
-                    ...(up.append_history ? { backstory: up.append_history } : {}),
-                    ...(up.append_story_events ? { recent_events: up.append_story_events } : {})
-                },
-                last_updated_scene: String(activeSceneNum)
-            });
-        });
-    }
-    if (updates.new_characters) {
-        updates.new_characters.forEach((nc) => {
-            if (!nc || !nc.name) return;
-            kgNodes.push({
-                name: nc.name,
-                type: 'character',
-                role: nc.role || 'Character',
-                status: nc.details?.goals || 'active',
-                attributes: {
-                    ...(nc.details?.history ? { backstory: nc.details.history } : {}),
-                    ...(nc.details?.story_events ? { recent_events: nc.details.story_events } : {})
-                },
-                last_updated_scene: String(activeSceneNum)
-            });
-        });
-    }
-    if (processedLoreStart && processedLoreStart.length > 0) {
-        processedLoreStart.forEach((pItem) => {
-            if (!pItem || !pItem.topic) return;
-            const top = pItem.topic.toLowerCase();
-            const type =
-                top.includes('location') || top.includes('setting') || top.includes('place')
-                    ? 'location'
-                    : top.includes('faction') || top.includes('group') || top.includes('guild')
-                      ? 'faction'
-                      : top.includes('item') || top.includes('object') || top.includes('artifact')
-                        ? 'item'
-                        : 'concept';
-            kgNodes.push({
-                name: pItem.topic,
-                type,
-                status: 'established',
-                attributes: { detail: pItem.detail || '' },
-                last_updated_scene: String(activeSceneNum)
-            });
-        });
-    }
-    if (updates.relationship_updates) {
-        updates.relationship_updates.forEach((ru) => {
-            if (!ru || !ru.from || !ru.to) return;
-            kgEdges.push({
-                source: ru.from,
-                target: ru.to,
-                type: 'relationship',
-                relation: ru.new_feeling || 'connected',
-                status: 'active',
-                details: ru.trigger || '',
-                last_updated_scene: String(activeSceneNum)
-            });
-        });
-    }
-
-    const updatedKg = updateKnowledgeGraph(baseStory as unknown as ContinuityStoryState, {
-        nodes: kgNodes,
-        edges: kgEdges
-    });
-
-    // Tier 2: Update Semantic Event Log
-    let currentEventLog = Array.isArray(baseStory.event_log) ? [...baseStory.event_log] : [];
-    if (updates.event_log) {
-        if (Array.isArray(updates.event_log)) {
-            updates.event_log.forEach((ev) => {
-                currentEventLog = logSemanticEvent({ event_log: currentEventLog }, ev);
-            });
-        } else if (typeof updates.event_log === 'object') {
-            currentEventLog = logSemanticEvent({ event_log: currentEventLog }, updates.event_log);
-        }
-    } else {
-        const involvedEntities: string[] = [];
-        const eventSummaries: string[] = [];
-        if (updates.cast_updates) {
-            updates.cast_updates.forEach((u) => {
-                if (u.name && !involvedEntities.includes(u.name)) involvedEntities.push(u.name);
-                if (u.append_story_events) {
-                    eventSummaries.push(`${u.name}: ${u.append_story_events}`);
-                } else if (u.update_goals) {
-                    eventSummaries.push(`${u.name}'s goal: ${u.update_goals}`);
-                }
-            });
-        }
-        if (updates.relationship_updates) {
-            updates.relationship_updates.forEach((r) => {
-                if (r.from && !involvedEntities.includes(r.from)) involvedEntities.push(r.from);
-                if (r.to && !involvedEntities.includes(r.to)) involvedEntities.push(r.to);
-                eventSummaries.push(
-                    `${r.from} & ${r.to}: ${r.new_feeling || ''}${r.trigger ? ` (${r.trigger})` : ''}`
-                );
-            });
-        }
-        if (eventSummaries.length > 0 || involvedEntities.length > 0) {
-            const sceneTag =
-                typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
-                    ? activeSceneNum
-                    : `Scene ${activeSceneNum}`;
-            const summaryText =
-                eventSummaries.join('; ') || `Events involving ${involvedEntities.join(', ')}`;
-            currentEventLog = logSemanticEvent(
-                { event_log: currentEventLog },
-                {
-                    scene_id: sceneTag,
-                    summary: summaryText,
-                    key_events: eventSummaries,
-                    entities_involved: involvedEntities
-                }
-            );
-        }
-    }
-
     // Tier 3: Update Living Character States
     const newCharStates: Record<string, CharacterStateEntry> = {
         ...(baseStory.character_states || {})
@@ -503,8 +361,6 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
         lore: newLore,
         character_states: newCharStates,
         relationships: newRels,
-        continuity_ledger: newLedger,
-        knowledge_graph: updatedKg,
-        event_log: currentEventLog
+        continuity_ledger: newLedger
     };
 }

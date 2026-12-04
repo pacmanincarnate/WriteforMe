@@ -131,11 +131,8 @@ export function DashboardEpistemicPanel({
                         }`}
                     >
                         <History size={12} /> Sleep &amp; Cascades (
-                        {(
-                            story.epistemic_graph?.cascade_log ||
-                            story.epistemic_graph?.provenance_log ||
-                            []
-                        ).length + (story.epistemic_graph?.sleep_cycle_log || []).length}
+                        {(story.epistemic_graph?.cascade_log || []).length +
+                            (story.epistemic_graph?.sleep_cycle_log || []).length}
                         )
                     </button>
                 </div>
@@ -163,11 +160,9 @@ export function DashboardEpistemicPanel({
                               currentGraph.propositions || {}
                           ) as unknown as DashboardEpistemicProposition[]);
 
-                    const rawEdges = (Array.isArray(currentGraph.first_order_edges)
-                        ? currentGraph.first_order_edges
-                        : Array.isArray(currentGraph.holds_belief_edges)
-                          ? currentGraph.holds_belief_edges
-                          : []) as unknown as DashboardEpistemicBeliefEdge[];
+                    const rawEdges = (Array.isArray(currentGraph.holds_belief_edges)
+                        ? currentGraph.holds_belief_edges
+                        : []) as unknown as DashboardEpistemicBeliefEdge[];
 
                     const storyArg = story as unknown as Parameters<
                         typeof compareSceneCoordinates
@@ -956,11 +951,7 @@ export function DashboardEpistemicPanel({
                         story as unknown as Parameters<typeof ensureEpistemicGraph>[0]
                     );
                     const rawCascade = (
-                        Array.isArray(currentGraph.cascade_log)
-                            ? currentGraph.cascade_log
-                            : Array.isArray(currentGraph.provenance_log)
-                              ? currentGraph.provenance_log
-                              : []
+                        Array.isArray(currentGraph.cascade_log) ? currentGraph.cascade_log : []
                     ) as Array<Record<string, unknown>>;
                     const provLogs = rawCascade.filter(
                         (l) => l && typeof l === 'object' && l.type !== 'SLEEP_CYCLE_CONSOLIDATION'

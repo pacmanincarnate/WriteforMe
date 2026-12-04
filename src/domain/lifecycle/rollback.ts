@@ -63,9 +63,6 @@ export interface RollbackStoryState
     generation_ranges?: Record<string, unknown>;
     target_word_count?: number;
     editorial_harness?: Record<string, unknown> | null;
-    event_log?: unknown[];
-    knowledge_graph?: { nodes: unknown[]; edges: unknown[] };
-    graph_edges?: unknown[];
 }
 
 export interface RollbackCastMember extends CastMember {
@@ -613,9 +610,6 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
         story_memory: createEmptyStoryMemory(),
         editorial_harness: null,
         continuity_ledger: [],
-        event_log: [],
-        knowledge_graph: { nodes: [], edges: [] },
-        graph_edges: [],
         user_edited: nextUserEdited,
         epistemic_graph: null
     } as TStory;

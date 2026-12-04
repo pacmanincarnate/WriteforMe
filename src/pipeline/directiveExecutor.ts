@@ -1777,7 +1777,7 @@ export async function executeDirectivePlan(
                     const srcType = asString(details.source_type) || 'INFERRED';
                     const srcAgent = details.told_by ? resolveEntityId(asString(details.told_by), (currentStory as unknown as ContinuityStoryState).cast) : null;
 
-                    const currentEdges = (graph.first_order_edges || graph.holds_belief_edges || []).map(
+                    const currentEdges = (graph.holds_belief_edges || []).map(
                         (e) => {
                             if (
                                 e.holder_id === holderId &&
@@ -1810,7 +1810,6 @@ export async function executeDirectivePlan(
                         });
                     }
                     graph.holds_belief_edges = currentEdges;
-                    graph.first_order_edges = currentEdges;
 
                     resultMessage = `Updated ${holderId} belief on "${targetProp.id}" to ${stance} (${Math.round(conf * 100)}%).`;
                     ctx.setStory(currentStory);
