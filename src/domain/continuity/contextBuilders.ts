@@ -166,8 +166,7 @@ export function formatSceneCharactersList(sc: Record<string, unknown> | null | u
     if (!sc) return '';
     const toCleanList = cleanCharacterNames;
     const pres = toCleanList(sc.characters_present);
-    const names = pres.length > 0 ? pres : toCleanList(sc.cast_names);
-    return names.join(', ');
+    return pres.join(', ');
 }
 
 /** Compiles cross-sequence handoff, lookahead anti-preemption guard, and continuity context for Scene Planning. */

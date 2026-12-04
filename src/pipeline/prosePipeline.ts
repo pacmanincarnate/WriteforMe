@@ -503,20 +503,15 @@ export async function writeSceneProse(
         const prevWasBridge = Boolean(previousScene?.is_bridge_scene);
         const upcomingCastStr = Array.isArray(scene.characters_present)
             ? asArray(scene.characters_present).join(', ')
-            : asString(scene.characters_present) ||
-              (Array.isArray(scene.cast_names)
-                  ? asArray(scene.cast_names).join(', ')
-                  : asString(scene.cast_names));
+            : asString(scene.characters_present);
         const rawBridgeCast = Array.isArray(scene.characters_present)
             ? asArray(scene.characters_present)
-            : Array.isArray(scene.cast_names)
-              ? asArray(scene.cast_names)
-              : upcomingCastStr
-                ? upcomingCastStr
-                      .split(/[,;]+/)
-                      .map((x) => x.trim())
-                      .filter(Boolean)
-                : [];
+            : upcomingCastStr
+              ? upcomingCastStr
+                    .split(/[,;]+/)
+                    .map((x) => x.trim())
+                    .filter(Boolean)
+              : [];
         const bridgeCharStatesObj = asRecord(storyToUse.character_states);
         const bridgeStateEntries: string[] = [];
         const seenBridgeNames = new Set<string>();
@@ -806,9 +801,9 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 );
                 const cleanBridgeTokens = cleanCharacterNames(parsedBridgeTokens);
                 const fallbackSceneCast = (
-                    Array.isArray(scene.characters_present) && scene.characters_present.length > 0
+                    Array.isArray(scene.characters_present)
                         ? asArray(scene.characters_present)
-                        : asArray(scene.cast_names)
+                        : []
                 )
                     .map((cs) =>
                         typeof cs === 'string'
@@ -942,9 +937,9 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 }
 
                 const snapshotCast = (
-                    Array.isArray(scene.characters_present) && scene.characters_present.length > 0
+                    Array.isArray(scene.characters_present)
                         ? asArray(scene.characters_present)
-                        : asArray(scene.cast_names)
+                        : []
                 )
                     .map((cs) =>
                         typeof cs === 'string'

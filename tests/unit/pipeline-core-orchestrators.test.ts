@@ -232,7 +232,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
                 id: 'story_rsi',
                 sequences: [{ number: 1, title: 'Opening' }],
                 scenes: {
-                    '0': [{ title: 'Stairwell', cast_names: ['Nadia'] }]
+                    '0': [{ title: 'Stairwell', characters_present: ['Nadia'] }]
                 },
                 prose: {
                     '0-0': {

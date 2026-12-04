@@ -398,11 +398,6 @@ export function validateStructuralOutput(
                         : context?.characters_present
                           ? [context.characters_present]
                           : []),
-                    ...(Array.isArray(context?.cast_names)
-                        ? context.cast_names
-                        : context?.cast_names
-                          ? [context.cast_names]
-                          : []),
                     ...(Array.isArray(context?.activeCast)
                         ? context.activeCast
                         : context?.activeCast

@@ -472,7 +472,6 @@ export function formatContinuityLedgerForPrompt(
             ...(Array.isArray(scope.active_cast) ? scope.active_cast : []),
             ...(Array.isArray(scope.cast) ? scope.cast : []),
             ...(Array.isArray(scope.characters) ? scope.characters : []),
-            ...(Array.isArray(scope.cast_names) ? scope.cast_names : []),
             ...(Array.isArray(scope.characters_present) ? scope.characters_present : [])
         ];
         rawChars.forEach((ch) => {
@@ -568,7 +567,6 @@ export function formatContinuityLedgerForPrompt(
         const collectField = (v: unknown): unknown[] =>
             Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]+/) : [];
         const scCast = [
-            ...collectField(sc.cast_names),
             ...collectField(sc.characters_present),
             ...collectField(sc.cast_ids),
             ...collectField(sc.characters),

@@ -169,7 +169,7 @@ export async function checkAndExecuteRSI(
             const scene = asRecord(scenes[sceneIdx]);
             const sId = `${seqIdx}-${sceneIdx}`;
 
-            const rawCast = scene.cast_names ?? scene.characters_present;
+            const rawCast = scene.characters_present;
             const sCast = Array.isArray(rawCast) ? rawCast : asStringArray(rawCast);
             const hasChar = sCast.some((c) => {
                 if (typeof c === 'string') return c.toLowerCase() === charName.toLowerCase();
@@ -860,7 +860,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 scene
             );
             if (mergedStory) {
-                const sceneCast = scene.cast_names ?? scene.characters_present;
+                const sceneCast = scene.characters_present;
                 const seriesResult = applyLongformSceneReport(
                     mergedStory as Partial<Story>,
                     effectiveUpdates,

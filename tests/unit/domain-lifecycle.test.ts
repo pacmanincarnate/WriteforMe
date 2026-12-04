@@ -97,7 +97,7 @@ describe('Lifecycle Domain: rollback and migration', () => {
         expect(isGeneratedCastMemberForStage(story.cast![0], 'prose', story)).toBe(false);
         expect(isGeneratedCastMemberForStage(story.cast![1], 'prose', story)).toBe(true);
 
-        const cleanedChar = cleanPreservedCastMember(story.cast![0], 0, story);
+        const cleanedChar = cleanPreservedCastMember(story.cast![0]);
         expect(cleanedChar.details?.history).toBe('Worked in customs.');
         expect(cleanedChar.details?.story_events).toBe('Identified in conceptual worldbuilding');
 

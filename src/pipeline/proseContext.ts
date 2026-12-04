@@ -182,7 +182,6 @@ export function sanitizeActiveCast(
                 if (mask.apparent_flaw) cloned.core_flaw = mask.apparent_flaw;
                 if (mask.public_interview_voice) {
                     cloned.details.deep_profile = mask.public_interview_voice;
-                    cloned.interview_psychology = mask.public_interview_voice;
                 }
             }
             if (sec.truth && sec.truth.length > 5 && cloned.details) {
@@ -194,7 +193,6 @@ export function sanitizeActiveCast(
                     });
                 if (cloned.details.deep_profile) cloned.details.deep_profile = scrub(cloned.details.deep_profile);
                 if (typeof cloned.details.sheet === 'string') cloned.details.sheet = scrub(cloned.details.sheet);
-                if (cloned.interview_psychology) cloned.interview_psychology = scrub(cloned.interview_psychology);
                 if (cloned.deep_profile) cloned.deep_profile = scrub(cloned.deep_profile);
             }
         });
@@ -230,7 +228,6 @@ export function buildCanonicalInterviewsBlock(
         .map((ch) => {
             const rawInterview =
                 ch.details?.deep_profile ||
-                ch.interview_psychology ||
                 ch.deep_profile ||
                 ch.details?.personality ||
                 '';
@@ -333,11 +330,6 @@ export function buildProseContext({
             ? scene.characters_present
             : scene.characters_present
               ? [scene.characters_present]
-              : []),
-        ...(Array.isArray(scene.cast_names)
-            ? scene.cast_names
-            : scene.cast_names
-              ? [scene.cast_names]
               : []),
         ...(Array.isArray(activeCast) ? activeCast : activeCast ? [activeCast] : [])
     ];
@@ -592,11 +584,7 @@ ${injectionPrompt || narrativeModeObj.prompt || 'Balance pacing and interiority.
         if (!targetNextScene) return '';
         const targetChars = Array.isArray(targetNextScene.characters_present)
             ? targetNextScene.characters_present.join(', ')
-            : targetNextScene.characters_present ||
-              (Array.isArray(targetNextScene.cast_names)
-                  ? targetNextScene.cast_names.join(', ')
-                  : targetNextScene.cast_names) ||
-              '';
+            : targetNextScene.characters_present || '';
         return `<bridge_scene_handoff_mandate>
 [CRITICAL CONTINUITY BRIDGE SCENE MANDATE — STRICT POINT-A TO POINT-B HANDOFF]:
 This scene is an inserted Continuity Bridge Scene designed specifically to connect the end of the previous scene to the opening of Upcoming Scene ${seqObj.number || seq + 1}.${s + 2} ("${targetNextScene.title || 'Next Planned Scene'}").
@@ -642,7 +630,7 @@ ${sanitizedActiveCast
     .filter(Boolean)
     .map((ch) => {
         const flaw = ch.core_flaw || ch.details?.history || 'Unspecified flaw';
-        const desire = ch.core_desire || ch.details?.goals || 'Unspecified desire';
+        const desire = ch.core_desire || 'Unspecified desire';
         const cadence = getVoiceDescriptionForCharacter(
             ch as VoiceCastMember,
             storyToUse as unknown as AudioStoryLike

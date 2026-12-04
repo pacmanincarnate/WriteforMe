@@ -53,7 +53,7 @@ const STORY = {
     concept: 'A lighthouse keeper sells time.',
     writingMode: 'novel',
     acts: [{ number: 1 }],
-    characters: [{ name: 'Mara', role: 'protagonist', archetype: 'keeper', bio: 'Keeps the light.' }],
+    cast: [{ name: 'Mara', role: 'protagonist', archetype: 'keeper', bio: 'Keeps the light.' }],
     sequences: [
         {
             sequence_number: 1,

@@ -356,7 +356,6 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
         expect(canonicalizeModalityHand(['dialogue', 'sensory'], [])).toEqual(['Sensory Anchoring']);
         expect(resolveSceneCastFields('Maren Vance, Stranger', cast)).toEqual({
             cast_ids: ['c1', 'Stranger'],
-            cast_names: ['Maren Vance', 'Stranger'],
             characters_present: ['Maren Vance', 'Stranger']
         });
 

@@ -143,8 +143,7 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     char.details.story_events = `${char.details.story_events || ''}\n- ${up.append_story_events}`;
                 }
                 const isGoalsUserEdited = Boolean(
-                    char.user_edited_goals ||
-                        isCastFieldLocked(baseStory, { ...char, name: char.name || '' }, 'core_desire', idx) ||
+                    isCastFieldLocked(baseStory, { ...char, name: char.name || '' }, 'core_desire', idx) ||
                         baseStory.user_edited?.[`cast.${idx}.goals`] ||
                         baseStory.user_edited?.[`cast.${char.name}.goals`]
                 );
@@ -176,7 +175,8 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     evolution: ''
                 };
             } else if (typeof newChar.details === 'object') {
-                const { goals: _legacyGoals, ...restDetails } = newChar.details;
+                const restDetails = { ...newChar.details };
+                delete (restDetails as Record<string, unknown>).goals;
                 newChar.details = {
                     ...restDetails,
                     history: newChar.details.history || nc.description || '',
@@ -348,7 +348,6 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
                     emotional_state: nc.core_flaw || 'Composed',
                     unresolved_tension: nc.core_flaw || '',
                     location: 'Active scene',
-                    goals: nc.core_desire || nc.details?.goals || '',
                     last_updated_scene: String(activeSceneNum)
                 };
             }

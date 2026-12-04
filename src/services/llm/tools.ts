@@ -302,7 +302,7 @@ export function executeLocalTool(
                     cloned.unresolved_tension = mask.apparent_flaw || mask.trait_mask;
                 }
                 if (mask.public_interview_voice) {
-                    cloned.canonical_interview_voice = mask.public_interview_voice;
+                    cloned['canonical_interview_voice'] = mask.public_interview_voice;
                 }
                 if (mask.history_mask) {
                     cloned.history = mask.history_mask;
@@ -310,8 +310,8 @@ export function executeLocalTool(
             }
             if (sec.truth && sec.truth.length > 5) {
                 const truthRegex = new RegExp(safeEscapeRegex(sec.truth), 'gi');
-                if (typeof cloned.canonical_interview_voice === 'string') {
-                    cloned.canonical_interview_voice = cloned.canonical_interview_voice.replace(
+                if (typeof cloned['canonical_interview_voice'] === 'string') {
+                    cloned['canonical_interview_voice'] = cloned['canonical_interview_voice'].replace(
                         truthRegex,
                         '[Private Personal Motivation]'
                     );
@@ -360,7 +360,6 @@ export function executeLocalTool(
             );
             const canonicalVoice =
                 castMember?.details?.deep_profile ||
-                castMember?.interview_psychology ||
                 castMember?.deep_profile ||
                 '';
 
@@ -512,7 +511,7 @@ export function executeLocalTool(
                     previousScene?.setting || previousScene?.environment || 'Not specified',
                 previous_scene_characters: Array.isArray(previousScene?.characters_present)
                     ? previousScene.characters_present
-                    : previousScene?.cast_names || [],
+                    : [],
                 character_locations: characterLocations,
                 exit_hook:
                     previousScene?.exit_hook ||

@@ -4,7 +4,7 @@
  * and load-time consolidation of legacy cast aliases into canonical CastMember fields.
  */
 
-import type { CastDetails, CastMember, Story } from '@/types';
+import type { CastDetails, CastMember } from '@/types';
 
 export type LockableCastField =
     | 'all'

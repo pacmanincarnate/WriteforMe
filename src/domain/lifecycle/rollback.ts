@@ -263,11 +263,7 @@ export function isGeneratedCastMemberForStage(
 }
 
 /** Strips prose-time `[New]:` mutations and post-setup event bullets from preserved cast profiles. */
-export function cleanPreservedCastMember(
-    char: RollbackCastMember,
-    _idx?: number,
-    _sourceStory?: RollbackStoryState | null
-): RollbackCastMember {
+export function cleanPreservedCastMember(char: RollbackCastMember): RollbackCastMember {
     const nextChar: RollbackCastMember = { ...char };
     const prevDetails =
         char.details && typeof char.details === 'object' ? { ...char.details } : null;
@@ -289,7 +285,7 @@ export function cleanPreservedCastMember(
                     .trim();
             }
         }
-        delete prevDetails.goals;
+        delete (prevDetails as Record<string, unknown>)['goals'];
         nextChar.details = prevDetails;
     }
     return nextChar;
@@ -453,9 +449,6 @@ export function cleanScenesForProseRollback(
                     ...(Array.isArray(sc.cast_ids)
                         ? { cast_ids: filterCastArr(sc.cast_ids, true) }
                         : {}),
-                    ...(Array.isArray(sc.cast_names)
-                        ? { cast_names: filterCastArr(sc.cast_names, false) }
-                        : {}),
                     ...(Array.isArray(sc.characters_present)
                         ? { characters_present: filterCastArr(sc.characters_present, false) }
                         : {})
@@ -501,12 +494,12 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
     const preservedCast: RollbackCastMember[] = [];
 
     (Array.isArray(sourceStory.cast) ? (sourceStory.cast as RollbackCastMember[]) : []).forEach(
-        (char, idx) => {
+        (char) => {
             if (isGeneratedCastMemberForStage(char, stage, sourceStory)) {
                 if (char?.id) removedCharIds.push(char.id);
                 if (char?.name) removedCharNames.push(char.name);
             } else {
-                preservedCast.push(cleanPreservedCastMember(char, idx, sourceStory));
+                preservedCast.push(cleanPreservedCastMember(char));
             }
         }
     );

@@ -301,19 +301,12 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
                 }
                 if (mask.public_interview_voice) {
                     cloned.details!.deep_profile = mask.public_interview_voice;
-                    cloned.interview_psychology = mask.public_interview_voice;
                 }
             }
             if (sec.truth && sec.truth.length > 5) {
                 const truthRegex = new RegExp(safeEscapeRegex(sec.truth), 'gi');
                 if (typeof cloned.details!.deep_profile === 'string') {
                     cloned.details!.deep_profile = cloned.details!.deep_profile.replace(
-                        truthRegex,
-                        '[Private Personal Motivation]'
-                    );
-                }
-                if (typeof cloned.interview_psychology === 'string') {
-                    cloned.interview_psychology = cloned.interview_psychology.replace(
                         truthRegex,
                         '[Private Personal Motivation]'
                     );

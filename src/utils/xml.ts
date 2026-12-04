@@ -148,9 +148,6 @@ export function formatObjectToXml(obj: unknown, itemTag: string | null = null): 
                     return `  <${tag}>${escapeXml(String(item))}</${tag}>`;
                 }
                 const rec = item as Record<string, unknown>;
-                const details = (rec.details && typeof rec.details === 'object'
-                    ? rec.details
-                    : null) as Record<string, unknown> | null;
 
                 // Domain: Character profile
                 if (
