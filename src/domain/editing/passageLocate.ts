@@ -40,3 +40,47 @@ export function locatePassage(
     if (best === -1) return null;
     return { start: origin[best], end: origin[best + needle.length - 1] + 1 };
 }
+
+/**
+ * The other direction: where stored characters [start, end) of `source` sit in the scene as
+ * rendered, and with them any `inner` spans (offsets from `start`), so a change can be marked on
+ * the page after it is saved. Offsets returned are into `rendered`. `null` when the passage
+ * cannot be found there.
+ */
+export function locateRendered(
+    rendered: string,
+    source: string,
+    start: number,
+    end: number,
+    inner: { start: number; end: number }[] = []
+): { whole: { start: number; end: number }; inner: { start: number; end: number }[] } | null {
+    const passage = String(source || '').slice(start, end);
+    const needle = squash(passage);
+    if (!needle.squashed) return null;
+    const page = squash(String(rendered || ''));
+    const expected = squash(source.slice(0, start)).squashed.length;
+
+    let best = -1;
+    for (let at = page.squashed.indexOf(needle.squashed); at !== -1; at = page.squashed.indexOf(needle.squashed, at + 1)) {
+        if (best === -1 || Math.abs(at - expected) < Math.abs(best - expected)) best = at;
+    }
+    if (best === -1) return null;
+
+    /** Kept characters of the passage that come before stored offset `at` within it. */
+    const keptBefore = (at: number): number => {
+        let count = 0;
+        while (count < needle.origin.length && needle.origin[count] < at) count++;
+        return count;
+    };
+    const span = (from: number, to: number): { start: number; end: number } | null =>
+        to > from ? { start: page.origin[best + from], end: page.origin[best + to - 1] + 1 } : null;
+
+    const whole = span(0, needle.squashed.length);
+    if (!whole) return null;
+    return {
+        whole,
+        inner: inner
+            .map((s) => span(keptBefore(s.start), keptBefore(s.end)))
+            .filter((s): s is { start: number; end: number } => s !== null)
+    };
+}

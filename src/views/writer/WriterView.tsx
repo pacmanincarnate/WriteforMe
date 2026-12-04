@@ -1021,7 +1021,9 @@ export const WriterView: React.FC<WriterViewProps> = ({
             </div>
 
             {/* 2. Unified Scene Workspace Card (Blueprint | Manuscript | Desktop Split View + Integrated Stale Bar) */}
-            <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+            {/* Clipped, not hidden: `overflow-hidden` would make this the scroll box and stop the
+                full editor's rewrite bar from sticking to the foot of the window. */}
+            <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-clip">
                 {/* Top Workspace Switcher Bar */}
                 <div className="px-2 sm:px-3 bg-inset border-b border-edge flex items-center justify-between gap-2">
                     <div className="flex items-stretch flex-1 lg:flex-none">
