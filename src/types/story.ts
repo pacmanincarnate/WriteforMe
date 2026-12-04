@@ -45,11 +45,19 @@ export interface SceneBlueprint {
     [key: string]: unknown;
 }
 
+export interface CastTimelineEntry {
+    coord: string;
+    text: string;
+    source?: 'user' | 'init' | 'archivist';
+}
+
 export interface CastDetails {
     deep_profile?: string;
     appearance?: string;
     history?: string;
     story_events?: string;
+    history_entries?: CastTimelineEntry[];
+    story_event_entries?: CastTimelineEntry[];
     aliases?: unknown[];
     [key: string]: unknown;
 }
