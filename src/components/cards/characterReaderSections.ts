@@ -31,6 +31,7 @@ export const READER_SECTION_TITLES: Record<ReaderSectionId, string> = {
 
 const PROFILE_FIELDS: Array<[field: string, label: string]> = [
     ['summary', 'Summary'],
+    ['details.appearance', 'Physical Appearance'],
     ['why_it_makes_sense', 'Why It Makes Sense (Safety Habit)'],
     ['what_it_costs_them', 'What It Costs Them'],
     ['way_of_living', 'Way of Living (Foil Perspective)'],

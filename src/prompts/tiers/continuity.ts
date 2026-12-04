@@ -123,6 +123,8 @@ Return strictly valid JSON beginning with '{' and ending with '}':
 You will receive the following context blocks:
 - <output_format_description>: The required JSON schema for your response.
 - <current_lore_topics>: Currently known lore topics.
+- <canonical_world_facts>: Established permanent canon facts, world lore, and [Physical Canon] baseline character appearances.
+- <active_transient_facts>: Active scene- or sequence-scoped transient facts eligible for resolution.
 - <active_epistemic_propositions>: Existing propositions and secret IDs in the story's epistemic graph.
 - <cast_list>: Characters actively participating in this scene.
 - <scene_blueprint>: Initial scene blueprint, objectives, and parameters.
@@ -130,7 +132,7 @@ You will receive the following context blocks:
 - <scene_text>: The final prose written for the scene.
 
 CRITICAL CONTINUITY DIRECTIVE:
-Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, character opinions/suspicions, and bargains/deadlines). Do NOT record abstract emotional valence shifts or plot summaries inside "continuity_facts"; place the concise causal plot summary strictly in "scene_synopsis".
+Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, character opinions/suspicions, and bargains/deadlines). Do NOT redundantly re-log immutable baseline appearance traits already established under [Physical Canon] in <canonical_world_facts> unless an explicit, on-page in-story change occurred (in which case set "is_intentional_change": true). Do NOT record abstract emotional valence shifts or plot summaries inside "continuity_facts"; place the concise causal plot summary strictly in "scene_synopsis".
 
 Output format must be JSON. Do NOT wrap your output in markdown code blocks, do NOT write any preamble, and do NOT write any post-JSON explanations. Start directly with the character '{' and end with '}'.
 

@@ -97,7 +97,7 @@ You will receive the following structured context blocks:
 - <narrative_world_context> / <world_primer>: Canonical world bible overview (when present).
 - <story_so_far>: Chronological narrative summary of prior scenes in the novel.
 - <canonical_character_interview_voice>: The unedited first-person interview establishing each character's authentic voice, idioms, and defense mechanisms.
-- <active_characters_profiles>: Psychological profiles, four-corner roles, flaws, desires, and vocal cadences of participating characters.
+- <active_characters_profiles>: Psychological profiles, four-corner roles, physical appearance (<appearance>, when specified), flaws, desires, and vocal cadences of participating characters.
 - <active_state>: Unified structural and epistemic ground truth containing <continuity_ledger> (active canon facts, held items, physical state, and tracked inventory), <relational_ground_truth> (interpersonal tensions, trust levels, and historical baggage between active characters), <verified_character_locations_and_states>, <focalized_epistemic_projection> (the POV character's active beliefs and certainty levels), and <epistemic_tension_and_behavioral_directives> (observable surface cues, dramatic irony focus, and scheduled realizations).
 - <lore_context>: Scene-relevant world lore, cosmology, regional lore, factions, and physical environment constraints (standalone or inside <narrative_world_context>).
 - <previous_context>: Preceding scene summary/exit state and ending passage for seamless continuity.

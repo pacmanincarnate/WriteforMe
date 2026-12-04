@@ -188,14 +188,14 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
                     name: 'Elena Vance',
                     role: 'Protagonist',
                     core_desire: 'Find the missing ledger',
-                    details: { history: 'Former archivist', story_events: '', evolution: '' }
+                    details: { history: 'Former archivist', story_events: '' }
                 },
                 {
                     id: 'char_marcus',
                     name: 'Marcus Cole',
                     role: 'Antagonist',
                     core_desire: 'Protect the syndicate',
-                    details: { history: 'Ex-inspector', story_events: '', evolution: '' }
+                    details: { history: 'Ex-inspector', story_events: '' }
                 }
             ],
             lore: [],

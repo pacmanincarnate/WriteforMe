@@ -1021,7 +1021,7 @@ BEGIN GENERATING IMAGE PROMPT`;
                         ? sceneCast
                               .map(
                                   (c) =>
-                                      `- ${c.name}: ${c.role || 'No role details'}. Visual traits: ${String(c.visual_description || c.appearance || 'Not specified')}.`
+                                      `- ${c.name}: ${c.role || 'No role details'}. Visual traits: ${String(c.visual_description || c.appearance || (c.details as { appearance?: unknown } | undefined)?.appearance || 'Not specified')}.`
                               )
                               .join('\n')
                         : 'No specific cast defined for this scene.';

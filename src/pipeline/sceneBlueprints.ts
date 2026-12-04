@@ -689,7 +689,7 @@ export async function generateScenes(
             const liveSeqNum = Number(liveSequence.number || currentSeqNum);
             const sanitizedRosterStory = sanitizeStoryContextForPosition(
                 liveStoryForScenes as Partial<Story> & Record<string, unknown>,
-                Number(liveSequence.parent_act || Math.ceil(liveSeqNum / 2.5)),
+                Number(liveSequence.parent_act || actForSequence(liveSeqNum)),
                 liveSeqNum
             );
             const rosterCastList = asArray<CastMember & Record<string, unknown>>(sanitizedRosterStory.cast);
