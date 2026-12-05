@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
     applyWorldUpdates,
     buildScenePlannerContinuityBlock,
+    canonicalizeTrackingSlot,
+    classifyFactPersistence,
+    formatKnownCharacterBackstoryForArchivist,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { migrateStoryToSequences } from '@/domain/lifecycle';
@@ -165,5 +168,121 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
         const nextLedger = updated.continuity_ledger as Array<Record<string, unknown>>;
         expect(nextLedger).toHaveLength(1);
         expect(nextLedger[0].key).toBe('Pier 4');
+    });
+
+    it('#5: classifies movable Object placements as transient sequence/scene while preserving intrinsic permanent Objects', () => {
+        expect(
+            classifyFactPersistence(
+                'Object',
+                "Darren's Phone Location",
+                'Darren phone lies face down on the glass coffee table'
+            )
+        ).toBe('sequence');
+        expect(
+            classifyFactPersistence(
+                'Object',
+                'Water Glass Location',
+                'A water glass sits half-full on the counter'
+            )
+        ).toBe('scene');
+        expect(
+            classifyFactPersistence(
+                'Object',
+                'Harbor Vault Key',
+                'Heavy brass key engraved with the old breakwater crest'
+            )
+        ).toBe('permanent');
+    });
+
+    it('#5: canonicalizeTrackingSlot unifies entity-scoped object variants without false-merging distinct objects or owners', () => {
+        const slot1 = canonicalizeTrackingSlot('Object', 'Megan', "Megan's Phone Setup", 'sequence');
+        const slot2 = canonicalizeTrackingSlot('Object', 'Megan', "Megan's Smartphone Location", 'sequence');
+        const slot3 = canonicalizeTrackingSlot('Object', 'Megan', 'Megan Hidden Phone', 'sequence');
+        const darrenKeys = canonicalizeTrackingSlot('Object', 'Darren', "Darren's Keys Location", 'sequence');
+        const gretaPhone = canonicalizeTrackingSlot('Object', 'Greta', "Greta's Phone Location", 'sequence');
+
+        expect(slot1).toBe('entity:megan:slot:object:phone');
+        expect(slot2).toBe(slot1);
+        expect(slot3).toBe(slot1);
+        expect(darrenKeys).toBe('entity:darren:slot:object:keys');
+        expect(gretaPhone).toBe('entity:greta:slot:object:phone');
+        expect(darrenKeys).not.toBe(slot1);
+        expect(gretaPhone).not.toBe(slot1);
+    });
+
+    it('#5: applyWorldUpdates supersedes prior movable object slot without touching distinct objects', () => {
+        const step1 = applyWorldUpdates(
+            { cast: [{ id: 'c1', name: 'Darren', role: 'Protagonist' }], continuity_ledger: [] },
+            {
+                continuity_facts: [
+                    {
+                        category: 'Object',
+                        key: "Darren's Phone Location",
+                        detail: 'Phone sits on the glass coffee table.',
+                        character: 'Darren'
+                    },
+                    {
+                        category: 'Object',
+                        key: "Darren's Keys Location",
+                        detail: 'Keys rest in the porcelain hallway bowl.',
+                        character: 'Darren'
+                    }
+                ]
+            },
+            [],
+            1,
+            '1.2'
+        );
+        const step2 = applyWorldUpdates(
+            step1,
+            {
+                continuity_facts: [
+                    {
+                        category: 'Object',
+                        key: "Darren's Cell Phone",
+                        detail: 'Phone is charging on the nightstand.',
+                        character: 'Darren'
+                    }
+                ]
+            },
+            [],
+            1,
+            '1.3'
+        );
+
+        const ledger = step2.continuity_ledger as Array<Record<string, unknown>>;
+        const oldPhone = ledger.find((e) => e.key === "Darren's Phone Location");
+        const newPhone = ledger.find((e) => e.key === "Darren's Cell Phone");
+        const keys = ledger.find((e) => e.key === "Darren's Keys Location");
+
+        expect(oldPhone?.status).toBe('resolved');
+        expect(newPhone?.status).toBe('active');
+        expect(keys?.status).toBe('active');
+    });
+
+    it('#5: formatKnownCharacterBackstoryForArchivist formats capped active-cast history and is wired into Archivist prompts', () => {
+        const longHistory = 'Grew up repairing diving helmets on Pier Four. '.repeat(20);
+        const block = formatKnownCharacterBackstoryForArchivist(
+            [
+                { name: 'Maren Vance', details: { history: longHistory } },
+                { name: 'Julian Vale', details: { history: '' } }
+            ],
+            120
+        );
+        expect(block).toContain('<known_character_backstory>');
+        expect(block).toContain('- Maren Vance:');
+        expect(block).toContain('…');
+        expect(block).not.toContain('Julian Vale');
+        expect(formatKnownCharacterBackstoryForArchivist([{ name: 'Empty', details: {} }])).toBe('');
+
+        const pipelineSrc = fs.readFileSync(
+            path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts'),
+            'utf8'
+        );
+        expect(pipelineSrc).toContain('formatKnownCharacterBackstoryForArchivist');
+        expect(pipelineSrc).toContain('<known_character_backstory>');
+        expect(String((PROMPTS as Record<string, unknown>).archivist || '')).toContain(
+            '<known_character_backstory>'
+        );
     });
 });

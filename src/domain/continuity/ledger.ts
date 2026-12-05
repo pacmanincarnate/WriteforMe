@@ -69,9 +69,19 @@ const PERMANENT_CATEGORY_SET = new Set([
 const TRANSIENT_DETAIL_PATTERN =
     /\b(attire|clothing|outfit|shirt|tie|bathrobe|wet|wetness|sweat|sweating|tears|smudge|bruise|naked|in\s+bed|resting)\b/i;
 
+const INTRINSIC_OBJECT_PATTERN =
+    /\b(engraved|inscribed|made\s+of|heirloom|serial\s+number|monogrammed|forged\s+from|carved\s+with)\b/i;
+
+const OBJECT_PLACEMENT_PATTERN =
+    /\b(location|position|setup|sits|sitting|lies|lying|placed|left\s+on|hidden|propped|resting|pocket|nightstand|counter|table|floor|bed|hand|carries|holding|tucked|dropped)\b/i;
+
+const CONSUMABLE_OBJECT_PATTERN =
+    /\b(omelet|coffee(?!\s+table)|tea(?!\s+table)|water\s+glass|glass\s+of|mug|plate|bowl|meal|drink|snack|food)\b/i;
+
 /**
  * Classifies continuity fact persistence with a reliability-over-specificity bias:
- * transient attire/condition/posture defaults to `'scene'` unless clearly permanent.
+ * transient attire/condition/posture defaults to `'scene'`, movable object placements
+ * default to `'sequence'` (or `'scene'` for consumables), and intrinsic/structural facts stay `'permanent'`.
  */
 export function classifyFactPersistence(
     category: string,
@@ -93,6 +103,11 @@ export function classifyFactPersistence(
     if (TRANSIENT_CATEGORY_SET.has(cat)) {
         return 'scene';
     }
+    if (cat === 'object' && !INTRINSIC_OBJECT_PATTERN.test(combined)) {
+        if (OBJECT_PLACEMENT_PATTERN.test(combined)) {
+            return CONSUMABLE_OBJECT_PATTERN.test(combined) ? 'scene' : 'sequence';
+        }
+    }
     if (PERMANENT_CATEGORY_SET.has(cat)) {
         return 'permanent';
     }
@@ -105,8 +120,35 @@ const ATTIRE_SLOT_PATTERN =
 const PHYSICAL_CONDITION_SLOT_PATTERN =
     /\b(condition|physical|state|posture|sweat|smudge|stain|wet|tears|bruise|injury|wound|fatigue|tired|exhausted|naked|resting|appearance)\b/i;
 
+function normalizeObjectSlotStem(entityId: string, key: string): string {
+    let k = (key || '')
+        .toLowerCase()
+        .replace(/['’]s\b/g, '')
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .trim();
+    const entClean = (entityId || '')
+        .toLowerCase()
+        .replace(/^char_/, '')
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .trim();
+    if (entClean) {
+        for (const tok of entClean.split(/\s+/).filter((t) => t.length > 2)) {
+            k = k.replace(new RegExp(`\\b${tok}\\b`, 'g'), ' ');
+        }
+    }
+    k = k
+        .replace(/\b(?:cell\s+phone|cellphone|smartphone|mobile\s+phone)\b/g, 'phone')
+        .replace(
+            /\b(?:location|setup|layout|status|state|detail|details|position|condition|hidden|screen|current)\b/g,
+            ' '
+        )
+        .replace(/\s+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    return k;
+}
+
 /**
- * Maps transient entity appearance/attire/condition facts onto a canonical supersession slot.
+ * Maps transient entity appearance/attire/condition and movable object facts onto a canonical supersession slot.
  */
 export function canonicalizeTrackingSlot(
     category: string,
@@ -121,6 +163,12 @@ export function canonicalizeTrackingSlot(
     const k = (key || '').trim();
     if (cat === 'attire' || ATTIRE_SLOT_PATTERN.test(k)) {
         return `entity:${cleanEntity}:slot:attire`;
+    }
+    if (cat === 'object') {
+        const stem = normalizeObjectSlotStem(cleanEntity, k);
+        if (!stem) return null;
+        const entitySlug = cleanEntity.toLowerCase().replace(/\s+/g, '_');
+        return `entity:${entitySlug}:slot:object:${stem}`;
     }
     if (
         TRANSIENT_CATEGORY_SET.has(cat) ||
@@ -1204,4 +1252,36 @@ export function formatCanonicalWorldFactsForArchivist(
         blocks.push(`<active_transient_facts>\n${transientLines.join('\n')}\n</active_transient_facts>`);
     }
     return blocks.join('\n');
+}
+
+/**
+ * Formats a compact, per-character capped snapshot of existing `details.history` for active cast
+ * so the Archivist avoids re-extracting or paraphrasing already-recorded pre-story backstory.
+ */
+export function formatKnownCharacterBackstoryForArchivist(
+    activeCast: Array<CastMember | { name?: string; details?: { history?: unknown } } | string> = [],
+    maxCharsPerChar = 400
+): string {
+    const lines: string[] = [];
+    const seen = new Set<string>();
+    const cap = Math.max(80, maxCharsPerChar);
+
+    for (const raw of activeCast) {
+        if (!raw || typeof raw === 'string') continue;
+        const name = String(raw.name || '').trim();
+        const history =
+            typeof raw.details?.history === 'string'
+                ? raw.details.history.replace(/\s+/g, ' ').trim()
+                : '';
+        if (!name || !history) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const clipped = history.length > cap ? `${history.slice(0, cap - 1).trimEnd()}…` : history;
+        lines.push(`- ${name}: ${clipped}`);
+    }
+
+    return lines.length > 0
+        ? `<known_character_backstory>\n${lines.join('\n')}\n</known_character_backstory>`
+        : '';
 }
