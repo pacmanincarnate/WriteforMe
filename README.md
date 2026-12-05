@@ -3,6 +3,8 @@
 
 EllipsisProse is an open-source, AI-powered writing studio that takes a story from an initial concept to a finished novel, multi-book series, serial, or full-cast audio drama. It runs a structured pipeline of planning, writing, continuity, and editorial agents—while giving you full control to step in, edit passages, review lore, or let Autopilot run on its own.
 
+![EllipsisProse Story Overview](docs/screenshots/overview.png)
+
 ---
 
 ## Opening & Installing EllipsisProse
@@ -56,6 +58,39 @@ EllipsisProse now runs best as a **local application**. If you want to use local
    - Read your manuscript in the **Reading Room** with synchronized audio playback, keyboard shortcuts, and customizable typography, color schemes, and interface sizing.
    - Select any passage in the read view to **Edit** or **Rewrite** just that selection (with redline diffs, change tracking, and undo).
    - Export your finished work from the **Overview** page's **Export** menu in **EPUB** (portable archive including sequence audio), **PDF** (print-ready), **Markdown**, **MP3**, or **Script** format.
+
+---
+
+## Screenshots
+
+### New Story Setup
+Choose between **Novel**, **Full-Cast Novel**, and **Audio Drama**, set target length, and configure **Book Series** or **Serial Fiction** options:
+
+![New Story Setup](docs/screenshots/new-story.png)
+
+### Story Outline & Scene Studio
+Plan multi-act structures with sequence tactical questions, then open any scene in **Scene Studio** to manage its blueprint, POV, narrative lens, cast present, value shift, and manuscript prose:
+
+![Story Outline](docs/screenshots/structure.png)
+
+![Scene Studio](docs/screenshots/writer.png)
+
+### Cast & Characters
+Browse the quick-jump **Cast Directory**, edit character roles and details in place, and run model-free **Cast Board & Checks**:
+
+![Cast & Characters](docs/screenshots/cast.png)
+
+### Reading Room
+Read your finished chapters in a distraction-free literary layout with typography controls and integrated **Audio Playback**:
+
+![Reading Room](docs/screenshots/reader.png)
+
+### Settings & Author's Log
+Configure cloud or local text, image, audio, and embedding backends in **Settings**, and inspect every agent prompt, response, and token/cost breakdown in **Author's Log**:
+
+![Settings](docs/screenshots/settings.png)
+
+![Author's Log](docs/screenshots/logs.png)
 
 ---
 
