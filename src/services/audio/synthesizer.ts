@@ -5,7 +5,11 @@
  */
 
 import {
+    APP_HTTP_HEADERS,
+    CLOUD_API_URLS,
     DEFAULT_AUDIO_DRAMA_SETTINGS,
+    DEFAULT_SERVICE_URLS,
+    DEFAULT_TTS_MODELS,
     migrateAudioDramaSettings,
     type AudioDramaSettings
 } from '@/config';
@@ -35,6 +39,7 @@ import {
 import { resolveCharacter } from '@/domain/story';
 import { fetchWithTimeout } from '@/services/http';
 import { studioCacheStore } from '@/services/storage';
+import { withCloudActivity } from '@/services/vram';
 import {
     activateAudioCppWave,
     enqueueAudioCppTask,
@@ -48,6 +53,7 @@ import {
     sanitizeAudioBlob,
     stitchAudioBlobsWithPause
 } from './codec';
+import { logDrama3RequestDispatch } from './drama3RequestLog';
 import { logAudioStageComplete, logAudioStageError, logAudioStageStart } from './logger';
 import {
     buildDrama3Payload,
@@ -138,11 +144,15 @@ export async function synthesizeDrama3SegmentChunk({
     const effectiveSettings = migrateAudioDramaSettings(
         settings || DEFAULT_AUDIO_DRAMA_SETTINGS
     ) as Partial<AudioDramaSettings> & Record<string, unknown>;
-    let bridgeUrl = String(effectiveSettings.studioBridgeUrl || 'http://127.0.0.1:5020').trim();
+    let bridgeUrl = String(
+        effectiveSettings.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
+    ).trim();
     if (!/^https?:\/\//i.test(bridgeUrl)) bridgeUrl = 'http://' + bridgeUrl;
     bridgeUrl = bridgeUrl.replace(/\/+$/, '');
 
-    let audioCppUrl = String(effectiveSettings.audioCppUrl || 'http://127.0.0.1:8080').trim();
+    let audioCppUrl = String(
+        effectiveSettings.audioCppUrl || DEFAULT_SERVICE_URLS.audioCpp
+    ).trim();
     if (!/^https?:\/\//i.test(audioCppUrl)) audioCppUrl = 'http://' + audioCppUrl;
     audioCppUrl = audioCppUrl.replace(/\/+$/, '');
 
@@ -272,6 +282,18 @@ export async function synthesizeDrama3SegmentChunk({
                             dramaPayload.missing_ref_speakers || []
                         ).join(', ')}]`
                     );
+                    logAudioStageError(
+                        'drama3_request',
+                        `Drama-3 Skipped: Live Segment ${chunkIndex + 1}/${totalChunks} missing voice reference(s)`,
+                        lastErr,
+                        {
+                            chunkIndex: chunkIndex + 1,
+                            totalChunks,
+                            chunkId: chunk.chunkId || null,
+                            speakerSlots: dramaPayload.speaker_slots,
+                            missingRefSpeakers: dramaPayload.missing_ref_speakers
+                        }
+                    );
                     console.warn(
                         `[Audio Drama Live] Segment ${chunkIndex + 1}/${totalChunks} has ${
                             dramaPayload.speaker_slots.length
@@ -280,6 +302,18 @@ export async function synthesizeDrama3SegmentChunk({
                     break;
                 }
                 const wireBody = toDrama3HttpBody(dramaPayload);
+                logDrama3RequestDispatch({
+                    source: 'live_reader',
+                    route: 'bridge',
+                    endpoint: `${bridgeUrl}/v1/audio/speech`,
+                    chunk,
+                    chunkIndex,
+                    totalChunks,
+                    attempt: attempt + 1,
+                    dramaPayload,
+                    wireBody: wireBody as Record<string, unknown>,
+                    anchorsMap
+                });
                 console.log(
                     `[Audio Drama Live] Dispatching Segment ${chunkIndex + 1}/${totalChunks} to Drama-3 [${dramaPayload.model}] | ` +
                         `~${chunk.estimatedDurationSec || 60}s (${chunk.wordCount} words, ${turns.length} turns, split=${
@@ -303,6 +337,18 @@ export async function synthesizeDrama3SegmentChunk({
 
                     if (!res || res.status === 502 || res.status === 404) {
                         if (!res || res.status === 502) liveAudioCppWaveState.activeWave = 0;
+                        logDrama3RequestDispatch({
+                            source: 'live_reader',
+                            route: 'direct_audiocpp',
+                            endpoint: `${audioCppUrl}/v1/audio/speech`,
+                            chunk,
+                            chunkIndex,
+                            totalChunks,
+                            attempt: attempt + 1,
+                            dramaPayload,
+                            wireBody: wireBody as Record<string, unknown>,
+                            anchorsMap
+                        });
                         res = await fetchWithTimeout(
                             `${audioCppUrl}/v1/audio/speech`,
                             postInit,
@@ -488,9 +534,7 @@ export async function synthesizeDrama3SegmentChunk({
                           reference_text: anchor.referenceText || RAIN_SENTENCE
                       }
                     : {}),
-                instruction: turnStyle,
                 instruct: turnStyle,
-                instructions: turnStyle,
                 temperature: 0.35,
                 seed: getDeterministicVoiceSeed(spk, story) || chunk.baseSeed || 42,
                 response_format: 'wav'
@@ -526,7 +570,7 @@ export async function synthesizeDrama3SegmentChunk({
             lastErr ||
             new Error('Could not reach Audio.cpp Hybrid Studio for Drama-3 or Breeze 2 synthesis.')
         );
-    });
+    }, bridgeUrl);
 }
 
 /**
@@ -553,7 +597,7 @@ export async function _rawSynthesizeAudioDramaChunk({
     }
 
     if (chunk.engine === 'drama3_multi' && Array.isArray(chunk.turns) && chunk.turns.length > 0) {
-        if (backend === 'hybrid' || backend === 'audiocpp') {
+        if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') {
             return synthesizeDrama3SegmentChunk({
                 chunk,
                 chunkIndex,
@@ -617,7 +661,10 @@ export async function _rawSynthesizeAudioDramaChunk({
     const breezeSpokenText = String(chunk.breezeText || tagData?.breezeText || cleanText).trim();
 
     const isAudioCppOrBreeze =
-        backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze';
+        backend === 'hybrid' ||
+        backend === 'drama3_lines' ||
+        backend === 'audiocpp' ||
+        backend === 'breeze';
     const hasSpeakableWords = Boolean(spokenTextOnly && /[a-zA-Z0-9]/.test(spokenTextOnly));
     const hasVocalEvents = Boolean(breezeSpokenText && /\([a-z\s]+\)/i.test(breezeSpokenText));
 
@@ -631,13 +678,18 @@ export async function _rawSynthesizeAudioDramaChunk({
     const effSettingsRec = settings as Partial<AudioDramaSettings> & Record<string, unknown>;
 
     // Backend 1: Audio.cpp (Breeze 2 Single-Line Previews / Expressive Narration / Drama-3 Previews)
-    if (backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze') {
+    if (
+        backend === 'hybrid' ||
+        backend === 'drama3_lines' ||
+        backend === 'audiocpp' ||
+        backend === 'breeze'
+    ) {
         const effectiveSettings = migrateAudioDramaSettings(settings) as Partial<AudioDramaSettings> &
             Record<string, unknown>;
         let targetUrl = String(
             effectiveSettings.studioBridgeUrl ||
                 effectiveSettings.audioCppUrl ||
-                'http://127.0.0.1:5020'
+                DEFAULT_SERVICE_URLS.audioStudioBridge
         ).trim();
         if (!/^https?:\/\//i.test(targetUrl)) {
             targetUrl = 'http://' + targetUrl;
@@ -708,7 +760,7 @@ export async function _rawSynthesizeAudioDramaChunk({
         const effectiveTemp = isDramaModel
             ? typeof effectiveSettings.dramaAudioTemperature === 'number'
                 ? effectiveSettings.dramaAudioTemperature
-                : 0.9
+                : 1.0
             : typeof effectiveSettings.breezeAudioTemperature === 'number'
               ? effectiveSettings.breezeAudioTemperature
               : typeof rawCppTemp === 'number' && Number.isFinite(rawCppTemp)
@@ -798,8 +850,6 @@ export async function _rawSynthesizeAudioDramaChunk({
                             }
                           : {}),
                       instruct: promptInstruction,
-                      instructions: promptInstruction,
-                      instruction: promptInstruction,
                       max_tokens: tokenCap,
                       max_new_tokens: tokenCap,
                       ...(speakerSeed !== undefined ? { seed: speakerSeed } : {}),
@@ -827,6 +877,39 @@ export async function _rawSynthesizeAudioDramaChunk({
                         : '')
             );
 
+            if (isDramaModel) {
+                let normAudioCppUrl = String(
+                    effectiveSettings.audioCppUrl || DEFAULT_SERVICE_URLS.audioCpp
+                ).trim();
+                if (!/^https?:\/\//i.test(normAudioCppUrl)) {
+                    normAudioCppUrl = 'http://' + normAudioCppUrl;
+                }
+                normAudioCppUrl = normAudioCppUrl.replace(/\/+$/, '');
+                let normBridgeUrl = String(
+                    effectiveSettings.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
+                ).trim();
+                if (!/^https?:\/\//i.test(normBridgeUrl)) {
+                    normBridgeUrl = 'http://' + normBridgeUrl;
+                }
+                normBridgeUrl = normBridgeUrl.replace(/\/+$/, '');
+                const singleRoute =
+                    targetUrl === normAudioCppUrl && targetUrl !== normBridgeUrl
+                        ? 'direct_audiocpp'
+                        : 'bridge';
+                logDrama3RequestDispatch({
+                    source: 'single_line',
+                    route: singleRoute,
+                    endpoint: `${targetUrl}/v1/audio/speech`,
+                    chunk,
+                    chunkIndex,
+                    totalChunks,
+                    attempt: 1,
+                    wireBody: payload as Record<string, unknown>,
+                    singleSpeaker: speakerLabel,
+                    singleAnchor: anchorRecord
+                });
+            }
+
             let res: Response;
             const dynamicTimeoutMs = Math.min(90000, Math.max(30000, wordCount * 1200 + 10000));
             try {
@@ -846,7 +929,7 @@ export async function _rawSynthesizeAudioDramaChunk({
                 }
                 let errMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
                 if (/failed to fetch|networkerror/i.test(errMsg)) {
-                    errMsg = `Could not reach Audio Studio Bridge or Audio.cpp at ${targetUrl}. Ensure 'Start Backends.bat' or 'node audio-studio-bridge.js' is running.`;
+                    errMsg = `Could not reach Audio Studio Bridge or Audio.cpp at ${targetUrl}. Ensure 'Launch EllipsisProse.bat' or 'node audio-studio-bridge.js' is running.`;
                 }
                 throw new Error(errMsg, { cause: fetchErr });
             }
@@ -869,7 +952,7 @@ export async function _rawSynthesizeAudioDramaChunk({
                 ).toFixed(1)} KB WAV).`
             );
             return URL.createObjectURL(finalBlob);
-        });
+        }, targetUrl);
     }
 
     // Backend 2: OpenRouter (ElevenLabs v4 with inline tag & voice auto-mapping)
@@ -910,20 +993,22 @@ export async function _rawSynthesizeAudioDramaChunk({
 
         let res: Response;
         try {
-            res = await fetchWithTimeout(
-                'https://openrouter.ai/api/v1/audio/speech',
-                {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${effectiveKey}`,
-                        'Content-Type': 'application/json',
-                        'HTTP-Referer': 'https://ellipsisprose.ai',
-                        'X-Title': 'EllipsisProse Audio Drama'
+            res = await withCloudActivity(() =>
+                fetchWithTimeout(
+                    CLOUD_API_URLS.openRouterAudioSpeech,
+                    {
+                        method: 'POST',
+                        headers: {
+                            Authorization: `Bearer ${effectiveKey}`,
+                            'Content-Type': 'application/json',
+                            'HTTP-Referer': APP_HTTP_HEADERS.referer,
+                            'X-Title': APP_HTTP_HEADERS.audioDramaTitle
+                        },
+                        body: JSON.stringify(payload),
+                        ...(signal ? { signal } : {})
                     },
-                    body: JSON.stringify(payload),
-                    ...(signal ? { signal } : {})
-                },
-                45000
+                    45000
+                )
             );
         } catch (netErr) {
             if (signal?.aborted || (netErr instanceof Error && netErr.name === 'AbortError')) {
@@ -954,7 +1039,7 @@ export async function _rawSynthesizeAudioDramaChunk({
             );
         }
 
-        const modelId = String(effSettingsRec.geminiModel || 'gemini-3.8-flash-tts');
+        const modelId = String(effSettingsRec.geminiModel || DEFAULT_TTS_MODELS.geminiTts);
         const mappedVoice = mapCharacterToGeminiVoice(
             voiceDescription,
             chunk.speaker || speakerLabel
@@ -989,18 +1074,20 @@ export async function _rawSynthesizeAudioDramaChunk({
 
         let res: Response;
         try {
-            res = await fetchWithTimeout(
-                'https://generativelanguage.googleapis.com/v1beta/interactions',
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-goog-api-key': effectiveKey
+            res = await withCloudActivity(() =>
+                fetchWithTimeout(
+                    CLOUD_API_URLS.geminiInteractions,
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-goog-api-key': effectiveKey
+                        },
+                        body: JSON.stringify(payload),
+                        ...(signal ? { signal } : {})
                     },
-                    body: JSON.stringify(payload),
-                    ...(signal ? { signal } : {})
-                },
-                45000
+                    45000
+                )
             );
         } catch (netErr) {
             if (signal?.aborted || (netErr instanceof Error && netErr.name === 'AbortError')) {

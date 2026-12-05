@@ -98,6 +98,8 @@ describe('Phase 5E: Dashboard, Directive, and Editorial views', () => {
                 handleExportEpub={handleExportEpub}
                 handleDownloadStoryAudio={vi.fn()}
                 handleExportAudioDramaTxt={vi.fn()}
+                handleExportMarkdown={vi.fn()}
+                handleExportPdf={vi.fn()}
                 isExportingStoryAudio={false}
                 isExportingSequenceAudio={false}
                 isExportingSceneAudio={false}
@@ -128,17 +130,17 @@ describe('Phase 5E: Dashboard, Directive, and Editorial views', () => {
         );
 
         expect(container.textContent).toContain('The Salt Observatory');
-        expect(container.textContent).toContain('Start Reading Mode');
+        expect(container.textContent).toContain('Start reading');
         expect(container.textContent).toContain('Secret Vault (1)');
 
         const readBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Start Reading Mode')
+            b.textContent?.includes('Start reading')
         );
         const polishBtn = Array.from(container.querySelectorAll('button')).find((b) =>
             b.textContent?.includes('Review & Polish Manuscript')
         );
-        const epubBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Export EPUB')
+        const exportBtn = container.querySelector<HTMLButtonElement>(
+            '[data-testid="export-menu-trigger"]'
         );
         const vaultTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
             b.textContent?.includes('Secret Vault (1)')
@@ -147,9 +149,23 @@ describe('Phase 5E: Dashboard, Directive, and Editorial views', () => {
         act(() => {
             readBtn?.click();
             polishBtn?.click();
-            epubBtn?.click();
             vaultTabBtn?.click();
         });
+
+        // The exports sit in one menu: closed until asked for, and closed again after a pick.
+        expect(container.querySelector('[role="menu"]')).toBeNull();
+        act(() => exportBtn?.click());
+        const exportItems = Array.from(
+            container.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')
+        );
+        expect(exportItems.map((item) => item.textContent)).toEqual([
+            'EPUB',
+            'PDF',
+            'Markdown',
+            'MP3'
+        ]);
+        act(() => exportItems[0].click());
+        expect(container.querySelector('[role="menu"]')).toBeNull();
 
         expect(enterReaderMode).toHaveBeenCalledTimes(1);
         expect(runAutonomousEditorialHarness).toHaveBeenCalledWith({
@@ -327,7 +343,7 @@ describe('Phase 5E: Dashboard, Directive, and Editorial views', () => {
                 setEditorialHarnessTab={setEditorialHarnessTab}
             />
         );
-        expect(container.textContent).toContain('Developmental Novel Review');
+        expect(container.textContent).toContain('Developmental Polish');
         expect(container.textContent).toContain('Voice DNA extracted');
 
         const addExemptionBtn = Array.from(container.querySelectorAll('button')).find((b) =>

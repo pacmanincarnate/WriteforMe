@@ -26,11 +26,16 @@ import {
     Shuffle,
     Wand2,
     X,
-    Zap,
-    EditButton,
-    EditorialSubNav
+    Feather,
+    EditorialSubNav,
+    InlineChoiceField
 } from '@/components';
-import { STRUCTURAL_MODALITIES } from '@/config';
+import {
+    groupNarrativeModesForSelect,
+    resolveNarrativeModeId,
+    STRUCTURAL_MODALITIES
+} from '@/config';
+import { buildSceneCharacterStates } from '@/domain/continuity/characterStates';
 import { getSceneActiveCast, parseValueShiftInput } from '@/domain/story';
 import { countWords, isSerializationPlaceholder } from '@/utils';
 import { WriterBlueprintPane } from './WriterBlueprintPane';
@@ -47,18 +52,10 @@ import type {
     WriterTargetEpistemicDelta,
     WriterViewProps
 } from './types';
+import { cleanCharacterNames } from '@/domain/continuity/characterNames';
 
 function extractCleanNames(raw: unknown): string[] {
-    if (!Array.isArray(raw)) return [];
-    return raw
-        .map((x) => {
-            if (typeof x === 'string') return x.trim();
-            if (x && typeof x === 'object' && 'name' in x) {
-                return String((x as { name?: unknown }).name || '').trim();
-            }
-            return String(x || '').trim();
-        })
-        .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
+    return Array.isArray(raw) ? cleanCharacterNames(raw) : [];
 }
 
 function parseLooseCharacterList(val: unknown): string[] {
@@ -86,8 +83,7 @@ function parseLooseCharacterList(val: unknown): string[] {
 
 function buildDraftFromScene(sc: WriterSceneRecord): SceneBlueprintDraft {
     const vs = parseValueShiftInput(sc.value_shift);
-    const presDraftChars = extractCleanNames(sc.characters_present);
-    const chars = presDraftChars.length > 0 ? presDraftChars : extractCleanNames(sc.cast_names);
+    const chars = extractCleanNames(sc.characters_present);
 
     const deltas: WriterTargetEpistemicDelta[] = Array.isArray(sc.target_epistemic_deltas)
         ? sc.target_epistemic_deltas.map((d) => ({
@@ -228,6 +224,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
     runAutonomousEditorialHarness,
     setEditorialScopeSceneId,
     handleRunManualSlopClean,
+    handleRewritePassage,
     handleAddStoryAllowlistItem,
     handleRemoveStoryAllowlistItem,
     openEditModal,
@@ -241,6 +238,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
     const writerSceneKey = `${selectedSequence}`;
     const writerBeatKey = `${selectedSequence}-${selectedScene}`;
     const seqScenes = (story.scenes?.[writerSceneKey] || []) as WriterSceneRecord[];
+    const castChoices = (story.cast || []).flatMap((c) => (c.name ? [{ value: c.name, label: c.name }] : []));
     const writerAudioState = getSceneAudioStatus(selectedSequence, selectedScene);
     const hasSavedAudio = writerAudioState.status !== 'none';
     const currentScene = seqScenes[selectedScene];
@@ -272,10 +270,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
         currentScene.scene_type === 'scene';
     const allModalityNames = Object.values(STRUCTURAL_MODALITIES || {}).map((m) => m.name);
 
-    const presentCharList = (() => {
-        const pres = extractCleanNames(currentScene.characters_present);
-        return pres.length > 0 ? pres : extractCleanNames(currentScene.cast_names);
-    })();
+    const presentCharList = extractCleanNames(currentScene.characters_present);
     const availableCastToAdd = (story.cast || [])
         .map((c) => c?.name)
         .filter(
@@ -335,7 +330,6 @@ export const WriterView: React.FC<WriterViewProps> = ({
             transition_jump: d.transition_jump,
             dominant_narrative_mode: d.dominant_narrative_mode,
             characters_present: Array.isArray(d.characters_present) ? [...d.characters_present] : [],
-            cast_names: Array.isArray(d.characters_present) ? [...d.characters_present] : [],
             objective: d.objective,
             goal: d.objective,
             scene_events: d.scene_events,
@@ -367,7 +361,6 @@ export const WriterView: React.FC<WriterViewProps> = ({
 
     const activeStates: WriterActiveCharacterState[] = (() => {
         const rawChars = [
-            ...parseLooseCharacterList(currentScene.cast_names),
             ...parseLooseCharacterList(currentScene.characters_present),
             ...parseLooseCharacterList(currentScene.cast_ids)
         ];
@@ -383,53 +376,12 @@ export const WriterView: React.FC<WriterViewProps> = ({
             if (Array.isArray(b.characters_involved)) rawChars.push(...b.characters_involved);
         });
 
-        const uniqueCharNames: string[] = [];
-        rawChars.forEach((name) => {
-            if (!name || typeof name !== 'string') return;
-            const clean = name.trim();
-            if (clean && !uniqueCharNames.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
-                const castMatch = (story.cast || []).find(
-                    (c) =>
-                        c.name &&
-                        (c.name.toLowerCase() === clean.toLowerCase() ||
-                            (Array.isArray(c.aliases) &&
-                                c.aliases.some((a) => String(a).toLowerCase() === clean.toLowerCase())))
-                );
-                const canonicalName = castMatch ? castMatch.name : clean;
-                if (!uniqueCharNames.some((existing) => existing.toLowerCase() === canonicalName.toLowerCase())) {
-                    uniqueCharNames.push(canonicalName);
-                }
-            }
-        });
-
-        const charStates: Record<string, WriterCharacterStateFields> = story.character_states || {};
-        return uniqueCharNames.map((cn) => {
-            const matchedState =
-                charStates[cn] ||
-                Object.values(charStates).find(
-                    (s) =>
-                        s &&
-                        ((s.name && s.name.toLowerCase() === cn.toLowerCase()) ||
-                            (s.character && String(s.character).toLowerCase() === cn.toLowerCase()))
-                );
-            const castMember = (story.cast || []).find(
-                (c) =>
-                    c.name &&
-                    (c.name.toLowerCase() === cn.toLowerCase() ||
-                        (Array.isArray(c.aliases) &&
-                            c.aliases.some((a) => String(a).toLowerCase() === cn.toLowerCase())))
-            );
-            return {
-                name: cn,
-                state: matchedState || {
-                    name: cn,
-                    location: currentScene.setting || '',
-                    emotional_state: castMember?.core_flaw || '',
-                    unresolved_tension: castMember?.core_flaw || '',
-                    physical_state: ''
-                }
-            };
-        });
+        return buildSceneCharacterStates<WriterCharacterStateFields>(
+            rawChars,
+            story.character_states,
+            story.cast,
+            currentScene.setting
+        );
     })();
 
     const rawProsePreview =
@@ -463,26 +415,26 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         <button
                             type="button"
                             onClick={() => setView('structure')}
-                            className="inline-flex items-center gap-0.5 text-[11px] font-mono font-bold uppercase tracking-wider text-gold-ink hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-[0.6875rem] font-mono font-bold uppercase tracking-wider text-gold-ink hover:underline cursor-pointer"
                             title="Back to Story Outline"
                         >
                             <ChevronLeft size={12} className="w-3 h-3 shrink-0" /> Seq.{' '}
                             {currentSequence ? currentSequence.number : selectedSequence + 1}
                         </button>
-                        <span className="text-[11px] font-mono font-bold text-gold-ink/60">·</span>
-                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-gold-ink">
+                        <span className="text-[0.6875rem] font-mono font-bold text-gold-ink/60">·</span>
+                        <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-wider text-gold-ink">
                             Scene {currentScene.number || selectedScene + 1}
                         </span>
                         {currentScene.user_edited && (
                             <span
-                                className="ml-1 text-[10px] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-gold-tint text-gold-ink border border-gold-edge"
+                                className="ml-1 text-[0.625rem] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-gold-tint text-gold-ink border border-gold-edge"
                                 title="Manually edited by user — Continuity Bridge will not overwrite fields or splice bridge scenes"
                             >
                                 Edited
                             </span>
                         )}
                         {currentScene.is_bridge_scene && (
-                            <span className="ml-1 text-[10px] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-plum-tint text-plum-800 border border-plum-edge">
+                            <span className="ml-1 text-[0.625rem] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-plum-tint text-plum-800 border border-plum-edge">
                                 Bridge
                             </span>
                         )}
@@ -499,7 +451,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         >
                             <ChevronLeft size={13} className="w-3.5 h-3.5" />
                         </button>
-                        <span className="px-2 py-1 font-mono text-[11px] text-ink-500 border-x border-edge">
+                        <span className="px-2 py-1 font-mono text-[0.6875rem] text-ink-500 border-x border-edge">
                             {selectedScene + 1} / {seqScenes.length || 1}
                         </span>
                         <button
@@ -517,29 +469,28 @@ export const WriterView: React.FC<WriterViewProps> = ({
 
                 {/* Row 2: Title Left + 3 Square High-Priority Action Tiles Right (Write | Audio | Read) */}
                 <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 pb-3.5 border-b border-edge">
-                    <h2 className="text-2xl sm:text-3xl font-serif font-bold text-ink-900 flex items-baseline gap-2 tracking-tight min-w-0 flex-1">
-                        <span className="truncate">{currentScene.title || `Scene ${selectedScene + 1}`}</span>
-                        <EditButton
-                            title="Scene Title"
+                    <h2 className="text-2xl sm:text-3xl font-serif font-bold text-ink-900 tracking-tight min-w-0 flex-1">
+                        <InlineChoiceField
+                            label="Scene title"
                             value={currentScene.title || ''}
-                            onSave={() =>
-                                openEditModal('Scene Title', currentScene.title || '', (val) =>
-                                    updateSceneBlueprint(selectedSequence, selectedScene, { title: val })
-                                )
+                            placeholder={`Scene ${selectedScene + 1}`}
+                            onCommit={(val) =>
+                                updateSceneBlueprint(selectedSequence, selectedScene, { title: val })
                             }
+                            className="px-1 -mx-1"
                         />
                     </h2>
 
-                    <div className="scene-action-tiles-wrap relative grid grid-cols-3 gap-2 w-full lg:w-[264px] shrink-0">
+                    <div className="scene-action-tiles-wrap relative grid grid-cols-3 gap-2 w-full lg:w-[16.5rem] shrink-0">
                         {/* 1. Write Menu Tile (includes Re-Write, Run Editor, Illustrate, Export) */}
                         <button
                             type="button"
                             onClick={() => setActiveSceneDropdown((prev) => (prev === 'write' ? null : 'write'))}
-                            className="h-[56px] rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
+                            className="h-[3.5rem] rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                             title="Write prose, run editorial review, illustrate, or export"
                         >
-                            <Zap size={16} className="w-4 h-4 text-gold-ink" />
-                            <span className="text-[11px] font-bold inline-flex items-center gap-0.5">
+                            <Feather size={16} className="w-4 h-4 text-gold-ink" />
+                            <span className="text-[0.6875rem] font-bold inline-flex items-center gap-0.5">
                                 <span>Write</span>
                                 <ChevronDown size={11} className="w-3 h-3 opacity-75" />
                             </span>
@@ -549,7 +500,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         <button
                             type="button"
                             onClick={() => setActiveSceneDropdown((prev) => (prev === 'audio' ? null : 'audio'))}
-                            className="relative h-[56px] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
+                            className="relative h-[3.5rem] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                             title="Listen, download MP3, regenerate audio, or direct voices"
                         >
                             {writerAudioState.status !== 'none' && (
@@ -574,7 +525,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                           : 'text-ink-700'
                                 }`}
                             />
-                            <span className="text-[11px] font-bold inline-flex items-center gap-0.5">
+                            <span className="text-[0.6875rem] font-bold inline-flex items-center gap-0.5">
                                 <span>Audio</span>
                                 <ChevronDown size={11} className="w-3 h-3 opacity-75" />
                             </span>
@@ -587,16 +538,16 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                 setActiveSceneDropdown(null);
                                 enterReaderMode(selectedSequence, selectedScene);
                             }}
-                            className="h-[56px] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
+                            className="h-[3.5rem] rounded-xl bg-inset hover:bg-lift border border-edge-strong text-ink-900 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95"
                             title="Read this scene in Ebook Reader Mode"
                         >
                             <BookOpen size={16} className="w-4 h-4 text-ink-700" />
-                            <span className="text-[11px] font-bold">Read</span>
+                            <span className="text-[0.6875rem] font-bold">Read</span>
                         </button>
 
                         {/* Write Popover */}
                         {activeSceneDropdown === 'write' && (
-                            <div className="absolute left-0 top-[62px] w-56 z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
+                            <div className="absolute left-0 top-[3.875rem] w-56 z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -608,7 +559,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                     disabled={loading}
                                     className="w-full px-3 py-2 rounded-xl text-left text-xs font-bold text-ink-900 hover:bg-wash flex items-center gap-2.5 disabled:opacity-45 cursor-pointer"
                                 >
-                                    <Zap size={14} className="w-3.5 h-3.5 text-gold-ink shrink-0" />
+                                    <Feather size={14} className="w-3.5 h-3.5 text-gold-ink shrink-0" />
                                     <span>{hasSceneProse ? 'Re-Write Prose' : 'Write Prose'}</span>
                                 </button>
                                 <button
@@ -674,9 +625,9 @@ export const WriterView: React.FC<WriterViewProps> = ({
                             </div>
                         )}
 
-                        {/* Audio Popover */}
+                        {/* Audio Popover. Centred by margin: animate-fade-in owns `transform`, so a translate is ignored. */}
                         {activeSceneDropdown === 'audio' && (
-                            <div className="absolute left-1/2 -translate-x-1/2 top-[62px] w-56 z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
+                            <div className="absolute inset-x-0 mx-auto top-[3.875rem] w-56 max-w-full z-40 bg-surface border border-edge-strong rounded-2xl p-1.5 shadow-xl space-y-0.5 animate-fade-in">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -732,22 +683,22 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         <span>Download MP3</span>
                                     </span>
                                     {writerAudioState.status === 'ready' && (
-                                        <span className="font-mono text-[10px] font-bold text-sage-700">READY ✓</span>
+                                        <span className="font-mono text-[0.625rem] font-bold text-sage-700 whitespace-nowrap shrink-0">READY ✓</span>
                                     )}
                                     {writerAudioState.status === 'stale' && (
-                                        <span className="font-mono text-[10px] font-bold text-amber-600">
+                                        <span className="font-mono text-[0.625rem] font-bold text-amber-600 whitespace-nowrap shrink-0">
                                             STALE ↻
                                         </span>
                                     )}
                                 </button>
-                                {hasSceneProse && hasSavedAudio && (
+                                {hasSceneProse && (
                                     <button
                                         type="button"
                                         onClick={() => {
                                             setActiveSceneDropdown(null);
                                             handleRegenerateSceneAudio(selectedSequence, selectedScene);
                                         }}
-                                        disabled={isExportingSceneAudio || isRegeneratingSceneAudio}
+                                        disabled={isExportingSceneAudio || isRegeneratingSceneAudio || isAnyAudioPlaying}
                                         className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-ink-800 hover:bg-wash flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
                                     >
                                         {isRegeneratingSceneAudio ? (
@@ -761,7 +712,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         <span>Regen Audio</span>
                                     </button>
                                 )}
-                                {story?.writing_mode === 'audio_drama' && hasSceneProse && (
+                                {(story?.writing_mode === 'audio_drama' || story?.writing_mode === 'full_cast') &&
+                                    hasSceneProse && (
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -790,8 +742,8 @@ export const WriterView: React.FC<WriterViewProps> = ({
                 {/* Row 3: Symmetrical 6-Cell Bento Metadata Grid (Dotless Scene Type + Compact Cast Height) */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-3.5">
                     {/* Cell 1: Scene Type (Dotless Toggle) */}
-                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Scene Type
                         </span>
                         <button
@@ -814,56 +766,31 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     </div>
 
                     {/* Cell 2: POV Character (Unified Selector) */}
-                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             POV Character
                         </span>
-                        <select
+                        <InlineChoiceField
+                            label="POV character"
                             value={currentScene.pov_character || ''}
-                            onChange={(e) => {
-                                if (e.target.value === '__CUSTOM__') {
-                                    openEditModal('POV Character', currentScene.pov_character || '', (val) =>
-                                        updateSceneBlueprint(selectedSequence, selectedScene, { pov_character: val })
-                                    );
-                                } else {
-                                    updateSceneBlueprint(selectedSequence, selectedScene, {
-                                        pov_character: e.target.value
-                                    });
-                                }
-                            }}
-                            className="w-full bg-transparent text-ink-900 font-semibold text-xs outline-none cursor-pointer pt-0.5 truncate"
-                            title="Change POV Character"
-                        >
-                            <option value="" className="bg-surface text-ink-900">
-                                Unset
-                            </option>
-                            {currentScene.pov_character &&
-                                !(story.cast || []).some(
-                                    (c) => c.name?.toLowerCase() === currentScene.pov_character?.toLowerCase()
-                                ) && (
-                                    <option value={currentScene.pov_character} className="bg-surface text-ink-900">
-                                        {currentScene.pov_character}
-                                    </option>
-                                )}
-                            {(story.cast || []).map((c, ci) => (
-                                <option key={ci} value={c.name} className="bg-surface text-ink-900">
-                                    {c.name}
-                                </option>
-                            ))}
-                            <option value="__CUSTOM__" className="bg-surface text-gold-ink">
-                                Custom POV name...
-                            </option>
-                        </select>
+                            placeholder="Unset"
+                            allowEmpty
+                            options={castChoices}
+                            onCommit={(val) =>
+                                updateSceneBlueprint(selectedSequence, selectedScene, { pov_character: val })
+                            }
+                            className="text-ink-900 font-semibold text-xs"
+                        />
                     </div>
 
                     {/* Cell 3: Narrative Lens + Active Toggle */}
                     <div
-                        className={`bg-inset border rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0 transition-opacity ${
+                        className={`bg-inset border rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0 transition-opacity ${
                             enableNarrativeLenses ? 'border-edge-strong' : 'border-dashed border-edge-300 opacity-80'
                         }`}
                     >
                         <div className="flex items-center justify-between gap-1">
-                            <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400 truncate">
+                            <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400 truncate">
                                 Lens
                             </span>
                             <button
@@ -878,7 +805,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         nextVal ? 'success' : 'info'
                                     );
                                 }}
-                                className={`shrink-0 text-[9px] uppercase font-mono px-1.5 py-0 rounded font-bold cursor-pointer border ${
+                                className={`shrink-0 text-[0.5625rem] uppercase font-mono px-1.5 py-0 rounded font-bold cursor-pointer border ${
                                     enableNarrativeLenses
                                         ? 'bg-gold-tint border-gold-edge text-gold-ink'
                                         : 'bg-mist-200 border-edge text-ink-500'
@@ -892,27 +819,87 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                 {enableNarrativeLenses ? 'Active' : 'Off'}
                             </button>
                         </div>
-                        <select
-                            value={currentScene.dominant_narrative_mode || 'BASELINE_NEUTRAL'}
-                            onChange={(e) => {
-                                updateSceneBlueprint(selectedSequence, selectedScene, {
-                                    dominant_narrative_mode: e.target.value
-                                });
-                                showToast(`Scene lens set to ${e.target.value}`, 'info');
-                            }}
-                            className="w-full bg-transparent text-ink-900 font-semibold text-xs outline-none cursor-pointer pt-0.5 truncate"
-                        >
-                            {Object.keys(allNarrativeModes).map((modeKey) => (
-                                <option key={modeKey} value={modeKey} className="bg-surface text-ink-900">
-                                    {modeKey.replace(/_/g, ' ')}
-                                </option>
-                            ))}
-                        </select>
+                        {(() => {
+                            const resolvedLens = resolveNarrativeModeId(
+                                currentScene.dominant_narrative_mode || 'BASELINE_NEUTRAL',
+                                allNarrativeModes
+                            );
+                            const activeModeMeta = allNarrativeModes[resolvedLens] as
+                                | { context?: string }
+                                | undefined;
+                            const { grouped, uncategorized, hasCategories } =
+                                groupNarrativeModesForSelect(allNarrativeModes);
+                            const hasMissingCurrent =
+                                Boolean(resolvedLens) &&
+                                !Object.prototype.hasOwnProperty.call(allNarrativeModes, resolvedLens);
+                            return (
+                                <select
+                                    value={resolvedLens}
+                                    title={activeModeMeta?.context || undefined}
+                                    onChange={(e) => {
+                                        updateSceneBlueprint(selectedSequence, selectedScene, {
+                                            dominant_narrative_mode: e.target.value
+                                        });
+                                        showToast(`Scene lens set to ${e.target.value}`, 'info');
+                                    }}
+                                    className="w-full bg-transparent text-ink-900 font-semibold text-xs outline-none cursor-pointer pt-0.5 truncate"
+                                >
+                                    {hasMissingCurrent && (
+                                        <option value={resolvedLens} className="bg-surface text-ink-900">
+                                            {resolvedLens.replace(/_/g, ' ')}
+                                        </option>
+                                    )}
+                                    {hasCategories ? (
+                                        <>
+                                            {grouped.map((grp) => (
+                                                <optgroup
+                                                    key={grp.category}
+                                                    label={grp.category}
+                                                    className="bg-surface text-ink-500"
+                                                >
+                                                    {grp.keys.map((modeKey) => (
+                                                        <option
+                                                            key={modeKey}
+                                                            value={modeKey}
+                                                            className="bg-surface text-ink-900"
+                                                        >
+                                                            {modeKey.replace(/_/g, ' ')}
+                                                        </option>
+                                                    ))}
+                                                </optgroup>
+                                            ))}
+                                            {uncategorized.length > 0 && (
+                                                <optgroup
+                                                    label="Custom Modes"
+                                                    className="bg-surface text-ink-500"
+                                                >
+                                                    {uncategorized.map((modeKey) => (
+                                                        <option
+                                                            key={modeKey}
+                                                            value={modeKey}
+                                                            className="bg-surface text-ink-900"
+                                                        >
+                                                            {modeKey.replace(/_/g, ' ')}
+                                                        </option>
+                                                    ))}
+                                                </optgroup>
+                                            )}
+                                        </>
+                                    ) : (
+                                        Object.keys(allNarrativeModes).map((modeKey) => (
+                                            <option key={modeKey} value={modeKey} className="bg-surface text-ink-900">
+                                                {modeKey.replace(/_/g, ' ')}
+                                            </option>
+                                        ))
+                                    )}
+                                </select>
+                            );
+                        })()}
                     </div>
 
                     {/* Cell 4: Transition Jump */}
-                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Transition Jump
                         </span>
                         <button
@@ -937,41 +924,34 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     </div>
 
                     {/* Cell 5: Stage Setting */}
-                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Stage Setting
                         </span>
-                        <button
-                            type="button"
-                            onClick={() =>
-                                openEditModal('Scene Setting', currentScene.setting || '', (val) =>
-                                    updateSceneBlueprint(selectedSequence, selectedScene, { setting: val })
-                                )
+                        <InlineChoiceField
+                            label="Stage setting"
+                            value={currentScene.setting || ''}
+                            placeholder="Unset"
+                            allowEmpty
+                            onCommit={(val) =>
+                                updateSceneBlueprint(selectedSequence, selectedScene, { setting: val })
                             }
-                            className="w-full text-left flex items-center justify-between gap-1.5 text-xs font-medium pt-0.5 cursor-pointer min-w-0"
-                            title={currentScene.setting || 'Edit Stage Setting'}
-                        >
-                            <span
-                                className={`truncate ${
-                                    currentScene.setting ? 'text-ink-900 font-medium' : 'text-ink-400'
-                                }`}
-                            >
-                                {currentScene.setting || 'Unset'}
-                            </span>
-                            <ChevronRight size={12} className="w-3.5 h-3.5 text-ink-400 shrink-0" />
-                        </button>
+                            className={`text-xs font-medium [&>span]:truncate ${
+                                currentScene.setting ? 'text-ink-900' : 'text-ink-400'
+                            }`}
+                        />
                     </div>
 
                     {/* Cell 6: Cast Present (Compact height & non-stretching inline + Add) */}
-                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[46px] flex flex-col justify-between min-w-0">
-                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-ink-400">
+                    <div className="col-span-2 bg-inset border border-edge-strong rounded-xl px-2.5 py-1.5 min-h-[2.875rem] flex flex-col justify-between min-w-0">
+                        <span className="text-[0.59375rem] font-mono font-bold uppercase tracking-wider text-ink-400">
                             Cast Present ({presentCharList.length})
                         </span>
                         <div className="flex flex-wrap items-center gap-1 pt-0.5">
                             {presentCharList.map((charName, cIdx) => (
                                 <span
                                     key={cIdx}
-                                    className="inline-flex items-center gap-1 text-[11px] leading-[18px] bg-surface border border-edge-strong text-ink-900 px-2 py-0 rounded-full font-semibold"
+                                    className="inline-flex items-center gap-1 text-[0.6875rem] leading-[1.125rem] bg-surface border border-edge-strong text-ink-900 px-2 py-0 rounded-full font-semibold"
                                 >
                                     <span>{charName}</span>
                                     <button
@@ -979,8 +959,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                         onClick={() => {
                                             const nextList = presentCharList.filter((_, i) => i !== cIdx);
                                             updateSceneBlueprint(selectedSequence, selectedScene, {
-                                                characters_present: [...nextList],
-                                                cast_names: [...nextList]
+                                                characters_present: [...nextList]
                                             });
                                         }}
                                         className="text-ink-400 hover:text-blush-600 transition-colors cursor-pointer"
@@ -1012,20 +991,18 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                                     )
                                                 ];
                                                 updateSceneBlueprint(selectedSequence, selectedScene, {
-                                                    characters_present: [...nextList],
-                                                    cast_names: [...nextList]
+                                                    characters_present: [...nextList]
                                                 });
                                             }
                                         });
                                     } else {
                                         const nextList = [...presentCharList, chosen];
                                         updateSceneBlueprint(selectedSequence, selectedScene, {
-                                            characters_present: [...nextList],
-                                            cast_names: [...nextList]
+                                            characters_present: [...nextList]
                                         });
                                     }
                                 }}
-                                className="w-auto max-w-[100px] shrink-0 text-[10.5px] leading-[18px] font-mono font-semibold bg-transparent hover:bg-wash border border-dashed border-gold-edge text-gold-ink rounded-full px-2 py-0 outline-none cursor-pointer"
+                                className="w-auto max-w-[6.25rem] shrink-0 text-[0.65625rem] leading-[1.125rem] font-mono font-semibold bg-transparent hover:bg-wash border border-dashed border-gold-edge text-gold-ink rounded-full px-2 py-0 outline-none cursor-pointer"
                                 title="Add character present in scene"
                             >
                                 <option value="">+ Add</option>
@@ -1044,7 +1021,9 @@ export const WriterView: React.FC<WriterViewProps> = ({
             </div>
 
             {/* 2. Unified Scene Workspace Card (Blueprint | Manuscript | Desktop Split View + Integrated Stale Bar) */}
-            <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden">
+            {/* Clipped, not hidden: `overflow-hidden` would make this the scroll box and stop the
+                full editor's rewrite bar from sticking to the foot of the window. */}
+            <div className="bg-surface rounded-2xl border border-edge shadow-sm overflow-clip">
                 {/* Top Workspace Switcher Bar */}
                 <div className="px-2 sm:px-3 bg-inset border-b border-edge flex items-center justify-between gap-2">
                     <div className="flex items-stretch flex-1 lg:flex-none">
@@ -1081,7 +1060,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                             <span>Manuscript</span>
                             {formattedWordBadge && (
                                 <span
-                                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                                    className={`text-[0.625rem] font-mono px-1.5 py-0.2 rounded-full ${
                                         sceneWorkspaceTab === 'manuscript' && !isSceneSplitView
                                             ? 'bg-gold-tint text-gold-ink'
                                             : 'bg-mist-200 text-ink-600'
@@ -1133,7 +1112,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                 type="button"
                                 onClick={() => handleCascadeSceneToProse(selectedSequence, selectedScene)}
                                 disabled={loading}
-                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
                                 <Wand2 size={11} className="w-3 h-3 text-gold-ink" /> Patch Prose
                             </button>
@@ -1145,7 +1124,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                                     })
                                 }
                                 disabled={loading}
-                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                className="bg-surface hover:bg-lift border border-ember-edge text-ink-900 px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
                                 <RefreshCw size={11} className="w-3 h-3" /> Re-Write
                             </button>
@@ -1221,6 +1200,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                         deleteSceneImage={deleteSceneImage}
                         deleteBeatImage={deleteBeatImage}
                         handleRunManualSlopClean={handleRunManualSlopClean}
+                        handleRewritePassage={handleRewritePassage}
                         handleAddStoryAllowlistItem={handleAddStoryAllowlistItem}
                         handleRemoveStoryAllowlistItem={handleRemoveStoryAllowlistItem}
                         openEditModal={openEditModal}

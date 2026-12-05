@@ -4,6 +4,7 @@
  * 3-attempt escalation loop, and human-in-the-loop intervention handling.
  */
 
+import { RETRY_LIMITS } from '@/config';
 import {
     cleanCharacterNameFromVoiceProfile,
     isAudioDramaScriptText,
@@ -12,6 +13,7 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { splitCharacterRole } from '@/domain/cast';
 import {
     applyCascadingNameReplacements as domainApplyCascadingNameReplacements,
     auditEntityNamesAndPlaces as domainAuditEntityNamesAndPlaces
@@ -22,14 +24,11 @@ import {
     ensureStoryArcOutputCompleteness,
     extractReviewStatus,
     findFlatValueShiftScenes,
-    findTrivialMRUBeats,
     parseIssuesFromReview,
     parseWritingOutput,
-    surgicallyRepairBeatMRUs,
     surgicallyRepairValueShifts,
     validateStructuralOutput,
     type CompletenessContext,
-    type DefectiveBeatEntry,
     type DefectiveValueShiftEntry,
     type StructuralRepairCallAIFn,
     type ValidationContext
@@ -56,6 +55,8 @@ import {
     computeSpawnedCharacterVoiceSeed,
     repairBannedEntitiesWithAI
 } from './continuityPipeline';
+import { throwIfModelStopped } from '@/services/llm';
+import { ensureNameBanks } from './nameBank';
 import { triggerLoreExtraction } from './lorePipeline';
 import { applySurgicalEditsWithRetry } from './surgicalPatch';
 
@@ -76,6 +77,12 @@ export interface EscalationParams<TParsed = Record<string, unknown>> {
     reviewerPromptFn?: ((genOutput: string) => string) | null;
     parserFn?: (raw: string) => TParsed;
     validateFn?: (data: TParsed) => { valid: boolean; errors?: string[] };
+    /**
+     * Optional extra gate, run after structural validation passes. Returned strings are fed
+     * back as revision reasons and the tier is regenerated, like a structural failure.
+     * The final attempt is never blocked, so a stubborn gate cannot stall the pipeline.
+     */
+    gateFn?: ((genOutput: string, parsedData: TParsed) => Promise<string[]> | string[]) | null;
     modelSize?: string;
     spawningContext?: string;
     parentTierFailFn?: ((reasons: string[]) => void) | null;
@@ -110,6 +117,17 @@ export async function runAgentWithEscalation<TParsed = Record<string, unknown>>(
     ctx: PipelineRuntimeContext,
     params: EscalationParams<TParsed>
 ): Promise<EscalationResult<TParsed>> {
+    // Reviews and repairs fail open, so a run stopped part-way must not hand back a draft as done.
+    throwIfModelStopped();
+    const result = await runEscalation<TParsed>(ctx, params);
+    throwIfModelStopped();
+    return result;
+}
+
+async function runEscalation<TParsed = Record<string, unknown>>(
+    ctx: PipelineRuntimeContext,
+    params: EscalationParams<TParsed>
+): Promise<EscalationResult<TParsed>> {
     const {
         tierName,
         generatorPromptFn,
@@ -126,7 +144,8 @@ export async function runAgentWithEscalation<TParsed = Record<string, unknown>>(
         isAutopilot = false,
         context = null,
         chunkContext = '',
-        initialGenOutput = ''
+        initialGenOutput = '',
+        gateFn = null
     } = params;
 
     let attempt = 1;
@@ -140,6 +159,7 @@ export async function runAgentWithEscalation<TParsed = Record<string, unknown>>(
     const spawnedBriefs: EscalationCharacterBrief[] = [];
     const escalationHistory: EscalationHistoryEntry[] = [];
 
+    await ensureNameBanks(ctx);
     const auditFn = ctx.auditEntityNamesAndPlaces || domainAuditEntityNamesAndPlaces;
     const cascadeFn = ctx.applyCascadingNameReplacements || domainApplyCascadingNameReplacements;
 
@@ -219,7 +239,7 @@ export async function runAgentWithEscalation<TParsed = Record<string, unknown>>(
             const newChar: CastMember & Record<string, unknown> = {
                 id: brief.id || `C_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
                 name: briefName,
-                role: brief.role || 'Minor Character',
+                ...splitCharacterRole(brief.role || 'Minor Character'),
                 core_flaw: brief.core_flaw || 'Unspecified',
                 core_desire: brief.core_desire || 'Unspecified',
                 vocal_cadence: validBriefCadence,
@@ -246,17 +266,14 @@ export async function runAgentWithEscalation<TParsed = Record<string, unknown>>(
                     const updatedList = [...sceneList];
                     const scene = { ...updatedList[sceneIdx] };
                     const castIds = asStringArray(scene.cast_ids);
-                    const castNames = asStringArray(scene.cast_names ?? scene.characters_present);
-                    const charsPresent = [...castNames];
+                    const charsPresent = asStringArray(scene.characters_present);
                     for (const char of newlySpawned) {
                         if (char.id && !castIds.includes(char.id)) castIds.push(char.id);
-                        if (!castNames.includes(char.name)) {
-                            castNames.push(char.name);
+                        if (!charsPresent.includes(char.name)) {
                             charsPresent.push(char.name);
                         }
                     }
                     scene.cast_ids = castIds;
-                    scene.cast_names = castNames;
                     scene.characters_present = charsPresent;
                     updatedList[sceneIdx] = scene;
                     nextScenes[spawnSceneKey] = updatedList;
@@ -466,7 +483,7 @@ FINAL ESCALATION PROTOCOL:
                 `Parser failed to extract required tags from generator response.\nError: ${msg}\nRaw Output Snippet:\n${genOutput ? `${genOutput.slice(0, 500)}...` : '(No output)'}`,
                 {
                     attempt,
-                    maxAttempts: 3,
+                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                     tierName,
                     actionTaken: nextAction,
                     rawOutputSnippet: genOutput ? genOutput.slice(0, 500) : null
@@ -566,103 +583,6 @@ FINAL ESCALATION PROTOCOL:
             );
 
             if (
-                tierName === 'Beat Agent' &&
-                structuralValidation.errors.some(
-                    (e) =>
-                        e.includes('trivial MRU') ||
-                        e.includes('trivial action') ||
-                        e.includes('trivial reaction')
-                )
-            ) {
-                const parsedRec = asRecord(parsedData);
-                const beats = asArray<Record<string, unknown>>(
-                    parsedRec.beats || (Array.isArray(parsedData) ? parsedData : [])
-                );
-                const defectiveBeats = findTrivialMRUBeats(beats) as DefectiveBeatEntry[];
-                if (defectiveBeats.length > 0) {
-                    ctx.showToast(
-                        `Surgically repairing ${defectiveBeats.length} defective beats...`,
-                        'info'
-                    );
-                    ctx.logPipelineValidation(
-                        `${tierName} Structural Validation Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-                        false,
-                        structuralValidation.errors,
-                        null,
-                        {
-                            attempt,
-                            maxAttempts: 3,
-                            tierName,
-                            type: 'pre_review_gate',
-                            actionTaken: `Intercepted ${defectiveBeats.length} trivial MRU beats for surgical repair`
-                        }
-                    );
-                    const repairResult = await surgicallyRepairBeatMRUs(
-                        defectiveBeats,
-                        beats,
-                        validationContext as Record<string, unknown>,
-                        genOutput,
-                        repairCallAI
-                    );
-                    if (repairResult.success) {
-                        ctx.showToast('Surgical repair successful!', 'success');
-                        if (repairResult.genOutput) {
-                            genOutput = repairResult.genOutput;
-                            try {
-                                const reparsed = effectiveParser(repairResult.genOutput);
-                                if (reparsed) {
-                                    parsedData = reparsed;
-                                    lastParsedData = reparsed;
-                                }
-                            } catch (e) {
-                                console.warn('[Beat Agent] Failed to re-parse repaired output:', e);
-                            }
-                        }
-                        const revalidation = validateStructuralOutput(
-                            tierName,
-                            parsedData,
-                            validationContext
-                        );
-                        if (revalidation.valid) {
-                            console.log(
-                                `[${tierName}] Structural validation passed after surgical repair.`
-                            );
-                            structuralValidation.valid = true;
-                            structuralValidation.errors = [];
-                            ctx.logPipelineValidation(
-                                `${tierName} Surgical MRU Repair (Attempt ${attempt}/3)${chunkPrefix}`,
-                                true,
-                                `Successfully repaired ${defectiveBeats.length} defective beat MRUs.`,
-                                null,
-                                {
-                                    attempt,
-                                    maxAttempts: 3,
-                                    tierName,
-                                    type: 'surgical_repair',
-                                    actionTaken: 'Proceeding to Reviewer LLM'
-                                }
-                            );
-                        }
-                    } else {
-                        ctx.logPipelineError(
-                            `${tierName} Surgical MRU Repair (Attempt ${attempt}/3)${chunkPrefix}`,
-                            'Surgical MRU repair failed',
-                            'Repair could not resolve trivial MRUs.',
-                            {
-                                attempt,
-                                maxAttempts: 3,
-                                tierName,
-                                actionTaken:
-                                    attempt < 3
-                                        ? `Retrying generation (Attempt ${attempt + 1}/3)`
-                                        : 'Escalation failure'
-                            }
-                        );
-                    }
-                }
-            }
-
-            if (
                 tierName === 'Scene Agent' &&
                 structuralValidation.errors.some((e) => e.includes('has flat value shift'))
             ) {
@@ -685,7 +605,7 @@ FINAL ESCALATION PROTOCOL:
                         null,
                         {
                             attempt,
-                            maxAttempts: 3,
+                            maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                             tierName,
                             type: 'pre_review_gate',
                             actionTaken: `Intercepted ${defectiveScenes.length} flat value shifts for surgical repair`
@@ -730,7 +650,7 @@ FINAL ESCALATION PROTOCOL:
                                 null,
                                 {
                                     attempt,
-                                    maxAttempts: 3,
+                                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                     tierName,
                                     type: 'surgical_repair',
                                     actionTaken: 'Proceeding to Reviewer LLM'
@@ -744,7 +664,7 @@ FINAL ESCALATION PROTOCOL:
                             'Repair could not resolve flat value shifts.',
                             {
                                 attempt,
-                                maxAttempts: 3,
+                                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                 tierName,
                                 actionTaken:
                                     attempt < 3
@@ -769,7 +689,7 @@ FINAL ESCALATION PROTOCOL:
                     null,
                     {
                         attempt,
-                        maxAttempts: 3,
+                        maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                         tierName,
                         type: 'structural_gate',
                         actionTaken: nextAction,
@@ -795,7 +715,7 @@ FINAL ESCALATION PROTOCOL:
                 null,
                 {
                     attempt,
-                    maxAttempts: 3,
+                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                     tierName,
                     type: 'structural_gate',
                     actionTaken:
@@ -804,6 +724,41 @@ FINAL ESCALATION PROTOCOL:
                             : 'Proceeding to Reviewer LLM'
                 }
             );
+        }
+
+        if (gateFn && attempt < RETRY_LIMITS.escalationMaxAttempts) {
+            let gateErrors: string[] = [];
+            try {
+                gateErrors = (await gateFn(genOutput, parsedData)) || [];
+            } catch (gateErr) {
+                console.warn(`[${tierName}] Extra gate failed to run, skipping:`, gateErr);
+            }
+            if (gateErrors.length > 0) {
+                ctx.showToast(`${tierName}: ${gateErrors[0]}`, 'warning');
+                ctx.logPipelineValidation(
+                    `${tierName} Contract Gate (Attempt ${attempt}/3)${chunkPrefix}`,
+                    false,
+                    gateErrors,
+                    null,
+                    {
+                        attempt,
+                        maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
+                        tierName,
+                        type: 'structural_gate',
+                        actionTaken: `Retrying generation (Attempt ${attempt + 1}/3) with the contract violations named`,
+                        errors: gateErrors
+                    }
+                );
+                escalationHistory.push({
+                    attempt,
+                    reasons: [...gateErrors],
+                    critique: 'Series ending contract gate failed.'
+                });
+                attempt++;
+                deviationReasons = gateErrors;
+                console.groupEnd();
+                continue;
+            }
         }
 
         let briefs: EscalationCharacterBrief[] = [];
@@ -868,7 +823,7 @@ FINAL ESCALATION PROTOCOL:
                 null,
                 {
                     attempt,
-                    maxAttempts: 3,
+                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                     tierName,
                     type: 'review_gate',
                     actionTaken: 'Review bypassed; advancing to next pipeline step'
@@ -938,7 +893,7 @@ FINAL ESCALATION PROTOCOL:
                 null,
                 {
                     attempt,
-                    maxAttempts: 3,
+                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                     tierName,
                     type: 'review_gate',
                     actionTaken: 'Advancing to next pipeline step'
@@ -957,7 +912,7 @@ FINAL ESCALATION PROTOCOL:
             null,
             {
                 attempt,
-                maxAttempts: 3,
+                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                 tierName,
                 type: 'review_gate',
                 actionTaken: 'Checking RSI context and surgical editor repair options',
@@ -993,7 +948,7 @@ FINAL ESCALATION PROTOCOL:
                 null,
                 {
                     attempt,
-                    maxAttempts: 3,
+                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                     tierName,
                     type: 'rsi_patch',
                     actionTaken: nextAction
@@ -1111,7 +1066,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                                 parseError instanceof Error ? parseError.stack || msg : msg,
                                 {
                                     attempt,
-                                    maxAttempts: 3,
+                                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                     tierName,
                                     actionTaken: 'Aborting surgical loop and escalating attempt'
                                 }
@@ -1159,7 +1114,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                                 null,
                                 {
                                     attempt,
-                                    maxAttempts: 3,
+                                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                     tierName,
                                     type: 'surgical_repair',
                                     actionTaken: 'Advancing to next pipeline step'
@@ -1191,7 +1146,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                             null,
                             {
                                 attempt,
-                                maxAttempts: 3,
+                                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                 tierName,
                                 type: 'surgical_repair',
                                 actionTaken:
@@ -1216,7 +1171,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                             null,
                             {
                                 attempt,
-                                maxAttempts: 3,
+                                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                 tierName,
                                 type: 'surgical_repair',
                                 actionTaken: 'Aborting surgical passes for this attempt.'
@@ -1234,7 +1189,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                         surgicalError instanceof Error ? surgicalError.stack || msg : msg,
                         {
                             attempt,
-                            maxAttempts: 3,
+                            maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                             tierName,
                             actionTaken: 'Aborting surgical loop for this attempt'
                         }
@@ -1332,7 +1287,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                                     parseError instanceof Error ? parseError.stack || msg : msg,
                                     {
                                         attempt,
-                                        maxAttempts: 3,
+                                        maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                         tierName,
                                         actionTaken:
                                             'Aborting structural surgical loop and escalating attempt'
@@ -1371,7 +1326,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                                     null,
                                     {
                                         attempt,
-                                        maxAttempts: 3,
+                                        maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                         tierName,
                                         type: 'surgical_repair',
                                         actionTaken: 'Advancing to next pipeline step'
@@ -1408,7 +1363,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                                 null,
                                 {
                                     attempt,
-                                    maxAttempts: 3,
+                                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                     tierName,
                                     type: 'surgical_repair',
                                     actionTaken:
@@ -1439,7 +1394,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                                 null,
                                 {
                                     attempt,
-                                    maxAttempts: 3,
+                                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                     tierName,
                                     type: 'surgical_repair',
                                     actionTaken: 'Aborting surgical passes for this attempt.'
@@ -1460,7 +1415,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                             surgicalError instanceof Error ? surgicalError.stack || msg : msg,
                             {
                                 attempt,
-                                maxAttempts: 3,
+                                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                                 tierName,
                                 actionTaken: 'Aborting surgical loop for this attempt'
                             }
@@ -1517,7 +1472,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
         `Cumulative deviation reasons:\n${deviationReasons.map((r) => `- ${r}`).join('\n')}\n\nLast Critique:\n${lastCritique || '(None)'}`,
         {
             attempt: 3,
-            maxAttempts: 3,
+            maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
             tierName,
             actionTaken: finalAction,
             errors: deviationReasons

@@ -5,7 +5,12 @@
  * non-destructive cast voice registration.
  */
 
-import { migrateAudioDramaSettings, type AudioDramaSettings } from '@/config';
+import { isCastFieldLocked } from '@/domain/cast';
+import {
+    DEFAULT_SERVICE_URLS,
+    migrateAudioDramaSettings,
+    type AudioDramaSettings
+} from '@/config';
 import {
     BREEZE_MASTER_GUIDANCE_SCALE,
     RAIN_SENTENCE,
@@ -16,6 +21,7 @@ import {
     getDeterministicVoiceSeed,
     getLiveStoryForAudio,
     getVoiceDescriptionForCharacter,
+    hasGenderRegisterContradiction,
     isLegacyBoilerplateVoiceProfile,
     isMasterVoiceRecordMatching,
     isUsableVocalDescription,
@@ -97,13 +103,13 @@ export async function getCachedSpeakerMasterVoice(
     speakerKey: VoiceCastMember | string | null | undefined,
     story: AudioStoryLike | null | undefined,
     settings: Partial<AudioDramaSettings> | Record<string, unknown> = {},
-    targetUrl = 'http://127.0.0.1:5020',
+    targetUrl: string = DEFAULT_SERVICE_URLS.audioStudioBridge,
     signal: AbortSignal | null = null
 ): Promise<MasterVoiceRecordLike | null> {
     const identity = resolveSpeakerVoiceIdentity(speakerKey, story, settings);
     const { masterKey, uploadKey } = identity;
 
-    let normalizedTarget = (targetUrl || 'http://127.0.0.1:5020').trim();
+    let normalizedTarget = (targetUrl || DEFAULT_SERVICE_URLS.audioStudioBridge).trim();
     if (!/^https?:\/\//i.test(normalizedTarget)) normalizedTarget = 'http://' + normalizedTarget;
     normalizedTarget = normalizedTarget.replace(/\/+$/, '');
 
@@ -133,7 +139,7 @@ export async function ensureSpeakerMasterVoice(
     speakerKey: VoiceCastMember | string | null | undefined,
     story: AudioStoryLike | null | undefined,
     settings: Partial<AudioDramaSettings> | Record<string, unknown> = {},
-    targetUrl = 'http://127.0.0.1:5020',
+    targetUrl: string = DEFAULT_SERVICE_URLS.audioStudioBridge,
     signal: AbortSignal | null = null
 ): Promise<MasterVoiceRecord> {
     const identity = resolveSpeakerVoiceIdentity(speakerKey, story, settings);
@@ -157,7 +163,7 @@ export async function ensureSpeakerMasterVoice(
             ? effRec.breezeModelId
             : 'breeze-tts';
 
-    let normalizedTarget = (targetUrl || 'http://127.0.0.1:5020').trim();
+    let normalizedTarget = (targetUrl || DEFAULT_SERVICE_URLS.audioStudioBridge).trim();
     if (!/^https?:\/\//i.test(normalizedTarget)) normalizedTarget = 'http://' + normalizedTarget;
     normalizedTarget = normalizedTarget.replace(/\/+$/, '');
 
@@ -190,9 +196,7 @@ export async function ensureSpeakerMasterVoice(
         model: modelId,
         task: 'tts',
         input: expectedReferenceText,
-        instruction: promptInstruction,
         instruct: promptInstruction,
-        instructions: promptInstruction,
         guidance_scale: guidanceScale,
         temperature: 0.35,
         seed: baseSeed,
@@ -286,6 +290,25 @@ export async function ensureSpeakerMasterVoice(
     return { ...record, _freshAudioBlob: masterBlob };
 }
 
+/** Looks up a calibrated Master Voice anchor record by speaker name across case/suffix variants. */
+export function findSpeakerAnchor(
+    anchorsMap: Map<string, MasterVoiceRecordLike> | null | undefined,
+    speakerName: string
+): MasterVoiceRecordLike | undefined {
+    const spkBase = String(speakerName || '').trim();
+    if (!anchorsMap || !spkBase) return undefined;
+    const spkLower = spkBase.toLowerCase();
+    return (
+        anchorsMap.get(`${spkBase}_master`) ||
+        anchorsMap.get(spkBase) ||
+        anchorsMap.get(`${spkLower}_master`) ||
+        anchorsMap.get(spkLower) ||
+        (spkLower === 'narrator'
+            ? anchorsMap.get('Narrator_master') || anchorsMap.get('NARRATOR_master')
+            : undefined)
+    );
+}
+
 export function buildDrama3Payload(
     chunk: Drama3ChunkInput | null | undefined,
     anchorsMap: Map<string, MasterVoiceRecordLike>,
@@ -316,35 +339,80 @@ export function buildDrama3Payload(
         return left + (hasEndPunct ? ' ' : '. ') + right;
     };
 
+    const rawTurnEntries: Array<{
+        canonKey: string;
+        displayName: string;
+        turnText: string;
+        origIndex: unknown;
+    }> = [];
+    /**
+     * The anchor each slot was matched with. A script may call a speaker "Cass" while the
+     * anchor is stored under that label and names the cast member in full; looking the full
+     * name up again would miss, so the anchor found for the turn is kept.
+     */
+    const slotAnchors: Array<MasterVoiceRecordLike | undefined> = [];
+    const anchorOfKey = new Map<string, MasterVoiceRecordLike>();
+
     for (const t of chunk?.turns || []) {
         const turnRec = t as DramaTurnLike & { originalTurn?: { index?: unknown } };
-        const spk = String(turnRec.speakerKey || turnRec.speaker || 'Narrator');
-        const spkCanonKey = spk.trim().toLowerCase() || 'narrator';
-        if (!slotOf.has(spkCanonKey)) {
-            if (slotOf.size >= MAX_SPEAKERS) {
-                const fallbackKey = [...slotOf.keys()][MAX_SPEAKERS - 1];
-                slotOf.set(spkCanonKey, slotOf.get(fallbackKey) ?? 0);
-            } else {
-                const nextSlot = slotOf.size;
-                slotOf.set(spkCanonKey, nextSlot);
-                slotDisplayNames[nextSlot] = spk;
-            }
-        }
-        const slot = slotOf.get(spkCanonKey) ?? 0;
         const turnText = sanitizeDrama3Segment(
             turnRec.drama3Text || turnRec.spokenText || turnRec.cleanText || turnRec.text || ''
         );
         if (!turnText) continue;
 
+        const spk = String(turnRec.speakerKey || turnRec.speaker || 'Narrator').trim() || 'Narrator';
+        const isNarratorTurn = spk.toLowerCase() === 'narrator';
+        const anchor = isNarratorTurn ? null : findSpeakerAnchor(anchorsMap, spk);
+        const anchorSpk =
+            typeof anchor?.speakerKey === 'string' && anchor.speakerKey.trim()
+                ? anchor.speakerKey.trim()
+                : '';
+        const canonKey = isNarratorTurn
+            ? 'narrator'
+            : anchorSpk
+              ? anchorSpk.toLowerCase()
+              : anchor && isValidVoiceRefPath(anchor.refPath)
+                ? `ref:${String(anchor.refPath).replace(/\\/g, '/').toLowerCase()}`
+                : spk.toLowerCase();
+        const displayName = isNarratorTurn ? 'Narrator' : anchorSpk || spk;
+
+        if (anchor && !anchorOfKey.has(canonKey)) anchorOfKey.set(canonKey, anchor);
+        rawTurnEntries.push({
+            canonKey,
+            displayName,
+            turnText,
+            origIndex: turnRec.originalTurn?.index
+        });
+    }
+
+    if (rawTurnEntries.some((entry) => entry.canonKey === 'narrator')) {
+        slotOf.set('narrator', 0);
+        slotDisplayNames[0] = 'Narrator';
+    }
+
+    for (const entry of rawTurnEntries) {
+        if (!slotOf.has(entry.canonKey)) {
+            if (slotOf.size >= MAX_SPEAKERS) {
+                const fallbackKey = [...slotOf.keys()][MAX_SPEAKERS - 1];
+                slotOf.set(entry.canonKey, slotOf.get(fallbackKey) ?? 0);
+            } else {
+                const nextSlot = slotOf.size;
+                slotOf.set(entry.canonKey, nextSlot);
+                slotDisplayNames[nextSlot] = entry.displayName;
+                slotAnchors[nextSlot] = anchorOfKey.get(entry.canonKey);
+            }
+        }
+        const slot = slotOf.get(entry.canonKey) ?? 0;
+
         const last = segments[segments.length - 1];
         if (last && last.slot === slot) {
-            last.text = joinDrama3SegmentText(last.text, turnText);
+            last.text = joinDrama3SegmentText(last.text, entry.turnText);
         } else {
             segments.push({
                 slot,
-                spk: slotDisplayNames[slot] || spk,
-                text: turnText,
-                origIndex: turnRec.originalTurn?.index
+                spk: slotDisplayNames[slot] || entry.displayName,
+                text: entry.turnText,
+                origIndex: entry.origIndex
             });
         }
     }
@@ -359,15 +427,7 @@ export function buildDrama3Payload(
     let allRefsValid = orderedSpeakers.length > 0;
     for (let i = 0; i < orderedSpeakers.length; i++) {
         const spkBase = orderedSpeakers[i];
-        const spkLower = String(spkBase).trim().toLowerCase();
-        const anchor =
-            anchorsMap?.get(`${spkBase}_master`) ||
-            anchorsMap?.get(spkBase) ||
-            anchorsMap?.get(`${spkLower}_master`) ||
-            anchorsMap?.get(spkLower) ||
-            (spkLower === 'narrator'
-                ? anchorsMap?.get('Narrator_master') || anchorsMap?.get('NARRATOR_master')
-                : undefined);
+        const anchor = slotAnchors[i] || findSpeakerAnchor(anchorsMap, spkBase);
         if (anchor && isValidVoiceRefPath(anchor.refPath)) {
             const normalizedPath = String(anchor.refPath).replace(/\\/g, '/');
             references.push({
@@ -400,7 +460,7 @@ export function buildDrama3Payload(
     const baseTemp =
         typeof effectiveSettings.dramaAudioTemperature === 'number'
             ? effectiveSettings.dramaAudioTemperature
-            : 0.9;
+            : 1.0;
     const dramaTemp = attempt >= 1 ? +Math.max(0.1, baseTemp * 0.89).toFixed(2) : baseTemp;
     const dramaTopP =
         typeof effectiveSettings.dramaAudioTopP === 'number'
@@ -505,7 +565,7 @@ export async function resolveSpeakersMasterMap(
     if (speakersList.length === 0) return { anchorsMap, calibratedFromCache: true };
 
     const missingSpeakers: string[] = [];
-    const cleanBridgeUrl = String(bridgeUrl || 'http://127.0.0.1:5020')
+    const cleanBridgeUrl = String(bridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge)
         .trim()
         .replace(/\/+$/, '');
 
@@ -679,17 +739,14 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
         let charChanged = false;
         const fillPatch: CastFillPatch = {};
         const updatedChar: VoiceCastMember = { ...c };
-        const isUserEditedCadence = Boolean(
-            updatedChar.user_edited_cadence ||
-                nextStory.user_edited?.[`cast.${updatedChar.name}.vocal_cadence`] ||
-                nextStory.user_edited?.[`cast.${i}.vocal_cadence`]
-        );
+        const isUserEditedCadence = isCastFieldLocked(nextStory, updatedChar, 'vocal_cadence', i);
         const hasCustomEditedText =
             isUserEditedCadence && Boolean(String(updatedChar.vocal_cadence || '').trim());
         if (
             !hasCustomEditedText &&
             (!isUsableVocalDescription(updatedChar.vocal_cadence) ||
-                isLegacyBoilerplateVoiceProfile(updatedChar.vocal_cadence))
+                isLegacyBoilerplateVoiceProfile(updatedChar.vocal_cadence) ||
+                hasGenderRegisterContradiction(updatedChar.vocal_cadence))
         ) {
             updatedChar.vocal_cadence = getVoiceDescriptionForCharacter(updatedChar, nextStory);
             fillPatch.vocal_cadence = updatedChar.vocal_cadence;
@@ -709,19 +766,12 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
             fillPatch.voice_seed = updatedChar.voice_seed;
             charChanged = true;
         }
-        const isUserEditedRefText = Boolean(
-            updatedChar.user_edited_reference_text ||
-                nextStory.user_edited?.[`cast.${updatedChar.name}.reference_text`] ||
-                nextStory.user_edited?.[`cast.${i}.reference_text`]
-        );
+        const isUserEditedRefText = isCastFieldLocked(nextStory, updatedChar, 'reference_text', i);
         if (!isUserEditedRefText) {
-            const interviewSrc =
-                updatedChar.details?.deep_profile ||
-                updatedChar.interview_psychology ||
-                updatedChar.deep_profile ||
-                updatedChar.canonical_interview_voice ||
-                '';
-            const derivedRef = extractPersonalizedReferenceTextFromInterview(interviewSrc);
+            const interviewSrc = updatedChar.details?.deep_profile || '';
+            const derivedRef = extractPersonalizedReferenceTextFromInterview(interviewSrc, {
+                characterName: updatedChar.name
+            });
             if (derivedRef) {
                 if (updatedChar.reference_text !== derivedRef) {
                     updatedChar.reference_text = derivedRef;
@@ -862,11 +912,7 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
                     if (!fill) return pc;
                     const mc = { ...pc };
                     let mcChanged = false;
-                    const pEditedCad = Boolean(
-                        pc.user_edited_cadence ||
-                            prev.user_edited?.[`cast.${pc.name}.vocal_cadence`] ||
-                            prev.user_edited?.[`cast.${pIdx}.vocal_cadence`]
-                    );
+                    const pEditedCad = isCastFieldLocked(prev, pc, 'vocal_cadence', pIdx);
                     if (
                         fill.vocal_cadence &&
                         (!mc.vocal_cadence ||
@@ -884,11 +930,7 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
                         mc.voice_seed = fill.voice_seed;
                         mcChanged = true;
                     }
-                    const pEditedRef = Boolean(
-                        pc.user_edited_reference_text ||
-                            prev.user_edited?.[`cast.${pc.name}.reference_text`] ||
-                            prev.user_edited?.[`cast.${pIdx}.reference_text`]
-                    );
+                    const pEditedRef = isCastFieldLocked(prev, pc, 'reference_text', pIdx);
                     if (!pEditedRef) {
                         if (fill.reference_text && !mc.reference_text) {
                             mc.reference_text = fill.reference_text;

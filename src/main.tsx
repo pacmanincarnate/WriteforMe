@@ -5,20 +5,40 @@ import './styles/sidebar.css';
 import './styles/library.css';
 import './styles/reader.css';
 import './styles/components.css';
+import { STORAGE_KEYS, applyUiScaleToDom } from '@/config';
+import { useSettingsStore } from '@/stores';
 import { installDefaultAudioStageLoggers } from '@/services/audio';
+import { ensureWaitingWorkerActivates } from '@/services/updates/swTakeover';
 import './windowApi';
 
 installDefaultAudioStageLoggers();
 import './App';
 
-const PRELOAD_RELOAD_GUARD_KEY = 'ellipsisprose_preload_reload_once';
+// Interface Size is held to what the window can take, so a resize may change what is drawn.
+window.addEventListener('resize', () => applyUiScaleToDom(useSettingsStore.getState().uiScale));
+
+// Match System: follow the computer when it switches between light and dark.
+window
+    .matchMedia?.('(prefers-color-scheme: dark)')
+    .addEventListener?.('change', () => useSettingsStore.getState().syncSystemTheme());
+
+// Strip the cache-busting query parameter added by performHardReloadUpdate().
+try {
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.searchParams.has('_ep_updated')) {
+        currentUrl.searchParams.delete('_ep_updated');
+        window.history.replaceState(null, '', currentUrl.toString());
+    }
+} catch {
+    // Ignore history API restrictions (e.g. file:// or sandboxed frames)
+}
 
 window.addEventListener('vite:preloadError', (event) => {
     try {
-        const lastReload = sessionStorage.getItem(PRELOAD_RELOAD_GUARD_KEY);
+        const lastReload = sessionStorage.getItem(STORAGE_KEYS.preloadReloadOnce);
         const now = Date.now();
         if (!lastReload || now - Number(lastReload) > 30000) {
-            sessionStorage.setItem(PRELOAD_RELOAD_GUARD_KEY, String(now));
+            sessionStorage.setItem(STORAGE_KEYS.preloadReloadOnce, String(now));
             event.preventDefault();
             window.location.reload();
         }
@@ -37,6 +57,8 @@ if (window.location.protocol === 'http:' || window.location.protocol === 'https:
                 .register('./sw.js', { updateViaCache: 'none' })
                 .then((reg) => {
                     console.log('[PWA] Service Worker registered successfully with scope:', reg.scope);
+                    // The worker always means to take over at once; make sure it is never left waiting.
+                    ensureWaitingWorkerActivates(reg);
                 })
                 .catch((err) => {
                     console.warn('[PWA] Service Worker registration failed:', err);

@@ -438,12 +438,7 @@ export function computeNovelProgressEstimate(
         };
     }
 
-    const cast =
-        Array.isArray(story.cast) && story.cast.length > 0
-            ? story.cast
-            : Array.isArray(story.characters)
-              ? story.characters
-              : [];
+    const cast = Array.isArray(story.cast) ? story.cast : [];
     const acts = Array.isArray(story.acts) ? story.acts : [];
     const sequences = Array.isArray(story.sequences) ? story.sequences : [];
     const scenesMap = (story.scenes || {}) as Record<string, Array<Record<string, unknown>>>;
@@ -1029,12 +1024,7 @@ export function getRecentStoryArtifacts(
         if (latestProse) break;
     }
 
-    const chars =
-        Array.isArray(story.cast) && story.cast.length > 0
-            ? story.cast
-            : Array.isArray(story.characters)
-              ? story.characters
-              : [];
+    const chars = Array.isArray(story.cast) ? story.cast : [];
     const latestCharacter = chars.length > 0 ? chars[chars.length - 1] : null;
 
     let latestSequence: Record<string, unknown> | null = null;

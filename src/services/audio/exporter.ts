@@ -4,7 +4,7 @@
  * (with Hybrid Studio delegation + smart backend fallback), and streaming full-novel stitcher.
  */
 
-import { DEFAULT_AUDIO_DRAMA_SETTINGS, type AudioDramaSettings } from '@/config';
+import { AUDIO_DSP_DEFAULTS, DEFAULT_AUDIO_DRAMA_SETTINGS, type AudioDramaSettings } from '@/config';
 import {
     applyHighPass75Hz,
     applyRaisedCosineFades,
@@ -12,15 +12,27 @@ import {
     computeSceneProseHash,
     computeSceneVoiceSignatureHash,
     generatePinkNoiseRoomTone,
+    hasAudibleSpeech,
     getLiveStoryForAudio,
     levelSamplesToLufs,
+    mixMusicBed,
     parseAudioDramaScript,
-    type AudioStoryLike
+    resampleMono,
+    sceneAudioText,
+    speakAs,
+    type AudioStoryLike,
+    type MusicCue
 } from '@/domain/audio';
 import { downloadBlob } from '@/services/browser';
+import {
+    buildStoryExportFilename,
+    formatSceneScopeTag,
+    formatSequenceScopeTag
+} from '@/services/export/exportFilename';
 import { ensureLameJs } from '@/services/documents';
 import { cleanAndTrimAudioBuffer } from './codec';
 import { logAudioStageComplete, logAudioStageError, logAudioStageStart } from './logger';
+import type { MusicRenderer } from './music';
 import { runStudioRenderJob, type StudioRenderJobResult } from './studioPipeline';
 import { synthesizeAudioDramaChunk, type TtsChunkInput } from './synthesizer';
 
@@ -109,12 +121,16 @@ export interface StitchAudioClipItem {
     blob: Blob;
     label?: string;
     pauseAfterMs?: number | null;
+    /** What music to lay under this clip, when the export has a `music` renderer. */
+    musicCue?: MusicCue | null;
 }
 
 export interface StitchBlobsOptions {
     kbps?: number;
     defaultPauseMs?: number;
     endPaddingMs?: number;
+    /** Background music: where the clips come from and how loud they sit between lines. */
+    music?: { render: MusicRenderer; musicDb?: number } | null;
     onProgress?: ((info: { current: number; total: number; label: string }) => void) | null;
 }
 
@@ -149,6 +165,7 @@ const getExportFallbackBackend = (backend: string): string | undefined => {
     const map: Record<string, string> = {
         hybrid: 'breeze',
         audiocpp: 'breeze',
+        drama3_lines: 'breeze',
         breeze: 'kokoro'
     };
     return map[backend];
@@ -182,7 +199,7 @@ export async function stitchAndEncodeChunksToMp3(
 
     const dialoguePauseMs = options.dialoguePauseMs ?? 240;
     const narratorPauseMs = options.narratorPauseMs ?? 440;
-    const kbps = options.kbps || 128;
+    const kbps = options.kbps || AUDIO_DSP_DEFAULTS.mp3BitrateKbps;
 
     const AudioCtx = getAudioContextCtor();
     const tempCtx = new AudioCtx();
@@ -243,9 +260,12 @@ export async function stitchAndEncodeChunksToMp3(
         throw new Error('Failed to decode audio chunks.');
     }
 
-    const rawSampleRate = decodedItems[0].audioBuf.sampleRate || 24000;
+    const rawSampleRate =
+        decodedItems[0].audioBuf.sampleRate || AUDIO_DSP_DEFAULTS.fallbackTtsSampleRate;
     const targetSampleRate =
-        rawSampleRate >= 16000 && rawSampleRate <= 48000 ? rawSampleRate : 24000;
+        rawSampleRate >= 16000 && rawSampleRate <= 48000
+            ? rawSampleRate
+            : AUDIO_DSP_DEFAULTS.fallbackTtsSampleRate;
 
     let totalLengthSamples = 0;
     const itemLayouts: Array<{
@@ -262,9 +282,11 @@ export async function stitchAndEncodeChunksToMp3(
 
         const rawChannel = new Float32Array(buf.getChannelData(0));
         applyHighPass75Hz(rawChannel, buf.sampleRate);
-        applyRaisedCosineFades(rawChannel, buf.sampleRate, 15);
-        const targetLufs = item.isNarrator ? -16.5 : -18.0;
-        levelSamplesToLufs(rawChannel, buf.sampleRate, targetLufs, -1.5);
+        applyRaisedCosineFades(rawChannel, buf.sampleRate, AUDIO_DSP_DEFAULTS.fadeMs);
+        const targetLufs = item.isNarrator
+            ? AUDIO_DSP_DEFAULTS.narratorTargetLufs
+            : AUDIO_DSP_DEFAULTS.dialogueTargetLufs;
+        levelSamplesToLufs(rawChannel, buf.sampleRate, targetLufs, AUDIO_DSP_DEFAULTS.peakLimitDb);
 
         const chunkSamples = Math.round(buf.duration * targetSampleRate);
         let pauseSamples = 0;
@@ -405,7 +427,6 @@ export async function exportSceneAudioMp3({
     }
     const story = (getLiveStoryForAudio(initialStory) || initialStory) as AudioStoryLike;
     const sceneAudioStartTime = performance.now();
-    const sId = `${seqIdx}-${sceneIdx}`;
     logAudioStageStart(
         'scene_audio_export',
         `[Running] Export Scene Audio: Stage 1/5 Parsing Script & Dialogue Cues (Scene ${
@@ -414,11 +435,7 @@ export async function exportSceneAudioMp3({
         { seqIdx, sceneIdx }
     );
 
-    const proseObj = story?.prose?.[sId];
-    const proseText =
-        typeof proseObj === 'object' && proseObj !== null
-            ? proseObj.final || proseObj.draft || ''
-            : String(proseObj || '');
+    const proseText = sceneAudioText(story, Number(seqIdx), Number(sceneIdx));
 
     if (!proseText.trim()) {
         throw new Error('No drafted prose or script found for this scene.');
@@ -431,7 +448,7 @@ export async function exportSceneAudioMp3({
     };
     const backend = String(runSettings.backend || 'audiocpp');
 
-    if (backend === 'hybrid' || backend === 'audiocpp') {
+    if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') {
         if (onProgress) {
             onProgress({
                 current: 0,
@@ -489,15 +506,16 @@ export async function exportSceneAudioMp3({
                     renderRes?.masterWavBlob;
                 if (!renderRes || !masterBlob) return null;
                 const liveAfterRender = (getLiveStoryForAudio(story) || story) as AudioStoryLike;
-                const cleanStory = String(liveAfterRender?.title || 'Novel').replace(
-                    /[^a-zA-Z0-9_-]/g,
-                    '_'
-                );
                 const resolvedMime = masterBlob.type || 'audio/mpeg';
                 const ext = resolvedMime.includes('wav') ? 'wav' : 'mp3';
-                const fileName = `${cleanStory}_Seq${Number(seqIdx) + 1}_Scene${
-                    Number(sceneIdx) + 1
-                }_AudioDrama.${ext}`;
+                const seqNum = Number(seqIdx) + 1;
+                const sceneNum = Number(sceneIdx) + 1;
+                const fileName = buildStoryExportFilename(liveAfterRender, {
+                    format: `scene_mp3:${seqNum}.${sceneNum}`,
+                    scopeTag: formatSceneScopeTag(seqNum, sceneNum),
+                    ext,
+                    increment: triggerDownload !== false
+                });
                 if (triggerDownload !== false) {
                     downloadBlob(masterBlob, fileName);
                 }
@@ -729,7 +747,7 @@ export async function exportSceneAudioMp3({
     const stitchedMeta = await stitchAndEncodeChunksToMp3(workingChunks, {
         dialoguePauseMs,
         narratorPauseMs,
-        kbps: 128,
+        kbps: AUDIO_DSP_DEFAULTS.mp3BitrateKbps,
         returnMeta: true
     });
     const mp3Blob = stitchedMeta.blob;
@@ -746,21 +764,14 @@ export async function exportSceneAudioMp3({
         { sizeBytes: mp3Blob.size, totalChunks: workingChunks.length }
     );
 
-    const cleanStory =
-        String(story?.title || 'Story')
-            .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-            .trim() || 'Story';
-    const scenesMap = story?.scenes as Record<string, Array<{ title?: string }>> | undefined;
-    const sceneList = (scenesMap && (scenesMap[String(seqIdx)] || scenesMap[seqIdx])) || [];
-    const sceneItem = sceneList[sceneIdx] || {};
-    const cleanSceneTitle = String(
-        sceneItem.title || `Scene_${seqIdx + 1}.${sceneIdx + 1}`
-    )
-        .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-        .trim();
-    const fileName = `${cleanStory}_Scene_${seqIdx + 1}.${
-        sceneIdx + 1
-    }_${cleanSceneTitle}.${fallbackExt}`.replace(/\s+/g, '_');
+    const seqNum = Number(seqIdx) + 1;
+    const sceneNum = Number(sceneIdx) + 1;
+    const fileName = buildStoryExportFilename(story, {
+        format: `scene_mp3:${seqNum}.${sceneNum}`,
+        scopeTag: formatSceneScopeTag(seqNum, sceneNum),
+        ext: fallbackExt,
+        increment: triggerDownload !== false
+    });
 
     if (triggerDownload !== false) {
         downloadBlob(mp3Blob, fileName);
@@ -833,12 +844,7 @@ export async function exportSequenceAudioMp3({
         proseText: string;
     }> = [];
     sceneList.forEach((sceneItem, sIdx) => {
-        const sId = `${safeSeq}-${sIdx}`;
-        const proseObj = story?.prose?.[sId];
-        const proseText =
-            typeof proseObj === 'object' && proseObj !== null
-                ? proseObj.final || proseObj.draft || ''
-                : String(proseObj || '');
+        const proseText = sceneAudioText(story, Number(safeSeq), Number(sIdx));
         if (proseText && proseText.trim()) {
             validScenes.push({
                 sceneItem,
@@ -852,7 +858,10 @@ export async function exportSequenceAudioMp3({
         throw new Error(`No drafted prose found in any scene of Sequence ${seqNum} to export.`);
     }
 
-    const introSpoken = seqTitle ? `Sequence ${seqNum}: ${seqTitle}.` : `Sequence ${seqNum}.`;
+    const introSpoken = speakAs(
+        seqTitle ? `Sequence ${seqNum}: ${seqTitle}.` : `Sequence ${seqNum}.`,
+        story?.pronunciations
+    );
     const allChunks: TtsChunkInput[] = [
         {
             speaker: 'Narrator',
@@ -934,7 +943,7 @@ export async function exportSequenceAudioMp3({
         { cachedCount: initialCachedCount, uncachedCount: allChunks.length - initialCachedCount }
     );
 
-    if (backend === 'hybrid' || backend === 'audiocpp') {
+    if (backend === 'hybrid' || backend === 'drama3_lines' || backend === 'audiocpp') {
         if (onProgress) {
             onProgress({
                 current: 0,
@@ -979,18 +988,14 @@ export async function exportSequenceAudioMp3({
                 renderRes?.blob ||
                 renderRes?.masterWavBlob;
             if (renderRes && masterBlob) {
-                const cleanStory =
-                    String(story?.title || 'Story')
-                        .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                        .trim() || 'Story';
                 const seq = (story?.sequences || [])[safeSeq];
-                const cleanSeqTitle = String(seq?.title || `Sequence_${safeSeq + 1}`)
-                    .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-                    .trim();
-                const fileName = `${cleanStory}_Sequence_${safeSeq + 1}_${cleanSeqTitle}.mp3`.replace(
-                    /\s+/g,
-                    '_'
-                );
+                const resolvedSeqNum = Number(seq?.number) || safeSeq + 1;
+                const fileName = buildStoryExportFilename(story, {
+                    format: `seq_mp3:${resolvedSeqNum}`,
+                    scopeTag: formatSequenceScopeTag(resolvedSeqNum),
+                    ext: 'mp3',
+                    increment: triggerDownload !== false
+                });
 
                 if (triggerDownload !== false) {
                     downloadBlob(masterBlob, fileName);
@@ -1114,7 +1119,7 @@ export async function exportSequenceAudioMp3({
     const mp3Blob = (await stitchAndEncodeChunksToMp3(allChunks, {
         dialoguePauseMs: Number(settingsRec?.dialoguePauseMs ?? 240),
         narratorPauseMs: Number(settingsRec?.narratorPauseMs ?? 440),
-        kbps: 128
+        kbps: AUDIO_DSP_DEFAULTS.mp3BitrateKbps
     })) as Blob;
 
     logAudioStageComplete(
@@ -1127,13 +1132,12 @@ export async function exportSequenceAudioMp3({
         { sizeBytes: mp3Blob.size, totalChunks: allChunks.length }
     );
 
-    const cleanStory =
-        String(story?.title || 'Story')
-            .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-            .trim() || 'Story';
-    const cleanSeqTitle =
-        String(seqTitle).replace(/[^a-zA-Z0-9_\-\s]/g, '').trim() || `Sequence_${seqNum}`;
-    const fileName = `${cleanStory}_Sequence_${seqNum}_${cleanSeqTitle}.mp3`.replace(/\s+/g, '_');
+    const fileName = buildStoryExportFilename(story, {
+        format: `seq_mp3:${seqNum}`,
+        scopeTag: formatSequenceScopeTag(seqNum),
+        ext: 'mp3',
+        increment: triggerDownload !== false
+    });
 
     if (triggerDownload !== false) {
         downloadBlob(mp3Blob, fileName);
@@ -1160,6 +1164,22 @@ export async function exportSequenceAudioMp3({
     };
 }
 
+/** Thrown when stored clips hold room tone but no voice, so the export would be silent. */
+export class SilentAudioError extends Error {
+    readonly silentLabels: string[];
+
+    constructor(silentLabels: string[], totalClips: number) {
+        const shown = silentLabels.slice(0, 5).join(', ');
+        const rest = silentLabels.length > 5 ? ` and ${silentLabels.length - 5} more` : '';
+        super(
+            `${silentLabels.length} of ${totalClips} audio clips have no voice in them (${shown}${rest}). ` +
+                'The voice backend returned nothing when they were generated. Regenerate their audio, then export again.'
+        );
+        this.name = 'SilentAudioError';
+        this.silentLabels = silentLabels;
+    }
+}
+
 /**
  * Stitches an ordered list of existing audio Blobs (scene/sequence MP3/WAV blobs)
  * into a single MP3 Blob using streaming frame-aligned LAME encoding.
@@ -1173,7 +1193,8 @@ export async function stitchAudioBlobsToMp3(
         throw new Error('No audio clips available to stitch.');
     }
 
-    if (list.length === 1) {
+    const music = options.music || null;
+    if (list.length === 1 && !(music && list[0].musicCue)) {
         const singleBlob = list[0].blob;
         const mime = String(singleBlob.type || '').toLowerCase();
         if (mime.includes('mpeg') || mime.includes('mp3')) {
@@ -1189,7 +1210,7 @@ export async function stitchAudioBlobsToMp3(
         throw new Error('MP3 encoder library failed to initialize.');
     }
 
-    const kbps = options.kbps || 128;
+    const kbps = options.kbps || AUDIO_DSP_DEFAULTS.mp3BitrateKbps;
     const defaultPauseMs = options.defaultPauseMs ?? 2000;
     const endPaddingMs = options.endPaddingMs ?? 500;
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
@@ -1202,7 +1223,7 @@ export async function stitchAudioBlobsToMp3(
     const pcmBlock = new Int16Array(sampleBlockSize);
     const zeroBlock = new Int16Array(sampleBlockSize);
     let pcmBlockPos = 0;
-    let targetSampleRate = 44100;
+    let targetSampleRate: number = AUDIO_DSP_DEFAULTS.defaultSampleRate;
 
     const pushMp3Frame = (encoder: InstanceType<typeof lamejs.Mp3Encoder>, chunk: Int16Array): void => {
         const mp3buf = encoder.encodeBuffer(chunk);
@@ -1249,6 +1270,7 @@ export async function stitchAudioBlobsToMp3(
 
     try {
         let encodedClipCount = 0;
+        const silentLabels: string[] = [];
         for (let i = 0; i < list.length; i++) {
             const item = list[i];
             if (onProgress) {
@@ -1284,22 +1306,27 @@ export async function stitchAudioBlobsToMp3(
                 }
             }
 
-            if (audioBuf.sampleRate === targetSampleRate) {
-                for (let s = 0; s < monoSamples.length; s++) {
-                    pushFloatSample(monoSamples[s]);
+            if (!hasAudibleSpeech(monoSamples)) {
+                silentLabels.push(item.label || `Clip ${i + 1}`);
+            }
+            // Once one clip is known to be silent the export is going to fail, so the
+            // remaining clips are only measured, not encoded.
+            if (silentLabels.length > 0) continue;
+
+            let clipSamples = resampleMono(monoSamples, audioBuf.sampleRate, targetSampleRate);
+            if (music && item.musicCue) {
+                const bed = await music.render(item.musicCue, clipSamples.length / targetSampleRate);
+                if (bed) {
+                    clipSamples = mixMusicBed(
+                        clipSamples,
+                        resampleMono(bed.samples, bed.sampleRate, targetSampleRate),
+                        targetSampleRate,
+                        music.musicDb === undefined ? {} : { musicDb: music.musicDb }
+                    );
                 }
-            } else {
-                const ratio = audioBuf.sampleRate / targetSampleRate;
-                const outLen = Math.round(monoSamples.length / ratio);
-                for (let s = 0; s < outLen; s++) {
-                    const srcIdx = s * ratio;
-                    const idxFloor = Math.floor(srcIdx);
-                    const idxCeil = Math.min(monoSamples.length - 1, idxFloor + 1);
-                    const frac = srcIdx - idxFloor;
-                    const sample =
-                        monoSamples[idxFloor] * (1 - frac) + monoSamples[idxCeil] * frac;
-                    pushFloatSample(sample);
-                }
+            }
+            for (let s = 0; s < clipSamples.length; s++) {
+                pushFloatSample(clipSamples[s]);
             }
 
             encodedClipCount++;
@@ -1315,6 +1342,9 @@ export async function stitchAudioBlobsToMp3(
             await new Promise((r) => setTimeout(r, 0));
         }
 
+        if (silentLabels.length > 0) {
+            throw new SilentAudioError(silentLabels, list.length);
+        }
         if (encodedClipCount === 0 || !mp3encoder) {
             throw new Error('Failed to decode stored audio clips for MP3 stitching.');
         }

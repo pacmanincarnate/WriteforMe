@@ -1,7 +1,8 @@
 import React from 'react';
 import * as ReactDOMClient from 'react-dom/client';
 // Explicit imports for names this file used to pick up from window globals (Phase 7).
-import { applyThemeToDom, hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
+import { hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
+import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import { PROMPT_LOG_CAP } from '@/pipeline';
 import type { CallAiFn, PipelineRuntimeContext } from '@/pipeline';
 import { applyWorldUpdates } from '@/domain/continuity';
@@ -33,6 +34,7 @@ import { prepareLibraryStorySelection } from '@/domain/lifecycle';
 import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
 
 import { copyVerboseLogToClipboard } from '@/services/browser';
+import { exportSceneAudioDramaTxt, type StoryExportInput } from '@/services/export';
 
 import {
     diskSettingsVault,
@@ -42,7 +44,7 @@ import {
 } from '@/services/storage';
 import { EmbeddingService, VectorStore } from '@/services/rag';
 
-import { findCastIndexForChar, useActiveStory, useAutopilotControl, useAutopilotLoop, useArchetypeOptions, useAudioFollowState, useGenerationStatus, useNarrativeLensesToggle, useRelationshipMatrix, useSettingsDisclosures, useAudioProduction, useCustomNarrativeModes, useDirectivePlanEditors, useDirectiveWorkspaceState, useEditorialHarnessState, useEpistemicEditors, useLogDetailModal, useLoreBrowser, useLoreImport, useMcpBridge, useModelCatalog, useNovelIgnoreRules, useOutlineCollapseState, useOutlineExpansion, usePipelineViewState, useRagPanelState, useReaderController, useSceneWorkspaceState, useSetupDraft, useShellModals, useSlopConfig, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryImages, useStoryLibrary, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
+import { findCastIndexForChar, useActiveStory, useAppUpdates, useAutopilotControl, useAutopilotLoop, useDesktopBackends, useLocalEmbeddingModel, useLocalEmbeddingReindex, useArchetypeOptions, useAudioFollowState, useGenerationStatus, useNarrativeLensesToggle, useRelationshipMatrix, useSettingsDisclosures, useAudioProduction, useCustomNarrativeModes, useDirectivePlanEditors, useDirectiveWorkspaceState, useEditorialHarnessState, useEpistemicEditors, useLogDetailModal, useLoreBrowser, useLoreImport, useMcpBridge, useModelCatalog, useNovelIgnoreRules, useOutlineCollapseState, useOutlineExpansion, usePipelineViewState, useRagPanelState, useReaderController, useSceneWorkspaceState, useSetupDraft, useShellModals, useSlopConfig, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryImages, useStoryLibrary, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
 import {
     distillLore as orchestrateDistillLore,
     ingestLore as orchestrateIngestLore,
@@ -54,11 +56,14 @@ import {
     generateCharacterProfile as orchestrateGenerateCharacterProfile,
     runAgentWithEscalation as orchestrateRunAgentWithEscalation,
     initStory as orchestrateInitStory,
+    startNextBook as orchestrateStartNextBook,
     generateStoryArc as orchestrateGenerateStoryArc,
     generateActsAndSequences as orchestrateGenerateActsAndSequences,
     generateSequences as orchestrateGenerateSequences,
     generateScenes as orchestrateGenerateScenes,
     handleRunManualSlopClean as orchestrateHandleRunManualSlopClean,
+    rewritePassage as orchestrateRewritePassage,
+    buildWorldFromPitch as orchestrateBuildWorldFromPitch,
     handleCascadeSceneToProse as orchestrateHandleCascadeSceneToProse,
     runAudioDramaVoiceDirectorPass as orchestrateRunAudioDramaVoiceDirectorPass,
     writeSceneProse as orchestrateWriteSceneProse,
@@ -72,7 +77,8 @@ import {
     revertHarnessTransaction as orchestrateRevertHarnessTransaction,
     revertAllHarnessTransactions as orchestrateRevertAllHarnessTransactions,
     handleAutopilot as orchestrateHandleAutopilot,
-    runContinuousAutopilotStep as orchestrateRunContinuousAutopilotStep
+    runContinuousAutopilotStep as orchestrateRunContinuousAutopilotStep,
+    rebuildStorySoFar as orchestrateRebuildStorySoFar
 } from '@/pipeline';
 import {
     EditModal,
@@ -81,12 +87,14 @@ import {
     InterventionModal,
     CritiqueModal,
     LogDetailModal,
+    BackToTop,
     ToastNotification,
     StudioSidebar,
     StudioHeader,
     GesmPropositionModal,
     GesmBeliefModal,
-    IconPickerModal
+    IconPickerModal,
+    UpdateModal
 } from '@/components';
 import {
     CastView,
@@ -165,8 +173,29 @@ import {
 
             // Toasts and the Act / Sequence / Scene selection live in the UI store (Phase 7).
             const toast = useUiStore(s => s.toast);
+            const actionToasts = useUiStore(s => s.actionToasts);
             const showToast = useUiStore(s => s.showToast);
             const dismissToast = useUiStore(s => s.dismissToast);
+
+            // Automatic launch update check + Web hard-reload / Desktop download & install modal
+            const {
+                updateInfo,
+                isModalOpen: isUpdateModalOpen,
+                openModal: openUpdateModal,
+                closeModal: closeUpdateModal,
+                isChecking: isCheckingUpdates,
+                isApplying: isApplyingUpdate,
+                desktopState: desktopUpdaterState,
+                error: updateError,
+                hasAvailableUpdate,
+                checkForUpdates,
+                confirmUpdate,
+                cancelDownload: cancelUpdateDownload,
+                skipCurrentUpdate,
+                openReleaseNotes
+            } = useAppUpdates({ showToast });
+            useDesktopBackends({ showToast });
+            const localEmbeddingModel = useLocalEmbeddingModel();
 
             const setSelectedAct = useUiStore(s => s.setSelectedAct);
             const selectedSequence = useUiStore(s => s.selectedSequence);
@@ -234,6 +263,7 @@ import {
                 imageProvider, setImageProvider,
                 imageModel, setImageModel,
                 geminiImageModelsList, setGeminiImageModelsList,
+                openRouterImageModelsList, setOpenRouterImageModelsList,
                 isFetchingImageModels, setIsFetchingImageModels,
                 imageApiKey, setImageApiKey,
                 comfyUrl, setComfyUrl,
@@ -296,6 +326,8 @@ import {
                 openRouterMaxTokens, setOpenRouterMaxTokens,
                 nanoGptKey, setNanoGptKey,
                 nanoGptModel, setNanoGptModel,
+                anthropicKey, setAnthropicKey,
+                anthropicModel, setAnthropicModel,
                 koboldUrl, setKoboldUrl,
                 koboldModel, setKoboldModel,
                 codexUrl, setCodexUrl,
@@ -342,6 +374,7 @@ import {
                 saveModel,
                 deleteModel,
                 fetchGeminiImageModels,
+                fetchOpenRouterImageModels,
                 refreshCodexModels,
                 refreshClaudeModels,
                 refreshComfyInfo,
@@ -359,6 +392,8 @@ import {
                 imageApiKey,
                 geminiImageModelsList,
                 setGeminiImageModelsList,
+                openRouterImageModelsList,
+                setOpenRouterImageModelsList,
                 setIsFetchingImageModels,
                 comfyUrl,
                 setComfyStatus,
@@ -483,11 +518,6 @@ import {
             const theme = useSettingsStore(s => s.theme);
             const setTheme = useSettingsStore(s => s.setTheme);
 
-            useEffect(() => {
-                applyThemeToDom(theme);
-                localStorage.setItem("ellipsisprose_theme", theme);
-            }, [theme]);
-
             const toggleTheme = useSettingsStore(s => s.toggleTheme);
 
             const settingsTab = useUiStore(s => s.settingsTab);
@@ -509,7 +539,7 @@ import {
                 const handleSidebarShortcut = (event: KeyboardEvent) => {
                     const focused = document.activeElement;
                     if (!(event.ctrlKey || event.metaKey) || event.key !== '\\' || event.repeat) return;
-                    if (!window.matchMedia('(min-width: 768px)').matches) return;
+                    if (layoutWidthPx() < 768) return;
                     if (focused?.matches('input, textarea') || (focused instanceof HTMLElement && focused.isContentEditable)) return;
                     event.preventDefault();
                     setIsSidebarCollapsed(prev => !prev);
@@ -559,6 +589,10 @@ import {
                 inputWritingMode, setInputWritingMode,
                 inputBookType, setInputBookType,
                 inputCustomWords, setInputCustomWords,
+                inputSeriesOpener, setInputSeriesOpener,
+                inputSeriesTitle, setInputSeriesTitle,
+                inputSerial, setInputSerial,
+                inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset,
                 resetSetupDraftFields
             } = useSetupDraft();
             // World-building document import: Setup drafts and post-generation lore (Phase 6E-3).
@@ -571,7 +605,8 @@ import {
                 handleUpdateLoreFile,
                 handleRemoveLoreFile,
                 handleLoreImport,
-                handlePostGenLoreImport
+                handlePostGenLoreImport,
+                handleLorebookImport
             } = useLoreImport({
                 story, setStory, setWorldPrimer, showToast, setLoading, setLoadingStep,
                 ingestLoreBatch: (loreList, options) => ingestLoreBatch(handOff(loreList), options)
@@ -956,10 +991,6 @@ import {
                 }
             }, [loading]);
 
-
-
-            const fileInputRef = useRef<HTMLInputElement>(null);
-
             // RAG & Graph State
             // useRef's initial-value argument is evaluated on EVERY render - useRef(new VectorStore())
             // constructed (and discarded) a fresh instance, including an IndexedDB open, per render.
@@ -1079,6 +1110,10 @@ import {
                     inputWritingMode,
                     inputBookType,
                     inputCustomWords,
+                    inputSeriesOpener,
+                    inputSeriesTitle,
+                    inputSerial,
+                    inputSerialRotation, inputContentPreset,
                     importedLoreText
                 }),
                 clearSetupDraft,
@@ -1111,6 +1146,7 @@ import {
                     apiKey,
                     openRouterKey,
                     nanoGptKey,
+                    anthropicKey,
                     koboldUrl,
                     codexUrl,
                     claudeUrl,
@@ -1170,7 +1206,7 @@ import {
                 discardImportedLore();
                 if (loreInputRef.current) loreInputRef.current.value = '';
                 try {
-                    localStorage.removeItem("ellipsisprose_draft_lore_files");
+                    localStorage.removeItem(STORAGE_KEYS.draftLoreFiles);
                 } catch {
                     // Storage unavailable; nothing to remove.
                 }
@@ -1213,6 +1249,10 @@ import {
 
 
             const handleRunManualSlopClean = (seqIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[0], sceneIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[1]) => orchestrateHandleRunManualSlopClean(getPipelineCtx(), seqIdx, sceneIdx);
+
+            const handleRewritePassage = (request: CtxArgs<typeof orchestrateRewritePassage>[0]) => orchestrateRewritePassage(getPipelineCtx(), request);
+
+            const handleBuildWorld = (request: CtxArgs<typeof orchestrateBuildWorldFromPitch>[0]) => orchestrateBuildWorldFromPitch(getPipelineCtx(), request);
 
             const executeDirectivePlan = (planActions: CtxArgs<typeof orchestrateExecuteDirectivePlan>[0]) => orchestrateExecuteDirectivePlan(getPipelineCtx(), planActions);
 
@@ -1282,6 +1322,8 @@ import {
 
 
             const initStory = (isAutopilotOrEvent: CtxArgs<typeof orchestrateInitStory>[0] = false, options: CtxArgs<typeof orchestrateInitStory>[1] = {}) => orchestrateInitStory(getPipelineCtx(), isAutopilotOrEvent, options);
+            // Book series: creates the next book from the active story and builds its bible.
+            const startNextBook = (input: CtxArgs<typeof orchestrateStartNextBook>[0]) => orchestrateStartNextBook(getPipelineCtx(), input);
 
             // ============================================================================
             // TIER 1.1: STORY ARC PLANNER & TIER 1.2: STORY ARC REVIEWER
@@ -1300,6 +1342,7 @@ import {
             const ingestLoreBatch = (loreList: CtxArgs<typeof orchestrateIngestLoreBatch>[0], options: CtxArgs<typeof orchestrateIngestLoreBatch>[1] = {}) => orchestrateIngestLoreBatch(getPipelineCtx(), loreList, options);
 
             const rebuildRagIndex = () => orchestrateRebuildRagIndex(getPipelineCtx());
+            useLocalEmbeddingReindex(rebuildRagIndex, embeddingProvider === 'llamacpp');
 
             // Build Graph on Load/Change
             useEffect(() => {
@@ -1337,8 +1380,8 @@ import {
                 else if (embeddingProvider === 'nanogpt') key = nanoGptKey;
                 else if (embeddingProvider === 'koboldcpp' || embeddingProvider === 'codex') key = "";
 
-                embeddingService.current = new EmbeddingService(key, embeddingProvider, koboldUrl, codexUrl);
-            }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, codexUrl, embeddingProvider]);
+                embeddingService.current = new EmbeddingService(key, embeddingProvider, koboldUrl, codexUrl, localEmbeddingModel);
+            }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, codexUrl, embeddingProvider, localEmbeddingModel]);
 
 
 
@@ -1374,7 +1417,7 @@ import {
             publishAppGlobal('handleResetStoryStage', handleResetStoryStage);
 
             // Export (JSON, audio-drama script, EPUB) and file import (Phase 6E-3).
-            const { handleExport, handleExportAudioDramaTxt, handleExportEpub, handleImport } = useStoryTransfer({
+            const { handleExport, handleExportAudioDramaTxt, handleExportEpub, handleExportMarkdown, handleExportPdf, handleImport } = useStoryTransfer({
                 story, storyRef, setStory, setActiveStoryId, setLoadedImages, setPortraitReload, setView,
                 refreshLibrary, refreshAvailableSceneAudio, showToast, requestConfirm: handOff(requestConfirm),
                 dismissToast,
@@ -1523,6 +1566,9 @@ import {
             // ============================================================================
             // STORY SO FAR UPDATER
             // ============================================================================
+            const rebuildStorySoFar = async (): Promise<void> => {
+                await orchestrateRebuildStorySoFar(getPipelineCtx());
+            };
 
             // ============================================================================
             // TIER 3.1 & 3.2: SEQUENCE AGENT (LARGE)
@@ -1578,15 +1624,7 @@ import {
 
                 if (story.writing_mode === 'audio_drama') {
                     try {
-                        const blob = new Blob([text.trim()], { type: "text/plain" });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement("a");
-                        link.href = url;
-                        link.download = `${story.title ? story.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() : 'untitled'}_scene_${scene.number}_drama.txt`;
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        URL.revokeObjectURL(url);
+                        exportSceneAudioDramaTxt(story as StoryExportInput, seq + 1, sc + 1, text.trim());
                         showToast("Scene exported as Audio Drama txt.", "success");
                     } catch (err) {
                         showToast("Export failed: " + (err as Error).message, "error");
@@ -1654,12 +1692,14 @@ import {
                     geminiModel,
                     openRouterModel,
                     nanoGptModel,
+                    anthropicModel,
                     koboldModel,
                     codexModel,
                     claudeModel,
                     apiKey,
                     openRouterKey,
                     nanoGptKey,
+                    anthropicKey,
                     koboldUrl,
                     codexUrl,
                     claudeUrl,
@@ -1684,12 +1724,14 @@ import {
                     setGeminiModel,
                     setOpenRouterModel,
                     setNanoGptModel,
+                    setAnthropicModel,
                     setKoboldModel,
                     setCodexModel,
                     setClaudeModel,
                     setApiKey,
                     setOpenRouterKey,
                     setNanoGptKey,
+                    setAnthropicKey,
                     setKoboldUrl,
                     setCodexUrl,
                     setClaudeUrl,
@@ -1740,7 +1782,7 @@ import {
             };
 
             return (
-                <div className={`flex h-screen overflow-hidden font-sans ${theme === 'dark' ? 'dark bg-[#141416] text-[#F5F0E8]' : 'bg-void text-ink-900'}`} data-theme={theme}>
+                <div className={`flex h-screen overflow-hidden font-sans bg-void ${theme === 'dark' ? 'text-ink' : 'text-ink-900'}`}>
                     <StudioSidebar
                         view={view}
                         setView={setView}
@@ -1758,18 +1800,17 @@ import {
                         loading={loading}
                         continuousAutopilot={continuousAutopilot}
                         isAudioAutopilotRunning={isAudioAutopilotRunning}
-                        isAudioAutopilotQueued={isAudioAutopilotQueued}
-                        storyAudioSummary={handOff(storyAudioSummary)}
+                        isAudioAutopilotQueued={isAudioAutopilotQueued} storyAudioSummary={storyAudioSummary}
                         refreshLibrary={refreshLibrary}
-                        handleAutopilot={handleAutopilot}
-                        handleToggleAudioAutopilot={handleToggleAudioAutopilot}
+                        handleAutopilot={handleAutopilot} handleToggleAudioAutopilot={handleToggleAudioAutopilot}
                         enterReaderMode={enterReaderMode}
                         getSceneProseText={getSceneProseText}
                         getSceneAudioStatus={handOff(getSceneAudioStatus)}
-                        handleExportEpub={handleExportEpub}
-                        handleExportAudioDramaTxt={handleExportAudioDramaTxt}
-                        handleImport={handleImport}
-                        fileInputRef={fileInputRef}
+                        hasAvailableUpdate={hasAvailableUpdate}
+                        availableUpdateVersion={updateInfo?.latestVersion ?? null}
+                        isCheckingUpdates={isCheckingUpdates}
+                        onCheckForUpdates={() => { void checkForUpdates({ manual: true }); }}
+                        onOpenUpdateModal={openUpdateModal}
                     />
 
                     {/* MAIN CONTENT WORKSPACE */}
@@ -1782,7 +1823,6 @@ import {
                             toggleTheme={toggleTheme}
                             setIsSidebarOpen={setIsSidebarOpen}
                             refreshLibrary={refreshLibrary}
-                            enterReaderMode={enterReaderMode}
                             loading={loading}
                             loadingStep={loadingStep}
                             continuousAutopilot={continuousAutopilot}
@@ -1798,6 +1838,7 @@ import {
                         />
 
                         <main className={`flex-1 overflow-y-auto overflow-x-hidden ${view === 'reader' ? 'p-0 overflow-hidden' : 'p-4 md:p-8'}`}>
+                            <BackToTop />
                             {view === 'reader' && (
                                 <ReaderView
                                     story={story}
@@ -1919,6 +1960,15 @@ import {
                                     setInputBookType={setInputBookType}
                                     inputCustomWords={inputCustomWords}
                                     setInputCustomWords={setInputCustomWords}
+                                    inputSeriesOpener={inputSeriesOpener}
+                                    setInputSeriesOpener={setInputSeriesOpener}
+                                    inputSeriesTitle={inputSeriesTitle}
+                                    setInputSeriesTitle={setInputSeriesTitle}
+                                    inputSerial={inputSerial}
+                                    setInputSerial={setInputSerial}
+                                    inputSerialRotation={inputSerialRotation}
+                                    setInputSerialRotation={setInputSerialRotation}
+                                    inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset}
                                     inputWritingMode={inputWritingMode}
                                     setInputWritingMode={handOff(setInputWritingMode)}
                                     archetypeOptions={archetypeOptions}
@@ -1969,6 +2019,8 @@ import {
                                     handleExportEpub={handleExportEpub}
                                     handleDownloadStoryAudio={handleDownloadStoryAudio}
                                     handleExportAudioDramaTxt={handleExportAudioDramaTxt}
+                                    handleExportMarkdown={handleExportMarkdown}
+                                    handleExportPdf={handleExportPdf}
                                     isExportingStoryAudio={isExportingStoryAudio}
                                     isExportingSequenceAudio={isExportingSequenceAudio}
                                     isExportingSceneAudio={isExportingSceneAudio}
@@ -1978,6 +2030,8 @@ import {
                                     handleResetStoryStage={handleResetStoryStage}
                                     initStory={handOff(initStory)}
                                     generateStoryArc={handOff(generateStoryArc)}
+                                    rebuildStorySoFar={rebuildStorySoFar}
+                                    startNextBook={startNextBook}
                                     epistemicViewTab={epistemicViewTab}
                                     setEpistemicViewTab={setEpistemicViewTab}
                                     epistemicScrubberCoord={epistemicScrubberCoord}
@@ -2051,6 +2105,8 @@ import {
                                     isRebuildingRag={isRebuildingRag}
                                     rebuildRagIndex={rebuildRagIndex}
                                     handlePostGenLoreImport={handlePostGenLoreImport}
+                                    handleLorebookImport={handleLorebookImport}
+                                    buildWorld={handleBuildWorld}
                                     ingestLore={ingestLore}
                                     handleDeleteLore={handleDeleteLore}
                                     openEditModal={openEditModal}
@@ -2291,6 +2347,7 @@ import {
                                 runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
                                 setEditorialScopeSceneId={setEditorialScopeSceneId}
                                 handleRunManualSlopClean={handleRunManualSlopClean}
+                                handleRewritePassage={handleRewritePassage}
                                 handleAddStoryAllowlistItem={handleAddStoryAllowlistItem}
                                 handleRemoveStoryAllowlistItem={handleRemoveStoryAllowlistItem}
                                 openEditModal={openEditModal}
@@ -2405,6 +2462,10 @@ import {
                                 setNanoGptKey={setNanoGptKey}
                                 nanoGptModel={nanoGptModel}
                                 setNanoGptModel={setNanoGptModel}
+                                anthropicKey={anthropicKey}
+                                setAnthropicKey={setAnthropicKey}
+                                anthropicModel={anthropicModel}
+                                setAnthropicModel={setAnthropicModel}
                                 koboldUrl={koboldUrl}
                                 setKoboldUrl={setKoboldUrl}
                                 koboldModel={koboldModel}
@@ -2474,6 +2535,8 @@ import {
                                 setImageApiKey={setImageApiKey}
                                 geminiImageModelsList={geminiImageModelsList}
                                 fetchGeminiImageModels={handOff(fetchGeminiImageModels)}
+                                openRouterImageModelsList={openRouterImageModelsList}
+                                fetchOpenRouterImageModels={fetchOpenRouterImageModels}
                                 isFetchingImageModels={isFetchingImageModels}
                                 comfyUrl={comfyUrl}
                                 setComfyUrl={setComfyUrl}
@@ -2598,7 +2661,7 @@ import {
                             />
                         </main>
                         {/* TOAST NOTIFICATION */}
-                        <ToastNotification toast={handOff(toast)} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
+                        <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? [] : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
                     </div >
                     {/* GLOBAL EDIT MODAL */}
                     <EditModal
@@ -2682,6 +2745,19 @@ import {
                         setIsIconPickerOpen={setIsIconPickerOpen}
                         newModeIcon={newModeIcon}
                         setNewModeIcon={setNewModeIcon}
+                    />
+                    <UpdateModal
+                        isOpen={isUpdateModalOpen}
+                        updateInfo={updateInfo}
+                        desktopState={desktopUpdaterState}
+                        isApplying={isApplyingUpdate}
+                        error={updateError}
+                        isBusyGenerating={loading || continuousAutopilot}
+                        onConfirm={() => { void confirmUpdate(); }}
+                        onCancelDownload={() => { void cancelUpdateDownload(); }}
+                        onSkip={() => { void skipCurrentUpdate(); }}
+                        onClose={closeUpdateModal}
+                        onOpenReleaseNotes={openReleaseNotes}
                     />
                 </div>
             );

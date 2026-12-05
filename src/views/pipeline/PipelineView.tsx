@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { VIEW_LABELS } from '@/config';
 import { GitBranch, Headphones, Sparkles, Workflow } from '@/components';
 import {
     calculateStoryStats,
@@ -131,21 +132,8 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                 <div className="space-y-1 min-w-0">
                     <h2 className="text-2xl sm:text-3xl font-serif font-bold text-ink-900 flex items-center gap-2.5">
                         <Workflow className="text-gold-ink shrink-0" />
-                        <span>
-                            {pipelineDisplayMode === 'audio'
-                                ? 'Live Progress · Audio Production Studio'
-                                : pipelineDisplayMode === 'graph'
-                                  ? 'Narrative Generation Visual Pipeline'
-                                  : 'Live Progress · Novel Control Center'}
-                        </span>
+                        <span>{VIEW_LABELS.pipeline}</span>
                     </h2>
-                    {pipelineDisplayMode !== 'audio' && (
-                        <p className="text-xs text-ink-500">
-                            {pipelineDisplayMode === 'graph'
-                                ? 'Interactive 22-step cascading multi-agent workflow architecture & real-time log inspector.'
-                                : 'Real-time novel creation control center — watch progress across every phase without losing your place.'}
-                        </p>
-                    )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
@@ -162,7 +150,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                                 isGenerating ? 'bg-gold animate-ping' : 'bg-stone-400'
                             }`}
                         ></span>
-                        <span className="truncate max-w-[260px]">
+                        <span className="truncate max-w-[16.25rem]">
                             {isAudioAutopilotRunning
                                 ? `${audioAutopilotProgress?.currentSceneLabel || 'Audio'} · ${
                                       audioAutopilotProgress?.stageLabel || activeInfo.humanHeadline
@@ -210,16 +198,16 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                             />
                             <span>Audio Production</span>
                             {isAudioAutopilotRunning ? (
-                                <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-gold text-white animate-pulse">
+                                <span className="text-[0.59375rem] font-mono px-1.5 py-0.5 rounded-full bg-gold text-white animate-pulse">
                                     LIVE
                                 </span>
                             ) : isAudioAutopilotQueued ? (
-                                <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-ember-tint text-ember-800 border border-ember-edge">
+                                <span className="text-[0.59375rem] font-mono px-1.5 py-0.5 rounded-full bg-ember-tint text-ember-800 border border-ember-edge">
                                     QUEUED
                                 </span>
                             ) : audioProgress.totalDrafted > 0 ? (
                                 <span
-                                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                                    className={`text-[0.625rem] font-mono px-1.5 py-0.5 rounded-full ${
                                         pipelineDisplayMode === 'audio'
                                             ? 'bg-white/15 text-btn-ink'
                                             : 'bg-surface text-ink-600 border border-edge'

@@ -1,13 +1,13 @@
 /**
  * @module domain/continuity/contextBuilders
- * Sequence, Scene Planner, Beat History, Cast Profile, Boundary Guard,
- * and Archivist blueprint context formatters.
+ * Sequence, Scene Planner, Boundary Guard, and Archivist blueprint context formatters.
  */
 
+import { cleanCharacterNames } from './characterNames';
+import { formatSequenceCraftGuideXml } from '@/config';
 import type { CastMember, Story } from '@/types';
 import {
     STOPWORDS,
-    isSerializationPlaceholder,
     safeEscapeRegex,
     tokenMatch
 } from '@/utils';
@@ -64,9 +64,12 @@ ${sanitizedCast
             c.why_it_makes_sense ? `Why it makes sense: ${c.why_it_makes_sense}` : '',
             c.what_it_costs_them ? `Cost: ${c.what_it_costs_them}` : '',
             c.way_of_living ? `Way of living: ${c.way_of_living}` : '',
+            c.why_it_is_appealing ? `Why it is appealing: ${c.why_it_is_appealing}` : '',
             c.shared_outlook ? `Shared outlook: ${c.shared_outlook}` : '',
+            c.why_they_are_tempting ? `Why they are tempting: ${c.why_they_are_tempting}` : '',
             c.the_hidden_trap ? `Hidden trap: ${c.the_hidden_trap}` : '',
             c.how_they_ended_up ? `How they ended up: ${c.how_they_ended_up}` : '',
+            c.human_sympathy ? `Human sympathy: ${c.human_sympathy}` : '',
             c.the_wake_up_call ? `Wake-up call: ${c.the_wake_up_call}` : ''
         ]
             .filter(Boolean)
@@ -76,14 +79,17 @@ ${sanitizedCast
     .join('\n')}
 </active_character_profiles>
 
-${buildCharacterArcsBlock(sanitizedStory)}
+${buildCharacterArcsBlock(sanitizedStory, { includeCornerRole: false })}
 
 <character_relationships>
 ${buildRelationshipFrictionBlock(sanitizedCast, rels)}
 </character_relationships>
 
 <continuity_ledger>
-${formatContinuityLedgerForPrompt(sanitizedStory)}
+${formatContinuityLedgerForPrompt(sanitizedStory, {
+    sequence: Number(currentSeqNum || 1),
+    activeCast: sanitizedCast
+})}
 </continuity_ledger>
 
 <act_descriptions>
@@ -120,7 +126,9 @@ ${acts
     })
     .join('\n\n')}
 </act_descriptions>
-${getAuthorNoteXml(sanitizedStory)}`;
+${getAuthorNoteXml(sanitizedStory)}
+
+${formatSequenceCraftGuideXml()}`;
 }
 
 /** Extracts the trailing `wordLimit` words of a prose string or entry object. */
@@ -159,27 +167,9 @@ export function getSequenceScenesList(
 /** Formats present cast names for a scene object while filtering placeholder tokens. */
 export function formatSceneCharactersList(sc: Record<string, unknown> | null | undefined = {}): string {
     if (!sc) return '';
-    const toCleanList = (val: unknown): string[] => {
-        if (Array.isArray(val)) {
-            return val
-                .map((x) =>
-                    typeof x === 'string'
-                        ? x.trim()
-                        : ((x as Record<string, unknown>)?.name || String(x || '')).toString().trim()
-                )
-                .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
-        }
-        if (typeof val === 'string') {
-            return val
-                .split(/[,;\n]+/)
-                .map((s) => s.trim().replace(/^-\s*/, ''))
-                .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
-        }
-        return [];
-    };
+    const toCleanList = cleanCharacterNames;
     const pres = toCleanList(sc.characters_present);
-    const names = pres.length > 0 ? pres : toCleanList(sc.cast_names);
-    return names.join(', ');
+    return pres.join(', ');
 }
 
 /** Compiles cross-sequence handoff, lookahead anti-preemption guard, and continuity context for Scene Planning. */
@@ -223,14 +213,17 @@ export function buildScenePlannerContinuityBlock(
                           )
                               .slice(0, 220)
                               .trim();
-                          return `  - Scene ${sc.number || `${prevSeqNum}.${idx + 1}`}: "${sc.title || 'Untitled'}" | Setting: ${sc.setting || 'Unspecified'} | Cast Present: ${chars}\n    Key Events: ${summary}${sc.exit_hook ? `\n    Exit Hook: ${sc.exit_hook}` : ''}`;
+                          const exitCond = String(sc.exit_conditions || '').trim();
+                          const exitHook = String(sc.exit_hook || '').trim();
+                          const exitCondLine =
+                              exitCond && exitCond !== exitHook
+                                  ? `\n    Exit Conditions: ${exitCond}`
+                                  : '';
+                          const exitHookLine = exitHook ? `\n    Exit Hook: ${exitHook}` : '';
+                          return `  - Scene ${sc.number || `${prevSeqNum}.${idx + 1}`}: "${sc.title || 'Untitled'}" | Setting: ${sc.setting || 'Unspecified'} | Cast Present: ${chars}\n    Key Events: ${summary}${exitCondLine}${exitHookLine}`;
                       })
                       .join('\n')
                 : '  (No scene blueprints planned yet for previous sequence.)';
-
-        const lastPrevDetails = lastPrevScene
-            ? `Final Scene of Previous Sequence (${lastPrevScene.number || `${prevSeqNum}.${prevSeqScenes.length}`}: "${lastPrevScene.title || 'Untitled'}"):\n  - POV Character: ${lastPrevScene.pov_character || 'Unspecified'}\n  - Setting: ${lastPrevScene.setting || 'Unspecified'}\n  - Characters Present: ${formatSceneCharactersList(lastPrevScene) || 'Unspecified'}\n  - Scene Events: ${lastPrevScene.scene_events || lastPrevScene.objective || lastPrevScene.goal || 'Unspecified'}\n  - Exit Hook: ${lastPrevScene.exit_hook || prevSeq.ending_hook || 'Unspecified'}`
-            : `Previous Sequence Ending Hook: ${prevSeq.ending_hook || 'Not specified.'}`;
 
         prevSeqBlock = `<previous_sequence_handoff>
 Previous Sequence ${prevSeqNum}: "${prevSeq.title || `Sequence ${prevSeqNum}`}"
@@ -240,8 +233,6 @@ Previous Sequence ${prevSeqNum}: "${prevSeq.title || `Sequence ${prevSeqNum}`}"
 
 Scenes Already Established in Sequence ${prevSeqNum} (Cast Introductions & Events Already Completed):
 ${prevScenesSummary}
-
-${lastPrevDetails}
 ${prevProseTail ? `\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
 
 MANDATORY ENTRY ALIGNMENT FOR SCENE ${seqNum}.1:
@@ -291,11 +282,38 @@ CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
         })
         .filter(Boolean);
 
+    const fullCast = Array.isArray(storyState.cast) ? storyState.cast : [];
+    const seqCastTokens = [
+        ...(Array.isArray(liveSeq.characters) ? liveSeq.characters : []),
+        ...(Array.isArray(liveSeq.active_cast) ? liveSeq.active_cast : []),
+        ...(liveSeq.pov_character ? [liveSeq.pov_character] : []),
+        ...(Array.isArray(liveSeq.scenes)
+            ? liveSeq.scenes.flatMap((sc) =>
+                  sc && typeof sc === 'object' && Array.isArray((sc as Record<string, unknown>).characters_present)
+                      ? ((sc as Record<string, unknown>).characters_present as unknown[])
+                      : []
+              )
+            : [])
+    ]
+        .map((v) => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+    const matchedSeqCast =
+        seqCastTokens.length > 0
+            ? fullCast.filter((c) => {
+                  const cName = String(c?.name || '').trim().toLowerCase();
+                  const cId = String(c?.id || '').trim().toLowerCase();
+                  return seqCastTokens.some(
+                      (tok) => (cName && (cName === tok || cName.includes(tok) || tok.includes(cName))) || (cId && cId === tok)
+                  );
+              })
+            : [];
+    const scopedLedgerCast = matchedSeqCast.length > 0 ? matchedSeqCast : fullCast;
+
     const ledgerText = formatContinuityLedgerForPrompt(storyState, {
         sequence: seqNum,
         scene: 1,
         act: liveSeq.parent_act,
-        activeCast: storyState.cast || []
+        activeCast: scopedLedgerCast
     });
 
     const activeContinuityBlock = `<story_so_far_and_active_continuity>
@@ -313,6 +331,69 @@ ${ledgerText || 'No active continuity ledger items yet.'}
 </story_so_far_and_active_continuity>`;
 
     return `<sequence_boundary_and_continuity_context>\n${prevSeqBlock}\n\n${nextSeqBlock}\n\n${activeContinuityBlock}\n</sequence_boundary_and_continuity_context>`;
+}
+
+/**
+ * Detects pre-catalyst scenes inside Sequence 1 so opening scenes stay 100% immersed in their
+ * everyday micro-arc without leaking later Inciting Incident plot beats via lookahead context.
+ */
+export function isPreCatalystSequenceOneScene({
+    storyToUse = {},
+    seq = 0,
+    s = 0,
+    effectiveScenes,
+    effectiveSeqData
+}: {
+    storyToUse?: Partial<Story> & Record<string, unknown>;
+    seq?: number;
+    s?: number;
+    effectiveScenes?: Array<Record<string, unknown>>;
+    effectiveSeqData?: Record<string, unknown> | null;
+} = {}): boolean {
+    const scenes =
+        Array.isArray(effectiveScenes) && effectiveScenes.length > 0
+            ? effectiveScenes
+            : getSequenceScenesList(storyToUse, seq);
+    const seqObj =
+        effectiveSeqData ||
+        ((storyToUse.sequences || [])[seq] as Record<string, unknown> | undefined) || {
+            number: seq + 1
+        };
+    const seqNum = Number(seqObj.number || seq + 1);
+    if (seqNum !== 1 || scenes.length <= 1) return false;
+
+    const catalystReference = `${String(storyToUse.inciting_incident || '')} ${String(seqObj.sequence_climax || '')}`
+        .toLowerCase()
+        .trim();
+    const refTokens = new Set(
+        catalystReference
+            .split(/[^a-z0-9]+/)
+            .filter((t) => t.length >= 4 && !STOPWORDS.has(t))
+    );
+
+    let catalystIdx = -1;
+    for (let idx = 0; idx < scenes.length; idx++) {
+        const sc = scenes[idx] || {};
+        const scText = `${String(sc.title || '')} ${String(sc.goal || sc.objective || '')} ${String(sc.scene_events || '')} ${String(sc.the_hinge_moment || '')}`.toLowerCase();
+        if (/\b(?:inciting incident|inciting disruption|catalyst|point of no return)\b/i.test(scText)) {
+            catalystIdx = idx;
+            break;
+        }
+        if (refTokens.size >= 3) {
+            let hits = 0;
+            for (const tok of refTokens) {
+                if (tokenMatch(scText, tok)) hits++;
+            }
+            if (hits >= Math.min(3, Math.ceil(refTokens.size * 0.4))) {
+                catalystIdx = idx;
+                break;
+            }
+        }
+    }
+
+    if (catalystIdx === 0) return false;
+    if (catalystIdx < 0) catalystIdx = scenes.length - 1;
+    return s < catalystIdx;
 }
 
 /** Builds anti-preemption and terminal handoff guard metadata for the Writing and Auditing Agents. */
@@ -356,6 +437,16 @@ export function buildUpcomingBoundaryGuardInfo({
             scene.exit_hook ||
             scene.exit_conditions ||
             `Lead directly into Scene ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}").`;
+        const gateSeq1 = isPreCatalystSequenceOneScene({
+            storyToUse,
+            seq,
+            s,
+            effectiveScenes,
+            effectiveSeqData
+        });
+        const upcomingEventsLine = gateSeq1
+            ? `- Sequence 1 Context Gate: [Future scene plot turns are intentionally masked for this early Sequence 1 scene so attention gravity does not rush the opening status quo. Focus 100% on dramatizing THIS scene's own everyday micro-arc, demonstrated equilibrium, and exit hook without foreshadowing or staging later disruptions.]`
+            : `- Reserved Upcoming Events / Premise: ${nextEvents}`;
         const xmlBlock = `<upcoming_boundary_and_handoff_guard>
 [NEXT SCENE WITHIN SEQUENCE ${seqNum} — ANTI-PREEMPTION & HANDOFF TARGET]:
 - Upcoming Scene: ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}")
@@ -363,13 +454,16 @@ export function buildUpcomingBoundaryGuardInfo({
 - Upcoming POV / Cast: POV ${nextSceneInSeq.pov_character || 'Unspecified'} | Present: ${nextChars}
 - Upcoming Transition Jump: ${nextSceneInSeq.transition_jump || 'Direct continuation'}
 - Upcoming Entrance Conditions: ${nextSceneInSeq.entrance_conditions || 'Standard entrance'}
-- Reserved Upcoming Events / Premise: ${nextEvents}
+${upcomingEventsLine}
 
 MANDATORY PROSE BOUNDARY RULES:
 1. ANTI-PREEMPTION: Do NOT dramatize, resolve, or prematurely trigger events, discoveries, or character introductions reserved for Upcoming Scene ${nextNum}.
 2. TERMINAL HANDOFF ALIGNMENT: Conclude this scene on its planned exit hook (${exitTarget}) so the characters end in a location and situational state compatible with Scene ${nextNum}.
 </upcoming_boundary_and_handoff_guard>`;
-        const auditSummary = `Next Scene ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}"): Setting="${nextSceneInSeq.setting || ''}", Cast="${nextChars}", Entrance="${nextSceneInSeq.entrance_conditions || ''}", Reserved Events="${String(nextEvents).slice(0, 250)}". Required Exit Hook: "${exitTarget}".`;
+        const auditEventsText = gateSeq1
+            ? '[Masked for Sequence 1 status-quo context gate]'
+            : String(nextEvents).slice(0, 250);
+        const auditSummary = `Next Scene ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}"): Setting="${nextSceneInSeq.setting || ''}", Cast="${nextChars}", Entrance="${nextSceneInSeq.entrance_conditions || ''}", Reserved Events="${auditEventsText}". Required Exit Hook: "${exitTarget}".`;
         return { xmlBlock, auditSummary, isSequenceBoundary: false };
     }
 
@@ -423,176 +517,6 @@ This is the closing scene of Sequence ${seqNum} and the novel. Bring the scene t
         auditSummary: `Final scene of novel (Seq ${seqNum}). Exit hook: ${scene.exit_hook || effectiveSeqData.ending_hook || 'Closing resolution'}`,
         isSequenceBoundary: false
     };
-}
-
-/** Condenses older choreographed beats while keeping the trailing 3 beats full-detail for chunked Beat Agents. */
-export function formatChoreographedBeatHistory(accumulatedBeats: unknown[] = []): string {
-    if (!Array.isArray(accumulatedBeats) || accumulatedBeats.length === 0) return '';
-    const cleanBeats = accumulatedBeats.filter(Boolean);
-    if (cleanBeats.length === 0) return '';
-    const total = cleanBeats.length;
-    const cutoff = Math.max(0, total - 3);
-
-    return cleanBeats
-        .map((rawBeat, idx) => {
-            const b =
-                typeof rawBeat === 'object' && rawBeat !== null
-                    ? (rawBeat as Record<string, unknown>)
-                    : null;
-            const beatNum = b && b.number ? b.number : idx + 1;
-            if (idx < cutoff) {
-                const desc = b
-                    ? b.action_description || b.description || b.action || 'Action'
-                    : typeof rawBeat === 'string'
-                      ? rawBeat
-                      : 'Action';
-                const charPrefix = b && b.initiator ? `[${b.initiator}] ` : '';
-                return `[Beat ${beatNum}]: ${charPrefix}${desc}`;
-            }
-            if (!b) {
-                return `[Beat ${beatNum}]: ${typeof rawBeat === 'string' ? rawBeat : 'Action'}`;
-            }
-            const beatType = b.beat_type || 'DRAMATIC';
-            const actionText = String(b.action || '');
-            const reactionText = String(b.reaction || '');
-            const primaryAction = actionText || b.action_description || b.description || 'Action';
-            const charLabel = b.initiator
-                ? `${b.initiator}${b.reactor && b.reactor !== '—' ? ` → ${b.reactor}` : ''}`
-                : '';
-            const lines = [
-                `[Beat ${beatNum}] (${beatType})${charLabel ? ` ${charLabel}` : ''}: ${primaryAction}${reactionText ? ` -> ${reactionText}` : ''}`
-            ];
-            const tactic = b.tactic || b.char_A_tactic;
-            if (tactic) lines.push(`Tactic: ${tactic}`);
-            if (b.subtext) lines.push(`Subtext: ${b.subtext}`);
-            if (b.power_shift) lines.push(`Power Shift: ${b.power_shift}`);
-            if (b.participants) lines.push(`Other Participants: ${b.participants}`);
-            if (b.anchor && b.anchor !== '—') lines.push(`Anchor: ${b.anchor}`);
-            const summary = b.action_description || b.description;
-            if (
-                summary &&
-                actionText &&
-                summary !== actionText &&
-                summary !== `${actionText} -> ${reactionText}` &&
-                summary !== `[${b.tactic || b.char_A_tactic}] ${actionText} -> ${reactionText}`
-            ) {
-                lines.push(`Action Summary: ${summary}`);
-            }
-            return lines.join('\n');
-        })
-        .join('\n\n');
-}
-
-/** Filters cast deep_profile blocks to characters appearing in the target sequence scenes. */
-export function formatSequenceCastProfiles(
-    storyState: Partial<Story> = {},
-    sequenceScenes: Array<Record<string, unknown>> | Record<string, unknown> = []
-): string {
-    const rawCast = storyState?.cast || [];
-    if (!Array.isArray(rawCast) || rawCast.length === 0) return 'No character profiles recorded.';
-    const cast = rawCast.filter(Boolean) as Array<CastMember & Record<string, unknown>>;
-    if (cast.length === 0) return 'No character profiles recorded.';
-
-    const seqCharKeys = new Set<string>();
-    const rawScenes = Array.isArray(sequenceScenes)
-        ? sequenceScenes
-        : sequenceScenes
-          ? [sequenceScenes]
-          : [];
-    const cleanScenes = rawScenes.filter(Boolean);
-    cleanScenes.forEach((sc) => {
-        const collectField = (v: unknown): unknown[] =>
-            Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]+/) : [];
-        const charPool = [
-            ...collectField(sc.cast_names),
-            ...collectField(sc.characters_present),
-            ...collectField(sc.cast_ids),
-            ...collectField(sc.characters),
-            ...collectField(sc.cast)
-        ];
-        charPool.forEach((c) => {
-            if (typeof c === 'string') {
-                const clean = c.trim().toLowerCase();
-                if (clean) {
-                    seqCharKeys.add(clean);
-                    const stripped = clean.replace(/^(?:the|a|an)\s+/i, '').trim();
-                    if (stripped && stripped.length >= 2) seqCharKeys.add(stripped);
-                }
-            } else if (c && typeof c === 'object') {
-                const cObj = c as Record<string, unknown>;
-                if (cObj.id) seqCharKeys.add(String(cObj.id).trim().toLowerCase());
-                if (cObj.name) {
-                    const clean = String(cObj.name).trim().toLowerCase();
-                    seqCharKeys.add(clean);
-                    const stripped = clean.replace(/^(?:the|a|an)\s+/i, '').trim();
-                    if (stripped && stripped.length >= 2) seqCharKeys.add(stripped);
-                }
-            }
-        });
-    });
-
-    const sceneText = cleanScenes
-        .map((sc) => `${sc.title || ''} ${sc.scene_events || ''} ${sc.objective || sc.goal || ''} ${sc.setting || ''}`)
-        .join(' ')
-        .toLowerCase();
-
-    return cast
-        .map((c) => {
-            const cName = String(c.name || '').trim().toLowerCase();
-            const cId = String(c.id || '').trim().toLowerCase();
-            const cAliases = (
-                Array.isArray(c.aliases)
-                    ? (c.aliases as unknown[])
-                    : Array.isArray(c.details?.aliases)
-                      ? (c.details!.aliases as unknown[])
-                      : []
-            ).map((a) => String(a).trim().toLowerCase());
-            let isInSeq = false;
-
-            if (seqCharKeys.size > 0) {
-                isInSeq =
-                    (Boolean(cId) && seqCharKeys.has(cId)) ||
-                    (Boolean(cName) && seqCharKeys.has(cName)) ||
-                    cAliases.some((a) => seqCharKeys.has(a));
-                if (!isInSeq && cName) {
-                    const parts = cName.split(/\s+/);
-                    isInSeq = parts.some(
-                        (p) => p.length >= 2 && !STOPWORDS.has(p) && seqCharKeys.has(p)
-                    );
-                }
-            }
-
-            if (!isInSeq && sceneText.length > 0 && cName) {
-                if (
-                    tokenMatch(sceneText, cName) ||
-                    cAliases.some((a) => tokenMatch(sceneText, a))
-                ) {
-                    isInSeq = true;
-                } else {
-                    const parts = cName.split(/\s+/);
-                    isInSeq = parts.some(
-                        (p) => p.length >= 2 && !STOPWORDS.has(p) && tokenMatch(sceneText, p)
-                    );
-                }
-            }
-
-            const flaw = c.core_flaw || c.details?.history || 'Unspecified flaw';
-            const desire = c.core_desire || c.details?.goals || 'Unspecified desire';
-            const cadence = c.vocal_cadence || c.voice_sample || 'Standard rhythm and tone';
-            const role = c.role || 'Character';
-
-            if (isInSeq) {
-                const deep =
-                    c.details?.deep_profile ||
-                    c.interview_psychology ||
-                    c.deep_profile ||
-                    c.details?.personality ||
-                    'No additional notes';
-                return `- ${c.name || 'Character'} (${role}): Flaw: ${flaw}, Desire: ${desire}, Cadence: ${cadence}\n  <deep_profile>\n${deep}\n  </deep_profile>`;
-            }
-            return `- ${c.name || 'Character'} (${role}): Flaw: ${flaw}, Desire: ${desire}, Cadence: ${cadence}`;
-        })
-        .join('\n');
 }
 
 /** Formats hard facts, state changes, and relationship shifts planned inside a scene blueprint. */

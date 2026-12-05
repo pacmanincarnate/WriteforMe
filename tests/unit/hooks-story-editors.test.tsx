@@ -213,11 +213,10 @@ describe('sceneEditing: blueprint edits', () => {
     it('resolves cast edits by id or name, de-duplicated', () => {
         const story = makeStory();
         const { story: next, changedFields } = applySceneBlueprintUpdate(story, 0, 0, {
-            cast_names: 'C2, mara; Mara\n- Stranger'
+            characters_present: 'C2, mara; Mara\n- Stranger'
         });
         const scene = next.scenes?.['0'][0];
         expect(scene?.characters_present).toEqual(['Ilse', 'Mara', 'Stranger']);
-        expect(scene?.cast_names).toEqual(['Ilse', 'Mara', 'Stranger']);
         expect(changedFields).toContain('characters_present');
     });
 

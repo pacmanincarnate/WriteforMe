@@ -38,7 +38,7 @@ export function EditModal({ isOpen, title, value = '', onConfirm, onCancel }: Ed
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 backdrop-blur-sm p-4 animate-fade-in"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/75 p-4"
             onClick={onCancel}
         >
             <div
@@ -66,9 +66,9 @@ export function EditModal({ isOpen, title, value = '', onConfirm, onCancel }: Ed
                         placeholder="Enter text here..."
                         autoFocus
                     />
-                    <div className="flex justify-between items-center text-[11px] text-ink-500 mt-2 px-1">
+                    <div className="flex justify-between items-center text-[0.6875rem] text-ink-500 mt-2 px-1">
                         <span>Markdown &amp; raw text supported</span>
-                        <span className="font-mono text-[10px] text-ink-400">Ctrl+Enter to save</span>
+                        <span className="font-mono text-[0.625rem] text-ink-400">Ctrl+Enter to save</span>
                     </div>
                 </div>
                 <div className="p-4 border-t border-edge-soft bg-inset flex justify-end gap-3">

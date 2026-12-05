@@ -15,14 +15,37 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { buildStaleReason } = require('./build-freshness');
+
+(function ensureModernNode() {
+    if (process.env.ELLIPSISPROSE_REEXEC_NODE === '1') return;
+    const [maj, min] = String(process.versions.node || '0.0').split('.').map(Number);
+    if (maj > 20 || (maj === 20 && min >= 19)) return;
+    const hermesNode =
+        process.platform === 'win32' && process.env.LOCALAPPDATA
+            ? path.join(process.env.LOCALAPPDATA, 'hermes', 'node', 'node.exe')
+            : '';
+    if (!hermesNode || !fs.existsSync(hermesNode)) return;
+    const nodeDir = path.dirname(hermesNode);
+    const env = { ...process.env, ELLIPSISPROSE_REEXEC_NODE: '1' };
+    const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path') || 'Path';
+    env[pathKey] = [nodeDir, env[pathKey]].filter(Boolean).join(path.delimiter);
+    const res = spawnSync(hermesNode, [__filename, ...process.argv.slice(2)], {
+        cwd: __dirname,
+        stdio: 'inherit',
+        env
+    });
+    process.exit(res.status ?? 1);
+})();
 
 const ROOT_DIR = __dirname;
+const PORTS = require('./src/config/ports.json');
 
 function parseArgs(argv) {
     const opts = {
-        webPort: Number(process.env.PORT || 3000),
-        bridgePort: Number(process.env.AUDIO_STUDIO_BRIDGE_PORT || 5020),
-        daemonPort: Number(process.env.AUDIOCPP_PORT || 8080),
+        webPort: Number(process.env.PORT || PORTS.web),
+        bridgePort: Number(process.env.AUDIO_STUDIO_BRIDGE_PORT || PORTS.audioStudioBridge),
+        daemonPort: Number(process.env.AUDIOCPP_PORT || PORTS.audioCpp),
         openBrowser: true,
         startBridge: true,
         prewarmAudio: process.env.ELLIPSISPROSE_PREWARM_AUDIO !== '0',
@@ -166,9 +189,13 @@ async function main() {
     }
 
     // 1. Ensure dist/ is built before launching server.js
-    const distIndex = path.join(ROOT_DIR, 'dist', 'index.html');
-    if (!fs.existsSync(distIndex)) {
-        console.log('[Build] dist/index.html not found — running Vite production build...');
+    const staleReason = buildStaleReason(ROOT_DIR);
+    if (staleReason) {
+        console.log(
+            staleReason === 'missing'
+                ? '[Build] dist/index.html not found — running Vite production build...'
+                : '[Build] The code is newer than the build — rebuilding...'
+        );
         const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
         const buildRes = spawnSync(npmCmd, ['run', 'build'], {
             cwd: ROOT_DIR,
@@ -193,6 +220,13 @@ async function main() {
         spawnDetachedService('EllipsisProse Web Server', 'server.js', [], { PORT: String(opts.webPort) });
         await waitForHttpReady(localWebCheckUrl, 15000);
         console.log(`[Web] Ready at ${appUrl}`);
+    }
+
+    // Keep the presets of a locally installed Audio.cpp server in step with audiocpp/*.json.
+    try {
+        require('./scripts/setup-audiocpp.cjs').refreshConfigs(ROOT_DIR);
+    } catch (cfgErr) {
+        console.warn(`[Audio.cpp] Could not refresh local presets: ${cfgErr.message}`);
     }
 
     // 2. Audio Studio Bridge (audio-studio-bridge.js)
@@ -256,7 +290,7 @@ async function main() {
                 console.warn(`[Audio.cpp] Pre-warm notice: ${warmErr.message}`);
             }
         } else {
-            console.log('[Audio.cpp] Executable not detected automatically; skipping Wave 1 pre-warm (set AUDIOCPP_DIR in backends.local.cmd if needed).');
+            console.log('[Audio.cpp] The voice server is not installed, so audio drama will not work. Run "Download Audio Models.bat" to install it.');
         }
     }
 

@@ -39,6 +39,7 @@ export function normalizeSlopConfig(
         if (typeof rawConfig.enableUpstreamNameAudit === 'boolean') {
             base.enableUpstreamNameAudit = rawConfig.enableUpstreamNameAudit;
         }
+        if (typeof rawConfig.enableNameBank === 'boolean') base.enableNameBank = rawConfig.enableNameBank;
         if (rawConfig.emDashMode === 'off' || rawConfig.emDashMode === 'density' || rawConfig.emDashMode === 'strict') {
             base.emDashMode = rawConfig.emDashMode;
         }
@@ -204,7 +205,9 @@ export function buildEffectiveSlopData(
             id: p.id,
             title: p.title,
             severity: pSev,
-            note: p.note || ''
+            note: p.note || '',
+            ...(typeof p.regex === 'string' && p.regex ? { regex: p.regex } : {}),
+            ...(typeof p.flags === 'string' && p.flags ? { flags: p.flags } : {})
         };
     });
 
@@ -250,7 +253,9 @@ export function exportSlopConfigAsJson(slopConfig?: SlopConfig | null) {
             id: p.id,
             title: p.title,
             severity: p.severity,
-            note: p.note
+            note: p.note,
+            ...(p.regex ? { regex: p.regex } : {}),
+            ...(p.flags ? { flags: p.flags } : {})
         })),
         density: eff.density
     };
@@ -300,10 +305,7 @@ export function buildStoryGrandfatherSet(
         }
 
         if (includeCast) {
-            const castArr = [
-                ...(Array.isArray(story.cast) ? story.cast : []),
-                ...(Array.isArray(story.characters) ? story.characters : [])
-            ];
+            const castArr = Array.isArray(story.cast) ? story.cast : [];
             for (let ci = 0; ci < castArr.length; ci++) {
                 const ch = castArr[ci] as (Record<string, unknown> | string | null | undefined);
                 if (!ch) continue;

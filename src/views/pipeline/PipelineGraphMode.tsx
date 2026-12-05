@@ -123,10 +123,10 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                                 }`}
                                             >
                                                 <div className="flex items-center justify-between gap-2 mb-2">
-                                                    <span className="step-num text-[11px] font-bold text-gold-ink bg-gold-tint px-2.5 py-0.5 rounded-full border border-gold-edge font-mono">
+                                                    <span className="step-num text-[0.6875rem] font-bold text-gold-ink bg-gold-tint px-2.5 py-0.5 rounded-full border border-gold-edge font-mono">
                                                         Step {step.id}
                                                     </span>
-                                                    <span className="step-tier text-[11px] text-ink-500 font-semibold flex items-center gap-1 font-mono">
+                                                    <span className="step-tier text-[0.6875rem] text-ink-500 font-semibold flex items-center gap-1 font-mono">
                                                         {step.tier}
                                                     </span>
                                                 </div>
@@ -135,6 +135,10 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                                     <IconComp size={16} className={step.iconColor} />
                                                     <span>{step.title}</span>
                                                 </div>
+
+                                                <p className="step-summary text-sm text-ink-800 leading-snug mb-2">
+                                                    {step.summary}
+                                                </p>
 
                                                 <div className="flex flex-wrap items-center gap-1.5 mb-2">
                                                     <span className="text-xs font-bold uppercase font-mono px-2.5 py-0.5 rounded-full bg-mist-100 border border-edge-strong text-ink-700">
@@ -164,12 +168,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                                     )}
                                                 </div>
 
-                                                <div className="text-xs text-ink-600 line-clamp-2 mb-2">
-                                                    <strong className="text-ink-800 font-semibold">Inputs:</strong>{' '}
-                                                    {step.inputs}
-                                                </div>
-
-                                                <div className="text-[11px] text-ember-900 font-semibold bg-ember-tint border border-ember-edge px-2.5 py-1 rounded-xl font-mono">
+                                                <div className="text-[0.6875rem] text-ink-500 font-mono">
                                                     Gate: {step.gate}
                                                 </div>
                                             </div>
@@ -204,11 +203,12 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                         )}
                                     </div>
                                     <h3 className="font-serif font-bold text-ink-900 text-lg mt-1.5">{spec.title}</h3>
+                                    <p className="text-sm text-ink-800 leading-snug mt-1">{activeStepDef?.summary}</p>
                                 </div>
                                 {isInspectingDifferent ? (
                                     <button
                                         onClick={() => setInspectedStepId(null)}
-                                        className="px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold bg-gold-tint text-gold-ink border border-gold-edge hover:bg-gold/25 transition-colors flex items-center gap-1"
+                                        className="px-3 py-1.5 min-h-[2.375rem] rounded-xl text-xs font-bold bg-gold-tint text-gold-ink border border-gold-edge hover:bg-gold/25 transition-colors flex items-center gap-1"
                                         title="Snap back to tracking current running pipeline stage"
                                     >
                                         <Workflow size={13} className="animate-spin text-gold-ink" />
@@ -219,7 +219,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                         onClick={() =>
                                             setInspectedStepId(inspectedStepId === activeStepId ? null : activeStepId)
                                         }
-                                        className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold transition-all flex items-center gap-1 border ${
+                                        className={`px-3 py-1.5 min-h-[2.375rem] rounded-xl text-xs font-bold transition-all flex items-center gap-1 border ${
                                             inspectedStepId === activeStepId
                                                 ? 'bg-btn text-btn-ink border-[#1C1917]'
                                                 : 'bg-surface text-ink-700 border-edge-strong hover:bg-lift'
@@ -236,7 +236,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                     <div className="text-xs font-bold uppercase text-ink-500 font-mono mb-1">
                                         Function Signature
                                     </div>
-                                    <code className="text-gold-ink bg-inset border border-edge-strong p-2 rounded-xl block text-[11px] font-mono">
+                                    <code className="text-gold-ink bg-inset border border-edge-strong p-2 rounded-xl block text-[0.6875rem] font-mono">
                                         {spec.function}
                                     </code>
                                 </div>
@@ -294,7 +294,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                 </div>
 
                                 {!stepRecentLog ? (
-                                    <div className="pt-2 border-t border-edge-strong text-[11px] text-ink-400 italic">
+                                    <div className="pt-2 border-t border-edge-strong text-[0.6875rem] text-ink-400 italic">
                                         No execution logs captured for Step {activeStepId} in this session yet.
                                     </div>
                                 ) : (
@@ -311,7 +311,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                                 {stepRecentLog.status === 'error' ? 'Failed' : 'Captured'}
                                             </span>
                                         </div>
-                                        <div className="bg-inset p-2 rounded-xl border border-edge-strong text-[11px] font-mono text-ink-600 truncate">
+                                        <div className="bg-inset p-2 rounded-xl border border-edge-strong text-[0.6875rem] font-mono text-ink-600 truncate">
                                             {stepRecentLog.function} • {stepRecentLog.timestamp}
                                         </div>
                                         <div className="flex gap-2">
@@ -320,7 +320,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                                     const formatted = formatVerboseLogEntry(stepRecentLog);
                                                     copyVerboseLogToClipboard(formatted, showToast);
                                                 }}
-                                                className="flex-1 py-2 px-2.5 min-h-[38px] bg-surface hover:bg-lift border border-edge-strong rounded-xl text-xs font-semibold text-ink-700 hover:text-ink-900 transition-colors flex items-center justify-center gap-1 shadow-2xs"
+                                                className="flex-1 py-2 px-2.5 min-h-[2.375rem] bg-surface hover:bg-lift border border-edge-strong rounded-xl text-xs font-semibold text-ink-700 hover:text-ink-900 transition-colors flex items-center justify-center gap-1 shadow-2xs"
                                                 title="Copy full verbose dossier for this step"
                                             >
                                                 <Copy size={13} className="text-gold-ink" />
@@ -328,7 +328,7 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                             </button>
                                             <button
                                                 onClick={() => openLogDetailModal('verbose', stepRecentLog)}
-                                                className="py-2 px-3 min-h-[38px] bg-gold-tint hover:bg-gold/25 border border-gold-edge rounded-xl text-xs font-semibold text-gold-ink transition-colors flex items-center justify-center gap-1 shadow-2xs"
+                                                className="py-2 px-3 min-h-[2.375rem] bg-gold-tint hover:bg-gold/25 border border-gold-edge rounded-xl text-xs font-semibold text-gold-ink transition-colors flex items-center justify-center gap-1 shadow-2xs"
                                                 title="Inspect complete request and response parameters in full modal"
                                             >
                                                 <FileText size={13} />
@@ -374,12 +374,12 @@ export const PipelineGraphMode: React.FC<PipelineGraphModeProps> = ({
                                 <span className="text-ink-400 font-mono">[{entry.timestamp}]</span>
                                 <span className="text-gold-ink font-bold font-mono">[{entry.function}]</span>
                                 {entry.durationSec && (
-                                    <span className="text-sage-800 font-bold font-mono bg-sage-tint px-2 py-0.5 rounded border border-sage-edge text-[11px]">
+                                    <span className="text-sage-800 font-bold font-mono bg-sage-tint px-2 py-0.5 rounded border border-sage-edge text-[0.6875rem]">
                                         ⏱️ {entry.durationSec}s
                                     </span>
                                 )}
                                 {!entry.isDelay && !entry.isValidation && (
-                                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                                    <div className="flex items-center gap-1.5 font-mono text-[0.6875rem]">
                                         {entry.thinkingTokens !== null && entry.thinkingTokens !== undefined ? (
                                             <span className="text-plum-800 bg-plum-tint px-2 py-0.5 rounded border border-plum-edge font-bold flex items-center gap-1">
                                                 <Brain size={11} className="text-plum-600" />

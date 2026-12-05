@@ -5,6 +5,7 @@
  */
 
 import { Eye, EyeOff, SlidersHorizontal, Trash2 } from '@/components';
+import { groupNarrativeModesForSelect, resolveNarrativeModeId } from '@/config';
 import { locateNeedle } from '@/domain/editing';
 import {
     actForSequence,
@@ -60,7 +61,7 @@ function renderEntityPicker(
                 if (e.target.value) onSelectVal(e.target.value);
             }}
             disabled={isExecutingDirective}
-            className="bg-inset text-ink-600 border border-edge-strong rounded-lg px-2 py-1 text-[11px] font-mono outline-none focus:border-gold cursor-pointer max-w-[165px] shrink-0"
+            className="bg-inset text-ink-600 border border-edge-strong rounded-lg px-2 py-1 text-[0.6875rem] font-mono outline-none focus:border-gold cursor-pointer max-w-[10.3125rem] shrink-0"
             aria-label={placeholderLabel}
             title={placeholderLabel}
         >
@@ -157,7 +158,7 @@ export function DirectiveActionCard({
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-edge/70">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span
-                            className={`text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${meta.colorClass}`}
+                            className={`text-[0.6875rem] font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${meta.colorClass}`}
                         >
                             {meta.scopeBadge}
                         </span>
@@ -212,13 +213,13 @@ export function DirectiveActionCard({
                             </optgroup>
                         </select>
                         <span
-                            className="text-xs font-mono text-ink-600 bg-inset border border-edge px-2.5 py-1 rounded-lg truncate max-w-[260px]"
+                            className="text-xs font-mono text-ink-600 bg-inset border border-edge px-2.5 py-1 rounded-lg truncate max-w-[16.25rem]"
                             title={targetLabel}
                         >
                             {targetLabel}
                         </span>
                         {isSkipped && (
-                            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-mist-100 border border-edge-strong text-ink-500">
+                            <span className="text-[0.6875rem] font-mono font-bold px-2 py-0.5 rounded-full bg-mist-100 border border-edge-strong text-ink-500">
                                 Skipped
                             </span>
                         )}
@@ -283,10 +284,10 @@ export function DirectiveActionCard({
                                     key={dIdx}
                                     className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-1 sm:gap-2 items-baseline"
                                 >
-                                    <span className="font-mono text-[11px] font-bold text-ink-500 uppercase truncate">
+                                    <span className="font-mono text-[0.6875rem] font-bold text-ink-500 uppercase truncate">
                                         {diff.label}
                                     </span>
-                                    <div className="font-mono text-[11px] space-y-0.5 min-w-0 break-words">
+                                    <div className="font-mono text-[0.6875rem] space-y-0.5 min-w-0 break-words">
                                         {diff.before && (
                                             <div
                                                 className={
@@ -1949,31 +1950,78 @@ export function DirectiveActionCard({
                                         <label className="text-xs text-ink-500 font-bold uppercase font-mono">
                                             Narrative Mode
                                         </label>
-                                        <select
-                                            value={String(
+                                        {(() => {
+                                            const rawVal = String(
                                                 act.details.dominant_narrative_mode ||
                                                     act.details.mode_override ||
                                                     ''
-                                            )}
-                                            onChange={(e) =>
-                                                onUpdateDetail(
-                                                    actIdx,
-                                                    'dominant_narrative_mode',
-                                                    e.target.value
-                                                )
-                                            }
-                                            className="bg-surface text-ink-800 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full font-mono"
-                                            disabled={isExecutingDirective}
-                                        >
-                                            <option value="">
-                                                Keep Existing / Neutral Baseline
-                                            </option>
-                                            {Object.keys(allNarrativeModes).map((modeKey) => (
-                                                <option key={modeKey} value={modeKey}>
-                                                    {modeKey}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            );
+                                            const selectVal = rawVal
+                                                ? resolveNarrativeModeId(rawVal, allNarrativeModes)
+                                                : '';
+                                            const { grouped, uncategorized, hasCategories } =
+                                                groupNarrativeModesForSelect(allNarrativeModes);
+                                            return (
+                                                <select
+                                                    value={selectVal}
+                                                    onChange={(e) =>
+                                                        onUpdateDetail(
+                                                            actIdx,
+                                                            'dominant_narrative_mode',
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                    className="bg-surface text-ink-800 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full font-mono"
+                                                    disabled={isExecutingDirective}
+                                                >
+                                                    <option value="">
+                                                        Keep Existing / Neutral Baseline
+                                                    </option>
+                                                    {selectVal &&
+                                                        !Object.prototype.hasOwnProperty.call(
+                                                            allNarrativeModes,
+                                                            selectVal
+                                                        ) && <option value={selectVal}>{selectVal}</option>}
+                                                    {hasCategories ? (
+                                                        <>
+                                                            {grouped.map((grp) => (
+                                                                <optgroup
+                                                                    key={grp.category}
+                                                                    label={grp.category}
+                                                                >
+                                                                    {grp.keys.map((modeKey) => (
+                                                                        <option
+                                                                            key={modeKey}
+                                                                            value={modeKey}
+                                                                        >
+                                                                            {modeKey}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            ))}
+                                                            {uncategorized.length > 0 && (
+                                                                <optgroup label="Custom Modes">
+                                                                    {uncategorized.map((modeKey) => (
+                                                                        <option
+                                                                            key={modeKey}
+                                                                            value={modeKey}
+                                                                        >
+                                                                            {modeKey}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        Object.keys(allNarrativeModes).map((modeKey) => (
+                                                            <option key={modeKey} value={modeKey}>
+                                                                {modeKey}
+                                                            </option>
+                                                        ))
+                                                    )}
+                                                </select>
+                                            );
+                                        })()}
                                     </div>
                                     <div className="space-y-1 md:col-span-2">
                                         <label className="text-xs text-ink-500 font-bold uppercase font-mono">
@@ -1995,9 +2043,13 @@ export function DirectiveActionCard({
                                         </label>
                                         <input
                                             type="text"
-                                            value={String(act.details.cast_names || '')}
+                                            value={String(act.details.characters_present || '')}
                                             onChange={(e) =>
-                                                onUpdateDetail(actIdx, 'cast_names', e.target.value)
+                                                onUpdateDetail(
+                                                    actIdx,
+                                                    'characters_present',
+                                                    e.target.value
+                                                )
                                             }
                                             className="bg-surface text-ink-900 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full"
                                             disabled={isExecutingDirective}
@@ -2288,29 +2340,76 @@ export function DirectiveActionCard({
                                         <label className="text-xs text-ink-500 font-bold uppercase font-mono">
                                             Mode Override
                                         </label>
-                                        <select
-                                            value={String(
+                                        {(() => {
+                                            const rawVal = String(
                                                 act.details.mode_override ||
                                                     act.details.dominant_narrative_mode ||
                                                     ''
-                                            )}
-                                            onChange={(e) =>
-                                                onUpdateDetail(
-                                                    actIdx,
-                                                    'mode_override',
-                                                    e.target.value
-                                                )
-                                            }
-                                            className="bg-surface text-ink-800 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full font-mono"
-                                            disabled={isExecutingDirective}
-                                        >
-                                            <option value="">None / Keep Existing</option>
-                                            {Object.keys(allNarrativeModes).map((modeKey) => (
-                                                <option key={modeKey} value={modeKey}>
-                                                    {modeKey}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            );
+                                            const selectVal = rawVal
+                                                ? resolveNarrativeModeId(rawVal, allNarrativeModes)
+                                                : '';
+                                            const { grouped, uncategorized, hasCategories } =
+                                                groupNarrativeModesForSelect(allNarrativeModes);
+                                            return (
+                                                <select
+                                                    value={selectVal}
+                                                    onChange={(e) =>
+                                                        onUpdateDetail(
+                                                            actIdx,
+                                                            'mode_override',
+                                                            e.target.value
+                                                        )
+                                                    }
+                                                    className="bg-surface text-ink-800 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full font-mono"
+                                                    disabled={isExecutingDirective}
+                                                >
+                                                    <option value="">None / Keep Existing</option>
+                                                    {selectVal &&
+                                                        !Object.prototype.hasOwnProperty.call(
+                                                            allNarrativeModes,
+                                                            selectVal
+                                                        ) && <option value={selectVal}>{selectVal}</option>}
+                                                    {hasCategories ? (
+                                                        <>
+                                                            {grouped.map((grp) => (
+                                                                <optgroup
+                                                                    key={grp.category}
+                                                                    label={grp.category}
+                                                                >
+                                                                    {grp.keys.map((modeKey) => (
+                                                                        <option
+                                                                            key={modeKey}
+                                                                            value={modeKey}
+                                                                        >
+                                                                            {modeKey}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            ))}
+                                                            {uncategorized.length > 0 && (
+                                                                <optgroup label="Custom Modes">
+                                                                    {uncategorized.map((modeKey) => (
+                                                                        <option
+                                                                            key={modeKey}
+                                                                            value={modeKey}
+                                                                        >
+                                                                            {modeKey}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        Object.keys(allNarrativeModes).map((modeKey) => (
+                                                            <option key={modeKey} value={modeKey}>
+                                                                {modeKey}
+                                                            </option>
+                                                        ))
+                                                    )}
+                                                </select>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
                             )}

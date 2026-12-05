@@ -37,6 +37,56 @@ export function stripXmlTags(str: unknown): string {
         .trim();
 }
 
+const LIST_ITEM_TAG = /<\/?(?:item|li|ul|ol|list|point|bullet)\b[^>]*>/gi;
+
+const BULLET = /^[-*\u2022]\s+/;
+
+function hasListMarkup(value: string): boolean {
+    LIST_ITEM_TAG.lastIndex = 0;
+    if (LIST_ITEM_TAG.test(value)) return true;
+    const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    return lines.length > 1 && lines.every((line) => BULLET.test(line));
+}
+
+/**
+ * Splits a text value into its list entries, one clean line each. A model sometimes answers a
+ * prose field with `<item>...</item>` elements or a bulleted list. Text with no list markup comes
+ * back as its non-empty lines.
+ */
+export function listLines(value: unknown): string[] {
+    if (typeof value !== 'string' || !value.trim()) return [];
+    const marked = hasListMarkup(value);
+    const lines = (marked ? value.replace(LIST_ITEM_TAG, '\n') : value)
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    return marked ? lines.map((line) => line.replace(BULLET, '')).filter(Boolean) : lines;
+}
+
+/** A prose value with any list markup flattened to one entry per line. Plain prose is only trimmed. */
+export function listText(value: unknown): string {
+    if (typeof value !== 'string') return '';
+    return hasListMarkup(value) ? listLines(value).join('\n') : value.trim();
+}
+
+/** True for a value that holds several entries, one per line, and not paragraphs of prose. */
+export function isListValue(value: unknown): boolean {
+    if (typeof value !== 'string') return false;
+    const text = listText(value);
+    return text.includes('\n') && !/\n\s*\n/.test(text);
+}
+
+/**
+ * A stored value as it goes into a prompt: several entries become a dash list on their own lines,
+ * prose is passed through. Dashes, not `<item>` tags, so the model is not taught to answer in them.
+ */
+export function promptList(value: unknown): string {
+    if (!isListValue(value)) return typeof value === 'string' ? listText(value) : '';
+    return `\n${listLines(value)
+        .map((line) => `- ${line}`)
+        .join('\n')}\n`;
+}
+
 /** Extracts the trimmed inner content of the first matching `<tag>...</tag>` element. */
 export function extractTag(text: string, tag: string): string {
     if (!text || !tag) return '';
@@ -98,9 +148,6 @@ export function formatObjectToXml(obj: unknown, itemTag: string | null = null): 
                     return `  <${tag}>${escapeXml(String(item))}</${tag}>`;
                 }
                 const rec = item as Record<string, unknown>;
-                const details = (rec.details && typeof rec.details === 'object'
-                    ? rec.details
-                    : null) as Record<string, unknown> | null;
 
                 // Domain: Character profile
                 if (
@@ -110,7 +157,7 @@ export function formatObjectToXml(obj: unknown, itemTag: string | null = null): 
                         rec.vocal_cadence !== undefined ||
                         rec.role !== undefined)
                 ) {
-                    return `  <character_profile>\n    <id>${escapeXml(rec.id)}</id>\n    <name>${escapeXml(rec.name || 'Unnamed')}</name>\n    <role>${escapeXml(rec.role || '')}</role>\n${rec.corner_role ? `    <corner_role>${escapeXml(rec.corner_role)}</corner_role>\n` : ''}    <core_flaw>${escapeXml(rec.core_flaw || details?.history || '')}</core_flaw>\n    <core_desire>${escapeXml(rec.core_desire || details?.goals || '')}</core_desire>\n    <vocal_cadence>${escapeXml(rec.vocal_cadence || rec.voice_sample || 'Standard')}</vocal_cadence>\n  </character_profile>`;
+                    return `  <character_profile>\n    <id>${escapeXml(rec.id)}</id>\n    <name>${escapeXml(rec.name || 'Unnamed')}</name>\n    <role>${escapeXml(rec.role || '')}</role>\n${rec.corner_role ? `    <corner_role>${escapeXml(rec.corner_role)}</corner_role>\n` : ''}    <core_flaw>${escapeXml(rec.core_flaw || '')}</core_flaw>\n    <core_desire>${escapeXml(rec.core_desire || '')}</core_desire>\n    <vocal_cadence>${escapeXml(rec.vocal_cadence || rec.voice_sample || 'Standard')}</vocal_cadence>\n  </character_profile>`;
                 }
                 // Domain: Thread
                 if (rec.id && (rec.name !== undefined || rec.description !== undefined) && !rec.core_flaw) {

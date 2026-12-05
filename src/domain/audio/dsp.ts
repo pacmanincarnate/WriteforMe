@@ -92,6 +92,28 @@ export function computeRmsDb(samples: Float32Array | number[] | null | undefined
     return Number.isFinite(rms) && rms > 0 ? 20 * Math.log10(rms) : -100;
 }
 
+/**
+ * Peak level under which a clip holds no speech. The room tone bed sits at -58 dBFS and peaks
+ * near -45, while levelled speech peaks within a few dB of full scale.
+ */
+export const SPEECH_PEAK_FLOOR_DB = -40;
+
+/** Returns the largest absolute sample in dBFS, or -100 for empty, silent, or non-finite buffers. */
+export function computePeakDb(samples: Float32Array | number[] | null | undefined): number {
+    if (!samples || !samples.length) return -100;
+    let peak = 0;
+    for (let i = 0; i < samples.length; i++) {
+        const abs = Math.abs(samples[i]);
+        if (abs > peak) peak = abs;
+    }
+    return Number.isFinite(peak) && peak > 0 ? 20 * Math.log10(peak) : -100;
+}
+
+/** True when the clip rises above the room tone bed, so it carries a voice and not only silence. */
+export function hasAudibleSpeech(samples: Float32Array | number[] | null | undefined): boolean {
+    return computePeakDb(samples) > SPEECH_PEAK_FLOOR_DB;
+}
+
 /** Runs RMS, clipping, YIN median F0, period jitter, and harmonic-to-noise ratio (HNR) analysis on PCM audio. */
 export function analyzeAudioPcmData(
     samples: Float32Array | number[] | null | undefined,

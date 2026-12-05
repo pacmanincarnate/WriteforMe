@@ -176,10 +176,15 @@ describe('Story Domain: entities', () => {
         expect(arcsBlock).toContain('Marcus Cole');
         expect(arcsBlock).toContain('Learns trust');
 
-        const frictionBlock = buildRelationshipFrictionBlock([
-            { name: 'Elena Vance', role: 'Protagonist', core_flaw: 'Stubborn', core_desire: 'Closure' },
-            { name: 'Marcus Cole', role: 'Deuteragonist', core_flaw: 'Secretive', core_desire: 'Survival' }
-        ]);
+        const frictionBlock = buildRelationshipFrictionBlock(
+            [
+                { name: 'Elena Vance', role: 'Protagonist', core_flaw: 'Stubborn', core_desire: 'Closure' },
+                { name: 'Marcus Cole', role: 'Deuteragonist', core_flaw: 'Secretive', core_desire: 'Survival' }
+            ],
+            {
+                'Elena Vance->Marcus Cole': { current: 'Uneasy alliance' }
+            }
+        );
         expect(frictionBlock).toContain('Elena Vance');
         expect(frictionBlock).toContain('Marcus Cole');
     });

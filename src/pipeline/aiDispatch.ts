@@ -4,15 +4,31 @@
  * token ceilings, Kobold sampler profiles, prompt-log telemetry, and transient/timeout/budget retries.
  */
 
-import { getPipelineStepInfo, mapLogNameToStepId } from '@/config';
+import { takeCachePoint } from '@/domain/prompt/cacheLayout';
+import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
+import { stepNameOf } from '@/domain/story/usageSummary';
+import {
+    API_TIMEOUT_BOUNDS,
+    CLOUD_API_URLS,
+    DEFAULT_API_TIMEOUT_SEC,
+    DEFAULT_SERVICE_URLS,
+    DEFAULT_TOKEN_LIMITS,
+    LOG_AND_PROMPT_LIMITS,
+    RETRY_LIMITS,
+    getPipelineStepInfo,
+    mapLogNameToStepId
+} from '@/config';
 import {
     buildKoboldSamplerSettings,
     callGemini,
     callKoboldCPP,
+    callAnthropic,
     callNanoGPT,
     callOpenRouter,
+    costLogFields,
     getEffectiveModelConfig,
     getOpenRouterModelLimits,
+    invalidateOpenRouterStickyProvider,
     resolveAgentMaxTokens,
     resolveRole,
     resolveThinkingConfigForAgent,
@@ -20,11 +36,19 @@ import {
     type LlmSuccessMetadata,
     type LlmThinkingConfig,
     type ProviderModelSettings,
-    type ThinkingBudgetSettings
+    type ThinkingBudgetSettings,
+    ModelStopError,
+    isModelStop,
+    modelCallsStopped,
+    modelStopSignal,
+    noteModelUsageFrom,
+    sleepUnlessStopped,
+    throwIfModelStopped
 } from '@/services/llm';
+import { beginCloudActivity } from '@/services/vram';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider, type CliBridgeProviderId } from '@/types';
 
-export const PROMPT_LOG_CAP = 250;
+export const PROMPT_LOG_CAP = LOG_AND_PROMPT_LIMITS.promptLogCap;
 
 export interface PromptLogErrorRecord {
     attempt: number;
@@ -62,6 +86,10 @@ export interface PromptLogEntry extends Record<string, unknown> {
     promptTokens: number | null;
     cachedTokens: number | null;
     cacheWriteTokens: number | null;
+    /** What the call cost in dollars; null for local, free or unpriced models. */
+    costUsd: number | null;
+    /** True when the provider reported the charge, false when it is tokens times a list price. */
+    costExact: boolean;
     routedProvider: string | null;
     responseTokens: number | null;
     thinkingTokens: number | null;
@@ -82,6 +110,7 @@ export interface AiDispatchSettings {
     apiKey?: string;
     openRouterKey?: string;
     nanoGptKey?: string;
+    anthropicKey?: string;
     koboldUrl?: string;
     codexUrl?: string;
     claudeUrl?: string;
@@ -106,8 +135,7 @@ export interface AiDispatchRequest {
     modelRoleOrSize?: string;
 }
 
-const defaultSleep = (ms: number): Promise<void> =>
-    new Promise((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms: number): Promise<void> => sleepUnlessStopped(ms);
 
 /** Dispatches a single structured or creative LLM request with telemetry logging and resilient retries. */
 export async function dispatchAI(
@@ -116,12 +144,15 @@ export async function dispatchAI(
     callbacks: AiDispatchCallbacks = {}
 ): Promise<unknown> {
     const {
-        prompt,
+        prompt: rawPrompt,
         systemPrompt = '',
         isJson = true,
         logName = 'AI Task',
         modelRoleOrSize = 'dev'
     } = request;
+
+    // A prompt builder may mark where its repeated start ends; the mark never reaches a model.
+    const { prompt, cacheSplitIndex: markedSplitIndex } = takeCachePoint(rawPrompt);
 
     const win =
         typeof window !== 'undefined'
@@ -214,7 +245,7 @@ export async function dispatchAI(
         isAudioDramaMode
     });
 
-    const apiTimeoutSec = settings.apiTimeout ?? 180;
+    const apiTimeoutSec = settings.apiTimeout ?? DEFAULT_API_TIMEOUT_SEC;
     const timeoutMs =
         isLocalProvider(targetProvider)
             ? 15 * 60 * 1000
@@ -251,14 +282,16 @@ export async function dispatchAI(
         },
         endpoint:
             targetProvider === 'gemini'
-                ? `https://generativelanguage.googleapis.com/v1beta/models/${currentModelToUse}:generateContent`
+                ? `${CLOUD_API_URLS.geminiModels}/${currentModelToUse}:generateContent`
                 : targetProvider === 'nanogpt'
-                  ? 'https://nano-gpt.com/api/v1/chat/completions'
+                  ? CLOUD_API_URLS.nanoGptChat
+                  : targetProvider === 'anthropic'
+                    ? CLOUD_API_URLS.anthropicMessages
                   : targetProvider === 'openrouter'
-                    ? 'https://openrouter.ai/api/v1/chat/completions'
+                    ? CLOUD_API_URLS.openRouterChat
                     : isCliBridgeProvider(targetProvider)
                       ? `${cliBridgeUrl(targetProvider)}/v1/chat/completions`
-                      : `${settings.koboldUrl || 'http://localhost:5001'}/v1/chat/completions`
+                      : `${settings.koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp}/v1/chat/completions`
     };
 
     const pipelineAttemptMatch = logName ? logName.match(/Attempt\s+(\d+)/i) : null;
@@ -282,9 +315,11 @@ export async function dispatchAI(
         provider: targetProvider,
         status: 'pending',
         attempts: 1,
-        maxRetries: 3,
+        maxRetries: RETRY_LIMITS.apiMaxRetries,
         pipelineAttempt: pipelineAttemptMatch ? parseInt(pipelineAttemptMatch[1], 10) : null,
-        pipelineMaxAttempts: pipelineMaxAttemptMatch ? parseInt(pipelineMaxAttemptMatch[1], 10) : 3,
+        pipelineMaxAttempts: pipelineMaxAttemptMatch
+            ? parseInt(pipelineMaxAttemptMatch[1], 10)
+            : RETRY_LIMITS.apiMaxRetries,
         errors: [],
         durationSec: null,
         durationMs: null,
@@ -292,6 +327,8 @@ export async function dispatchAI(
         promptTokens: initialEstimatedPromptTokens,
         cachedTokens: null,
         cacheWriteTokens: null,
+        costUsd: null,
+        costExact: false,
         routedProvider: null,
         responseTokens: null,
         thinkingTokens: null,
@@ -303,7 +340,7 @@ export async function dispatchAI(
     };
     callbacks.setPromptLog?.((prev) => [logEntry, ...prev].slice(0, PROMPT_LOG_CAP));
 
-    const maxRetries = 3;
+    const maxRetries = RETRY_LIMITS.apiMaxRetries;
     let attempt = 0;
     let timeoutRetries = 0;
 
@@ -314,6 +351,13 @@ export async function dispatchAI(
         .replace(/[^a-zA-Z0-9._-]/g, '_')
         .slice(0, 48);
     const openRouterSessionId = `ep:${storyKeyForCache}:${activeRole}:${modelKeyForCache}`;
+
+    // Mark the start this step's last prompt also had, so the provider reads it back.
+    const cacheSharedPoints = sharedPrefixPoints(
+        `${storyKeyForCache}:${modelKeyForCache}:${stepNameOf(logName)}`,
+        prompt,
+        markedSplitIndex
+    );
 
     console.log(
         `[AI Call - "${logName}"] Starting request... Model: ${currentModelToUse} | Role: ${activeRole} | Provider: ${targetProvider} | JSON: ${isJson} | MaxTok: ${agentMaxTokens}`
@@ -330,7 +374,10 @@ export async function dispatchAI(
         timeout: timeoutMs,
         ...(targetProvider === 'openrouter' ? { sessionId: openRouterSessionId } : {}),
         ...(isCliBridgeProvider(targetProvider) ? { provider: targetProvider } : {}),
+        ...(markedSplitIndex !== null ? { cacheSplitIndex: markedSplitIndex } : {}),
+        ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
         onSuccess: (metadata: LlmSuccessMetadata) => {
+            noteModelUsageFrom(metadata);
             const durationSec = ((performance.now() - startTime) / 1000).toFixed(2);
             const durationMs = Math.round(performance.now() - startTime);
             const thinkingToks = metadata.thinkingTokens ?? metadata.reasoningTokensUsed ?? 0;
@@ -372,6 +419,16 @@ export async function dispatchAI(
                         promptTokens: promptToks,
                         cachedTokens: cachedToks,
                         cacheWriteTokens: cacheWriteToks,
+                        ...costLogFields({
+                            provider: targetProvider,
+                            model: metadata.modelUsed || currentModelToUse,
+                            promptTokens: promptToks,
+                            cachedTokens: cachedToks,
+                            cacheWriteTokens: cacheWriteToks,
+                            responseTokens: respToks,
+                            thinkingTokens: thinkingToks,
+                            reportedCost: metadata.reportedCost
+                        }),
                         routedProvider,
                         responseTokens: respToks,
                         thinkingTokens: thinkingToks,
@@ -396,9 +453,13 @@ export async function dispatchAI(
     };
 
     const sleepFn = callbacks.sleepFn ?? defaultSleep;
+    const endCloudActivity = targetProvider !== 'koboldcpp' ? beginCloudActivity() : null;
 
-    while (attempt < maxRetries) {
+    try {
+        while (attempt < maxRetries) {
+            const stopSignal = modelStopSignal();
         try {
+            throwIfModelStopped();
             let response: unknown;
             if (targetProvider === 'gemini') {
                 response = await callGemini(
@@ -418,6 +479,15 @@ export async function dispatchAI(
                     isJson,
                     options
                 );
+            } else if (targetProvider === 'anthropic') {
+                response = await callAnthropic(
+                    settings.anthropicKey || '',
+                    currentModelToUse,
+                    prompt,
+                    finalSystemPrompt,
+                    isJson,
+                    options
+                );
             } else if (isCliBridgeProvider(targetProvider)) {
                 response = await callKoboldCPP(
                     cliBridgeUrl(targetProvider),
@@ -429,7 +499,7 @@ export async function dispatchAI(
                 );
             } else if (targetProvider === 'koboldcpp') {
                 response = await callKoboldCPP(
-                    settings.koboldUrl || 'http://localhost:5001',
+                    settings.koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp,
                     currentModelToUse,
                     prompt,
                     finalSystemPrompt,
@@ -451,7 +521,10 @@ export async function dispatchAI(
             const durationMs = Math.round(performance.now() - startTime);
             const respStr =
                 typeof response === 'string' ? response : JSON.stringify(response, null, 2);
-            const snippet = respStr.length > 300 ? `${respStr.slice(0, 300)}...` : respStr;
+            const snippet =
+                respStr.length > LOG_AND_PROMPT_LIMITS.responseSnippetChars
+                    ? `${respStr.slice(0, LOG_AND_PROMPT_LIMITS.responseSnippetChars)}...`
+                    : respStr;
             const estimatedRespTokens = Math.round(respStr.trim().split(/\s+/).length * 1.33);
             const estimatedPromptTokens = Math.round(
                 ((finalSystemPrompt || '') + ' ' + (prompt || '')).trim().split(/\s+/).length *
@@ -504,6 +577,27 @@ export async function dispatchAI(
             return response;
         } catch (error) {
             attempt++;
+            // A Stop press is not a failure to retry or to report as one.
+            if (isModelStop(error) || stopSignal.aborted || modelCallsStopped()) {
+                const stopError = isModelStop(error) ? (error as Error) : new ModelStopError();
+                const durationMs = Math.round(performance.now() - startTime);
+                callbacks.setPromptLog?.((prev) =>
+                    prev.map((entry) =>
+                        entry.id === logId
+                            ? {
+                                  ...entry,
+                                  status: 'error',
+                                  durationSec: (durationMs / 1000).toFixed(2),
+                                  durationMs,
+                                  attempts: attempt,
+                                  validationSummary: 'Stopped by you before the model finished.',
+                                  actionTaken: 'Call cancelled. Nothing from it was kept.'
+                              }
+                            : entry
+                    )
+                );
+                throw stopError;
+            }
             const errObj = error as { name?: string; message?: string; stack?: string } | null;
             const errMsg = String(errObj?.message || error || '');
             console.error(
@@ -577,8 +671,17 @@ export async function dispatchAI(
             if (isTransient && attempt < maxRetries) {
                 if (isClientTimeout) {
                     timeoutRetries++;
+                    if (targetProvider === 'openrouter' && options.sessionId) {
+                        invalidateOpenRouterStickyProvider(options.sessionId);
+                    }
+                    const prevTimeoutMs = options.timeout || timeoutMs;
+                    const escalatedTimeoutMs = Math.min(
+                        API_TIMEOUT_BOUNDS.max * 1000,
+                        Math.max(Math.round(prevTimeoutMs * 1.5), prevTimeoutMs + 60000)
+                    );
+                    options.timeout = escalatedTimeoutMs;
                     console.warn(
-                        `[AI Call - "${logName}"] Client timeout on attempt ${attempt}. Retrying once at the configured ${Math.round((options.timeout || 0) / 1000)}s timeout...`
+                        `[AI Call - "${logName}"] Client timeout at ${Math.round(prevTimeoutMs / 1000)}s on attempt ${attempt}. Clearing pinned host and retrying with extended ${Math.round(escalatedTimeoutMs / 1000)}s timeout...`
                     );
                 }
 
@@ -590,7 +693,9 @@ export async function dispatchAI(
                         targetProvider === 'openrouter'
                             ? getOpenRouterModelLimits(currentModelToUse)
                             : null;
-                    const maxAllowedCeiling = modelLimits ? modelLimits.maxOutputTokens : 65536;
+                    const maxAllowedCeiling = modelLimits
+                        ? modelLimits.maxOutputTokens
+                        : DEFAULT_TOKEN_LIMITS.fallbackMaxOutputTokens;
 
                     if (attempt === 1) {
                         options.max_tokens = maxAllowedCeiling;
@@ -639,6 +744,8 @@ export async function dispatchAI(
                             parameters: {
                                 ...(entry.parameters || {}),
                                 maxTokens: options.max_tokens,
+                                timeoutMs: options.timeout,
+                                timeoutSeconds: Math.round((options.timeout || 0) / 1000),
                                 thinking: {
                                     ...(options.thinking ||
                                         (entry.parameters?.thinking as LlmThinkingConfig) ||
@@ -707,7 +814,7 @@ export async function dispatchAI(
                             errorDetails: String(errObj?.stack || errObj?.message || error || finalMsg),
                             attempts: attempt,
                             actionTaken: isCreditsError
-                                ? 'OpenRouter credits depleted. Refill credits at https://openrouter.ai/credits to continue.'
+                                ? `OpenRouter credits depleted. Refill credits at ${CLOUD_API_URLS.openRouterCreditsPage} to continue.`
                                 : isAuthError
                                   ? 'API key invalid or missing. Update API key in Settings.'
                                   : isNotFoundError
@@ -717,6 +824,8 @@ export async function dispatchAI(
                             parameters: {
                                 ...(entry.parameters || {}),
                                 maxTokens: options.max_tokens,
+                                timeoutMs: options.timeout,
+                                timeoutSeconds: Math.round((options.timeout || 0) / 1000),
                                 thinking: {
                                     ...(options.thinking ||
                                         (entry.parameters?.thinking as LlmThinkingConfig) ||
@@ -744,4 +853,7 @@ export async function dispatchAI(
     }
 
     throw new Error(`[AI Call - "${logName}"] Exceeded retry loop unexpectedly.`);
+    } finally {
+        endCloudActivity?.();
+    }
 }

@@ -5,6 +5,7 @@
  */
 
 import type { CastMember, Story } from '@/types';
+import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { decodeXmlEntities, extractTag, safeEscapeRegex } from '@/utils';
 
 export interface CharacterBrief {
@@ -241,8 +242,10 @@ export function ensureCharacter(
 
 /** Formats `<character_psychological_arcs>` prompt block resolving char IDs to names. */
 export function buildCharacterArcsBlock(
-    story: Partial<Story> & Record<string, unknown>
+    story: Partial<Story> & Record<string, unknown>,
+    options: { includeCornerRole?: boolean } = {}
 ): string {
+    const { includeCornerRole = true } = options;
     const cast = Array.isArray(story.cast) ? story.cast : [];
     const arcs = Array.isArray(story.character_arcs)
         ? (story.character_arcs as Array<Record<string, unknown>>)
@@ -250,10 +253,11 @@ export function buildCharacterArcsBlock(
     const lines = arcs.map((ca, idx) => {
         const charObj = resolveCharacter(ca.char_id, cast) || cast[idx];
         const displayName = charObj ? charObj.name : String(ca.char_id || `Character ${idx + 1}`);
-        const badgeVal = ca.corner_role || (charObj && charObj.corner_role);
+        const badgeVal = includeCornerRole ? ca.corner_role || (charObj && charObj.corner_role) : '';
         const roleBadge = badgeVal ? ` [${badgeVal}]` : '';
+        const catalystStr = ca.arc_catalyst ? ` (Arc Catalyst: ${ca.arc_catalyst})` : '';
         const pressureStr = ca.web_pressure ? ` (Web Dynamic: ${ca.web_pressure})` : '';
-        return `- ${displayName}${roleBadge}: ${ca.description}${ca.lie_believed ? ` (Safety Habit/Lie: ${ca.lie_believed})` : ''}${ca.truth_needed ? ` (Truth Needed: ${ca.truth_needed})` : ''}${pressureStr}`;
+        return `- ${displayName}${roleBadge}: ${ca.description}${ca.lie_believed ? ` (Safety Habit/Lie: ${ca.lie_believed})` : ''}${ca.truth_needed ? ` (Truth Needed: ${ca.truth_needed})` : ''}${catalystStr}${pressureStr}`;
     });
     return `<character_psychological_arcs>\n${lines.join('\n')}\n</character_psychological_arcs>`;
 }
@@ -299,19 +303,12 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
                 }
                 if (mask.public_interview_voice) {
                     cloned.details!.deep_profile = mask.public_interview_voice;
-                    cloned.interview_psychology = mask.public_interview_voice;
                 }
             }
             if (sec.truth && sec.truth.length > 5) {
                 const truthRegex = new RegExp(safeEscapeRegex(sec.truth), 'gi');
                 if (typeof cloned.details!.deep_profile === 'string') {
                     cloned.details!.deep_profile = cloned.details!.deep_profile.replace(
-                        truthRegex,
-                        '[Private Personal Motivation]'
-                    );
-                }
-                if (typeof cloned.interview_psychology === 'string') {
-                    cloned.interview_psychology = cloned.interview_psychology.replace(
                         truthRegex,
                         '[Private Personal Motivation]'
                     );
@@ -337,9 +334,32 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
         }
     });
 
+    const castNames = (story.cast || []).map((c) => c.name).filter((n): n is string => Boolean(n));
+    const arcTextFields = ['description', 'lie_believed', 'truth_needed', 'arc_catalyst', 'web_pressure'] as const;
+    const sanitizedArcs = Array.isArray(story.character_arcs)
+        ? (story.character_arcs as Array<Record<string, unknown>>).map((arc) => {
+              const cloned = { ...arc };
+              for (const field of arcTextFields) {
+                  const val = cloned[field];
+                  if (typeof val === 'string' && val) {
+                      let scrubbed = val;
+                      unrevealedSecrets.forEach((sec) => {
+                          scrubbed = scrubSecretFromText(scrubbed, sec, {
+                              placeholder: '[Private Personal Motivation]',
+                              ignoreWords: castNames
+                          });
+                      });
+                      cloned[field] = scrubbed;
+                  }
+              }
+              return cloned;
+          })
+        : undefined;
+
     return {
         ...story,
         cast: sanitizedCast,
+        ...(sanitizedArcs ? { character_arcs: sanitizedArcs } : {}),
         major_surprises_and_twists: sanitizedTwists
     };
 }
@@ -388,27 +408,29 @@ export function buildRelationshipFrictionBlock(
                 }
             }
 
+            if (!rel) continue;
+
             const surfaceDynamic =
-                (rel?.current as string | undefined) ||
-                (rel?.feeling as string | undefined) ||
+                (rel.current as string | undefined) ||
+                (rel.feeling as string | undefined) ||
                 'Neutral / Unestablished';
 
-            let hiddenTension = rel?.hidden_tension as string | undefined;
-            if (!hiddenTension || hiddenTension.trim() === '') {
-                const desireA =
-                    charA.core_desire || (charA.details?.goals as string | undefined) || 'Unspecified desire';
-                const flawB =
-                    charB.core_flaw || (charB.details?.history as string | undefined) || 'Unspecified flaw';
-                hiddenTension = `Unspoken emotional tension: ${charA.name} yearns for (${desireA}), which conflicts with ${charB.name}'s psychological blind spot (${flawB})`;
-            }
+            const rawHiddenTension =
+                typeof rel.hidden_tension === 'string' ? rel.hidden_tension.trim() : '';
+            const hasHiddenTension =
+                rawHiddenTension.length > 0 &&
+                !/^(?:none|null|n\/a|resolved)$/i.test(rawHiddenTension);
+            const hasTrustLevel =
+                rel.trust_level !== undefined && rel.trust_level !== null && rel.trust_level !== '';
 
-            const trustLevel = rel?.trust_level !== undefined ? rel.trust_level : 5;
-
-            frictionLines.push(`  <pair source="${charA.name}" target="${charB.name}">
-    <surface_dynamic>${surfaceDynamic}</surface_dynamic>
-    <hidden_tension>${hiddenTension}</hidden_tension>
-    <trust_level>${trustLevel}/10</trust_level>
-  </pair>`);
+            const pairLines = [
+                `  <pair source="${charA.name}" target="${charB.name}">`,
+                `    <surface_dynamic>${surfaceDynamic}</surface_dynamic>`,
+                ...(hasHiddenTension ? [`    <hidden_tension>${rawHiddenTension}</hidden_tension>`] : []),
+                ...(hasTrustLevel ? [`    <trust_level>${rel.trust_level}/10</trust_level>`] : []),
+                `  </pair>`
+            ];
+            frictionLines.push(pairLines.join('\n'));
         }
     }
 

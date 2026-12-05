@@ -3,14 +3,28 @@
  * Appearance (`settingsTab === 'appearance'`) and Danger Zone (`settingsTab === 'danger'`) tabs.
  */
 
-import React from 'react';
-import { ChevronDown, Download, Moon, Plus, StoryResetDropdown, Sun, Trash2 } from '@/components';
-import { DEFAULT_IMAGE_STYLES } from '@/config';
+import React, { useEffect } from 'react';
+import { ChevronDown, Download, Plus, SegmentedChoice, SizeSlider, StoryResetDropdown, Trash2 } from '@/components';
+import {
+    DEFAULT_IMAGE_STYLES,
+    IMAGE_STYLE_CATEGORIES,
+    INTERFACE_FONTS,
+    INTERFACE_FONT_LABEL,
+    MOTION_LABEL,
+    MOTION_OPTIONS,
+    READER_TEXT_SIZE,
+    READER_TEXT_SIZE_LABEL,
+    UI_SCALE,
+    UI_SCALE_LABEL,
+    maxUiScaleForWidth
+} from '@/config';
+import { loadAtkinson, loadOpenDyslexic } from '@/services/fonts';
+import { useSettingsStore } from '@/stores';
+import { ColorSchemePicker } from './ColorSchemePicker';
+import { SettingsRestorePoints } from './SettingsRestorePoints';
 import type { SettingsAppearanceTabProps, SettingsDangerTabProps } from './types';
 
 export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
-    theme,
-    setTheme,
     story,
     setStory,
     customImageStyles,
@@ -21,38 +35,59 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
     setNewStyleDesc,
     showToast
 }) => {
+    const allImageStyles = [...DEFAULT_IMAGE_STYLES, ...customImageStyles];
+    const resolvedStyleId = allImageStyles.some((c) => c.id === story.imageStyle)
+        ? story.imageStyle || 'none'
+        : 'none';
     const selectedStyleDescription =
-        [...DEFAULT_IMAGE_STYLES, ...customImageStyles].find((c) => c.id === story.imageStyle)?.description || '';
+        allImageStyles.find((c) => c.id === resolvedStyleId)?.description || '';
+    const uncategorizedDefaultStyles = DEFAULT_IMAGE_STYLES.filter((s) => !s.category);
+    const uiScale = useSettingsStore((s) => s.uiScale);
+    const setUiScale = useSettingsStore((s) => s.setUiScale);
+    const maxUiScale = maxUiScaleForWidth(window.innerWidth);
+    const readerSettings = useSettingsStore((s) => s.readerSettings);
+    const updateReaderSetting = useSettingsStore((s) => s.updateReaderSetting);
+    const interfaceFont = useSettingsStore((s) => s.interfaceFont);
+    const setInterfaceFont = useSettingsStore((s) => s.setInterfaceFont);
+    const motion = useSettingsStore((s) => s.motion);
+    const setMotion = useSettingsStore((s) => s.setMotion);
+    // The names are drawn in their own fonts, so fetch them when the tab opens.
+    useEffect(() => {
+        void loadAtkinson();
+        void loadOpenDyslexic();
+    }, []);
 
     return (
         <div className="bg-surface p-6 md:p-8 rounded-2xl border border-edge space-y-6 shadow-sm animate-fade-in">
-            {/* Theme Appearance Selector */}
-            <div>
-                <label className="block text-[10px] font-bold text-ink-400 uppercase tracking-wider mb-2 font-mono">
-                    Theme &amp; Reading Atmosphere
-                </label>
-                <div className="grid grid-cols-2 gap-2 bg-mist-100 p-1 rounded-xl border border-edge-strong">
-                    <button
-                        type="button"
-                        onClick={() => setTheme('light')}
-                        className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                            theme === 'light' ? 'bg-btn text-btn-ink shadow-2xs' : 'text-ink-600 hover:text-ink-900'
-                        }`}
-                    >
-                        <Sun size={14} className={theme === 'light' ? 'text-amber-300' : ''} />
-                        Folio Bianca (Light)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setTheme('dark')}
-                        className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                            theme === 'dark' ? 'bg-btn text-btn-ink shadow-2xs' : 'text-ink-600 hover:text-ink-900'
-                        }`}
-                    >
-                        <Moon size={14} className={theme === 'dark' ? 'text-[#C9A96E]' : ''} />
-                        Atelier Nuit (Dark)
-                    </button>
-                </div>
+            <ColorSchemePicker />
+
+            <div className="pt-6 border-t border-edge-strong grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
+                <SizeSlider
+                    label={UI_SCALE_LABEL}
+                    value={Math.min(uiScale, maxUiScale)}
+                    range={{ ...UI_SCALE, max: maxUiScale }}
+                    format={(v) => `${v}%`}
+                    onChange={setUiScale}
+                    applyOnRelease
+                />
+                <SizeSlider
+                    label={READER_TEXT_SIZE_LABEL}
+                    value={readerSettings.fontSize}
+                    range={READER_TEXT_SIZE}
+                    format={String}
+                    onChange={(v) => updateReaderSetting('fontSize', v)}
+                />
+                <SegmentedChoice
+                    label={INTERFACE_FONT_LABEL}
+                    value={interfaceFont}
+                    options={INTERFACE_FONTS.map((font) => ({
+                        id: font.id,
+                        label: font.label,
+                        style: font.family ? { fontFamily: font.family } : undefined
+                    }))}
+                    onChange={setInterfaceFont}
+                />
+                <SegmentedChoice label={MOTION_LABEL} value={motion} options={MOTION_OPTIONS} onChange={setMotion} />
             </div>
 
             {/* Story Art Style & Visual Aesthetics */}
@@ -72,31 +107,48 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
                     <label className="block text-xs font-bold text-ink-700 mb-1 font-mono">Story Art Style</label>
                     <div className="relative">
                         <select
-                            value={story.imageStyle || 'none'}
+                            value={resolvedStyleId}
                             onChange={(e) => {
                                 const val = e.target.value;
                                 setStory((prev) => ({ ...prev, imageStyle: val }));
                             }}
                             className="w-full bg-inset border border-edge-strong rounded-xl px-3.5 py-2 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none appearance-none transition-colors font-semibold cursor-pointer"
                         >
-                            {DEFAULT_IMAGE_STYLES.map((s) => (
+                            {uncategorizedDefaultStyles.map((s) => (
                                 <option key={s.id} value={s.id}>
                                     {s.name}
                                 </option>
                             ))}
-                            {customImageStyles.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                    {s.name} (Custom)
-                                </option>
-                            ))}
+                            {IMAGE_STYLE_CATEGORIES.map((category) => {
+                                const categoryStyles = DEFAULT_IMAGE_STYLES.filter((s) => s.category === category);
+                                if (categoryStyles.length === 0) return null;
+                                return (
+                                    <optgroup key={category} label={category}>
+                                        {categoryStyles.map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.name}
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                );
+                            })}
+                            {customImageStyles.length > 0 && (
+                                <optgroup label="Custom Styles">
+                                    {customImageStyles.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.name} (Custom)
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            )}
                         </select>
                         <ChevronDown
                             className="absolute right-3 top-2.5 text-ink-400 pointer-events-none"
                             size={14}
                         />
                     </div>
-                    {story.imageStyle && story.imageStyle !== 'none' && (
-                        <p className="text-xs text-ink-500 italic mt-1 font-serif">
+                    {resolvedStyleId !== 'none' && selectedStyleDescription && (
+                        <p className="text-xs text-ink-500 italic mt-2 leading-relaxed font-serif">
                             Style description: {selectedStyleDescription}
                         </p>
                     )}
@@ -143,7 +195,7 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
                     </button>
                     {customImageStyles.length > 0 && (
                         <div className="space-y-1.5 pt-2">
-                            <label className="text-[10px] font-bold text-ink-400 uppercase font-mono">
+                            <label className="text-[0.625rem] font-bold text-ink-400 uppercase font-mono">
                                 Manage Custom Styles
                             </label>
                             <div className="flex flex-col gap-1.5">
@@ -181,6 +233,8 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
 
 export const SettingsDangerTab: React.FC<SettingsDangerTabProps> = ({
     story,
+    setStory,
+    showToast,
     availableSceneAudioMap,
     loading,
     handleExport,
@@ -213,6 +267,7 @@ export const SettingsDangerTab: React.FC<SettingsDangerTabProps> = ({
                         Export Database JSON
                     </button>
                 </div>
+                <SettingsRestorePoints story={story} setStory={setStory} showToast={showToast} loading={loading} />
                 <div className="bg-surface border border-edge rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                         <h4 className="text-sm font-bold text-ink-900 font-serif">

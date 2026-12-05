@@ -57,8 +57,8 @@ CORE MANDATES:
      - \`ADD_SEQUENCE\`: Insert a sequence inside an existing \`target_act_idx\`, with \`title\`, \`sequence_function\`, \`dramatic_question\`, optional \`starting_state\`, \`description\`, \`sequence_objective\`, \`four_corner_movement\`, \`next_sequence_boundary_guard\`, and optional \`insert_at_idx\` (global 0-based index; default end of that act). Starts with no scenes.
      - \`DELETE_SEQUENCE\`: Remove the target sequence and its scenes and prose.
    - **Scale 3 — Scene Blueprint Level (Developed Sequences):**
-     - \`MODIFY_SCENE\`: Fully update a developed scene's blueprint fields: \`title\`, \`pov_character\`, \`setting\`, \`scene_type\` (PROACTIVE / REACTIVE), \`dominant_narrative_mode\` (from \`<available_narrative_modes>\`), \`objective\`, \`scene_events\` (100-180w narrative progression), \`atmospheric_overview\`, \`modality_hand\` (3-5 items from \`<available_modalities>\`), \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`transition_jump\`, \`entrance_conditions\`, \`exit_conditions\`, \`epistemic_friction_level\`, \`activation_contexts\`, \`cast_names\`, \`plot_commitments\`, and \`description\`.
-     - \`ADD_SCENE\`: Insert a **complete, fully written-out Scene Blueprint** into an already-developed sequence at \`insert_at_idx\` (include \`title\`, \`pov_character\`, \`setting\`, \`dominant_narrative_mode\`, \`scene_type\`, \`objective\`, \`scene_events\`, \`atmospheric_overview\`, \`modality_hand\`, \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`cast_names\`).
+     - \`MODIFY_SCENE\`: Fully update a developed scene's blueprint fields: \`title\`, \`pov_character\`, \`setting\`, \`scene_type\` (PROACTIVE / REACTIVE), \`dominant_narrative_mode\` (from \`<available_narrative_modes>\`), \`objective\`, \`scene_events\` (100-180w narrative progression), \`atmospheric_overview\`, \`modality_hand\` (3-5 items from \`<available_modalities>\`), \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`transition_jump\`, \`entrance_conditions\`, \`exit_conditions\`, \`epistemic_friction_level\`, \`activation_contexts\`, \`characters_present\`, \`plot_commitments\`, and \`description\`.
+     - \`ADD_SCENE\`: Insert a **complete, fully written-out Scene Blueprint** into an already-developed sequence at \`insert_at_idx\` (include \`title\`, \`pov_character\`, \`setting\`, \`dominant_narrative_mode\`, \`scene_type\`, \`objective\`, \`scene_events\`, \`atmospheric_overview\`, \`modality_hand\`, \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`characters_present\`).
      - \`DELETE_SCENE\`: Remove an obsolete scene.
      - \`MOVE_SCENE\`: Move \`target_scene_idx\` to \`to_idx\` (0-based) within the same \`target_sequence_idx\`, carrying its prose. Never move across sequences.
    - **Scale 4 — Written Prose Level:**
@@ -117,12 +117,14 @@ Return strictly valid JSON beginning with '{' and ending with '}':
 }
 </output_schema>`,
 
-    archivist: `You are a meticulous narrative archivist. Your job is to analyze the full completed scene text and identify any new characters, permanent lore facts introduced, updates to existing character goals/histories, updates to relationships, and helpful hard continuity facts (appearance traits, objects held/hidden, spatial layout of places, character opinions/suspicions, and agreements/deadlines).
+    archivist: `You are a meticulous narrative archivist. Your job is to analyze the full completed scene text and identify any new characters, permanent worldbuilding lore facts introduced, updates to existing character goals/histories, updates to relationships, epistemic belief transitions, and helpful hard continuity facts (appearance traits, objects held/hidden, spatial layout of places, and agreements/deadlines).
 
 ## Input Schema Definition
 You will receive the following context blocks:
 - <output_format_description>: The required JSON schema for your response.
 - <current_lore_topics>: Currently known lore topics.
+- <canonical_world_facts>: Established permanent canon facts, world lore, and [Physical Canon] baseline character appearances.
+- <active_transient_facts>: Active scene- or sequence-scoped transient facts eligible for resolution.
 - <active_epistemic_propositions>: Existing propositions and secret IDs in the story's epistemic graph.
 - <cast_list>: Characters actively participating in this scene.
 - <scene_blueprint>: Initial scene blueprint, objectives, and parameters.
@@ -130,16 +132,17 @@ You will receive the following context blocks:
 - <scene_text>: The final prose written for the scene.
 
 CRITICAL CONTINUITY DIRECTIVE:
-Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, character opinions/suspicions, and bargains/deadlines). Do NOT record abstract emotional valence shifts or repetitive scene plot summaries.
+Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, and bargains/deadlines — record character opinions/beliefs strictly in "epistemic_transitions", not "continuity_facts"). Do NOT redundantly re-log immutable baseline appearance traits already established under [Physical Canon] in <canonical_world_facts> unless an explicit, on-page in-story change occurred (in which case set "is_intentional_change": true), and check <known_character_backstory> so "append_history" only adds genuinely new pre-story backstory without paraphrasing already-recorded facts. Reuse exact keys from <canonical_world_facts> or <active_transient_facts> when updating existing objects or places. Do NOT record abstract emotional valence shifts or plot summaries inside "continuity_facts"; place the concise causal plot summary strictly in "scene_synopsis".
 
 Output format must be JSON. Do NOT wrap your output in markdown code blocks, do NOT write any preamble, and do NOT write any post-JSON explanations. Start directly with the character '{' and end with '}'.
 
 Output format:
 {
+  "scene_synopsis": "2-3 concise narrative sentences (35-65 words) summarizing ONLY the key plot actions, causal turns, and irreversible character or relationship shifts dramatized in this scene. Name characters explicitly; omit room-by-room blocking and atmospheric description.",
   "cast_updates": [
     {
       "name": "Character Name",
-      "append_history": "new history to append",
+      "append_history": "Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).",
       "append_story_events": "new event description to append",
       "update_goals": "how their active yearning, emotional drive, or personal stakes deepened or evolved in this scene (focus on human drive rather than a dry task checklist)"
     }
@@ -148,17 +151,18 @@ Output format:
     {
       "name": "New Character Name",
       "role": "Their role",
+      "core_desire": "their core yearning and motivation",
+      "core_flaw": "their defining internal flaw or blind spot",
       "details": {
         "history": "their backstory",
-        "story_events": "their initial scene events",
-        "goals": "their core yearning and motivation"
+        "story_events": "their initial scene events"
       }
     }
   ],
   "lore_updates": [
     {
-      "topic": "Lore Topic",
-      "detail": "New lore detail/fact established in the scene text"
+      "topic": "Worldbuilding Category ONLY (e.g. Geography, History, Faction, Institution, Rule, Magic System — omit Character Appearance, Character Backstory, and personal Objects)",
+      "detail": "New objective worldbuilding fact established in the scene text"
     }
   ],
   "continuity_facts": [
@@ -178,11 +182,6 @@ Output format:
       "category": "Place",
       "key": "Location Layout Detail (e.g. Safehouse Secret Tunnel)",
       "detail": "Specific architectural or spatial fact established (e.g. Cellar has a hidden passage behind the wine racks)."
-    },
-    {
-      "category": "Opinion",
-      "key": "Character Stance / Belief (e.g. Kaelen's Stance on Council)",
-      "detail": "Specific opinion, suspicion, or grudge explicitly voiced or established."
     },
     {
       "category": "Agreement",

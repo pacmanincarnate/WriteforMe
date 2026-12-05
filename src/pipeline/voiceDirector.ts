@@ -7,6 +7,7 @@
 import {
     analyzeAudioDramaExpressiveness,
     getVoiceDescriptionForCharacter,
+    isFullCastStory,
     normalizeAudioDramaScript,
     type AudioDramaExpressivenessReport,
     type AudioStoryLike,
@@ -32,6 +33,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { handleTagScenePerformance } from './performanceSheet';
 
 export interface VoiceDirectorPassParams {
     proseText?: string;
@@ -112,9 +114,8 @@ export async function runAudioDramaVoiceDirectorPass(
     const charCast = castList.filter((c) => c && c.name && c.name.toLowerCase() !== 'narrator');
     const castLines = charCast
         .map((ch) => {
-            const details = asRecord(ch.details);
-            const flaw = asString(ch.core_flaw) || asString(details.history) || 'Guarded';
-            const desire = asString(ch.core_desire) || asString(details.goals) || 'Unspecified';
+            const flaw = asString(ch.core_flaw) || 'Guarded';
+            const desire = asString(ch.core_desire) || 'Unspecified';
             const cadence =
                 getVoiceDescriptionForCharacter(
                     ch as VoiceCastMember,
@@ -246,6 +247,10 @@ export async function handleDirectSceneVoices(
     const s =
         sceneIdx !== undefined && sceneIdx !== null ? Number(sceneIdx) : Number(selectedSc || 0);
     const liveStory = ctx.getStory();
+    if (liveStory && isFullCastStory(liveStory)) {
+        await handleTagScenePerformance(ctx, seq, s);
+        return;
+    }
     if (!liveStory || asString(liveStory.writing_mode) !== 'audio_drama') return;
 
     const sId = `${seq}-${s}`;

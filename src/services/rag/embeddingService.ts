@@ -1,20 +1,118 @@
 /**
  * @module services/rag/embeddingService
  * Multi-provider text embedding client with exponential backoff for Gemini, OpenRouter,
- * nano-GPT, KoboldCPP, and Codex Bridge.
+ * nano-GPT, KoboldCPP, Codex Bridge, and the desktop app's built-in llama.cpp model.
  */
 
+import {
+    APP_HTTP_HEADERS,
+    CLOUD_API_URLS,
+    DEFAULT_EMBEDDING_MODELS,
+    DEFAULT_SERVICE_URLS,
+    LOCAL_PORTS,
+    RETRY_LIMITS,
+    TIMEOUTS_MS
+} from '@/config';
 import { fetchWithTimeout } from '@/services/http';
+import { withCloudActivity, withLocalGpuLease } from '@/services/vram';
+import { embedLocally, isLocalEmbeddingAvailable } from './localEmbedding';
 
-export type EmbeddingProvider = 'gemini' | 'openrouter' | 'nanogpt' | 'koboldcpp' | 'codex' | string;
+export type EmbeddingProvider =
+    | 'gemini'
+    | 'openrouter'
+    | 'nanogpt'
+    | 'koboldcpp'
+    | 'codex'
+    | 'llamacpp'
+    | string;
 
-const PROVIDER_EMBEDDING_MODELS: Record<string, string> = {
-    gemini: 'gemini-embedding-001',
-    openrouter: 'qwen/qwen3-embedding-8b',
-    nanogpt: 'text-embedding-3-small',
-    koboldcpp: 'default',
-    codex: 'local'
-};
+/** A search embeds a query; the index embeds documents. Only the built-in model tells them apart. */
+export type EmbeddingKind = 'query' | 'document';
+
+const KOBOLD_PROBE_TTL_MS = 30000;
+const KOBOLD_PROBE_TIMEOUT_MS = 2500;
+
+interface KoboldProbeEntry {
+    available: boolean;
+    checkedAt: number;
+}
+
+const koboldEmbeddingProbeCache = new Map<string, KoboldProbeEntry>();
+
+function normalizeKoboldBaseUrl(baseUrl?: string): string {
+    return baseUrl && String(baseUrl).trim()
+        ? String(baseUrl).trim().replace(/\/+$/, '')
+        : DEFAULT_SERVICE_URLS.koboldcpp;
+}
+
+/** Clears cached KoboldCPP embedding reachability results (primarily for tests). */
+export function resetKoboldEmbeddingProbeCache(): void {
+    koboldEmbeddingProbeCache.clear();
+}
+
+function getCachedKoboldEmbeddingStatus(cleanUrl: string): boolean | null {
+    const entry = koboldEmbeddingProbeCache.get(cleanUrl);
+    if (!entry) return null;
+    if (Date.now() - entry.checkedAt > KOBOLD_PROBE_TTL_MS) {
+        koboldEmbeddingProbeCache.delete(cleanUrl);
+        return null;
+    }
+    return entry.available;
+}
+
+function setCachedKoboldEmbeddingStatus(cleanUrl: string, available: boolean): void {
+    koboldEmbeddingProbeCache.set(cleanUrl, { available, checkedAt: Date.now() });
+}
+
+function extractValidEmbeddingVector(data: unknown): number[] | null {
+    const vec = (data as { data?: Array<{ embedding?: unknown }> } | null)?.data?.[0]?.embedding;
+    return Array.isArray(vec) && vec.length > 0 && typeof vec[0] === 'number' ? (vec as number[]) : null;
+}
+
+/**
+ * Probes whether KoboldCPP at `baseUrl` answers `/v1/embeddings` cleanly. Cached for 30s per URL.
+ */
+export async function probeKoboldEmbeddingAvailability(
+    baseUrl: string = DEFAULT_SERVICE_URLS.koboldcpp,
+    timeoutMs: number = KOBOLD_PROBE_TIMEOUT_MS
+): Promise<boolean> {
+    const cleanUrl = normalizeKoboldBaseUrl(baseUrl);
+    const cached = getCachedKoboldEmbeddingStatus(cleanUrl);
+    if (cached !== null) return cached;
+    try {
+        const response = await fetchWithTimeout(
+            `${cleanUrl}/v1/embeddings`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: 'default', input: 'ping' })
+            },
+            timeoutMs
+        );
+        if (!response.ok) {
+            setCachedKoboldEmbeddingStatus(cleanUrl, false);
+            return false;
+        }
+        const vec = extractValidEmbeddingVector(await response.json());
+        const available = Boolean(vec);
+        setCachedKoboldEmbeddingStatus(cleanUrl, available);
+        return available;
+    } catch {
+        setCachedKoboldEmbeddingStatus(cleanUrl, false);
+        return false;
+    }
+}
+
+function isLocalKoboldEmbeddingUrl(url: string): boolean {
+    try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+        return (host === '127.0.0.1' || host === 'localhost') && port === String(LOCAL_PORTS.koboldcpp);
+    } catch {
+        return false;
+    }
+}
 
 /** Multi-provider embedding API client with rate-limit backoff retries. */
 export class EmbeddingService {
@@ -22,47 +120,58 @@ export class EmbeddingService {
     public provider: EmbeddingProvider;
     public baseUrl: string;
     public codexUrl: string;
+    /** The built-in model's id; part of the index fingerprint, so a new model re-indexes. */
+    public localModel: string;
 
     constructor(
         apiKey = '',
         provider: EmbeddingProvider = 'gemini',
-        baseUrl = 'http://localhost:5001',
-        codexUrl = 'http://localhost:5010'
+        baseUrl: string = DEFAULT_SERVICE_URLS.koboldcpp,
+        codexUrl: string = DEFAULT_SERVICE_URLS.codexBridge,
+        localModel: string = DEFAULT_EMBEDDING_MODELS.llamacpp
     ) {
         this.apiKey = apiKey;
         this.provider = provider;
         this.baseUrl = baseUrl;
         this.codexUrl = codexUrl;
+        this.localModel = localModel || DEFAULT_EMBEDDING_MODELS.llamacpp;
     }
 
     isConfigured(): boolean {
+        if (this.provider === 'llamacpp') return isLocalEmbeddingAvailable();
         return this.provider === 'koboldcpp' || this.provider === 'codex' || Boolean(this.apiKey);
     }
 
     getProviderLabel(): string {
-        return `${this.provider}|${PROVIDER_EMBEDDING_MODELS[this.provider]}`;
+        if (this.provider === 'llamacpp') return `llamacpp|${this.localModel}`;
+        return `${this.provider}|${(DEFAULT_EMBEDDING_MODELS as Record<string, string>)[this.provider]}`;
     }
 
-    async getEmbedding(text: string): Promise<number[] | null> {
+    async getEmbedding(text: string, kind: EmbeddingKind = 'document'): Promise<number[] | null> {
         if (!text || !text.trim()) return null;
-        if (this.provider === 'gemini') {
-            return this.getGeminiEmbedding(text);
+        if (this.provider === 'llamacpp') {
+            // Prefer KoboldCPP embeddings when reachable; otherwise fall back to built-in llama.cpp on CPU.
+            const koboldVec = await this.tryKoboldEmbeddingForBuiltIn(text);
+            if (koboldVec) return koboldVec;
+            return embedLocally(this.localModel, text, kind);
+        } else if (this.provider === 'gemini') {
+            return withCloudActivity(() => this.getGeminiEmbedding(text));
         } else if (this.provider === 'nanogpt') {
-            return this.getNanoGPTEmbedding(text);
+            return withCloudActivity(() => this.getNanoGPTEmbedding(text));
         } else if (this.provider === 'koboldcpp') {
             return this.getKoboldCPPEmbedding(text);
         } else if (this.provider === 'codex') {
-            return this.getCodexEmbedding(text);
+            return withCloudActivity(() => this.getCodexEmbedding(text));
         } else {
-            return this.getOpenRouterEmbedding(text);
+            return withCloudActivity(() => this.getOpenRouterEmbedding(text));
         }
     }
 
     static async fetchWithBackoff(
         url: string,
         options: RequestInit,
-        timeoutMs = 30000,
-        maxRetries = 3
+        timeoutMs: number = TIMEOUTS_MS.embedding,
+        maxRetries: number = RETRY_LIMITS.embeddingMaxRetries
     ): Promise<Response> {
         for (let attempt = 0; attempt <= maxRetries; attempt++) {
             const response = await fetchWithTimeout(url, options, timeoutMs);
@@ -88,15 +197,15 @@ export class EmbeddingService {
     async fetchWithBackoff(
         url: string,
         options: RequestInit,
-        timeoutMs = 30000,
-        maxRetries = 3
+        timeoutMs: number = TIMEOUTS_MS.embedding,
+        maxRetries: number = RETRY_LIMITS.embeddingMaxRetries
     ): Promise<Response> {
         return EmbeddingService.fetchWithBackoff(url, options, timeoutMs, maxRetries);
     }
 
     async getGeminiEmbedding(text: string): Promise<number[] | null> {
-        const model = 'gemini-embedding-001';
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent`;
+        const model = DEFAULT_EMBEDDING_MODELS.gemini;
+        const url = `${CLOUD_API_URLS.geminiModels}/${model}:embedContent`;
         const response = await this.fetchWithBackoff(
             url,
             {
@@ -107,7 +216,7 @@ export class EmbeddingService {
                     content: { parts: [{ text }] }
                 })
             },
-            30000
+            TIMEOUTS_MS.embedding
         );
         if (!response.ok) {
             const err = await response.text();
@@ -118,26 +227,26 @@ export class EmbeddingService {
     }
 
     async getOpenRouterEmbedding(text: string): Promise<number[] | null> {
-        const model = 'qwen/qwen3-embedding-8b';
+        const model = DEFAULT_EMBEDDING_MODELS.openrouter;
         const referer =
             typeof window !== 'undefined' && window.location ? window.location.href : '';
 
         const response = await this.fetchWithBackoff(
-            'https://openrouter.ai/api/v1/embeddings',
+            CLOUD_API_URLS.openRouterEmbeddings,
             {
                 method: 'POST',
                 headers: {
                     Authorization: `Bearer ${this.apiKey}`,
                     'Content-Type': 'application/json',
                     'HTTP-Referer': referer,
-                    'X-Title': 'EllipsisProse'
+                    'X-Title': APP_HTTP_HEADERS.title
                 },
                 body: JSON.stringify({
                     model,
                     input: text
                 })
             },
-            30000
+            TIMEOUTS_MS.embedding
         );
 
         if (!response.ok) {
@@ -154,7 +263,7 @@ export class EmbeddingService {
         if (!key) throw new Error('nano-GPT API Key is missing. Please add it in Settings.');
 
         const response = await this.fetchWithBackoff(
-            'https://nano-gpt.com/api/v1/embeddings',
+            CLOUD_API_URLS.nanoGptEmbeddings,
             {
                 method: 'POST',
                 headers: {
@@ -162,11 +271,11 @@ export class EmbeddingService {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
-                    model: 'text-embedding-3-small',
+                    model: DEFAULT_EMBEDDING_MODELS.nanogpt,
                     input: text
                 })
             },
-            30000
+            TIMEOUTS_MS.embedding
         );
 
         if (!response.ok) {
@@ -182,7 +291,7 @@ export class EmbeddingService {
         const cleanUrl =
             this.codexUrl && String(this.codexUrl).trim()
                 ? String(this.codexUrl).trim().replace(/\/+$/, '')
-                : 'http://localhost:5010';
+                : DEFAULT_SERVICE_URLS.codexBridge;
         const response = await this.fetchWithBackoff(
             `${cleanUrl}/v1/embeddings`,
             {
@@ -206,30 +315,65 @@ export class EmbeddingService {
         const cleanUrl =
             this.baseUrl && String(this.baseUrl).trim()
                 ? String(this.baseUrl).trim().replace(/\/+$/, '')
-                : 'http://localhost:5001';
-        const response = await this.fetchWithBackoff(
-            `${cleanUrl}/v1/embeddings`,
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
+                : DEFAULT_SERVICE_URLS.koboldcpp;
+        const doFetch = (): Promise<Response> =>
+            this.fetchWithBackoff(
+                `${cleanUrl}/v1/embeddings`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        model: 'default',
+                        input: text
+                    })
                 },
-                body: JSON.stringify({
-                    model: 'default',
-                    input: text
-                })
-            },
-            30000
-        );
+                TIMEOUTS_MS.embedding
+            );
+        const response = isLocalKoboldEmbeddingUrl(cleanUrl)
+            ? await withLocalGpuLease('llm', { koboldUrl: cleanUrl }, doFetch)
+            : await doFetch();
 
         if (!response.ok) {
             const err = await response.text();
             throw new Error(
-                `KoboldCPP Embedding Failed: ${response.status} - ${err}. Please ensure KoboldCPP is running on port 5001 with --embedding flag enabled.`
+                `KoboldCPP Embedding Failed: ${response.status} - ${err}. Please ensure KoboldCPP is running on port ${LOCAL_PORTS.koboldcpp} with --embedding flag enabled.`
             );
         }
 
         const data = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
         return data.data?.[0]?.embedding ?? null;
+    }
+
+    /** Fast single-shot KoboldCPP attempt used before falling back to built-in llama.cpp. */
+    private async tryKoboldEmbeddingForBuiltIn(text: string): Promise<number[] | null> {
+        const cleanUrl = normalizeKoboldBaseUrl(this.baseUrl);
+        if (getCachedKoboldEmbeddingStatus(cleanUrl) === false) return null;
+        const doFetch = (): Promise<Response> =>
+            fetchWithTimeout(
+                `${cleanUrl}/v1/embeddings`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: 'default', input: text })
+                },
+                KOBOLD_PROBE_TIMEOUT_MS
+            );
+        try {
+            const response = isLocalKoboldEmbeddingUrl(cleanUrl)
+                ? await withLocalGpuLease('llm', { koboldUrl: cleanUrl }, doFetch)
+                : await doFetch();
+            if (!response.ok) {
+                setCachedKoboldEmbeddingStatus(cleanUrl, false);
+                return null;
+            }
+            const vec = extractValidEmbeddingVector(await response.json());
+            setCachedKoboldEmbeddingStatus(cleanUrl, Boolean(vec));
+            return vec;
+        } catch {
+            setCachedKoboldEmbeddingStatus(cleanUrl, false);
+            return null;
+        }
     }
 }

@@ -7,7 +7,7 @@
             box-sizing: border-box;
         }
 
-        @media (min-width: 768px) {
+        @container app (min-width: 48rem) {
             .lib-magazine-root {
                 padding: 32px 16px 96px;
             }
@@ -34,7 +34,7 @@
         }
 
         .lib-count {
-            font-size: 13px;
+            font-size: 0.8125rem;
             color: var(--text-muted);
             margin-top: 4px;
             letter-spacing: 0.01em;
@@ -46,18 +46,6 @@
             gap: 16px;
         }
 
-        .lib-import-link {
-            cursor: pointer;
-            font-size: 13px;
-            color: var(--text-secondary);
-            font-weight: 500;
-            transition: color 140ms ease;
-        }
-
-        .lib-import-link:hover {
-            color: var(--text-primary);
-        }
-
         .lib-new-btn {
             display: flex;
             align-items: center;
@@ -66,7 +54,7 @@
             border-radius: 980px;
             background: var(--btn-bg);
             color: var(--btn-ink);
-            font-size: 13px;
+            font-size: 0.8125rem;
             font-weight: 600;
             letter-spacing: 0.005em;
             border: 1px solid transparent;
@@ -76,6 +64,22 @@
 
         .lib-new-btn:hover {
             background: var(--btn-bg-hover);
+        }
+
+        .lib-import-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 4px;
+            color: var(--text-muted);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: color 160ms ease;
+        }
+
+        .lib-import-btn:hover {
+            color: var(--text-primary, var(--ink-900));
         }
 
         .lib-new-btn:active {
@@ -103,7 +107,7 @@
             background: transparent;
             border: none;
             border-bottom: 1px solid var(--edge-bold);
-            font-size: 14px;
+            font-size: 0.875rem;
             color: var(--text-primary);
             outline: none;
             transition: border-color 200ms ease;
@@ -137,7 +141,7 @@
         }
 
         .lib-empty-title {
-            font-size: 26px;
+            font-size: 1.625rem;
             font-weight: 700;
             color: var(--text-primary);
             letter-spacing: -0.02em;
@@ -145,7 +149,7 @@
         }
 
         .lib-empty-desc {
-            font-size: 14px;
+            font-size: 0.875rem;
             color: var(--text-secondary);
             max-width: 340px;
             margin: 0 auto 36px;
@@ -166,7 +170,7 @@
             border-radius: 980px;
             background: var(--btn-bg);
             color: var(--btn-ink);
-            font-size: 14px;
+            font-size: 0.875rem;
             font-weight: 600;
             transition: background 160ms ease, transform 140ms var(--ease-snappy);
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
@@ -188,7 +192,7 @@
             border-radius: 980px;
             border: 1px solid var(--lib-secondary-edge);
             color: var(--text-secondary);
-            font-size: 14px;
+            font-size: 0.875rem;
             font-weight: 500;
             cursor: pointer;
             transition: color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-snappy);
@@ -209,12 +213,12 @@
             text-align: center;
             padding: 80px 0;
             color: var(--text-muted);
-            font-size: 14px;
+            font-size: 0.875rem;
         }
 
         .lib-clear-link {
             color: var(--text-secondary);
-            font-size: 13px;
+            font-size: 0.8125rem;
             margin-top: 12px;
             display: inline-block;
             text-decoration: underline;
@@ -237,7 +241,7 @@
         }
 
         /* 2 columns on mobile landscape / tablets (window >= 600px) */
-        @media (min-width: 600px) {
+        @container app (min-width: 37.5rem) {
             .lib-card-list {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 40px 24px;
@@ -245,7 +249,7 @@
         }
 
         /* 3 columns on standard laptops & desktop with 288px sidebar (window >= 1100px) */
-        @media (min-width: 1100px) {
+        @container app (min-width: 68.75rem) {
             .lib-card-list {
                 grid-template-columns: repeat(3, minmax(0, 1fr));
                 gap: 48px 28px;
@@ -253,7 +257,7 @@
         }
 
         /* 4 columns ONLY on ultra-wide desktop monitors (window >= 1560px) */
-        @media (min-width: 1560px) {
+        @container app (min-width: 97.5rem) {
             .lib-card-list {
                 grid-template-columns: repeat(4, minmax(0, 1fr));
                 gap: 52px 32px;
@@ -373,10 +377,10 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .lib-card:hover .audio-drama-ripples circle,
-            .book-cover-frame:hover .audio-drama-ripples circle,
-            .lib-card:hover .book-cover-audio-art .audio-cover-ring,
-            .book-cover-frame:hover .book-cover-audio-art .audio-cover-ring {
+            :root:not([data-motion='full']) .lib-card:hover .audio-drama-ripples circle,
+            :root:not([data-motion='full']) .book-cover-frame:hover .audio-drama-ripples circle,
+            :root:not([data-motion='full']) .lib-card:hover .book-cover-audio-art .audio-cover-ring,
+            :root:not([data-motion='full']) .book-cover-frame:hover .book-cover-audio-art .audio-cover-ring {
                 animation: none !important;
             }
         }
@@ -428,7 +432,7 @@
 
         .lib-card-title {
             font-family: 'Cormorant Garamond', 'Newsreader', Georgia, serif;
-            font-size: 19px;
+            font-size: 1.1875rem;
             font-weight: 500;
             color: var(--text-primary);
             letter-spacing: -0.01em;
@@ -473,7 +477,7 @@
 
         /* Concept preview */
         .lib-concept {
-            font-size: 13px;
+            font-size: 0.8125rem;
             color: var(--text-secondary);
             line-height: 1.55;
             margin-bottom: 10px;
@@ -491,7 +495,7 @@
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-            font-size: 11px;
+            font-size: 0.6875rem;
             color: var(--text-muted);
             font-family: var(--font-mono);
             padding-top: 6px;
@@ -518,7 +522,7 @@
 
         .lib-meta-sep {
             color: var(--lib-meta-sep);
-            font-size: 10px;
+            font-size: 0.625rem;
         }
 
         .lib-meta-complete {
@@ -527,7 +531,7 @@
             gap: 3px;
             color: var(--accent-emerald);
             font-weight: 600;
-            font-size: 10px;
+            font-size: 0.625rem;
         }
 
         .lib-meta-progress {
@@ -632,7 +636,7 @@
         }
 
         /* Responsive */
-        @media (max-width: 640px) {
+        @container app (max-width: 40rem) {
             .lib-magazine-root {
                 padding: 24px 16px 80px;
             }
@@ -653,7 +657,7 @@
             }
 
             .lib-card-title {
-                font-size: 18px;
+                font-size: 1.125rem;
             }
         }
 

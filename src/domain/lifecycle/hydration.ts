@@ -4,7 +4,12 @@
  * shape, defaults for fields older saves lack, and the choice of which story to open at startup.
  */
 
-import { inferNarrativeModeForScene } from '@/config';
+import {
+    inferNarrativeModeForScene,
+    LEGACY_NARRATIVE_MODE_REDIRECTS,
+    LEGACY_STORY_RECORD_ID
+} from '@/config';
+import { shortenCastRoles } from '@/domain/cast';
 import { ensureEpistemicGraph, type ContinuityStoryState } from '@/domain/continuity';
 import { computeStoryProgressMetrics } from '@/domain/story';
 import { migrateStoryToSequences } from './migration';
@@ -24,9 +29,6 @@ export interface StoryRecordLike {
     timestamp?: number;
 }
 
-/** Record id used before the library existed; never opened or listed. */
-const LEGACY_RECORD_ID = 'current_story';
-
 /**
  * Fills per-scene fields older saves lack: `valence` (from `end_valence`) and a narrative mode
  * inferred from the scene's content when it has none or only the neutral baseline. Mutates the
@@ -42,7 +44,13 @@ export function backfillSceneDefaults(story: { scenes?: unknown } | null | undef
             if (scene.valence === undefined) {
                 scene.valence = parseInt(String(scene.end_valence), 10) || 0;
             }
-            if (!scene.dominant_narrative_mode || scene.dominant_narrative_mode === 'BASELINE_NEUTRAL') {
+            if (
+                scene.dominant_narrative_mode &&
+                LEGACY_NARRATIVE_MODE_REDIRECTS[scene.dominant_narrative_mode]
+            ) {
+                scene.dominant_narrative_mode =
+                    LEGACY_NARRATIVE_MODE_REDIRECTS[scene.dominant_narrative_mode];
+            } else if (!scene.dominant_narrative_mode || scene.dominant_narrative_mode === 'BASELINE_NEUTRAL') {
                 const inferred = inferNarrativeModeForScene(scene as Parameters<typeof inferNarrativeModeForScene>[0]);
                 if (inferred && inferred !== 'BASELINE_NEUTRAL') {
                     scene.dominant_narrative_mode = inferred;
@@ -68,6 +76,7 @@ export interface HydratedStory {
  */
 export function hydrateStoredStory(stored: StoredStory, id: string): HydratedStory {
     const migrated = migrateStoryToSequences(stored);
+    if (Array.isArray(migrated?.cast)) migrated.cast = shortenCastRoles(migrated.cast);
     backfillSceneDefaults(migrated);
     const worldPrimer = stored.world_primer || migrated?.world_primer || null;
     return {
@@ -75,7 +84,6 @@ export function hydrateStoredStory(stored: StoredStory, id: string): HydratedSto
         worldPrimer,
         story: {
             relationships: {},
-            graph_edges: [],
             ...migrated,
             world_primer: worldPrimer,
             continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
@@ -94,13 +102,13 @@ export function hydrateStoredStory(stored: StoredStory, id: string): HydratedSto
 export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
     const data = record.data || {};
     const migrated = migrateStoryToSequences(data);
+    if (Array.isArray(migrated?.cast)) migrated.cast = shortenCastRoles(migrated.cast);
     const worldPrimer = record.data?.world_primer || migrated?.world_primer || null;
     return {
         migrated,
         worldPrimer,
         story: {
             relationships: {},
-            graph_edges: [],
             ...migrated,
             world_primer: worldPrimer,
             continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
@@ -119,7 +127,6 @@ export function prepareLibraryStorySelection(data: StoredStory, id: string): Sto
     const migrated = migrateStoryToSequences(data);
     return {
         relationships: {},
-        graph_edges: [],
         ...migrated,
         continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),
@@ -138,7 +145,7 @@ export function isBlankStory(data: StoredStory | null | undefined): boolean {
 
 /** The most recently saved story that has any content, or null. */
 export function pickRecoverableStory(records: ReadonlyArray<StoryRecordLike>): StoryRecordLike | null {
-    const nonEmpty = records.filter((s) => s.id !== LEGACY_RECORD_ID && hasProgress(s.data)).sort(newestFirst);
+    const nonEmpty = records.filter((s) => s.id !== LEGACY_STORY_RECORD_ID && hasProgress(s.data)).sort(newestFirst);
     return nonEmpty[0] || null;
 }
 
@@ -147,7 +154,7 @@ export function pickRecoverableStory(records: ReadonlyArray<StoryRecordLike>): S
  * else the newest story of any kind, else null (first run).
  */
 export function pickStartupFallbackStory(records: ReadonlyArray<StoryRecordLike>): StoryRecordLike | null {
-    const valid = records.filter((s) => s.id !== LEGACY_RECORD_ID);
+    const valid = records.filter((s) => s.id !== LEGACY_STORY_RECORD_ID);
     if (!valid.length) return null;
     const nonEmpty = valid.filter((s) => hasProgress(s.data));
     const pool = nonEmpty.length > 0 ? nonEmpty : valid;

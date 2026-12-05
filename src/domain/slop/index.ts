@@ -31,3 +31,20 @@ export {
     removeStoryAllowlistTerm,
     type SlopAllowlistStory
 } from './configEditing';
+export {
+    detectDialoguePingPong,
+    detectDialogueEchoes,
+    dialogueShapeAdvisories,
+    isDialogueShapeHit,
+    splitDialogueParagraphs,
+    type DialogueEcho,
+    type DialogueParagraph,
+    type PingPongRun
+} from './dialogueShape';
+export {
+    detectRepeatedPhrases,
+    phraseHabitsLine,
+    recentScenePassages,
+    type PhrasePassage,
+    type RepeatedPhrase
+} from './phrases';

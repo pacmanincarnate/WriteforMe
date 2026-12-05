@@ -317,7 +317,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
         expect(logs[0]?.status).toBe('error');
         expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/401|Authorization Failed/i), 'error');
 
-        // 3. AbortError timeout retries once and fails on second timeout
+        // 3. AbortError timeout retries once with escalated timeout and fails on second timeout
         let abortCount = 0;
         vi.stubGlobal(
             'fetch',
@@ -339,8 +339,10 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
                 },
                 { setPromptLog, showToast, sleepFn: async () => {} }
             )
-        ).rejects.toThrow(/request timed out after/i);
+        ).rejects.toThrow(/API Request timed out after 70s/i);
         expect(abortCount).toBe(2);
+        expect(logs[0]?.parameters?.timeoutSeconds).toBe(70);
+        expect(logs[0]?.parameters?.timeoutMs).toBe(70000);
     });
 
     it('handles directive planning helpers, round-trip XML serialization, review parsing, and word counting', () => {
@@ -354,7 +356,6 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
         expect(canonicalizeModalityHand(['dialogue', 'sensory'], [])).toEqual(['Sensory Anchoring']);
         expect(resolveSceneCastFields('Maren Vance, Stranger', cast)).toEqual({
             cast_ids: ['c1', 'Stranger'],
-            cast_names: ['Maren Vance', 'Stranger'],
             characters_present: ['Maren Vance', 'Stranger']
         });
 
@@ -427,7 +428,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
                         id: 'c1',
                         name: 'Maren Vance',
                         role: 'Lead',
-                        details: { history: 'Harbor clerk', goals: 'User locked goal', story_events: '', evolution: '' }
+                        details: { history: 'Harbor clerk', goals: 'User locked goal', story_events: '' }
                     }
                 ],
                 user_edited: { 'cast.0.goals': true },
@@ -435,9 +436,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
                 continuity_ledger: [
                     { key: 'Valence (1.1)', value: 'shift', category: 'Valence Shift' }
                 ],
-                relationships: {},
-                knowledge_graph: { nodes: [], edges: [] },
-                event_log: []
+                relationships: {}
             },
             {
                 cast_updates: [
@@ -459,6 +458,7 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
             '1.1'
         );
 
+        expect(updatedStory.cast?.[0]?.core_desire).toBeUndefined();
         expect(updatedStory.cast?.[0]?.details?.goals).toBe('User locked goal');
         expect(updatedStory.cast?.[0]?.details?.history).toContain('Found stamped crate');
         expect(updatedStory.cast).toHaveLength(2);

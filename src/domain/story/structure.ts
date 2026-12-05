@@ -16,6 +16,8 @@ import {
     tokenMatch
 } from '@/utils';
 import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
+import { contentDialXml } from './contentDial';
+import { narrationSpecLines } from './narration';
 
 export interface CharacterArcEntry {
     char_id: string;
@@ -103,14 +105,14 @@ export interface EpistemicDeltaEntry {
 }
 
 export const SEQUENCE_DEFAULT_FUNCTIONS: readonly string[] = [
-    'Status Quo & Setup',
-    'Inciting Incident & Lock-In',
-    'First Obstacles & New World',
-    'Escalation & Midpoint Reversal',
-    'Midpoint Fallout & Counter-Tactics',
-    'Tightening Net & Dark Night',
-    'Climax & Decisive Confrontation',
-    'Resolution & New Equilibrium'
+    'Status Quo & Inciting Disruption',
+    'Predicament, Resistance & Lock-In',
+    'First Attempt & Early Friction',
+    'Escalating Tests & Midpoint Shift',
+    'Proactive Push & Counter-Pressure',
+    'Compounding Fallout & Lowest Point',
+    'Regroup, Renewed Resolve & Climax Threshold',
+    'Climax & Resonant Resolution'
 ];
 
 export const SEQUENCE_ACT_MAP: readonly number[] = [1, 1, 2, 2, 2, 2, 3, 3];
@@ -1000,9 +1002,8 @@ export function parseStructuredStyle(
 /** Builds standardized `<genre_classification>`, `<tone_and_atmosphere>`, and `<writing_style_description>` blocks. */
 export function buildGenreToneStyleBlocks(
     styleObj: Record<string, unknown> = {},
-    { includeTechnicalSpecs = false, loreContext = '' }: { includeTechnicalSpecs?: boolean; loreContext?: string } = {}
+    { includeTechnicalSpecs = false }: { includeTechnicalSpecs?: boolean } = {}
 ): string {
-    void loreContext;
     const style = ((styleObj?.style as Record<string, unknown> | undefined) || styleObj || {}) as Record<
         string,
         unknown
@@ -1042,7 +1043,7 @@ export function buildGenreToneStyleBlocks(
 
     let techLines = '';
     if (includeTechnicalSpecs) {
-        techLines = `\n  <narrative_pov>${style.pov || 'Third-Person Limited'}</narrative_pov>\n  <narrative_tense>${style.tense || 'Present Tense'}</narrative_tense>`;
+        techLines = narrationSpecLines(style);
     }
 
     const styleBlock = `<writing_style_description>
@@ -1134,10 +1135,18 @@ export function formatLoreForPrompt(
     return parts.join('\n\n');
 }
 
-/** Wraps `story.author_note` into `<author_note>...</author_note>` if present. */
+/**
+ * Wraps `story.author_note` into `<author_note>...</author_note>` if present, followed by the
+ * story's content dial as `<content_limits>` when it has one. Both are the author's standing
+ * direction, so every prompt that carries one carries the other.
+ */
 export function getAuthorNoteXml(story: (Partial<Story> & Record<string, unknown>) | null | undefined): string {
-    if (!story || !story.author_note || !String(story.author_note).trim()) return '';
-    return `\n<author_note>\n${String(story.author_note).trim()}\n</author_note>\n`;
+    if (!story) return '';
+    const note =
+        story.author_note && String(story.author_note).trim()
+            ? `\n<author_note>\n${String(story.author_note).trim()}\n</author_note>\n`
+            : '';
+    return note + contentDialXml(story.content_dial);
 }
 
 /** Normalizes raw sequence array into a complete 8-sequence Frank Daniel structure. */
@@ -1457,6 +1466,7 @@ export function normalizeSceneBlueprint(
         counterpart_heart: legacyOtherHeartAlias,
         micro_conflict: legacyMicroAlias,
         pacing_tempo: legacyTempoAlias,
+        cast_names: legacyCastNames,
         ...restScene
     } = safeRaw;
     const legacy = parseLegacyDescriptionFields(legacyDesc);
@@ -1512,7 +1522,7 @@ export function normalizeSceneBlueprint(
     const resolveCast = () => {
         const castList = Array.isArray(storyCast) ? storyCast : [];
         const presNames = parseStrList(restScene.characters_present);
-        const castNamesRaw = parseStrList(restScene.cast_names);
+        const castNamesRaw = parseStrList(legacyCastNames);
         const rawIds = parseStrList(restScene.cast_ids);
         let rawNames = [...presNames, ...castNamesRaw];
         if (rawNames.length === 0 && rawIds.length > 0) {
@@ -1524,7 +1534,7 @@ export function normalizeSceneBlueprint(
             });
         }
         const hadCastPlaceholder =
-            containsPlaceholder(restScene.cast_names) ||
+            containsPlaceholder(legacyCastNames) ||
             containsPlaceholder(restScene.characters_present) ||
             containsPlaceholder(restScene.cast_ids);
         if (rawNames.length === 0 && hadCastPlaceholder) {
@@ -1618,13 +1628,11 @@ export function normalizeSceneBlueprint(
             });
             return {
                 cast_ids: [...castIds],
-                cast_names: [...castNames],
                 characters_present: [...castNames]
             };
         }
         return {
             cast_ids: rawIds.length > 0 ? [...rawIds] : [...uniqueInputs],
-            cast_names: [...uniqueInputs],
             characters_present: [...uniqueInputs]
         };
     };
@@ -1726,13 +1734,14 @@ export function normalizeSceneBlueprint(
     const rawBridgeSnap = restScene.bridged_to_scene_snapshot as Record<string, unknown> | undefined;
     const sanitizedBridgeSnapshot =
         rawBridgeSnap && typeof rawBridgeSnap === 'object'
-            ? {
-                  ...rawBridgeSnap,
-                  characters_present: (() => {
-                      const snapPres = parseStrList(rawBridgeSnap.characters_present);
-                      return snapPres.length > 0 ? snapPres : parseStrList(rawBridgeSnap.cast_names);
-                  })()
-              }
+            ? (() => {
+                  const { cast_names: _snapCastNames, ...restSnap } = rawBridgeSnap;
+                  const snapPres = parseStrList(rawBridgeSnap.characters_present);
+                  return {
+                      ...restSnap,
+                      characters_present: snapPres.length > 0 ? snapPres : parseStrList(_snapCastNames)
+                  };
+              })()
             : rawBridgeSnap;
 
     const normalized: SceneBlueprint = {
@@ -1775,7 +1784,6 @@ export function normalizeSceneBlueprint(
         character_voice_directives: String(restScene.character_voice_directives || '').trim(),
         modality_hand: modalityHand,
         characters_present: castFields.characters_present,
-        cast_names: castFields.cast_names,
         cast_ids: castFields.cast_ids,
         epistemic_friction_level: String(restScene.epistemic_friction_level || '').trim(),
         activation_contexts: parseStrList(restScene.activation_contexts),

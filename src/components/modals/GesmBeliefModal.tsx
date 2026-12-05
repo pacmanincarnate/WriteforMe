@@ -64,7 +64,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
                 <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto custom-scrollbar">
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Holder Agent
                             </label>
                             <select
@@ -83,7 +83,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Proposition
                             </label>
                             <select
@@ -104,7 +104,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
 
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Epistemic Stance
                             </label>
                             <select
@@ -122,7 +122,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Confidence: {Math.round(editingBeliefModal.confidence * 100)}%
                             </label>
                             <input
@@ -144,7 +144,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
 
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Source Type
                             </label>
                             <select
@@ -161,7 +161,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Source Agent (if told)
                             </label>
                             <select
@@ -183,7 +183,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
 
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Acquired At Scene
                             </label>
                             <input
@@ -200,7 +200,7 @@ export const GesmBeliefModal: React.FC<GesmBeliefModalProps> = ({
                             />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[10px] font-mono uppercase text-ink-600 font-bold">
+                            <label className="text-[0.625rem] font-mono uppercase text-ink-600 font-bold">
                                 Invalidated At (Optional)
                             </label>
                             <input

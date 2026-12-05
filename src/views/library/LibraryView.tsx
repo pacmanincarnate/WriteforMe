@@ -5,6 +5,7 @@
  */
 
 import type React from 'react';
+import { VIEW_LABELS } from '@/config';
 import {
     Activity,
     BookCoverAudioArt,
@@ -20,7 +21,9 @@ import {
     Trash2,
     X
 } from '@/components';
+import { seriesBadgeLabel } from '@/domain/series';
 import { calculateStoryStats, getCoverStyleIndex } from '@/domain/story';
+import type { Story } from '@/types';
 
 export interface LibraryStoryRecord {
     id: string;
@@ -121,7 +124,7 @@ export function LibraryView({
             <header className="lib-header">
                 <div className="lib-header-top">
                     <div>
-                        <h1 className="lib-title font-serif">Library</h1>
+                        <h1 className="lib-title font-serif">{VIEW_LABELS.library}</h1>
                         {libraryStories.length > 0 && (
                             <p className="lib-count">
                                 {libraryStories.length}{' '}
@@ -130,8 +133,9 @@ export function LibraryView({
                         )}
                     </div>
                     <div className="lib-header-actions">
-                        <label className="lib-import-link">
-                            Import
+                        <label className="lib-import-btn">
+                            <Download size={14} />
+                            <span>Import</span>
                             <input
                                 type="file"
                                 onChange={handleImport}
@@ -211,6 +215,13 @@ export function LibraryView({
                         const isActive = item.id === activeStoryId;
                         const stats = item.stats;
                         const coverSrc = libraryCovers[item.id];
+                        const seriesBadge = seriesBadgeLabel(
+                            s as Partial<Story>,
+                            libraryStories.map((other) => other.data as Partial<Story>)
+                        );
+                        const seriesTitle = seriesBadge
+                            ? String((s.series as { title?: string } | undefined)?.title || '')
+                            : '';
 
                         // Sequence-based completion: each sequence contributes equally,
                         // with partial credit based on completed scenes / total scenes.
@@ -361,6 +372,15 @@ export function LibraryView({
                                             {s.title || 'Untitled'}
                                         </h2>
                                     </div>
+                                    {seriesBadge && (
+                                        <div
+                                            className="text-xs font-mono text-ink-500 -mt-1 mb-1 truncate"
+                                            title={`${seriesBadge} of the series ${seriesTitle}`}
+                                        >
+                                            <span className="font-bold text-gold-ink">{seriesBadge}</span>
+                                            {seriesTitle ? ` · ${seriesTitle}` : ''}
+                                        </div>
+                                    )}
 
                                     {/* Concept preview */}
                                     <p
@@ -385,7 +405,7 @@ export function LibraryView({
                                             !isComplete &&
                                             seqPct === 0 ? (
                                                 <span
-                                                    className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-gold-ink"
+                                                    className="inline-flex items-center gap-1 text-[0.6875rem] font-mono font-semibold text-gold-ink"
                                                     title="Initializing Story Bible"
                                                 >
                                                     <Loader2 size={11} className="animate-spin" />

@@ -7,18 +7,31 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { DEFAULT_IMAGE_STYLES, type ImageStylePreset } from '@/config';
+import {
+    DEFAULT_COMFY_CONFIG,
+    DEFAULT_IMAGE_MODELS,
+    DEFAULT_IMAGE_STYLES,
+    DEFAULT_SERVICE_URLS,
+    STORAGE_KEYS,
+    appendImageStylePrompt,
+    type ImageStylePreset
+} from '@/config';
 import { formatSceneSummary, getSceneActiveCast, type ActiveCastMember } from '@/domain/story';
 import {
     cleanImagePrompt,
-    generateImage,
+    coverReferenceCast,
+    loadPortraitReferences,
+    sceneReferenceCast,
+    takesImageReferences,
     type ComfyStatusInfo,
     type ComfyOptionsCatalog
 } from '@/services/images';
-import type { GeminiImageModelInfo } from '@/services/llm';
+import type { GeminiImageModelInfo, OpenRouterImageModelInfo } from '@/services/llm';
 import { ImageStore } from '@/services/storage';
 import type { CastMember, SceneBlueprint } from '@/types';
 import { safeLocalStorageSet } from '@/utils';
+import { generateLoggedImage } from '@/pipeline';
+import { useImageApiKeys } from './useImageApiKeys';
 
 export type LoadedImagesMap = {
     cover?: string | null;
@@ -40,7 +53,11 @@ export interface UseStoryImagesParams {
         logName?: string,
         modelRoleOrSize?: string
     ) => Promise<string>;
-    showToast: (message: string, variant?: 'success' | 'error' | 'info' | 'warning') => void;
+    showToast: (
+        message: string,
+        variant?: 'success' | 'error' | 'info' | 'warning',
+        options?: { goTo?: string }
+    ) => void;
     requestConfirm: (options: {
         title: string;
         message: string;
@@ -60,6 +77,8 @@ export interface UseStoryImagesResult {
     setImageModel: Dispatch<SetStateAction<string>>;
     geminiImageModelsList: GeminiImageModelInfo[];
     setGeminiImageModelsList: Dispatch<SetStateAction<GeminiImageModelInfo[]>>;
+    openRouterImageModelsList: OpenRouterImageModelInfo[];
+    setOpenRouterImageModelsList: Dispatch<SetStateAction<OpenRouterImageModelInfo[]>>;
     isFetchingImageModels: boolean;
     setIsFetchingImageModels: Dispatch<SetStateAction<boolean>>;
     imageApiKey: string;
@@ -104,7 +123,11 @@ export interface UseStoryImagesResult {
     setNewStyleName: Dispatch<SetStateAction<string>>;
     newStyleDesc: string;
     setNewStyleDesc: Dispatch<SetStateAction<string>>;
-    callImageAPI: (prompt: string, aspectRatio?: string) => Promise<string>;
+    callImageAPI: (
+        prompt: string,
+        aspectRatio?: string,
+        shown?: ReadonlyArray<Partial<CastMember>>
+    ) => Promise<string>;
     generateCoverImage: () => Promise<void>;
     updateCharacterPortrait: (
         c: (Partial<CastMember> & Record<string, unknown>) | null | undefined,
@@ -166,57 +189,65 @@ export function useStoryImages({
     );
 
     const [imageProvider, setImageProvider] = useState(
-        () => localStorage.getItem('ellipsisprose_image_provider') || 'gemini'
+        () => localStorage.getItem(STORAGE_KEYS.imageProvider) || 'gemini'
     );
     const [imageModel, setImageModel] = useState(() => {
-        const saved = localStorage.getItem('ellipsisprose_image_model');
+        const saved = localStorage.getItem(STORAGE_KEYS.imageModel);
         if (saved && saved !== 'imagen-3.0-generate-002') return saved;
-        return 'gemini-3.1-flash-image';
+        return DEFAULT_IMAGE_MODELS.gemini;
     });
     const [geminiImageModelsList, setGeminiImageModelsList] = useState<GeminiImageModelInfo[]>(() => {
         try {
-            const cached = sessionStorage.getItem('ellipsisprose_gemini_image_models_cache');
+            const cached = sessionStorage.getItem(STORAGE_KEYS.geminiImageModelsCache);
             return cached ? (JSON.parse(cached) as GeminiImageModelInfo[]) : [];
         } catch {
             return [];
         }
     });
+    const [openRouterImageModelsList, setOpenRouterImageModelsList] = useState<
+        OpenRouterImageModelInfo[]
+    >(() => {
+        try {
+            const cached = sessionStorage.getItem(STORAGE_KEYS.openRouterImageModelsCache);
+            return cached ? (JSON.parse(cached) as OpenRouterImageModelInfo[]) : [];
+        } catch {
+            return [];
+        }
+    });
     const [isFetchingImageModels, setIsFetchingImageModels] = useState(false);
-    const [imageApiKey, setImageApiKey] = useState(
-        () => localStorage.getItem('ellipsisprose_image_api_key') || ''
-    );
+    const { imageApiKey, setImageApiKey } = useImageApiKeys(imageProvider);
     const [comfyUrl, setComfyUrl] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_url') || 'http://127.0.0.1:8188'
+        () => localStorage.getItem(STORAGE_KEYS.comfyUrl) || DEFAULT_SERVICE_URLS.comfyui
     );
     const [comfyUnet, setComfyUnet] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_unet') || ''
+        () => localStorage.getItem(STORAGE_KEYS.comfyUnet) || ''
     );
     const [comfyClip, setComfyClip] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_clip') || ''
+        () => localStorage.getItem(STORAGE_KEYS.comfyClip) || ''
     );
     const [comfyVae, setComfyVae] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_vae') || ''
+        () => localStorage.getItem(STORAGE_KEYS.comfyVae) || ''
     );
     const [comfyLora, setComfyLora] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_lora') || ''
+        () => localStorage.getItem(STORAGE_KEYS.comfyLora) || ''
     );
     const [comfyLoraStrength, setComfyLoraStrength] = useState(() =>
-        Number(localStorage.getItem('ellipsisprose_comfy_lora_strength') ?? 0.8)
+        Number(localStorage.getItem(STORAGE_KEYS.comfyLoraStrength) ?? DEFAULT_COMFY_CONFIG.loraStrength)
     );
     const [comfySteps, setComfySteps] = useState(() =>
-        Number(localStorage.getItem('ellipsisprose_comfy_steps') ?? 8)
+        Number(localStorage.getItem(STORAGE_KEYS.comfySteps) ?? DEFAULT_COMFY_CONFIG.steps)
     );
     const [comfyCfg, setComfyCfg] = useState(() =>
-        Number(localStorage.getItem('ellipsisprose_comfy_cfg') ?? 1)
+        Number(localStorage.getItem(STORAGE_KEYS.comfyCfg) ?? DEFAULT_COMFY_CONFIG.cfg)
     );
     const [comfySampler, setComfySampler] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_sampler') || 'euler'
+        () => localStorage.getItem(STORAGE_KEYS.comfySampler) || DEFAULT_COMFY_CONFIG.sampler
     );
     const [comfyScheduler, setComfyScheduler] = useState(
-        () => localStorage.getItem('ellipsisprose_comfy_scheduler') || 'simple'
+        () => localStorage.getItem(STORAGE_KEYS.comfyScheduler) || DEFAULT_COMFY_CONFIG.scheduler
     );
     const [comfyTimeoutSec, setComfyTimeoutSec] = useState(() =>
-        Number(localStorage.getItem('ellipsisprose_comfy_timeout_sec') ?? 600)
+        Number(localStorage.getItem(STORAGE_KEYS.comfyTimeoutSec) ?? DEFAULT_COMFY_CONFIG.timeoutSec)
     );
     const [comfyStatus, setComfyStatus] = useState<ComfyStatusInfo>({
         online: false,
@@ -234,7 +265,7 @@ export function useStoryImages({
     });
     const comfyRefreshId = useRef(0);
     const [customImageStyles, setCustomImageStyles] = useState<ImageStylePreset[]>(() => {
-        const saved = localStorage.getItem('ellipsisprose_custom_image_styles');
+        const saved = localStorage.getItem(STORAGE_KEYS.customImageStyles);
         return saved ? (JSON.parse(saved) as ImageStylePreset[]) : [];
     });
 
@@ -257,49 +288,46 @@ export function useStoryImages({
 
     // Persist Image Settings
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_image_provider', imageProvider);
+        safeLocalStorageSet(STORAGE_KEYS.imageProvider, imageProvider);
     }, [imageProvider]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_image_model', imageModel);
+        safeLocalStorageSet(STORAGE_KEYS.imageModel, imageModel);
     }, [imageModel]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_image_api_key', imageApiKey);
-    }, [imageApiKey]);
-    useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_url', comfyUrl);
+        safeLocalStorageSet(STORAGE_KEYS.comfyUrl, comfyUrl);
     }, [comfyUrl]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_unet', comfyUnet);
+        safeLocalStorageSet(STORAGE_KEYS.comfyUnet, comfyUnet);
     }, [comfyUnet]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_clip', comfyClip);
+        safeLocalStorageSet(STORAGE_KEYS.comfyClip, comfyClip);
     }, [comfyClip]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_vae', comfyVae);
+        safeLocalStorageSet(STORAGE_KEYS.comfyVae, comfyVae);
     }, [comfyVae]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_lora', comfyLora);
+        safeLocalStorageSet(STORAGE_KEYS.comfyLora, comfyLora);
     }, [comfyLora]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_lora_strength', comfyLoraStrength);
+        safeLocalStorageSet(STORAGE_KEYS.comfyLoraStrength, comfyLoraStrength);
     }, [comfyLoraStrength]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_steps', comfySteps);
+        safeLocalStorageSet(STORAGE_KEYS.comfySteps, comfySteps);
     }, [comfySteps]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_cfg', comfyCfg);
+        safeLocalStorageSet(STORAGE_KEYS.comfyCfg, comfyCfg);
     }, [comfyCfg]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_sampler', comfySampler);
+        safeLocalStorageSet(STORAGE_KEYS.comfySampler, comfySampler);
     }, [comfySampler]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_scheduler', comfyScheduler);
+        safeLocalStorageSet(STORAGE_KEYS.comfyScheduler, comfyScheduler);
     }, [comfyScheduler]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_comfy_timeout_sec', comfyTimeoutSec);
+        safeLocalStorageSet(STORAGE_KEYS.comfyTimeoutSec, comfyTimeoutSec);
     }, [comfyTimeoutSec]);
     useEffect(() => {
-        safeLocalStorageSet('ellipsisprose_custom_image_styles', customImageStyles);
+        safeLocalStorageSet(STORAGE_KEYS.customImageStyles, customImageStyles);
     }, [customImageStyles]);
 
     // Load Cover Image from IndexedDB
@@ -449,9 +477,18 @@ export function useStoryImages({
     }, [storyId, selectedSequence, selectedScene, activeBeatsLength, imageStore]);
 
     const callImageAPI = useCallback(
-        (prompt: string, aspectRatio = '1:1'): Promise<string> => {
+        async (
+            prompt: string,
+            aspectRatio = '1:1',
+            shown: ReadonlyArray<Partial<CastMember>> = []
+        ): Promise<string> => {
             const keys = getLlmKeys ? getLlmKeys() : { apiKey, openRouterKey };
-            return generateImage(prompt, aspectRatio, {
+            // The people in the picture bring their portraits, where the provider can look at them.
+            const references = takesImageReferences(imageProvider, imageModel)
+                ? await loadPortraitReferences(imageStore, storyId, shown)
+                : [];
+            return generateLoggedImage(prompt, aspectRatio, {
+                references,
                 provider: imageProvider,
                 model: imageModel,
                 apiKey: imageApiKey,
@@ -490,7 +527,9 @@ export function useStoryImages({
             imageApiKey,
             imageModel,
             imageProvider,
-            openRouterKey
+            imageStore,
+            openRouterKey,
+            storyId
         ]
     );
 
@@ -537,11 +576,13 @@ BEGIN GENERATING IMAGE PROMPT`;
             const combinedStyles = [...DEFAULT_IMAGE_STYLES, ...customImageStyles];
             const styleObj = combinedStyles.find((s) => s.id === selectedStyleId);
             const styleDescription = styleObj ? styleObj.description : '';
-            const finalPrompt =
-                cleanImagePrompt(promptBase) +
-                (styleDescription ? `, ${styleDescription}` : '');
+            const finalPrompt = appendImageStylePrompt(cleanImagePrompt(promptBase), styleDescription);
 
-            const dataUrl = await callImageAPI(finalPrompt, '3:4');
+            const dataUrl = await callImageAPI(
+                finalPrompt,
+                '3:4',
+                coverReferenceCast((story.cast || []) as CastMember[])
+            );
             await imageStore.saveImage(`cover_${String(story.id)}`, dataUrl);
             setLoadedImages((prev) => ({ ...prev, cover: dataUrl }));
             showToast('Cover image generated successfully!');
@@ -643,9 +684,10 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
                     const combinedStyles = [...DEFAULT_IMAGE_STYLES, ...customImageStyles];
                     const styleObj = combinedStyles.find((s) => s.id === selectedStyleId);
                     const styleDescription = styleObj ? styleObj.description : '';
-                    const finalPrompt =
-                        cleanImagePrompt(promptBase) +
-                        (styleDescription ? `, ${styleDescription}` : '');
+                    const finalPrompt = appendImageStylePrompt(
+                        cleanImagePrompt(promptBase),
+                        styleDescription
+                    );
                     return callImageAPI(finalPrompt, '3:4');
                 },
                 `Portrait generated for ${c?.name || 'character'}.`,
@@ -832,11 +874,12 @@ BEGIN GENERATING IMAGE PROMPT`;
                 const combinedStyles = [...DEFAULT_IMAGE_STYLES, ...customImageStyles];
                 const styleObj = combinedStyles.find((st) => st.id === selectedStyleId);
                 const styleDescription = styleObj ? styleObj.description : '';
-                const finalPrompt =
-                    cleanImagePrompt(promptBase) +
-                    (styleDescription ? `, ${styleDescription}` : '');
+                const finalPrompt = appendImageStylePrompt(
+                    cleanImagePrompt(promptBase),
+                    styleDescription
+                );
 
-                const dataUrl = await callImageAPI(finalPrompt, '1:1');
+                const dataUrl = await callImageAPI(finalPrompt, '1:1', sceneReferenceCast(sceneCast));
                 await imageStore.saveImage(`beat_${String(story?.id)}_${sId}_${b}`, dataUrl);
                 setLoadedImages((prev) => ({ ...prev, [bId]: dataUrl }));
                 showToast(`Beat ${b + 1} image generated successfully!`);
@@ -940,8 +983,9 @@ BEGIN GENERATING IMAGE PROMPT`;
             const proseText = String(sceneProse?.final || sceneProse?.draft || '').trim();
             if (!proseText) {
                 showToast(
-                    'Scene narrative prose is required to generate an illustration. Draft or write the scene first.',
-                    'error'
+                    'Write the scene first, then generate its illustration.',
+                    'error',
+                    { goTo: 'writer' }
                 );
                 return;
             }
@@ -977,7 +1021,7 @@ BEGIN GENERATING IMAGE PROMPT`;
                         ? sceneCast
                               .map(
                                   (c) =>
-                                      `- ${c.name}: ${c.role || 'No role details'}. Visual traits: ${String(c.visual_description || c.appearance || 'Not specified')}.`
+                                      `- ${c.name}: ${c.role || 'No role details'}. Visual traits: ${String(c.visual_description || c.appearance || (c.details as { appearance?: unknown } | undefined)?.appearance || 'Not specified')}.`
                               )
                               .join('\n')
                         : 'No specific cast defined for this scene.';
@@ -1024,11 +1068,12 @@ BEGIN GENERATING IMAGE PROMPT`;
                 const combinedStyles = [...DEFAULT_IMAGE_STYLES, ...customImageStyles];
                 const styleObj = combinedStyles.find((st) => st.id === selectedStyleId);
                 const styleDescription = styleObj ? styleObj.description : '';
-                const finalPrompt =
-                    cleanImagePrompt(promptBase) +
-                    (styleDescription ? `, ${styleDescription}` : '');
+                const finalPrompt = appendImageStylePrompt(
+                    cleanImagePrompt(promptBase),
+                    styleDescription
+                );
 
-                const dataUrl = await callImageAPI(finalPrompt, '16:9');
+                const dataUrl = await callImageAPI(finalPrompt, '16:9', sceneReferenceCast(sceneCast));
                 await imageStore.saveImage(`scene_${storyId}_${sId}`, dataUrl);
                 setLoadedImages((prev) => ({ ...prev, [sceneKey]: dataUrl }));
                 showToast(`${sceneTitle} illustration generated successfully!`);
@@ -1107,6 +1152,8 @@ BEGIN GENERATING IMAGE PROMPT`;
         setImageModel,
         geminiImageModelsList,
         setGeminiImageModelsList,
+        openRouterImageModelsList,
+        setOpenRouterImageModelsList,
         isFetchingImageModels,
         setIsFetchingImageModels,
         imageApiKey,

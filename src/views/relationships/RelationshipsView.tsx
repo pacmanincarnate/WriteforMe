@@ -5,6 +5,8 @@
  */
 
 import React from 'react';
+import { STORAGE_KEYS, VIEW_LABELS } from '@/config';
+import { exportRelationshipMermaid } from '@/services/export';
 import {
     Activity,
     EditorialSubNav,
@@ -244,7 +246,7 @@ export function RelationshipsView({
     };
 
     return (
-        <div className="max-w-6xl mx-auto space-y-6 animate-fade-in pb-24">
+        <div className="max-w-7xl mx-auto space-y-6 animate-fade-in pb-24">
             <EditorialSubNav
                 activeView={view}
                 onSelectView={setView}
@@ -256,13 +258,9 @@ export function RelationshipsView({
             <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                 <div>
                     <h2 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
-                        <Heart className="text-rose-500 fill-rose-500/20" size={22} /> Character
-                        Relationships &amp; Dynamics
+                        <Heart className="text-rose-500 fill-rose-500/20" size={22} />{' '}
+                        {VIEW_LABELS.relationships}
                     </h2>
-                    <p className="text-xs text-ink-500 mt-1">
-                        Track and manage how characters feel about one another. Directional arcs
-                        (A ➔ B vs B ➔ A) evolve over scene completions.
-                    </p>
                 </div>
                 {story.cast && story.cast.length >= 2 && (
                     <button
@@ -305,6 +303,22 @@ export function RelationshipsView({
                                 <Layers size={15} className="text-gold-ink" /> Directional{' '}
                                 {matrixView === 'grid' ? 'Grid' : 'List'}
                             </h3>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const diagram = exportRelationshipMermaid(story);
+                                    showToast(
+                                        diagram
+                                            ? 'Saved the relationship web as a Mermaid diagram (.mmd).'
+                                            : 'No relationships to draw yet.',
+                                        diagram ? 'success' : 'info'
+                                    );
+                                }}
+                                className="text-xs px-2.5 py-1.5 rounded-lg border border-edge-strong text-ink-700 hover:bg-wash cursor-pointer"
+                                title="Save the relationship web as a Mermaid flowchart, to paste into notes or a wiki"
+                            >
+                                Export Mermaid
+                            </button>
                             <div
                                 className="inline-flex gap-1 p-1 rounded-lg border border-edge-strong bg-surface"
                                 role="group"
@@ -319,7 +333,7 @@ export function RelationshipsView({
                                             setMatrixView(mode);
                                             try {
                                                 localStorage.setItem(
-                                                    'ellipsisprose_matrix_view',
+                                                    STORAGE_KEYS.matrixView,
                                                     mode
                                                 );
                                             } catch {
@@ -344,6 +358,7 @@ export function RelationshipsView({
                                         ref={matrixScrollRef}
                                         onScroll={measureMatrixScroll}
                                         className="rel-matrix-scroll custom-scrollbar"
+                                        data-overflow-ok="the matrix scrolls both ways under pinned names"
                                         tabIndex={0}
                                         role="region"
                                         aria-label="Character relationship grid"
@@ -366,7 +381,7 @@ export function RelationshipsView({
                                                         <th
                                                             key={c.name}
                                                             scope="col"
-                                                            className="p-3 text-[11px] font-bold text-ink-700 uppercase border-b border-edge-strong text-center bg-inset font-serif"
+                                                            className="p-3 text-[0.6875rem] font-bold text-ink-700 uppercase border-b border-edge-strong text-center bg-inset font-serif"
                                                         >
                                                             <div className="flex flex-col items-center gap-2">
                                                                 <span className="w-8 h-8 rounded-lg overflow-hidden bg-gold-tint border border-gold-edge flex items-center justify-center text-gold-ink shrink-0">
@@ -476,7 +491,7 @@ export function RelationshipsView({
                                                                     {rel?.current ? (
                                                                         <div className="flex flex-col items-center gap-1 group/cell">
                                                                             <span
-                                                                                className="line-clamp-2 text-[11px] font-medium text-ink-800"
+                                                                                className="line-clamp-2 text-[0.6875rem] font-medium text-ink-800"
                                                                                 title={rel.current}
                                                                             >
                                                                                 {rel.current}
@@ -660,7 +675,7 @@ export function RelationshipsView({
                                                                             toChar
                                                                         );
                                                                     }}
-                                                                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-gold-edge bg-gold-tint text-gold-ink text-xs font-semibold shrink-0"
+                                                                    className="px-3 py-1.5 min-h-[2.25rem] rounded-lg border border-gold-edge bg-gold-tint text-gold-ink text-xs font-semibold shrink-0"
                                                                 >
                                                                     Set arc
                                                                 </button>
@@ -700,7 +715,7 @@ export function RelationshipsView({
                         {!selectedRel ? (
                             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-ink-400 italic space-y-3">
                                 <Heart size={24} className="text-ink-300 animate-pulse" />
-                                <p className="text-xs max-w-[200px]">
+                                <p className="text-xs max-w-[12.5rem]">
                                     Click any intersection cell in the matrix grid to inspect
                                     directional evolution.
                                 </p>
@@ -808,7 +823,7 @@ export function RelationshipsView({
                                         <div className="relative border-l border-edge-strong ml-2.5 pl-4 space-y-5 py-2">
                                             {selectedRel.history.map((hist, hIdx) => (
                                                 <div key={hIdx} className="relative">
-                                                    <span className="absolute -left-[21.5px] top-1.5 w-2 h-2 rounded-full bg-surface border-2 border-gold" />
+                                                    <span className="absolute -left-[1.34375rem] top-1.5 w-2 h-2 rounded-full bg-surface border-2 border-gold" />
                                                     <div className="space-y-1">
                                                         <div className="text-xs font-mono font-bold text-ink-400 uppercase">
                                                             {hist.chapter}

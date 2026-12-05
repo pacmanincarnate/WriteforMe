@@ -4,10 +4,12 @@
  * Tier 6.5 Lore Extraction Agent, and bi-temporal World Updates synchronization.
  */
 
+import { RAG_LIMITS, STORAGE_KEYS } from '@/config';
 import {
     applyWorldUpdates,
     commitEpistemicSceneDeltas,
     formatSceneCoord,
+    parseSceneCoordinates,
     type ContinuityStoryState,
     type ProcessedLoreEntry,
     type WorldUpdateStoryState,
@@ -19,7 +21,9 @@ import {
     normalizeLoreRelations,
     partitionLoreIntoSemanticSections
 } from '@/domain/lore';
+import { loreProposals, queueLoreProposals } from '@/domain/lore/proposals';
 import { PROMPTS } from '@/prompts';
+import { getFeatureOptions } from '@/stores';
 import { storyStore } from '@/services/storage';
 import type { LoreItem } from '@/types';
 import { extractAllTags, extractTag, safeLocalStorageSet } from '@/utils';
@@ -149,7 +153,7 @@ export async function distillLore(
         } catch (e) {
             console.error('[distillLore] Fast-path distillation failed:', e);
             ctx.showToast('Distillation failed, using raw notes fallback.', 'warning');
-            const fallback = `# WORLD PRIMER (Raw Fallback)\n\n${trimmedText.substring(0, 10000)}`;
+            const fallback = `# WORLD PRIMER (Raw Fallback)\n\n${trimmedText.substring(0, RAG_LIMITS.distillRawFallbackChars)}`;
             await applyPrimerToTarget(fallback);
             return fallback;
         }
@@ -241,7 +245,7 @@ export async function distillLore(
                 index: sec.index,
                 total: sec.total,
                 title: sec.title,
-                text: `### Section Briefing (${sec.title} - Extractive Fallback)\n${fallbackText.substring(0, 2000)}`
+                text: `### Section Briefing (${sec.title} - Extractive Fallback)\n${fallbackText.substring(0, RAG_LIMITS.distillSectionFallbackChars)}`
             });
         }
 
@@ -257,11 +261,11 @@ export async function distillLore(
 
     // TIER 3: REDUCE PHASE - SYNTHESIZE UNIFIED WORLD PRIMER
     let currentBriefings: SectionBriefing[] = [...sectionBriefings];
-    const MAX_REDUCE_INPUT_CHARS = 20000;
     let treeLevel = 1;
 
     while (
-        currentBriefings.map((b) => b.text).join('\n\n---\n\n').length > MAX_REDUCE_INPUT_CHARS &&
+        currentBriefings.map((b) => b.text).join('\n\n---\n\n').length >
+            RAG_LIMITS.distillMaxReduceInputChars &&
         currentBriefings.length > 3
     ) {
         if (isSuperseded()) return null;
@@ -290,7 +294,7 @@ export async function distillLore(
                     text:
                         clusterSummary && clusterSummary.trim()
                             ? clusterSummary.trim()
-                            : clusterText.substring(0, 4000)
+                            : clusterText.substring(0, RAG_LIMITS.distillClusterFallbackChars)
                 });
             } catch (clusterErr) {
                 console.warn(
@@ -300,7 +304,7 @@ export async function distillLore(
                 nextLevelBriefings.push({
                     index: Math.floor(i / clusterSize) + 1,
                     title: `Cluster (${clusterIndices})`,
-                    text: clusterText.substring(0, 4000)
+                    text: clusterText.substring(0, RAG_LIMITS.distillClusterFallbackChars)
                 });
             }
             if (i + clusterSize < currentBriefings.length) {
@@ -354,7 +358,7 @@ export async function ingestLore(
     rebuild: LoreRebuildControl | null = null
 ): Promise<IngestedLoreResult> {
     if (!rebuild) ctx.bumpRagIndexRevision();
-    safeLocalStorageSet('ellipsisprose_rag_fingerprint', '');
+    safeLocalStorageSet(STORAGE_KEYS.ragFingerprint, '');
     if (!rawItem || !rawItem.topic || !rawItem.detail) {
         return { ...rawItem, is_merged: false };
     }
@@ -486,7 +490,7 @@ export async function ingestLore(
     } finally {
         if (!rebuild) {
             ctx.bumpRagIndexRevision();
-            safeLocalStorageSet('ellipsisprose_rag_fingerprint', '');
+            safeLocalStorageSet(STORAGE_KEYS.ragFingerprint, '');
         }
     }
 }
@@ -565,7 +569,7 @@ export async function ingestLoreBatch(
             if (!rebuild.clearPending) {
                 const fingerprintItems = (fingerprintProcessed ? processedList : loreList) as LoreItem[];
                 safeLocalStorageSet(
-                    'ellipsisprose_rag_fingerprint',
+                    STORAGE_KEYS.ragFingerprint,
                     computeLoreFingerprint(storyId, fingerprintItems, service.getProviderLabel())
                 );
             }
@@ -628,12 +632,31 @@ export async function handleWorldUpdates(
 
     let committedEpistemicGraph: unknown = null;
     let committedSecretVault: unknown = null;
+    const base = { ...(ctx.getStory() || targetStory || {}) };
+    const coordHint =
+        typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
+            ? activeSceneNum.trim()
+            : typeof sceneObj?.number === 'string' && String(sceneObj.number).includes('.')
+              ? String(sceneObj.number).trim()
+              : '';
+    const parsedCoord = coordHint
+        ? parseSceneCoordinates(coordHint, base as ContinuityStoryState)
+        : null;
+    const resolvedSeqNum =
+        parsedCoord?.sequence ||
+        Number(sceneObj?.sequence_number || 0) ||
+        1;
+    const resolvedSceneNum =
+        parsedCoord?.scene ||
+        (typeof activeSceneNum === 'number' && activeSceneNum > 0
+            ? activeSceneNum
+            : Number(activeSceneNum) > 0
+              ? Number(activeSceneNum)
+              : Number(sceneObj?.scene_number || 0) || 1);
+    const resolvedActNum = Number(activeActNum) || parsedCoord?.act || 1;
+    const sceneCoord = coordHint || formatSceneCoord(resolvedSeqNum, resolvedSceneNum);
+
     try {
-        const base = { ...(ctx.getStory() || targetStory || {}) };
-        const sceneCoord =
-            typeof activeSceneNum === 'string' && activeSceneNum.includes('.')
-                ? activeSceneNum
-                : formatSceneCoord(activeActNum, activeSceneNum);
         await commitEpistemicSceneDeltas(
             base as ContinuityStoryState,
             asArray<Record<string, unknown>>(updates.epistemic_transitions),
@@ -647,6 +670,29 @@ export async function handleWorldUpdates(
         console.warn('[handleWorldUpdates] GESM commit warning:', gesmCommitErr);
     }
 
+    // Review mode: new lore waits for the author instead of going into the story and the index.
+    let heldLore: Array<{ topic?: string; detail?: string }> = [];
+    if (getFeatureOptions().reviewNewLore && updates.lore_updates && updates.lore_updates.length > 0) {
+        heldLore = updates.lore_updates;
+        updates = { ...updates, lore_updates: [] };
+    }
+    const holdLore = <T extends PipelineStory | null>(result: T): T => {
+        if (!result || heldLore.length === 0) return result;
+        return queueLoreProposals(result, heldLore, { act: activeActNum, scene: activeSceneNum }).story as T;
+    };
+    if (heldLore.length > 0) {
+        const queued = queueLoreProposals(ctx.getStory() || targetStory || {}, heldLore);
+        if (queued.added > 0) {
+            // The toast waits for the author, so it counts everything waiting, not just this scene.
+            const waiting = loreProposals(queued.story).length;
+            ctx.showToast(
+                `${waiting} lore item${waiting === 1 ? '' : 's'} to review`,
+                'info',
+                { goTo: 'lore' }
+            );
+        }
+    }
+
     const processedLoreStart: IngestedLoreResult[] = [];
     if (updates.lore_updates && updates.lore_updates.length > 0) {
         ctx.setRagStatus('indexing');
@@ -654,8 +700,8 @@ export async function handleWorldUpdates(
             const rawItem: Partial<LoreItem> & Record<string, unknown> = {
                 topic: up.topic,
                 detail: up.detail,
-                valid_from_act: typeof activeActNum === 'number' ? activeActNum : 1,
-                valid_from_scene: typeof activeSceneNum === 'number' ? activeSceneNum : 1
+                valid_from_act: resolvedActNum,
+                valid_from_scene: resolvedSceneNum
             };
             const processed = await ingestLore(ctx, rawItem);
             processedLoreStart.push(processed);
@@ -680,12 +726,14 @@ export async function handleWorldUpdates(
             ...(committedEpistemicGraph ? { epistemic_graph: committedEpistemicGraph } : {}),
             ...(committedSecretVault ? { secret_vault: committedSecretVault } : {})
         };
-        return applyWorldFn(
-            baseWithEpistemic as WorldUpdateStoryState,
-            updates,
-            processedLoreStart,
-            activeActNum,
-            activeSceneNum
+        return holdLore(
+            applyWorldFn(
+                baseWithEpistemic as WorldUpdateStoryState,
+                updates,
+                processedLoreStart,
+                activeActNum,
+                activeSceneNum
+            ) as PipelineStory | null
         );
     }
 
@@ -696,14 +744,16 @@ export async function handleWorldUpdates(
             ...(committedEpistemicGraph ? { epistemic_graph: committedEpistemicGraph } : {}),
             ...(committedSecretVault ? { secret_vault: committedSecretVault } : {})
         };
-        updatedResult = applyWorldFn(
-            baseWithEpistemic as WorldUpdateStoryState,
-            updates,
-            processedLoreStart,
-            activeActNum,
-            activeSceneNum
+        updatedResult = holdLore(
+            applyWorldFn(
+                baseWithEpistemic as WorldUpdateStoryState,
+                updates,
+                processedLoreStart,
+                activeActNum,
+                activeSceneNum
+            ) as PipelineStory | null
         );
-        return updatedResult;
+        return updatedResult as PipelineStory;
     });
     return updatedResult;
 }

@@ -18,6 +18,10 @@ export interface SlopPattern {
     title: string;
     severity: SlopSeverity;
     note?: string;
+    /** A pattern with a regex is matched as written; one without is built into the scanner by id. */
+    regex?: string;
+    /** Regex flags besides `g`, for example "i". */
+    flags?: string;
 }
 
 export interface SlopDensityRule {
@@ -42,6 +46,8 @@ export interface SlopConfig {
     schemaVersion: number;
     enableSlopAudit: boolean;
     enableUpstreamNameAudit: boolean;
+    /** Offer real names from the name banks and flag names that read as made up. Missing means on. */
+    enableNameBank?: boolean;
     emDashMode: 'density' | 'strict' | 'off';
     emDashMaxPer1k: number;
     categorySeverities: Record<string, SlopSeverity>;

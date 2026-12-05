@@ -5,10 +5,11 @@
  */
 
 import type React from 'react';
+import { CORNER_DEFAULT_STORY_ROLE, VIEW_LABELS } from '@/config';
 import {
-    CharacterCard,
     EditorialSubNav,
     Plus,
+    Upload,
     Users,
     type CharacterCardCharacter,
     type EditorialSubNavProps,
@@ -20,10 +21,32 @@ import {
     sanitizeVoiceReferenceText,
     type AudioStoryLike
 } from '@/domain/audio';
+import { isCastFieldLocked, lockCastField, splitCharacterRole, withShortRole } from '@/domain/cast';
+import { CAST_FILE_ACCEPT, useCastImport } from '@/hooks';
+import { CastBoardPanel } from './CastBoardPanel';
+import { CastCards } from './CastCards';
+import { CastQuickJumpBar } from './CastQuickJumpBar';
+import { DeadRecordPanel } from './DeadRecordPanel';
 
 export type CastCharacterRecord = CharacterCardCharacter & {
     name: string;
 };
+
+/** Updates a nested cast field and clears stale timeline entries when the user edits history or story_events. */
+export const applyCastNestedFieldUpdate = <T extends Record<string, unknown>>(
+    parentObj: T,
+    field: string,
+    child: string,
+    newValue: string
+): T => ({
+    ...parentObj,
+    [child]: newValue,
+    ...(field === 'details.history'
+        ? { history_entries: [] }
+        : field === 'details.story_events'
+          ? { story_event_entries: [] }
+          : {})
+});
 
 export interface CastStory extends AudioStoryLike {
     cast?: CastCharacterRecord[];
@@ -103,6 +126,98 @@ export function CastView({
     testAuditionCharacterVoice,
     stopAllAudioPlayback
 }: CastViewProps) {
+    const saveCastField = (c: CastCharacterRecord, i: number, field: string, newValue: string) => {
+        const isVoiceEdit =
+            field === 'vocal_cadence' ||
+            field === 'reference_text' ||
+            field === 'voice_seed';
+        const applyCastField = (prev: CastStory): CastStory | null => {
+            const newCast = [...(prev.cast || [])];
+            const targetIdx = findCastIndexForChar(newCast, c);
+            const idx = targetIdx !== -1 ? targetIdx : i;
+            if (!newCast[idx]) return null;
+            const targetChar: CastCharacterRecord &
+                Record<string, unknown> = {
+                ...newCast[idx]
+            };
+            const charName = targetChar.name || `Character ${idx + 1}`;
+            let nextUserEdited: Record<string, boolean> = {
+                ...(prev.user_edited || {})
+            };
+
+            if (field === 'vocal_cadence') {
+                const cleaned = cleanCharacterNameFromVoiceProfile(
+                    String(newValue || '').trim(),
+                    [charName]
+                );
+                if (!cleaned) return null;
+                targetChar.vocal_cadence = cleaned;
+                nextUserEdited = lockCastField(nextUserEdited, targetChar, 'vocal_cadence');
+            } else if (field === 'reference_text') {
+                const cleanedRef = sanitizeVoiceReferenceText(String(newValue || '').trim());
+                if (!cleanedRef) {
+                    showToast('Reference text cannot be empty', 'warning');
+                    return null;
+                }
+                targetChar.reference_text = cleanedRef;
+                nextUserEdited = lockCastField(nextUserEdited, targetChar, 'reference_text');
+            } else if (field === 'voice_seed') {
+                const parsed = parseInt(String(newValue || '').replace(/[^0-9]/g, ''), 10);
+                if (!Number.isFinite(parsed) || parsed <= 0) {
+                    showToast('Please enter a valid positive integer seed', 'warning');
+                    return null;
+                }
+                targetChar.voice_seed = parsed;
+                nextUserEdited[`cast.${charName}.voice_seed`] = true;
+            } else if (field.includes('.')) {
+                const [parent, child] = field.split('.');
+                targetChar[parent] = applyCastNestedFieldUpdate(
+                    (targetChar[parent] as Record<string, unknown>) || {},
+                    field,
+                    child,
+                    newValue
+                );
+                if (field === 'details.deep_profile' && !isCastFieldLocked(prev, targetChar, 'reference_text', idx)) {
+                    const refreshedRef = extractPersonalizedReferenceTextFromInterview(newValue);
+                    if (refreshedRef) targetChar.reference_text = refreshedRef;
+                }
+            } else if (field === 'aliases') {
+                targetChar.aliases = Array.from(new Set(String(newValue || '').split(',').map((s) => s.trim()).filter(Boolean)));
+            } else {
+                targetChar[field] = newValue;
+                if (field === 'core_desire' || field === 'core_flaw') {
+                    nextUserEdited = lockCastField(nextUserEdited, targetChar, field);
+                }
+            }
+
+            newCast[idx] = field === 'role' ? withShortRole(targetChar) : targetChar;
+            return {
+                ...prev,
+                cast: newCast,
+                user_edited: nextUserEdited
+            };
+        };
+
+        const baseCheck = storyRef.current || story;
+        const existingRefEdited = isCastFieldLocked(baseCheck, c, 'reference_text', i);
+        const affectsVoice =
+            isVoiceEdit ||
+            (field === 'details.deep_profile' && !existingRefEdited);
+        if (affectsVoice) {
+            commitVoiceEditUpdate(
+                c.name || `Character ${i + 1}`,
+                applyCastField
+            );
+        } else {
+            setStory((prev) => {
+                const updated = applyCastField(prev);
+                if (!updated) return prev;
+                storyRef.current = updated;
+                return updated;
+            });
+        }
+    };
+
     const handleIntroduceCharacter = () => {
         openFormModal({
             title: 'Introduce Character',
@@ -162,17 +277,8 @@ export function CastView({
                 if (!data.name || !data.name.trim()) return;
                 const name = data.name.trim();
                 const resolvedCorner = data.corner_role || 'SUPPORTING';
-                const defaultRole =
-                    resolvedCorner === 'MAIN_CHARACTER'
-                        ? 'Protagonist'
-                        : resolvedCorner === 'THE_CHALLENGER'
-                          ? 'Foil'
-                          : resolvedCorner === 'THE_COMFORTER'
-                            ? 'Confidant'
-                            : resolvedCorner === 'THE_WARNING'
-                              ? 'Opponent'
-                              : 'Supporting';
-                const role = data.role && data.role.trim() ? data.role.trim() : defaultRole;
+                const defaultRole = CORNER_DEFAULT_STORY_ROLE[resolvedCorner] || 'Supporting';
+                const role = splitCharacterRole(data.role?.trim() || defaultRole, resolvedCorner).role;
                 const archetype =
                     data.archetype && data.archetype.trim() ? data.archetype.trim() : 'Pragmatist';
 
@@ -195,7 +301,6 @@ export function CastView({
                     the_wake_up_call: '',
                     details: {
                         history: 'Introduced by the author.',
-                        goals: 'Pursuing their personal goal within the story world.',
                         story_events: 'Newly added to cast.'
                     },
                     voice: {
@@ -217,215 +322,69 @@ export function CastView({
         });
     };
 
+    const { importCastFiles } = useCastImport({ story, storyRef, setStory, showToast, uploadCharacterPortrait });
+
     return (
-        <div className="max-w-6xl mx-auto space-y-6 animate-fade-in pb-24">
+        <div className="max-w-7xl mx-auto space-y-6 animate-fade-in pb-24">
             <EditorialSubNav
                 activeView={view}
                 onSelectView={setView}
                 story={story as EditorialSubNavProps['story']}
-                isInspectorMode={isInspectorMode}
-                selectedSequence={selectedSequence}
-                selectedScene={selectedScene}
+                isInspectorMode={isInspectorMode} selectedSequence={selectedSequence} selectedScene={selectedScene}
             />
             {/* Cast Header */}
-            <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row sm:flex-wrap justify-between items-start sm:items-center gap-4">
                 <div>
                     <h2 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
-                        <Users className="text-gold-ink" size={22} /> Cast &amp; Character Web
+                        <Users className="text-gold-ink" size={22} /> {VIEW_LABELS.cast}
                     </h2>
-                    <p className="text-xs text-ink-500 mt-1">
-                        Dramatis personæ mapped to the Four-Corner Dilemma Web with Safety Habits,
-                        contrasting ways of living, and distinct vocal traits.
-                    </p>
                 </div>
-                <button
-                    onClick={handleIntroduceCharacter}
-                    className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
-                >
-                    <Plus size={14} /> Add Character
-                </button>
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <input
+                        type="file" id="characterCardFileInput" accept={CAST_FILE_ACCEPT} multiple className="hidden"
+                        onChange={(e) => {
+                            const files = Array.from(e.target.files || []);
+                            e.target.value = '';
+                            if (files.length > 0) void importCastFiles(files);
+                        }}
+                    />
+                    <button
+                        onClick={() => document.getElementById('characterCardFileInput')?.click()}
+                        className="text-xs bg-surface hover:bg-lift border border-edge-strong text-ink-700 font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 whitespace-nowrap transition-all shadow-2xs cursor-pointer"
+                        title="Character sheets written as Markdown, and character cards (JSON, PNG or CHARX) from SillyTavern, Chub, Agnai, RisuAI and similar apps. Pick one file or many."
+                    >
+                        <Upload size={14} /> Import Characters
+                    </button>
+                    <button
+                        onClick={handleIntroduceCharacter}
+                        className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 whitespace-nowrap transition-all shadow-sm active:scale-95"
+                    >
+                        <Plus size={14} /> Add Character
+                    </button>
+                </div>
             </div>
 
-            {/* Cast Cards Grid */}
-            <div className="flex flex-col gap-6">
-                {story.cast &&
-                    story.cast.map((c, i) => (
-                        <CharacterCard
-                            key={i}
-                            c={c}
-                            story={story}
-                            onAuditionVoice={testAuditionCharacterVoice}
-                            onRecalibrateVoice={(target) =>
-                                testAuditionCharacterVoice(target, { forceRecalibrate: true })
-                            }
-                            onRerollVoiceSeed={handleRerollCharacterSeed}
-                            isAuditioningVoice={isAuditioningVoice}
-                            isAnyAudioPlaying={isAnyAudioPlaying}
-                            stopAllAudioPlayback={stopAllAudioPlayback}
-                            portraitSrc={loadedImages.portraits?.[c.id || ''] ?? null}
-                            portraitLoading={!!portraitLoading[c.id || '']}
-                            onGeneratePortrait={generateCharacterPortrait}
-                            onUploadPortrait={uploadCharacterPortrait}
-                            onRemovePortrait={removeCharacterPortrait}
-                            onEdit={(field, title, val) => {
-                                if (field === 'reset_reference_text') {
-                                    handleResetCharacterReferenceText(c);
-                                    return;
-                                }
-                                openEditModal(title, val || '', (newValue) => {
-                                    const isVoiceEdit =
-                                        field === 'vocal_cadence' ||
-                                        field === 'reference_text' ||
-                                        field === 'voice_seed';
-                                    const applyCastField = (prev: CastStory): CastStory | null => {
-                                        const newCast = [...(prev.cast || [])];
-                                        const targetIdx = findCastIndexForChar(newCast, c);
-                                        const idx = targetIdx !== -1 ? targetIdx : i;
-                                        if (!newCast[idx]) return null;
-                                        const targetChar: CastCharacterRecord &
-                                            Record<string, unknown> = {
-                                            ...newCast[idx]
-                                        };
-                                        const charName =
-                                            targetChar.name || `Character ${idx + 1}`;
-                                        const nextUserEdited: Record<string, boolean> = {
-                                            ...(prev.user_edited || {})
-                                        };
-                                        const nextCharacterStates: Record<
-                                            string,
-                                            Record<string, unknown>
-                                        > = {
-                                            ...(prev.character_states || {})
-                                        };
+            <CastQuickJumpBar cast={story.cast || []} portraits={loadedImages.portraits} />
+            <CastBoardPanel story={story} setStory={(updater) => setStory(updater)} />
+            <DeadRecordPanel story={story} setStory={(updater) => setStory(updater)} />
 
-                                        if (field === 'vocal_cadence') {
-                                            const cleaned = cleanCharacterNameFromVoiceProfile(
-                                                String(newValue || '').trim(),
-                                                [charName]
-                                            );
-                                            if (!cleaned) return null;
-                                            targetChar.vocal_cadence = cleaned;
-                                            targetChar.vocal_profile = cleaned;
-                                            targetChar.voice_profile = cleaned;
-                                            targetChar.voice_description = cleaned;
-                                            targetChar.user_edited_cadence = true;
-                                            targetChar.is_user_edited = true;
-                                            targetChar.user_edited = true;
-                                            if (
-                                                targetChar.details &&
-                                                typeof targetChar.details === 'object'
-                                            ) {
-                                                targetChar.details = {
-                                                    ...targetChar.details,
-                                                    vocal_profile: cleaned
-                                                };
-                                            }
-                                            if (nextCharacterStates[charName]) {
-                                                nextCharacterStates[charName] = {
-                                                    ...nextCharacterStates[charName],
-                                                    vocal_cadence: cleaned
-                                                };
-                                            }
-                                            nextUserEdited[`cast.${charName}.vocal_cadence`] = true;
-                                            nextUserEdited[`cast.${idx}.vocal_cadence`] = true;
-                                            nextUserEdited[`cast.${charName}`] = true;
-                                        } else if (field === 'reference_text') {
-                                            const cleanedRef = sanitizeVoiceReferenceText(
-                                                String(newValue || '').trim()
-                                            );
-                                            if (!cleanedRef) {
-                                                showToast(
-                                                    'Reference text cannot be empty',
-                                                    'warning'
-                                                );
-                                                return null;
-                                            }
-                                            targetChar.reference_text = cleanedRef;
-                                            targetChar.user_edited_reference_text = true;
-                                            targetChar.is_user_edited = true;
-                                            targetChar.user_edited = true;
-                                            nextUserEdited[`cast.${charName}.reference_text`] =
-                                                true;
-                                            nextUserEdited[`cast.${idx}.reference_text`] = true;
-                                            nextUserEdited[`cast.${charName}`] = true;
-                                        } else if (field === 'voice_seed') {
-                                            const parsed = parseInt(
-                                                String(newValue || '').replace(/[^0-9]/g, ''),
-                                                10
-                                            );
-                                            if (!Number.isFinite(parsed) || parsed <= 0) {
-                                                showToast(
-                                                    'Please enter a valid positive integer seed',
-                                                    'warning'
-                                                );
-                                                return null;
-                                            }
-                                            targetChar.voice_seed = parsed;
-                                            nextUserEdited[`cast.${charName}.voice_seed`] = true;
-                                        } else if (field.includes('.')) {
-                                            const [parent, child] = field.split('.');
-                                            const parentObj =
-                                                (targetChar[parent] as Record<string, unknown>) ||
-                                                {};
-                                            targetChar[parent] = {
-                                                ...parentObj,
-                                                [child]: newValue
-                                            };
-                                            if (
-                                                field === 'details.deep_profile' &&
-                                                !targetChar.user_edited_reference_text &&
-                                                !nextUserEdited[`cast.${charName}.reference_text`]
-                                            ) {
-                                                const refreshedRef =
-                                                    extractPersonalizedReferenceTextFromInterview(
-                                                        newValue
-                                                    );
-                                                if (refreshedRef) {
-                                                    targetChar.reference_text = refreshedRef;
-                                                }
-                                            }
-                                        } else {
-                                            targetChar[field] = newValue;
-                                        }
-
-                                        newCast[idx] = targetChar;
-                                        return {
-                                            ...prev,
-                                            cast: newCast,
-                                            character_states: nextCharacterStates,
-                                            user_edited: nextUserEdited
-                                        };
-                                    };
-
-                                    const baseCheck = storyRef.current || story;
-                                    const existingRefEdited = Boolean(
-                                        (c as unknown as Record<string, unknown>)
-                                            .user_edited_reference_text ||
-                                            baseCheck?.user_edited?.[
-                                                `cast.${c.name}.reference_text`
-                                            ]
-                                    );
-                                    const affectsVoice =
-                                        isVoiceEdit ||
-                                        (field === 'details.deep_profile' && !existingRefEdited);
-                                    if (affectsVoice) {
-                                        commitVoiceEditUpdate(
-                                            c.name || `Character ${i + 1}`,
-                                            applyCastField
-                                        );
-                                    } else {
-                                        setStory((prev) => {
-                                            const updated = applyCastField(prev);
-                                            if (!updated) return prev;
-                                            storyRef.current = updated;
-                                            return updated;
-                                        });
-                                    }
-                                });
-                            }}
-                        />
-                    ))}
-            </div>
+            <CastCards
+                story={story}
+                setView={setView}
+                loadedImages={loadedImages}
+                portraitLoading={portraitLoading}
+                isAnyAudioPlaying={isAnyAudioPlaying}
+                isAuditioningVoice={isAuditioningVoice}
+                openEditModal={openEditModal}
+                saveCastField={saveCastField}
+                generateCharacterPortrait={generateCharacterPortrait}
+                uploadCharacterPortrait={uploadCharacterPortrait}
+                removeCharacterPortrait={removeCharacterPortrait}
+                handleRerollCharacterSeed={handleRerollCharacterSeed}
+                handleResetCharacterReferenceText={handleResetCharacterReferenceText}
+                testAuditionCharacterVoice={testAuditionCharacterVoice}
+                stopAllAudioPlayback={stopAllAudioPlayback}
+            />
         </div>
     );
 }

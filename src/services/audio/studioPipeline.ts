@@ -4,7 +4,11 @@
  * unified `StudioPipeline` public facade.
  */
 
-import { migrateAudioDramaSettings, type AudioDramaSettings } from '@/config';
+import {
+    DEFAULT_SERVICE_URLS,
+    migrateAudioDramaSettings,
+    type AudioDramaSettings
+} from '@/config';
 import {
     CANONICAL_VOCAL_EVENTS,
     DRAMA3_SCOPED_TAGS,
@@ -20,7 +24,9 @@ import {
     bisectChunk,
     checkBoundaryTruncation,
     chunkAudioDramaTurns,
+    chunkAudioDramaTurnsLineByLine,
     chunkNovelProseForDrama3,
+    chunkNovelProseForDrama3LineByLine,
     classifyParentheticalTag,
     computeRmsDb,
     computeSceneVoiceSignatureHash,
@@ -36,6 +42,7 @@ import {
     extractPersonalizedReferenceTextFromInterview,
     extractSpokenAndTags,
     generatePinkNoiseRoomTone,
+    hasAudibleSpeech,
     getDeterministicVoiceSeed,
     getLiveStoryForAudio,
     getVoiceReferenceTextForCharacter,
@@ -51,6 +58,7 @@ import {
     normalizeDirectionKey,
     ordinalToEnglishWords,
     parseAudioDramaScript,
+    sceneAudioText,
     resolveSpeakerVoiceIdentity,
     sanitizeVoiceReferenceText,
     splitIntoSpokenSubTurns,
@@ -65,6 +73,7 @@ import {
 } from '@/domain/audio';
 import { fetchWithTimeout } from '@/services/http';
 import { studioCacheStore } from '@/services/storage';
+import { withLocalGpuLease } from '@/services/vram';
 import {
     activateAudioCppWave,
     buildWave2ActivateBody,
@@ -78,6 +87,7 @@ import {
     postStudioWorkerTask,
     stitchAudioBlobsWithPause
 } from './codec';
+import { logDrama3RequestDispatch } from './drama3RequestLog';
 import { logAudioStageComplete, logAudioStageError, logAudioStageStart } from './logger';
 import {
     buildDrama3Payload,
@@ -174,14 +184,12 @@ export async function runStudioRenderJob({
 
     const effectiveSettings = migrateAudioDramaSettings(settings) as Partial<AudioDramaSettings> &
         Record<string, unknown>;
-    const bridgeUrl = String(effectiveSettings.studioBridgeUrl || 'http://127.0.0.1:5020').replace(
-        /\/+$/,
-        ''
-    );
-    const audioCppUrl = String(effectiveSettings.audioCppUrl || 'http://127.0.0.1:8080').replace(
-        /\/+$/,
-        ''
-    );
+    const bridgeUrl = String(
+        effectiveSettings.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
+    ).replace(/\/+$/, '');
+    const audioCppUrl = String(
+        effectiveSettings.audioCppUrl || DEFAULT_SERVICE_URLS.audioCpp
+    ).replace(/\/+$/, '');
 
     if (onProgress) {
         onProgress({
@@ -195,23 +203,13 @@ export async function runStudioRenderJob({
 
     const proseTexts: Array<{ seq: number; scene: number; text: string }> = [];
     if (scope === 'scene') {
-        const sId = `${targetSeq}-${targetScene}`;
-        const pObj = story?.prose?.[sId];
-        const pText =
-            typeof pObj === 'object' && pObj !== null
-                ? pObj.final || pObj.draft || ''
-                : String(pObj || '');
+        const pText = sceneAudioText(story, targetSeq, targetScene);
         if (pText.trim()) proseTexts.push({ seq: targetSeq, scene: targetScene, text: pText });
     } else {
         const scenesMap = story?.scenes as Record<string, unknown[]> | undefined;
         const rawScenes = (scenesMap && (scenesMap[String(targetSeq)] || scenesMap[targetSeq])) || [];
         rawScenes.forEach((_, sIdx) => {
-            const sId = `${targetSeq}-${sIdx}`;
-            const pObj = story?.prose?.[sId];
-            const pText =
-                typeof pObj === 'object' && pObj !== null
-                    ? pObj.final || pObj.draft || ''
-                    : String(pObj || '');
+            const pText = sceneAudioText(story, targetSeq, sIdx);
             if (pText.trim()) proseTexts.push({ seq: targetSeq, scene: sIdx, text: pText });
         });
     }
@@ -246,6 +244,8 @@ export async function runStudioRenderJob({
         }
         return (h >>> 0).toString(36);
     };
+    const isLineByLineDrama3 =
+        effectiveSettings.backend === 'drama3_lines' || effectiveSettings.pipelineTier === 3;
     const allChunks: ExtendedDramaSegment[] = [];
     for (let itemIdx = 0; itemIdx < proseTexts.length; itemIdx++) {
         const item = proseTexts[itemIdx];
@@ -259,14 +259,21 @@ export async function runStudioRenderJob({
                 collapseNarrator: false
             }) as unknown as DramaTurnLike[];
             if (rawParsed && rawParsed.length > 0) {
-                sceneChunks = chunkAudioDramaTurns(rawParsed, {
-                    sceneSeed
-                }) as ExtendedDramaSegment[];
+                sceneChunks = (
+                    isLineByLineDrama3
+                        ? chunkAudioDramaTurnsLineByLine(rawParsed, { sceneSeed })
+                        : chunkAudioDramaTurns(rawParsed, {
+                              maxSpeakersPerChunk: 4,
+                              sceneSeed
+                          })
+                ) as ExtendedDramaSegment[];
             }
         } else {
-            sceneChunks = chunkNovelProseForDrama3(item.text, {
-                sceneSeed
-            }) as unknown as ExtendedDramaSegment[];
+            sceneChunks = (
+                isLineByLineDrama3
+                    ? chunkNovelProseForDrama3LineByLine(item.text, { sceneSeed })
+                    : chunkNovelProseForDrama3(item.text, { sceneSeed })
+            ) as unknown as ExtendedDramaSegment[];
         }
         if (sceneChunks && sceneChunks.length > 0) {
             sceneChunks.forEach((c, cIdx) => {
@@ -354,96 +361,6 @@ export async function runStudioRenderJob({
     const ensureDramaWaveActive = (): Promise<boolean> =>
         activateAudioCppWave(bridgeUrl, 2, signal, 60000, effectiveSettings);
 
-    const { anchorsMap, calibratedFromCache } = await enqueueAudioCppTask(() =>
-        resolveSpeakersMasterMap(
-            uniqueSpeakers,
-            story,
-            effectiveSettings,
-            bridgeUrl,
-            signal,
-            ensureBreezeWaveActive
-        )
-    );
-
-    logAudioStageComplete(
-        'voice_alignment',
-        `[Completed] Wave 1: Calibrated Master Voices for ${uniqueSpeakers.length} Cast Members (${
-            calibratedFromCache ? 'cached' : 'synthesized'
-        })`,
-        {
-            alignedCastCount: anchorsMap.size,
-            uniqueSpeakers,
-            calibratedFromCache
-        }
-    );
-
-    if (onProgress) {
-        onProgress({
-            wave: 2,
-            step: 'chunk_synthesis',
-            done: 30,
-            total: 100,
-            message: 'Synthesizing multi-character segments...'
-        });
-    }
-
-    logAudioStageStart(
-        'chunk_synthesis',
-        `[Running] Wave 2: Drama-3 Multi-Character Scene Segments (${allChunks.length} Segments)`,
-        { totalChunks: allChunks.length, bridgeUrl, audioCppUrl }
-    );
-
-    let isDrama3Available = false;
-    let activeDramaModelId: string | null = null;
-    await enqueueAudioCppTask(async () => {
-        await ensureDramaWaveActive();
-        try {
-            const reqInit: RequestInit = { method: 'GET', ...(signal ? { signal } : {}) };
-            const modelsRes = await fetchWithTimeout(`${bridgeUrl}/v1/models`, reqInit, 4000)
-                .catch(() => fetchWithTimeout(`${audioCppUrl}/v1/models`, reqInit, 4000))
-                .catch(() => null);
-            if (modelsRes && modelsRes.ok) {
-                const modelsJson = (await modelsRes.json().catch(() => null)) as {
-                    data?: Array<{ id?: string; family?: string }>;
-                } | null;
-                const modelList = Array.isArray(modelsJson?.data)
-                    ? modelsJson.data
-                    : Array.isArray(modelsJson)
-                      ? (modelsJson as Array<{ id?: string; family?: string }>)
-                      : [];
-                const targetDramaId = String(effectiveSettings.dramaModelId || 'drama-3');
-
-                const matchedDrama =
-                    modelList.find((m) => m?.id && m.id === targetDramaId) ||
-                    modelList.find((m) => m?.id === 'drama-3') ||
-                    modelList.find((m) => m?.id === 'fish-drama3') ||
-                    modelList.find((m) => m?.family === 'fish_drama3') ||
-                    modelList.find(
-                        (m) => typeof m?.id === 'string' && m.id.toLowerCase().includes('drama')
-                    );
-
-                if (matchedDrama && matchedDrama.id) {
-                    isDrama3Available = true;
-                    activeDramaModelId = matchedDrama.id;
-                    console.log(
-                        `[Hybrid Studio] Drama-3 dialogue model verified in backend registry: "${activeDramaModelId}"`
-                    );
-                } else {
-                    console.warn(
-                        `[Hybrid Studio] Drama-3 model not found in backend registry (target: "${targetDramaId}"). Available models:`,
-                        modelList.map((m) => m?.id)
-                    );
-                }
-            } else {
-                console.warn(
-                    `[Hybrid Studio] Could not probe backend model registry at ${bridgeUrl} or ${audioCppUrl}`
-                );
-            }
-        } catch (probeErr) {
-            console.warn('[Hybrid Studio] Model registry probe exception:', probeErr);
-        }
-    });
-
     const bypassCache = Boolean(
         effectiveSettings.bypassCache || effectiveSettings.forceRerender
     );
@@ -453,7 +370,100 @@ export async function runStudioRenderJob({
         transcript: unknown;
     }> = [];
 
-    for (let i = 0; i < allChunks.length; i++) {
+    await withLocalGpuLease('audio', { bridgeUrl }, async () => {
+        const { anchorsMap, calibratedFromCache } = await enqueueAudioCppTask(
+            () =>
+                resolveSpeakersMasterMap(
+                    uniqueSpeakers,
+                    story,
+                    effectiveSettings,
+                    bridgeUrl,
+                    signal,
+                    ensureBreezeWaveActive
+                ),
+            bridgeUrl
+        );
+
+        logAudioStageComplete(
+            'voice_alignment',
+            `[Completed] Wave 1: Calibrated Master Voices for ${uniqueSpeakers.length} Cast Members (${
+                calibratedFromCache ? 'cached' : 'synthesized'
+            })`,
+            {
+                alignedCastCount: anchorsMap.size,
+                uniqueSpeakers,
+                calibratedFromCache
+            }
+        );
+
+        if (onProgress) {
+            onProgress({
+                wave: 2,
+                step: 'chunk_synthesis',
+                done: 30,
+                total: 100,
+                message: 'Synthesizing multi-character segments...'
+            });
+        }
+
+        logAudioStageStart(
+            'chunk_synthesis',
+            `[Running] Wave 2: Drama-3 Multi-Character Scene Segments (${allChunks.length} Segments)`,
+            { totalChunks: allChunks.length, bridgeUrl, audioCppUrl }
+        );
+
+        let isDrama3Available = false;
+        let activeDramaModelId: string | null = null;
+        await enqueueAudioCppTask(async () => {
+            await ensureDramaWaveActive();
+            try {
+                const reqInit: RequestInit = { method: 'GET', ...(signal ? { signal } : {}) };
+                const modelsRes = await fetchWithTimeout(`${bridgeUrl}/v1/models`, reqInit, 4000)
+                    .catch(() => fetchWithTimeout(`${audioCppUrl}/v1/models`, reqInit, 4000))
+                    .catch(() => null);
+                if (modelsRes && modelsRes.ok) {
+                    const modelsJson = (await modelsRes.json().catch(() => null)) as {
+                        data?: Array<{ id?: string; family?: string }>;
+                    } | null;
+                    const modelList = Array.isArray(modelsJson?.data)
+                        ? modelsJson.data
+                        : Array.isArray(modelsJson)
+                          ? (modelsJson as Array<{ id?: string; family?: string }>)
+                          : [];
+                    const targetDramaId = String(effectiveSettings.dramaModelId || 'drama-3');
+
+                    const matchedDrama =
+                        modelList.find((m) => m?.id && m.id === targetDramaId) ||
+                        modelList.find((m) => m?.id === 'drama-3') ||
+                        modelList.find((m) => m?.id === 'fish-drama3') ||
+                        modelList.find((m) => m?.family === 'fish_drama3') ||
+                        modelList.find(
+                            (m) => typeof m?.id === 'string' && m.id.toLowerCase().includes('drama')
+                        );
+
+                    if (matchedDrama && matchedDrama.id) {
+                        isDrama3Available = true;
+                        activeDramaModelId = matchedDrama.id;
+                        console.log(
+                            `[Hybrid Studio] Drama-3 dialogue model verified in backend registry: "${activeDramaModelId}"`
+                        );
+                    } else {
+                        console.warn(
+                            `[Hybrid Studio] Drama-3 model not found in backend registry (target: "${targetDramaId}"). Available models:`,
+                            modelList.map((m) => m?.id)
+                        );
+                    }
+                } else {
+                    console.warn(
+                        `[Hybrid Studio] Could not probe backend model registry at ${bridgeUrl} or ${audioCppUrl}`
+                    );
+                }
+            } catch (probeErr) {
+                console.warn('[Hybrid Studio] Model registry probe exception:', probeErr);
+            }
+        }, bridgeUrl);
+
+        for (let i = 0; i < allChunks.length; i++) {
         if (signal?.aborted) throw new Error('Aborted');
         const ch = allChunks[i];
         const pct = 30 + Math.round((i / allChunks.length) * 40);
@@ -575,9 +585,7 @@ export async function runStudioRenderJob({
                               reference_text: anchor.referenceText || RAIN_SENTENCE
                           }
                         : {}),
-                    instruction: soloStyle,
                     instruct: soloStyle,
-                    instructions: soloStyle,
                     temperature: 0.35,
                     seed: getDeterministicVoiceSeed(primarySpk, story) || ch.baseSeed || 42,
                     response_format: 'wav'
@@ -632,6 +640,22 @@ export async function runStudioRenderJob({
                             dramaPayload.speaker_slots.length > 1 &&
                             dramaPayload.references_meta.length === 0
                         ) {
+                            logAudioStageError(
+                                'drama3_request',
+                                `Drama-3 Skipped: Segment ${i + 1}/${allChunks.length} missing voice reference(s)`,
+                                new Error(
+                                    `Missing valid voice references for [${(
+                                        dramaPayload.missing_ref_speakers || []
+                                    ).join(', ')}]`
+                                ),
+                                {
+                                    chunkIndex: i + 1,
+                                    totalChunks: allChunks.length,
+                                    chunkId: ch.id || ch.chunkId || null,
+                                    speakerSlots: dramaPayload.speaker_slots,
+                                    missingRefSpeakers: dramaPayload.missing_ref_speakers
+                                }
+                            );
                             console.warn(
                                 `[Hybrid Studio] Segment ${i + 1}/${allChunks.length} has ${
                                     dramaPayload.speaker_slots.length
@@ -645,6 +669,18 @@ export async function runStudioRenderJob({
                         }
                         const wireBody = toDrama3HttpBody(dramaPayload);
                         const segDispatchTime = performance.now();
+                        logDrama3RequestDispatch({
+                            source: 'studio_render',
+                            route: 'bridge',
+                            endpoint: `${bridgeUrl}/v1/audio/speech`,
+                            chunk: ch,
+                            chunkIndex: i,
+                            totalChunks: allChunks.length,
+                            attempt: attempt + 1,
+                            dramaPayload,
+                            wireBody: wireBody as Record<string, unknown>,
+                            anchorsMap
+                        });
                         console.log(
                             `[Hybrid Studio] Dispatching Segment ${i + 1}/${allChunks.length} (~${
                                 ch.estimatedDurationSec || 60
@@ -683,6 +719,18 @@ export async function runStudioRenderJob({
                                         `[Hybrid Studio] Bridge unreachable at ${bridgeUrl}. Retrying directly on Audio.cpp daemon (${audioCppUrl})...`
                                     );
                                 }
+                                logDrama3RequestDispatch({
+                                    source: 'studio_render',
+                                    route: 'direct_audiocpp',
+                                    endpoint: `${audioCppUrl}/v1/audio/speech`,
+                                    chunk: ch,
+                                    chunkIndex: i,
+                                    totalChunks: allChunks.length,
+                                    attempt: attempt + 1,
+                                    dramaPayload,
+                                    wireBody: wireBody as Record<string, unknown>,
+                                    anchorsMap
+                                });
                                 res = await fetchWithTimeout(
                                     audioCppUrl + '/v1/audio/speech',
                                     postInit,
@@ -848,9 +896,7 @@ export async function runStudioRenderJob({
                                           reference_text: anchor.referenceText || RAIN_SENTENCE
                                       }
                                     : {}),
-                                instruction: turnStyle,
                                 instruct: turnStyle,
-                                instructions: turnStyle,
                                 temperature: 0.35,
                                 seed: getDeterministicVoiceSeed(spk, story) || ch.baseSeed || 42,
                                 response_format: 'wav'
@@ -907,24 +953,16 @@ export async function runStudioRenderJob({
                 });
             }
         } else if (!synthBlob) {
-            console.warn(
-                `[Hybrid Studio] Chunk ${i + 1}/${
-                    allChunks.length
-                } failed synthesis completely — using temporary silence placeholder (NOT caching to IndexedDB).`
+            // A silence placeholder here used to master into a scene of room tone that was
+            // stored and exported as if it were finished. Chunks rendered so far stay cached.
+            throw new Error(
+                `The voice backend returned no audio for segment ${i + 1} of ${allChunks.length}.`
             );
-            const silenceSamples = Math.round(
-                (ch.turns.reduce((acc, t) => acc + (Number(t.wordCount) || 10), 0) / 2.6) * 24000
-            );
-            const silencePcm = new Float32Array(Math.max(24000, silenceSamples));
-            try {
-                synthBlob = await encodeFloat32PcmToMp3Blob(silencePcm, 24000, 128);
-            } catch {
-                synthBlob = encodeFloat32PcmToWavBlob(silencePcm, 24000);
-            }
         }
 
         synthesizedBlobs.push({ chunk: ch, blob: synthBlob, transcript: null });
     }
+    });
 
     logAudioStageComplete(
         'chunk_synthesis',
@@ -971,6 +1009,18 @@ export async function runStudioRenderJob({
                 sampleRate: decoded.sampleRate || targetRate,
                 duration: decoded.duration
             });
+        }
+
+        const voicedChunkCount = decodedChunks.filter((dc) => hasAudibleSpeech(dc.samples)).length;
+        if (decodedChunks.length > 0 && voicedChunkCount === 0) {
+            throw new Error(
+                `None of the ${decodedChunks.length} synthesized segments has a voice in it, so there is nothing to master.`
+            );
+        }
+        if (voicedChunkCount < decodedChunks.length) {
+            console.warn(
+                `[Hybrid Studio] ${decodedChunks.length - voicedChunkCount} of ${decodedChunks.length} segments are silent.`
+            );
         }
 
         let totalTimelineSamples = 0;
@@ -1245,6 +1295,9 @@ export const StudioPipeline = {
     splitIntoSpokenSubTurns,
     estimateDramaTurnSeconds,
     chunkAudioDramaTurns,
+    chunkAudioDramaTurnsLineByLine,
+    chunkNovelProseForDrama3,
+    chunkNovelProseForDrama3LineByLine,
     isValidVoiceDesignProfile,
     synthesizeVoiceDesignProfile,
     studioTargetF0Band,

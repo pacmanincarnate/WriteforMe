@@ -5,6 +5,7 @@
  */
 
 import { create } from 'zustand';
+import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import {
     readStorageBool,
     readStorageNullableString,
@@ -30,6 +31,8 @@ export interface ToastState {
     /** 'success' | 'error' | 'info' | 'warning'; callers also pass other labels, shown with the default style. */
     type?: string;
     bookCard?: ToastBookCard | null;
+    /** View id this toast opens when clicked; set only on toasts held in `actionToasts`. */
+    goTo?: string;
     [key: string]: unknown;
 }
 
@@ -84,6 +87,12 @@ export interface ShowToastOptions {
     /** Milliseconds before the toast hides itself; 0 or less keeps it until dismissed. */
     durationMs?: number;
     bookCard?: ToastBookCard | null;
+    /**
+     * View id where the author acts on this message. The toast then stays until it is clicked
+     * (which opens that view), dismissed, or the view is opened another way. Ignored when the
+     * author is already there, or dismissed the last one for that view. See docs/TOASTS.md.
+     */
+    goTo?: string;
     [key: string]: unknown;
 }
 
@@ -110,6 +119,8 @@ export interface UiState {
     librarySearchQuery: string;
     matrixView: 'grid' | 'list';
     toast: ToastState | null;
+    /** Toasts that wait for the author, one per destination view, oldest first. */
+    actionToasts: ToastState[];
     confirmModalState: ConfirmModalState;
     formModalState: FormModalState;
 }
@@ -135,10 +146,19 @@ export interface UiStoreActions {
     setLibrarySearchQuery: (query: string) => void;
     setMatrixView: (mode: 'grid' | 'list') => void;
     setToast: (toast: ToastState | null) => void;
-    /** Shows a toast and schedules its dismissal; a newer toast replaces the current one. */
+    /**
+     * Shows a toast and schedules its dismissal; a newer toast replaces the current one.
+     * With `options.goTo` the toast waits in `actionToasts` instead and does not time out.
+     */
     showToast: (message: string, type?: ToastState['type'], options?: ShowToastOptions | null) => void;
     /** Hides the current toast and cancels its timer. */
     dismissToast: () => void;
+    /** Removes the waiting toast for a view without going there. */
+    dismissActionToast: (goTo: string) => void;
+    /** Opens the view a waiting toast points at; opening a view clears its toast. */
+    openActionToast: (goTo: string) => void;
+    /** Drops every waiting toast; they belong to the story that was open. */
+    clearActionToasts: () => void;
     setConfirmModalState: (
         nextOrUpdater: ConfirmModalState | ((prev: ConfirmModalState) => ConfirmModalState)
     ) => void;
@@ -160,12 +180,9 @@ function readNullableInt(key: string): number | null {
 }
 
 function resolveDefaultMatrixView(): 'grid' | 'list' {
-    const saved = readStorageNullableString('ellipsisprose_matrix_view');
+    const saved = readStorageNullableString(STORAGE_KEYS.matrixView);
     if (saved === 'grid' || saved === 'list') return saved;
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        return window.matchMedia('(max-width: 767px)').matches ? 'list' : 'grid';
-    }
-    return 'grid';
+    return layoutWidthPx() < 768 ? 'list' : 'grid';
 }
 
 /** Selection indices are stored as their number, or removed when cleared. */
@@ -181,6 +198,27 @@ function defaultToastDurationMs(type: ToastState['type'], options: ShowToastOpti
     if (typeof options.durationMs === 'number') return options.durationMs;
     if (options.bookCard) return 14000;
     return type === 'error' ? 5000 : 3500;
+}
+
+/** Waiting toasts shown at once; an older one is dropped to make room. */
+export const MAX_ACTION_TOASTS = 3;
+
+/**
+ * Views whose waiting toast the author dismissed. A step that raises it again (new lore after
+ * every scene) stays quiet until the view is opened or the story changes.
+ */
+const dismissedActionViews = new Set<string>();
+
+/** Updates the toast for a view where it sits, or appends it and drops one to stay in the limit. */
+function withActionToast(waiting: ToastState[], next: ToastState): ToastState[] {
+    if (waiting.some((t) => t.goTo === next.goTo)) {
+        return waiting.map((t) => (t.goTo === next.goTo ? next : t));
+    }
+    const all = [...waiting, next];
+    if (all.length <= MAX_ACTION_TOASTS) return all;
+    // An error is the last to go: drop the oldest toast that is not one.
+    const drop = all.findIndex((t) => t.type !== 'error');
+    return all.filter((_, i) => i !== (drop === -1 ? 0 : drop));
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -228,20 +266,20 @@ function readInitialUiStorageSlice(): Pick<
     | 'matrixView'
 > {
     const seqSaved =
-        readStorageNullableString('ellipsisprose_selectedSequence') ||
-        readStorageNullableString('ellipsisprose_selectedChapter');
+        readStorageNullableString(STORAGE_KEYS.selectedSequence) ||
+        readStorageNullableString(STORAGE_KEYS.selectedChapter);
     const parsedSeq = seqSaved !== null ? parseInt(seqSaved, 10) : NaN;
 
     return {
-        view: readStorageString('ellipsisprose_view', 'setup'),
-        selectedAct: readNullableInt('ellipsisprose_selectedAct'),
+        view: readStorageString(STORAGE_KEYS.view, 'setup'),
+        selectedAct: readNullableInt(STORAGE_KEYS.selectedAct),
         selectedSequence: !isNaN(parsedSeq) ? parsedSeq : null,
-        selectedScene: readNullableInt('ellipsisprose_selectedScene'),
-        isInspectorMode: readStorageBool('ellipsisprose_inspector_mode', false),
-        isSidebarCollapsed: readStorageBool('ellipsisprose_sidebar_collapsed', false),
-        settingsTab: readStorageString('ellipsisprose_settings_tab', 'models'),
-        libraryViewMode: readStorageString('ellipsisprose_library_view_mode', 'grid'),
-        librarySortBy: readStorageString('ellipsisprose_library_sort_by', 'recent'),
+        selectedScene: readNullableInt(STORAGE_KEYS.selectedScene),
+        isInspectorMode: readStorageBool(STORAGE_KEYS.inspectorMode, false),
+        isSidebarCollapsed: readStorageBool(STORAGE_KEYS.sidebarCollapsed, false),
+        settingsTab: readStorageString(STORAGE_KEYS.settingsTab, 'models'),
+        libraryViewMode: readStorageString(STORAGE_KEYS.libraryViewMode, 'grid'),
+        librarySortBy: readStorageString(STORAGE_KEYS.librarySortBy, 'recent'),
         matrixView: resolveDefaultMatrixView()
     };
 }
@@ -251,14 +289,22 @@ export const useUiStore = create<UiStore>((set, get) => ({
     isSidebarOpen: false,
     librarySearchQuery: '',
     toast: null,
+    actionToasts: [],
     confirmModalState: DEFAULT_CONFIRM_MODAL_STATE,
     formModalState: DEFAULT_FORM_MODAL_STATE,
 
     setView: (nextOrUpdater) => {
         const next =
             typeof nextOrUpdater === 'function' ? nextOrUpdater(get().view) : nextOrUpdater;
-        set({ view: next });
-        writeStorageValue('ellipsisprose_view', next);
+        dismissedActionViews.delete(next);
+        const waiting = get().actionToasts;
+        const stillWaiting = waiting.filter((t) => t.goTo !== next);
+        set(
+            stillWaiting.length === waiting.length
+                ? { view: next }
+                : { view: next, actionToasts: stillWaiting }
+        );
+        writeStorageValue(STORAGE_KEYS.view, next);
         return next;
     },
 
@@ -271,7 +317,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
         const next =
             typeof nextOrUpdater === 'function' ? nextOrUpdater(get().selectedAct) : nextOrUpdater;
         set({ selectedAct: next });
-        writeNullableInt('ellipsisprose_selectedAct', next);
+        writeNullableInt(STORAGE_KEYS.selectedAct, next);
     },
 
     setSelectedSequence: (nextOrUpdater) => {
@@ -280,14 +326,14 @@ export const useUiStore = create<UiStore>((set, get) => ({
                 ? nextOrUpdater(get().selectedSequence)
                 : nextOrUpdater;
         set({ selectedSequence: next });
-        writeNullableInt('ellipsisprose_selectedSequence', next);
+        writeNullableInt(STORAGE_KEYS.selectedSequence, next);
     },
 
     setSelectedScene: (nextOrUpdater) => {
         const next =
             typeof nextOrUpdater === 'function' ? nextOrUpdater(get().selectedScene) : nextOrUpdater;
         set({ selectedScene: next });
-        writeNullableInt('ellipsisprose_selectedScene', next);
+        writeNullableInt(STORAGE_KEYS.selectedScene, next);
     },
 
     setIsInspectorMode: (nextOrUpdater) => {
@@ -296,7 +342,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
                 ? nextOrUpdater(get().isInspectorMode)
                 : nextOrUpdater;
         set({ isInspectorMode: next });
-        writeStorageValue('ellipsisprose_inspector_mode', String(next));
+        writeStorageValue(STORAGE_KEYS.inspectorMode, String(next));
         if (typeof window !== 'undefined') {
             (window as unknown as { isInspectorMode?: boolean }).isInspectorMode = next;
         }
@@ -319,7 +365,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
                 ? nextOrUpdater(get().isSidebarCollapsed)
                 : nextOrUpdater;
         set({ isSidebarCollapsed: next });
-        writeStorageValue('ellipsisprose_sidebar_collapsed', String(next));
+        writeStorageValue(STORAGE_KEYS.sidebarCollapsed, String(next));
     },
 
     toggleSidebarCollapsed: () => {
@@ -329,17 +375,17 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
     setSettingsTab: (tab) => {
         set({ settingsTab: tab });
-        writeStorageValue('ellipsisprose_settings_tab', tab);
+        writeStorageValue(STORAGE_KEYS.settingsTab, tab);
     },
 
     setLibraryViewMode: (mode) => {
         set({ libraryViewMode: mode });
-        writeStorageValue('ellipsisprose_library_view_mode', mode);
+        writeStorageValue(STORAGE_KEYS.libraryViewMode, mode);
     },
 
     setLibrarySortBy: (sortBy) => {
         set({ librarySortBy: sortBy });
-        writeStorageValue('ellipsisprose_library_sort_by', sortBy);
+        writeStorageValue(STORAGE_KEYS.librarySortBy, sortBy);
     },
 
     setLibrarySearchQuery: (query) => {
@@ -348,7 +394,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
     setMatrixView: (mode) => {
         set({ matrixView: mode });
-        writeStorageValue('ellipsisprose_matrix_view', mode);
+        writeStorageValue(STORAGE_KEYS.matrixView, mode);
     },
 
     setToast: (toast) => {
@@ -356,9 +402,15 @@ export const useUiStore = create<UiStore>((set, get) => ({
     },
 
     showToast: (message, type = 'success', options = null) => {
-        clearToastTimer();
-        const opts: ShowToastOptions = options && typeof options === 'object' ? options : {};
+        const { goTo, ...opts }: ShowToastOptions =
+            options && typeof options === 'object' ? options : {};
         const id = Date.now();
+        if (goTo && goTo !== get().view) {
+            if (dismissedActionViews.has(goTo)) return;
+            set({ actionToasts: withActionToast(get().actionToasts, { id, message, type, goTo }) });
+            return;
+        }
+        clearToastTimer();
         set({ toast: { id, message, type, ...opts } });
         const durationMs = defaultToastDurationMs(type, opts);
         if (durationMs > 0) {
@@ -372,6 +424,20 @@ export const useUiStore = create<UiStore>((set, get) => ({
     dismissToast: () => {
         clearToastTimer();
         set({ toast: null });
+    },
+
+    dismissActionToast: (goTo) => {
+        dismissedActionViews.add(goTo);
+        set({ actionToasts: get().actionToasts.filter((t) => t.goTo !== goTo) });
+    },
+
+    openActionToast: (goTo) => {
+        get().setView(goTo);
+    },
+
+    clearActionToasts: () => {
+        dismissedActionViews.clear();
+        if (get().actionToasts.length > 0) set({ actionToasts: [] });
     },
 
     setConfirmModalState: (nextOrUpdater) => {

@@ -3,7 +3,12 @@
  * Default story document factory for newly initialized or fallback projects.
  */
 
-import { initEpistemicGraph, type EpistemicGraph } from '@/domain/continuity';
+import {
+    createEmptyStoryMemory,
+    initEpistemicGraph,
+    type EpistemicGraph
+} from '@/domain/continuity';
+import type { StoryMemory } from '@/types';
 
 export interface DefaultStoryTemplate extends Record<string, unknown> {
     id: string;
@@ -15,6 +20,7 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     length_control: { sequences: Record<string, unknown> };
     concept: string;
     story_so_far: string;
+    story_memory: StoryMemory;
     status_quo: string;
     inciting_incident: string;
     themes: string;
@@ -29,13 +35,10 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     prose: Record<string, unknown>;
     continuity_ledger: unknown[];
     relationships: Record<string, unknown>;
-    graph_edges: unknown[];
-    knowledge_graph: { nodes: unknown[]; edges: unknown[] };
     secret_vault: unknown[];
     epistemic_graph: EpistemicGraph;
     editorial_harness: unknown | null;
     slop_allowlist: unknown[];
-    event_log: unknown[];
     generation_ranges: {
         scenes_per_sequence: {
             min: number;
@@ -57,6 +60,7 @@ export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTe
         length_control: { sequences: {} },
         concept: '',
         story_so_far: '',
+        story_memory: createEmptyStoryMemory(),
         status_quo: '',
         inciting_incident: '',
         themes: '',
@@ -71,13 +75,10 @@ export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTe
         prose: {},
         continuity_ledger: [],
         relationships: {},
-        graph_edges: [],
-        knowledge_graph: { nodes: [], edges: [] },
         secret_vault: [],
         epistemic_graph: initEpistemicGraph(),
         editorial_harness: null,
         slop_allowlist: [],
-        event_log: [],
         generation_ranges: {
             scenes_per_sequence: {
                 min: 3,

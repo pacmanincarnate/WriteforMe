@@ -21,9 +21,9 @@ import {
     ShieldCheck,
     Terminal,
     Trash2,
-    Zap,
     type EditorialSubNavProps
 } from '@/components';
+import { VIEW_LABELS } from '@/config';
 import {
     compileAestheticConstitution,
     compileNarrativeStateGraph,
@@ -240,12 +240,9 @@ export function EditorialView({
             />
             {/* ── TOP HERO & 1-CLICK ORCHESTRATION BAR ── */}
             <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm space-y-5">
-                <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4">
+                <div className="flex flex-col xl:flex-row justify-between xl:items-center gap-4">
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono uppercase px-2.5 py-0.5 rounded-full bg-gold-tint border border-gold-edge text-gold-ink font-bold">
-                                {isInspectorMode ? 'Tier 6.0 • Literary CI/CD' : 'Editorial Suite'}
-                            </span>
                             {harness.lastRunAt && (
                                 <span className="text-xs font-mono text-ink-400">
                                     Last run: {new Date(harness.lastRunAt).toLocaleTimeString()}
@@ -253,14 +250,8 @@ export function EditorialView({
                             )}
                         </div>
                         <h2 className="text-2xl sm:text-3xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
-                            <Scale className="text-gold-ink" size={24} /> Developmental Novel Review
-                            &amp; Manuscript Polish
+                            <Scale className="text-gold-ink" size={24} /> {VIEW_LABELS.editorial}
                         </h2>
-                        <p className="text-xs text-ink-500 max-w-3xl leading-relaxed">
-                            Holistic manuscript analysis and developmental review: detects rhythm
-                            fatigue, voice drift, and narrative inconsistencies, then refines prose
-                            with surgical precision.
-                        </p>
                     </div>
 
                     {/* Primary 1-Click Action Buttons */}
@@ -284,7 +275,7 @@ export function EditorialView({
                                 </>
                             ) : (
                                 <>
-                                    <Zap size={14} className="text-amber-300 fill-amber-300" />
+                                    <Scale size={14} className="text-amber-300" />
                                     <span>Run Full Review &amp; 3-Wave Revision</span>
                                 </>
                             )}
@@ -340,11 +331,11 @@ export function EditorialView({
 
                 {/* Scope & Mode Controls Strip */}
                 <div className="pt-4 border-t border-edge-soft flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
+                        <div className="flex items-center gap-2 min-w-0 max-w-full">
                             <label
                                 htmlFor="editorial-scope-select"
-                                className="text-xs font-bold uppercase font-mono text-ink-500"
+                                className="shrink-0 text-xs font-bold uppercase font-mono text-ink-500"
                             >
                                 Target Scope:
                             </label>
@@ -353,7 +344,7 @@ export function EditorialView({
                                 value={editorialScopeSceneId}
                                 onChange={(e) => setEditorialScopeSceneId(e.target.value)}
                                 disabled={isRunningEditorialHarness}
-                                className="bg-inset border border-edge-strong rounded-xl px-3 py-1.5 text-xs font-mono text-ink-800 outline-none focus:border-gold cursor-pointer"
+                                className="min-w-0 max-w-full sm:max-w-sm text-ellipsis bg-inset border border-edge-strong rounded-xl px-3 py-1.5 text-xs font-mono text-ink-800 outline-none focus:border-gold cursor-pointer"
                             >
                                 <option value="ALL">
                                     Full Manuscript ({draftedList.length} Drafted Scene
@@ -431,7 +422,7 @@ export function EditorialView({
                 {/* Key Convergence Telemetry Metrics Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                        <span className="text-[11px] font-bold text-ink-500 uppercase font-mono block">
+                        <span className="text-[0.6875rem] font-bold text-ink-500 uppercase font-mono block">
                             Drafted Scenes
                         </span>
                         <span className="text-lg font-bold font-serif text-ink-900">
@@ -439,7 +430,7 @@ export function EditorialView({
                         </span>
                     </div>
                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                        <span className="text-[11px] font-bold text-ink-500 uppercase font-mono block">
+                        <span className="text-[0.6875rem] font-bold text-ink-500 uppercase font-mono block">
                             Rhythm CV Baseline
                         </span>
                         <span className="text-lg font-bold font-serif text-ink-900">
@@ -447,7 +438,7 @@ export function EditorialView({
                         </span>
                     </div>
                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                        <span className="text-[11px] font-bold text-ink-500 uppercase font-mono block">
+                        <span className="text-[0.6875rem] font-bold text-ink-500 uppercase font-mono block">
                             Psychic Distance
                         </span>
                         <span className="text-lg font-bold font-serif text-ink-900">
@@ -456,7 +447,7 @@ export function EditorialView({
                         </span>
                     </div>
                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                        <span className="text-[11px] font-bold text-ink-500 uppercase font-mono block">
+                        <span className="text-[0.6875rem] font-bold text-ink-500 uppercase font-mono block">
                             Layer 0 Divergence
                         </span>
                         <span className="text-lg font-bold font-serif text-ink-900">
@@ -466,7 +457,7 @@ export function EditorialView({
                         </span>
                     </div>
                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                        <span className="text-[11px] font-bold text-ink-500 uppercase font-mono block">
+                        <span className="text-[0.6875rem] font-bold text-ink-500 uppercase font-mono block">
                             Tribunal Tickets
                         </span>
                         <span className="text-lg font-bold font-serif text-gold-ink">
@@ -477,7 +468,7 @@ export function EditorialView({
                         </span>
                     </div>
                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                        <span className="text-[11px] font-bold text-ink-500 uppercase font-mono block">
+                        <span className="text-[0.6875rem] font-bold text-ink-500 uppercase font-mono block">
                             4-Gate CI/CD Commits
                         </span>
                         <span className="text-lg font-bold font-serif text-sage-800">
@@ -543,7 +534,7 @@ export function EditorialView({
                             <div className="space-y-4">
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                        <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                             Sentence Mean / SD
                                         </span>
                                         <span className="font-bold font-mono text-ink-900">
@@ -552,7 +543,7 @@ export function EditorialView({
                                         </span>
                                     </div>
                                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                        <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                             Rhythm CV Baseline
                                         </span>
                                         <span className="font-bold font-mono text-ink-900">
@@ -561,7 +552,7 @@ export function EditorialView({
                                         </span>
                                     </div>
                                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                        <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                             Psychic Distance
                                         </span>
                                         <span className="font-bold font-mono text-ink-900">
@@ -570,7 +561,7 @@ export function EditorialView({
                                         </span>
                                     </div>
                                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                        <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                             Hypotaxis Ratio
                                         </span>
                                         <span className="font-bold font-mono text-ink-900">
@@ -578,7 +569,7 @@ export function EditorialView({
                                         </span>
                                     </div>
                                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                        <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                             Filter Words / 1k
                                         </span>
                                         <span className="font-bold font-mono text-ink-900">
@@ -586,7 +577,7 @@ export function EditorialView({
                                         </span>
                                     </div>
                                     <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                        <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                             Dialogue Ratio
                                         </span>
                                         <span className="font-bold font-mono text-ink-900">
@@ -631,7 +622,7 @@ export function EditorialView({
                                                     key={i}
                                                     className="p-3 rounded-xl bg-inset border border-edge-strong space-y-1"
                                                 >
-                                                    <div className="flex items-center justify-between text-[11px] font-mono text-gold-ink">
+                                                    <div className="flex items-center justify-between text-[0.6875rem] font-mono text-gold-ink">
                                                         <span>
                                                             {ex.source_anchor} ({ex.mode})
                                                         </span>
@@ -667,11 +658,11 @@ export function EditorialView({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                            <div className="min-w-0 bg-inset p-3 rounded-xl border border-edge-soft">
+                                <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                     Genre Contract
                                 </span>
-                                <span className="font-bold text-ink-900">
+                                <span className="block font-bold text-ink-900 break-words">
                                     {constitution.genreAndSubgenre?.primary ||
                                         constitution.genreContract?.primaryGenre ||
                                         'Literary Fiction'}{' '}
@@ -679,10 +670,10 @@ export function EditorialView({
                                 </span>
                             </div>
                             <div className="bg-inset p-3 rounded-xl border border-edge-soft">
-                                <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                     POV &amp; Psychic Distance
                                 </span>
-                                <span className="font-bold text-ink-900">
+                                <span className="block font-bold text-ink-900 break-words">
                                     {constitution.narrativePOVContract?.globalType} (PD{' '}
                                     {constitution.narrativePOVContract?.psychicDistanceRange?.min ??
                                         1.5}
@@ -693,7 +684,7 @@ export function EditorialView({
                                 </span>
                             </div>
                             <div className="bg-inset p-3 rounded-xl border border-edge-soft sm:col-span-2">
-                                <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                     Authorial Persona &amp; Anti-Patterns
                                 </span>
                                 <span className="font-serif italic text-ink-800">
@@ -815,7 +806,7 @@ export function EditorialView({
                                                 S(W) = {th.salience}
                                             </span>
                                         </div>
-                                        <div className="text-[11px] text-ink-500 font-mono">
+                                        <div className="text-[0.6875rem] text-ink-500 font-mono">
                                             ΔW since reinforcement: {th.wordsSinceLastReinforcement}
                                             w • Type: {th.type}
                                         </div>
@@ -881,7 +872,7 @@ export function EditorialView({
                                         {scTel && (
                                             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
                                                 <div className="bg-inset p-2.5 rounded-xl border border-edge-soft">
-                                                    <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                                    <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                                         Rhythm CV
                                                     </span>
                                                     <span
@@ -891,7 +882,7 @@ export function EditorialView({
                                                     </span>
                                                 </div>
                                                 <div className="bg-inset p-2.5 rounded-xl border border-edge-soft">
-                                                    <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                                    <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                                         Psychic Distance
                                                     </span>
                                                     <span className="font-mono font-bold text-ink-900">
@@ -899,7 +890,7 @@ export function EditorialView({
                                                     </span>
                                                 </div>
                                                 <div className="bg-inset p-2.5 rounded-xl border border-edge-soft">
-                                                    <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                                    <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                                         Filter / 1k
                                                     </span>
                                                     <span
@@ -909,7 +900,7 @@ export function EditorialView({
                                                     </span>
                                                 </div>
                                                 <div className="bg-inset p-2.5 rounded-xl border border-edge-soft">
-                                                    <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                                    <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                                         Lexical Echoes
                                                     </span>
                                                     <span
@@ -919,7 +910,7 @@ export function EditorialView({
                                                     </span>
                                                 </div>
                                                 <div className="bg-inset p-2.5 rounded-xl border border-edge-soft">
-                                                    <span className="text-[10px] font-mono uppercase text-ink-500 block">
+                                                    <span className="text-[0.625rem] font-mono uppercase text-ink-500 block">
                                                         White-Room Spans
                                                     </span>
                                                     <span
@@ -930,12 +921,12 @@ export function EditorialView({
                                                 </div>
                                                 <div className="bg-inset p-2.5 rounded-xl border border-edge-soft">
                                                     <div className="flex items-center justify-between gap-1">
-                                                        <span className="text-[10px] font-mono uppercase text-ink-500">
+                                                        <span className="text-[0.625rem] font-mono uppercase text-ink-500">
                                                             AI Slop Audit
                                                         </span>
                                                         {(scTel.closerViolations || []).length >
                                                             0 && (
-                                                            <span className="px-1.5 py-0.5 rounded bg-blush-tint border border-blush-edge text-[9px] font-mono font-bold text-blush-700 uppercase">
+                                                            <span className="px-1.5 py-0.5 rounded bg-blush-tint border border-blush-edge text-[0.5625rem] font-mono font-bold text-blush-700 uppercase">
                                                                 Closer{' '}
                                                                 {
                                                                     (scTel.closerViolations || [])
@@ -951,7 +942,7 @@ export function EditorialView({
                                                             {(scTel.hardSlopViolations || []).length}{' '}
                                                             hard
                                                         </span>
-                                                        <span className="text-[10px] font-mono text-ink-500">
+                                                        <span className="text-[0.625rem] font-mono text-ink-500">
                                                             ·{' '}
                                                             {(scTel.flagSlopViolations || [])
                                                                 .length +
@@ -967,7 +958,7 @@ export function EditorialView({
                                                                 .map((v, vi) => (
                                                                     <span
                                                                         key={vi}
-                                                                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono truncate max-w-[130px] ${
+                                                                        className={`px-1.5 py-0.5 rounded text-[0.5625rem] font-mono truncate max-w-[8.125rem] ${
                                                                             v.severity === 'hard' ||
                                                                             v.severity ===
                                                                                 'high_closer'
@@ -981,7 +972,7 @@ export function EditorialView({
                                                                 ))}
                                                             {(scTel.slopViolations || []).length >
                                                                 4 && (
-                                                                <span className="text-[9px] font-mono text-ink-500 px-1">
+                                                                <span className="text-[0.5625rem] font-mono text-ink-500 px-1">
                                                                     +
                                                                     {(scTel.slopViolations || [])
                                                                         .length - 4}
@@ -999,7 +990,7 @@ export function EditorialView({
                                                     <span className="font-mono font-bold uppercase text-gold-ink">
                                                         Layer 0 Blind Reader 5-Axis Divergence
                                                     </span>
-                                                    <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+                                                    <div className="flex flex-wrap gap-2 font-mono text-[0.6875rem]">
                                                         <span>
                                                             Causal:{' '}
                                                             <strong>{l0.axisScores.d1_causal}</strong>
@@ -1107,7 +1098,7 @@ export function EditorialView({
                                                 <Gavel size={13} /> Managing Editor Judge Rubric
                                                 &amp; Surgical Directive
                                             </span>
-                                            <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink-600">
+                                            <div className="flex flex-wrap gap-2 font-mono text-[0.6875rem] text-ink-600">
                                                 <span>
                                                     Evidence(E):{' '}
                                                     <strong>{delib.rubricScores?.E}</strong>
@@ -1293,7 +1284,7 @@ export function EditorialView({
                                                                                     : 'FAIL'}
                                                                             </span>
                                                                         </div>
-                                                                        <p className="text-[11px] text-ink-600 leading-snug">
+                                                                        <p className="text-[0.6875rem] text-ink-600 leading-snug">
                                                                             {g.details}
                                                                         </p>
                                                                     </div>
@@ -1317,7 +1308,7 @@ export function EditorialView({
                                                                             : ''}
                                                                         )
                                                                     </span>
-                                                                    <span className="text-[10px] text-ink-400 group-open:rotate-180 transition-transform">
+                                                                    <span className="text-[0.625rem] text-ink-400 group-open:rotate-180 transition-transform">
                                                                         ▼
                                                                     </span>
                                                                 </summary>
@@ -1325,7 +1316,7 @@ export function EditorialView({
                                                                     {tx.attemptHistory.map((h) => (
                                                                         <div
                                                                             key={h.attempt}
-                                                                            className="p-2.5 rounded-lg bg-surface border border-edge text-[11px] space-y-1"
+                                                                            className="p-2.5 rounded-lg bg-surface border border-edge text-[0.6875rem] space-y-1"
                                                                         >
                                                                             <div className="flex items-center justify-between font-mono font-bold">
                                                                                 <span className="text-blush-700">
@@ -1381,7 +1372,7 @@ export function EditorialView({
                                                         tx.beforeSpan !== tx.afterSpan && (
                                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-inset border border-edge-strong text-xs">
                                                                 <div>
-                                                                    <span className="text-[10px] font-mono uppercase text-blush-700 font-bold block mb-1">
+                                                                    <span className="text-[0.625rem] font-mono uppercase text-blush-700 font-bold block mb-1">
                                                                         Before ({tx.startAnchor}–
                                                                         {tx.endAnchor})
                                                                     </span>
@@ -1390,7 +1381,7 @@ export function EditorialView({
                                                                     </p>
                                                                 </div>
                                                                 <div>
-                                                                    <span className="text-[10px] font-mono uppercase text-sage-800 font-bold block mb-1">
+                                                                    <span className="text-[0.625rem] font-mono uppercase text-sage-800 font-bold block mb-1">
                                                                         After (Voice-Locked Surgical
                                                                         Patch)
                                                                     </span>

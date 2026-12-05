@@ -4,8 +4,9 @@
  * scene illustrations, inline serif editor, and formatted prose canvas.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import {
+    Highlighter,
     AlertTriangle,
     Anchor,
     Check,
@@ -24,10 +25,15 @@ import {
     Trash2,
     Wand2,
     X,
-    Zap,
+    Feather,
     EditButton,
     HumanStructuredValue
 } from '@/components';
+import { PassageRewriteBar } from './PassageRewriteBar';
+import { PassageSelectionPopover } from './PassageSelectionPopover';
+import { SelectionEcho } from './SelectionEcho';
+import { withSceneProseEdited } from '@/domain/story';
+import { useSceneChanges } from '@/hooks/useSceneChanges';
 import { storyStore } from '@/services/storage';
 import { countWords, formatReaderProse, readingMinutes } from '@/utils';
 import type {
@@ -36,6 +42,10 @@ import type {
     WriterProseRecord
 } from './types';
 
+/** The full editor's text box; SelectionEcho lies under it with the same box so their lines agree. */
+const INLINE_PROSE_BOX_CLASS =
+    'w-full font-serif text-[1.125rem] leading-[1.85] text-ink-900 bg-surface/90 border-l-2 border-gold-edge pl-6 pr-4 py-4 rounded-r-xl border-y border-r border-edge-soft shadow-inner';
+
 const STRUCTURAL_SLOP_IDS = new Set([
     'not_x_but_y',
     'triad',
@@ -43,7 +53,9 @@ const STRUCTURAL_SLOP_IDS = new Set([
     'smart_quotes',
     'echo_chamber',
     'punctuation_collapse',
-    'question_free_dialogue'
+    'question_free_dialogue',
+    'dialogue_ping_pong',
+    'dialogue_echo'
 ]);
 
 function formatBeatAnalysisBlock(raw: unknown): string {
@@ -121,12 +133,14 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
     deleteSceneImage,
     deleteBeatImage,
     handleRunManualSlopClean,
+    handleRewritePassage,
     handleAddStoryAllowlistItem,
     handleRemoveStoryAllowlistItem,
     openEditModal,
     openCritiqueModal,
     showToast
 }) => {
+    const inlineProseBoxRef = useRef<HTMLTextAreaElement | null>(null);
     const rawBeats = story.beats?.[writerBeatKey];
     const beatsList: WriterBeatRecord[] = Array.isArray(rawBeats)
         ? (rawBeats as WriterBeatRecord[])
@@ -141,24 +155,14 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
               ? { final: rawSceneProse }
               : null;
 
-    const commitInlineProse = () => {
+    const sceneChanges = useSceneChanges(
+        (sceneProseObj as { before_edits?: unknown } | null)?.before_edits,
+        isEditingProseInline ? '' : String(sceneProseObj?.final || sceneProseObj?.draft || '')
+    );
+
+    const saveSceneProse = (text: string) => {
         setStory((prev) => {
-            const existing = prev.prose?.[writerBeatKey];
-            const baseObj: WriterProseRecord =
-                existing && typeof existing === 'object' ? { ...(existing as WriterProseRecord) } : {};
-            const updatedEntry: WriterProseRecord = {
-                ...baseObj,
-                final: inlineProseDraft,
-                user_edited: true
-            };
-            delete updatedEntry.stale;
-            const nextState = {
-                ...prev,
-                prose: {
-                    ...(prev.prose || {}),
-                    [writerBeatKey]: updatedEntry
-                }
-            };
+            const nextState = withSceneProseEdited(prev, writerBeatKey, text);
             storyRef.current = nextState;
             if (storyStore?.saveStory && prev.id) {
                 storyStore.saveStory(prev.id, nextState).catch(console.warn);
@@ -168,6 +172,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
         setIsEditingProseInline(false);
         showToast('Scene prose updated and saved.', 'success');
     };
+    const commitInlineProse = () => saveSceneProse(inlineProseDraft);
 
     return (
         <div className={isVisible ? 'block min-w-0' : 'hidden'}>
@@ -325,7 +330,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                             Stimulus Action (Motivation):
                                                         </span>
                                                         <textarea
-                                                            className="w-full bg-inset text-ink-800 text-sm font-medium p-3 rounded-xl border border-edge-strong hover:border-edge-300 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none resize-y transition-colors min-h-[60px] leading-relaxed shadow-2xs"
+                                                            className="w-full bg-inset text-ink-800 text-sm font-medium p-3 rounded-xl border border-edge-strong hover:border-edge-300 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none resize-y transition-colors min-h-[3.75rem] leading-relaxed shadow-2xs"
                                                             value={
                                                                 beat.action !== undefined && beat.action !== null
                                                                     ? beat.action
@@ -358,7 +363,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                                     : 'Emotional Reaction:'}
                                                             </span>
                                                             <textarea
-                                                                className="w-full bg-inset text-ink-800 text-sm font-medium p-3 rounded-xl border border-edge-strong hover:border-edge-300 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none resize-y transition-colors min-h-[60px] leading-relaxed shadow-2xs"
+                                                                className="w-full bg-inset text-ink-800 text-sm font-medium p-3 rounded-xl border border-edge-strong hover:border-edge-300 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none resize-y transition-colors min-h-[3.75rem] leading-relaxed shadow-2xs"
                                                                 value={
                                                                     beat.reaction && beat.reaction !== '—'
                                                                         ? beat.reaction
@@ -689,14 +694,14 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                 <div className="relative animate-fade-in min-h-[55vh]">
                                     {/* Clean Manuscript Utility Bar */}
                                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-b border-edge bg-inset text-xs">
-                                        <div className="flex items-center gap-2.5 font-mono text-[11px] text-ink-500 whitespace-nowrap">
+                                        <div className="flex items-center gap-2.5 font-mono text-[0.6875rem] text-ink-500 whitespace-nowrap">
                                             <span className="font-bold text-ink-800">
                                                 {wordCount.toLocaleString()} words
                                             </span>
                                             <span className="hidden sm:inline text-ink-300">·</span>
                                             <span className="hidden sm:inline">~{readingTime} min read</span>
                                             {sceneProseObj.final && (
-                                                <span className="hidden md:inline-flex px-2 py-0.2 rounded-full bg-sage-tint border border-sage-edge text-sage-800 text-[10px] font-bold uppercase tracking-wider">
+                                                <span className="hidden md:inline-flex px-2 py-0.2 rounded-full bg-sage-tint border border-sage-edge text-sage-800 text-[0.625rem] font-bold uppercase tracking-wider">
                                                     Final Polish
                                                 </span>
                                             )}
@@ -708,7 +713,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                     type="button"
                                                     data-testid="writer-slop-badge"
                                                     onClick={() => setSlopAuditDrawerOpen((v) => !v)}
-                                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${pillClass}`}
+                                                    className={`px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold border flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${pillClass}`}
                                                     title="Inspect live AI Slop Audit details & run surgical clean"
                                                 >
                                                     {hCount > 0 || cCount > 0 || fCount > 0 ? (
@@ -719,23 +724,42 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                     <span>{pillLabel}</span>
                                                 </button>
                                             )}
+                                            {sceneChanges.available && (
+                                                <button
+                                                    type="button"
+                                                    data-testid="writer-changes-toggle"
+                                                    aria-pressed={sceneChanges.shown}
+                                                    aria-label="Edits"
+                                                    aria-keyshortcuts="E"
+                                                    onClick={sceneChanges.toggle}
+                                                    className={`px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold border flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${sceneChanges.shown ? 'bg-btn border-transparent text-btn-ink' : 'bg-surface hover:bg-lift border-edge-strong hover:border-gold/50 text-ink-800'}`}
+                                                    title="Show edits (E)"
+                                                >
+                                                    <Highlighter
+                                                        size={12}
+                                                        className={`w-3 h-3 shrink-0 ${sceneChanges.shown ? '' : 'text-gold-ink'}`}
+                                                    />
+                                                    <span className="hidden sm:inline">Edits</span>
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 onClick={() => {
                                                     setInlineProseDraft(proseText);
                                                     setIsEditingProseInline(true);
                                                 }}
-                                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                                                className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                                                 title="Edit Prose inline"
                                             >
                                                 <Edit3 size={12} className="w-3 h-3 text-gold-ink shrink-0" />
-                                                <span>Edit Prose</span>
+                                                <span className="sm:hidden">Edit</span>
+                                                <span className="hidden sm:inline">Edit Prose</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => generateSceneImage(selectedSequence, selectedScene)}
                                                 disabled={Boolean(loadingImages[`scene_${writerBeatKey}`] || loading)}
-                                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-45 whitespace-nowrap"
+                                                className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold bg-surface hover:bg-lift border border-edge-strong hover:border-gold/50 text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-45 whitespace-nowrap"
                                                 title={
                                                     loadedImages[`scene_${writerBeatKey}`]
                                                         ? 'Regenerate Scene Illustration'
@@ -766,7 +790,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                     <span className="text-xs font-bold text-ink-900 font-mono uppercase tracking-wider">
                                                         Scene Slop Audit
                                                     </span>
-                                                    <span className="text-[11px] font-mono text-ink-500">
+                                                    <span className="text-[0.6875rem] font-mono text-ink-500">
                                                         {writerSlopAudit.summary?.hardCount || 0} hard ·{' '}
                                                         {writerSlopAudit.summary?.closerCount || 0} closer ·{' '}
                                                         {rawHits.filter((h) => h.severity === 'flag').length} flags ·
@@ -780,7 +804,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                             handleRunManualSlopClean(selectedSequence, selectedScene)
                                                         }
                                                         disabled={isRunningManualSlopClean || rawHits.length === 0}
-                                                        className="px-3 py-1 rounded-lg text-[11px] font-bold bg-btn hover:bg-btn-hover text-btn-ink flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 active:scale-95"
+                                                        className="px-3 py-1 rounded-lg text-[0.6875rem] font-bold bg-btn hover:bg-btn-hover text-btn-ink flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 active:scale-95"
                                                     >
                                                         {isRunningManualSlopClean ? (
                                                             <Loader2 size={12} className="animate-spin" />
@@ -838,7 +862,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                         key={fc.id}
                                                         type="button"
                                                         onClick={() => setSlopAuditFilter(fc.id)}
-                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono border cursor-pointer transition-colors ${
+                                                        className={`px-2 py-0.5 rounded-full text-[0.625rem] font-mono border cursor-pointer transition-colors ${
                                                             slopAuditFilter === fc.id
                                                                 ? 'bg-surface border-gold text-gold-ink font-bold'
                                                                 : 'bg-inset border-edge text-ink-500 hover:text-ink-800'
@@ -864,7 +888,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                             <div className="space-y-1 min-w-0">
                                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                                     <span
-                                                                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
+                                                                        className={`px-1.5 py-0.5 rounded text-[0.5625rem] font-mono font-bold uppercase ${
                                                                             hit.severity === 'hard' ||
                                                                             hit.severity === 'high_closer'
                                                                                 ? 'bg-blush-tint text-blush-700 border border-blush-edge'
@@ -877,19 +901,19 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                                     </span>
                                                                     {(hit.isTrailingCloser ||
                                                                         hit.severity === 'high_closer') && (
-                                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-blush-tint text-blush-700 border border-blush-edge">
+                                                                        <span className="px-1.5 py-0.5 rounded text-[0.5625rem] font-mono font-bold uppercase bg-blush-tint text-blush-700 border border-blush-edge">
                                                                             Final 2 Sentences
                                                                         </span>
                                                                     )}
-                                                                    <span className="text-[11px] font-bold text-ink-800">
+                                                                    <span className="text-[0.6875rem] font-bold text-ink-800">
                                                                         {hit.categoryTitle || hit.categoryId}
                                                                     </span>
-                                                                    <span className="text-[11px] font-mono text-gold-ink bg-inset px-1.5 py-0.2 rounded border border-edge">
+                                                                    <span className="text-[0.6875rem] font-mono text-gold-ink bg-inset px-1.5 py-0.2 rounded border border-edge">
                                                                         {hit.match}
                                                                     </span>
                                                                 </div>
                                                                 {hit.sentence && (
-                                                                    <p className="text-[11px] text-ink-600 leading-snug line-clamp-2">
+                                                                    <p className="text-[0.6875rem] text-ink-600 leading-snug line-clamp-2">
                                                                         &ldquo;{hit.sentence}&rdquo;
                                                                     </p>
                                                                 )}
@@ -899,7 +923,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                                     type="button"
                                                                     data-testid="slop-allow-btn"
                                                                     onClick={() => handleAddStoryAllowlistItem(hit.match)}
-                                                                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-inset hover:bg-lift border border-edge-strong text-ink-700 whitespace-nowrap shrink-0 cursor-pointer"
+                                                                    className="px-2 py-1 rounded-lg text-[0.625rem] font-bold bg-inset hover:bg-lift border border-edge-strong text-ink-700 whitespace-nowrap shrink-0 cursor-pointer"
                                                                     title="Allow this term intentionally in this story"
                                                                 >
                                                                     + Allow in Story
@@ -916,7 +940,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                     <button
                                                         type="button"
                                                         onClick={() => setSlopAllowlistExpanded((v) => !v)}
-                                                        className="text-[11px] font-mono text-ink-600 hover:text-ink-900 flex items-center gap-1 cursor-pointer"
+                                                        className="text-[0.6875rem] font-mono text-ink-600 hover:text-ink-900 flex items-center gap-1 cursor-pointer"
                                                     >
                                                         {slopAllowlistExpanded ? (
                                                             <ChevronDown size={12} />
@@ -930,7 +954,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                             {allowlist.map((term, ai) => (
                                                                 <span
                                                                     key={`${term}-${ai}`}
-                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-[10px] font-mono text-sage-800"
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-[0.625rem] font-mono text-sage-800"
                                                                 >
                                                                     <span>{term}</span>
                                                                     <button
@@ -1061,38 +1085,57 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                                         </button>
                                                     </div>
                                                 </div>
-                                                <textarea
-                                                    value={inlineProseDraft}
-                                                    onChange={(e) => setInlineProseDraft(e.target.value)}
-                                                    onKeyDown={(e) => {
-                                                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                                            e.preventDefault();
-                                                            commitInlineProse();
-                                                        } else if (e.key === 'Escape') {
-                                                            setIsEditingProseInline(false);
-                                                        }
-                                                    }}
-                                                    rows={Math.max(16, (inlineProseDraft.split('\n').length || 1) + 2)}
-                                                    className="w-full font-serif text-[18px] leading-[1.85] text-ink-900 bg-surface/90 border-l-2 border-gold-edge pl-6 pr-4 py-4 rounded-r-xl border-y border-r border-edge-soft outline-none focus:ring-1 focus:ring-gold-edge transition-all shadow-inner resize-y"
-                                                    placeholder="Draft or polish prose directly in publication serif..."
-                                                    autoFocus
-                                                />
+<div className="relative">
+                                                    <SelectionEcho boxRef={inlineProseBoxRef} text={inlineProseDraft} className={INLINE_PROSE_BOX_CLASS} />
+                                                    <textarea
+                                                        ref={inlineProseBoxRef}
+                                                        value={inlineProseDraft}
+                                                        onChange={(e) => setInlineProseDraft(e.target.value)}
+                                                        onKeyDown={(e) => {
+                                                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                                                e.preventDefault();
+                                                                commitInlineProse();
+                                                            } else if (e.key === 'Escape') {
+                                                                setIsEditingProseInline(false);
+                                                            }
+                                                        }}
+                                                        rows={Math.max(16, (inlineProseDraft.split('\n').length || 1) + 2)}
+                                                        className={`${INLINE_PROSE_BOX_CLASS} relative block !bg-transparent outline-none focus:ring-1 focus:ring-gold-edge transition-all resize-y`}
+                                                        placeholder="Draft or polish prose directly in publication serif..."
+                                                        autoFocus
+                                                    />
+                                                </div>
+                                                {handleRewritePassage && (
+                                                    <PassageRewriteBar
+                                                        seqIdx={selectedSequence}
+                                                        sceneIdx={selectedScene}
+                                                        draft={inlineProseDraft}
+                                                        setDraft={setInlineProseDraft}
+                                                        textareaRef={inlineProseBoxRef}
+                                                        onRewrite={handleRewritePassage}
+                                                        disabled={loading}
+                                                    />
+                                                )}
                                                 <div className="flex justify-between items-center text-xs text-ink-400 font-mono">
                                                     <span>{countWords(inlineProseDraft).toLocaleString()} words</span>
                                                     <span>Ctrl + Enter to save &bull; Esc to cancel</span>
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="relative group/prose">
-                                                <div
-                                                    className="prose prose-stone max-w-3xl mx-auto font-serif text-[18px] leading-[1.85] text-ink-800 tracking-normal reader-prose select-text cursor-text"
-                                                    onDoubleClick={() => {
-                                                        setInlineProseDraft(proseText);
-                                                        setIsEditingProseInline(true);
-                                                    }}
-                                                    dangerouslySetInnerHTML={{ __html: formatReaderProse(proseText) }}
-                                                />
-                                            </div>
+                                            <PassageSelectionPopover
+                                                seqIdx={selectedSequence}
+                                                sceneIdx={selectedScene}
+                                                text={proseText}
+                                                html={formatReaderProse(proseText)}
+                                                onSave={saveSceneProse}
+                                                onRewrite={handleRewritePassage}
+                                                rewriteDisabled={loading}
+                                                changes={sceneChanges.spans}
+                                                onDoubleClick={() => {
+                                                    setInlineProseDraft(proseText);
+                                                    setIsEditingProseInline(true);
+                                                }}
+                                            />
                                         )}
                                     </div>
                                 </div>
@@ -1113,7 +1156,7 @@ export const WriterManuscriptPane: React.FC<WriterManuscriptPaneProps> = ({
                                     disabled={loading}
                                     className="px-5 py-2.5 bg-btn hover:bg-btn-hover text-btn-ink rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
                                 >
-                                    <Zap size={14} className="text-[#C9A96E]" /> Auto-Write Scene Prose
+                                    <Feather size={14} className="text-[#C9A96E]" /> Auto-Write Scene Prose
                                 </button>
                             </div>
                         </div>

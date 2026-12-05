@@ -8,7 +8,11 @@ import type { SearchableModelEntry } from '@/components';
 import type { AudioDramaSettings } from '@/config';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
 import type { ComfyOptionsCatalog, ComfyStatusInfo } from '@/services/images';
-import type { CodexModelInfo, GeminiImageModelInfo } from '@/services/llm';
+import type {
+    CodexModelInfo,
+    GeminiImageModelInfo,
+    OpenRouterImageModelInfo
+} from '@/services/llm';
 import type { CastMember, SlopConfig, SlopSeverity, Story } from '@/types';
 
 export interface SettingsCustomMode {
@@ -25,12 +29,7 @@ export interface SettingsCustomImageStyle {
     description: string;
 }
 
-export interface SettingsCastMember extends CastMember {
-    interview_psychology?: string;
-    deep_profile?: string;
-    canonical_interview_voice?: string;
-    user_edited_reference_text?: boolean;
-}
+export type SettingsCastMember = CastMember;
 
 export interface SettingsStory extends Story {
     imageStyle?: string;
@@ -67,7 +66,7 @@ export interface SettingsConfirmRequest {
 
 export type SettingsShowToastFn = (message: string, type?: string) => void;
 
-export interface SettingsModelsTabProps {
+export interface SettingsModelsTabProps extends SettingsReasoningProps {
     devProvider: string;
     setDevProvider: (provider: string) => void;
     setApiProvider: (provider: string) => void;
@@ -87,6 +86,10 @@ export interface SettingsModelsTabProps {
     setNanoGptKey: (key: string) => void;
     nanoGptModel: string;
     setNanoGptModel: (model: string) => void;
+    anthropicKey: string;
+    setAnthropicKey: (key: string) => void;
+    anthropicModel: string;
+    setAnthropicModel: (model: string) => void;
     koboldUrl: string;
     setKoboldUrl: (url: string) => void;
     koboldModel: string;
@@ -156,13 +159,15 @@ export interface SettingsModelsTabProps {
     setImageApiKey: (key: string) => void;
     geminiImageModelsList: GeminiImageModelInfo[];
     fetchGeminiImageModels: (force?: boolean) => void | Promise<void>;
+    openRouterImageModelsList: OpenRouterImageModelInfo[];
+    fetchOpenRouterImageModels: (force?: boolean) => void | Promise<unknown>;
     isFetchingImageModels: boolean;
     comfyUrl: string;
     setComfyUrl: (url: string) => void;
     comfyRefreshId: React.MutableRefObject<number>;
     comfyStatus: ComfyStatusInfo;
     comfyOptions: ComfyOptionsCatalog;
-    refreshComfyInfo: () => void | Promise<void>;
+    refreshComfyInfo: (opts?: { startIfNeeded?: boolean }) => void | Promise<void>;
     comfyUnet: string;
     setComfyUnet: (unet: string) => void;
     comfyClip: string;
@@ -186,19 +191,8 @@ export interface SettingsModelsTabProps {
     setSettingsTab: (tab: string) => void;
 }
 
-export interface SettingsPipelineTabProps {
-    enableMcpBridge: boolean;
-    setEnableMcpBridge: (enabled: boolean) => void;
-    isMcpConnected: boolean;
-    setMcpRetryTrigger: React.Dispatch<React.SetStateAction<number>>;
-    enableReview: boolean;
-    setEnableReview: (enabled: boolean) => void;
-    enableStylePolish: boolean;
-    setEnableStylePolish: (enabled: boolean) => void;
-    enableAudioDramaDirectionPass: boolean;
-    setEnableAudioDramaDirectionPass: (enabled: boolean) => void;
-    enableEditorialHarnessAutopilot: boolean;
-    setEnableEditorialHarnessAutopilot: (enabled: boolean) => void;
+/** How much each pipeline step may think; shown in Model Options. */
+export interface SettingsReasoningProps {
     thinkingBudgetStoryArc: number;
     setThinkingBudgetStoryArc: (budget: number) => void;
     thinkingBudgetAct: number;
@@ -210,6 +204,19 @@ export interface SettingsPipelineTabProps {
     thinkingBudgetWriting: number;
     setThinkingBudgetWriting: (budget: number) => void;
     setEnableThinkingWriting: (enabled: boolean) => void;
+}
+
+export interface SettingsPipelineTabProps {
+    enableMcpBridge: boolean;
+    setEnableMcpBridge: (enabled: boolean) => void;
+    isMcpConnected: boolean;
+    setMcpRetryTrigger: React.Dispatch<React.SetStateAction<number>>;
+    enableReview: boolean;
+    setEnableReview: (enabled: boolean) => void;
+    enableStylePolish: boolean;
+    setEnableStylePolish: (enabled: boolean) => void;
+    enableEditorialHarnessAutopilot: boolean;
+    setEnableEditorialHarnessAutopilot: (enabled: boolean) => void;
     enableNarrativeLenses: boolean;
     setEnableNarrativeLenses: (enabled: boolean) => void;
     customModes: Record<string, SettingsCustomMode>;
@@ -251,6 +258,8 @@ export interface SettingsPipelineTabProps {
 }
 
 export interface SettingsAudioDramaTabProps {
+    enableAudioDramaDirectionPass: boolean;
+    setEnableAudioDramaDirectionPass: (enabled: boolean) => void;
     story: SettingsStory;
     apiKey: string;
     openRouterKey: string;
@@ -297,6 +306,8 @@ export interface SettingsAppearanceTabProps {
 
 export interface SettingsDangerTabProps {
     story: SettingsStory;
+    setStory: React.Dispatch<React.SetStateAction<SettingsStory>>;
+    showToast: SettingsShowToastFn;
     availableSceneAudioMap: Record<string, unknown>;
     loading: boolean;
     handleExport: () => void;

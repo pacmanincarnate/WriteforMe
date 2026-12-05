@@ -5,7 +5,14 @@
  * meta-commentary filtering, and Audio Drama normalization.
  */
 
-import { getPipelineStepInfo } from '@/config';
+import { takeCachePoint } from '@/domain/prompt/cacheLayout';
+import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
+import {
+    CLOUD_API_URLS,
+    DEFAULT_SERVICE_URLS,
+    LOG_AND_PROMPT_LIMITS,
+    getPipelineStepInfo
+} from '@/config';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider } from '@/types';
 import {
     isAudioDramaScriptText,
@@ -14,6 +21,7 @@ import {
 } from '@/domain/audio';
 import { callGemini } from './gemini';
 import { callKoboldCPP } from './koboldcpp';
+import { callAnthropic } from './anthropic';
 import { callNanoGPT } from './nanogpt';
 import { callOpenRouter } from './openrouter';
 import { WRITING_AGENT_TOOLS, executeLocalTool, type LocalToolContext } from './tools';
@@ -25,8 +33,10 @@ import type {
     LlmSuccessMetadata,
     OpenAICompatibleFullResult
 } from './types';
+import { costLogFields } from './callCost';
+import { noteModelUsageFrom } from './usageMeter';
 
-export const DEFAULT_PROMPT_LOG_CAP = 250;
+export const DEFAULT_PROMPT_LOG_CAP = LOG_AND_PROMPT_LIMITS.promptLogCap;
 
 export interface AgenticLoopParams {
     provider?: string;
@@ -87,7 +97,7 @@ export async function callAgenticLoop({
     model = '',
     apiKey = '',
     baseUrl = '',
-    prompt = '',
+    prompt: rawPrompt = '',
     systemPrompt = '',
     context = {},
     maxTurns = 5,
@@ -95,6 +105,8 @@ export async function callAgenticLoop({
     onProgress = null
 }: AgenticLoopParams): Promise<AgenticLoopResult> {
     const effectiveProvider = (provider || 'gemini').toLowerCase();
+    // The mark for the repeated start of the prompt is taken out here and passed on as a number.
+    const { prompt, cacheSplitIndex } = takeCachePoint(rawPrompt);
     let currentTurn = 1;
     let finalProseResult: string | null = null;
     let characterStateUpdates: unknown[] = [];
@@ -139,6 +151,12 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                 systemPrompt.includes('MANDATORY OVERRIDE: AUDIO DRAMA SCRIPT'))
     );
     const baseLogName = options?.logName || 'Writing Agent (Agentic Loop)';
+    // Scene after scene the prompt opens with the same cast and story so far. A builder that
+    // marks its prompt wants caching, so the start shared with the last scene is marked too.
+    const cacheSharedPoints =
+        cacheSplitIndex !== null
+            ? sharedPrefixPoints(`${context?.story?.id || 'global'}:${model}:${baseLogName}`, prompt, cacheSplitIndex)
+            : [];
     const defaultMaxTokens =
         effectiveProvider === 'openrouter'
             ? 65536
@@ -156,6 +174,8 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                 : 0.75;
     const enrichedOptions: LlmCallOptions = {
         ...options,
+        ...(cacheSplitIndex !== null ? { cacheSplitIndex } : {}),
+        ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
         isWritingAgent: options?.isWritingAgent !== undefined ? options.isWritingAgent : true,
         agentType: options?.agentType || 'writing',
         isAudioDrama: isAudioDramaMode,
@@ -171,16 +191,17 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
     const logCap = DEFAULT_PROMPT_LOG_CAP;
     const resolveEndpoint = (): string => {
         if (effectiveProvider === 'gemini') {
-            return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+            return `${CLOUD_API_URLS.geminiModels}/${model}:generateContent`;
         }
-        if (effectiveProvider === 'nanogpt') return 'https://nano-gpt.com/api/v1/chat/completions';
+        if (effectiveProvider === 'nanogpt') return CLOUD_API_URLS.nanoGptChat;
+        if (effectiveProvider === 'anthropic') return CLOUD_API_URLS.anthropicMessages;
         if (effectiveProvider === 'openrouter') {
-            return 'https://openrouter.ai/api/v1/chat/completions';
+            return CLOUD_API_URLS.openRouterChat;
         }
         if (isCliBridgeProvider(effectiveProvider)) {
             return `${baseUrl || CLI_BRIDGE_DEFAULT_URLS[effectiveProvider]}/v1/chat/completions`;
         }
-        return `${baseUrl || 'http://localhost:5001'}/v1/chat/completions`;
+        return `${baseUrl || DEFAULT_SERVICE_URLS.koboldcpp}/v1/chat/completions`;
     };
 
     const runLoggedAgenticTurn = async <TResult>(
@@ -240,6 +261,8 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                 promptTokens: initialEstPromptToks,
                 cachedTokens: null,
                 cacheWriteTokens: null,
+                costUsd: null,
+                costExact: false,
                 routedProvider: null,
                 responseTokens: null,
                 thinkingTokens: null,
@@ -253,6 +276,7 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
         }
 
         const turnOnSuccess = (metadata: Partial<LlmSuccessMetadata> = {}): void => {
+            noteModelUsageFrom(metadata);
             if (!logPromptFn) return;
             const durationSec = ((performance.now() - startTime) / 1000).toFixed(2);
             const durationMs = Math.round(performance.now() - startTime);
@@ -279,6 +303,16 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                               cachedTokens: metadata.cachedTokens ?? e.cachedTokens ?? null,
                               cacheWriteTokens:
                                   metadata.cacheWriteTokens ?? e.cacheWriteTokens ?? null,
+                              ...costLogFields({
+                                  provider: effectiveProvider,
+                                  model: metadata.modelUsed || model,
+                                  promptTokens: promptToks,
+                                  cachedTokens: metadata.cachedTokens,
+                                  cacheWriteTokens: metadata.cacheWriteTokens,
+                                  responseTokens: respToks,
+                                  thinkingTokens: thinkingToks,
+                                  reportedCost: metadata.reportedCost
+                              }),
                               routedProvider: metadata.routedProvider || e.routedProvider || null,
                               responseTokens: respToks,
                               thinkingTokens: thinkingToks,
@@ -573,6 +607,8 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                     ? 'Claude Code'
                   : effectiveProvider === 'nanogpt'
                     ? 'nano-GPT'
+                  : effectiveProvider === 'anthropic'
+                    ? 'Anthropic'
                     : 'OpenRouter';
 
         const messages: LlmChatMessage[] = [
@@ -641,11 +677,16 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                                     ...turnOpts,
                                     max_tokens: enrichedOptions.max_tokens || 16384
                                 }) as Promise<OpenAICompatibleFullResult>;
+                            } else if (effectiveProvider === 'anthropic') {
+                                return callAnthropic(apiKey, model, '', systemPrompt, false, {
+                                    ...turnOpts,
+                                    max_tokens: enrichedOptions.max_tokens || 32768
+                                }) as Promise<OpenAICompatibleFullResult>;
                             }
                             const targetUrl =
                                 isCliBridgeProvider(effectiveProvider)
                                     ? baseUrl || CLI_BRIDGE_DEFAULT_URLS[effectiveProvider]
-                                    : baseUrl || 'http://localhost:5001';
+                                    : baseUrl || DEFAULT_SERVICE_URLS.koboldcpp;
                             return callKoboldCPP(targetUrl, model, '', systemPrompt, false, {
                                 ...turnOpts,
                                 provider: effectiveProvider,
@@ -700,7 +741,7 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
                         const targetUrl =
                             isCliBridgeProvider(effectiveProvider)
                                 ? baseUrl || CLI_BRIDGE_DEFAULT_URLS[effectiveProvider]
-                                : baseUrl || 'http://localhost:5001';
+                                : baseUrl || DEFAULT_SERVICE_URLS.koboldcpp;
                         return callKoboldCPP(
                             targetUrl,
                             model,

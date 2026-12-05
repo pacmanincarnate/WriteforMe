@@ -7,6 +7,7 @@
             display: flex;
             align-items: center;
             gap: 0.75rem;
+            min-height: 2.5rem;
             font-size: 0.8125rem;
             font-weight: 500;
             color: var(--text-secondary);
@@ -28,46 +29,31 @@
         }
 
         /* Desktop icon rail; mobile keeps the full-width, labelled drawer. */
-        @media (min-width: 768px) {
-            .studio-sidebar.collapsed .sidebar-header {
-                flex-direction: column;
-                justify-content: center;
-                gap: 0.5rem;
-                padding: 0.75rem 0;
+        @container app (min-width: 48rem) {
+            /* The rail keeps the header height and every icon where it was: only labels go.
+               The expand button covers the logo and shows on hover or keyboard focus. */
+            .studio-sidebar.collapsed .sidebar-toggle {
+                position: absolute;
+                left: 0.875rem;
+                top: calc(50% - 1.125rem);
+                width: 2.25rem;
+                height: 2.25rem;
+                padding: 0;
+                border-radius: 0.75rem;
+                opacity: 0;
+                background-color: rgb(var(--surface-rgb));
+                border: 1px solid var(--nav-active-edge);
+                color: var(--text-primary);
             }
 
-            .studio-sidebar.collapsed .sidebar-brand {
-                justify-content: center;
+            .studio-sidebar.collapsed .sidebar-toggle:hover,
+            .studio-sidebar.collapsed .sidebar-toggle:focus-visible {
+                opacity: 1;
             }
 
             .studio-sidebar.collapsed .nav-label,
-            .studio-sidebar.collapsed .sidebar-section-label,
             .studio-sidebar.collapsed .sidebar-tree {
                 display: none;
-            }
-
-            .studio-sidebar.collapsed .sidebar-nav {
-                padding: 0.75rem 0.5rem;
-            }
-
-            .studio-sidebar.collapsed .nav-btn {
-                justify-content: center;
-                padding: 0.625rem 0;
-                gap: 0;
-            }
-
-            .studio-sidebar.collapsed .sidebar-autopilot,
-            .studio-sidebar.collapsed .sidebar-storage>button {
-                flex: none;
-                width: 2.5rem;
-                height: 2.5rem;
-                padding: 0;
-                gap: 0;
-                margin-inline: auto;
-            }
-
-            .studio-sidebar.collapsed .sidebar-storage {
-                flex-direction: column;
             }
         }
 
@@ -128,7 +114,7 @@
             gap: 8px;
             padding: 10px 16px;
             border-radius: 12px;
-            font-size: 12px;
+            font-size: 0.75rem;
             font-weight: 600;
             letter-spacing: 0.02em;
             background: rgb(var(--surface-rgb));
@@ -137,6 +123,31 @@
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
             transition: all 160ms var(--ease-snappy);
             cursor: pointer;
+        }
+
+        /* Tabs share the row and shorten their titles; the open act's full title heads the panel
+           below. Where the row is narrow only the open act keeps its title, the rest are their
+           numbers. */
+        .act-node-btn {
+            min-width: 0;
+        }
+
+        .act-node-badge {
+            flex-shrink: 0;
+        }
+
+        @container app (max-width: 63.9375rem) {
+            .act-node-btn {
+                padding: 10px 12px;
+            }
+
+            .act-node-btn:not(.active) {
+                flex: 0 0 auto;
+            }
+
+            .act-node-btn:not(.active) .act-node-title {
+                display: none;
+            }
         }
 
         .act-node-btn:hover {
@@ -160,7 +171,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 10px;
+            font-size: 0.625rem;
             font-weight: 700;
             background: var(--act-badge-bg);
             color: var(--text-secondary);
@@ -188,22 +199,39 @@
             box-shadow: 0 22px 44px -10px rgba(0, 0, 0, 0.22), 0 6px 16px -3px rgba(0, 0, 0, 0.09);
         }
 
-        /* Accessibility: Reduced Motion */
+        /* Accessibility: Reduced Motion. `data-motion` is the Motion setting (config/appearance.ts):
+           `system` follows the computer, `reduce` and `full` override it. Script asks
+           prefersReducedMotion() for the same answer. */
         @media (prefers-reduced-motion: reduce) {
 
-            *,
-            ::before,
-            ::after {
+            :root:not([data-motion='full']) *,
+            :root:not([data-motion='full']) ::before,
+            :root:not([data-motion='full']) ::after {
                 animation-duration: 0.01ms !important;
                 animation-iteration-count: 1 !important;
                 transition-duration: 0.01ms !important;
             }
 
-            .animate-fade-in {
+            :root:not([data-motion='full']) .animate-fade-in {
                 animation: none !important;
                 opacity: 1 !important;
                 transform: none !important;
             }
+        }
+
+
+        :root[data-motion='reduce'] *,
+        :root[data-motion='reduce'] ::before,
+        :root[data-motion='reduce'] ::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
+
+        :root[data-motion='reduce'] .animate-fade-in {
+            animation: none !important;
+            opacity: 1 !important;
+            transform: none !important;
         }
 
         /* Accessibility: Reduced Transparency */

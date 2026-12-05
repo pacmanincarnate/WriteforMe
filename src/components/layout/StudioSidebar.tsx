@@ -7,20 +7,18 @@
 import React from 'react';
 import {
     Activity,
-    Book,
     BookOpen,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
-    FileText,
+    Feather,
     Headphones,
     History,
     Layers,
     Library,
-    Play,
+    RefreshCw,
     Settings,
     Sparkles,
-    Upload,
     Workflow,
     X
 } from '@/components/icons';
@@ -31,7 +29,6 @@ import type { Act, ProseEntry, SceneBlueprint, Sequence, Story } from '@/types';
 export interface SidebarAudioSummary {
     readyCount: number;
     totalDrafted: number;
-    [key: string]: unknown;
 }
 
 export interface SidebarSceneAudioStatus {
@@ -64,10 +61,11 @@ export interface StudioSidebarProps {
     enterReaderMode: (seqIdx?: number, sceneIdx?: number) => void;
     getSceneProseText: (story: Story, seqIdx: number, sceneIdx: number) => string;
     getSceneAudioStatus: (seqIdx: number, sceneIdx: number) => SidebarSceneAudioStatus;
-    handleExportEpub: () => void | Promise<void>;
-    handleExportAudioDramaTxt: () => void | Promise<void>;
-    handleImport: (e: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>;
-    fileInputRef: React.RefObject<HTMLInputElement>;
+    hasAvailableUpdate?: boolean;
+    availableUpdateVersion?: string | null;
+    isCheckingUpdates?: boolean;
+    onCheckForUpdates?: () => void;
+    onOpenUpdateModal?: () => void;
 }
 
 export const StudioSidebar: React.FC<StudioSidebarProps> = ({
@@ -95,10 +93,11 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
     enterReaderMode,
     getSceneProseText,
     getSceneAudioStatus,
-    handleExportEpub,
-    handleExportAudioDramaTxt,
-    handleImport,
-    fileInputRef
+    hasAvailableUpdate = false,
+    availableUpdateVersion = null,
+    isCheckingUpdates = false,
+    onCheckForUpdates,
+    onOpenUpdateModal
 }) => {
     const displayActs: Act[] =
         story.acts && story.acts.length > 0
@@ -135,7 +134,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 } ${view === 'reader' ? 'hidden md:hidden' : ''} shadow-sm`}
             >
                 {/* Studio Logo Header */}
-                <div className="sidebar-header p-4 flex justify-between items-center border-b border-edge bg-surface/70 backdrop-blur-sm">
+                <div className="sidebar-header relative h-[var(--studio-bar-h)] px-3.5 flex justify-between items-center border-b border-edge bg-surface/70 backdrop-blur-sm">
                     <div className="sidebar-brand flex items-center gap-2.5">
                         <div className="w-9 h-9 rounded-xl overflow-hidden border border-gold-edge shadow-sm flex-shrink-0 bg-btn flex items-center justify-center">
                             <img src="ELPIcon2.jpg" alt="EllipsisProse Icon" className="w-full h-full object-cover" />
@@ -143,17 +142,28 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                         <div className="nav-label">
                             <h2 className="font-bold text-sm text-ink-900 tracking-tight flex items-center gap-1.5 font-display">
                                 EllipsisProse{' '}
-                                <span className="text-xs font-mono font-bold bg-mist-200/80 text-ink-700 px-2 py-0.5 rounded-full">
-                                    {APP_VERSION}
-                                </span>
+                                {hasAvailableUpdate && onOpenUpdateModal ? (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenUpdateModal}
+                                        className="text-xs font-mono font-bold bg-gold-tint text-gold-ink border border-gold-edge px-2 py-0.5 rounded-full inline-flex items-center gap-1 hover:brightness-95 transition-all cursor-pointer"
+                                        title={`Update v${availableUpdateVersion || ''} available — click to review`}
+                                    >
+                                        <span>{APP_VERSION}</span>
+                                        <span className="w-1.5 h-1.5 rounded-full bg-gold animate-pulse" />
+                                    </button>
+                                ) : (
+                                    <span className="text-xs font-mono font-bold bg-mist-200/80 text-ink-700 px-2 py-0.5 rounded-full">
+                                        {APP_VERSION}
+                                    </span>
+                                )}
                             </h2>
-                            <p className="text-xs text-ink-500 font-medium">AI Story Architect &amp; Studio</p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={() => setIsSidebarCollapsed((prev) => !prev)}
-                        className="hidden md:flex shrink-0 items-center justify-center text-ink-400 hover:text-ink-800 p-1.5 rounded-lg hover:bg-wash transition-colors"
+                        className="sidebar-toggle hidden md:flex shrink-0 items-center justify-center text-ink-400 hover:text-ink-800 p-1.5 rounded-lg hover:bg-wash transition-colors"
                         title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                         aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                         aria-expanded={!isSidebarCollapsed}
@@ -162,7 +172,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                     </button>
                     <button
                         onClick={() => setIsSidebarOpen(false)}
-                        className="md:hidden text-ink-400 hover:text-ink-800 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-wash transition-colors"
+                        className="md:hidden text-ink-400 hover:text-ink-800 p-2 min-h-[2.75rem] min-w-[2.75rem] flex items-center justify-center rounded-lg hover:bg-wash transition-colors"
                         aria-label="Close Navigation Menu"
                     >
                         <X size={18} />
@@ -170,12 +180,15 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 </div>
 
                 {/* Semantic Grouped Navigation */}
-                <div className="sidebar-nav flex-1 overflow-y-auto p-3 space-y-4">
+                <div
+                    className="sidebar-nav flex-1 overflow-y-auto p-3 space-y-4"
+                    onClick={(e) => {
+                        // On a phone the sidebar is a drawer over the page: picking a place or starting a run closes it.
+                        if ((e.target as HTMLElement).closest('.nav-btn')) setIsSidebarOpen(false);
+                    }}
+                >
                     {/* SPACE 1: STUDIO WORKSPACE */}
                     <div className="space-y-0.5">
-                        <div className="sidebar-section-label px-2 pb-1 text-xs font-bold text-ink-400 uppercase tracking-wider font-mono">
-                            Workspace
-                        </div>
                         <button
                             onClick={() => {
                                 setView('library');
@@ -197,13 +210,10 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
 
                     {/* SPACES 2, 3, 4: EDITORIAL CREATIVE SPACES */}
                     <div className="space-y-0.5">
-                        <div className="sidebar-section-label px-2 pb-1 text-xs font-bold text-ink-400 uppercase tracking-wider font-mono">
-                            Creative Spaces
-                        </div>
                         <button
                             onClick={() => setView('dashboard')}
                             className={`nav-btn ${
-                                ['dashboard', 'cast', 'relationships', 'lore'].includes(view) ? 'active' : ''
+                                ['dashboard', 'cast', 'relationships', 'lore', 'inspector'].includes(view) ? 'active' : ''
                             }`}
                             title="Overview & World Bible"
                         >
@@ -225,78 +235,6 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                 {(loading || continuousAutopilot || isAudioAutopilotRunning) && (
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-1" />
                                 )}
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => handleAutopilot({ fromSetup: view === 'setup' })}
-                            className={`nav-btn ${continuousAutopilot ? 'active text-gold-ink bg-gold-tint font-bold' : ''}`}
-                            title={
-                                continuousAutopilot
-                                    ? 'Stop Autonomous Novel Generation'
-                                    : 'Start Continuous Novel Autopilot'
-                            }
-                        >
-                            <div className="relative flex items-center">
-                                <Play
-                                    size={15}
-                                    className={continuousAutopilot ? 'text-gold-ink fill-current animate-pulse' : ''}
-                                />
-                                {continuousAutopilot && (
-                                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-gold animate-ping" />
-                                )}
-                            </div>
-                            <span className="nav-label flex items-center justify-between flex-1">
-                                <span>Autopilot</span>
-                                {continuousAutopilot && (
-                                    <span className="text-[10px] font-mono font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge">
-                                        ON
-                                    </span>
-                                )}
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleToggleAudioAutopilot}
-                            className={`nav-btn ${
-                                isAudioAutopilotRunning ? 'active text-gold-ink bg-gold-tint font-bold' : ''
-                            }`}
-                            title={
-                                isAudioAutopilotRunning
-                                    ? 'Stop Audio Autopilot'
-                                    : 'Generate scene audio autonomously for offline listening & export'
-                            }
-                        >
-                            <div className="relative flex items-center">
-                                <Headphones
-                                    size={15}
-                                    className={isAudioAutopilotRunning ? 'text-gold-ink animate-pulse' : ''}
-                                />
-                                {isAudioAutopilotRunning && (
-                                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-gold animate-ping" />
-                                )}
-                            </div>
-                            <span className="nav-label flex items-center justify-between flex-1 gap-1.5">
-                                <span className="truncate">Audio Autopilot</span>
-                                {isAudioAutopilotRunning ? (
-                                    <span className="text-[10px] font-mono font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge shrink-0">
-                                        ON · {storyAudioSummary.readyCount}/{storyAudioSummary.totalDrafted}
-                                    </span>
-                                ) : isAudioAutopilotQueued ? (
-                                    <span className="text-[10px] font-mono font-bold bg-amber-500/10 text-amber-700 px-1.5 py-0.5 rounded-full border border-amber-500/30 shrink-0">
-                                        QUEUED
-                                    </span>
-                                ) : storyAudioSummary.totalDrafted > 0 ? (
-                                    <span
-                                        className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-full border shrink-0 ${
-                                            storyAudioSummary.readyCount === storyAudioSummary.totalDrafted
-                                                ? 'bg-sage-tint text-sage-800 border-sage-edge'
-                                                : 'bg-wash text-ink-500 border-edge'
-                                        }`}
-                                    >
-                                        {storyAudioSummary.readyCount}/{storyAudioSummary.totalDrafted}
-                                    </span>
-                                ) : null}
                             </span>
                         </button>
                         <button
@@ -332,15 +270,51 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                         </button>
                     </div>
 
+                    {/* Runs, not places: each row says what a click does. Autopilot asks before it starts. */}
+                    <div className="space-y-0.5">
+                        <button
+                            type="button"
+                            onClick={() => handleAutopilot({ fromSetup: view === 'setup' })}
+                            className={`nav-btn ${continuousAutopilot ? 'active' : ''}`}
+                            title={continuousAutopilot ? 'Stop Autopilot' : 'Start Autopilot'}
+                        >
+                            <Feather size={15} />
+                            <span className="nav-label flex items-center justify-between flex-1 gap-2">
+                                <span>Autopilot</span>
+                                <span className="text-xs font-normal text-ink-500">
+                                    {continuousAutopilot ? 'Stop' : 'Start'}
+                                </span>
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleToggleAudioAutopilot}
+                            className={`nav-btn ${isAudioAutopilotRunning ? 'active' : ''}`}
+                            title={
+                                isAudioAutopilotRunning
+                                    ? `Stop Audio Autopilot (${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} scenes have audio)`
+                                    : isAudioAutopilotQueued
+                                      ? 'Audio Autopilot starts when Autopilot finishes. Click to cancel.'
+                                      : 'Start Audio Autopilot'
+                            }
+                        >
+                            <Headphones size={15} />
+                            <span className="nav-label flex items-center justify-between flex-1 gap-2 min-w-0">
+                                <span className="truncate">Audio Autopilot</span>
+                                <span className="text-xs font-normal text-ink-500 tabular-nums shrink-0">
+                                    {isAudioAutopilotRunning
+                                        ? `${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} · Stop`
+                                        : isAudioAutopilotQueued
+                                          ? 'Queued'
+                                          : 'Start'}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+
                     {/* SECTION 4: STORY HIERARCHY TREE */}
                     {hasTree && (
                         <div className="sidebar-tree space-y-1 pt-2 border-t border-edge">
-                            <div className="sidebar-section-label px-2 pb-1 text-xs font-bold text-gold-ink uppercase tracking-wider font-mono flex items-center justify-between">
-                                <span>Manuscript Tree</span>
-                                <span className="text-xs text-ink-400 font-mono font-medium">
-                                    {displayActs.length} Acts
-                                </span>
-                            </div>
 
                             {displayActs.map((act, actIdx) => {
                                 const actNum = parseActNumber(
@@ -425,7 +399,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                                                 <div className="flex items-center gap-1 shrink-0 ml-1">
                                                                     {seqReadyCount > 0 && (
                                                                         <span
-                                                                            className="text-[9.5px] font-mono px-1 rounded bg-sage-tint text-sage-800 border border-sage-edge"
+                                                                            className="text-[0.59375rem] font-mono px-1 rounded bg-sage-tint text-sage-800 border border-sage-edge"
                                                                             title={`${seqReadyCount} of ${
                                                                                 seqDraftedCount || sceneList.length
                                                                             } scenes have saved offline audio`}
@@ -541,9 +515,6 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
 
                     {/* SYSTEM & SETTINGS */}
                     <div className="space-y-0.5 pt-2 border-t border-edge">
-                        <div className="sidebar-section-label px-2 pb-1 text-xs font-bold text-ink-400 uppercase tracking-wider font-mono">
-                            System
-                        </div>
                         <button
                             onClick={() => setView('settings')}
                             className={`nav-btn ${view === 'settings' ? 'active' : ''}`}
@@ -558,45 +529,35 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                         >
                             <History size={15} /> <span className="nav-label">Author&apos;s Log</span>
                         </button>
+                        {onCheckForUpdates && (
+                            <button
+                                type="button"
+                                onClick={hasAvailableUpdate && onOpenUpdateModal ? onOpenUpdateModal : onCheckForUpdates}
+                                disabled={isCheckingUpdates}
+                                className="nav-btn"
+                                title={
+                                    hasAvailableUpdate
+                                        ? `Update v${availableUpdateVersion || ''} available — click to view changelog`
+                                        : 'Check for EllipsisProse updates'
+                                }
+                            >
+                                <div className="relative flex items-center">
+                                    <RefreshCw size={15} className={isCheckingUpdates ? 'animate-spin' : ''} />
+                                    {hasAvailableUpdate && (
+                                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-gold animate-pulse" />
+                                    )}
+                                </div>
+                                <span className="nav-label flex items-center justify-between flex-1 gap-1.5">
+                                    <span>{isCheckingUpdates ? 'Checking…' : 'Check for Updates'}</span>
+                                    {hasAvailableUpdate && (
+                                        <span className="text-[0.625rem] font-mono font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge shrink-0">
+                                            Update
+                                        </span>
+                                    )}
+                                </span>
+                            </button>
+                        )}
                     </div>
-                </div>
-
-                {/* Bottom Quick Storage Controls */}
-                <div className="sidebar-storage p-3 border-t border-edge bg-surface/70 flex gap-1.5 flex-wrap">
-                    <button
-                        onClick={handleExportEpub}
-                        className="flex-1 bg-gold-tint hover:bg-gold-tint border border-gold-edge text-gold-ink hover:text-gold-ink-deep py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs min-h-[38px]"
-                        title={
-                            storyAudioSummary.readyCount > 0
-                                ? `Export EPUB (${storyAudioSummary.readyCount} audio scenes bundled)`
-                                : 'Export Formatted EPUB'
-                        }
-                    >
-                        <Book size={13} /> <span className="nav-label">Export</span>
-                    </button>
-                    {story?.writing_mode === 'audio_drama' && (
-                        <button
-                            onClick={handleExportAudioDramaTxt}
-                            className="flex-1 bg-surface hover:bg-wash border border-edge-strong text-ink-700 hover:text-ink-900 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs min-h-[38px]"
-                            title="Export Full Audio Drama Script (.txt)"
-                        >
-                            <FileText size={13} /> <span className="nav-label">TXT</span>
-                        </button>
-                    )}
-                    <button
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex-1 bg-surface hover:bg-wash border border-edge-strong text-ink-700 hover:text-ink-900 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs min-h-[38px]"
-                        title="Import .json or .epub"
-                    >
-                        <Upload size={13} /> <span className="nav-label">Import</span>
-                    </button>
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleImport}
-                        className="hidden"
-                        accept=".json,.epub"
-                    />
                 </div>
             </div>
         </>

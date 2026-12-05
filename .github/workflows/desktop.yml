@@ -2,7 +2,7 @@ name: Desktop app
 
 # Builds the Windows desktop app (desktop/, Electron) and attaches it to a GitHub release.
 #
-# - Push a tag like v2.2.0: builds the installer and the portable exe and attaches both to a
+# - Push a tag like v2.3.0: builds the installer and the portable exe and attaches both to a
 #   draft release for that tag. Review the draft, then press Publish.
 # - Actions tab, "Desktop app", Run workflow: same build, files appear as a workflow artifact.
 # - Pull requests and pushes that touch the desktop code: runs the desktop tests only.

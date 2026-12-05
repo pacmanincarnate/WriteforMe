@@ -106,9 +106,11 @@ export interface PipelineRuntimeContext {
     setSelectedSequence?: (seqIdx: number | null) => void;
     setSelectedScene?: (sceneIdx: number | null) => void;
 
+    /** `options.goTo` names the view where the author acts on the message; see docs/TOASTS.md. */
     showToast: (
         message: string,
-        variant?: 'success' | 'error' | 'info' | 'warning'
+        variant?: 'success' | 'error' | 'info' | 'warning',
+        options?: { goTo?: string; durationMs?: number }
     ) => void;
     logPipelineValidation: (
         stageName: string,
@@ -174,6 +176,15 @@ export interface PipelineRuntimeContext {
         inputBookType?: string;
         inputCustomWords?: string | number;
         importedLoreText?: string;
+        /** True when the new story is Book 1 of a series. */
+        inputSeriesOpener?: boolean;
+        inputSeriesTitle?: string;
+        /** True when the new story is a serial: a series whose books are arcs released in episodes. */
+        inputSerial?: boolean;
+        /** 'anchored' keeps the lead in every arc; 'ensemble' lets anyone sit an arc out. */
+        inputSerialRotation?: string;
+        /** Content dial preset for the new story: 'restrained', 'mature', 'unflinching' or ''. */
+        inputContentPreset?: string;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;
@@ -208,6 +219,7 @@ export interface PipelineRuntimeContext {
         apiKey?: string;
         openRouterKey?: string;
         nanoGptKey?: string;
+        anthropicKey?: string;
         koboldUrl?: string;
         codexUrl?: string;
         claudeUrl?: string;

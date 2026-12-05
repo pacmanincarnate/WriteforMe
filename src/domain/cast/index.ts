@@ -1,0 +1,12 @@
+/**
+ * @module domain/cast
+ * The cast board (genre templates and sides) and the model-free cast checks.
+ */
+
+export * from './board';
+export * from './canonicalCast';
+export * from './characterLines';
+export * from './checks';
+export * from './role';
+export * from './templateData';
+export * from './guessGenre';

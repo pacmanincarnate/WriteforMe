@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import {
     DEFAULT_AUDIO_DRAMA_SETTINGS,
+    DEFAULT_SERVICE_URLS,
+    STORAGE_KEYS,
     TTS_PIPELINE_TIERS,
     migrateAudioDramaSettings,
     type AudioDramaSettings
@@ -27,6 +29,7 @@ import {
     type MasterVoiceRecordLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { castLockKey, lockCastField } from '@/domain/cast';
 import { resolveCharacter } from '@/domain/story';
 import {
     activateAudioCppWave,
@@ -105,7 +108,6 @@ export type AudioStoryRecord = AudioStoryLike &
         audio_cast_updated_at?: number;
         narrator_voice_seed?: number;
         narrator_vocal_cadence?: string;
-        narrator_voice_profile?: string;
         narrator_reference_text?: string;
         character_states?: Record<string, Record<string, unknown>>;
         user_edited?: Record<string, unknown>;
@@ -338,7 +340,7 @@ export function useVoiceManagement(
 
     const [audioDramaSettings, setAudioDramaSettings] = useState<AudioDramaSettings>(() => {
         try {
-            const saved = localStorage.getItem('ellipsisprose_audio_drama_settings');
+            const saved = localStorage.getItem(STORAGE_KEYS.audioDramaSettings);
             if (saved) {
                 return migrateAudioDramaSettings(JSON.parse(saved) as Record<string, unknown>);
             }
@@ -350,7 +352,7 @@ export function useVoiceManagement(
 
     useEffect(() => {
         safeLocalStorageSet(
-            'ellipsisprose_audio_drama_settings',
+            STORAGE_KEYS.audioDramaSettings,
             JSON.stringify(audioDramaSettings)
         );
     }, [audioDramaSettings]);
@@ -386,7 +388,9 @@ export function useVoiceManagement(
                               ? 1
                               : val === 'breeze'
                                 ? 2
-                                : 3;
+                                : val === 'drama3_lines' || val === 'drama3'
+                                  ? 3
+                                  : 4;
                 }
                 audioDramaSettingsRef.current = next;
                 return next;
@@ -541,7 +545,9 @@ export function useVoiceManagement(
 
                     if (clearBridgeWav) {
                         const effCfg = audioDramaSettingsRef.current;
-                        let bridgeUrl = String(effCfg?.studioBridgeUrl || 'http://127.0.0.1:5020')
+                        let bridgeUrl = String(
+                            effCfg?.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
+                        )
                             .trim()
                             .replace(/\/+$/, '');
                         if (bridgeUrl) {
@@ -833,12 +839,17 @@ export function useVoiceManagement(
             let wasFreshCalibration = false;
             let calibratedSigHash = '';
             try {
-                if (backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze') {
+                if (
+                    backend === 'hybrid' ||
+                    backend === 'drama3_lines' ||
+                    backend === 'audiocpp' ||
+                    backend === 'breeze'
+                ) {
                     const effectiveSettings = migrateAudioDramaSettings(effAudioSettings);
                     let targetUrl = String(
                         effectiveSettings.studioBridgeUrl ||
                             effectiveSettings.audioCppUrl ||
-                            'http://127.0.0.1:5020'
+                            DEFAULT_SERVICE_URLS.audioStudioBridge
                     ).trim();
                     if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `http://${targetUrl}`;
                     targetUrl = targetUrl.replace(/\/+$/, '');
@@ -1079,7 +1090,6 @@ export function useVoiceManagement(
                 commitVoiceEditUpdate('Narrator', (prev) => ({
                     ...prev,
                     narrator_vocal_cadence: cleaned,
-                    narrator_voice_profile: cleaned,
                     user_edited: { ...(prev.user_edited || {}), narrator_vocal_cadence: true }
                 }));
                 showToastRef.current('Updated Narrator voice profile', 'success');
@@ -1131,48 +1141,21 @@ export function useVoiceManagement(
                     );
                     if (!cleaned) return;
                     commitVoiceEditUpdate(charName, (prev) => {
-                        const hasCast = Array.isArray(prev.cast) && prev.cast.length > 0;
-                        const baseList = hasCast
-                            ? prev.cast || []
-                            : Array.isArray(prev.characters)
-                              ? prev.characters
-                              : [];
-                        const newCast = [...baseList];
+                        const newCast = [...(prev.cast || [])];
                         const idx = findCastIndexForChar(newCast, char);
                         if (idx === -1) return null;
-                        const prevDetails = newCast[idx].details;
-                        const updatedChar = {
+                        newCast[idx] = {
                             ...newCast[idx],
-                            vocal_cadence: cleaned,
-                            vocal_profile: cleaned,
-                            voice_profile: cleaned,
-                            voice_description: cleaned,
-                            user_edited_cadence: true,
-                            is_user_edited: true,
-                            user_edited: true
+                            vocal_cadence: cleaned
                         };
-                        if (prevDetails && typeof prevDetails === 'object') {
-                            updatedChar.details = { ...prevDetails, vocal_profile: cleaned };
-                        }
-                        newCast[idx] = updatedChar;
-                        const nextCharacterStates = { ...(prev.character_states || {}) };
-                        if (nextCharacterStates[charName]) {
-                            nextCharacterStates[charName] = {
-                                ...nextCharacterStates[charName],
-                                vocal_cadence: cleaned
-                            };
-                        }
                         return {
                             ...prev,
                             cast: newCast,
-                            ...(hasCast ? {} : { characters: newCast }),
-                            character_states: nextCharacterStates,
-                            user_edited: {
-                                ...(prev.user_edited || {}),
-                                [charKey]: true,
-                                [`cast.${idx}.vocal_cadence`]: true,
-                                [`cast.${charName}`]: true
-                            }
+                            user_edited: lockCastField(
+                                prev.user_edited as Record<string, boolean> | undefined,
+                                newCast[idx],
+                                'vocal_cadence'
+                            )
                         };
                     });
                     showToastRef.current(`Updated voice profile for ${charName}`, 'success');
@@ -1292,32 +1275,21 @@ export function useVoiceManagement(
                         return;
                     }
                     commitVoiceEditUpdate(charName, (prev) => {
-                        const hasCast = Array.isArray(prev.cast) && prev.cast.length > 0;
-                        const baseList = hasCast
-                            ? prev.cast || []
-                            : Array.isArray(prev.characters)
-                              ? prev.characters
-                              : [];
-                        const newCast = [...baseList];
+                        const newCast = [...(prev.cast || [])];
                         const idx = findCastIndexForChar(newCast, char);
                         if (idx === -1) return null;
                         newCast[idx] = {
                             ...newCast[idx],
-                            reference_text: cleaned,
-                            user_edited_reference_text: true,
-                            is_user_edited: true,
-                            user_edited: true
+                            reference_text: cleaned
                         };
                         return {
                             ...prev,
                             cast: newCast,
-                            ...(hasCast ? {} : { characters: newCast }),
-                            user_edited: {
-                                ...(prev.user_edited || {}),
-                                [charKey]: true,
-                                [`cast.${idx}.reference_text`]: true,
-                                [`cast.${charName}`]: true
-                            }
+                            user_edited: lockCastField(
+                                prev.user_edited as Record<string, boolean> | undefined,
+                                newCast[idx],
+                                'reference_text'
+                            )
                         };
                     });
                     showToastRef.current(
@@ -1339,25 +1311,12 @@ export function useVoiceManagement(
                     : String(char);
             let hasExtractedInterview = false;
             commitVoiceEditUpdate(charName, (prev) => {
-                const hasCast = Array.isArray(prev.cast) && prev.cast.length > 0;
-                const baseList = hasCast
-                    ? prev.cast || []
-                    : Array.isArray(prev.characters)
-                      ? prev.characters
-                      : [];
-                const newCast = [...baseList];
+                const newCast = [...(prev.cast || [])];
                 const idx = findCastIndexForChar(newCast, char);
                 if (idx === -1) return null;
                 const target = { ...newCast[idx] };
-                const targetRec = target as Record<string, unknown>;
                 const detailsRec = target.details as Record<string, unknown> | undefined;
-                const interviewSrc = String(
-                    detailsRec?.deep_profile ||
-                        targetRec.interview_psychology ||
-                        targetRec.deep_profile ||
-                        targetRec.canonical_interview_voice ||
-                        ''
-                );
+                const interviewSrc = String(detailsRec?.deep_profile || '');
                 const autoExtracted = extractPersonalizedReferenceTextFromInterview(interviewSrc);
                 hasExtractedInterview = Boolean(autoExtracted);
                 if (autoExtracted) {
@@ -1365,15 +1324,14 @@ export function useVoiceManagement(
                 } else {
                     delete target.reference_text;
                 }
-                target.user_edited_reference_text = false;
                 newCast[idx] = target;
                 const nextUserEdited = { ...(prev.user_edited || {}) };
+                delete nextUserEdited[castLockKey(target, 'reference_text')];
                 delete nextUserEdited[`cast.${charName}.reference_text`];
                 delete nextUserEdited[`cast.${idx}.reference_text`];
                 return {
                     ...prev,
                     cast: newCast,
-                    ...(hasCast ? {} : { characters: newCast }),
                     user_edited: nextUserEdited
                 };
             });
@@ -1401,7 +1359,9 @@ export function useVoiceManagement(
                 stopAllAudioPlayback();
                 try {
                     const effCfg = audioDramaSettingsRef.current;
-                    let bridgeUrl = String(effCfg?.studioBridgeUrl || 'http://127.0.0.1:5020')
+                    let bridgeUrl = String(
+                        effCfg?.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
+                    )
                         .trim()
                         .replace(/\/+$/, '');
                     if (bridgeUrl && !/^https?:\/\//i.test(bridgeUrl)) {

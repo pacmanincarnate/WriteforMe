@@ -20,6 +20,8 @@ export interface LlmSuccessMetadata {
     reasoningTokensUsed: number;
     cachedTokens?: number;
     cacheWriteTokens?: number;
+    /** Dollars the provider says this call cost, when it reports one. */
+    reportedCost?: number | null;
     routedProvider?: string | null;
     reasoningText?: string;
     fullResponse?: string;
@@ -76,6 +78,11 @@ export interface LlmChatMessage {
     reasoning_content?: string;
     thought?: string;
     thinking?: string;
+    /**
+     * The Anthropic API's own content blocks for an assistant turn. Kept so a tool loop can
+     * send the turn back as the API produced it (thinking blocks included).
+     */
+    anthropicContent?: unknown[];
 }
 
 export interface GeminiFunctionCall {
@@ -121,6 +128,8 @@ export interface LlmCallOptions {
     top_p?: number;
     min_p?: number;
     cacheSplitIndex?: number;
+    /** Earlier points, found by comparing with the step's last prompt, that also get a cache mark. */
+    cacheSharedPoints?: number[];
     sessionId?: string;
     disableSmartRouting?: boolean;
     provider?: string;

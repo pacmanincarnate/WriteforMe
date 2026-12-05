@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NANO_GPT_DEFAULT_MODELS } from '@/config';
+import { NANO_GPT_DEFAULT_MODELS, STORAGE_KEYS } from '@/config';
 import {
     callGemini,
     callKoboldCPP,
@@ -8,13 +8,17 @@ import {
     checkKoboldCPPStatus,
     clearOpenRouterRoutingState,
     computeOpenRouterSmartRoutingProfile,
+    extractOpenRouterImageModels,
     fetchNanoGPTModels,
+    fetchOpenRouterImageModelsCatalog,
     fetchOpenRouterModels,
     filterModelsClientSide,
     formatOpenAITools,
+    formatOpenRouterImagePricing,
     getOpenRouterModelLimits,
     getOpenRouterSmartRouting,
     getKoboldLoadedModelName,
+    invalidateOpenRouterStickyProvider,
     isCloudModelName,
     setKoboldLoadedModelName,
     parseNanoGPTModelMetadata,
@@ -98,6 +102,13 @@ describe('services/llm callGemini', () => {
         expect(
             (capturedPayloads[1].generationConfig as { thinkingConfig?: unknown }).thinkingConfig
         ).toEqual({ thinkingLevel: 'LOW' });
+
+        await callGemini('gem-key', 'gemini-4-neon', 'prompt', 'system', false, {
+            thinking: { enabled: true, budget: 8192 }
+        });
+        expect(
+            (capturedPayloads[2].generationConfig as { thinkingConfig?: unknown }).thinkingConfig
+        ).toEqual({ thinkingLevel: 'HIGH' });
     });
 
     it('returns full functionCalls structure when tools produce functionCall parts', async () => {
@@ -304,6 +315,186 @@ describe('services/llm OpenRouter smart routing & callOpenRouter', () => {
             })
         ).rejects.toThrow('Incomplete structured JSON received');
     });
+
+    it('streams OpenRouter SSE responses with keepalives, reasoning, tool calls, mid-stream errors, and idle reset', async () => {
+        const encoder = new TextEncoder();
+        const sseResponse = (chunks: string[], status = 200): Response => {
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    for (const chunk of chunks) {
+                        controller.enqueue(encoder.encode(chunk));
+                    }
+                    controller.close();
+                }
+            });
+            return new Response(stream, {
+                status,
+                headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+            });
+        };
+
+        // 1. Keepalive comments, delta.reasoning + reasoning_details (no double counting), content, usage, onSuccess
+        let telemetry: Record<string, unknown> | null = null;
+        globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+            sseResponse([
+                ': OPENROUTER PROCESSING\n\n',
+                'data: {"model":"google/gemini-4-neon","provider":"Google","choices":[{"delta":{"reasoning":"Plan step 1. ","reasoning_details":[{"text":"Plan step 1. "}]}}]}\n\n',
+                'data: {"choices":[{"delta":{"reasoning_details":[{"text":"Plan step 2."}]}}]}\n\n',
+                'data: {"choices":[{"delta":{"content":"Harbor "}}]}\n\n',
+                'data: {"choices":[{"delta":{"content":"lights."},"finish_reason":"stop"}]}\n\n',
+                'data: {"usage":{"prompt_tokens":120,"completion_tokens":20,"total_tokens":140,"completion_tokens_details":{"reasoning_tokens":12}}}\n\n',
+                'data: [DONE]\n\n'
+            ])
+        );
+
+        const sseText = await callOpenRouter('or-key', 'google/gemini-4-neon', 'Write', 'Sys', false, {
+            disableSmartRouting: true,
+            onSuccess: (m) => {
+                telemetry = m as unknown as Record<string, unknown>;
+            }
+        });
+        expect(sseText).toBe('Harbor lights.');
+        expect(telemetry).toMatchObject({
+            modelUsed: 'google/gemini-4-neon',
+            routedProvider: 'Google',
+            promptTokens: 120,
+            responseTokens: 20,
+            thinkingTokens: 12,
+            reasoningText: 'Plan step 1. Plan step 2.',
+            fullResponse: 'Harbor lights.'
+        });
+
+        // 2. Streaming tool_calls delta reassembly
+        globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+            sseResponse([
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"query_","arguments":"{\\"topic\\":"}}]}}]}\n\n',
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"story_lore","arguments":"\\"Salt\\"}"}}]},"finish_reason":"tool_calls"}]}\n\n',
+                'data: [DONE]\n\n'
+            ])
+        );
+        const toolRes = (await callOpenRouter('or-key', 'google/gemini-4-neon', 'Hi', 'Sys', false, {
+            disableSmartRouting: true,
+            tools: [{ name: 'query_story_lore', description: 'Lookup', parameters: { type: 'object' } }]
+        })) as { tool_calls: Array<{ id: string; function: { name: string; arguments: string } }> };
+        expect(toolRes.tool_calls).toHaveLength(1);
+        expect(toolRes.tool_calls[0].id).toBe('call_1');
+        expect(toolRes.tool_calls[0].function).toEqual({
+            name: 'query_story_lore',
+            arguments: '{"topic":"Salt"}'
+        });
+
+        // 3. Mid-stream errors (generic & 402 credits)
+        globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+            sseResponse(['data: {"error":{"message":"Upstream overloaded","code":503}}\n\n'])
+        );
+        await expect(
+            callOpenRouter('or-key', 'google/gemini-4-neon', 'Hi', 'Sys', false, {
+                disableSmartRouting: true
+            })
+        ).rejects.toThrow('OpenRouter API returned error: Upstream overloaded');
+
+        globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+            sseResponse(['data: {"error":{"message":"Out of credits","code":402}}\n\n'])
+        );
+        await expect(
+            callOpenRouter('or-key', 'google/gemini-4-neon', 'Hi', 'Sys', false, {
+                disableSmartRouting: true
+            })
+        ).rejects.toThrow('OpenRouter Insufficient Credits (402)');
+
+        // 4. Activity resets idle timeout across active token deltas
+        vi.useFakeTimers();
+        try {
+            globalThis.fetch = vi.fn<typeof fetch>().mockImplementation(async () => {
+                const stream = new ReadableStream<Uint8Array>({
+                    start(controller) {
+                        setTimeout(() => {
+                            controller.enqueue(
+                                encoder.encode('data: {"choices":[{"delta":{"reasoning":"Thinking... "}}]}\n\n')
+                            );
+                        }, 60);
+                        setTimeout(() => {
+                            controller.enqueue(
+                                encoder.encode('data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\n\n')
+                            );
+                            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+                            controller.close();
+                        }, 130);
+                    }
+                });
+                return new Response(stream, {
+                    status: 200,
+                    headers: { 'Content-Type': 'text/event-stream' }
+                });
+            });
+
+            const activePromise = callOpenRouter('or-key', 'google/gemini-4-neon', 'Hi', 'Sys', false, {
+                disableSmartRouting: true,
+                timeout: 100
+            });
+            await vi.advanceTimersByTimeAsync(150);
+            await expect(activePromise).resolves.toBe('Done.');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('detects Gemini 4 limits, ignores empty supported_efforts, and invalidates sticky pins', async () => {
+        const gemini4Limits = getOpenRouterModelLimits('google/gemini-4-neon');
+        expect(gemini4Limits.maxOutputTokens).toBe(65536);
+        expect(gemini4Limits.contextLength).toBe(1048576);
+        expect(gemini4Limits.supportsReasoning).toBe(true);
+        expect(gemini4Limits.reasoningType).toBe('both');
+
+        sessionStorage.setItem(
+            STORAGE_KEYS.openRouterModelsCache,
+            JSON.stringify([
+                {
+                    id: 'google/gemini-4-neon',
+                    contextLength: 1048576,
+                    maxOutputTokens: 65536,
+                    reasoning: { default_enabled: true, supported_efforts: [] }
+                }
+            ])
+        );
+        const cachedLimits = getOpenRouterModelLimits('google/gemini-4-neon');
+        expect(cachedLimits.supportsReasoning).toBe(true);
+        expect(cachedLimits.reasoningType).toBe('both');
+
+        const sentOrders: Array<unknown> = [];
+        globalThis.fetch = vi.fn<typeof fetch>(async (url, init) => {
+            const urlStr = String(url);
+            if (urlStr.includes('/endpoints')) {
+                return jsonResponse({
+                    data: {
+                        endpoints: [
+                            {
+                                tag: 'google-ai-studio',
+                                provider_name: 'Google AI Studio',
+                                status: 0,
+                                pricing: { prompt: '0.000001', completion: '0.000002' }
+                            }
+                        ]
+                    }
+                });
+            }
+            const body = JSON.parse(String(init?.body || '{}')) as { provider?: { order?: unknown } };
+            sentOrders.push(body.provider?.order);
+            return jsonResponse({
+                provider: 'Google AI Studio',
+                choices: [{ finish_reason: 'stop', message: { content: 'ok' } }]
+            });
+        });
+
+        await callOpenRouter('or-key', 'google/gemini-4-neon', '1', 'sys', false, { sessionId: 's-pin' });
+        await callOpenRouter('or-key', 'google/gemini-4-neon', '2', 'sys', false, { sessionId: 's-pin' });
+        invalidateOpenRouterStickyProvider('s-pin');
+        await callOpenRouter('or-key', 'google/gemini-4-neon', '3', 'sys', false, { sessionId: 's-pin' });
+
+        expect(sentOrders[0]).toBeUndefined();
+        expect(sentOrders[1]).toEqual(['google-ai-studio']);
+        expect(sentOrders[2]).toBeUndefined();
+    });
 });
 
 describe('services/llm nano-GPT, KoboldCPP & formatOpenAITools', () => {
@@ -457,5 +648,153 @@ describe('services/llm model catalogs', () => {
         const orModels = await fetchOpenRouterModels('or-key');
         expect(orModels).toHaveLength(1);
         expect(orModels[0].maxOutputTokens).toBe(16384);
+    });
+
+    it('formats OpenRouter image pricing across free, token, request, image, dynamic, and missing pricing', () => {
+        expect(formatOpenRouterImagePricing({ prompt: '0', completion: '0' })).toEqual({
+            costLabel: 'Free',
+            costDetail: 'Free',
+            isFree: true
+        });
+        expect(
+            formatOpenRouterImagePricing({
+                prompt: '0.0000005',
+                completion: '0.000003',
+                image_output: '0.00006'
+            })
+        ).toEqual({
+            costLabel: '$60/1M img tok',
+            costDetail: 'Image output: $60/1M tokens · Prompt: $0.50/1M tokens',
+            isFree: false
+        });
+        expect(
+            formatOpenRouterImagePricing({
+                image_output: '0.00000732421875'
+            })
+        ).toEqual({
+            costLabel: '$7.32/1M img tok',
+            costDetail: 'Image output: $7.32/1M tokens',
+            isFree: false
+        });
+        expect(formatOpenRouterImagePricing({ request: '0.04' })).toEqual({
+            costLabel: '$0.04/img',
+            costDetail: 'Per request: $0.04',
+            isFree: false
+        });
+        expect(formatOpenRouterImagePricing({ image: '0.008' })).toEqual({
+            costLabel: '$0.008/img',
+            costDetail: 'Per image: $0.008',
+            isFree: false
+        });
+        expect(formatOpenRouterImagePricing({ prompt: '-1', completion: '-1' })).toEqual({
+            costLabel: 'Dynamic',
+            costDetail: 'Dynamic router pricing',
+            isFree: false
+        });
+        expect(formatOpenRouterImagePricing(null)).toEqual({
+            costLabel: 'Pricing N/A',
+            costDetail: 'Pricing unavailable',
+            isFree: false
+        });
+    });
+
+    it('extracts only real text-to-image models and fetches OpenRouter image catalog with optional auth', async () => {
+        const extracted = extractOpenRouterImageModels([
+            {
+                id: 'recraft/recraft-v4.1-flash-v2:free',
+                name: 'Recraft: Recraft V4.1 Flash V2 (free)',
+                architecture: {
+                    modality: 'text->image',
+                    input_modalities: ['text'],
+                    output_modalities: ['image']
+                },
+                pricing: { prompt: '0', completion: '0' }
+            },
+            {
+                id: 'black-forest-labs/flux.2-pro',
+                name: 'Black Forest Labs: FLUX.2 Pro',
+                architecture: {
+                    modality: 'text+image->image',
+                    input_modalities: ['text', 'image'],
+                    output_modalities: ['image']
+                },
+                pricing: { image_output: '0.00000732421875' }
+            },
+            {
+                id: 'google/gemini-2.5-flash-image',
+                name: 'Google: Gemini 2.5 Flash Image',
+                architecture: {
+                    modality: 'text+image->text+image',
+                    input_modalities: ['text', 'image'],
+                    output_modalities: ['text', 'image']
+                },
+                pricing: { prompt: '0.0000003', image_output: '0.00003' }
+            },
+            {
+                id: 'openrouter/auto',
+                name: 'OpenRouter Auto',
+                architecture: {
+                    modality: 'text+image->text+image',
+                    input_modalities: ['text', 'image'],
+                    output_modalities: ['text', 'image']
+                },
+                pricing: { prompt: '-1', completion: '-1' }
+            },
+            {
+                id: 'some/image-upscaler',
+                name: 'Image Upscaler',
+                architecture: {
+                    modality: 'image->image',
+                    input_modalities: ['image'],
+                    output_modalities: ['image']
+                },
+                pricing: { image_output: '0.00001' }
+            },
+            {
+                id: 'some/text-chat',
+                name: 'Text Chat',
+                architecture: {
+                    modality: 'text->text',
+                    input_modalities: ['text'],
+                    output_modalities: ['text']
+                },
+                pricing: { prompt: '0.000001' }
+            }
+        ]);
+
+        expect(extracted.map((m) => m.id)).toEqual([
+            'recraft/recraft-v4.1-flash-v2:free',
+            'black-forest-labs/flux.2-pro',
+            'google/gemini-2.5-flash-image'
+        ]);
+
+        const calls: Array<{ url: string; headers: HeadersInit | undefined }> = [];
+        globalThis.fetch = vi.fn<typeof fetch>(async (url, init) => {
+            calls.push({ url: String(url), headers: init?.headers });
+            return jsonResponse({
+                data: [
+                    {
+                        id: 'black-forest-labs/flux.2-pro',
+                        name: 'Black Forest Labs: FLUX.2 Pro',
+                        architecture: {
+                            modality: 'text+image->image',
+                            input_modalities: ['text', 'image'],
+                            output_modalities: ['image']
+                        },
+                        pricing: { image_output: '0.00000732421875' }
+                    }
+                ]
+            });
+        });
+
+        const noKeyModels = await fetchOpenRouterImageModelsCatalog('');
+        expect(noKeyModels).toHaveLength(1);
+        expect(calls[0].url).toBe('https://openrouter.ai/api/v1/models?output_modalities=image');
+        expect((calls[0].headers as Record<string, string>).Authorization).toBeUndefined();
+
+        await fetchOpenRouterImageModelsCatalog('or-key-123');
+        expect((calls[1].headers as Record<string, string>).Authorization).toBe(
+            'Bearer or-key-123'
+        );
     });
 });

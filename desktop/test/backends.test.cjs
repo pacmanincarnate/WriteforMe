@@ -33,8 +33,13 @@ test('comfyui nvidia does not grab the cu126 package; cpu reuses it with --cpu',
     const cpu = getVariant(b, 'cpu');
     const spec = launchSpec(b, cpu, { python: 'C:\\c\\python_embeded\\python.exe', root: 'C:\\c' }, {});
     assert.ok(spec.args.includes('--cpu'));
+    assert.ok(spec.args.includes('--disable-auto-launch'));
     assert.ok(spec.args.includes('--enable-cors-header'));
     assert.deepEqual(spec.args.slice(spec.args.indexOf('--port'), spec.args.indexOf('--port') + 2), ['--port', '8188']);
+
+    const withAutoLaunch = launchSpec(b, cpu, { python: 'C:\\c\\python_embeded\\python.exe', root: 'C:\\c' }, { extraArgs: '--auto-launch' });
+    assert.ok(!withAutoLaunch.args.includes('--disable-auto-launch'));
+    assert.ok(withAutoLaunch.args.includes('--auto-launch'));
 });
 
 test('audio.cpp cuda prefers CUDA 12, skips the runtime as the main asset, and adds it as an extra', () => {
@@ -68,13 +73,62 @@ test('sha256 digests are read from GitHub asset metadata', () => {
     assert.equal(assetSha256({}), null);
 });
 
-test('koboldcpp launches straight into a chosen model, or into its own launcher without one', () => {
+test('koboldcpp launches straight into a chosen model with sensible defaults, respects overrides, or uses config/launcher as-is', () => {
     const b = getBackend('koboldcpp');
     const v = getVariant(b, 'cuda');
-    const withModel = launchSpec(b, v, { exe: 'C:\\k\\koboldcpp.exe' }, { modelPath: 'D:\\m\\q.gguf', extraArgs: '--contextsize 16384 --tag "two words"' });
-    assert.deepEqual(withModel.args, ['--port', '5001', '--host', '127.0.0.1', '--model', 'D:\\m\\q.gguf', '--skiplauncher', '--contextsize', '16384', '--tag', 'two words']);
+
+    const withModelDefaults = launchSpec(b, v, { exe: 'C:\\k\\koboldcpp.exe' }, { modelPath: 'D:\\m\\q.gguf' });
+    assert.deepEqual(withModelDefaults.args, [
+        '--port', '5001',
+        '--host', '127.0.0.1',
+        '--model', 'D:\\m\\q.gguf',
+        '--skiplauncher',
+        '--contextsize', '65536',
+        '--quantkv', '1',
+        '--flashattention',
+        '--jinja',
+        '--gpulayers', '-1'
+    ]);
+
+    const withOverrides = launchSpec(
+        b,
+        v,
+        { exe: 'C:\\k\\koboldcpp.exe' },
+        { modelPath: 'D:\\m\\q.gguf', extraArgs: '--contextsize 16384 --quantkv 0 --noflashattention --nojinja --gpulayers 40 --tag "two words"' }
+    );
+    assert.deepEqual(withOverrides.args, [
+        '--port', '5001',
+        '--host', '127.0.0.1',
+        '--model', 'D:\\m\\q.gguf',
+        '--skiplauncher',
+        '--contextsize', '16384',
+        '--quantkv', '0',
+        '--noflashattention',
+        '--nojinja',
+        '--gpulayers', '40',
+        '--tag', 'two words'
+    ]);
+
+    const withConfig = launchSpec(b, v, { exe: 'C:\\k\\koboldcpp.exe' }, { modelPath: 'D:\\m\\q.gguf', configPath: 'D:\\cfg\\preset.kcpps' });
+    assert.deepEqual(withConfig.args, ['--port', '5001', '--host', '127.0.0.1', '--config', 'D:\\cfg\\preset.kcpps', '--skiplauncher']);
+
     const without = launchSpec(b, v, { exe: 'C:\\k\\koboldcpp.exe' }, {});
+    assert.deepEqual(without.args, ['--port', '5001', '--host', '127.0.0.1']);
     assert.ok(!without.args.includes('--skiplauncher'));
+
+    const withAdmin = launchSpec(b, v, { exe: 'C:\\k\\koboldcpp.exe' }, { modelPath: 'D:\\m\\q.gguf', adminDir: 'C:\\data\\kobold-admin' });
+    assert.ok(withAdmin.args.includes('--admin'));
+    assert.deepEqual(withAdmin.args.slice(withAdmin.args.indexOf('--admindir'), withAdmin.args.indexOf('--admindir') + 2), ['--admindir', 'C:\\data\\kobold-admin']);
+    assert.ok(!withAdmin.args.includes('--routermode'));
+});
+
+test('comfyui launchSpec omits --windows-standalone-build for non-portable venv installs', () => {
+    const b = getBackend('comfyui');
+    const v = getVariant(b, 'nvidia');
+    const spec = launchSpec(b, v, { python: 'C:\\ComfyUI\\venv\\Scripts\\python.exe', root: 'C:\\ComfyUI', mainPy: 'C:\\ComfyUI\\main.py', isPortable: false }, {});
+    assert.ok(!spec.args.includes('--windows-standalone-build'));
+    assert.equal(spec.args[0], '-s');
+    assert.equal(spec.args[1], 'C:\\ComfyUI\\main.py');
 });
 
 test('splitArgs honours quotes', () => {
@@ -96,11 +150,34 @@ test('wave presets are pointed at the models folder and the installed compute ba
     };
     const out = rewriteConfig(cfg, { modelsDir, backend: 'cpu', aliases });
     assert.equal(out.backend, 'cpu');
-    assert.equal(out.models[0].path, path.join(modelsDir, 'breeze2', 'breeze-tts-2-q8_0.gguf'));
+    assert.equal(out.models[0].path, path.join(modelsDir, 'Breeze-TTS-2-GGUF', 'breeze-tts-2-q8_0.gguf'));
     assert.equal(out.models[1].path, path.join(modelsDir, 'Drama-3-GGUF', 'drama-3-backbone-8bit-experts-Q4_K_S.gguf'));
     assert.equal(out.models[2].weights, path.join(modelsDir, 'whisper', 'whisper-base.en-q8_0.gguf'));
     assert.equal(out.models[2].vad_weights, path.join(modelsDir, 'vad', 'earshot-vad-f16.gguf'));
     assert.equal(out.models[2].device, 'CPU');
     assert.equal(out.models[3].path, 'E:/somewhere/unknown.gguf');
     assert.equal(cfg.backend, 'cuda', 'the template is not modified');
+});
+
+test('Breeze 2 comes from the audio.cpp package, the only build its server can load', () => {
+    const wave1 = AUDIO_MODEL_PACKS.find((p) => p.id === 'wave1');
+    assert.deepEqual(wave1.files.map((f) => f.to), ['Breeze-TTS-2-GGUF/breeze-tts-2-q8_0.gguf']);
+    assert.match(wave1.files[0].url, /^https:\/\/huggingface\.co\/audio-cpp\/audio\.cpp-gguf\/resolve\/main\/Breeze-TTS-2-GGUF\//);
+});
+
+test('the music preset finds the optional ACE-Step pack in the models folder', () => {
+    const fs = require('fs');
+    const { WAVE_FILES } = require('../lib/audiocppConfig.cjs');
+    assert.ok(WAVE_FILES.includes('config_wave4_music.json'));
+    const pack = AUDIO_MODEL_PACKS.find((p) => p.id === 'wave4');
+    assert.deepEqual(pack.files.map((f) => f.to), ['ACE-Step1.5-GGUF/xl-turbo-q8dit/ace-step-1.5-xl-turbo-q8dit.gguf']);
+    assert.match(pack.files[0].url, /^https:\/\/huggingface\.co\/CaptainArni\/audio\.cpp-gguf\/resolve\/main\/ACE-Step1\.5-GGUF\/xl-turbo-q8dit\//);
+
+    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'audiocpp', 'config_wave4_music.json'), 'utf8'));
+    const modelsDir = path.join('U', 'models');
+    const out = rewriteConfig(cfg, { modelsDir, backend: 'vulkan', aliases: modelAliases(AUDIO_MODEL_PACKS) });
+    assert.equal(out.backend, 'vulkan');
+    assert.equal(out.models[0].family, 'ace_step');
+    assert.equal(out.models[0].task, 'gen');
+    assert.equal(out.models[0].path, path.join(modelsDir, 'ACE-Step1.5-GGUF', 'xl-turbo-q8dit', 'ace-step-1.5-xl-turbo-q8dit.gguf'));
 });

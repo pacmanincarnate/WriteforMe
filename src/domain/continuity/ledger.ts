@@ -1,12 +1,12 @@
 /**
  * @module domain/continuity/ledger
  * Scene coordinate parsing/comparison, chronological fact visibility,
- * continuity ledger ingestion, and 3-tier cache-aligned prompt formatting.
+ * and 3-tier cache-aligned continuity ledger prompt formatting.
  */
 
 import type { CastMember, Story } from '@/types';
 import { STOPWORDS, parseNum, tokenMatch } from '@/utils';
-import { actForSequence, isLegacyValenceEntry, resolveCharacter } from '@/domain/story';
+import { actForSequence, isLegacyValenceEntry } from '@/domain/story';
 
 export interface SceneCoordinates {
     act: number;
@@ -25,6 +25,191 @@ export interface BeliefEdgeLike {
     acquired_at_scene?: string | number | null;
     invalidated_at_scene?: string | number | null;
     [key: string]: unknown;
+}
+
+export type FactPersistence = 'permanent' | 'sequence' | 'scene';
+
+export interface CreateContinuityEntryInput {
+    key: string;
+    value: string;
+    category?: string;
+    source_scene?: string;
+    valid_from_act?: number;
+    valid_from_sequence?: number;
+    valid_from_scene?: number;
+    entity_id?: string;
+    tracking_tag?: string;
+    tracking_slot?: string;
+    persistence?: FactPersistence;
+    status?: string;
+}
+
+const PERMANENT_TRAIT_PATTERN =
+    /\b(hair\s*color|eye\s*color|scar|scars|tattoo|tattoos|height|build|birthmark|prosthetic|chronic)\b/i;
+
+const TRANSIENT_CATEGORY_SET = new Set([
+    'appearance',
+    'condition',
+    'attire',
+    'posture',
+    'state'
+]);
+
+const PERMANENT_CATEGORY_SET = new Set([
+    'agreement',
+    'promise',
+    'discovery',
+    'place',
+    'object',
+    'lore',
+    'rule',
+    'history'
+]);
+
+const TRANSIENT_DETAIL_PATTERN =
+    /\b(attire|clothing|outfit|shirt|tie|bathrobe|wet|wetness|sweat|sweating|tears|smudge|bruise|naked|in\s+bed|resting)\b/i;
+
+const INTRINSIC_OBJECT_PATTERN =
+    /\b(engraved|inscribed|made\s+of|heirloom|serial\s+number|monogrammed|forged\s+from|carved\s+with)\b/i;
+
+const OBJECT_PLACEMENT_PATTERN =
+    /\b(location|position|setup|sits|sitting|lies|lying|placed|left\s+on|hidden|propped|resting|pocket|nightstand|counter|table|floor|bed|hand|carries|holding|tucked|dropped)\b/i;
+
+const CONSUMABLE_OBJECT_PATTERN =
+    /\b(omelet|coffee(?!\s+table)|tea(?!\s+table)|water\s+glass|glass\s+of|mug|plate|bowl|meal|drink|snack|food)\b/i;
+
+/**
+ * Classifies continuity fact persistence with a reliability-over-specificity bias:
+ * transient attire/condition/posture defaults to `'scene'`, movable object placements
+ * default to `'sequence'` (or `'scene'` for consumables), and intrinsic/structural facts stay `'permanent'`.
+ */
+export function classifyFactPersistence(
+    category: string,
+    key: string,
+    detail: string,
+    explicitPersistence?: string
+): FactPersistence {
+    const explicit = (explicitPersistence || '').trim().toLowerCase();
+    if (explicit === 'permanent' || explicit === 'sequence' || explicit === 'scene') {
+        return explicit;
+    }
+
+    const combined = `${key || ''} ${detail || ''}`;
+    if (PERMANENT_TRAIT_PATTERN.test(combined)) {
+        return 'permanent';
+    }
+
+    const cat = (category || '').trim().toLowerCase();
+    if (TRANSIENT_CATEGORY_SET.has(cat)) {
+        return 'scene';
+    }
+    if (cat === 'object' && !INTRINSIC_OBJECT_PATTERN.test(combined)) {
+        if (OBJECT_PLACEMENT_PATTERN.test(combined)) {
+            return CONSUMABLE_OBJECT_PATTERN.test(combined) ? 'scene' : 'sequence';
+        }
+    }
+    if (PERMANENT_CATEGORY_SET.has(cat)) {
+        return 'permanent';
+    }
+
+    return TRANSIENT_DETAIL_PATTERN.test(combined) ? 'scene' : 'permanent';
+}
+
+const ATTIRE_SLOT_PATTERN =
+    /\b(attire|clothing|clothes|outfit|wardrobe|shirt|tie|suit|coat|jacket|dress|bathrobe|robe|shoes|boots|hat|glasses|wearing)\b/i;
+const PHYSICAL_CONDITION_SLOT_PATTERN =
+    /\b(condition|physical|state|posture|sweat|smudge|stain|wet|tears|bruise|injury|wound|fatigue|tired|exhausted|naked|resting|appearance)\b/i;
+
+function normalizeObjectSlotStem(entityId: string, key: string): string {
+    let k = (key || '')
+        .toLowerCase()
+        .replace(/['’]s\b/g, '')
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .trim();
+    const entClean = (entityId || '')
+        .toLowerCase()
+        .replace(/^char_/, '')
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .trim();
+    if (entClean) {
+        for (const tok of entClean.split(/\s+/).filter((t) => t.length > 2)) {
+            k = k.replace(new RegExp(`\\b${tok}\\b`, 'g'), ' ');
+        }
+    }
+    k = k
+        .replace(/\b(?:cell\s+phone|cellphone|smartphone|mobile\s+phone)\b/g, 'phone')
+        .replace(
+            /\b(?:location|setup|layout|status|state|detail|details|position|condition|hidden|screen|current)\b/g,
+            ' '
+        )
+        .replace(/\s+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    return k;
+}
+
+/**
+ * Maps transient entity appearance/attire/condition and movable object facts onto a canonical supersession slot.
+ */
+export function canonicalizeTrackingSlot(
+    category: string,
+    entityId: string,
+    key: string,
+    persistence: FactPersistence
+): string | null {
+    const cleanEntity = (entityId || '').trim();
+    if (persistence === 'permanent' || !cleanEntity) return null;
+
+    const cat = (category || '').trim().toLowerCase();
+    const k = (key || '').trim();
+    if (cat === 'attire' || ATTIRE_SLOT_PATTERN.test(k)) {
+        return `entity:${cleanEntity}:slot:attire`;
+    }
+    if (cat === 'object') {
+        const stem = normalizeObjectSlotStem(cleanEntity, k);
+        if (!stem) return null;
+        const entitySlug = cleanEntity.toLowerCase().replace(/\s+/g, '_');
+        return `entity:${entitySlug}:slot:object:${stem}`;
+    }
+    if (
+        TRANSIENT_CATEGORY_SET.has(cat) ||
+        PHYSICAL_CONDITION_SLOT_PATTERN.test(k)
+    ) {
+        return `entity:${cleanEntity}:slot:physical_condition`;
+    }
+    return null;
+}
+
+/** Creates a normalized continuity ledger entry with canonical defaults. */
+export function createContinuityEntry(
+    input: CreateContinuityEntryInput
+): Record<string, unknown> {
+    const category = input.category || 'Fact';
+    const key = input.key.trim();
+    const value = input.value.trim();
+    const entityId = input.entity_id || '';
+    const persistence = classifyFactPersistence(category, key, value, input.persistence);
+    const trackingSlot =
+        input.tracking_slot || canonicalizeTrackingSlot(category, entityId, key, persistence);
+    const tag =
+        input.tracking_tag ||
+        (entityId
+            ? `entity:${entityId}:${key.toLowerCase().replace(/\s+/g, '_')}`
+            : `fact:${category.toLowerCase()}:${key.toLowerCase().replace(/\s+/g, '_')}`);
+    return {
+        key,
+        value,
+        category,
+        source_scene: input.source_scene || '',
+        valid_from_act: input.valid_from_act || 1,
+        valid_from_sequence: input.valid_from_sequence || 1,
+        valid_from_scene: input.valid_from_scene || 1,
+        entity_id: entityId,
+        tracking_tag: tag,
+        ...(trackingSlot ? { tracking_slot: trackingSlot } : {}),
+        persistence,
+        created_at: Date.now(),
+        status: input.status || 'active'
+    };
 }
 
 /** Parses heterogeneous scene coordinate inputs into `{ act, sequence, scene }`. */
@@ -203,7 +388,7 @@ export function isFactKnownAt(
     storyState: ContinuityStoryState = {}
 ): boolean {
     if (!fact) return false;
-    if (fact.status === 'resolved') return false;
+    if (fact.status === 'resolved' || fact.resolved_at_scene) return false;
     if (!targetScope) return true;
 
     let factAct =
@@ -302,11 +487,21 @@ export function isFactKnownAt(
     if (targetSeq !== null && targetScn !== null) {
         if (factSeq > targetSeq) return false;
         if (factSeq === targetSeq && factScn > targetScn) return false;
+        if (fact.persistence === 'scene') {
+            if (targetSeq > factSeq) return false;
+            if (targetSeq === factSeq && targetScn - factScn > 1) return false;
+        } else if (fact.persistence === 'sequence') {
+            if (targetSeq > factSeq) return false;
+        }
         return true;
     }
 
     if (targetSeq !== null) {
-        return factSeq <= targetSeq;
+        if (factSeq > targetSeq) return false;
+        if ((fact.persistence === 'scene' || fact.persistence === 'sequence') && targetSeq > factSeq) {
+            return false;
+        }
+        return true;
     }
 
     if (targetAct !== null) {
@@ -314,163 +509,6 @@ export function isFactKnownAt(
     }
 
     return true;
-}
-
-/** Ingests structured hard facts, state changes, and relationship shifts from a scene into the ledger. */
-export function ingestSceneContinuityData(
-    scene: Record<string, unknown> | null | undefined,
-    storyState: ContinuityStoryState = {}
-): Array<Record<string, unknown>> {
-    if (!scene) return storyState.continuity_ledger || [];
-
-    const coords = parseSceneCoordinates(scene.number || scene.id || scene, storyState);
-    const parentSeqNum = scene.parent_sequence ? Number(scene.parent_sequence) : null;
-    const validFromAct =
-        Number(
-            scene.parent_act ||
-                (parentSeqNum
-                    ? (storyState.sequences || []).find((s) => s.number === parentSeqNum)
-                          ?.parent_act || actForSequence(parentSeqNum)
-                    : coords.act)
-        ) || 1;
-    const validFromSeq = Number(scene.parent_sequence || scene.sequence || coords.sequence) || 1;
-    const validFromScn = coords.scene || 1;
-    const sceneRef = scene.number
-        ? `Scene ${scene.number}`
-        : scene.id
-          ? `Scene ${scene.id}`
-          : `Scene ${validFromSeq}.${validFromScn}`;
-
-    const cast = storyState.cast || [];
-    const getCharName = (id: unknown): string => {
-        const c = resolveCharacter(id, cast);
-        return c ? c.name : String(id || '');
-    };
-
-    const existingLedger = (storyState.continuity_ledger || []).filter(
-        (e) => e && !isLegacyValenceEntry(e)
-    );
-    const newEntries: Array<Record<string, unknown>> = [];
-    const appendOrMoveLedgerEntry = (
-        matchFn: (e: Record<string, unknown>) => boolean,
-        entry: Record<string, unknown>
-    ): void => {
-        const existingIdx = existingLedger.findIndex(matchFn);
-        if (existingIdx !== -1) existingLedger.splice(existingIdx, 1);
-        const pendingIdx = newEntries.findIndex(matchFn);
-        if (pendingIdx !== -1) newEntries.splice(pendingIdx, 1);
-        newEntries.push(entry);
-    };
-
-    const hardFacts = (scene.hard_facts_introduced ||
-        scene.continuity_facts ||
-        scene.hard_facts ||
-        scene.facts ||
-        []) as Array<Record<string, unknown>>;
-    hardFacts.forEach((hf) => {
-        const category = String(hf.category || 'Fact');
-        const key = String(hf.key || hf.subject || hf.name || 'Fact').trim();
-        const value = String(hf.detail || hf.value || hf.fact || hf.description || '').trim();
-        if (!key || !value) return;
-
-        const entityId = String(hf.entity_id || hf.character_id || hf.character || '');
-        const tag = String(
-            hf.tracking_tag ||
-                (entityId
-                    ? `entity:${entityId}:${key.toLowerCase().replace(/\s+/g, '_')}`
-                    : `fact:${category.toLowerCase()}:${key.toLowerCase().replace(/\s+/g, '_')}`)
-        );
-        const src = String(hf.source_scene || sceneRef);
-
-        const entry: Record<string, unknown> = {
-            key,
-            value,
-            category,
-            source_scene: src,
-            valid_from_act: hf.valid_from_act || validFromAct,
-            valid_from_sequence: hf.valid_from_sequence || validFromSeq,
-            valid_from_scene: hf.valid_from_scene || validFromScn,
-            entity_id: entityId,
-            tracking_tag: tag,
-            created_at: Date.now(),
-            status: 'active'
-        };
-
-        appendOrMoveLedgerEntry(
-            (e) =>
-                (Boolean(e.tracking_tag) && e.tracking_tag === tag) ||
-                (Boolean(e.key) &&
-                    String(e.key).toLowerCase() === key.toLowerCase() &&
-                    String(e.category || '').toLowerCase() === category.toLowerCase()),
-            entry
-        );
-    });
-
-    const stateChanges = (scene.state_changes ||
-        scene.state_changes_introduced ||
-        []) as Array<Record<string, unknown>>;
-    stateChanges.forEach((sc) => {
-        if (!sc.entity_id || !sc.relation || !sc.target) return;
-        const charName = getCharName(sc.entity_id);
-        const key = `${charName} [${sc.relation}]`;
-        let relVerb = String(sc.relation).toLowerCase();
-        if (relVerb === 'defeats') relVerb = 'defeated';
-        const val = `${charName} ${relVerb} ${sc.target} (established in ${sceneRef}).`;
-        const tag = `entity:${sc.entity_id}`;
-
-        const entry: Record<string, unknown> = {
-            key,
-            value: val,
-            category: 'State Change',
-            source_scene: sceneRef,
-            valid_from_act: validFromAct,
-            valid_from_sequence: validFromSeq,
-            valid_from_scene: validFromScn,
-            entity_id: sc.entity_id,
-            relation: sc.relation,
-            tracking_tag: tag,
-            created_at: Date.now(),
-            status: 'active'
-        };
-        appendOrMoveLedgerEntry((e) => e.key === key && e.tracking_tag === tag, entry);
-    });
-
-    const relShifts = (scene.relationship_shifts || []) as Array<Record<string, unknown>>;
-    relShifts.forEach((rs) => {
-        const fromId = rs.from || rs.source_id;
-        const toId = rs.to || rs.target_id;
-        const dynamic = rs.new_feeling || rs.new_dynamic || rs.dynamic;
-        if (!fromId || !toId || !dynamic) return;
-
-        const fromName = getCharName(fromId);
-        const toName = getCharName(toId);
-        if (!fromName || !toName) return;
-
-        const key = `${fromName} -> ${toName}`;
-        const val = `${fromName}'s attitude toward ${toName} shifted to "${dynamic}" in ${sceneRef}.`;
-        const tag = `rel:${fromId}->${toId}`;
-
-        const entry: Record<string, unknown> = {
-            key,
-            value: val,
-            category: 'Relationship Shift',
-            source_scene: sceneRef,
-            valid_from_act: validFromAct,
-            valid_from_sequence: validFromSeq,
-            valid_from_scene: validFromScn,
-            from_character: fromName,
-            to_character: toName,
-            entity_id: fromId,
-            relation: 'RELATION_SHIFT',
-            new_dynamic: dynamic,
-            tracking_tag: tag,
-            created_at: Date.now(),
-            status: 'active'
-        };
-        appendOrMoveLedgerEntry((e) => e.key === key && e.tracking_tag === tag, entry);
-    });
-
-    return [...existingLedger, ...newEntries];
 }
 
 /** Formats chronologically active continuity facts in prefix-cacheable Tier 3 -> Tier 1 -> Tier 2 order. */
@@ -589,7 +627,6 @@ export function formatContinuityLedgerForPrompt(
             ...(Array.isArray(scope.active_cast) ? scope.active_cast : []),
             ...(Array.isArray(scope.cast) ? scope.cast : []),
             ...(Array.isArray(scope.characters) ? scope.characters : []),
-            ...(Array.isArray(scope.cast_names) ? scope.cast_names : []),
             ...(Array.isArray(scope.characters_present) ? scope.characters_present : [])
         ];
         rawChars.forEach((ch) => {
@@ -685,7 +722,6 @@ export function formatContinuityLedgerForPrompt(
         const collectField = (v: unknown): unknown[] =>
             Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]+/) : [];
         const scCast = [
-            ...collectField(sc.cast_names),
             ...collectField(sc.characters_present),
             ...collectField(sc.cast_ids),
             ...collectField(sc.characters),
@@ -1103,24 +1139,149 @@ export function formatContinuityLedgerForPrompt(
     return sections.join('\n\n');
 }
 
-/** Wraps active continuity ledger entries inside `<unresolved_continuity_mandates>`. */
-export function getContinuityContext(
+/**
+ * Formats established permanent facts + relevant lore into `<canonical_world_facts>`
+ * and active transient ledger entries into `<active_transient_facts>` for the Archivist.
+ */
+export function formatCanonicalWorldFactsForArchivist(
     storyState: ContinuityStoryState = {},
-    targetScope: unknown = null
+    activeCast: Array<CastMember | { name?: string } | string> = [],
+    settingText = ''
 ): string {
-    const ledger = storyState.continuity_ledger || [];
-    if (!Array.isArray(ledger) || ledger.length === 0) return '';
-    const activeEntries = ledger.filter(
-        (e) =>
-            e &&
-            (e.status === 'active' || !e.status) &&
-            !isLegacyValenceEntry(e) &&
-            isFactKnownAt(e, targetScope, storyState)
+    const ledger = Array.isArray(storyState.continuity_ledger) ? storyState.continuity_ledger : [];
+    const activeLedger = ledger.filter(
+        (e) => e && e.status !== 'resolved' && !e.resolved_at_scene && !isLegacyValenceEntry(e)
     );
-    if (activeEntries.length === 0) return '';
 
-    const formatted = formatContinuityLedgerForPrompt(storyState, targetScope);
-    if (!formatted || formatted === 'No active continuity items.') return '';
+    const canonicalLines: string[] = [];
+    const transientLines: string[] = [];
+    const permanentAppearanceKeys = new Set<string>();
 
-    return `<unresolved_continuity_mandates>\nThe following physical traits, inventory items, locations, opinions, and plot agreements are ACTIVE CANON FACTS known at this point in the narrative and MUST NOT be contradicted:\n${formatted}\n</unresolved_continuity_mandates>`;
+    for (const entry of activeLedger) {
+        const category = String(entry.category || 'Fact').trim();
+        const key = String(entry.key || entry.fact || entry.name || 'Fact').trim();
+        const value = String(entry.value ?? entry.detail ?? entry.description ?? '').trim();
+        if (!key || !value) continue;
+
+        const explicitPersistence =
+            typeof entry.persistence === 'string' ? entry.persistence.trim().toLowerCase() : '';
+        const persistence: FactPersistence =
+            explicitPersistence === 'scene' ||
+            explicitPersistence === 'sequence' ||
+            explicitPersistence === 'permanent'
+                ? (explicitPersistence as FactPersistence)
+                : 'permanent';
+
+        if (persistence === 'permanent') {
+            canonicalLines.push(`- [${category}] ${key}: ${value}`);
+            if (category.toLowerCase() === 'appearance') {
+                permanentAppearanceKeys.add(value.toLowerCase());
+            }
+        } else {
+            const tag = typeof entry.tracking_tag === 'string' && entry.tracking_tag ? ` (tag: ${entry.tracking_tag})` : '';
+            transientLines.push(`- [${category} | ${persistence}] ${key}: ${value}${tag}`);
+        }
+    }
+
+    const physicalCanonLines: string[] = [];
+    const seenPhysicalCanonNames = new Set<string>();
+    for (const member of activeCast) {
+        if (!member || typeof member === 'string') continue;
+        const charName = String(member.name || '').trim();
+        const details = 'details' in member ? member.details : undefined;
+        const appearance =
+            details && typeof details === 'object' && 'appearance' in details && typeof details.appearance === 'string'
+                ? details.appearance.trim()
+                : '';
+        if (!charName || !appearance) continue;
+        const charKey = charName.toLowerCase();
+        if (seenPhysicalCanonNames.has(charKey)) continue;
+        seenPhysicalCanonNames.add(charKey);
+        if (permanentAppearanceKeys.has(appearance.toLowerCase())) continue;
+        physicalCanonLines.push(`- [Physical Canon] ${charName} Appearance: ${appearance}`);
+    }
+    if (physicalCanonLines.length > 0) {
+        canonicalLines.unshift(...physicalCanonLines);
+    }
+
+    const loreList = Array.isArray(storyState.lore) ? storyState.lore : [];
+    const castNames = activeCast
+        .map((c) => (typeof c === 'string' ? c : c?.name || ''))
+        .map((n) => n.trim().toLowerCase())
+        .filter(Boolean);
+    const settingClean = (settingText || '').trim().toLowerCase();
+
+    const relevantLore: Array<{ topic: string; detail: string }> = [];
+    const fallbackLore: Array<{ topic: string; detail: string }> = [];
+
+    for (const rawLore of loreList) {
+        if (!rawLore || typeof rawLore !== 'object') continue;
+        const topic = String((rawLore as { topic?: unknown }).topic || '').trim();
+        const detail = String((rawLore as { detail?: unknown }).detail || '').trim();
+        if (!topic || !detail) continue;
+
+        const combined = `${topic} ${detail}`.toLowerCase();
+        const matchesCast = castNames.some((n) => combined.includes(n) || tokenMatch(combined, n));
+        const matchesSetting =
+            Boolean(settingClean) &&
+            (combined.includes(settingClean) ||
+                settingClean.includes(topic.toLowerCase()) ||
+                tokenMatch(combined, settingClean));
+
+        if (matchesCast || matchesSetting) {
+            relevantLore.push({ topic, detail });
+        } else {
+            fallbackLore.push({ topic, detail });
+        }
+    }
+
+    const selectedLore =
+        relevantLore.length > 0
+            ? [...relevantLore, ...fallbackLore].slice(0, 20)
+            : fallbackLore.slice(0, 20);
+
+    for (const item of selectedLore) {
+        canonicalLines.push(`- [Lore: ${item.topic}] ${item.detail}`);
+    }
+
+    const blocks: string[] = [];
+    if (canonicalLines.length > 0) {
+        blocks.push(`<canonical_world_facts>\n${canonicalLines.join('\n')}\n</canonical_world_facts>`);
+    }
+    if (transientLines.length > 0) {
+        blocks.push(`<active_transient_facts>\n${transientLines.join('\n')}\n</active_transient_facts>`);
+    }
+    return blocks.join('\n');
+}
+
+/**
+ * Formats a compact, per-character capped snapshot of existing `details.history` for active cast
+ * so the Archivist avoids re-extracting or paraphrasing already-recorded pre-story backstory.
+ */
+export function formatKnownCharacterBackstoryForArchivist(
+    activeCast: Array<CastMember | { name?: string; details?: { history?: unknown } } | string> = [],
+    maxCharsPerChar = 400
+): string {
+    const lines: string[] = [];
+    const seen = new Set<string>();
+    const cap = Math.max(80, maxCharsPerChar);
+
+    for (const raw of activeCast) {
+        if (!raw || typeof raw === 'string') continue;
+        const name = String(raw.name || '').trim();
+        const history =
+            typeof raw.details?.history === 'string'
+                ? raw.details.history.replace(/\s+/g, ' ').trim()
+                : '';
+        if (!name || !history) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const clipped = history.length > cap ? `${history.slice(0, cap - 1).trimEnd()}…` : history;
+        lines.push(`- ${name}: ${clipped}`);
+    }
+
+    return lines.length > 0
+        ? `<known_character_backstory>\n${lines.join('\n')}\n</known_character_backstory>`
+        : '';
 }

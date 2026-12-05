@@ -264,7 +264,6 @@ export function insertSceneAt<T extends SceneEditableStory>(
                 insertIdx === 0 ? 'Sequence opening' : 'Seamless temporal/spatial continuation',
             modality_hand: defaultHand,
             characters_present: [...defaultCast],
-            cast_names: [...defaultCast],
             epistemic_friction_level: 'MODERATE',
             value_shift: { start_state: '', end_state: '' },
             user_edited: true
@@ -429,16 +428,11 @@ export function applySceneBlueprintUpdate<T extends SceneEditableStory>(
         mergedUpdates.value_shift = parseValueShiftInput(mergedUpdates.value_shift);
     }
 
-    if ('cast_names' in mergedUpdates || 'characters_present' in mergedUpdates || 'cast_ids' in mergedUpdates) {
-        let parsedCastNames =
-            'cast_names' in mergedUpdates
-                ? parseRawCastList(mergedUpdates.cast_names)
-                : 'characters_present' in mergedUpdates
-                  ? parseRawCastList(mergedUpdates.characters_present)
-                  : parseRawCastList(mergedUpdates.cast_ids);
-        if (parsedCastNames.length === 0 && 'cast_names' in mergedUpdates && 'characters_present' in mergedUpdates) {
-            parsedCastNames = parseRawCastList(mergedUpdates.characters_present);
-        }
+    if ('characters_present' in mergedUpdates || 'cast_ids' in mergedUpdates) {
+        const parsedCastNames =
+            'characters_present' in mergedUpdates
+                ? parseRawCastList(mergedUpdates.characters_present)
+                : parseRawCastList(mergedUpdates.cast_ids);
         const castList: CastMember[] = Array.isArray(story.cast) ? story.cast : [];
         const deduped: string[] = [];
         const seen = new Set<string>();
@@ -453,7 +447,6 @@ export function applySceneBlueprintUpdate<T extends SceneEditableStory>(
                 deduped.push(displayName);
             }
         });
-        mergedUpdates.cast_names = [...deduped];
         mergedUpdates.characters_present = [...deduped];
         mergedUpdates.cast_ids = deduped.map((name) => {
             const matched = castList.find((c) => c.name?.toLowerCase() === name.toLowerCase());
@@ -519,4 +512,35 @@ export function dismissStaleProse<T extends SceneEditableStory>(story: T, seqIdx
         ...story,
         prose: { ...(story.prose || {}), [sceneKey]: cleanedEntry }
     };
+}
+
+/** The text a scene's prose entry holds, whichever shape it was stored in. */
+function proseEntryText(entry: unknown): string {
+    if (typeof entry === 'string') return entry;
+    const final = (entry as { final?: unknown } | null | undefined)?.final;
+    return typeof final === 'string' ? final : '';
+}
+
+/**
+ * The story with one scene's prose replaced by the author's own text. Whatever else the entry
+ * holds (draft, critique) is kept; the stale flag goes, because the author has just seen it.
+ * The first edit keeps the text it replaced as `before_edits`, which is what the Writer's
+ * Edits switch compares against; editing back to that text drops it again.
+ */
+export function withSceneProseEdited<S extends { prose?: Record<string, unknown> }>(
+    story: S,
+    sceneKey: string,
+    text: string
+): S {
+    const existing = story.prose?.[sceneKey];
+    const entry: Record<string, unknown> = {
+        ...(existing && typeof existing === 'object' ? existing : {}),
+        final: text,
+        user_edited: true
+    };
+    delete entry.stale;
+    const was = typeof entry.before_edits === 'string' && entry.before_edits ? entry.before_edits : proseEntryText(existing);
+    if (was && was !== text) entry.before_edits = was;
+    else delete entry.before_edits;
+    return { ...story, prose: { ...(story.prose || {}), [sceneKey]: entry } };
 }

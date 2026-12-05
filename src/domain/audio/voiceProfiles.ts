@@ -8,8 +8,10 @@
 import type { CastMember, Story } from '@/types';
 import { migrateAudioDramaSettings } from '@/config';
 import type { AudioDramaSettings } from '@/config';
+import { isCastFieldLocked } from '@/domain/cast';
 import { resolveCharacter } from '@/domain/story';
 import { parseAudioDramaScript } from './scriptParser';
+import { extractSpokenLines, stripInterviewQuestions } from './spokenLines';
 
 export interface VoiceCastMember extends Partial<CastMember> {
     name?: string;
@@ -17,16 +19,8 @@ export interface VoiceCastMember extends Partial<CastMember> {
     age?: string | number;
     corner_role?: string;
     archetype?: string;
-    vocal_profile?: string;
-    voice_profile?: string;
-    voice_description?: string;
     voice?: unknown;
-    user_edited_cadence?: boolean;
     reference_text?: string;
-    user_edited_reference_text?: boolean;
-    interview_psychology?: string;
-    deep_profile?: string;
-    canonical_interview_voice?: string;
     way_of_living?: string;
     why_it_makes_sense?: string;
     what_it_costs_them?: string;
@@ -37,14 +31,12 @@ export interface VoiceCastMember extends Partial<CastMember> {
     details?: {
         history?: string;
         deep_profile?: string;
-        vocal_profile?: string;
         [key: string]: unknown;
     };
 }
 
 export interface AudioStoryLike extends Partial<Story> {
     narrator_vocal_cadence?: string;
-    narrator_voice_profile?: string;
     narrator_voice_seed?: number;
     narrator_reference_text?: string;
     user_edited?: Record<string, boolean | undefined>;
@@ -268,6 +260,23 @@ export function isValidVoiceDesignProfile(text: unknown): boolean {
 
 export const isValidQwenVoiceProfile = isValidVoiceDesignProfile;
 
+/** Detects mismatched gender or age cues paired with incompatible vocal register terms. */
+export function hasGenderRegisterContradiction(text: unknown): boolean {
+    if (!text || typeof text !== 'string') return false;
+    const trimmed = text.trim();
+    if (!trimmed) return false;
+    const hasFemale = /\b(female|woman|girl|mother|sister|lady|matron)\b/i.test(trimmed);
+    const hasMale = /\b(male|man|boy|father|brother)\b/i.test(trimmed);
+    const hasChild = /\bchild(?:\s+around\s+\d+\s+years?\s+old)?\b/i.test(trimmed);
+    const hasMaleLowReg = /\b(baritone|bass)\b/i.test(trimmed);
+    const hasFemaleReg = /\b(soprano|mezzo-soprano|contralto)\b/i.test(trimmed);
+    const hasAdultLowReg = /\b(baritone|bass|contralto|deep\s+low)\b/i.test(trimmed);
+    if (hasFemale && !hasMale && hasMaleLowReg) return true;
+    if (hasMale && !hasFemale && hasFemaleReg) return true;
+    if (hasChild && hasAdultLowReg) return true;
+    return false;
+}
+
 /** Deterministic FNV-1a 32-bit unsigned hash used for differentiating ensemble voices. */
 export function computeVoiceVarietyHash(str: unknown): number {
     const s = String(str || 'character')
@@ -326,14 +335,9 @@ export function synthesizeVoiceDesignProfile(
         charObj?.corner_role || ''
     ].join(' ');
 
-    const rawCadenceText =
-        (!isLegacyBoilerplateVoiceProfile(charObj?.vocal_cadence)
-            ? charObj?.vocal_cadence || ''
-            : '') +
-        ' ' +
-        (!isLegacyBoilerplateVoiceProfile(charObj?.voice_description)
-            ? charObj?.voice_description || ''
-            : '');
+    const rawCadenceText = !isLegacyBoilerplateVoiceProfile(charObj?.vocal_cadence)
+        ? charObj?.vocal_cadence || ''
+        : '';
 
     const traitsAndPsychologyText = [
         rawCadenceText,
@@ -347,7 +351,7 @@ export function synthesizeVoiceDesignProfile(
         charObj?.sceneEmotions || '',
         charObj?.sceneDialogueSample || '',
         charObj?.details?.history || '',
-        String(charObj?.details?.deep_profile || '').slice(0, 600)
+        String(charObj?.details?.deep_profile || charObj?.details?.sheet || '').slice(0, 600)
     ].join(' ');
 
     const combinedContext = `${primaryIdentityText} ${traitsAndPsychologyText}`;
@@ -365,7 +369,12 @@ export function synthesizeVoiceDesignProfile(
     );
     const slotOffset = castIdx >= 0 ? castIdx : charHash % 7;
 
-    const explicitGender = String(charObj?.gender || '')
+    // A sheet or card may state these as labelled lines ("Age: 20", "Gender: Female") rather than
+    // as fields. A stated line outranks anything guessed from the prose.
+    const statedLines = `${String(charObj?.appearance || '')}\n${String(charObj?.details?.sheet || '')}\n${String(charObj?.details?.deep_profile || '')}`;
+    const statedAge = statedLines.match(/^\s*age\s*:\s*(\d{1,3})\b/im);
+    const statedGender = statedLines.match(/^\s*(?:gender|sex)\s*:\s*([a-z-]+)/im);
+    const explicitGender = String(charObj?.gender || statedGender?.[1] || '')
         .toLowerCase()
         .trim();
     const femPronouns = (
@@ -425,8 +434,9 @@ export function synthesizeVoiceDesignProfile(
 
     const ageSource = `${charObj?.age || ''} ${primaryIdentityText} ${combinedContext}`;
     const explicitYearMatch =
-        ageSource.match(/\b(\d{1,2})(?:\s*-?\s*years?\s*-?\s*old)\b/i) ||
-        (charObj?.age ? String(charObj.age).match(/\b(\d{1,3})\b/) : null);
+        (charObj?.age ? String(charObj.age).match(/\b(\d{1,3})\b/) : null) ||
+        statedAge ||
+        ageSource.match(/\b(\d{1,2})(?:\s*-?\s*years?\s*-?\s*old)\b/i);
     if (explicitYearMatch) {
         explicitYears = parseInt(explicitYearMatch[1], 10);
     } else {
@@ -482,6 +492,14 @@ export function synthesizeVoiceDesignProfile(
         }
     }
 
+    // "An only child", "as a child" and "since high school" describe a past or a family, not how
+    // old the speaker is now.
+    const ageWords = combinedContext
+        .replace(/\b(?:only|eldest|oldest|youngest|middle|first|second|third)\s+(?:child|kid)\b/gi, ' ')
+        .replace(/\b(?:as|was|were)\s+(?:a|an)\s+(?:young\s+|small\s+|little\s+)?(?:child|kid|teen|teenager)\b/gi, ' ')
+        .replace(/\b(?:child|kid)\s+of\b|\b(?:his|her|their|my|own|with)\s+(?:child|kid)\b/gi, ' ')
+        .replace(/\b(?:since|in|from|after|during|before|through|at)\s+(?:elementary|high)\s+school\b/gi, ' ');
+
     const hasAdultHonorific =
         /^(?:Dr\.|Doctor|Capt\.|Captain|Det\.|Detective|Prof\.|Professor|Lord|Lady|Sir|Dame|General|Colonel|Major|Inspector|Judge|Magistrate|Warden|Abbot|Bishop|Archbishop|Cardinal)\b/i.test(
             nameStr
@@ -510,13 +528,13 @@ export function synthesizeVoiceDesignProfile(
         ageCategory = 'middle-aged';
     } else if (
         /\b(teen|teenager|adolescent|high\s+school|youth|youngster|apprentice\s+boy|apprentice\s+girl)\b/i.test(
-            combinedContext
+            ageWords
         )
     ) {
         ageCategory = 'teenager';
     } else if (
         /\b(child|kid|little\s+boy|little\s+girl|elementary|young\s+child|orphan\s+child)\b/i.test(
-            combinedContext
+            ageWords
         )
     ) {
         ageCategory = 'child';
@@ -586,14 +604,21 @@ export function synthesizeVoiceDesignProfile(
     };
 
     let pitchDesc: string;
-    if (/\b(deep\s+baritone|baritone|bass)\b/i.test(combinedContext)) {
+    if (ageCategory === 'child') {
+        const genderPool = pitchPools[gender] || pitchPools.neutral;
+        const childPool = genderPool.child;
+        pitchDesc = childPool[(charHash + slotOffset * 2) % childPool.length];
+    } else if (gender !== 'female' && /\b(deep\s+baritone|baritone|bass)\b/i.test(combinedContext)) {
         pitchDesc = 'deep baritone';
     } else if (/\b(contralto|low-pitched|husky\s+low|deep\s+voice)\b/i.test(combinedContext)) {
         pitchDesc = gender === 'female' ? 'low contralto pitch' : 'deep low pitch';
-    } else if (/\b(high-pitched\s+with\s+resonance|soprano|bright\s+high)\b/i.test(combinedContext)) {
+    } else if (
+        gender !== 'male' &&
+        /\b(high-pitched\s+with\s+resonance|soprano|bright\s+high)\b/i.test(combinedContext)
+    ) {
         pitchDesc = 'high-pitched with resonance';
     } else if (/\b(high-pitched|shrill|piercing|high\s+voice)\b/i.test(combinedContext)) {
-        pitchDesc = 'high pitch';
+        pitchDesc = gender === 'male' ? 'high tenor pitch' : 'high pitch';
     } else {
         const genderPool = pitchPools[gender] || pitchPools.neutral;
         const agePitchPool = genderPool[ageCategory] || genderPool['young adult'];
@@ -876,33 +901,161 @@ export function splitReferenceTextIntoSentences(cleanedText: unknown): string[] 
 }
 
 /**
- * Extracts enough full sentences from the beginning of a character's interview
+ * Extracts quoted first-person speech spans from mixed interview text (preserving double
+ * quotes while stripping XML/markdown/stage-direction wrappers), joining consecutive spans
+ * with clean sentence punctuation before final sanitization.
+ */
+function extractQuotedSpeechFromInterview(rawText: unknown): string {
+    if (!rawText || typeof rawText !== 'string') return '';
+    let text = String(rawText).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+
+    if (/<first_person_interview>/i.test(text)) {
+        const closedMatch = text.match(/<first_person_interview>([\s\S]*?)<\/first_person_interview>/i);
+        if (closedMatch) {
+            text = closedMatch[1];
+        } else {
+            const openMatch = text.match(/<first_person_interview>([\s\S]*)$/i);
+            if (openMatch) text = openMatch[1];
+        }
+    } else if (/<(?:response|character_registry)\b/i.test(text)) {
+        return '';
+    }
+
+    text = text
+        .replace(/<\|(?:im_start|im_end|voice|text|interleave|speaker:\d+|semantic:[^|>]*)\|>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/^#+\s+/gm, '')
+        .replace(/^\s*[-*•]\s+/gm, '')
+        .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+        .replace(/\*([^*\n]+)\*/g, '$1')
+        .replace(/__([^_\n]+)__/g, '$1')
+        .replace(/_([^_\n]+)_/g, '$1')
+        .replace(/`([^`\n]+)`/g, '$1');
+
+    const spans: string[] = [];
+    const quotePattern = /"([^"\r\n]+)"|\u201C([^\u201D\r\n]+)\u201D/g;
+    let match: RegExpExecArray | null;
+    while ((match = quotePattern.exec(text)) !== null) {
+        const segment = String(match[1] ?? match[2] ?? '').replace(/\s+/g, ' ').trim();
+        if (segment) spans.push(segment);
+    }
+    if (spans.length === 0) return '';
+
+    let joined = spans[0];
+    for (let i = 1; i < spans.length; i++) {
+        const next = spans[i];
+        if (!next) continue;
+        const startsLower = /^[a-z]/.test(next);
+        if (joined.endsWith(',')) {
+            joined = (startsLower ? joined : `${joined.slice(0, -1)}.`) + ` ${next}`;
+        } else if (/[.?!\u2026\u2014\u2013;]$/.test(joined)) {
+            joined = `${joined} ${next}`;
+        } else {
+            joined = `${joined}. ${next}`;
+        }
+    }
+
+    return sanitizeVoiceReferenceText(joined);
+}
+
+/**
+ * Extracts enough full sentences of spoken dialogue from a character's interview
  * to reach at least ~15 seconds of speech without cutting mid-sentence.
  */
 export function extractPersonalizedReferenceTextFromInterview(
     interviewText: unknown,
-    options: { minSeconds?: number } = {}
+    options: { minSeconds?: number; characterName?: string } = {}
 ): string {
     const minSeconds =
         typeof options?.minSeconds === 'number' && options.minSeconds > 0
             ? options.minSeconds
             : VOICE_REFERENCE_MIN_SECONDS;
 
-    const sentences = splitReferenceTextIntoSentences(interviewText);
+    // The character's own quoted speech first. Narration and the interviewer's questions are
+    // only used when the interview has too little quoted speech to calibrate a voice from.
+    const spoken = extractSpokenLines(interviewText);
+    const fromSpoken = takeSentencesUntil(spoken, minSeconds);
+    if (fromSpoken) return fromSpoken;
+    if (estimateReferenceTextSeconds(spoken) >= minSeconds * SPOKEN_ONLY_MIN_SHARE) {
+        return sanitizeVoiceReferenceText(spoken);
+    }
+
+    const selectSentencesFrom = (sentences: string[], startIndex: number): string => {
+        let reachedMin = false;
+        const selected: string[] = [];
+        for (let i = startIndex; i < sentences.length; i++) {
+            selected.push(sentences[i]);
+            if (estimateReferenceTextSeconds(selected.join(' ')) >= minSeconds) {
+                reachedMin = true;
+                break;
+            }
+        }
+        return reachedMin ? selected.join(' ').trim() : '';
+    };
+
+    const quotedSpeech = extractQuotedSpeechFromInterview(interviewText);
+    if (quotedSpeech) {
+        const quotedSentences = splitReferenceTextIntoSentences(quotedSpeech);
+        if (quotedSentences.length > 0) {
+            const quotedResult = selectSentencesFrom(quotedSentences, 0);
+            if (quotedResult) return quotedResult;
+        }
+    }
+
+    const sentences = splitReferenceTextIntoSentences(stripInterviewQuestions(interviewText));
     if (sentences.length === 0) return '';
 
-    let reachedMin = false;
-    const selected: string[] = [];
-    for (let i = 0; i < sentences.length; i++) {
-        selected.push(sentences[i]);
-        const estSec = estimateReferenceTextSeconds(selected.join(' '));
-        if (estSec >= minSeconds) {
-            reachedMin = true;
+    const rawName = String(options?.characterName || '').trim();
+    const firstName = rawName.split(/\s+/)[0] || '';
+    const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const namePrefixRegex = rawName
+        ? new RegExp(
+              `^(?:${escapeRegex(rawName)}${
+                  firstName && firstName.toLowerCase() !== rawName.toLowerCase()
+                      ? `|${escapeRegex(firstName)}`
+                      : ''
+              })\\b`,
+              'i'
+          )
+        : null;
+
+    let firstSpokenIdx = 0;
+    while (firstSpokenIdx < sentences.length) {
+        const s = sentences[firstSpokenIdx];
+        const hasFirstPerson = /\b(?:I|I'm|I've|I'd|I'll|my|me|mine|myself|we|we're|our|us)\b/i.test(
+            s
+        );
+        const mentionsObserver = /\b(?:interviewer|questioner|recorder|microphone|camera)\b/i.test(s);
+        const startsWithCharName = Boolean(namePrefixRegex && namePrefixRegex.test(s));
+        if (!hasFirstPerson && (mentionsObserver || startsWithCharName)) {
+            firstSpokenIdx++;
+        } else {
             break;
         }
     }
-    if (!reachedMin) return '';
-    return selected.join(' ').trim();
+
+    if (firstSpokenIdx > 0 && firstSpokenIdx < sentences.length) {
+        const trimmedLeadResult = selectSentencesFrom(sentences, firstSpokenIdx);
+        if (trimmedLeadResult) return trimmedLeadResult;
+    }
+
+    return selectSentencesFrom(sentences, 0);
+}
+
+/** Below the full length, quoted speech is still used alone once it reaches this share of it. */
+const SPOKEN_ONLY_MIN_SHARE = 0.6;
+
+function takeSentencesUntil(text: string, minSeconds: number): string {
+    const selected: string[] = [];
+    for (const sentence of splitReferenceTextIntoSentences(text)) {
+        selected.push(sentence);
+        if (estimateReferenceTextSeconds(selected.join(' ')) >= minSeconds) {
+            return selected.join(' ').trim();
+        }
+    }
+    return '';
 }
 
 /**
@@ -982,26 +1135,21 @@ export function getVoiceReferenceTextForCharacter(
     const { found } = resolveCastMemberForSpeaker(speakerName, story);
 
     if (found) {
-        const isCustom = Boolean(
-            found.user_edited_reference_text ||
-                story?.user_edited?.[`cast.${found.name}.reference_text`]
-        );
+        const isCustom = isCastFieldLocked(story, found, 'reference_text');
         const storedRef = sanitizeVoiceReferenceText(found.reference_text || '');
-        if (
-            storedRef &&
-            (isCustom || estimateReferenceTextSeconds(storedRef) >= VOICE_REFERENCE_MIN_SECONDS)
-        ) {
+        if (isCustom && storedRef) {
             return storedRef;
         }
 
-        const interviewSource =
-            found.details?.deep_profile ||
-            found.interview_psychology ||
-            found.deep_profile ||
-            found.canonical_interview_voice ||
-            '';
-        const extracted = extractPersonalizedReferenceTextFromInterview(interviewSource);
+        const interviewSource = found.details?.deep_profile || '';
+        const extracted = extractPersonalizedReferenceTextFromInterview(interviewSource, {
+            characterName: found.name
+        });
         if (extracted) return extracted;
+
+        if (storedRef && estimateReferenceTextSeconds(storedRef) >= VOICE_REFERENCE_MIN_SECONDS) {
+            return storedRef;
+        }
     }
 
     return RAIN_SENTENCE;
@@ -1044,7 +1192,7 @@ export function getVoiceDescriptionForCharacter(
     const cleanName = passedObj ? String(passedObj.name || '').trim() : String(speakerName || '').trim();
 
     if (!cleanName || cleanName.toLowerCase() === 'narrator') {
-        const customNarrator = story?.narrator_vocal_cadence || story?.narrator_voice_profile || '';
+        const customNarrator = story?.narrator_vocal_cadence || '';
         const defaultGenericNarrator =
             'A calm, middle-aged male voice, with a measured pace, low pitch, and a deep, magnetic tone, suitable for audiobook and audio drama narration.';
         const isUserEditedNarrator = Boolean(story?.user_edited?.narrator_vocal_cadence);
@@ -1066,10 +1214,11 @@ export function getVoiceDescriptionForCharacter(
     let desc: string;
     if (found) {
         const foundIdx = castList.indexOf(found);
-        const isUserEditedCadence = Boolean(
-            found.user_edited_cadence ||
-                story?.user_edited?.[`cast.${found.name}.vocal_cadence`] ||
-                (foundIdx >= 0 && story?.user_edited?.[`cast.${foundIdx}.vocal_cadence`])
+        const isUserEditedCadence = isCastFieldLocked(
+            story,
+            found,
+            'vocal_cadence',
+            foundIdx >= 0 ? foundIdx : undefined
         );
         const directUserCadence = cleanCharacterNameFromVoiceProfile(found.vocal_cadence || '', [
             cleanName,
@@ -1080,22 +1229,24 @@ export function getVoiceDescriptionForCharacter(
         } else {
             const cadenceCandidates = [
                 found.vocal_cadence,
-                found.vocal_profile,
-                found.voice_profile,
-                found.voice_description,
-                found.details?.vocal_profile,
                 typeof found.voice === 'string' ? found.voice : ''
             ].map((c) => cleanCharacterNameFromVoiceProfile(c || '', [cleanName, found.name]));
             const primaryUsable =
                 isUsableVocalDescription(directUserCadence) &&
-                !isLegacyBoilerplateVoiceProfile(directUserCadence)
+                !isLegacyBoilerplateVoiceProfile(directUserCadence) &&
+                !hasGenderRegisterContradiction(directUserCadence)
                     ? directUserCadence
                     : '';
             const strippedCadence =
                 primaryUsable ||
-                cadenceCandidates.find((c) => isValidVoiceDesignProfile(c)) ||
                 cadenceCandidates.find(
-                    (c) => isUsableVocalDescription(c) && !isLegacyBoilerplateVoiceProfile(c)
+                    (c) => isValidVoiceDesignProfile(c) && !hasGenderRegisterContradiction(c)
+                ) ||
+                cadenceCandidates.find(
+                    (c) =>
+                        isUsableVocalDescription(c) &&
+                        !isLegacyBoilerplateVoiceProfile(c) &&
+                        !hasGenderRegisterContradiction(c)
                 ) ||
                 '';
             if (isUsableVocalDescription(strippedCadence)) {
@@ -1131,7 +1282,17 @@ export function getVoiceDescriptionForCharacter(
                     desc = `${genderAgePrefix}. ${cleanCadence}`;
                 }
             } else {
-                desc = synthesizeVoiceDesignProfile(found, found.name || cleanName, story);
+                const safeChar: VoiceCastMember = { ...found };
+                if (hasGenderRegisterContradiction(safeChar.vocal_cadence)) {
+                    delete safeChar.vocal_cadence;
+                }
+                if (
+                    typeof safeChar.voice === 'string' &&
+                    hasGenderRegisterContradiction(safeChar.voice)
+                ) {
+                    delete safeChar.voice;
+                }
+                desc = synthesizeVoiceDesignProfile(safeChar, safeChar.name || cleanName, story);
             }
         }
     } else {
@@ -1460,7 +1621,10 @@ export function getHumanReadableTtsError(
     const lower = raw.toLowerCase();
 
     if (
-        (backend === 'hybrid' || backend === 'audiocpp' || backend === 'breeze') &&
+        (backend === 'hybrid' ||
+            backend === 'drama3_lines' ||
+            backend === 'audiocpp' ||
+            backend === 'breeze') &&
         (lower.includes('failed to fetch') ||
             lower.includes('networkerror') ||
             lower.includes('could not reach audio') ||

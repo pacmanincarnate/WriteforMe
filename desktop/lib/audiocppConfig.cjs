@@ -4,13 +4,18 @@
  * The wave presets in audiocpp/*.json point at one developer's D:\ drive. For the desktop app
  * we write copies whose model paths point at the user's models folder and whose compute backend
  * matches the audio.cpp build they installed (cuda, vulkan or cpu). The originals are untouched,
- * so "Start Backends.bat" keeps working as before.
+ * so the folder version (`Launch EllipsisProse.bat`) keeps working as before.
  */
 
 const fs = require('fs');
 const path = require('path');
 
-const WAVE_FILES = ['config_wave1_breeze.json', 'config_wave2_drama3.json', 'config_wave3_verifier.json'];
+const WAVE_FILES = [
+    'config_wave1_breeze.json',
+    'config_wave2_drama3.json',
+    'config_wave3_verifier.json',
+    'config_wave4_music.json'
+];
 const PATH_KEYS = ['path', 'weights', 'codec_weights', 'vad_weights'];
 
 /** Which models-folder file a preset path refers to, by file name. */
@@ -31,8 +36,6 @@ function modelAliases(packs) {
             out[path.basename(f.to).toLowerCase()] = rel;
         }
     }
-    // The wave 1 preset names the codec by its upstream name; the downloader renames it.
-    out['breeze-tts-2-f16.gguf'] = out['breeze-codec-f16.gguf'];
     return out;
 }
 
@@ -49,7 +52,7 @@ function rewriteConfig(cfg, { modelsDir, backend, aliases }) {
 }
 
 /**
- * Writes the three wave presets into outDir. Returns outDir.
+ * Writes the wave presets into outDir. Returns outDir.
  * @param {{templatesDir:string,outDir:string,modelsDir:string,backend:string,packs:object[]}} o
  */
 function writeWaveConfigs({ templatesDir, outDir, modelsDir, backend, packs }) {

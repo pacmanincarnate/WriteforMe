@@ -197,13 +197,13 @@ export function LogDetailModal({
                                     {isVerbose ? 'Complete Verbose Dossier' : title || 'Pipeline Step Inspector'}
                                 </h3>
                                 {(entry?.stepTier || entry?.stepId) && (
-                                    <span className="text-[11px] font-bold font-mono px-2.5 py-0.5 rounded-full bg-gold-tint text-gold-ink border border-gold-edge flex items-center gap-1 shrink-0">
+                                    <span className="text-[0.6875rem] font-bold font-mono px-2.5 py-0.5 rounded-full bg-gold-tint text-gold-ink border border-gold-edge flex items-center gap-1 shrink-0">
                                         <Layers size={11} className="text-gold-ink" />
                                         {entry.stepTier || `Step ${entry.stepId}`}
                                         {entry.stepId && <span className="opacity-70 font-normal">#{entry.stepId}</span>}
                                     </span>
                                 )}
-                                <span className="text-[11px] font-bold font-mono px-2.5 py-0.5 rounded-full bg-mist-200/90 text-ink-800 border border-edge-300 shrink-0">
+                                <span className="text-[0.6875rem] font-bold font-mono px-2.5 py-0.5 rounded-full bg-mist-200/90 text-ink-800 border border-edge-300 shrink-0">
                                     {functionName || 'AI Step'}
                                 </span>
                                 {entry?.stepTitle && (

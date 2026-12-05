@@ -3,27 +3,39 @@
  * Tier 1.1 Story Arc Planner, Tier 2.1/2.2 Act Architect, and Tier 3.1/3.2 8-Sequence Weaver.
  */
 
+import { isModelStop } from '@/services/llm';
+import { formatActFunctionGuideXml } from '@/config';
 import {
     buildSequencePromptContext,
+    createEmptyStoryMemory,
     type ContinuityStoryState
 } from '@/domain/continuity';
-import { computeLoreFingerprint } from '@/domain/lore';
 import {
     buildGenreToneBlocks,
     buildGenreToneStyleBlocks,
     computePacingRanges,
+    formatLoreForPrompt,
     getAuthorNoteXml,
     normalizeSequences,
     parseActNumber,
     parseSequencesXML,
     parseStoryArcXml,
+    actPlannerBookendsBlock,
+    sequencePlannerBookendsBlock,
+    storyBookends,
     resolveCharacter,
     type NormalizedSequence
 } from '@/domain/story';
+import {
+    formatSeriesPlanningBlock,
+    formatSeriesSequenceHints,
+    isSeriesStory,
+    keepSeriesVaultEntries
+} from '@/domain/series';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
 import type { CastMember, LoreItem, Story } from '@/types';
-import { extractTag, formatObjectToXml, safeLocalStorageSet } from '@/utils';
+import { extractTag, formatObjectToXml } from '@/utils';
 import {
     asArray,
     asOptionalRecord,
@@ -33,7 +45,15 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookends';
 import { runAgentWithEscalation } from './escalation';
+import { applySeriesAfterArc, auditTextAgainstContract } from './series';
+
+/** The last two `<sequence>` blocks of a sequence plan: the part an ending contract governs. */
+function finalSequenceBlocks(genOutput: string): string {
+    const blocks = genOutput.match(/<sequence(?:\s+[^>]*)?>[\s\S]*?<\/sequence>/gi) || [];
+    return blocks.slice(-2).join('\n');
+}
 
 export interface ParsedActItem {
     number: number;
@@ -61,71 +81,45 @@ interface RelationshipMapEntry {
     [key: string]: unknown;
 }
 
-/** TIER 1.1: Story Arc Planner & Reviewer orchestrator. */
-export async function generateStoryArc(
-    ctx: PipelineRuntimeContext,
-    currentStory?: PipelineStory | null,
-    isAutopilot = false
-): Promise<PipelineStory | undefined> {
-    const storyToUse = currentStory || ctx.getStory();
-    if (!asString(storyToUse.concept)) {
-        ctx.showToast('Please initialize or enter a concept first.', 'warning');
-        return undefined;
-    }
+export interface StoryArcPromptParams {
+    concept: string;
+    heartOfTheDilemma?: string;
+    arcLoreBlocks?: string;
+    pillarsBlock?: string;
+    style?: Record<string, unknown>;
+    statusQuo?: string;
+    castList: Array<CastMember & Record<string, unknown>>;
+    authorNoteStory?: Partial<Story> & Record<string, unknown>;
+}
 
-    ctx.setLoading(true);
-    ctx.setActivePipelineWork?.({
-        mode: 'novel',
-        phase: 1,
-        elementType: 'arc',
-        title: 'Story Arc & Thematic Thesis',
-        subStep: 'Story Arc Planner (Tier 1.1)',
-        startedAt: Date.now()
-    });
-    ctx.setLoadingStep('Story Arc Planner (Tier 1.1)...');
-
-    try {
-        const conceptToUse = asString(storyToUse.concept);
-        const statusQuo = asString(storyToUse.status_quo);
-        const castList = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
-
-        const persona = asString(storyToUse.synthesized_authorial_persona);
-        const genreRules = asString(storyToUse.genre_pacing_and_dialogue_rules);
-        const antiPatterns = asString(storyToUse.strict_anti_patterns);
-        const pillarsBlock = `${persona ? `<synthesized_authorial_persona>\n${persona}\n</synthesized_authorial_persona>\n\n` : ''}${genreRules ? `<genre_pacing_and_dialogue_rules>\n${genreRules}\n</genre_pacing_and_dialogue_rules>\n\n` : ''}${antiPatterns ? `<strict_anti_patterns>\n${antiPatterns}\n</strict_anti_patterns>\n\n` : ''}`;
-
-        const arcLoreDocs = await ctx.retrieveContext(
-            `Story Arc Conflict Themes: ${conceptToUse}`,
-            0.6,
-            null,
-            asArray<LoreItem>(storyToUse.lore)
-        );
-        const { formatLoreForPrompt } = await import('@/domain/story');
-        const arcLoreBlocks = formatLoreForPrompt(
-            asString(storyToUse.world_primer) || null,
-            arcLoreDocs
-        );
-
-        console.log('[generateStoryArc] Running Tier 1.1 Story Arc Planner...');
-        const arcResult = await runAgentWithEscalation(ctx, {
-            tierName: 'Story Arc Agent',
-            isAutopilot,
-            context: storyToUse,
-            generatorPromptFn: () => `
+/** Builds the canonical Tier 1.1 Story Arc Planner prompt shared across initStory and generateStoryArc. */
+export function buildStoryArcGeneratorPrompt({
+    concept,
+    heartOfTheDilemma = '',
+    arcLoreBlocks = '',
+    pillarsBlock = '',
+    style = {},
+    statusQuo = '',
+    castList = [],
+    authorNoteStory
+}: StoryArcPromptParams): string {
+    const authorNoteXml = authorNoteStory ? getAuthorNoteXml(authorNoteStory) : '';
+    const seriesPlanningBlock = authorNoteStory ? formatSeriesPlanningBlock(authorNoteStory) : '';
+    return `
 <user_concept>
-${conceptToUse}
+${concept}
 </user_concept>
 
-${arcLoreBlocks ? `${arcLoreBlocks}\n\n` : ''}${pillarsBlock}${buildGenreToneStyleBlocks(asRecord(storyToUse.style))}
+${arcLoreBlocks ? `${arcLoreBlocks}\n\n` : ''}${pillarsBlock}${buildGenreToneStyleBlocks(style)}${seriesPlanningBlock}
 
-${storyToUse.heart_of_the_dilemma ? `<heart_of_the_dilemma>\n${asString(storyToUse.heart_of_the_dilemma)}\n</heart_of_the_dilemma>\n\n` : ''}<status_quo>
+${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n\n` : ''}<status_quo>
 ${statusQuo}
 </status_quo>
 
 <cast_list>
 ${castList.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Desire: ${c.core_desire || 'None'}`).join('\n')}
 </cast_list>
-${getAuthorNoteXml(storyToUse as Partial<Story> & Record<string, unknown>)}
+${authorNoteXml}
 
 <output_format_description>
 FORMATTING DIRECTIVE: Return your story arc strictly as XML tags. Do not use YAML or markdown blocks.
@@ -162,15 +156,15 @@ Output Schema:
   </narrative_threads>
 
   <character_arcs>
-${(castList.length > 0 ? castList : [{ name: 'Character Name', role: 'Protagonist', corner_role: 'MAIN_CHARACTER' } as CastMember & Record<string, unknown>]).map((c) => `    <arc>
-      <char_id>${c.name}</char_id>
-      <corner_role>${asString(c.corner_role) || 'MAIN_CHARACTER'}</corner_role>
-      <lie_believed>Their Safety Habit or outlook (${c.name}'s initial defense or habit)${c.core_flaw ? ` (flaw: ${c.core_flaw})` : ''} - grounded in understandable human experience, NOT clinical diagnosis.</lie_believed>
-      <truth_needed>The specific realization, shift in priorities, or new way of living needed for authentic growth${c.core_desire ? ` (desire: ${c.core_desire})` : ''}.</truth_needed>
-      <arc_catalyst>The specific dramatic event or relationship forcing ${c.name} to confront their comfort zone.</arc_catalyst>
-      <arc_description>Detailed explanation of ${c.name}'s journey from safety habit to transformed realization, driven by messy human choices and genuine stakes.</arc_description>
-      <web_pressure>How ${c.name}'s choices and trajectory specifically pull, challenge, comfort, or mirror the other corners of the dilemma web.</web_pressure>
-    </arc>`).join('\n')}
+    <arc>
+      <char_id>Exact Character Name (provide one &lt;arc&gt; block for every character in &lt;cast_list&gt;)</char_id>
+      <corner_role>Corner role from &lt;cast_list&gt; (e.g., MAIN_CHARACTER)</corner_role>
+      <lie_believed>Their Safety Habit or outlook (initial defense or habit) - grounded in understandable human experience, NOT clinical diagnosis.</lie_believed>
+      <truth_needed>The specific realization, shift in priorities, or new way of living needed for authentic growth.</truth_needed>
+      <arc_catalyst>The specific dramatic event or relationship forcing the character to confront their comfort zone.</arc_catalyst>
+      <arc_description>Detailed explanation of the character's journey from safety habit to transformed realization, driven by messy human choices and genuine stakes.</arc_description>
+      <web_pressure>How the character's choices and trajectory specifically pull, challenge, comfort, or mirror the other corners of the dilemma web.</web_pressure>
+    </arc>
   </character_arcs>
   <secret_vault>
     <!-- Strictly 1 to 3 foundational mysteries/twists/secrets native to this story -->
@@ -200,16 +194,27 @@ ${(castList.length > 0 ? castList : [{ name: 'Character Name', role: 'Protagonis
 </output_format_description>
 
 BEGIN DEVELOPING STORY ARC
-`,
-            systemPrompt: PROMPTS.storyArc,
-            reviewerSystemPrompt: PROMPTS.arcReview,
-            reviewerPromptFn: (genOutput) => `<user_concept>
-${conceptToUse}
+`;
+}
+
+/** Builds the canonical Tier 1.1 Story Arc Reviewer prompt with dilemma and world lore grounding. */
+export function buildStoryArcReviewerPrompt({
+    concept,
+    heartOfTheDilemma = '',
+    arcLoreBlocks = '',
+    pillarsBlock = '',
+    style = {},
+    statusQuo = '',
+    castList = [],
+    genOutput
+}: StoryArcPromptParams & { genOutput: string }): string {
+    return `<user_concept>
+${concept}
 </user_concept>
 
-${pillarsBlock}${buildGenreToneStyleBlocks(asRecord(storyToUse.style))}
+${arcLoreBlocks ? `${arcLoreBlocks}\n\n` : ''}${pillarsBlock}${buildGenreToneStyleBlocks(style)}
 
-<status_quo>
+${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n\n` : ''}<status_quo>
 ${statusQuo}
 </status_quo>
 
@@ -241,7 +246,84 @@ ${genOutput}
 </generated_story_arc>
 
 BEGIN STORY ARC CRITIQUE REVIEW
-`,
+`;
+}
+
+/** TIER 1.1: Story Arc Planner & Reviewer orchestrator. */
+export async function generateStoryArc(
+    ctx: PipelineRuntimeContext,
+    currentStory?: PipelineStory | null,
+    isAutopilot = false
+): Promise<PipelineStory | undefined> {
+    const storyToUse = currentStory || ctx.getStory();
+    if (!asString(storyToUse.concept)) {
+        ctx.showToast('Please initialize or enter a concept first.', 'warning');
+        return undefined;
+    }
+
+    ctx.setLoading(true);
+    ctx.setActivePipelineWork?.({
+        mode: 'novel',
+        phase: 1,
+        elementType: 'arc',
+        title: 'Story Arc & Thematic Thesis',
+        subStep: 'Story Arc Planner (Tier 1.1)',
+        startedAt: Date.now()
+    });
+    ctx.setLoadingStep('Story Arc Planner (Tier 1.1)...');
+
+    try {
+        const conceptToUse = asString(storyToUse.concept);
+        const statusQuo = asString(storyToUse.status_quo);
+        const heartOfTheDilemma = asString(storyToUse.heart_of_the_dilemma);
+        const castList = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
+
+        const persona = asString(storyToUse.synthesized_authorial_persona);
+        const genreRules = asString(storyToUse.genre_pacing_and_dialogue_rules);
+        const antiPatterns = asString(storyToUse.strict_anti_patterns);
+        const pillarsBlock = `${persona ? `<synthesized_authorial_persona>\n${persona}\n</synthesized_authorial_persona>\n\n` : ''}${genreRules ? `<genre_pacing_and_dialogue_rules>\n${genreRules}\n</genre_pacing_and_dialogue_rules>\n\n` : ''}${antiPatterns ? `<strict_anti_patterns>\n${antiPatterns}\n</strict_anti_patterns>\n\n` : ''}`;
+
+        const arcLoreDocs = await ctx.retrieveContext(
+            `Story Arc Conflict Themes: ${conceptToUse}`,
+            0.6,
+            null,
+            asArray<LoreItem>(storyToUse.lore)
+        );
+        const arcLoreBlocks = formatLoreForPrompt(
+            asString(storyToUse.world_primer) || null,
+            arcLoreDocs
+        );
+        const storyStyle = asRecord(storyToUse.style);
+
+        console.log('[generateStoryArc] Running Tier 1.1 Story Arc Planner...');
+        const arcResult = await runAgentWithEscalation(ctx, {
+            tierName: 'Story Arc Agent',
+            isAutopilot,
+            context: storyToUse,
+            generatorPromptFn: () =>
+                buildStoryArcGeneratorPrompt({
+                    concept: conceptToUse,
+                    heartOfTheDilemma,
+                    arcLoreBlocks,
+                    pillarsBlock,
+                    style: storyStyle,
+                    statusQuo,
+                    castList,
+                    authorNoteStory: storyToUse as Partial<Story> & Record<string, unknown>
+                }),
+            systemPrompt: PROMPTS.storyArc,
+            reviewerSystemPrompt: PROMPTS.arcReview,
+            reviewerPromptFn: (genOutput) =>
+                buildStoryArcReviewerPrompt({
+                    concept: conceptToUse,
+                    heartOfTheDilemma,
+                    arcLoreBlocks,
+                    pillarsBlock,
+                    style: storyStyle,
+                    statusQuo,
+                    castList,
+                    genOutput
+                }),
             parserFn: (text) => parseStoryArcXml(text) as unknown as Record<string, unknown>,
             modelSize: 'dev',
             spawningContext: 'Story Arc planning'
@@ -252,7 +334,7 @@ BEGIN STORY ARC CRITIQUE REVIEW
         const parsedVault = asArray(parsedArc.secret_vault);
         const parsedThreads = asArray(parsedArc.threads);
 
-        const updatedStory = ctx.setStory((prev) => ({
+        const updatedStory = ctx.setStory((prev) => applySeriesAfterArc({
             ...prev,
             starting_value_state:
                 prev.starting_value_state && prev.starting_value_state !== storyToUse.starting_value_state
@@ -279,8 +361,15 @@ BEGIN STORY ARC CRITIQUE REVIEW
                 prev.inciting_incident && prev.inciting_incident !== storyToUse.inciting_incident
                     ? prev.inciting_incident
                     : asString(parsedArc.inciting_incident) || asString(prev.inciting_incident),
-            secret_vault: parsedVault.length > 0 ? parsedVault : asArray(prev.secret_vault),
-            threads: parsedThreads.length > 0 ? parsedThreads : prev.threads
+            secret_vault:
+                parsedVault.length > 0
+                    ? isSeriesStory(prev)
+                        ? keepSeriesVaultEntries(prev.secret_vault, parsedVault)
+                        : parsedVault
+                    : asArray(prev.secret_vault),
+            threads: parsedThreads.length > 0 ? parsedThreads : prev.threads,
+            // A new arc has a new ending: the old fixed points no longer belong to it.
+            bookends: null
         }));
 
         const updatedId = asString(updatedStory.id);
@@ -290,6 +379,8 @@ BEGIN STORY ARC CRITIQUE REVIEW
         ctx.showToast('Story Arc (Tier 1.1) generated successfully!', 'success');
         return updatedStory;
     } catch (e) {
+        // A Stop press is not a failure: leave quietly.
+        if (isModelStop(e)) throw e;
         const msg = extractErrorMessage(e);
         console.error('[generateStoryArc] Story Arc generation failed:', e);
         ctx.showToast(`Story Arc generation failed: ${msg}`, 'error');
@@ -316,6 +407,10 @@ export async function generateActsAndSequences(
     ctx.setLoadingStep('Structuring Acts & Sequences (Tier 2.1, 2.2, 3.1, 3.2)...');
 
     try {
+        // Bookends: the ends of the story are fixed before the acts are planned.
+        if (bookendsWanted()) await planDestination(ctx);
+        else await clearBookends(ctx);
+
         console.log('[generateActsAndSequences] Starting Tier 2.1: Act Planner...');
         ctx.setActivePipelineWork?.({
             mode: 'novel',
@@ -502,7 +597,7 @@ ${actLoreBlocks ? `${actLoreBlocks}\n\n` : ''}<overall_story_information>
 <status_quo>${asString(storyToUse.status_quo)}</status_quo>
 </overall_story_information>
 
-<story_arc>
+${formatSeriesPlanningBlock(storyToUse)}<story_arc>
 <core_thematic_argument>${asString(storyToUse.core_thematic_argument)}</core_thematic_argument>
 <starting_value_state>${asString(storyToUse.starting_value_state)}</starting_value_state>
 <ending_value_state>${asString(storyToUse.ending_value_state)}</ending_value_state>
@@ -532,7 +627,9 @@ ${threads.map((t) => `<thread><thread_id>${asString(t.id)}</thread_id><name>${as
 ${cast.map((c) => `- ${c.name} (${c.role})`).join('\n')}
 </cast_list>
 
-<output_format_description>
+${formatActFunctionGuideXml()}
+
+${actPlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your act structure strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -664,7 +761,9 @@ ${formatObjectToXml(threads)}
 ${cast.map((c) => `- ${c.name} (${c.role})`).join('\n')}
 </cast_list>
 
-<output_format_description>
+${formatActFunctionGuideXml()}
+
+${actPlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -806,6 +905,9 @@ BEGIN ACT CRITIQUE REVIEW
         });
         ctx.setLoadingStep('Weaving Sequences across novel (Tier 3.1)...');
 
+        await planSpine(ctx);
+        ctx.setLoadingStep('Weaving Sequences across novel (Tier 3.1)...');
+
         const liveForSeq = ctx.getStory() || intermediateStoryWithActs;
         const seqLoreDocs = await ctx.retrieveContext(
             `Sequence Architecture Objectives: ${asString(liveForSeq.concept)} ${asString(liveForSeq.core_thematic_argument)}`,
@@ -815,7 +917,8 @@ BEGIN ACT CRITIQUE REVIEW
         );
         const getSequenceContext = () => {
             const currentLive = ctx.getStory() || intermediateStoryWithActs;
-            return buildSequencePromptContext(
+            const seriesHints = formatSeriesSequenceHints(currentLive);
+            return `${buildSequencePromptContext(
                 currentLive as Partial<Story> & ContinuityStoryState,
                 (currentLive.relationships || nextRels) as Record<string, Record<string, unknown>>,
                 asArray<Record<string, unknown>>(currentLive.acts).length > 0
@@ -823,7 +926,7 @@ BEGIN ACT CRITIQUE REVIEW
                     : (actsData as unknown as Array<Record<string, unknown>>),
                 1,
                 seqLoreDocs
-            );
+            )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
         };
 
         const seqResult = await runAgentWithEscalation<{ sequences: NormalizedSequence[] }>(ctx, {
@@ -833,7 +936,7 @@ BEGIN ACT CRITIQUE REVIEW
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-<output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -892,7 +995,7 @@ BEGIN DEVELOPING STORY SEQUENCES
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) => `\n${getSequenceContext()}\n
-<output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -915,6 +1018,9 @@ ${genOutput}
 BEGIN SEQUENCE CRITIQUE REVIEW
 `,
             parserFn: (text) => ({ sequences: parseSequencesXML(text) }),
+            // Series only: the plan for the last sequences must respect the ending contract.
+            gateFn: (genOutput) =>
+                auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
             modelSize: 'dev',
             spawningContext: 'Novel Sequence Architecture',
             parentTierFailFn: async (reasons) => {
@@ -1028,7 +1134,11 @@ BEGIN SEQUENCE CRITIQUE REVIEW
                 story_so_far:
                     hasDraftedProseInStory || userEditedStorySoFar
                         ? asString(prev.story_so_far)
-                        : ''
+                        : '',
+                story_memory:
+                    hasDraftedProseInStory || userEditedStorySoFar
+                        ? prev.story_memory || createEmptyStoryMemory()
+                        : createEmptyStoryMemory()
             };
         });
 
@@ -1042,6 +1152,8 @@ BEGIN SEQUENCE CRITIQUE REVIEW
         ctx.showToast('Acts & Sequences structured successfully!', 'success');
         return finalStory;
     } catch (e) {
+        // A Stop press is not a failure: leave quietly.
+        if (isModelStop(e)) throw e;
         const msg = extractErrorMessage(e);
         console.error('Failed to generate Acts and Sequences:', e);
         ctx.showToast(`Generation failed: ${msg}`, 'error');
@@ -1065,7 +1177,9 @@ export async function generateSequences(
 ): Promise<PipelineStory | undefined> {
     const storyToUse = currentStory || ctx.getStory();
     if (asArray(storyToUse.acts).length === 0) {
-        ctx.showToast('Please structure Acts first before weaving sequences.', 'warning');
+        ctx.showToast('Structure the acts before weaving sequences', 'warning', {
+            goTo: 'structure'
+        });
         return undefined;
     }
 
@@ -1081,6 +1195,11 @@ export async function generateSequences(
     ctx.setLoadingStep('Weaving Sequences across the novel (Tier 3.1 & 3.2)...');
 
     try {
+        // Bookends: keep the fixed points the acts were built on, and anchor the sequences again.
+        if (!bookendsWanted()) await clearBookends(ctx);
+        else if (storyBookends(ctx.getStory()) || (await planDestination(ctx))) await planSpine(ctx);
+        ctx.setLoadingStep('Weaving Sequences across the novel (Tier 3.1 & 3.2)...');
+
         const seqLoreDocs = await ctx.retrieveContext(
             `Sequence Architecture Objectives: ${asString(storyToUse.concept)} ${asString(storyToUse.core_thematic_argument)}`,
             0.6,
@@ -1089,13 +1208,14 @@ export async function generateSequences(
         );
         const getSequenceContext = () => {
             const liveStory = ctx.getStory() || storyToUse;
-            return buildSequencePromptContext(
+            const seriesHints = formatSeriesSequenceHints(liveStory);
+            return `${buildSequencePromptContext(
                 liveStory as Partial<Story> & ContinuityStoryState,
                 null,
                 null,
                 1,
                 seqLoreDocs
-            );
+            )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
         };
 
         const seqResult = await runAgentWithEscalation<{ sequences: NormalizedSequence[] }>(ctx, {
@@ -1105,7 +1225,7 @@ export async function generateSequences(
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-<output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
 FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -1164,8 +1284,11 @@ BEGIN DEVELOPING STORY SEQUENCES
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) =>
-                `${getSequenceContext()}\n\n<output_format_description>\nFORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.\nCRITICAL XML RULE: Enclose the entire response in <response>...</response>.\n\nOutput Schema:\n<response>\n  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>\n  <status>PASS</status> <!-- or FAIL -->\n  <deviation_reasons>\n    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>\n  </deviation_reasons>\n</response>\n</output_format_description>\n\nMANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
+                `${getSequenceContext()}\n\n${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>\nFORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.\nCRITICAL XML RULE: Enclose the entire response in <response>...</response>.\n\nOutput Schema:\n<response>\n  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>\n  <status>PASS</status> <!-- or FAIL -->\n  <deviation_reasons>\n    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>\n  </deviation_reasons>\n</response>\n</output_format_description>\n\nMANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
             parserFn: (text) => ({ sequences: parseSequencesXML(text) }),
+            // Series only: the plan for the last sequences must respect the ending contract.
+            gateFn: (genOutput) =>
+                auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
             modelSize: 'dev',
             spawningContext: 'Novel Sequence Architecture',
             parentTierFailFn: async (reasons) => {
@@ -1185,7 +1308,11 @@ BEGIN DEVELOPING STORY SEQUENCES
             story_so_far:
                 prev.story_so_far && prev.story_so_far !== storyToUse.story_so_far
                     ? prev.story_so_far
-                    : ''
+                    : '',
+            story_memory:
+                prev.story_so_far && prev.story_so_far !== storyToUse.story_so_far
+                    ? prev.story_memory || createEmptyStoryMemory()
+                    : createEmptyStoryMemory()
         }));
 
         const nextId = asString(nextStory.id);
@@ -1195,6 +1322,8 @@ BEGIN DEVELOPING STORY SEQUENCES
         ctx.showToast('All sequences woven successfully!', 'success');
         return nextStory;
     } catch (e) {
+        // A Stop press is not a failure: leave quietly.
+        if (isModelStop(e)) throw e;
         const msg = extractErrorMessage(e);
         console.error('Sequence generation failed:', e);
         ctx.showToast(`Sequence generation failed: ${msg}`, 'error');
@@ -1207,19 +1336,5 @@ BEGIN DEVELOPING STORY SEQUENCES
         throw e;
     } finally {
         if (!isAutopilot) ctx.setLoading(false);
-    }
-}
-
-export function touchStatusQuoFingerprint(
-    ctx: PipelineRuntimeContext,
-    storyId: string,
-    loreList: LoreItem[]
-): void {
-    const emb = ctx.getEmbeddingService();
-    if (emb?.isConfigured()) {
-        safeLocalStorageSet(
-            'ellipsisprose_rag_fingerprint',
-            computeLoreFingerprint(storyId, loreList, emb.getProviderLabel())
-        );
     }
 }

@@ -6,31 +6,50 @@
  * Archivist commit, blueprint cascade patching, and single-scene auto-write.
  */
 
-import { NARRATIVE_MODES, STRUCTURAL_MODALITIES, type NarrativeModeDefinition } from '@/config';
+import {
+    DEFAULT_SERVICE_URLS,
+    DEFAULT_TOKEN_LIMITS,
+    formatActiveActAndSequenceXml,
+    NARRATIVE_MODES,
+    resolveNarrativeActForSequence,
+    resolveNarrativeModeId,
+    resolveNarrativeSequenceForIndex,
+    STRUCTURAL_MODALITIES,
+    type NarrativeModeDefinition
+} from '@/config';
 import {
     extractDialogueStats,
     getDeterministicVoiceSeed,
     getVoiceDescriptionForCharacter,
     isAudioDramaScriptText,
+    isFullCastStory,
     normalizeAudioDramaScript,
     parseAudioDramaScript,
+    sceneAudioText,
+    type PerformanceSheet,
     type AudioStoryLike
 } from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast';
 import {
     buildUpcomingBoundaryGuardInfo,
     compileActiveState,
+    ensureStoryMemory,
     formatContinuityLedgerForPrompt,
+    getSequenceScenesList,
     runContinuityAuditor,
     type ContinuityStoryState
 } from '@/domain/continuity';
+import { isRevealDueThisBook, isSeriesStory } from '@/domain/series';
 import { formatSlopAuditForPrompt, scanTextForSlop } from '@/domain/slop';
 import {
     actForSequence,
     buildLengthMandateBlock,
     computeSceneWordTarget,
+    contentDialXml,
     formatSceneSummary,
     getSceneActiveCast,
     insertTargetWordCount,
+    isSecretRevealScene,
     normalizeSceneBlueprint,
     parseActNumber,
     parseValueShiftInput,
@@ -49,7 +68,7 @@ import {
     stripNarrativeLensSchemaLine
 } from '@/prompts';
 import { ensureAudioDramaVoicesRegistered } from '@/services/audio';
-import { callAgenticLoop, resolveRole } from '@/services/llm';
+import { callAgenticLoop, isModelStop, resolveRole, throwIfModelStopped } from '@/services/llm';
 import { storyStore } from '@/services/storage';
 import {
     CLI_BRIDGE_DEFAULT_URLS,
@@ -63,14 +82,18 @@ import {
 } from '@/types';
 import {
     decodeXmlEntities,
+    escapeXml,
     extractTag,
     isSerializationPlaceholder,
-    safeEscapeRegex,
     safeJsonStringify,
     tokenMatch
 } from '@/utils';
+import { checkSceneForSecretLeaks } from './secretLeak';
+import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
 import {
     asArray,
+    asNumber,
     asOptionalRecord,
     asRecord,
     asString,
@@ -81,9 +104,23 @@ import {
 import { getCharacterDetails, runArchivistForScene } from './continuityPipeline';
 import { DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA } from './directiveReview';
 import { runAgentWithEscalation } from './escalation';
-import { buildProseContext, type ProseContextCastMember } from './proseContext';
+import { gatherCharacterLines } from './characterLines';
+import { checkSceneForTheDead } from './deadCheck';
+import {
+    buildCanonicalInterviewsBlock,
+    buildProseContext,
+    sanitizeActiveCast,
+    unrevealedSecretsAt,
+    type ProseContextCastMember,
+    type ProseContextStoryInput
+} from './proseContext';
+import { markRestorePoint } from './restorePoint';
 import { generateScenes } from './sceneBlueprints';
+import { auditTextAgainstContract } from './series';
+import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
+import { syncStorySoFarAfterScene } from './storySoFar';
+import { tagScenePerformance } from './performanceSheet';
 import { runAudioDramaVoiceDirectorPass } from './voiceDirector';
 
 export interface CascadeSceneOptions {
@@ -284,9 +321,12 @@ export async function handleCascadeSceneToProse(
             }
         };
         ctx.setStory(finalStory);
-        const finalId = asString(finalStory.id);
+        const syncedCascadeStory = await syncStorySoFarAfterScene(ctx, finalStory, sIdx, scIdx, {
+            isAutopilot: true
+        });
+        const finalId = asString(syncedCascadeStory.id);
         if (finalId) {
-            await storyStore.saveStory(finalId, finalStory);
+            await storyStore.saveStory(finalId, syncedCascadeStory);
         }
         ctx.showToast(
             patched.message || 'Scene prose updated to match blueprint changes!',
@@ -331,6 +371,11 @@ export async function writeSceneProse(
         : scenesList[0]
           ? { ...scenesList[0] }
           : { title: 'Scene', scene_events: '', objective: '', cast_names: [] };
+
+    const proseBefore = asOptionalRecord(asRecord(storyToUse.prose)[`${seq}-${s}`]);
+    if (asString(proseBefore?.final).trim()) {
+        await markRestorePoint(ctx, `Before rewriting Scene ${seq + 1}.${s + 1}`, storyToUse);
+    }
 
     const isManualOrForceRewrite = Boolean(forceFullRewrite || scene.user_edited);
     const initialSceneObj = asString(scene.objective);
@@ -432,14 +477,14 @@ export async function writeSceneProse(
                     sec.concealed_from_characters.some((ch) => tokenMatch(currentPov, asString(ch)))
             );
             unrevealedSecrets.forEach((sec) => {
-                const truthStr = asString(sec.truth);
-                if (truthStr.length > 5) {
-                    const rx = new RegExp(safeEscapeRegex(truthStr), 'gi');
-                    previousSceneProseText = (previousSceneProseText || '').replace(
-                        rx,
-                        '[Internal revelation redacted across POV boundary]'
-                    );
-                }
+                previousSceneProseText = scrubSecretFromText(
+                    previousSceneProseText || '',
+                    { truth: asString(sec.truth) },
+                    {
+                        placeholder: '[Internal revelation redacted across POV boundary]',
+                        ignoreWords: asArray<Record<string, unknown>>(storyToUse.cast).map((c) => asString(c.name))
+                    }
+                );
             });
         }
     }
@@ -455,24 +500,18 @@ export async function writeSceneProse(
             subStep: 'Continuity Bridge Handoff'
         });
         ctx.setLoadingStep('Continuity Bridge: Generating scene handoff dossier...');
-        const preSynopsisSoFar = asString(ctx.getStory().story_so_far || storyToUse.story_so_far);
         const prevWasBridge = Boolean(previousScene?.is_bridge_scene);
         const upcomingCastStr = Array.isArray(scene.characters_present)
             ? asArray(scene.characters_present).join(', ')
-            : asString(scene.characters_present) ||
-              (Array.isArray(scene.cast_names)
-                  ? asArray(scene.cast_names).join(', ')
-                  : asString(scene.cast_names));
+            : asString(scene.characters_present);
         const rawBridgeCast = Array.isArray(scene.characters_present)
             ? asArray(scene.characters_present)
-            : Array.isArray(scene.cast_names)
-              ? asArray(scene.cast_names)
-              : upcomingCastStr
-                ? upcomingCastStr
-                      .split(/[,;]+/)
-                      .map((x) => x.trim())
-                      .filter(Boolean)
-                : [];
+            : upcomingCastStr
+              ? upcomingCastStr
+                    .split(/[,;]+/)
+                    .map((x) => x.trim())
+                    .filter(Boolean)
+              : [];
         const bridgeCharStatesObj = asRecord(storyToUse.character_states);
         const bridgeStateEntries: string[] = [];
         const seenBridgeNames = new Set<string>();
@@ -537,7 +576,7 @@ export async function writeSceneProse(
         const continuityPrompt = `
 <act_mandate>
 Act ${parseActNumber(sequenceData.parent_act || 1)}
-${actData ? asString(actData.description) : ''}
+${actData ? asString(actData.act_mandate || actData.description) : ''}
 </act_mandate>
 
 <sequence_objective>
@@ -607,17 +646,14 @@ Exit Hook: ${asString(scene.exit_hook)}
         let synopsisText = '';
         if (synopsisMatch && synopsisMatch[1]) {
             synopsisText = synopsisMatch[1].trim();
-            const updatedWithSynopsis = ctx.setStory((prev) => {
-                const currentSoFar = asString(prev.story_so_far).trim();
-                let nextSoFar = currentSoFar;
-                if (!currentSoFar) {
-                    nextSoFar = synopsisText;
-                } else if (!currentSoFar.includes(synopsisText)) {
-                    nextSoFar = `${currentSoFar}\n\n${synopsisText}`;
+            const updatedWithDossier = ctx.setStory((prev) => ({
+                ...prev,
+                story_memory: {
+                    ...ensureStoryMemory(prev.story_memory),
+                    lastHandoffDossier: synopsisText
                 }
-                return { ...prev, story_so_far: nextSoFar };
-            });
-            storyToUse.story_so_far = updatedWithSynopsis.story_so_far;
+            }));
+            storyToUse.story_memory = updatedWithDossier.story_memory;
         }
 
         const gapDetectedMatch = continuityResultXML.match(
@@ -641,7 +677,16 @@ Exit Hook: ${asString(scene.exit_hook)}
                     .map((m) => {
                         const mRec = m as unknown as Record<string, unknown>;
                         const name = asString(mRec.name) || asString(mRec.title) || m.id;
-                        return `  <style id="${m.id}" name="${name}">\n    <context>${m.context || ''}</context>\n  </style>`;
+                        const categoryAttr = mRec.category
+                            ? ` category="${escapeXml(asString(mRec.category))}"`
+                            : '';
+                        const desc = [
+                            asString(m.context),
+                            mRec.boundaryNote ? `Boundary Note: ${asString(mRec.boundaryNote)}` : ''
+                        ]
+                            .filter(Boolean)
+                            .join(' ');
+                        return `  <style id="${escapeXml(m.id)}" name="${escapeXml(name)}"${categoryAttr}>\n    <context>${escapeXml(desc)}</context>\n  </style>`;
                     })
                     .join('\n') +
                 `\n</available_narrative_styles>`;
@@ -650,6 +695,10 @@ Exit Hook: ${asString(scene.exit_hook)}
 
             const prevSceneLens = asString(previousScene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
             const upcomingSceneLens = asString(scene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
+            const bridgeAllSeqs = asArray<Record<string, unknown>>(storyToUse.sequences);
+            const bridgeActDef = resolveNarrativeActForSequence(seq, bridgeAllSeqs, sequenceData);
+            const bridgeSeqDef = resolveNarrativeSequenceForIndex(seq, bridgeAllSeqs, sequenceData);
+            const bridgeActAndSeqXml = formatActiveActAndSequenceXml(bridgeActDef, bridgeSeqDef);
 
             const bridgePrompt = `
 <story_so_far>
@@ -658,7 +707,7 @@ ${asString(storyToUse.story_so_far) || 'The story is just beginning (no prior sc
 
 <act_mandate>
 Act ${parseActNumber(sequenceData.parent_act || 1)}
-${actData ? asString(actData.description) : ''}
+${actData ? asString(actData.act_mandate || actData.description) : ''}
 </act_mandate>
 
 <sequence_objective>
@@ -667,6 +716,8 @@ ${asString(sequenceData.dramatic_question || sequenceData.tactical_question || s
 </sequence_objective>
 
 ${castRosterBlock}
+
+${bridgeActAndSeqXml}
 
 ${availableStylesXml}
 
@@ -744,22 +795,15 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 const insertedRawDesc = extractXML('description');
 
                 const rawCharactersPresent = extractXML('characters_present');
-                const parsedBridgeTokens = rawCharactersPresent
-                    ? rawCharactersPresent
-                          .split(/[,;\n]+|(?:\band\b)/i)
-                          .map((cs) => cs.trim().replace(/^-\s*/, ''))
-                          .filter(Boolean)
-                    : [];
+                const parsedBridgeTokens = splitCharacterList(rawCharactersPresent || '');
                 const bridgeHadPlaceholder = parsedBridgeTokens.some((cs) =>
                     isSerializationPlaceholder(cs)
                 );
-                const cleanBridgeTokens = parsedBridgeTokens.filter(
-                    (cs) => !isSerializationPlaceholder(cs)
-                );
+                const cleanBridgeTokens = cleanCharacterNames(parsedBridgeTokens);
                 const fallbackSceneCast = (
-                    Array.isArray(scene.characters_present) && scene.characters_present.length > 0
+                    Array.isArray(scene.characters_present)
                         ? asArray(scene.characters_present)
-                        : asArray(scene.cast_names)
+                        : []
                 )
                     .map((cs) =>
                         typeof cs === 'string'
@@ -830,8 +874,9 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                         .trim()
                         .toUpperCase()
                         .replace(/[\s-]+/g, '_');
-                    if (allNarrativeModes[cleanMode]) {
-                        matchedModeId = cleanMode;
+                    const resolvedClean = resolveNarrativeModeId(cleanMode, allNarrativeModes);
+                    if (allNarrativeModes[resolvedClean]) {
+                        matchedModeId = resolvedClean;
                     } else {
                         const found = Object.values(allNarrativeModes).find((m) => {
                             const mRec = m as unknown as Record<string, unknown>;
@@ -846,7 +891,7 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                                 cleanMode.includes(m.id.toUpperCase())
                             );
                         });
-                        if (found) matchedModeId = found.id;
+                        if (found) matchedModeId = resolveNarrativeModeId(found.id, allNarrativeModes);
                     }
                 }
 
@@ -892,9 +937,9 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 }
 
                 const snapshotCast = (
-                    Array.isArray(scene.characters_present) && scene.characters_present.length > 0
+                    Array.isArray(scene.characters_present)
                         ? asArray(scene.characters_present)
-                        : asArray(scene.cast_names)
+                        : []
                 )
                     .map((cs) =>
                         typeof cs === 'string'
@@ -1153,74 +1198,6 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                 storyToUse.scenes = updatedBlueprintStory.scenes;
             }
         }
-
-        let crossedActBoundary = false;
-        if (seq > 0 && s === 0) {
-            const prevSeq = sequencesArr[seq - 1];
-            if (
-                prevSeq &&
-                prevSeq.parent_act &&
-                sequenceData.parent_act &&
-                parseActNumber(prevSeq.parent_act) !== parseActNumber(sequenceData.parent_act)
-            ) {
-                crossedActBoundary = true;
-            }
-        }
-
-        if (crossedActBoundary) {
-            const preCompressorSoFar = asString(ctx.getStory().story_so_far || storyToUse.story_so_far);
-            const compressorInputSoFar = preSynopsisSoFar || preCompressorSoFar;
-            ctx.setLoadingStep('Act Compressor: Summarizing previous act...');
-            const compressorPrompt = `
-${PROMPTS.actCompressorAgent}
-
-<story_so_far>
-${compressorInputSoFar}
-</story_so_far>
-`;
-            const compressorResult = await runAgentWithEscalation(ctx, {
-                tierName: 'Act Compressor Agent',
-                modelSize: 'review',
-                isAutopilot: autoP,
-                context: {},
-                generatorPromptFn: () => compressorPrompt,
-                systemPrompt:
-                    PROMPTS.actCompressorAgent ||
-                    'You are the Act Summary Compressor. Output strictly in the requested XML format.',
-                parserFn: (raw) => {
-                    const rawStr = String(raw || '');
-                    return {
-                        raw: rawStr,
-                        compressed_summary: extractTag(rawStr, 'compressed_summary')
-                    };
-                }
-            });
-            const compressorResultXML = compressorResult?.genOutput || '';
-            const compressedMatch = compressorResultXML.match(
-                /<compressed_summary>([\s\S]*?)<\/compressed_summary>/
-            );
-            if (compressedMatch && compressedMatch[1]) {
-                const compressedText = compressedMatch[1].trim();
-                const prevSceneLabel =
-                    asString(previousScene?.number) ||
-                    (seq > 0 ? `Seq ${seq} Final Scene` : 'Prior Scene');
-                const finalCompressedSoFar =
-                    synopsisText && !compressedText.includes(synopsisText)
-                        ? `${compressedText}\n\n[Immediate Preceding Scene Handoff (${prevSceneLabel}: ${asString(previousScene?.title) || 'Previous Scene'})]:\n${synopsisText}`
-                        : compressedText;
-                const afterCompressorStory = ctx.setStory((prev) => {
-                    const userEditedDuringCompressor =
-                        asString(prev.story_so_far) !== preCompressorSoFar;
-                    return {
-                        ...prev,
-                        story_so_far: userEditedDuringCompressor
-                            ? prev.story_so_far
-                            : finalCompressedSoFar
-                    };
-                });
-                storyToUse.story_so_far = afterCompressorStory.story_so_far;
-            }
-        }
     }
 
     const sId = `${seq}-${s}`;
@@ -1261,20 +1238,15 @@ ${compressorInputSoFar}
             name: 'Narrator',
             vocal_cadence: narratorProfile,
             voice_seed: getDeterministicVoiceSeed('Narrator', storyToUse as AudioStoryLike),
-            deep_profile: `The omnipresent Narrator of this audio drama. Voice Profile (Breeze 2 Instruct): "${narratorProfile}". Responsible for setting the scene, bridging dialogue, describing physical actions, and establishing atmosphere aloud.`
+            details: {
+                deep_profile: `The omnipresent Narrator of this audio drama. Voice Profile (Breeze 2 Instruct): "${narratorProfile}". Responsible for setting the scene, bridging dialogue, describing physical actions, and establishing atmosphere aloud.`
+            }
         });
     }
 
     for (const ch of activeCast) {
         const chDetails = asOptionalRecord(ch?.details);
-        if (
-            ch &&
-            ch.name &&
-            ch.name !== 'Narrator' &&
-            !chDetails?.deep_profile &&
-            !ch.interview_psychology &&
-            !ch.deep_profile
-        ) {
+        if (ch && ch.name && ch.name !== 'Narrator' && !chDetails?.deep_profile) {
             ctx.setLoadingStep(`Pre-fetching profile for ${ch.name}...`);
             await getCharacterDetails(ctx, ch.name, mutableCast);
             castWasUpdated = true;
@@ -1290,19 +1262,16 @@ ${compressorInputSoFar}
                 return {
                     ...pc,
                     voice_sample: pc.voice_sample || updatedCh.voice_sample,
-                    vocal_cadence: pc.user_edited_cadence
+                    vocal_cadence: isCastFieldLocked(prev, pc as CastMember, 'vocal_cadence')
                         ? pc.vocal_cadence
                         : updatedCh.vocal_cadence || pc.vocal_cadence,
-                    core_desire: pc.user_edited_goals
+                    core_desire: isCastFieldLocked(prev, pc as CastMember, 'core_desire')
                         ? pc.core_desire
                         : pc.core_desire || updatedCh.core_desire,
                     details: {
                         ...pcDetails,
                         deep_profile:
-                            asString(pcDetails.deep_profile) || asString(updDetails.deep_profile),
-                        goals: pc.user_edited_goals
-                            ? asString(pcDetails.goals) || pc.core_desire
-                            : asString(pcDetails.goals) || asString(updDetails.goals)
+                            asString(pcDetails.deep_profile) || asString(updDetails.deep_profile)
                     }
                 };
             });
@@ -1314,7 +1283,10 @@ ${compressorInputSoFar}
         // STEP 2: Full-Scene Drafting (One Pass)
         ctx.setLoadingStep('Drafting Scene: Writing full scene prose...');
 
-        const activeModeId = asString(scene.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
+        const activeModeId = resolveNarrativeModeId(
+            asString(scene.dominant_narrative_mode) || 'BASELINE_NEUTRAL',
+            allNarrativeModes
+        );
         const narrativeModeObj =
             allNarrativeModes[activeModeId] || allNarrativeModes.BASELINE_NEUTRAL;
         const injectionPrompt = enableNarrativeLenses ? narrativeModeObj?.prompt || '' : '';
@@ -1361,7 +1333,9 @@ ${compressorInputSoFar}
 
         const dynamicExclusions = [
             ...activeCast.map((c) => c.name),
-            ...asArray<Record<string, unknown>>(storyToUse.lore).map((l) => l.keyword)
+            ...asArray<Record<string, unknown>>(storyToUse.lore)
+                .map((l) => asString(l.topic || l.keyword))
+                .filter(Boolean)
         ];
         let recentProseCombined = '';
         let scenesFound = 0;
@@ -1420,6 +1394,21 @@ ${compressorInputSoFar}
 
         const dynamicBannedList = getDynamicBannedPhrases(recentProseCombined, dynamicExclusions);
 
+        // Characters write their own lines (opt-in): asked once, for a fresh draft only. A revision
+        // keeps the dialogue it already has.
+        let characterLinesBlock = '';
+        if (forceFullRewrite || !existingProseText) {
+            characterLinesBlock = await gatherCharacterLines(ctx, {
+                story: storyToUse as never,
+                scene,
+                seq,
+                s,
+                scenesInSequence: scenesList.length,
+                sequenceNumber: Number(sequenceData.number || seq + 1 || 1),
+                activeCast: activeCast as unknown as ProseContextCastMember[]
+            });
+        }
+
         const getProseContext = () => {
             const liveStory = ctx.getStory() || storyToUse;
             const liveScenesMap = asRecord(liveStory.scenes);
@@ -1464,7 +1453,8 @@ ${compressorInputSoFar}
                     rollingDialogueStats,
                     existingProseText: forceFullRewrite ? '' : existingProseText,
                     existingCritique: forceFullRewrite ? '' : existingCritique,
-                    forceFullRewrite
+                    forceFullRewrite,
+                    characterLinesBlock
                 }) +
                 (dynamicBannedList.length > 0
                     ? `
@@ -1488,8 +1478,9 @@ ${dynamicBannedList.map((p) => `- ${p}`).join('\n')}
         if (targetProvider === 'gemini') effectiveApiKey = creds.apiKey || '';
         else if (targetProvider === 'openrouter') effectiveApiKey = creds.openRouterKey || '';
         else if (targetProvider === 'nanogpt') effectiveApiKey = creds.nanoGptKey || '';
+        else if (targetProvider === 'anthropic') effectiveApiKey = creds.anthropicKey || '';
         else if (targetProvider === 'koboldcpp') {
-            effectiveBaseUrl = creds.koboldUrl || 'http://localhost:5001';
+            effectiveBaseUrl = creds.koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp;
         } else if (targetProvider === 'codex') {
             effectiveBaseUrl = creds.codexUrl || CLI_BRIDGE_DEFAULT_URLS.codex;
         } else if (targetProvider === 'claude') {
@@ -1506,6 +1497,8 @@ ${dynamicBannedList.map((p) => `- ${p}`).join('\n')}
             currentSceneProseText: forceFullRewrite ? '' : existingProseText,
             currentSceneCritique: forceFullRewrite ? '' : existingCritique,
             sequenceData,
+            sceneNumber: s + 1,
+            currentCoord: `${Number(sequenceData?.number || seq + 1)}.${s + 1}`,
             forceFullRewrite,
             slopConfig,
             bannedPhrases
@@ -1553,7 +1546,7 @@ ${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin
                         | undefined,
                     max_tokens:
                         targetProvider === 'openrouter'
-                            ? creds.openRouterMaxTokens || 65536
+                            ? creds.openRouterMaxTokens || DEFAULT_TOKEN_LIMITS.openRouterMaxTokens
                             : isLocalProvider(targetProvider)
                               ? 32768
                               : 16384,
@@ -1582,6 +1575,18 @@ ${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin
             tierName: 'Writing Agent',
             isAutopilot: autoP,
             initialGenOutput: initialAgenticOutput,
+            // Series only: prose in the final sequences must respect the ending contract.
+            gateFn:
+                isSeriesStory(storyToUse) &&
+                seq >= asArray(storyToUse.sequences).length - 2
+                    ? (genOutput) =>
+                          auditTextAgainstContract(
+                              ctx,
+                              ctx.getStory() || storyToUse,
+                              extractTag(genOutput, 'prose_text') || genOutput,
+                              'prose'
+                          )
+                    : null,
             context: {
                 ...scene,
                 rollingDialogueStats,
@@ -1643,9 +1648,9 @@ Pacing Register: ${sceneTarget.register.name} — ${sceneTarget.register.directi
 Reviewer Directive: Evaluate narrative pacing relative to this target and register. Do NOT penalize a scene for being concise if the register is TIGHT or LEAN, nor for being expansive if the register is RICH or EXPANSIVE.
 </scene_pacing_context>`;
 
-                return `${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
+                return `${getProseContext()}
 
-${getProseContext()}
+${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
 
 ${pacingNotice}
 
@@ -1793,32 +1798,56 @@ BEGIN PROSE CRITIQUE REVIEW`;
                     ? `<detected_slop_audit>\nThe following AI-slop defects, scene-closing tells, or clustered cliché patterns were detected in the draft below. Resolve hard defects and trailing scene-closers completely, and rework repeated fallbacks naturally:\n${formatSlopAuditForPrompt(prePolishSlopAudit, { maxItems: 12, includeSentences: true })}\n</detected_slop_audit>\n\n`
                     : '';
 
-                const canonicalInterviews = activeCast
-                    .filter(Boolean)
-                    .map((ch) => {
-                        const details = asRecord(ch.details);
-                        const rawInterview =
-                            asString(details.deep_profile) ||
-                            asString(ch.interview_psychology) ||
-                            asString(ch.deep_profile) ||
-                            asString(details.personality);
-                        if (!rawInterview || rawInterview.length < 20) return '';
-                        return `<character_canonical_voice name="${ch.name || 'Character'}">
-${rawInterview}
-</character_canonical_voice>`;
-                    })
-                    .filter(Boolean)
-                    .join('\n\n');
+                const polishSeqNum = Number(sequenceData?.number || seq + 1) || 1;
+                const sanitizedPolishCast = sanitizeActiveCast(
+                    activeCast as unknown as ProseContextCastMember[],
+                    unrevealedSecretsAt(
+                        storyToUse as unknown as ProseContextStoryInput,
+                        polishSeqNum
+                    )
+                );
+                const canonicalInterviews = buildCanonicalInterviewsBlock(sanitizedPolishCast, {
+                    includeSheets: false,
+                    includeMandate: false,
+                    includeVocalCadence: true
+                });
 
                 const modeRec = narrativeModeObj as unknown as Record<string, unknown>;
                 const modeName = asString(modeRec?.name);
+                const modeCategory = asString(modeRec?.category);
                 const vsObj = asOptionalRecord(scene.value_shift);
+                const polishSequences = asArray<Record<string, unknown>>(storyToUse.sequences);
+                const polishSeqScenes = getSequenceScenesList(
+                    storyToUse as Record<string, unknown>,
+                    seq
+                );
+                const polishActDef = resolveNarrativeActForSequence(
+                    seq,
+                    polishSequences,
+                    sequenceData
+                );
+                const polishSeqDef = resolveNarrativeSequenceForIndex(
+                    seq,
+                    polishSequences,
+                    sequenceData
+                );
+                const polishActAndSeqXml = formatActiveActAndSequenceXml(
+                    polishActDef,
+                    polishSeqDef,
+                    polishSeqScenes.length > 0
+                        ? { sceneIndex: s, totalScenes: polishSeqScenes.length }
+                        : undefined
+                );
 
+                // The voices are the same scene after scene, so they open the prompt and stay cached.
                 const polishPrompt = `
+${canonicalInterviews}
+${polishActAndSeqXml}
+
 ${
     enableNarrativeLenses && narrativeModeObj
         ? `<active_scene_narrative_style>
-- Style Identifier: ${activeModeId}
+- Style Identifier: ${activeModeId}${modeCategory ? `\n- Category: ${modeCategory}` : ''}
 - Style Overview: ${narrativeModeObj.context || 'Dynamic stylistic lens'}
 - Stylistic Cadence & Pacing Directives:
 ${injectionPrompt || narrativeModeObj.prompt || 'Balance pacing and interiority.'}
@@ -1832,8 +1861,7 @@ Scene Pacing Tempo: ${asString(scene.scene_pacing_tempo) || 'Melodic sentence rh
 Value Shift: ${asString(scene.start_valence || vsObj?.start_state) || 'Start'} -> ${asString(scene.end_valence || vsObj?.end_state) || 'End'}
 </scene_blueprint>
 
-${canonicalInterviews ? `<canonical_character_interview_voice>\n${canonicalInterviews}\n</canonical_character_interview_voice>\n` : ''}
-${prePolishSlopBlock}<draft_prose>
+${contentDialXml(storyToUse.content_dial)}${prePolishSlopBlock}<draft_prose>
 ${finalProseText}
 </draft_prose>
 ${
@@ -1893,6 +1921,68 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                 console.warn(
                     '[writeSceneProse] Style & sensory polish pass warning, continuing with draft:',
                     polishErr
+                );
+            }
+        }
+
+        // SECRET LEAK CHECK: a second reader looks for an unrevealed secret told in other words.
+        if (finalProseText) {
+            const leakCheck = await checkSceneForSecretLeaks(ctx, {
+                story: storyToUse as PipelineStory,
+                sequenceNumber: Number(sequenceData?.number || seq + 1),
+                prose: finalProseText,
+                isAudioDrama: isAudioDramaStory,
+                label: `Secret Leak Check (Sequence ${seq + 1}, Scene ${s + 1})`
+            });
+            if (leakCheck.leaks.length > 0) {
+                finalProseText = leakCheck.prose;
+                ctx.logPipelineValidation(
+                    `Secret Leak Check (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    leakCheck.fixed,
+                    leakCheck.leaks.map((leak) => `"${leak.quote}"${leak.why ? `: ${leak.why}` : ''}`),
+                    null,
+                    {
+                        tierName: 'Secret Leak Judge',
+                        type: 'secret_leak',
+                        actionTaken: leakCheck.fixed
+                            ? 'Rewrote the passages that gave a secret away.'
+                            : 'Could not rewrite them; the scene is kept as written.'
+                    }
+                );
+                if (!leakCheck.fixed) {
+                    ctx.showToast(
+                        `Sequence ${seq + 1}, Scene ${s + 1} may give away a secret before its reveal.`,
+                        'warning',
+                        { goTo: 'logs' }
+                    );
+                }
+            }
+        }
+
+        // DEAD CHARACTER CHECK: in code first; a model call only when the scene names the dead.
+        if (finalProseText) {
+            const deadLabel = `Dead Character Check (Sequence ${seq + 1}, Scene ${s + 1})`;
+            const deadCheck = await checkSceneForTheDead(ctx, {
+                story: storyToUse as never,
+                scene,
+                prose: finalProseText,
+                label: deadLabel
+            });
+            if (deadCheck.named.length > 0) {
+                finalProseText = deadCheck.prose;
+                const fixedAll = deadCheck.rewritten > 0;
+                ctx.logPipelineValidation(
+                    deadLabel,
+                    true,
+                    [`Named in ${deadCheck.flagged} paragraph(s): ${deadCheck.named.join(', ')}`],
+                    null,
+                    {
+                        tierName: 'Dead Character Check',
+                        type: 'dead_character',
+                        actionTaken: fixedAll
+                            ? `Rewrote ${deadCheck.rewritten} paragraph(s) that had the dead alive.`
+                            : 'The paragraphs agree with the record, or could not be rewritten; the scene is kept as written.'
+                    }
                 );
             }
         }
@@ -2040,7 +2130,8 @@ ${auditLines}
                     {
                         sequence: Number(sequenceData?.number || 1),
                         scene: s + 1,
-                        act: asString(sequenceData?.parent_act)
+                        act: asString(sequenceData?.parent_act),
+                        includeRecentEvents: true
                     }
                 );
                 const upcomingBoundaryForAudit = buildUpcomingBoundaryGuardInfo({
@@ -2098,6 +2189,32 @@ ${auditLines}
                 console.warn(
                     '[writeSceneProse] Continuity Auditor pass warning, proceeding with current draft:',
                     auditErr
+                );
+            }
+        }
+
+        // PHASE 4D: FULL-CAST NOVEL PERFORMANCE SHEET (the prose is not touched)
+        let performanceSheet: PerformanceSheet | null = null;
+        if (isFullCastStory(storyToUse) && finalProseText && finalProseText.length > 150) {
+            ctx.setLoadingStep(`Casting the lines of Sequence ${seq + 1}, Scene ${s + 1}...`);
+            const tagRes = await tagScenePerformance(ctx, {
+                proseText: finalProseText,
+                story: storyToUse,
+                seq,
+                s
+            });
+            if (tagRes) {
+                performanceSheet = tagRes.sheet;
+                ctx.logPipelineValidation(
+                    `Performance Tagger (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    true,
+                    `${tagRes.voiced} of ${tagRes.quotes} spoken lines given to a cast voice${tagRes.tagged ? '' : ' from the prose alone (the model gave no answer)'}.`,
+                    null,
+                    {
+                        tierName: 'Performance Tagger',
+                        type: 'performance_tagger',
+                        actionTaken: 'Stored the performance sheet beside the scene; prose unchanged.'
+                    }
                 );
             }
         }
@@ -2196,6 +2313,8 @@ ${auditLines}
             finalProseText = normalizeAudioDramaScript(finalProseText);
         }
 
+        // Checks above fail open, so a scene stopped part-way must not be archived as finished.
+        throwIfModelStopped();
         ctx.setLoadingStep('Final Agent: Archiving scene updates (Tier 6.4)...');
         const proseEntry: Record<string, unknown> = {
             final: finalProseText,
@@ -2216,7 +2335,10 @@ ${auditLines}
             const nextCharStates = { ...asRecord(prev.character_states) };
             if (Array.isArray(characterStateUpdates)) {
                 characterStateUpdates.forEach((u) => {
-                    const charName = asString(u?.character_name || u?.character || u?.name);
+                    const charName = resolveStateName(
+                        asString(u?.character_name || u?.character || u?.name),
+                        asArray<StateCastLike>(prev.cast)
+                    );
                     if (charName) {
                         nextCharStates[charName] = {
                             ...asRecord(nextCharStates[charName]),
@@ -2231,14 +2353,18 @@ ${auditLines}
             const nextSecretVault = Array.isArray(prev.secret_vault)
                 ? asArray<Record<string, unknown>>(prev.secret_vault).map((sec) => {
                       const sCopy = { ...sec };
-                      const revealAnchor = asRecord(sCopy.reveal_anchor);
-                      const revSeq = Number(revealAnchor.sequence_number || 0);
-                      const revScene = Number(revealAnchor.scene_number || 1);
                       if (
-                          revSeq === currentSeqNumForVault &&
-                          (revScene === currentSceneNumForVault ||
-                              revScene <= 0 ||
-                              Number(sCopy.reveal_target_sequence) === currentSeqNumForVault)
+                          isRevealDueThisBook(
+                              sCopy as Parameters<typeof isRevealDueThisBook>[0],
+                              asNumber(asRecord(prev.series).book_number, 0)
+                          ) &&
+                          isSecretRevealScene(
+                              sCopy,
+                              currentSeqNumForVault,
+                              currentSceneNumForVault,
+                              scene,
+                              scenesList.length
+                          )
                       ) {
                           sCopy.status = 'revealed';
                       }
@@ -2294,11 +2420,26 @@ ${auditLines}
                     ...asRecord(prev.prose),
                     [sId]: proseEntry
                 },
+                ...(performanceSheet
+                    ? {
+                          performance_sheets: {
+                              ...asRecord(prev.performance_sheets),
+                              [sId]: performanceSheet
+                          }
+                      }
+                    : {}),
                 character_states: nextCharStates
             };
         });
 
         let archivedStory = await runArchivistForScene(ctx, preArchivistStory, seq, s);
+
+        if (isFullCastStory(archivedStory) && finalProseText) {
+            archivedStory = ensureAudioDramaVoicesRegistered(
+                parseAudioDramaScript(sceneAudioText(archivedStory, seq, s, finalProseText)),
+                archivedStory as AudioStoryLike
+            ) as unknown as PipelineStory;
+        }
 
         if (asString(archivedStory.writing_mode) === 'audio_drama' && finalProseText) {
             const draftedScriptChunks = parseAudioDramaScript(finalProseText);
@@ -2312,7 +2453,6 @@ ${auditLines}
             const prevCast = asArray<Record<string, unknown>>(prev.cast);
             const archCast = asArray<Record<string, unknown>>(archivedStory.cast);
             const baseCast = archCast.length > 0 ? archCast : prevCast;
-            const userEditedMap = asRecord(prev.user_edited);
 
             const mergedCast: Record<string, unknown>[] = baseCast.map(
                 (c, cIdx): Record<string, unknown> => {
@@ -2323,67 +2463,54 @@ ${auditLines}
                     prevChar?.voice_seed ||
                     c.voice_seed ||
                     getDeterministicVoiceSeed({ name: cName }, prev as AudioStoryLike);
-                const isRefTextEdited = Boolean(
-                    prevChar?.user_edited_reference_text ||
-                        userEditedMap[`cast.${cIdx}.reference_text`] ||
-                        userEditedMap[`cast.${cName}.reference_text`]
-                );
+                const prevCastMember = prevChar as CastMember | undefined;
+                const isRefTextEdited = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'reference_text', cIdx)
+                    : false;
                 const resolvedRefText = isRefTextEdited
                     ? asString(prevChar?.reference_text) || asString(c.reference_text)
                     : asString(c.reference_text) || asString(prevChar?.reference_text);
-                const isCharEdited =
-                    prevChar &&
-                    Boolean(
-                        prevChar.is_user_edited ||
-                            prevChar.user_edited ||
-                            prevChar.user_edited_goals ||
-                            prevChar.user_edited_cadence ||
-                            prevChar.user_edited_flaw ||
-                            prevChar.user_edited_role ||
-                            prevChar.user_edited_reference_text ||
-                            userEditedMap[`cast.${cIdx}.goals`] ||
-                            userEditedMap[`cast.${cName}.goals`] ||
-                            userEditedMap[`cast.${cIdx}.core_desire`] ||
-                            userEditedMap[`cast.${cName}.core_desire`] ||
-                            userEditedMap[`cast.${cIdx}.vocal_cadence`] ||
-                            userEditedMap[`cast.${cName}.vocal_cadence`] ||
-                            userEditedMap[`cast.${cIdx}.reference_text`] ||
-                            userEditedMap[`cast.${cName}.reference_text`] ||
-                            userEditedMap[`cast.${cIdx}.role`] ||
-                            userEditedMap[`cast.${cName}.role`] ||
-                            userEditedMap[`cast.${cIdx}.flaw`] ||
-                            userEditedMap[`cast.${cName}.flaw`]
-                    );
+                const roleLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'role', cIdx)
+                    : false;
+                const desireLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'core_desire', cIdx)
+                    : false;
+                const flawLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'core_flaw', cIdx)
+                    : false;
+                const cadenceLocked = prevCastMember
+                    ? isCastFieldLocked(prev, prevCastMember, 'vocal_cadence', cIdx)
+                    : false;
+                const isCharEdited = Boolean(
+                    prevCastMember &&
+                        (isCastFieldLocked(prev, prevCastMember, 'all', cIdx) ||
+                            roleLocked ||
+                            desireLocked ||
+                            flawLocked ||
+                            cadenceLocked ||
+                            isRefTextEdited)
+                );
 
                 if (isCharEdited && prevChar) {
                     const prevDetails = asRecord(prevChar.details);
                     const archDetails = asRecord(c.details);
-                    const roleLocked = Boolean(
-                        prevChar.user_edited_role ||
-                            userEditedMap[`cast.${cIdx}.role`] ||
-                            userEditedMap[`cast.${cName}.role`]
-                    );
-                    const goalsLocked = Boolean(
-                        prevChar.user_edited_goals ||
-                            userEditedMap[`cast.${cIdx}.goals`] ||
-                            userEditedMap[`cast.${cName}.goals`]
-                    );
-                    const flawLocked = Boolean(
-                        prevChar.user_edited_flaw ||
-                            userEditedMap[`cast.${cIdx}.flaw`] ||
-                            userEditedMap[`cast.${cName}.flaw`]
-                    );
-                    const cadenceLocked = Boolean(
-                        prevChar.user_edited_cadence ||
-                            userEditedMap[`cast.${cIdx}.vocal_cadence`] ||
-                            userEditedMap[`cast.${cName}.vocal_cadence`]
-                    );
+                    const historyEntries = Array.isArray(archDetails.history_entries)
+                        ? archDetails.history_entries
+                        : Array.isArray(prevDetails.history_entries)
+                          ? prevDetails.history_entries
+                          : undefined;
+                    const storyEventEntries = Array.isArray(archDetails.story_event_entries)
+                        ? archDetails.story_event_entries
+                        : Array.isArray(prevDetails.story_event_entries)
+                          ? prevDetails.story_event_entries
+                          : undefined;
                     return {
                         ...prevChar,
                         ...c,
                         role: roleLocked ? prevChar.role : c.role || prevChar.role,
-                        core_desire: goalsLocked
-                            ? prevChar.core_desire || prevDetails.goals
+                        core_desire: desireLocked
+                            ? prevChar.core_desire
                             : c.core_desire || prevChar.core_desire,
                         core_flaw: flawLocked
                             ? prevChar.core_flaw
@@ -2393,8 +2520,6 @@ ${auditLines}
                             : c.vocal_cadence || prevChar.vocal_cadence,
                         voice_seed: resolvedSeed,
                         ...(resolvedRefText ? { reference_text: resolvedRefText } : {}),
-                        user_edited_cadence: cadenceLocked,
-                        user_edited_reference_text: isRefTextEdited,
                         details: {
                             ...archDetails,
                             ...prevDetails,
@@ -2402,12 +2527,9 @@ ${auditLines}
                             story_events:
                                 asString(archDetails.story_events) ||
                                 asString(prevDetails.story_events),
-                            goals: goalsLocked
-                                ? asString(prevDetails.goals) || asString(prevChar.core_desire)
-                                : asString(archDetails.goals) || asString(prevDetails.goals)
-                        },
-                        is_user_edited: true,
-                        user_edited: true
+                            ...(historyEntries ? { history_entries: historyEntries } : {}),
+                            ...(storyEventEntries ? { story_event_entries: storyEventEntries } : {})
+                        }
                     };
                 }
                 return {
@@ -2480,26 +2602,34 @@ ${auditLines}
                     ...asRecord(archivedStory.relationships)
                 },
                 continuity_ledger: archivedStory.continuity_ledger || prev.continuity_ledger || [],
-                knowledge_graph: archivedStory.knowledge_graph ||
-                    prev.knowledge_graph || { nodes: [], edges: [] },
                 epistemic_graph: archivedStory.epistemic_graph || prev.epistemic_graph,
                 secret_vault: archivedStory.secret_vault || prev.secret_vault || [],
-                event_log: archivedStory.event_log || prev.event_log || []
+                story_memory: archivedStory.story_memory || prev.story_memory,
+                story_so_far:
+                    archivedStory.story_so_far !== undefined
+                        ? archivedStory.story_so_far
+                        : prev.story_so_far
             };
         });
 
-        const mergedId = asString(finalMergedProseStory.id);
+        const syncedProseStory = await syncStorySoFarAfterScene(ctx, finalMergedProseStory, seq, s, {
+            isAutopilot: autoP
+        });
+
+        const mergedId = asString(syncedProseStory.id);
         if (mergedId) {
             try {
-                await storyStore.saveStory(mergedId, finalMergedProseStory);
+                await storyStore.saveStory(mergedId, syncedProseStory);
             } catch (saveErr) {
                 console.warn('Failed saving written prose to store:', saveErr);
             }
         }
 
         ctx.showToast('Full scene prose generated successfully!', 'success');
-        return finalMergedProseStory;
+        return syncedProseStory;
     } catch (e) {
+        // A Stop press is not a failure: leave quietly.
+        if (isModelStop(e)) throw e;
         const msg = extractErrorMessage(e);
         console.error('Scene prose writing failed:', e);
         ctx.showToast(`Scene prose writing failed: ${msg}`, 'error');

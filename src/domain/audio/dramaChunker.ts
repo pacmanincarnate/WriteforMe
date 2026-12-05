@@ -82,6 +82,7 @@ export interface Drama3Segment {
     splitReason: string;
     hasDialogue: boolean;
     isNarratorOnly: boolean;
+    boundaryBefore?: string;
 }
 
 /** Classifies a `[cue]` or `(cue)` string into a canonical vocal event or acting direction. */
@@ -255,6 +256,60 @@ export function estimateDramaTurnSeconds(turn: DramaTurnLike | null | undefined)
     return Math.max(1.2, +sec.toFixed(2));
 }
 
+interface EnrichedDramaTurn extends Record<string, unknown> {
+    turnIndex: number;
+    originalTurn: DramaTurnLike;
+    speaker: string;
+    speakerKey: string;
+    isNarrator: boolean;
+    cleanText: string;
+    vocalEvents: string[];
+    actingDirections: string[];
+    breezeText: string;
+    drama3Text: string;
+    rawSpoken: string;
+    wordCount: number;
+    paragraphIndex: number;
+    sourceLineIndex: number;
+    estimatedSec: number;
+}
+
+/** Expands long turns and enriches them with normalized text, tags, and estimated duration. */
+function enrichDramaTurns(turns: DramaTurnLike[]): EnrichedDramaTurn[] {
+    const expandedTurns: DramaTurnLike[] = [];
+    turns.forEach((t) => {
+        const subs = splitIntoSpokenSubTurns(t);
+        subs.forEach((s) => expandedTurns.push(s));
+    });
+
+    return expandedTurns.map((t, idx) => {
+        const isNarrator = !t.speaker || t.speaker.toLowerCase() === 'narrator';
+        const rawSrc = String(t.rawSpoken || t.drama3Text || t.spokenText || t.text || '');
+        const tagData = extractSpokenAndTags(rawSrc);
+        const words = (tagData.cleanText.match(/\b\w+\b/g) || []).length;
+        const spk = isNarrator ? 'Narrator' : t.speaker || 'Character';
+        const turnObj: EnrichedDramaTurn = {
+            turnIndex: idx,
+            originalTurn: t,
+            speaker: spk,
+            speakerKey: spk,
+            isNarrator,
+            cleanText: tagData.cleanText,
+            vocalEvents: tagData.vocalEvents,
+            actingDirections: tagData.actingDirections,
+            breezeText: tagData.breezeText,
+            drama3Text: tagData.drama3Text,
+            rawSpoken: rawSrc,
+            wordCount: words,
+            paragraphIndex: Number(t.paragraphIndex ?? 0),
+            sourceLineIndex: Number(t.sourceLineIndex ?? idx),
+            estimatedSec: 0
+        };
+        turnObj.estimatedSec = estimateDramaTurnSeconds(turnObj);
+        return turnObj;
+    });
+}
+
 /**
  * Segments parsed audio drama turns into cohesive 1-to-2 minute multi-character Drama-3 blocks
  * using Dynamic Programming to strongly prefer clean Narrator staging boundaries.
@@ -288,40 +343,9 @@ export function chunkAudioDramaTurns(
     const maxSpeakersPerChunk =
         typeof settings?.maxSpeakersPerChunk === 'number' && settings.maxSpeakersPerChunk > 0
             ? settings.maxSpeakersPerChunk
-            : 16;
+            : 4;
 
-    const expandedTurns: DramaTurnLike[] = [];
-    turns.forEach((t) => {
-        const subs = splitIntoSpokenSubTurns(t);
-        subs.forEach((s) => expandedTurns.push(s));
-    });
-
-    const enriched = expandedTurns.map((t, idx) => {
-        const isNarrator = !t.speaker || t.speaker.toLowerCase() === 'narrator';
-        const rawSrc = String(t.rawSpoken || t.drama3Text || t.spokenText || t.text || '');
-        const tagData = extractSpokenAndTags(rawSrc);
-        const words = (tagData.cleanText.match(/\b\w+\b/g) || []).length;
-        const spk = isNarrator ? 'Narrator' : t.speaker || 'Character';
-        const turnObj = {
-            turnIndex: idx,
-            originalTurn: t,
-            speaker: spk,
-            speakerKey: spk,
-            isNarrator,
-            cleanText: tagData.cleanText,
-            vocalEvents: tagData.vocalEvents,
-            actingDirections: tagData.actingDirections,
-            breezeText: tagData.breezeText,
-            drama3Text: tagData.drama3Text,
-            rawSpoken: rawSrc,
-            wordCount: words,
-            paragraphIndex: Number(t.paragraphIndex ?? 0),
-            sourceLineIndex: Number(t.sourceLineIndex ?? idx),
-            estimatedSec: 0
-        };
-        turnObj.estimatedSec = estimateDramaTurnSeconds(turnObj);
-        return turnObj;
-    });
+    const enriched = enrichDramaTurns(turns);
 
     const n = enriched.length;
     if (n === 0) return [];
@@ -332,7 +356,7 @@ export function chunkAudioDramaTurns(
     for (let k = 0; k < n; k++) {
         prefDur[k + 1] = prefDur[k] + enriched[k].estimatedSec;
         prefWords[k + 1] = prefWords[k] + enriched[k].wordCount;
-        allSceneSpeakers.add(enriched[k].speaker);
+        allSceneSpeakers.add(enriched[k].speaker.trim().toLowerCase());
     }
 
     const totalDur = prefDur[n];
@@ -345,8 +369,9 @@ export function chunkAudioDramaTurns(
         const speakerList: string[] = [];
         const speakerSeen = new Set<string>();
         for (const ct of chunkTurns) {
-            if (!speakerSeen.has(ct.speaker)) {
-                speakerSeen.add(ct.speaker);
+            const spkNorm = ct.speaker.trim().toLowerCase();
+            if (!speakerSeen.has(spkNorm)) {
+                speakerSeen.add(spkNorm);
                 speakerList.push(ct.speaker);
             }
         }
@@ -406,7 +431,7 @@ export function chunkAudioDramaTurns(
     for (let i = n - 1; i >= 0; i--) {
         const segSpeakers = new Set<string>();
         for (let j = i + 1; j <= n; j++) {
-            segSpeakers.add(enriched[j - 1].speaker);
+            segSpeakers.add(enriched[j - 1].speaker.trim().toLowerCase());
             const segDur = prefDur[j] - prefDur[i];
             const segWords = prefWords[j] - prefWords[i];
 
@@ -479,13 +504,72 @@ export function chunkAudioDramaTurns(
 }
 
 /**
- * Segments Standard Novel prose into cohesive 1-to-2 minute Drama-3 blocks voiced by
- * the Breeze-2 anchored Narrator, avoiding mid-dialogue splits.
+ * Splits parsed audio drama turns into individual single-turn Drama-3 segments
+ * (one speaker line or sub-turn per call) to resist multi-turn voice drift.
  */
-export function chunkNovelProseForDrama3(
-    proseText: unknown,
+export function chunkAudioDramaTurnsLineByLine(
+    turns: DramaTurnLike[] | null | undefined,
     settings: Drama3ChunkSettings = {}
 ): Drama3Segment[] {
+    if (!turns || turns.length === 0) return [];
+    const enriched = enrichDramaTurns(turns);
+    if (enriched.length === 0) return [];
+
+    const baseSeed = settings?.sceneSeed || 42;
+    return enriched.map((turn, idx) => {
+        const prev = idx > 0 ? enriched[idx - 1] : null;
+        let boundaryBefore: string | undefined;
+        if (prev) {
+            if (prev.isNarrator && turn.isNarrator && turn.paragraphIndex > prev.paragraphIndex) {
+                boundaryBefore = 'narration_paragraph';
+            } else if (prev.isNarrator !== turn.isNarrator) {
+                boundaryBefore = 'dialogue_narration';
+            }
+        }
+        return {
+            chunkId: `chunk_${String(idx).padStart(3, '0')}`,
+            type: 'drama3_multi',
+            engine: 'drama3_multi',
+            isMultiSpeakerSegment: false,
+            baseSeed,
+            turns: [turn],
+            speakers: [turn.speaker],
+            speaker: turn.speaker,
+            speakerKey: turn.speakerKey || turn.speaker,
+            emotion: null,
+            previewText: turn.cleanText,
+            text: turn.cleanText,
+            spokenText: turn.cleanText,
+            wordCount: turn.wordCount,
+            estimatedDurationSec: Math.round(turn.estimatedSec),
+            startsOnNarrator: turn.isNarrator,
+            splitReason: 'line_by_line',
+            hasDialogue: !turn.isNarrator,
+            isNarratorOnly: turn.isNarrator,
+            ...(boundaryBefore ? { boundaryBefore } : {})
+        };
+    });
+}
+
+interface EnrichedNovelUnit extends Record<string, unknown> {
+    turnIndex: number;
+    speaker: string;
+    speakerKey: string;
+    isNarrator: boolean;
+    cleanText: string;
+    breezeText: string;
+    drama3Text: string;
+    rawSpoken: string;
+    spokenText: string;
+    wordCount: number;
+    paragraphIndex: number;
+    hasQuotedDialogue: boolean;
+    isPureNarrative: boolean;
+    estimatedSec: number;
+}
+
+/** Strips markdown formatting from prose and splits it into sentence-bounded units for Drama-3. */
+function buildEnrichedNovelProseUnits(proseText: unknown): EnrichedNovelUnit[] {
     if (!proseText || typeof proseText !== 'string') return [];
     let plain = proseText.replace(/\r\n/g, '\n');
     plain = plain.replace(/^#+\s+/gm, '');
@@ -500,27 +584,6 @@ export function chunkNovelProseForDrama3(
     plain = plain.replace(/<[^>]+>/g, '');
     plain = plain.trim();
     if (!plain) return [];
-
-    const minSegmentSec =
-        typeof settings?.minSegmentSec === 'number' && settings.minSegmentSec > 0
-            ? settings.minSegmentSec
-            : 60;
-    const targetSegmentSec =
-        typeof settings?.targetSegmentSec === 'number' && settings.targetSegmentSec > 0
-            ? settings.targetSegmentSec
-            : 90;
-    const maxSegmentSec =
-        typeof settings?.maxSegmentSec === 'number' && settings.maxSegmentSec > 0
-            ? settings.maxSegmentSec
-            : 120;
-    const hardMaxSegmentSec =
-        typeof settings?.hardMaxSegmentSec === 'number' && settings.hardMaxSegmentSec > 0
-            ? settings.hardMaxSegmentSec
-            : 135;
-    const hardMaxChunkWords =
-        typeof settings?.maxChunkWords === 'number' && settings.maxChunkWords > 0
-            ? settings.maxChunkWords
-            : 285;
 
     const rawParagraphs = plain
         .split(/\n\s*\n+/)
@@ -554,7 +617,7 @@ export function chunkNovelProseForDrama3(
         if (buf) units.push({ text: buf, paragraphIndex: pIdx });
     });
 
-    const enriched = units.map((u, idx) => {
+    return units.map((u, idx) => {
         const cleanText = u.text;
         const words = (cleanText.match(/\b\w+\b/g) || []).length || 1;
         const hasQuotedDialogue = /["\u201c\u201d\u00ab\u00bb\u201e]/.test(cleanText);
@@ -578,9 +641,41 @@ export function chunkNovelProseForDrama3(
             estimatedSec
         };
     });
+}
+
+/**
+ * Segments Standard Novel prose into cohesive 1-to-2 minute Drama-3 blocks voiced by
+ * the Breeze-2 anchored Narrator, avoiding mid-dialogue splits.
+ */
+export function chunkNovelProseForDrama3(
+    proseText: unknown,
+    settings: Drama3ChunkSettings = {}
+): Drama3Segment[] {
+    const enriched = buildEnrichedNovelProseUnits(proseText);
+    if (enriched.length === 0) return [];
+
+    const minSegmentSec =
+        typeof settings?.minSegmentSec === 'number' && settings.minSegmentSec > 0
+            ? settings.minSegmentSec
+            : 60;
+    const targetSegmentSec =
+        typeof settings?.targetSegmentSec === 'number' && settings.targetSegmentSec > 0
+            ? settings.targetSegmentSec
+            : 90;
+    const maxSegmentSec =
+        typeof settings?.maxSegmentSec === 'number' && settings.maxSegmentSec > 0
+            ? settings.maxSegmentSec
+            : 120;
+    const hardMaxSegmentSec =
+        typeof settings?.hardMaxSegmentSec === 'number' && settings.hardMaxSegmentSec > 0
+            ? settings.hardMaxSegmentSec
+            : 135;
+    const hardMaxChunkWords =
+        typeof settings?.maxChunkWords === 'number' && settings.maxChunkWords > 0
+            ? settings.maxChunkWords
+            : 285;
 
     const n = enriched.length;
-    if (n === 0) return [];
 
     const prefDur = new Array<number>(n + 1).fill(0);
     const prefWords = new Array<number>(n + 1).fill(0);
@@ -694,4 +789,45 @@ export function chunkNovelProseForDrama3(
         cursor = cut;
     }
     return chunks;
+}
+
+/**
+ * Splits Standard Novel prose into individual paragraph/sentence-bounded Drama-3 units
+ * voiced by the Breeze-2 anchored Narrator to reduce long-pass voice drift.
+ */
+export function chunkNovelProseForDrama3LineByLine(
+    proseText: unknown,
+    settings: Drama3ChunkSettings = {}
+): Drama3Segment[] {
+    const enriched = buildEnrichedNovelProseUnits(proseText);
+    if (enriched.length === 0) return [];
+
+    const baseSeed = settings?.sceneSeed || 42;
+    return enriched.map((unit, idx) => {
+        const prev = idx > 0 ? enriched[idx - 1] : null;
+        const boundaryBefore =
+            prev && unit.paragraphIndex > prev.paragraphIndex ? 'narration_paragraph' : undefined;
+        return {
+            chunkId: `chunk_${String(idx).padStart(3, '0')}`,
+            type: 'drama3_multi',
+            engine: 'drama3_multi',
+            isMultiSpeakerSegment: false,
+            baseSeed,
+            turns: [unit],
+            speakers: ['Narrator'],
+            speaker: 'Narrator',
+            speakerKey: 'Narrator',
+            emotion: null,
+            previewText: unit.cleanText,
+            text: unit.cleanText,
+            spokenText: unit.cleanText,
+            wordCount: unit.wordCount,
+            estimatedDurationSec: Math.round(unit.estimatedSec),
+            startsOnNarrator: true,
+            splitReason: 'line_by_line',
+            hasDialogue: unit.hasQuotedDialogue,
+            isNarratorOnly: true,
+            ...(boundaryBefore ? { boundaryBefore } : {})
+        };
+    });
 }

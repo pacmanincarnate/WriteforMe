@@ -4,40 +4,33 @@ import {
     buildScenePlannerContinuityBlock,
     buildSequencePromptContext,
     buildUpcomingBoundaryGuardInfo,
+    isPreCatalystSequenceOneScene,
     cascadeInvalidateSourceAgent,
     commitEpistemicSceneDeltas,
     compareSceneCoordinates,
     compileActiveState,
     compileEpistemicAsymmetryAndIrony,
     ensureEpistemicGraph,
-    ensureEpistemicGraphAccessors,
     extractProseTextTail,
     findIntersectingBeliefsForConsolidation,
     formatArchivistBlueprintContext,
-    formatChoreographedBeatHistory,
     formatContinuityLedgerForPrompt,
     formatSceneCharactersList,
     formatSceneCoord,
-    formatSequenceCastProfiles,
-    getContinuityContext,
     getSequenceScenesList,
-    ingestSceneContinuityData,
     initEpistemicGraph,
-    initKnowledgeGraph,
     isBeliefActiveAt,
     isFactKnownAt,
-    logSemanticEvent,
     normalizeEntityId,
     normalizeEpistemicPropositionsMap,
     parseSceneCoordinates,
     projectFocalizedSubgraph,
-    querySemanticEventLog,
+    queryRecentSceneMemory,
     resolveEntityDisplayName,
     resolvePropositionMatch,
     rollbackEpistemicStateForScene,
     runContinuityAuditor,
     runEpistemicSleepCycle,
-    updateKnowledgeGraph,
     type ContinuityStoryState
 } from '@/domain/continuity';
 
@@ -130,29 +123,23 @@ describe('Continuity Domain: ledger', () => {
         ).toBe(true);
     });
 
-    it('ingests continuity data into the ledger and formats prompt context', () => {
+    it('formats active continuity ledger entries chronologically', () => {
         const story = makeSampleStoryState();
-        story.continuity_ledger = ingestSceneContinuityData(
+        story.continuity_ledger = [
             {
-                number: '1.1',
-                hard_facts_introduced: [
-                    {
-                        category: 'physical_state',
-                        key: 'elena_left_wrist',
-                        fact: 'Elena sprained her left wrist climbing the piling.',
-                        character: 'Elena Vance'
-                    }
-                ]
-            },
-            story
-        );
-        expect((story.continuity_ledger || []).length).toBeGreaterThan(0);
+                key: 'elena_left_wrist',
+                value: 'Elena sprained her left wrist climbing the piling.',
+                category: 'physical_state',
+                valid_from_act: 1,
+                valid_from_sequence: 1,
+                valid_from_scene: 1,
+                entity_id: 'Elena Vance',
+                status: 'active'
+            }
+        ];
 
-        const formatted = formatContinuityLedgerForPrompt(story);
+        const formatted = formatContinuityLedgerForPrompt(story, '2.1');
         expect(formatted).toContain('Elena');
-
-        const legacyCtx = getContinuityContext(story, '2.1');
-        expect(typeof legacyCtx).toBe('string');
     });
 });
 
@@ -160,7 +147,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
     it('initializes, projects, compiles asymmetry, rolls back, cascades invalidation, and archives secrets', () => {
         expect(normalizeEntityId('Elena Vance')).toBe('char_elena_vance');
         const story = makeSampleStoryState();
-        expect(resolveEntityDisplayName('char_elena_vance', story)).toBe('Elena Vance');
+        expect(resolveEntityDisplayName('char_elena', story)).toBe('Elena Vance');
 
         const rawGraph = initEpistemicGraph(story);
         expect(rawGraph.entities.meta_reader).toBeDefined();
@@ -171,7 +158,6 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         expect(normalizedProps.p1.claim_text).toBe('Marcus forged the seal');
 
         const graph = ensureEpistemicGraph(story);
-        ensureEpistemicGraphAccessors(graph);
         expect(resolvePropositionMatch('sec_forged_manifest', graph)?.id).toContain('sec_forged_manifest');
 
         const projection = projectFocalizedSubgraph(story, {
@@ -179,7 +165,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
             partnerCharIds: ['Marcus Cole'],
             sceneCoord: '1.1'
         });
-        expect(projection.cleanPov).toBe('char_elena_vance');
+        expect(projection.cleanPov).toBe('char_elena');
 
         const compiled = compileEpistemicAsymmetryAndIrony(
             projection,
@@ -191,22 +177,22 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
 
         graph.holds_belief_edges.push({
             id: 'hb_liar_1',
-            holder_id: 'char_elena_vance',
+            holder_id: 'char_elena',
             proposition_id: 'prop_sec_forged_manifest_truth',
             stance: 'BELIEVES_TRUE',
             confidence: 0.9,
             source_type: 'TOLD_BY_AGENT',
-            source_agent_id: 'char_marcus_cole',
+            source_agent_id: 'char_marcus',
             acquired_at_scene: '1.1',
             invalidated_at_scene: null,
             emotional_charge: 0.2
         });
-        const cascaded = cascadeInvalidateSourceAgent(graph, 'char_elena_vance', 'char_marcus_cole', '1.2', story);
+        const cascaded = cascadeInvalidateSourceAgent(graph, 'char_elena', 'char_marcus', '1.2', story);
         expect(cascaded.length).toBeGreaterThanOrEqual(1);
 
         graph.holds_belief_edges.push({
             id: 'hb_test_12',
-            holder_id: 'char_elena_vance',
+            holder_id: 'char_elena',
             proposition_id: 'prop_temp',
             stance: 'SUSPECTS_TRUE',
             confidence: 0.5,
@@ -226,9 +212,9 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         const graph = ensureEpistemicGraph(story);
         graph.propositions.prop_marcus_coat = {
             id: 'prop_marcus_coat',
-            subject_id: 'char_elena_vance',
+            subject_id: 'char_elena',
             predicate: 'OBSERVED',
-            object_id: 'char_marcus_cole',
+            object_id: 'char_marcus',
             claim_text: 'Marcus hid stained dock gloves inside his coat.',
             benign_behavioral_tell: 'Keeps right pocket buttoned.',
             benign_cover_interpretation: 'Cold evening breeze.',
@@ -240,7 +226,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         };
         graph.holds_belief_edges.push({
             id: 'hb_elena_prev',
-            holder_id: 'char_elena_vance',
+            holder_id: 'char_elena',
             proposition_id: 'prop_marcus_coat',
             stance: 'SUSPECTS_TRUE',
             confidence: 0.45,
@@ -251,7 +237,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
         });
         graph.propositions.prop_marcus_stamp = {
             id: 'prop_marcus_stamp',
-            subject_id: 'char_marcus_cole',
+            subject_id: 'char_marcus',
             predicate: 'POSSESSED',
             object_id: 'sec_forged_manifest',
             claim_text: 'Marcus carried the brass customs stamp.',
@@ -266,7 +252,7 @@ describe('Continuity Domain: GESM epistemicGraph', () => {
 
         const intersections = findIntersectingBeliefsForConsolidation(
             graph,
-            'char_elena_vance',
+            'char_elena',
             ['prop_marcus_stamp'],
             '1.2',
             story
@@ -330,44 +316,30 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
         expect(boundary.xmlBlock).toContain('Locked Office');
 
         expect(
-            formatChoreographedBeatHistory([
-                {
-                    initiator: 'Elena',
-                    reactor: 'Marcus',
-                    action: 'Elena crouches beside the charred hull.',
-                    reaction: 'Marcus checks the pier shadows.'
-                }
-            ])
-        ).toContain('Elena crouches');
-
-        expect(formatSequenceCastProfiles(story, { scene_cast: ['Elena Vance'] })).toContain('Elena Vance');
-        expect(
             formatArchivistBlueprintContext({
                 hard_facts_introduced: [{ category: 'Prop', key: 'Key', fact: 'Brass customs key locked in safe.' }]
             })
         ).toContain('Brass customs key');
     });
 
-    it('updates KnowledgeGraph, queries Semantic Event Log, compiles active state, and runs Continuity Auditor', async () => {
+    it('queries recent scene memory, compiles active state, and runs Continuity Auditor', async () => {
         const story = makeSampleStoryState();
-        const kg = initKnowledgeGraph(story);
-        expect(kg.nodes.length).toBeGreaterThanOrEqual(2);
-
-        const nextKg = updateKnowledgeGraph(story, {
-            nodes: [{ id: 'loc_pier_4', type: 'location', name: 'Pier Four', status: 'soaked' }],
-            edges: [{ source: 'Elena Vance', target: 'Marcus Cole', type: 'suspicion', details: 'Guarded trust' }]
-        });
-        expect(nextKg.nodes.some((n) => n.name === 'Pier Four')).toBe(true);
-        story.knowledge_graph = nextKg;
-
-        story.event_log = logSemanticEvent(story, {
-            scene_id: '1.1',
-            sequence: 1,
-            scene: 1,
-            summary: 'Elena recovered a soaked shipping tag at Pier Four.',
-            entities_involved: ['Elena Vance', 'Pier Four']
-        });
-        expect(querySemanticEventLog(story, { entityNames: ['Elena Vance'] })).toHaveLength(1);
+        story.story_memory = {
+            acts: {},
+            sequences: {},
+            scenes: {
+                '1-1': {
+                    key: '1-1',
+                    seqIdx: 1,
+                    sceneIdx: 1,
+                    sceneNumber: '1.1',
+                    title: 'Pier Four',
+                    synopsis: 'Elena recovered a soaked shipping tag at Pier Four.',
+                    updatedAt: 1
+                }
+            }
+        };
+        expect(queryRecentSceneMemory(story, { entityNames: ['Elena'] })).toHaveLength(1);
 
         const activeState = compileActiveState(story, { setting: 'Pier Four', characters_present: ['Elena Vance', 'Marcus Cole'] }, []);
         expect(activeState).toContain('<active_state>');
@@ -390,5 +362,180 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
         expect(auditRes.status).toBe('PATCHED');
         expect(auditRes.patchesApplied).toBe(1);
         expect(auditRes.prose).toContain('gripping the cold iron railing');
+    });
+
+    it('includes <sequence_craft_elevation_guide> in sequence context and gates Sequence 1 pre-catalyst upcoming events', () => {
+        const seq1Scenes = [
+            {
+                number: '1.1',
+                title: 'Morning Ledger',
+                pov_character: 'Elena Vance',
+                setting: 'Harbor Customs Desk',
+                scene_events: 'Elena reconciles routine shipping manifests before dawn.',
+                exit_hook: 'A courier knocks on the frosted glass door.'
+            },
+            {
+                number: '1.2',
+                title: 'The Burned Manifest',
+                pov_character: 'Elena Vance',
+                setting: 'Pier Four Warehouse',
+                scene_events: 'The inciting disruption strikes when Elena discovers a smuggled ledger naming her brother.',
+                exit_hook: 'Heavy boots echo outside the warehouse.'
+            }
+        ];
+        const seq2Scenes = [
+            {
+                number: '2.1',
+                title: 'Refusal at the Quay',
+                pov_character: 'Elena Vance',
+                setting: 'Old Breakwater',
+                scene_events: 'Elena debates burning the ledger before dawn.',
+                exit_hook: 'Her brother signals from the trawler.'
+            }
+        ];
+
+        const storyToUse: ContinuityStoryState = {
+            title: 'The Salt Ledger',
+            acts: [
+                {
+                    number: 1,
+                    title: 'Act I: Ordinary Harbor',
+                    description: 'Establish status quo and inciting disruption'
+                }
+            ],
+            sequences: [
+                {
+                    number: 1,
+                    parent_act: 1,
+                    title: 'Status Quo & Inciting Incident',
+                    summary: 'Elena works the customs desk until a burned manifest upends her routine.',
+                    tension_arc: 'Calm routine shattered by sudden discovery',
+                    scenes: seq1Scenes
+                },
+                {
+                    number: 2,
+                    parent_act: 1,
+                    title: 'Predicament & Debate',
+                    summary: 'Elena weighs hiding the ledger against confronting the syndicate.',
+                    tension_arc: 'Mounting reluctance and impossible choice',
+                    scenes: seq2Scenes
+                }
+            ],
+            scenes: {
+                '0': seq1Scenes,
+                '1': seq2Scenes
+            }
+        };
+
+        const seqContext = buildSequencePromptContext(
+            storyToUse,
+            {},
+            storyToUse.acts as Array<Record<string, unknown>>,
+            1,
+            []
+        );
+        expect(seqContext).toContain('<sequence_craft_elevation_guide>');
+        expect(seqContext).toContain('Sequence 1');
+
+        const sequences = storyToUse.sequences ?? [];
+        expect(
+            isPreCatalystSequenceOneScene({
+                storyToUse,
+                seq: 0,
+                s: 0,
+                effectiveScenes: seq1Scenes,
+                effectiveSeqData: sequences[0]
+            })
+        ).toBe(true);
+
+        expect(
+            isPreCatalystSequenceOneScene({
+                storyToUse,
+                seq: 0,
+                s: 1,
+                effectiveScenes: seq1Scenes,
+                effectiveSeqData: sequences[0]
+            })
+        ).toBe(false);
+
+        expect(
+            isPreCatalystSequenceOneScene({
+                storyToUse,
+                seq: 1,
+                s: 0,
+                effectiveScenes: seq2Scenes,
+                effectiveSeqData: sequences[1]
+            })
+        ).toBe(false);
+
+        const gatedGuard = buildUpcomingBoundaryGuardInfo({
+            storyToUse,
+            seq: 0,
+            s: 0,
+            scene: seq1Scenes[0],
+            sequenceData: sequences[0],
+            scenesList: seq1Scenes
+        });
+        expect(gatedGuard.isSequenceBoundary).toBe(false);
+        expect(gatedGuard.xmlBlock).toContain('Pier Four Warehouse');
+        expect(gatedGuard.xmlBlock).toContain('Elena Vance');
+        expect(gatedGuard.xmlBlock).toContain('A courier knocks on the frosted glass door.');
+        expect(gatedGuard.xmlBlock).not.toContain('inciting disruption strikes');
+
+        const catalystGuard = buildUpcomingBoundaryGuardInfo({
+            storyToUse,
+            seq: 0,
+            s: 1,
+            scene: seq1Scenes[1],
+            sequenceData: sequences[0],
+            scenesList: seq1Scenes
+        });
+        expect(catalystGuard.isSequenceBoundary).toBe(true);
+        expect(catalystGuard.xmlBlock).toContain('Elena debates burning the ledger before dawn.');
+    });
+
+    it('derives fallback sceneCoord from scopeOpts in compileActiveState when scene.number lacks a dot', () => {
+        const story = makeSampleStoryState();
+        (story.secret_vault![0] as Record<string, unknown>).reveal_anchor = {
+            act_number: 2,
+            sequence_number: 5,
+            scene_number: 2,
+            trigger_condition: 'Midnight dock confrontation'
+        };
+        story.scenes = {
+            ...story.scenes,
+            '4': [
+                { title: 'Dock Approach', characters_present: ['Elena Vance', 'Marcus Cole'] },
+                { title: 'Midnight Vault', characters_present: ['Elena Vance', 'Marcus Cole'] }
+            ]
+        };
+
+        const bridgeSceneState = compileActiveState(
+            story,
+            {
+                title: 'Bridge Scene Without Number',
+                pov_character: 'Elena Vance',
+                setting: 'Midnight Vault',
+                dominant_narrative_mode: 'SUSPENSE',
+                characters_present: ['Elena Vance', 'Marcus Cole']
+            },
+            [],
+            { act: 2, sequence: 5, scene: 2 }
+        );
+        expect(bridgeSceneState).toContain('MANDATORY REVELATION EVENT');
+
+        const earlySceneState = compileActiveState(
+            story,
+            {
+                title: 'Bridge Opening',
+                pov_character: 'Elena Vance',
+                setting: 'Dock Approach',
+                dominant_narrative_mode: 'SUSPENSE',
+                characters_present: ['Elena Vance', 'Marcus Cole']
+            },
+            [],
+            { act: 2, sequence: 5, scene: 1 }
+        );
+        expect(earlySceneState).not.toContain('MANDATORY REVELATION EVENT');
     });
 });

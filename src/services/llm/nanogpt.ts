@@ -4,6 +4,7 @@
  * (preserving always-thinking GLM models), JSON mode, and native tool calling.
  */
 
+import { CLOUD_API_URLS, DEFAULT_LLM_MODELS } from '@/config';
 import { fetchWithTimeout } from '@/services/http';
 import { cleanJson, extractReasoningAndContent } from '@/utils';
 import {
@@ -13,6 +14,7 @@ import {
     type OpenAICompatibleFullResult,
     type OpenAIToolCall
 } from './types';
+import { modelStopSignal } from './stop';
 
 interface NanoGPTApiResponse {
     error?: { message?: string };
@@ -27,8 +29,9 @@ interface NanoGPTApiResponse {
         completion_tokens?: number;
         reasoning_tokens?: number;
         completion_tokens_details?: { reasoning_tokens?: number };
-        prompt_tokens_details?: { cached_tokens?: number };
+        prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
         cache_read_input_tokens?: number;
+        cache_creation_input_tokens?: number;
     };
 }
 
@@ -46,7 +49,7 @@ export async function callNanoGPT(
 
         const opts: LlmCallOptions = typeof options === 'object' && options !== null ? options : {};
 
-        const modelId = model || 'gpt-4o';
+        const modelId = model || DEFAULT_LLM_MODELS.nanogpt;
         const messages: LlmChatMessage[] =
             opts.messages && Array.isArray(opts.messages)
                 ? opts.messages
@@ -103,14 +106,15 @@ export async function callNanoGPT(
         payload.max_completion_tokens = targetMaxTokens;
 
         const response = await fetchWithTimeout(
-            'https://nano-gpt.com/api/v1/chat/completions',
+            CLOUD_API_URLS.nanoGptChat,
             {
                 method: 'POST',
                 headers: {
                     Authorization: `Bearer ${key}`,
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
+                signal: modelStopSignal()
             },
             opts.timeout
         );
@@ -262,6 +266,12 @@ export async function callNanoGPT(
                     Number(
                         usage.prompt_tokens_details?.cached_tokens ??
                             usage.cache_read_input_tokens ??
+                            0
+                    ) || 0,
+                cacheWriteTokens:
+                    Number(
+                        usage.prompt_tokens_details?.cache_write_tokens ??
+                            usage.cache_creation_input_tokens ??
                             0
                     ) || 0,
                 reasoningText,

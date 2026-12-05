@@ -6,6 +6,7 @@
  * & 4-Gate CI/CD verification), plus single-transaction execution and surgical/full rollback.
  */
 
+import { RETRY_LIMITS } from '@/config';
 import {
     applyManuscriptPatchToScene,
     compileAestheticConstitution,
@@ -48,6 +49,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { markRestorePoint } from './restorePoint';
 
 export interface RunEditorialHarnessOptions {
     mode?: 'full_pipeline' | 'review_only' | 'execute_plan';
@@ -153,7 +155,7 @@ function resolveWaveAgentPrompt(
 }
 
 /** Feedback rounds an edit gets before it is rolled back. */
-export const HARNESS_MAX_ATTEMPTS = 3;
+export const HARNESS_MAX_ATTEMPTS = RETRY_LIMITS.editorialHarnessMaxAttempts;
 
 export type HarnessTransactionStatus =
     | 'COMMITTED'
@@ -486,12 +488,14 @@ export async function runAutonomousEditorialHarness(
     const allDrafted = getDraftedStoryScenesList(baseStory as unknown as EditorialStoryInput);
     if (allDrafted.length === 0) {
         ctx.showToast(
-            'No drafted prose scenes found. Write at least one scene before running the Autonomous Editorial Harness.',
-            'warning'
+            'Write at least one scene before running the Autonomous Editorial Harness.',
+            'warning',
+            { goTo: 'writer' }
         );
         return null;
     }
 
+    await markRestorePoint(ctx, 'Before the editorial pass', baseStory);
     ctx.setIsRunningEditorialHarness?.(true);
     ctx.setLoading(true);
     ctx.setCurrentPipelineStep?.(21);

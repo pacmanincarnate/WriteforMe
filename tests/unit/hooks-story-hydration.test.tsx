@@ -46,10 +46,26 @@ describe('story hydration (pure)', () => {
         expect(() => backfillSceneDefaults({})).not.toThrow();
     });
 
-    it('keeps an explicit narrative mode', () => {
-        const story = { scenes: { '0': [{ dominant_narrative_mode: 'REFLECTION', title: 'A chase through the docks' }] } };
+    it('keeps an explicit narrative mode and redirects retired legacy modes', () => {
+        const story = {
+            scenes: {
+                '0': [
+                    { dominant_narrative_mode: 'REFLECTION', title: 'A chase through the docks' },
+                    { dominant_narrative_mode: 'CATHARTIC_INTIMACY', title: 'Together at last' },
+                    { dominant_narrative_mode: 'ORGANIC_EXPOSITION', title: 'Heist plan' },
+                    { dominant_narrative_mode: 'REVELATION', title: 'Mask off' },
+                    { dominant_narrative_mode: 'CUSTOM_NOIR', title: 'Rain on neon' }
+                ]
+            }
+        };
         backfillSceneDefaults(story);
-        expect(story.scenes['0'][0].dominant_narrative_mode).toBe('REFLECTION');
+        expect(story.scenes['0'].map((s) => s.dominant_narrative_mode)).toEqual([
+            'REFLECTION',
+            'INTIMACY_COORDINATOR',
+            'BASELINE_NEUTRAL',
+            'EMOTIONAL_RUPTURE',
+            'CUSTOM_NOIR'
+        ]);
     });
 
     it('hydrates a stored story with defaults, the given id and an epistemic graph', () => {
@@ -57,7 +73,7 @@ describe('story hydration (pure)', () => {
         const { story, worldPrimer, migrated } = hydrateStoredStory(stored, 'resolved');
         expect(story.id).toBe('resolved');
         expect(worldPrimer).toBe('primer');
-        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, graph_edges: [], continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, continuity_ledger: [], secret_vault: [] });
         expect((story.epistemic_graph as { propositions: unknown }).propositions).toBeDefined();
         expect((story.scenes as Record<string, Array<{ valence: number }>>)['0'][0].valence).toBe(3);
         expect(Array.isArray(migrated.lore)).toBe(true);
@@ -82,7 +98,7 @@ describe('story hydration (pure)', () => {
 
     it('prepares a library selection without building a graph or primer', () => {
         const story = prepareLibraryStorySelection(written('a'), 'picked');
-        expect(story).toMatchObject({ id: 'picked', relationships: {}, graph_edges: [], continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ id: 'picked', relationships: {}, continuity_ledger: [], secret_vault: [] });
         expect('world_primer' in story).toBe(false);
     });
 

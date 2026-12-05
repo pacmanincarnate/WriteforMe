@@ -18,6 +18,10 @@ import {
     type LoreSceneOption,
     type StudioFormField
 } from '@/components';
+import { VIEW_LABELS } from '@/config';
+
+import { LoreProposalsPanel } from './LoreProposalsPanel';
+import { WorldBuilderPanel, type WorldBuilderPanelProps } from './WorldBuilderPanel';
 
 export interface LoreItemRecord extends LoreEntryItem {
     id?: string;
@@ -43,6 +47,8 @@ export interface LoreOpenFormOptions {
     onSubmit?: (data: Record<string, string>) => void;
 }
 
+const LOREBOOK_ACCEPT = '.json,.lorebook,.png,.charx';
+
 export interface LoreViewProps {
     view: string;
     setView: (viewId: string) => void;
@@ -66,6 +72,10 @@ export interface LoreViewProps {
     isRebuildingRag: boolean;
     rebuildRagIndex: () => void | Promise<void>;
     handlePostGenLoreImport: (files: File[]) => void | Promise<void>;
+    /** Brings in a lorebook from another app. The button is hidden when this is not given. */
+    handleLorebookImport?: (file: File) => void | Promise<void>;
+    /** Builds a world from a pitch into lore proposals. The panel is hidden when this is not given. */
+    buildWorld?: WorldBuilderPanelProps['buildWorld'];
     ingestLore: (item: LoreItemRecord) => Promise<LoreItemRecord | null | undefined>;
     handleDeleteLore: (index: number) => void | Promise<void>;
     openEditModal: (title: string, currentVal: string, onSave: (val: string) => void) => void;
@@ -96,6 +106,8 @@ export function LoreView({
     isRebuildingRag,
     rebuildRagIndex,
     handlePostGenLoreImport,
+    handleLorebookImport,
+    buildWorld,
     ingestLore,
     handleDeleteLore,
     openEditModal,
@@ -173,7 +185,7 @@ export function LoreView({
                 const files = Array.from(e.dataTransfer?.files || []);
                 if (files.length) handlePostGenLoreImport(files);
             }}
-            className={`max-w-6xl mx-auto space-y-6 animate-fade-in pb-24 transition-all rounded-2xl ${
+            className={`max-w-7xl mx-auto space-y-6 animate-fade-in pb-24 transition-all rounded-2xl ${
                 isDraggingLoreTab ? 'ring-2 ring-gold/40 bg-gold-tint/10 p-2' : ''
             }`}
         >
@@ -186,7 +198,7 @@ export function LoreView({
                 selectedScene={selectedScene}
             />
             <div
-                className={`bg-surface p-6 sm:p-7 rounded-2xl border transition-all shadow-sm flex flex-col sm:flex-row justify-between sm:items-center gap-4 ${
+                className={`bg-surface p-6 sm:p-7 rounded-2xl border transition-all shadow-sm flex flex-col xl:flex-row justify-between xl:items-center gap-4 ${
                     isDraggingLoreTab
                         ? 'border-dashed border-2 border-gold bg-gold-tint/20'
                         : 'border-edge'
@@ -194,7 +206,7 @@ export function LoreView({
             >
                 <div>
                     <h2 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
-                        <Globe className="text-gold-ink" size={22} /> World Lore &amp; Story Archive
+                        <Globe className="text-gold-ink" size={22} /> {VIEW_LABELS.lore}
                         {ragStatus === 'indexing' && (
                             <span className="text-xs font-mono bg-gold-tint border border-gold-edge text-gold-ink px-2.5 py-0.5 rounded-full animate-pulse">
                                 Indexing...
@@ -206,12 +218,8 @@ export function LoreView({
                             </span>
                         )}
                     </h2>
-                    <p className="text-xs text-ink-500 mt-1">
-                        Ingest world bibles, dossiers, character bios, and archives (.txt, .md,
-                        .docx, .pdf, .epub, .json, .csv) into local RAG vector memory.
-                    </p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap">
                     <input
                         type="file"
                         id="postGenLoreFileInput"
@@ -233,6 +241,29 @@ export function LoreView({
                     >
                         <Upload size={14} /> Import Document
                     </button>
+                    {handleLorebookImport && (
+                        <>
+                            <input
+                                type="file"
+                                id="lorebookFileInput"
+                                accept={LOREBOOK_ACCEPT}
+                                className="hidden"
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (file) void handleLorebookImport(file);
+                                }}
+                            />
+                            <button
+                                onClick={() => document.getElementById('lorebookFileInput')?.click()}
+                                disabled={ragStatus === 'indexing'}
+                                className="text-xs bg-surface hover:bg-lift border border-edge-strong text-ink-700 font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50 cursor-pointer"
+                                title="Bring in a lorebook from SillyTavern, NovelAI, Agnai or RisuAI, or the one inside a character card. Each entry becomes a lore item."
+                            >
+                                <Upload size={14} /> Import Lorebook
+                            </button>
+                        </>
+                    )}
                     <button
                         onClick={handleAddFactClick}
                         disabled={ragStatus === 'indexing'}
@@ -258,6 +289,15 @@ export function LoreView({
                     </button>
                 </div>
             </div>
+
+            {buildWorld && <WorldBuilderPanel buildWorld={buildWorld} showToast={showToast} />}
+
+            <LoreProposalsPanel
+                story={story}
+                setStory={(updater) => setStory(updater)}
+                ingestLore={ingestLore}
+                showToast={showToast}
+            />
 
             {!story.lore || story.lore.length === 0 ? (
                 <div className="text-center py-14 border border-dashed border-edge-strong rounded-2xl bg-surface p-8 space-y-4 shadow-sm">
@@ -293,7 +333,7 @@ export function LoreView({
                                 type="text"
                                 value={loreSearch}
                                 onChange={(e) => setLoreSearch(e.target.value)}
-                                placeholder="Search lore topics or details..."
+                                placeholder="Search lore"
                                 className="w-full bg-inset border border-edge-strong rounded-lg pl-8 pr-3 py-1.5 text-xs text-ink-900 focus:border-gold outline-none font-mono"
                             />
                             <Search size={13} className="absolute left-2.5 top-2.5 text-ink-400" />

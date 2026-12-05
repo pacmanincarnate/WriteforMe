@@ -9,14 +9,14 @@
 
 import { useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { DEFAULT_SERVICE_URLS, TIMEOUTS_MS } from '@/config';
+import { isLocalKoboldUrl, isModelStop, resetUsageMeter, resumeModelCalls, stopModelCalls } from '@/services/llm';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
 /** Pause while another step is still finishing, and between steps so the UI can paint. */
 export const AUTOPILOT_BUSY_POLL_MS = 200;
 export const AUTOPILOT_STEP_GAP_MS = 500;
-const KOBOLD_PREFLIGHT_TIMEOUT_MS = 2000;
-const DEFAULT_KOBOLD_URL = 'http://localhost:5001';
 
 export interface UseAutopilotControlParams {
     continuousAutopilot: boolean;
@@ -57,6 +57,9 @@ export function useAutopilotControl<TPrefetch = unknown>({
             const next = !prev;
             continuousAutopilotRef.current = next;
             if (!next) {
+                // Stop means now: drop the model call in flight rather than wait it out. While a
+                // step is still unwinding, later calls are refused until the loop lets go.
+                stopModelCalls({ hold: isAutopilotStepRunningRef.current });
                 isAutopilotStepRunningRef.current = false;
                 setLoading(false);
                 prefetchCacheRef.current.clear();
@@ -71,9 +74,20 @@ export function useAutopilotControl<TPrefetch = unknown>({
 /** Checks that a local KoboldCPP server answers before a long run starts against it. */
 export async function isKoboldReachable(koboldUrl: string | null | undefined): Promise<boolean> {
     const targetUrl = normalizeKoboldUrl(koboldUrl);
+    if (isLocalKoboldUrl(targetUrl) && typeof window !== 'undefined') {
+        const bridge = window.ellipsisDesktopBackends;
+        if (bridge?.acquireGpuLease && bridge?.releaseGpuLease) {
+            const lease = await bridge.acquireGpuLease('llm', { koboldUrl: targetUrl }).catch(() => null);
+            if (lease?.ok && lease.value?.leaseId) {
+                await bridge.releaseGpuLease(lease.value.leaseId).catch(() => {});
+            }
+        } else if (bridge?.ensureKoboldRunning) {
+            await bridge.ensureKoboldRunning().catch(() => {});
+        }
+    }
     try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), KOBOLD_PREFLIGHT_TIMEOUT_MS);
+        const timer = setTimeout(() => controller.abort(), TIMEOUTS_MS.koboldPreflight);
         const response = await fetch(`${targetUrl}/v1/models`, { method: 'GET', signal: controller.signal });
         clearTimeout(timer);
         return response.ok;
@@ -83,7 +97,7 @@ export async function isKoboldReachable(koboldUrl: string | null | undefined): P
 }
 
 export function normalizeKoboldUrl(koboldUrl: string | null | undefined): string {
-    return (koboldUrl || DEFAULT_KOBOLD_URL).replace(/\/+$/, '');
+    return (koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp).replace(/\/+$/, '');
 }
 
 export interface UseAutopilotLoopParams {
@@ -97,7 +111,7 @@ export interface UseAutopilotLoopParams {
     koboldUrl: string | null | undefined;
     /** Runs one pipeline step. Resolves truthy while there is more of the story to generate. */
     runStep: () => Promise<unknown>;
-    showToast: (message: string, type?: string) => void;
+    showToast: (message: string, type?: string, options?: { goTo?: string }) => void;
     /** Called once each time a run ends, however it ended. */
     onRunEnded?: () => void;
 }
@@ -124,11 +138,14 @@ export function useAutopilotLoop({
         const runLoop = async (): Promise<void> => {
             if (!continuousAutopilot) return;
             continuousAutopilotRef.current = true;
+            // Caps count from the start of this run.
+            resetUsageMeter();
 
             if (apiProvider === 'koboldcpp' && !(await isKoboldReachable(koboldUrl))) {
                 showToast(
-                    `Could not connect to KoboldCPP at ${normalizeKoboldUrl(koboldUrl)}. Please ensure KoboldCPP is running locally before starting Autopilot.`,
-                    'error'
+                    `Could not connect to KoboldCPP at ${normalizeKoboldUrl(koboldUrl)}. Start KoboldCPP, or pick another provider, before starting Autopilot.`,
+                    'error',
+                    { goTo: 'settings' }
                 );
                 setContinuousAutopilot(false);
                 continuousAutopilotRef.current = false;
@@ -145,14 +162,19 @@ export function useAutopilotLoop({
                 try {
                     hasMore = await runStep();
                 } catch (err) {
-                    console.error('Continuous Autopilot error:', err);
-                    showToast(`Autopilot error: ${(err as Error).message}`, 'error');
+                    if (isModelStop(err)) {
+                        showToast('Autopilot stopped. The call in flight was cancelled.', 'info');
+                    } else {
+                        console.error('Continuous Autopilot error:', err);
+                        showToast(`Autopilot error: ${(err as Error).message}`, 'error');
+                    }
                     setContinuousAutopilot(false);
                     continuousAutopilotRef.current = false;
                     break;
                 } finally {
                     isAutopilotStepRunningRef.current = false;
                     setLoading(false);
+                    resumeModelCalls();
                 }
 
                 if (!hasMore || !continuousAutopilotRef.current || cancelled) break;

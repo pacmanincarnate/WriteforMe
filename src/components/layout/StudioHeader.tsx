@@ -1,13 +1,12 @@
 /**
  * @module components/layout/StudioHeader
  * Sticky top header with mobile menu trigger, Bookshelf/Story/View breadcrumbs,
- * LiveCreationIsland, Reader Mode trigger, Autopilot toggle, and Theme Switcher.
+ * LiveCreationIsland, Autopilot toggle, and Theme Switcher.
  */
 
 import React from 'react';
 import { LiveCreationIsland, type LiveCreationIslandProps } from '@/components/common';
-import { BookOpen, ChevronRight, Loader2, Menu, Moon, Sun, Zap } from '@/components/icons';
-import { VIEW_LABELS } from '@/config';
+import { ChevronRight, Feather, Loader2, Menu, Moon, Sun } from '@/components/icons';
 import type { Story } from '@/types';
 
 export interface StudioHeaderProps {
@@ -18,7 +17,6 @@ export interface StudioHeaderProps {
     toggleTheme: () => void;
     setIsSidebarOpen: (open: boolean) => void;
     refreshLibrary: () => void | Promise<void>;
-    enterReaderMode: (seqIdx?: number, sceneIdx?: number) => void;
     loading: boolean;
     loadingStep: string;
     continuousAutopilot: boolean;
@@ -41,7 +39,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     toggleTheme,
     setIsSidebarOpen,
     refreshLibrary,
-    enterReaderMode,
     loading,
     loadingStep,
     continuousAutopilot,
@@ -58,55 +55,51 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     if (view === 'reader') return null;
 
     return (
-        <header className="studio-top-header border-b border-edge backdrop-blur-md z-30 sticky top-0 shadow-2xs flex flex-col justify-center transition-all">
+        <header className="studio-top-header border-b border-edge backdrop-blur-md z-30 sticky top-0 shadow-2xs flex flex-col justify-center">
             <div
-                className="w-full flex items-center justify-between gap-3 overflow-x-auto overflow-y-hidden no-scrollbar touch-scroll touch-scroll-x py-2 px-2 md:px-6 min-w-0"
+                className="w-full flex items-center justify-between gap-3 overflow-x-auto overflow-y-hidden no-scrollbar touch-scroll touch-scroll-x py-2 md:py-0 md:h-full px-2 md:px-6 min-w-0"
                 style={{
                     WebkitOverflowScrolling: 'touch',
                     touchAction: 'pan-x pan-y',
                     overscrollBehaviorX: 'contain'
                 }}
                 onWheel={(e) => {
-                    if (e.deltaY && !e.deltaX && e.currentTarget.scrollWidth > e.currentTarget.clientWidth) {
+                    if (
+                        e.deltaY &&
+                        !e.deltaX &&
+                        e.currentTarget.scrollWidth > e.currentTarget.clientWidth
+                    ) {
                         e.currentTarget.scrollLeft += e.deltaY;
                     }
                 }}
             >
-                <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
                     <button
                         onClick={() => setIsSidebarOpen(true)}
-                        className="md:hidden text-ink-600 hover:text-ink-900 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-mist-100 hover:bg-wash border border-edge-strong transition-colors shrink-0 shadow-2xs cursor-pointer active:scale-95"
+                        className="md:hidden text-ink-600 hover:text-ink-900 p-2 min-h-[2.75rem] min-w-[2.75rem] flex items-center justify-center rounded-xl bg-mist-100 hover:bg-wash border border-edge-strong transition-colors shrink-0 shadow-2xs cursor-pointer active:scale-95"
                         aria-label="Open Navigation Menu"
                     >
                         <Menu size={18} />
                     </button>
 
                     {/* Breadcrumbs */}
-                    <div className="flex items-center gap-2 text-xs text-ink-500 shrink-0">
+                    <div className="flex items-center gap-2 text-xs text-ink-500 min-w-0">
                         <span
                             onClick={() => {
                                 setView('library');
                                 refreshLibrary();
                             }}
-                            className="hover:text-gold-ink cursor-pointer font-medium transition-colors whitespace-nowrap"
+                            className="hidden sm:inline hover:text-gold-ink cursor-pointer font-medium transition-colors whitespace-nowrap"
                         >
                             Bookshelf
                         </span>
-                        <ChevronRight size={12} className="text-ink-300 shrink-0" />
+                        <ChevronRight size={12} className="hidden sm:block text-ink-300 shrink-0" />
                         <span
                             onClick={() => setView('dashboard')}
-                            className="font-serif font-bold text-ink-900 hover:text-gold-ink cursor-pointer max-w-[140px] sm:max-w-[240px] truncate transition-colors whitespace-nowrap"
+                            className="font-serif font-bold text-ink-900 hover:text-gold-ink cursor-pointer min-w-0 max-w-[8.75rem] sm:max-w-[15rem] truncate transition-colors whitespace-nowrap"
                         >
                             {story.title || 'Untitled Novel'}
                         </span>
-                        {view !== 'writer' && (
-                            <>
-                                <ChevronRight size={12} className="text-ink-300 shrink-0" />
-                                <span className="font-mono text-xs text-gold-ink bg-gold-tint border border-gold-edge px-2.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 font-semibold whitespace-nowrap">
-                                    {VIEW_LABELS[view] || view.replace('_', ' ')}
-                                </span>
-                            </>
-                        )}
                     </div>
 
                     <LiveCreationIsland
@@ -134,17 +127,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     )}
                 </div>
 
-                {/* Header Actions: Reader Mode, Autopilot & Theme Switcher */}
+                {/* Header Actions: Autopilot & Theme Switcher */}
                 <div className="flex items-center gap-2 shrink-0 ml-auto pl-2 pr-1">
-                    <button
-                        onClick={() => enterReaderMode()}
-                        className="px-3 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 border shrink-0 bg-gold-tint hover:bg-gold-tint border-gold-edge text-gold-ink cursor-pointer"
-                        title="Enter Ebook Reading Mode"
-                    >
-                        <BookOpen size={13} />
-                        <span className="whitespace-nowrap">Reader</span>
-                    </button>
-
                     <button
                         onClick={() => {
                             if (!continuousAutopilot && view === 'setup') {
@@ -167,7 +151,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                             </>
                         ) : (
                             <>
-                                <Zap size={13} className="text-ember-600" />
+                                <Feather size={13} className="text-ember-600" />
                                 <span className="whitespace-nowrap">Autopilot</span>
                             </>
                         )}
@@ -176,7 +160,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     {/* THEME SWITCH BUTTON */}
                     <button
                         onClick={toggleTheme}
-                        className="p-2 min-h-[38px] min-w-[38px] rounded-full border border-edge-strong hover:border-edge-300 bg-surface text-ink-700 hover:text-ink-900 shadow-2xs hover:scale-105 active:scale-95 transition-all flex items-center justify-center shrink-0 cursor-pointer"
+                        className="p-2 min-h-[2.375rem] min-w-[2.375rem] rounded-full border border-edge-strong hover:border-edge-300 bg-surface text-ink-700 hover:text-ink-900 shadow-2xs hover:scale-105 active:scale-95 transition-all flex items-center justify-center shrink-0 cursor-pointer"
                         title={
                             theme === 'dark'
                                 ? 'Switch to Light Theme (Folio Bianca)'

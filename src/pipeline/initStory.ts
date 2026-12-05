@@ -4,16 +4,20 @@
  * Tier 0.2 Staggered Character Interviews, and Tier 1.1 Story Arc seeding.
  */
 
+import { isModelStop } from '@/services/llm';
+import { STORAGE_KEYS } from '@/config';
 import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
     getDeterministicVoiceSeed,
+    spokenSample,
     isValidQwenVoiceProfile,
     synthesizeQwenVoiceDesignProfile,
     synthesizeVoiceDesignProfile,
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { isCastFieldLocked, sanitizeInterviewTranscript, withShortRole } from '@/domain/cast';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { buildUploadLoreChunks, computeLoreFingerprint } from '@/domain/lore';
 import {
@@ -23,8 +27,10 @@ import {
 } from '@/domain/slop';
 import {
     buildGenreToneBlocks,
-    buildGenreToneStyleBlocks,
     computePacingRanges,
+    CONTENT_PRESETS,
+    contentDialFromPreset,
+    type ContentPreset,
     extractCharacterBrief,
     extractRelationship,
     formatLoreForPrompt,
@@ -32,8 +38,23 @@ import {
     parseStoryArcXml,
     parseStructuredGenre,
     parseStructuredStyle,
-    parseStructuredTone
+    parseStructuredTone,
+    readRememberedNarration
 } from '@/domain/story';
+import {
+    createSeriesOpener,
+    findSequelLead,
+    formatReturningInterviewBlock,
+    formatSeriesConceptRules,
+    formatSeriesContext,
+    isSeriesStory,
+    keepSeriesVaultEntries,
+    mergeCarriedCharacterStates,
+    mergeCarriedRelationships,
+    mergeReturningCast,
+    validateSequelLead
+} from '@/domain/series';
+import { createSerialInfo, formatSerialCastBlock } from '@/domain/serial';
 import { PROMPTS } from '@/prompts';
 import { logStore, storyStore } from '@/services/storage';
 import { isLocalProvider, type CastMember, type LoreItem, type Story } from '@/types';
@@ -47,6 +68,7 @@ import {
 } from '@/utils';
 import {
     asArray,
+    asNumber,
     asRecord,
     asString,
     extractErrorMessage,
@@ -54,8 +76,24 @@ import {
     type PipelineStory
 } from './context';
 import { repairBannedEntitiesWithAI } from './continuityPipeline';
+import { buildStoryArcGeneratorPrompt, buildStoryArcReviewerPrompt } from './arcAndActs';
+import { buildConceptNameBankBlock } from './nameBank';
 import { runAgentWithEscalation } from './escalation';
 import { distillLore, ingestLore, ingestLoreBatch } from './lorePipeline';
+import { applySeriesAfterArc, runSeriesArchitect } from './series';
+
+/** True for Book 2 onward of a series: a story seeded from a finished book. */
+function isSequelStory(story: PipelineStory | null | undefined): boolean {
+    return isSeriesStory(story) && asNumber(asRecord(story?.series).book_number, 1) > 1;
+}
+
+/** Reads the lead's name out of raw Tier 0.1 output without running the full cast parse. */
+function peekConceptLeadName(conceptOutput: string): string {
+    const briefs = extractTagList(extractTag(conceptOutput, 'character_briefs') || conceptOutput, 'brief');
+    const lead =
+        briefs.find((b) => /MAIN_CHARACTER/i.test(extractTag(b, 'corner_role'))) || briefs[0] || '';
+    return decodeXmlEntities(extractTag(lead, 'name') || '').trim();
+}
 
 export interface CreateStoryFromSetupOptions {
     navigateToOverview?: boolean;
@@ -80,6 +118,36 @@ interface RelationshipEntry {
     history: Array<{ chapter: string; change: string }>;
 }
 
+/** Saves a freshly built story document and makes it the active story. */
+export async function activateCreatedStory(
+    ctx: PipelineRuntimeContext,
+    newStoryId: string,
+    createdStory: PipelineStory
+): Promise<void> {
+    await storyStore.saveStory(newStoryId, createdStory);
+    await logStore.saveLogs(newStoryId, []);
+
+    const skipRef = ctx.getSkipNextIdbHydrationIdRef?.();
+    if (skipRef) skipRef.current = newStoryId;
+    const initMountRef = ctx.getIsInitialMountRef?.();
+    if (initMountRef) initMountRef.current = false;
+
+    ctx.setSelectedAct?.(null);
+    ctx.setSelectedSequence?.(null);
+    ctx.setSelectedScene?.(null);
+    ctx.setPromptLog?.([]);
+    const logHydratedRef = ctx.getIsLogHydratedRef?.();
+    if (logHydratedRef) logHydratedRef.current = true;
+    ctx.setWorldPrimer(null);
+
+    const snapshotsMap = ctx.getStorySnapshotsByIdMap?.();
+    if (snapshotsMap) snapshotsMap[newStoryId] = createdStory;
+    ctx.setStory(createdStory);
+    const hydratedRef = ctx.getHasHydratedStoryRef?.();
+    if (hydratedRef) hydratedRef.current = true;
+    ctx.setActiveStoryId?.(newStoryId);
+}
+
 /** Creates and persists a new Story document from the current Setup Wizard draft. */
 export async function createStoryEntityFromSetup(
     ctx: PipelineRuntimeContext,
@@ -92,9 +160,18 @@ export async function createStoryEntityFromSetup(
     const capturedTitle = (setupDraft.inputTitle || '').trim() || 'My New Story';
     const capturedAuthorNote = setupDraft.inputAuthorNote || '';
     const capturedWritingMode = setupDraft.inputWritingMode || 'novel';
+    const capturedContentPreset =
+        setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
+            ? (setupDraft.inputContentPreset as ContentPreset)
+            : null;
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';
+    const capturedSeriesOpener = Boolean(setupDraft.inputSeriesOpener);
+    const capturedSeriesTitle = (setupDraft.inputSeriesTitle || '').trim();
+    // A serial is always a series: each arc is one book of it.
+    const capturedSerial = Boolean(setupDraft.inputSerial);
+    const capturedSerialRotation = setupDraft.inputSerialRotation === 'ensemble' ? 'ensemble' : 'anchored';
 
     const newStoryId = `story_${Date.now()}`;
     const bookTypesMap = LENGTH_CONTROL.BOOK_TYPES as Record<
@@ -122,6 +199,7 @@ export async function createStoryEntityFromSetup(
         target_word_count: resolvedTargetWords,
         concept: conceptToUse,
         author_note: capturedAuthorNote,
+        ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
         lore: rawUploadChunks,
         threads: [
             {
@@ -149,7 +227,11 @@ export async function createStoryEntityFromSetup(
                 max: baselineSeqRanges.max,
                 justification: baselineSeqRanges.justification
             }
-        }
+        },
+        ...(capturedSeriesOpener || capturedSerial
+            ? { series: createSeriesOpener(capturedSeriesTitle, capturedTitle), open_threads: [] }
+            : {}),
+        ...(capturedSerial ? { serial: createSerialInfo({ rotation: capturedSerialRotation }) } : {})
     };
 
     const pendingSetupLore = ctx.getPendingSetupLoreMap?.();
@@ -175,28 +257,7 @@ export async function createStoryEntityFromSetup(
         // Ignore cleanup errors for untouched default placeholder
     }
 
-    await storyStore.saveStory(newStoryId, createdStory);
-    await logStore.saveLogs(newStoryId, []);
-
-    const skipRef = ctx.getSkipNextIdbHydrationIdRef?.();
-    if (skipRef) skipRef.current = newStoryId;
-    const initMountRef = ctx.getIsInitialMountRef?.();
-    if (initMountRef) initMountRef.current = false;
-
-    ctx.setSelectedAct?.(null);
-    ctx.setSelectedSequence?.(null);
-    ctx.setSelectedScene?.(null);
-    ctx.setPromptLog?.([]);
-    const logHydratedRef = ctx.getIsLogHydratedRef?.();
-    if (logHydratedRef) logHydratedRef.current = true;
-    ctx.setWorldPrimer(null);
-
-    const snapshotsMap = ctx.getStorySnapshotsByIdMap?.();
-    if (snapshotsMap) snapshotsMap[newStoryId] = createdStory;
-    ctx.setStory(createdStory);
-    const hydratedRef = ctx.getHasHydratedStoryRef?.();
-    if (hydratedRef) hydratedRef.current = true;
-    ctx.setActiveStoryId?.(newStoryId);
+    await activateCreatedStory(ctx, newStoryId, createdStory);
 
     ctx.clearSetupDraft?.();
 
@@ -258,6 +319,8 @@ export async function initStory(
                       .join('\n\n')
                 : '');
         delete pendingSetupLore[newStoryId];
+        // A sequel's lore was carried over already organised; it is not distilled again.
+        if (isSequelStory(baselineStory)) loreTextToUse = '';
         snapshotsMap[newStoryId] = baselineStory;
         if (!isAutopilot || !ctx.isAutopilotProtectedView?.()) ctx.setView?.('dashboard');
     } else if (
@@ -359,7 +422,8 @@ export async function initStory(
     const replaceFn = ctx.applyCascadingNameReplacements || domainApplyCascadingNameReplacements;
 
     try {
-        let finalPrompt = `<concept>${conceptToUse}</concept>`;
+        // Both series blocks are empty strings for a standalone story.
+        let finalPrompt = `${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>`;
         const primer =
             loreTextToUse && loreTextToUse.trim().length > 0
                 ? await distillLore(ctx, loreTextToUse, { storyId: newStoryId })
@@ -395,7 +459,17 @@ export async function initStory(
             }
         } else if (loreTextToUse && loreTextToUse.trim().length > 0) {
             finalPrompt += `\n\n<author_lore_notes>${loreTextToUse}</author_lore_notes>`;
+        } else if (isSequelStory(baselineStory) && asString(baselineStory.world_primer).trim()) {
+            finalPrompt += `\n\n<world_primer>${asString(baselineStory.world_primer)}</world_primer>`;
         }
+
+        // Real names for the story's time and place; empty when the name bank is off.
+        const nameBankBlock = await buildConceptNameBankBlock(ctx, {
+            story: baselineStory,
+            setting: `${conceptToUse}\n${authorNoteToUse || ''}`,
+            avoid: asArray<Record<string, unknown>>(baselineStory.cast).map((c) => asString(c.name))
+        });
+        if (nameBankBlock) finalPrompt += `\n\n${nameBankBlock}`;
 
         finalPrompt += `\n\n<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -432,12 +506,14 @@ Output Schema:
          C2: THE_CHALLENGER (The New Way / Foil who pushes C1 out of their shell)
          C3: THE_COMFORTER (The Safe Way / Warm validating ally who enables the Safety Habit)
          C4: THE_WARNING (The Cost / Opponent who took the Safety Habit too far)
-         C5-C6 (Optional): Additional supporting cast if needed. -->
+         C5-C6 (Optional): Additional supporting cast if needed.
+         <role> is ONLY a 1-3 word label (Protagonist, Ensemble Main, Antagonist, Love Interest, Mentor, Foil, Confidant, Supporting, Side, Minor). Never a sentence. The description of the character goes in <summary>. -->
     <brief>
       <id>C1</id>
       <name>Protagonist Name</name>
       <corner_role>MAIN_CHARACTER</corner_role>
-      <role>Protagonist. Role in the world, ordinary life, and primary conflict.</role>
+      <role>Protagonist</role>
+      <summary>Who they are: their place in the world, their ordinary life and their primary conflict (2-4 sentences).</summary>
       <core_flaw>Their Safety Habit (the believed lie or defense mechanism they rely on to protect themselves).</core_flaw>
       <why_it_makes_sense>Why this habit is understandable, sympathetic, and earned in their past or work.</why_it_makes_sense>
       <what_it_costs_them>The quiet toll, personal cost, or limitation this habit causes.</what_it_costs_them>
@@ -448,7 +524,8 @@ Output Schema:
       <id>C2</id>
       <name>Challenger Name</name>
       <corner_role>THE_CHALLENGER</corner_role>
-      <role>The Challenger / Foil / Love Interest. Pulls the protagonist out of their comfort zone.</role>
+      <role>Foil, Love Interest, Mentor or another 1-3 word label</role>
+      <summary>Who they are and how they pull the protagonist out of their comfort zone (2-4 sentences).</summary>
       <way_of_living>How they naturally live the opposite approach to C1's Safety Habit.</way_of_living>
       <why_it_is_appealing>Why their perspective is magnetic, refreshing, or challenging to C1.</why_it_is_appealing>
       <core_flaw>Their own distinct blind spot or personal struggle (never an infallible saint or therapist).</core_flaw>
@@ -459,7 +536,8 @@ Output Schema:
       <id>C3</id>
       <name>Comforter Name</name>
       <corner_role>THE_COMFORTER</corner_role>
-      <role>The Comforter / Safe Haven. Validates and comforts C1, but enables their limitation.</role>
+      <role>Confidant, Mentor, Supporting or another 1-3 word label</role>
+      <summary>Who they are and how they validate and comfort C1 while enabling their limitation (2-4 sentences).</summary>
       <shared_outlook>How they share, validate, or reinforce C1's Safety Habit.</shared_outlook>
       <why_they_are_tempting>The genuine warmth, loyalty, safety, or understanding they offer.</why_they_are_tempting>
       <the_hidden_trap>How their support quietly keeps C1 safe but trapped or stagnant.</the_hidden_trap>
@@ -471,7 +549,8 @@ Output Schema:
       <id>C4</id>
       <name>Warning Name</name>
       <corner_role>THE_WARNING</corner_role>
-      <role>The Warning / Living Mirror / Opponent. Shows what happens when the Safety Habit is taken too far.</role>
+      <role>Antagonist, Rival, Opponent or another 1-3 word label</role>
+      <summary>Who they are and how they show what happens when the Safety Habit is taken too far (2-4 sentences).</summary>
       <how_they_ended_up>How years of following this defensive path or extreme version shaped their life.</how_they_ended_up>
       <human_sympathy>Why they are deeply human and understandable rather than an arbitrary villain.</human_sympathy>
       <the_wake_up_call>The mirror they hold up to C1's future.</the_wake_up_call>
@@ -511,13 +590,39 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
             startedAt: Date.now()
         });
         ctx.setLoadingStep('Conceptual Development (Tier 0.1)...');
-        const conceptOutput = await ctx.callAI(
+        let conceptOutput = await ctx.callAI(
             finalPrompt,
             PROMPTS.conceptualDevelopment,
             false,
             'Conceptual Development (0.1)',
             'dev'
         );
+        const seriesReturningCast = isSequelStory(baselineStory)
+            ? asArray<Record<string, unknown> & { name: string }>(asRecord(baselineStory.series).returning_cast)
+            : [];
+        if (seriesReturningCast.length > 0) {
+            // A sequel's lead may change, but must be a character the series already knows.
+            const leadName = peekConceptLeadName(conceptOutput);
+            const leadKnown = seriesReturningCast.some(
+                (r) => r.name.trim().toLowerCase() === leadName.trim().toLowerCase()
+            );
+            if (leadName && !leadKnown) {
+                ctx.logPipelineValidation(
+                    'Series Lead Gate (Tier 0.1)',
+                    false,
+                    `The new lead "${leadName}" is not a returning character. Regenerating once.`,
+                    null,
+                    { tierName: 'Conceptual Development', type: 'structural_gate', actionTaken: 'Retrying Tier 0.1' }
+                );
+                conceptOutput = await ctx.callAI(
+                    `${finalPrompt}\n\n=== REVISION REQUESTED ===\nC1 (MAIN_CHARACTER) was "${leadName}", who is not in <returning_cast>. The lead of this book MUST be one of: ${seriesReturningCast.map((r) => r.name).join(', ')}. Use the exact name. New characters may fill other corners.`,
+                    PROMPTS.conceptualDevelopment,
+                    false,
+                    'Conceptual Development (0.1) - Series Lead Retry',
+                    'dev'
+                );
+            }
+        }
 
         const genre = extractTag(conceptOutput, 'genre_classification');
         const styleDesc = extractTag(conceptOutput, 'writing_style_description');
@@ -636,10 +741,11 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                             extractTag(b, 'the_wake_up_call') || ''
                         );
 
-                        return {
+                        return withShortRole({
                             id,
                             name: decodedName,
                             role: decodedRole,
+                            summary: decodeXmlEntities(extractTag(b, 'summary') || ''),
                             core_flaw: decodedFlaw,
                             core_desire: decodedDesire,
                             vocal_cadence: isValidQwenVoiceProfile(cleanedCadence)
@@ -668,7 +774,7 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                             how_they_ended_up: howEndedUp,
                             human_sympathy: humanSympathy,
                             the_wake_up_call: wakeUpCall
-                        };
+                        });
                     });
                     break;
                 }
@@ -808,6 +914,20 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                     : 'Falling back to legacy defaults'
             }
         );
+
+        if (seriesReturningCast.length > 0) {
+            startingCast = mergeReturningCast(startingCast, seriesReturningCast);
+            if (!validateSequelLead(startingCast, seriesReturningCast)) {
+                ctx.logPipelineValidation(
+                    'Series Lead Gate (Tier 0.1)',
+                    false,
+                    `The lead "${findSequelLead(startingCast)?.name || 'unknown'}" is new to the series. Sequels should be led by a returning character; review the cast.`,
+                    null,
+                    { tierName: 'Conceptual Development', type: 'structural_gate', actionTaken: 'Proceeding with the generated cast' }
+                );
+                ctx.showToast('Series: the new book is led by a character the series has not met before.', 'warning');
+            }
+        }
 
         const idToName: Record<string, string> = {};
         startingCast.forEach((c) => {
@@ -985,11 +1105,7 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                 physical_state: 'Baseline active condition',
                 emotional_state: c.core_flaw || 'Baseline tension',
                 location: 'Starting status quo',
-                goals: c.core_desire || '',
-                unresolved_tension: c.core_flaw || '',
-                held_items: [],
-                vocal_cadence: c.vocal_cadence || '',
-                relationships_status: {}
+                unresolved_tension: c.core_flaw || ''
             };
         });
 
@@ -1007,6 +1123,8 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
         const parsedStyleRec = asRecord(parsedStyleObj);
 
         const tier01Style = {
+            // The point of view and tense last picked on any story; nothing stored means the fallback.
+            ...readRememberedNarration(),
             genre: parsedGenreObj.primaryEngine || (genre ? stripXmlTags(genre) : 'Fiction'),
             genre_raw: genre,
             primary_engine: parsedGenreObj.primaryEngine,
@@ -1039,6 +1157,25 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
             ...uploadedLoreChunks
         ];
 
+        // A sequel starts from where the last book left its returning characters.
+        const seriesCarryover = isSequelStory(baselineStory)
+            ? asRecord(asRecord(baselineStory.series).carryover)
+            : null;
+        const startingCharacterStates = seriesCarryover
+            ? mergeCarriedCharacterStates(
+                  initialCharacterStates,
+                  seriesCarryover.character_states as Record<string, Record<string, unknown>> | undefined
+              )
+            : initialCharacterStates;
+        const startingRelationships = seriesCarryover
+            ? mergeCarriedRelationships(
+                  relationships as unknown as Record<string, Record<string, unknown>>,
+                  seriesCarryover.relationships as Record<string, Record<string, unknown>> | undefined,
+                  startingCast.map((c) => c.name)
+              )
+            : relationships;
+        const carriedSeriesLore = seriesCarryover ? asArray<Record<string, unknown>>(baselineStory.lore) : [];
+
         const activeStoryId = newStoryId;
         let initialStoryState =
             (await ctx.updateStoryById(activeStoryId, (prev) => ({
@@ -1053,16 +1190,19 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                 book_type: prev.book_type || resolvedBookType,
                 target_word_count: prev.target_word_count || resolvedTargetWords,
                 status_quo: auditedStatusQuo || '',
-                narrator_vocal_cadence: narratorCadence,
+                narrator_vocal_cadence:
+                    seriesCarryover && asString(prev.narrator_vocal_cadence).trim()
+                        ? prev.narrator_vocal_cadence
+                        : narratorCadence,
                 narrator_voice_seed: prev.narrator_voice_seed || 718281,
                 synthesized_authorial_persona: authorialPersona,
                 genre_pacing_and_dialogue_rules: genreRules,
                 strict_anti_patterns: strictAntiPatterns,
-                character_states: initialCharacterStates,
+                character_states: startingCharacterStates,
                 style: tier01Style,
                 cast: startingCast,
-                lore: tier01Lore,
-                relationships,
+                lore: seriesCarryover ? [...tier01Lore, ...carriedSeriesLore] : tier01Lore,
+                relationships: startingRelationships,
                 generation_ranges: prev.generation_ranges || {
                     scenes_per_sequence: {
                         min: baselineSeqRanges.min,
@@ -1120,13 +1260,14 @@ ${startingCast.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString
 <char_id>${asString(char.id)}</char_id>
 <char_name>${char.name}</char_name>
 <brief_role>${char.role}</brief_role>
-${char.corner_role ? `<corner_role>${asString(char.corner_role)}</corner_role>\n` : ''}<core_flaw>${asString(char.core_flaw)}</core_flaw>
+${char.summary ? `<brief_summary>${asString(char.summary)}</brief_summary>
+` : ''}${char.corner_role ? `<corner_role>${asString(char.corner_role)}</corner_role>\n` : ''}<core_flaw>${asString(char.core_flaw)}</core_flaw>
 ${char.why_it_makes_sense ? `<why_it_makes_sense>${asString(char.why_it_makes_sense)}</why_it_makes_sense>\n` : ''}${char.what_it_costs_them ? `<what_it_costs_them>${asString(char.what_it_costs_them)}</what_it_costs_them>\n` : ''}${char.way_of_living ? `<way_of_living>${asString(char.way_of_living)}</way_of_living>\n` : ''}${char.why_it_is_appealing ? `<why_it_is_appealing>${asString(char.why_it_is_appealing)}</why_it_is_appealing>\n` : ''}${char.shared_outlook ? `<shared_outlook>${asString(char.shared_outlook)}</shared_outlook>\n` : ''}${char.the_hidden_trap ? `<the_hidden_trap>${asString(char.the_hidden_trap)}</the_hidden_trap>\n` : ''}${char.how_they_ended_up ? `<how_they_ended_up>${asString(char.how_they_ended_up)}</how_they_ended_up>\n` : ''}${char.the_wake_up_call ? `<the_wake_up_call>${asString(char.the_wake_up_call)}</the_wake_up_call>\n` : ''}<core_desire>${asString(char.core_desire)}</core_desire>
 <vocal_cadence>${asString(char.vocal_cadence)}</vocal_cadence>
 </character_briefs>
 ${buildGenreToneBlocks({ genre_raw: genre, tone_raw: toneAtmosphere })}
 
-<instruction>Conduct the dramatized character interview for ${char.name}. Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. Using their unique voice, write out their full responses to every interview question in present tense prose format.</instruction>
+${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}<instruction>Conduct the dramatized character interview for ${char.name}. Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. Using their unique voice, write out their full responses to every interview question in present tense prose format.</instruction>
 
 <output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -1152,8 +1293,9 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 `Character Developer (${char.name})`,
                 'prose'
             );
-            let interviewText =
-                decodeXmlEntities(extractTag(interviewOutput, 'first_person_interview') || interviewOutput);
+            let interviewText = sanitizeInterviewTranscript(
+                decodeXmlEntities(extractTag(interviewOutput, 'first_person_interview') || interviewOutput)
+            );
 
             if (
                 interviewText &&
@@ -1196,22 +1338,23 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 `Interviewing starting cast (${completedInterviews}/${total} done)...`
             );
 
-            char.voice_sample = `${interviewText.split('.')[0].substring(0, 100)}...`;
+            char.voice_sample = spokenSample(interviewText);
             const parsedYearning = extractTag(interviewOutput, 'core_yearning');
             if (parsedYearning && parsedYearning.trim()) {
                 char.core_desire = decodeXmlEntities(parsedYearning.trim());
             }
             char.details = {
-                history: char.core_flaw,
+                history: '',
                 story_events: 'Identified in conceptual worldbuilding',
-                goals: char.core_desire,
                 deep_profile: interviewText
             };
             const extractedTier02Cadence = cleanCharacterNameFromVoiceProfile(
                 decodeXmlEntities(extractTag(interviewOutput, 'vocal_cadence') || ''),
                 [char.name]
             );
-            if (isValidQwenVoiceProfile(extractedTier02Cadence)) {
+            if (char.returning_from_book && asString(char.vocal_cadence).trim()) {
+                // Returning characters keep the voice the series already gave them.
+            } else if (isValidQwenVoiceProfile(extractedTier02Cadence)) {
                 char.vocal_cadence = extractedTier02Cadence;
             } else if (!isValidQwenVoiceProfile(asString(char.vocal_cadence))) {
                 char.vocal_cadence = synthesizeQwenVoiceDesignProfile(
@@ -1228,7 +1371,7 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
             if (typeof char.voice_seed !== 'number' || !Number.isFinite(char.voice_seed)) {
                 char.voice_seed = getDeterministicVoiceSeed(char, null);
             }
-            if (!char.user_edited_reference_text && interviewText) {
+            if (!isCastFieldLocked(initialStoryState, char, 'reference_text') && interviewText) {
                 const personalizedRef = extractPersonalizedReferenceTextFromInterview(interviewText);
                 if (personalizedRef) {
                     char.reference_text = personalizedRef;
@@ -1239,19 +1382,9 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 const updatedCast = asArray<CastMember & Record<string, unknown>>(prev.cast).map(
                     (c) => (c.id === char.id || c.name === char.name ? { ...c, ...char } : c)
                 );
-                const updatedStates = { ...asRecord(prev.character_states) };
-                if (updatedStates[char.name]) {
-                    const prevCharState = asRecord(updatedStates[char.name]);
-                    updatedStates[char.name] = {
-                        ...prevCharState,
-                        goals: char.core_desire || prevCharState.goals,
-                        vocal_cadence: char.vocal_cadence || prevCharState.vocal_cadence
-                    };
-                }
                 return {
                     ...prev,
-                    cast: updatedCast,
-                    character_states: updatedStates
+                    cast: updatedCast
                 };
             });
 
@@ -1296,6 +1429,11 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                 cast: startingCast
             }))) || initialStoryState;
 
+        // SERIES ARCHITECT (series only): plans this book's place in the series before the arc.
+        if (isSeriesStory(initialStoryState)) {
+            initialStoryState = await runSeriesArchitect(ctx, activeStoryId, initialStoryState);
+        }
+
         // TIER 1.1: STORY ARC PLANNER
         ctx.setActivePipelineWork?.({
             mode: 'novel',
@@ -1319,142 +1457,37 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
             );
             const arcLoreBlocks = formatLoreForPrompt(primer, arcLoreDocs);
 
+            const initStyle = asRecord(initialStoryState.style);
+            const initCastList = startingCast as Array<CastMember & Record<string, unknown>>;
+
             const arcResult = await runAgentWithEscalation(ctx, {
                 tierName: 'Story Arc Agent',
                 isAutopilot,
                 context: initialStoryState,
-                generatorPromptFn: () => `
-<user_concept>
-${conceptToUse}
-</user_concept>
-
-${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n` : ''}
-
-${arcLoreBlocks ? `${arcLoreBlocks}\n\n` : ''}${pillarsBlock}${buildGenreToneStyleBlocks(asRecord(initialStoryState.style))}
-
-<status_quo>
-${statusQuo}
-</status_quo>
-
-<cast_list>
-${startingCast.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Desire: ${c.core_desire || 'None'}`).join('\n')}
-</cast_list>
-
-<output_format_description>
-FORMATTING DIRECTIVE: Return your story arc strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
-CRITICAL RULE FOR NARRATIVE THREADS: You MUST include the <narrative_threads> container containing at least 3 <thread> blocks (T1 for A-Story external plot, T2 for B-Story relationship mirror, T3 for C-Story internal transformation). Each <thread> MUST have <thread_id>, <name>, and <description>. Do not omit <narrative_threads> or the <thread> tags.
-CRITICAL RULE FOR CHARACTER ARCS & GENRE APPROPRIATENESS: You MUST generate a distinct <arc> block for EVERY character listed in <cast_list>. Each <arc> MUST contain <char_id>, <lie_believed>, <truth_needed>, <arc_catalyst>, and <arc_description>. All character arcs must be authentically appropriate to the specific genre and scenario. STRICTLY PROHIBITED: Do NOT make characters clinical, robotic, or unrealistically analytical. Characters must NEVER be defined as running experiments on others, testing social hypotheses, treating people as pawns/specimens, diagnosing psychological trauma, or possessing mastermind omniscience. Arcs must be driven by visceral human emotions, relatable fears, and genuine moral stakes.
-
-Output Schema:
-<response>
-  <global_arc>
-    <core_thematic_argument>A debatable philosophical thesis that the story explores — not a moral platitude.</core_thematic_argument>
-    <starting_value_state>The protagonist's starting belief/condition (aligned with the Lie).</starting_value_state>
-    <ending_value_state>The protagonist's ending belief/condition (aligned with the Truth, or tragic rejection of it).</ending_value_state>
-    <inciting_incident>The specific event that disrupts the established status quo and forces the protagonist to act.</inciting_incident>
-    <major_surprises_and_twists>Describe at least 2 major reversals. For each: what the audience expects, what actually happens, and why it's inevitable in hindsight.</major_surprises_and_twists>
-  </global_arc>
-
-  <narrative_threads>
-    <thread>
-      <thread_id>T1</thread_id>
-      <name>Main Plot Thread (A-Story) Name</name>
-      <description>Vivid description of the external conflict, physical stakes, and what drives the plot forward.</description>
-    </thread>
-    <thread>
-      <thread_id>T2</thread_id>
-      <name>Relationship / Thematic Mirror (B-Story) Name</name>
-      <description>Vivid description of the relationship dynamic testing the thematic thesis.</description>
-    </thread>
-    <thread>
-      <thread_id>T3</thread_id>
-      <name>Internal Arc (C-Story) Name</name>
-      <description>The internal psychological battle from the Lie to the Truth.</description>
-    </thread>
-  </narrative_threads>
-
-  <character_arcs>
-${(startingCast.length > 0 ? startingCast : [{ name: 'Character Name', role: 'Protagonist', corner_role: 'MAIN_CHARACTER' } as CastMember & Record<string, unknown>]).map((c) => `    <arc>
-      <char_id>${c.name}</char_id>
-      <corner_role>${asString(c.corner_role) || 'MAIN_CHARACTER'}</corner_role>
-      <lie_believed>Their Safety Habit or outlook (${c.name}'s initial defense or habit)${c.core_flaw ? ` (flaw: ${c.core_flaw})` : ''} - grounded in understandable human experience, NOT clinical diagnosis.</lie_believed>
-      <truth_needed>The specific realization, shift in priorities, or new way of living needed for authentic growth${c.core_desire ? ` (desire: ${c.core_desire})` : ''}.</truth_needed>
-      <arc_catalyst>The specific dramatic event or relationship forcing ${c.name} to confront their comfort zone.</arc_catalyst>
-      <arc_description>Detailed explanation of ${c.name}'s journey from safety habit to transformed realization, driven by messy human choices and genuine stakes.</arc_description>
-      <web_pressure>How ${c.name}'s choices and trajectory specifically pull, challenge, comfort, or mirror the other corners of the dilemma web.</web_pressure>
-    </arc>`).join('\n')}
-  </character_arcs>
-  <secret_vault>
-    <!-- Strictly 1 to 3 foundational mysteries/twists/secrets native to this story -->
-    <secret>
-      <title>Descriptive title of secret or twist</title>
-      <category>plot_mystery | dramatic_irony | character_concealment | red_herring</category>
-      <truth>The absolute hidden fact.</truth>
-      <public_cover_story>The false or baseline narrative that characters and reader believe prior to reveal.</public_cover_story>
-      <known_by>Character Name(s) who know in-universe</known_by>
-      <concealed_from>Character Name(s) who are deceived</concealed_from>
-      <reveal_target_act>3</reveal_target_act>
-      <reveal_target_sequence>7</reveal_target_sequence>
-      <clue_schedule>
-        <!-- Lean clue density: STRICTLY 2 clues prior to reveal -->
-        <clue sequence="2">
-          <behavioral_directive>Concrete physical action or verbal anomaly performed without disclosing the secret.</behavioral_directive>
-          <benign_reason>Plausible everyday circumstance.</benign_reason>
-        </clue>
-        <clue sequence="5">
-          <behavioral_directive>Subtle environmental friction or physical breadcrumb under pressure.</behavioral_directive>
-          <benign_reason>Plausible cover explanation.</benign_reason>
-        </clue>
-      </clue_schedule>
-    </secret>
-  </secret_vault>
-</response>
-</output_format_description>
-
-BEGIN DEVELOPING STORY ARC
-`,
+                generatorPromptFn: () =>
+                    buildStoryArcGeneratorPrompt({
+                        concept: conceptToUse,
+                        heartOfTheDilemma,
+                        arcLoreBlocks,
+                        pillarsBlock,
+                        style: initStyle,
+                        statusQuo,
+                        castList: initCastList,
+                        authorNoteStory: initialStoryState as Partial<Story> & Record<string, unknown>
+                    }),
                 systemPrompt: PROMPTS.storyArc,
                 reviewerSystemPrompt: PROMPTS.arcReview,
-                reviewerPromptFn: (genOutput) => `<user_concept>
-${conceptToUse}
-</user_concept>
-
-${pillarsBlock}${buildGenreToneStyleBlocks(asRecord(initialStoryState.style))}
-
-<status_quo>
-${statusQuo}
-</status_quo>
-
-<active_character_profiles>
-${startingCast.map((c) => `- ${c.name} (${c.role}): Flaw: ${c.core_flaw || 'None'}, Desire: ${c.core_desire || 'None'}`).join('\n')}
-</active_character_profiles>
-
-<output_format_description>
-FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
-
-CRITICAL EVALUATION DIRECTIVES:
-1. Verify presence of: <core_thematic_argument> (debatable thesis), <inciting_incident>, <starting_value_state>, <ending_value_state>, <major_surprises_and_twists>, at least 3 <thread> blocks in <narrative_threads> (T1, T2, T3), and <arc> blocks for cast members.
-2. If these structural foundations are present, logically sound, and aligned with the concept/genre, you MUST set status to PASS. Do NOT fail a structurally complete arc simply for stylistic preferences — put creative suggestions in <critique_analysis>.
-3. Only output <status>FAIL</status> if there is a severe fatal flaw: missing thematic thesis, missing inciting incident, fewer than 3 narrative threads, missing character arcs, or an irreconcilable plot contradiction. If failing, you MUST provide precise, actionable, numbered items inside <deviation_reasons><reason>...</reason></deviation_reasons> detailing exactly how the generator can resolve them in revision.
-
-Output Schema:
-<response>
-  <critique_analysis>Perform a step-by-step critical analysis of each criterion. Cite specific plot points, logic gaps, or elements that feel weak or uninspired.</critique_analysis>
-  <status>PASS</status> <!-- or FAIL -->
-  <deviation_reasons>
-    <reason>Explain the exact issue and how to fix it.</reason>
-  </deviation_reasons>
-</response>
-</output_format_description>
-
-<generated_story_arc>
-${genOutput}
-</generated_story_arc>
-
-BEGIN STORY ARC CRITIQUE REVIEW
-`,
+                reviewerPromptFn: (genOutput) =>
+                    buildStoryArcReviewerPrompt({
+                        concept: conceptToUse,
+                        heartOfTheDilemma,
+                        arcLoreBlocks,
+                        pillarsBlock,
+                        style: initStyle,
+                        statusQuo,
+                        castList: initCastList,
+                        genOutput
+                    }),
                 parserFn: (text) => parseStoryArcXml(text) as unknown as Record<string, unknown>,
                 modelSize: 'dev',
                 spawningContext: 'Story Arc planning'
@@ -1476,8 +1509,17 @@ BEGIN STORY ARC CRITIQUE REVIEW
             initialStoryState =
                 (await ctx.updateStoryById(activeStoryId, (prev) => ({
                     ...prev,
-                    ...arcPatch
+                    ...arcPatch,
+                    ...(isSeriesStory(prev) && arcPatch.secret_vault
+                        ? { secret_vault: keepSeriesVaultEntries(prev.secret_vault, arcPatch.secret_vault) }
+                        : {})
                 }))) || { ...initialStoryState, ...arcPatch };
+            if (isSeriesStory(initialStoryState)) {
+                // The arc step rewrites threads and the vault; put the series layer back on top.
+                initialStoryState =
+                    (await ctx.updateStoryById(activeStoryId, (prev) => applySeriesAfterArc(prev))) ||
+                    applySeriesAfterArc(initialStoryState);
+            }
             storyArcGenerated = true;
         } catch (arcErr) {
             console.warn(
@@ -1485,8 +1527,9 @@ BEGIN STORY ARC CRITIQUE REVIEW
                 arcErr
             );
             ctx.showToast(
-                "Story Bible initialized! Story Arc failed to generate — click 'Run Story Arc Agent' in Overview to generate arcs.",
-                'warning'
+                'Story Bible initialized, but the Story Arc failed to generate.',
+                'warning',
+                { goTo: 'dashboard' }
             );
         }
 
@@ -1501,11 +1544,11 @@ BEGIN STORY ARC CRITIQUE REVIEW
         const processedStatusQuo = isActiveStoryForRag
             ? await ingestLore(ctx, statusQuoItem)
             : statusQuoItem;
-        const finalLore = [processedStatusQuo || statusQuoItem, ...uploadedLoreChunks];
+        const finalLore = [processedStatusQuo || statusQuoItem, ...uploadedLoreChunks, ...carriedSeriesLore];
         const embService = ctx.getEmbeddingService();
         if (isActiveStoryForRag && embService?.isConfigured()) {
             safeLocalStorageSet(
-                'ellipsisprose_rag_fingerprint',
+                STORAGE_KEYS.ragFingerprint,
                 computeLoreFingerprint(
                     activeStoryId,
                     finalLore as LoreItem[],
@@ -1535,16 +1578,21 @@ BEGIN STORY ARC CRITIQUE REVIEW
         ctx.refreshLibrary?.().catch(() => {});
         if (storyArcGenerated) {
             ctx.showToast(
-                "Story Bible & Arcs initialized! Click 'Structure Acts & Sequences' to develop narrative structure."
+                'Story Bible & Arcs initialized! Acts and sequences come next.',
+                'success',
+                isAutopilot ? undefined : { goTo: 'structure' }
             );
         } else {
             ctx.showToast(
-                "Story Bible initialized! Click 'Run Story Arc Agent' in Overview to generate story arcs.",
-                'info'
+                'Story Bible initialized! The Story Arc comes next.',
+                'info',
+                isAutopilot ? undefined : { goTo: 'dashboard' }
             );
         }
         return finalStory;
     } catch (e) {
+        // A Stop press is not a failure: leave quietly.
+        if (isModelStop(e)) throw e;
         const msg = extractErrorMessage(e);
         console.error('[initStory] FAILURE: Initialization failed with error:', e);
         if (!isAutopilot) {

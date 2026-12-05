@@ -8,7 +8,7 @@ import { decodeXmlEntities, extractTag, extractTagList } from '@/utils';
 import type { CastMember, Story } from '@/types';
 import { ensureCharacter, resolveCharacter } from '@/domain/story';
 import { analyzeAudioDramaScriptFormatting, isAudioDramaScriptText } from '@/domain/audio';
-import { DEFAULT_SLOP_CONFIG, scanTextForSlop } from '@/domain/slop';
+import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, isDialogueShapeHit, scanTextForSlop } from '@/domain/slop';
 import type { SlopConfig } from '@/types/slop';
 
 export interface StructuralValidationResult {
@@ -53,7 +53,6 @@ export interface ValidationContext {
     };
     writing_mode?: string;
     characters_present?: unknown;
-    cast_names?: unknown;
     activeCast?: unknown;
     targetPacingMode?: string;
     slopConfig?: Partial<SlopConfig> & { enableSlopAudit?: boolean };
@@ -258,9 +257,7 @@ export function validateStructuralOutput(
             const presentList = (
                 Array.isArray(sc.characters_present) && sc.characters_present.length
                     ? sc.characters_present
-                    : Array.isArray(sc.cast_names) && sc.cast_names.length
-                      ? sc.cast_names
-                      : sc.cast_ids || []
+                    : sc.cast_ids || []
             ) as unknown[];
             if (validCast.size > 0 && Array.isArray(presentList)) {
                 const allCastForValidation: CastMember[] = [...(context.cast || [])];
@@ -310,9 +307,7 @@ export function validateStructuralOutput(
             const presentList = (
                 Array.isArray(sc.characters_present) && sc.characters_present.length
                     ? sc.characters_present
-                    : Array.isArray(sc.cast_names) && sc.cast_names.length
-                      ? sc.cast_names
-                      : sc.cast_ids || []
+                    : sc.cast_ids || []
             ) as unknown[];
             if (presentList.length <= 1) {
                 consecutiveSolo++;
@@ -323,54 +318,6 @@ export function validateStructuralOutput(
                 }
             } else {
                 consecutiveSolo = 0;
-            }
-        }
-    } else if (tierName === 'Beat Agent') {
-        const beats = (
-            Array.isArray(dataObj.beats)
-                ? dataObj.beats
-                : Array.isArray(parsedData)
-                  ? parsedData
-                  : []
-        ) as Array<Record<string, unknown>>;
-        if (!Array.isArray(beats) || beats.length < 1) {
-            errors.push('Beat Agent: No beats generated in chunk');
-        } else {
-            for (let i = 0; i < beats.length; i++) {
-                const b = beats[i];
-                const bType = String(b.beat_type || '').toUpperCase();
-                const isSoloOrEnv =
-                    bType.includes('ENVIRONMENT') ||
-                    bType.includes('TRANSITIONAL') ||
-                    b.reaction === '—' ||
-                    b.char_B_reaction === '—' ||
-                    b.reactor === '—' ||
-                    b.char_B === '—';
-                const action = String(b.action || b.char_A_action || '').trim();
-                const reaction = String(b.reaction || b.char_B_reaction || '').trim();
-                if (!action || action.length < 15) {
-                    errors.push(
-                        `Beat Agent: Beat ${b.id || i + 1} has trivial action (< 15 chars)`
-                    );
-                }
-                if (!isSoloOrEnv && (!reaction || (reaction.length < 15 && reaction !== '—'))) {
-                    errors.push(
-                        `Beat Agent: Beat ${b.id || i + 1} has trivial reaction (< 15 chars)`
-                    );
-                }
-            }
-            for (let i = 0; i < beats.length; i++) {
-                const b = beats[i];
-                const bType = String(b.beat_type || '').toUpperCase();
-                const isEnv = bType.includes('ENVIRONMENT');
-                if (!isEnv) {
-                    const initStr = String(b.initiator || '');
-                    if (!initStr || (initStr.trim().length < 2 && initStr.trim() !== '—')) {
-                        errors.push(
-                            `Beat Agent: Beat ${b.id || i + 1} missing initiator character attribution`
-                        );
-                    }
-                }
             }
         }
     } else if (tierName === 'Writing Agent') {
@@ -450,11 +397,6 @@ export function validateStructuralOutput(
                         ? context.characters_present
                         : context?.characters_present
                           ? [context.characters_present]
-                          : []),
-                    ...(Array.isArray(context?.cast_names)
-                        ? context.cast_names
-                        : context?.cast_names
-                          ? [context.cast_names]
                           : []),
                     ...(Array.isArray(context?.activeCast)
                         ? context.activeCast
@@ -612,14 +554,16 @@ export function validateStructuralOutput(
                         `Writing Agent (Clustered Slop Flags): Repeated AI-tic fallback(s) detected: ${topCats}.`
                     );
                 }
-                if (slopCheck.densityHits.length > 0 && advisoriesAdded.length < 6) {
-                    slopCheck.densityHits.slice(0, 6 - advisoriesAdded.length).forEach((dh) => {
+                const otherDensityHits = slopCheck.densityHits.filter((dh) => !isDialogueShapeHit(dh));
+                if (otherDensityHits.length > 0 && advisoriesAdded.length < 6) {
+                    otherDensityHits.slice(0, 6 - advisoriesAdded.length).forEach((dh) => {
                         advisoriesAdded.push(
                             `Writing Agent (${dh.categoryTitle}): "${dh.match}" — verify pacing and punctuation variety.`
                         );
                     });
                 }
                 advisoriesAdded.slice(0, 6).forEach((w) => warnings.push(w));
+                dialogueShapeAdvisories(slopCheck.densityHits).forEach((w) => warnings.push(`Writing Agent: ${w}`));
             }
         } else {
             errors.push('Writing Agent: Prose is too short or missing.');
@@ -874,38 +818,6 @@ export function parseIssuesFromReview(reviewText: unknown): ReviewIssueItem[] {
         }
     }
     return issues;
-}
-
-/** Finds beats whose action or non-solo reaction falls below minimum length. */
-export function findTrivialMRUBeats(
-    beats: Array<Record<string, unknown>>
-): Array<{ index: number; beat: Record<string, unknown>; reason: string }> {
-    const defective: Array<{ index: number; beat: Record<string, unknown>; reason: string }> = [];
-    for (let i = 0; i < beats.length; i++) {
-        const b = beats[i];
-        const bType = String(b.beat_type || '').toUpperCase();
-        const isSoloOrEnv =
-            bType.includes('ENVIRONMENT') ||
-            bType.includes('TRANSITIONAL') ||
-            b.reaction === '—' ||
-            b.char_B_reaction === '—' ||
-            b.reactor === '—' ||
-            b.char_B === '—';
-        const actStr = String(b.char_A_action || b.action || '');
-        const reactStr = String(b.char_B_reaction || b.reaction || '');
-
-        const actionDefective = actStr.trim().length < 25;
-        const reactionDefective = !isSoloOrEnv && reactStr.trim().length < 25;
-
-        if (actionDefective || reactionDefective) {
-            defective.push({
-                index: i,
-                beat: b,
-                reason: `Trivial/underdeveloped MRU: Action (${actStr.trim().length} chars), Reaction (${reactStr.trim().length} chars)`
-            });
-        }
-    }
-    return defective;
 }
 
 /** Finds proactive scenes whose start and end value shifts fail to change polarity or state. */

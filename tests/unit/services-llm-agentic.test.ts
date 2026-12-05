@@ -99,7 +99,7 @@ describe('services/llm executeLocalTool', () => {
         const charRes = executeLocalTool(
             'inspect_character_state',
             { character_id: 'Maren' },
-            baseContext
+            { ...baseContext, activeCast: [] }
         ) as {
             found: boolean;
             state: { emotional_state: string; canonical_interview_voice: string };

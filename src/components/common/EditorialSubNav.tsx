@@ -3,6 +3,7 @@
  * Literary horizontal sub-navigation for Story Folio and Manuscript Studio view groups.
  */
 
+import { VIEW_LABELS } from '@/config';
 import {
     Activity,
     Feather,
@@ -68,35 +69,40 @@ export function EditorialSubNav({
         items = [
             {
                 id: 'dashboard',
-                label: 'Overview',
+                label: VIEW_LABELS.dashboard,
+                shortLabel: 'Overview',
                 icon: Activity,
                 badge: null,
                 tooltip: 'Story overview, premise, core thesis, and metrics'
             },
             {
                 id: 'cast',
-                label: 'Cast & Characters',
+                label: VIEW_LABELS.cast,
+                shortLabel: 'Cast',
                 icon: Users,
                 badge: castCount > 0 ? castCount : null,
                 tooltip: 'Dramatis personae, voice profiles, and character arcs'
             },
             {
                 id: 'relationships',
-                label: 'Character Dynamics',
+                label: VIEW_LABELS.relationships,
+                shortLabel: 'Dynamics',
                 icon: Heart,
                 badge: null,
                 tooltip: 'Interpersonal tensions, alliances, and relational axes'
             },
             {
                 id: 'lore',
-                label: 'World & Archives',
+                label: VIEW_LABELS.lore,
+                shortLabel: 'World',
                 icon: Globe,
                 badge: loreCount > 0 ? loreCount : null,
                 tooltip: 'World bible, canon knowledge, and historical archives'
             },
             {
                 id: 'inspector',
-                label: 'Memory Search',
+                label: VIEW_LABELS.inspector,
+                shortLabel: 'Memory',
                 icon: Search,
                 badge: null,
                 tooltip: 'Vector database semantic memory search'
@@ -111,7 +117,7 @@ export function EditorialSubNav({
         items = [
             {
                 id: 'structure',
-                label: 'Story Outline',
+                label: VIEW_LABELS.structure,
                 shortLabel: 'Outline',
                 icon: Layers,
                 badge: null,
@@ -120,8 +126,8 @@ export function EditorialSubNav({
             {
                 id: 'writer',
                 targetView: hasSelectedScene ? 'writer' : 'structure',
-                label: 'Scene Studio',
-                shortLabel: 'Scene Studio',
+                label: VIEW_LABELS.sequence_dashboard,
+                shortLabel: 'Scenes',
                 icon: Feather,
                 badge: null,
                 tooltip: hasSelectedScene
@@ -130,7 +136,7 @@ export function EditorialSubNav({
             },
             {
                 id: 'directive',
-                label: 'Request Change',
+                label: VIEW_LABELS.directive,
                 shortLabel: 'Change',
                 icon: Wand2,
                 badge: null,
@@ -139,7 +145,7 @@ export function EditorialSubNav({
             },
             {
                 id: 'editorial',
-                label: 'Developmental Polish',
+                label: VIEW_LABELS.editorial,
                 shortLabel: 'Polish',
                 icon: Scale,
                 badge: null,
@@ -149,23 +155,29 @@ export function EditorialSubNav({
     }
 
     return (
+        // Stays at the top of the page while it scrolls. The negative margins undo <main>'s padding so
+        // the strip reaches its edges, and the negative top (that padding, plus most of the bar's own) lets the space above the tabs scroll away.
         <nav
-            className="editorial-subnav mb-5 pb-2 border-b border-edge/70 flex items-center justify-between gap-3"
+            className="editorial-subnav sticky z-20 -top-5 md:-top-[3.25rem] -mx-4 md:-mx-8 px-4 md:px-8 -mt-4 md:-mt-8 pt-4 md:pt-8 mb-5 pb-2 bg-[var(--bg-void)] border-b border-edge/70 flex items-center justify-between gap-3"
             aria-label="Editorial Section Navigation"
         >
-            <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 p-1 bg-surface/90 backdrop-blur-md rounded-2xl border border-edge shadow-2xs w-full sm:w-auto overflow-x-auto no-scrollbar touch-scroll">
+            {/* Below lg every tab gets an equal share of the row, icon over a short name, so none
+                is off the edge. From lg up the full names fit side by side. */}
+            <div className="grid grid-flow-col auto-cols-fr xl:flex xl:flex-nowrap items-center gap-1 xl:gap-1.5 p-1 bg-surface/90 backdrop-blur-md rounded-2xl border border-edge shadow-2xs w-full xl:w-auto">
                 {items.map((item) => {
                     const IconComponent = item.icon;
                     const isActive =
                         item.id === activeView ||
                         (item.id === 'writer' &&
-                            ['writer', 'sequence_dashboard', 'chapter_dashboard'].includes(activeView));
+                            ['writer', 'sequence_dashboard', 'chapter_dashboard'].includes(
+                                activeView
+                            ));
                     return (
                         <button
                             key={item.id}
                             type="button"
                             onClick={() => onSelectView(item.targetView || item.id)}
-                            className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11.5px] sm:text-xs font-medium flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap active:scale-95 flex-1 sm:flex-none ${
+                            className={`min-w-0 px-1 xl:px-3 py-1.5 rounded-xl text-[0.6875rem] xl:text-xs font-medium flex flex-col xl:flex-row items-center justify-center xl:justify-start gap-0.5 xl:gap-2 transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                                 isActive
                                     ? 'bg-gold-tint text-gold-ink font-bold shadow-2xs border border-gold-edge'
                                     : 'text-ink-600 hover:text-ink-900 hover:bg-wash border border-transparent'
@@ -180,15 +192,17 @@ export function EditorialSubNav({
                             />
                             {item.shortLabel && item.shortLabel !== item.label ? (
                                 <>
-                                    <span className="sm:hidden">{item.shortLabel}</span>
-                                    <span className="hidden sm:inline">{item.label}</span>
+                                    <span className="xl:hidden max-w-full truncate">
+                                        {item.shortLabel}
+                                    </span>
+                                    <span className="hidden xl:inline">{item.label}</span>
                                 </>
                             ) : (
                                 <span>{item.label}</span>
                             )}
                             {item.badge != null && (
                                 <span
-                                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                                    className={`hidden xl:inline text-[0.625rem] font-mono px-1.5 py-0.2 rounded-full ${
                                         isActive
                                             ? 'bg-gold-ink/15 text-gold-ink font-bold'
                                             : 'bg-mist-200 text-ink-500'
@@ -201,11 +215,6 @@ export function EditorialSubNav({
                     );
                 })}
             </div>
-            {!isFolioGroup && (
-                <div className="hidden lg:flex items-center gap-2 text-xs text-ink-400 font-serif italic pr-2 shrink-0">
-                    Novel Structure &amp; Editorial Desk
-                </div>
-            )}
         </nav>
     );
 }

@@ -19,8 +19,13 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+    buildEnvWithModernNode,
+    findModernNodeExecutable,
+    isSupportedNodeVersion
+} from './run-node20.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOG_DIR = path.join(ROOT_DIR, 'scratch', 'check');
@@ -38,6 +43,7 @@ const STEPS = [
     { id: 'subpath', label: 'Browser: GitHub Pages', command: 'npm run test:subpath', needs: ['build'], what: 'Same checks served from /WriteforMe/ with no backend' },
     { id: 'singlefile', label: 'Browser: portable file', command: 'npm run test:singlefile', needs: ['build-singlefile'], what: 'Portable HTML over http and file://' },
     { id: 'pipeline', label: 'Browser: Autopilot', command: 'npm run test:pipeline', needs: ['build'], what: 'Full Autopilot run with a scripted LLM' },
+    { id: 'overflow', label: 'Browser: nothing rolls off', command: 'npm run test:overflow', needs: ['build'], what: 'Every screen with long names at desktop, tablet and phone widths: nothing cut off or off the page' },
     { id: 'upgrade', label: 'Browser: old data', command: 'npm run test:upgrade', needs: ['build'], online: true, what: 'Stories saved by the old app still open (needs internet)' },
     // Opt-in only: real model calls cost money. Runs only when named with --only live.
     { id: 'live', label: 'Browser: live model', command: 'npm run test:live', needs: ['build'], optIn: true, what: 'Opt-in: Autopilot against the real Anthropic API (needs ANTHROPIC_API_KEY, costs money)' }
@@ -84,7 +90,8 @@ function formatDuration(ms) {
 
 function run(command, { verbose }) {
     return new Promise((resolve) => {
-        const child = spawn(command, { cwd: ROOT_DIR, shell: true, env: { ...process.env, FORCE_COLOR: '0' } });
+        const baseEnv = buildEnvWithModernNode(process.execPath, process.env);
+        const child = spawn(command, { cwd: ROOT_DIR, shell: true, env: { ...baseEnv, FORCE_COLOR: '0' } });
         let output = '';
         const collect = (chunk) => {
             output += chunk;
@@ -161,6 +168,28 @@ function printStepList() {
 }
 
 async function main() {
+    if (!isSupportedNodeVersion(process.versions.node)) {
+        const modernNode = findModernNodeExecutable();
+        if (modernNode) {
+            const reexec = spawnSync(
+                modernNode,
+                [fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+                {
+                    cwd: ROOT_DIR,
+                    stdio: 'inherit',
+                    env: buildEnvWithModernNode(modernNode)
+                }
+            );
+            return reexec.status ?? 1;
+        }
+        console.error(
+            red(
+                `Node.js >= 20.19.0 is required (current: v${process.versions.node} at ${process.execPath}). Install Node 22 LTS from https://nodejs.org.`
+            )
+        );
+        return 1;
+    }
+
     const opts = parseArgs(process.argv.slice(2));
     if (opts.list) {
         printStepList();

@@ -13,9 +13,10 @@ import {
     RotateCcw,
     Sparkles,
     Wand2,
-    Zap,
+    Check,
     type EditorialSubNavProps
 } from '@/components';
+import { VIEW_LABELS } from '@/config';
 import { clearDirectivePlanResults, computeDirectiveStoryStats } from '@/domain/story';
 import { DirectiveActionCard } from './DirectiveActionCard';
 import type { DirectiveViewProps } from './types';
@@ -113,7 +114,7 @@ export function DirectiveView({
     ];
 
     return (
-        <div className="max-w-6xl mx-auto space-y-6 animate-fade-in pb-32">
+        <div className="max-w-7xl mx-auto space-y-6 animate-fade-in pb-32">
             <EditorialSubNav
                 activeView={view}
                 onSelectView={setView}
@@ -128,9 +129,6 @@ export function DirectiveView({
                 <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4">
                     <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-mono uppercase px-2.5 py-0.5 rounded-full bg-gold-tint border border-gold-edge text-gold-ink font-bold">
-                                Editorial Desk • Multi-Scale Architect
-                            </span>
                             {story.title && (
                                 <span className="text-xs font-serif italic text-ink-500">
                                     {story.title}
@@ -138,7 +136,7 @@ export function DirectiveView({
                             )}
                         </div>
                         <h2 className="text-2xl sm:text-3xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
-                            <Wand2 className="text-gold-ink" size={24} /> Request Change
+                            <Wand2 className="text-gold-ink" size={24} /> {VIEW_LABELS.directive}
                         </h2>
                         <p className="text-xs text-ink-500 max-w-3xl leading-relaxed">
                             Ask for any change across drafted prose, scene blueprints, cast arcs, or
@@ -192,7 +190,7 @@ export function DirectiveView({
                     <label className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">
                         Describe the change you want to make
                     </label>
-                    <span className="text-[11px] text-ink-400 font-serif italic">
+                    <span className="text-[0.6875rem] text-ink-400 font-serif italic">
                         Developed targets edit directly; unwritten areas save persistent mandates
                     </span>
                 </div>
@@ -248,7 +246,7 @@ export function DirectiveView({
 
                 <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-end gap-3 pt-1">
                     <div className="text-xs text-ink-500 space-y-1.5 flex-1 min-w-0">
-                        <span className="font-semibold text-ink-400 font-mono uppercase text-[11px] block">
+                        <span className="font-semibold text-ink-400 font-mono uppercase text-[0.6875rem] block">
                             Quick Suggestions
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -300,11 +298,11 @@ export function DirectiveView({
                                 <Brain size={16} /> Strategic Analysis &amp; Strategy
                             </h3>
                             <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-2.5 py-0.5 rounded-full bg-inset border border-edge-strong text-[11px] font-mono font-bold text-ink-700">
+                                <span className="px-2.5 py-0.5 rounded-full bg-inset border border-edge-strong text-[0.6875rem] font-mono font-bold text-ink-700">
                                     {activeActions.length} of {planActions.length} Active
                                 </span>
                                 {directivePlan.scope_kind === 'arc' && (
-                                    <span className="px-2.5 py-0.5 rounded-full bg-gold-tint border border-gold-edge text-[11px] font-mono font-bold text-gold-ink">
+                                    <span className="px-2.5 py-0.5 rounded-full bg-gold-tint border border-gold-edge text-[0.6875rem] font-mono font-bold text-gold-ink">
                                         Arc-Wide Scope
                                     </span>
                                 )}
@@ -507,7 +505,7 @@ export function DirectiveView({
                                         activeActions.length === 0
                                     }
                                 >
-                                    <Zap size={14} className="fill-amber-300 text-amber-300" />
+                                    <Check size={14} className="text-amber-300" />
                                     Apply &amp; Execute Plan
                                     {activeActions.length > 0 ? ` (${activeActions.length})` : ''}
                                 </button>

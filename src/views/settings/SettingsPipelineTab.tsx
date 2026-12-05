@@ -1,7 +1,7 @@
 /**
  * @module views/settings/SettingsPipelineTab
  * Pipeline Settings tab (`settingsTab === 'pipeline'`): MCP bridge, pipeline verification passes,
- * thinking token budgets, narrative pacing lenses & custom mode library, and AI Slop & Naming Audit.
+ * narrative pacing lenses & custom mode library, and AI Slop & Naming Audit.
  */
 
 import React from 'react';
@@ -20,6 +20,8 @@ import {
 } from '@/components';
 import { AVAILABLE_ICONS } from '@/config';
 import { DEFAULT_SLOP_CONFIG, buildEffectiveSlopData } from '@/domain/slop';
+import { SettingsAutopilotLimits } from './SettingsAutopilotLimits';
+import { SettingsFeatureOptions } from './SettingsFeatureOptions';
 import type { SlopSeverity } from '@/types';
 import type { SettingsPipelineTabProps } from './types';
 
@@ -42,21 +44,8 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
     setEnableReview,
     enableStylePolish,
     setEnableStylePolish,
-    enableAudioDramaDirectionPass,
-    setEnableAudioDramaDirectionPass,
     enableEditorialHarnessAutopilot,
     setEnableEditorialHarnessAutopilot,
-    thinkingBudgetStoryArc,
-    setThinkingBudgetStoryArc,
-    thinkingBudgetAct,
-    setThinkingBudgetAct,
-    setEnableThinkingAct,
-    thinkingBudgetScene,
-    setThinkingBudgetScene,
-    setEnableThinkingScene,
-    thinkingBudgetWriting,
-    setThinkingBudgetWriting,
-    setEnableThinkingWriting,
     enableNarrativeLenses,
     setEnableNarrativeLenses,
     customModes,
@@ -151,16 +140,16 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                             Antigravity MCP Bridge
                         </span>
                         {isMcpConnected ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                 Connected (:3002)
                             </span>
                         ) : enableMcpBridge ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                                 Disconnected
                             </span>
                         ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-mist-200 text-ink-500 border border-edge">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-medium bg-mist-200 text-ink-500 border border-edge">
                                 Disabled
                             </span>
                         )}
@@ -175,7 +164,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         <button
                             type="button"
                             onClick={() => setMcpRetryTrigger((prev) => prev + 1)}
-                            className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-edge hover:bg-mist-200 transition-colors text-ink-700 cursor-pointer"
+                            className="px-2.5 py-1 text-[0.6875rem] font-bold rounded-lg border border-edge hover:bg-mist-200 transition-colors text-ink-700 cursor-pointer"
                             title="Retry connecting to MCP server on port 3002"
                         >
                             Retry
@@ -252,33 +241,9 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                 </button>
             </div>
 
-            {/* Audio Drama Voice Director Pass (Audit-Gated) Toggle */}
-            <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
-                <div className="space-y-0.5 pr-4">
-                    <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
-                        Audio Drama Voice Director Pass (Auto)
-                    </span>
-                    <p className="text-xs text-ink-500">
-                        Runs a fast non-LLM Drama-3 expressiveness audit after scene drafting; if below threshold,
-                        invokes the prose-model Voice Director surgical pass to enrich [cues], mid-line [pivots],
-                        [pause]/[sigh]/[laugh] sounds, and paired XML word tags without altering spoken words.
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setEnableAudioDramaDirectionPass(!enableAudioDramaDirectionPass)}
-                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                        enableAudioDramaDirectionPass ? 'bg-btn' : 'bg-mist-300'
-                    }`}
-                    aria-label="Toggle Audio Drama Voice Director Pass"
-                >
-                    <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform shadow-sm ${
-                            enableAudioDramaDirectionPass ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                    />
-                </button>
-            </div>
+            <SettingsFeatureOptions />
+
+            <SettingsAutopilotLimits />
 
             {/* Autonomous Editorial Harness (Post-Drafting CI/CD) Toggle */}
             <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
@@ -306,145 +271,6 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         }`}
                     />
                 </button>
-            </div>
-
-            {/* Reasoning / Thinking Settings */}
-            <div className="pt-5 border-t border-edge-strong space-y-4">
-                <label className="block text-xs font-bold text-ink-700 uppercase tracking-wider font-mono">
-                    Reasoning / Thinking Configuration
-                </label>
-                <p className="text-xs text-ink-500">
-                    Configure thinking max tokens and effort levels for key agents in the narrative pipeline. Selecting
-                    &apos;Off (0)&apos; turns off thinking for that stage. Headroom for generated output is
-                    automatically protected and bounded to each model&apos;s maximum ceiling so thinking never starves or
-                    stalls the pipeline.
-                </p>
-
-                {/* Story Arc Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">Story Arc Agent</span>
-                            <span className="text-[11px] text-ink-500">Early conceptual structuring</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetStoryArc}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetStoryArc(val);
-                                setEnableThinkingAct(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Act Planner Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">
-                                Act Planner (Act Agent)
-                            </span>
-                            <span className="text-[11px] text-ink-500">Deep structural planning</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetAct}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetAct(val);
-                                setEnableThinkingAct(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Scene Agent Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">Scene Agent</span>
-                            <span className="text-[11px] text-ink-500">Meso-level outline &amp; causal linking</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetScene}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetScene(val);
-                                setEnableThinkingScene(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Writing Agent Thinking */}
-                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <span className="text-xs font-bold text-ink-900 block font-mono">Writing Agent</span>
-                            <span className="text-[11px] text-ink-500">Visceral prose &amp; continuity alignment</span>
-                        </div>
-                    </div>
-                    <div className="pt-2 border-t border-edge-strong">
-                        <label className="block text-xs font-bold text-ink-500 uppercase font-mono mb-1">
-                            Thinking Max Tokens &amp; Effort
-                        </label>
-                        <select
-                            value={thinkingBudgetWriting}
-                            onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                setThinkingBudgetWriting(val);
-                                setEnableThinkingWriting(val > 0);
-                            }}
-                            className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 outline-none focus:border-gold transition-colors"
-                        >
-                            <option value={0}>Off (0)</option>
-                            <option value={2048}>Low (2k)</option>
-                            <option value={4096}>Medium (4k)</option>
-                            <option value={8192}>High (8k)</option>
-                            <option value={16384}>X-High (16k)</option>
-                            <option value={32768}>Ultra (32k)</option>
-                        </select>
-                    </div>
-                </div>
             </div>
 
             {/* Custom Narrative Modes Section */}
@@ -491,7 +317,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
 
                 <div className="pt-2 border-t border-edge space-y-3">
                     <div className="flex justify-between items-center">
-                        <label className="block text-[11px] font-bold text-ink-600 uppercase tracking-wider font-mono">
+                        <label className="block text-[0.6875rem] font-bold text-ink-600 uppercase tracking-wider font-mono">
                             Custom Mode Library
                         </label>
                     </div>
@@ -686,77 +512,64 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
 
             {/* AI Slop & Naming Audit Manager (2D) */}
             <div className="pt-6 border-t border-edge-strong space-y-4" data-testid="slop-settings-manager">
-                {/* Header + Import/Export/Reset */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <label className="block text-xs font-bold text-ink-700 uppercase tracking-wider font-mono">
-                                AI Slop &amp; Naming Audit
-                            </label>
-                            <span className="px-2 py-0.5 rounded-full bg-inset border border-edge text-[10px] font-mono text-ink-600">
-                                {effSlop.categories.length} categories · {effSlop.patterns.length} patterns · Em-dash:{' '}
-                                {slopConfig?.emDashMode === 'strict'
-                                    ? 'Strict 0'
-                                    : slopConfig?.emDashMode === 'off'
-                                      ? 'Off'
-                                      : `≤${slopConfig?.emDashMaxPer1k ?? 3}/1k`}
-                            </span>
-                            {importedPackName && (
-                                <span className="px-2 py-0.5 rounded-full bg-sage-tint border border-sage-edge text-[10px] font-mono text-sage-800">
-                                    Pack: {importedPackName}
-                                </span>
-                            )}
-                        </div>
-                        <p className="text-xs text-ink-500 mt-1">
-                            Hard defects always trigger surgical cleanup; Flag hits escalate when clustered (2+ in a
-                            paragraph or 3+ per scene) or in final 2 scene-closer sentences.
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <label className="cursor-pointer px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all">
-                            <Upload size={12} />
-                            <span>Import JSON</span>
-                            <input
-                                type="file"
-                                accept=".json,application/json"
-                                className="hidden"
-                                data-testid="slop-import-input"
-                                onChange={(e) => {
-                                    const f = e.target.files?.[0];
-                                    if (f) handleImportSlopJson(f);
-                                    e.target.value = '';
-                                }}
-                            />
+                {/* Header: name and file actions on one row, the explanation underneath at full width */}
+                <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <label className="block text-xs font-bold text-ink-700 uppercase tracking-wider font-mono">
+                            AI Slop &amp; Naming Audit
                         </label>
-                        <button
-                            type="button"
-                            onClick={handleExportSlopJson}
-                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer"
-                        >
-                            <Download size={12} />
-                            <span>Export JSON</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                requestConfirm({
-                                    title: 'Restore Default AI Slop Configuration?',
-                                    message:
-                                        'This restores the built-in categories, sets Em-Dash policy to Density, Custom User Phrases to Flag, and clears any imported custom JSON pack.',
-                                    confirmLabel: 'Restore Defaults',
-                                    danger: false,
-                                    onConfirm: handleResetSlopConfig
-                                });
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-gold-ink hover:text-[#6B4F20] border border-edge hover:border-gold/40 bg-inset transition-colors cursor-pointer"
-                        >
-                            Restore Defaults
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <label className="cursor-pointer px-2.5 py-1.5 rounded-lg text-[0.6875rem] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all">
+                                <Upload size={12} />
+                                <span>Import JSON</span>
+                                <input
+                                    type="file"
+                                    accept=".json,application/json"
+                                    className="hidden"
+                                    data-testid="slop-import-input"
+                                    onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        if (f) handleImportSlopJson(f);
+                                        e.target.value = '';
+                                    }}
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                onClick={handleExportSlopJson}
+                                className="px-2.5 py-1.5 rounded-lg text-[0.6875rem] font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 flex items-center gap-1.5 transition-all cursor-pointer"
+                            >
+                                <Download size={12} />
+                                <span>Export JSON</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    requestConfirm({
+                                        title: 'Restore Default AI Slop Configuration?',
+                                        message:
+                                            'This restores the built-in categories, sets Em-Dash policy to Density, Custom User Phrases to Flag, and clears any imported custom JSON pack.',
+                                        confirmLabel: 'Restore Defaults',
+                                        danger: false,
+                                        onConfirm: handleResetSlopConfig
+                                    });
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg text-[0.6875rem] font-bold text-gold-ink hover:text-[#6B4F20] border border-edge hover:border-gold/40 bg-inset transition-colors cursor-pointer"
+                            >
+                                Restore Defaults
+                            </button>
+                        </div>
                     </div>
+                    <p className="text-xs text-ink-500">
+                        {effSlop.categories.length} categories and {effSlop.patterns.length} patterns
+                        {importedPackName ? `, from the pack ${importedPackName}` : ''}. Hard defects always
+                        trigger surgical cleanup; Flag hits escalate when clustered (2+ in a paragraph or 3+ per
+                        scene) or in final 2 scene-closer sentences.
+                    </p>
                 </div>
 
                 {/* Core Pipeline & Em-Dash Controls */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="flex items-start gap-2.5 p-3 rounded-xl bg-wash border border-edge cursor-pointer">
                         <input
                             type="checkbox"
@@ -771,7 +584,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         />
                         <div>
                             <div className="text-xs font-bold text-ink-900">Enable AI Slop Audit</div>
-                            <div className="text-[11px] text-ink-500 mt-0.5">
+                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
                                 Scan drafts, inject audit into Polish, &amp; gate Surgical Editor.
                             </div>
                         </div>
@@ -791,49 +604,53 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         />
                         <div>
                             <div className="text-xs font-bold text-ink-900">Upstream Name &amp; Place Auto-Rename</div>
-                            <div className="text-[11px] text-ink-500 mt-0.5">
+                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
                                 Auto-replace stock/overdrawn names at cast &amp; scene spawn before writing.
                             </div>
                         </div>
                     </label>
 
-                    <div className="p-3 rounded-xl bg-wash border border-edge space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-ink-900">Em-Dash Policy</span>
-                            {slopConfig?.emDashMode === 'density' && (
-                                <div className="flex items-center gap-1 text-[11px] font-mono text-ink-600">
-                                    <span>Max</span>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        max={25}
-                                        value={slopConfig?.emDashMaxPer1k ?? 3}
-                                        onChange={(e) => {
-                                            const n = Math.max(1, Math.min(25, parseInt(e.target.value, 10) || 3));
-                                            setSlopConfig((prev) => ({
-                                                ...(prev || DEFAULT_SLOP_CONFIG),
-                                                emDashMaxPer1k: n
-                                            }));
-                                        }}
-                                        className="w-12 bg-surface border border-edge-strong rounded px-1.5 py-0.5 text-center text-xs font-mono text-ink-900"
-                                    />
-                                    <span>/1k</span>
-                                </div>
-                            )}
+                    <label className="flex items-start gap-2.5 p-3 rounded-xl bg-wash border border-edge cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={slopConfig?.enableNameBank !== false}
+                            onChange={(e) =>
+                                setSlopConfig((prev) => ({
+                                    ...(prev || DEFAULT_SLOP_CONFIG),
+                                    enableNameBank: e.target.checked
+                                }))
+                            }
+                            className="mt-0.5 accent-[#9A7432]"
+                        />
+                        <div>
+                            <div className="text-xs font-bold text-ink-900">Real-Name Bank</div>
+                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
+                                Offer real names for the story&apos;s time and place, and flag made-up ones.
+                            </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-1 bg-surface p-1 rounded-lg border border-edge">
+                    </label>
+
+                    <div className="p-3 rounded-xl bg-wash border border-edge space-y-2">
+                        <div className="text-xs font-bold text-ink-900">Em-dashes</div>
+                        <div
+                            className="flex flex-wrap gap-1 bg-surface p-1 rounded-lg border border-edge"
+                            role="radiogroup"
+                            aria-label="Em-dashes"
+                        >
                             {([
-                                { id: 'off', label: 'Off' },
-                                { id: 'density', label: 'Density' },
-                                { id: 'strict', label: 'Strict 0' }
+                                { id: 'off', label: 'Any number' },
+                                { id: 'density', label: 'Limit' },
+                                { id: 'strict', label: 'None' }
                             ] as const).map((opt) => {
                                 const active = (slopConfig?.emDashMode || 'density') === opt.id;
                                 return (
                                     <button
                                         key={opt.id}
                                         type="button"
+                                        role="radio"
+                                        aria-checked={active}
                                         onClick={() => setEmDashMode(opt.id)}
-                                        className={`py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                                        className={`flex-1 whitespace-nowrap px-2 py-1 rounded text-[0.6875rem] font-bold transition-all cursor-pointer ${
                                             active ? 'bg-btn text-btn-ink shadow-2xs' : 'text-ink-600 hover:text-ink-900'
                                         }`}
                                     >
@@ -842,6 +659,26 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                 );
                             })}
                         </div>
+                        {(slopConfig?.emDashMode || 'density') === 'density' && (
+                            <label className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-ink-500">
+                                <span>Up to</span>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={25}
+                                    value={slopConfig?.emDashMaxPer1k ?? 3}
+                                    onChange={(e) => {
+                                        const n = Math.max(1, Math.min(25, parseInt(e.target.value, 10) || 3));
+                                        setSlopConfig((prev) => ({
+                                            ...(prev || DEFAULT_SLOP_CONFIG),
+                                            emDashMaxPer1k: n
+                                        }));
+                                    }}
+                                    className="w-14 bg-surface border border-edge-strong rounded px-1.5 py-0.5 text-center text-xs font-mono text-ink-900"
+                                />
+                                <span>per 1,000 words</span>
+                            </label>
+                        )}
                     </div>
                 </div>
 
@@ -930,11 +767,11 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                 <ChevronRight size={15} className="text-ink-500 shrink-0" />
                                             )}
                                             <span className="text-xs font-bold text-ink-900">{grp.label}</span>
-                                            <span className="text-[10px] font-mono text-ink-500 bg-surface px-1.5 py-0.5 rounded border border-edge">
+                                            <span className="text-[0.625rem] font-mono text-ink-500 bg-surface px-1.5 py-0.5 rounded border border-edge">
                                                 {filteredEntries.length}
                                             </span>
                                         </div>
-                                        <p className="text-[11px] text-ink-500 mt-0.5 pl-5 truncate">{grp.desc}</p>
+                                        <p className="text-[0.6875rem] text-ink-500 mt-0.5 pl-5 truncate">{grp.desc}</p>
                                     </div>
                                 </button>
 
@@ -992,14 +829,14 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                     >
                                                                         {entry.title}
                                                                     </button>
-                                                                    <span className="text-[10px] font-mono text-ink-400 px-1.5 py-0.2 rounded bg-inset border border-edge">
+                                                                    <span className="text-[0.625rem] font-mono text-ink-400 px-1.5 py-0.2 rounded bg-inset border border-edge">
                                                                         {entry.isRuleOnly
                                                                             ? entry.match
                                                                             : `${entry.items.length} · ${entry.match}`}
                                                                     </span>
                                                                 </div>
                                                                 {entry.note && (
-                                                                    <p className="text-[11px] text-ink-500 mt-0.5">
+                                                                    <p className="text-[0.6875rem] text-ink-500 mt-0.5">
                                                                         {entry.note}
                                                                     </p>
                                                                 )}
@@ -1023,7 +860,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                         onClick={() =>
                                                                             handleSeverityPill(entry.id, sevOpt)
                                                                         }
-                                                                        className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase cursor-pointer transition-all ${
+                                                                        className={`px-2 py-0.5 rounded text-[0.625rem] font-mono uppercase cursor-pointer transition-all ${
                                                                             isAct
                                                                                 ? actClass
                                                                                 : 'text-ink-400 hover:text-ink-800'
@@ -1047,7 +884,7 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                     matchingItems.map((phrase, idx) => (
                                                                         <span
                                                                             key={`${phrase}-${idx}`}
-                                                                            className="inline-flex items-center gap-1 bg-surface text-ink-800 border border-edge-strong px-2 py-0.5 rounded-full text-[11px] font-mono"
+                                                                            className="inline-flex items-center gap-1 bg-surface text-ink-800 border border-edge-strong px-2 py-0.5 rounded-full text-[0.6875rem] font-mono"
                                                                         >
                                                                             <span>{phrase}</span>
                                                                             <button
@@ -1096,8 +933,9 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                                             }
                                                                         }
                                                                     }}
-                                                                    placeholder={`Add term to ${entry.title}...`}
-                                                                    className="flex-1 bg-inset border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold outline-none"
+                                                                    placeholder="Add term"
+                                                                    aria-label={`Add term to ${entry.title}`}
+                                                                    className="flex-1 min-w-0 bg-inset border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold outline-none"
                                                                 />
                                                                 <button
                                                                     type="button"

@@ -5,6 +5,7 @@
 
 import type React from 'react';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
+import type { StoryMemory } from '@/types';
 
 export interface DashboardCastMember {
     id?: string;
@@ -123,6 +124,7 @@ export interface DashboardStory {
     author_note?: string;
     status_quo?: string;
     story_so_far?: string;
+    story_memory?: StoryMemory;
     writing_mode?: string;
     coverStyle?: number;
     book_type?: string;
@@ -144,6 +146,10 @@ export interface DashboardStory {
         authorial_triangulation?: string;
         sensory_directive?: string;
         writing_guide?: string;
+        /** One of `NARRATION_POV_OPTIONS`. */
+        pov?: string;
+        /** One of `NARRATION_TENSE_OPTIONS`. */
+        tense?: string;
         focalizer_bias?: string;
         thematic_lexicon?: string;
         syntactic_rhythm?: string;
@@ -168,10 +174,8 @@ export interface DashboardStory {
     lore?: unknown[];
     epistemic_graph?: {
         propositions?: DashboardEpistemicProposition[] | Record<string, DashboardEpistemicProposition>;
-        first_order_edges?: DashboardEpistemicBeliefEdge[];
         holds_belief_edges?: DashboardEpistemicBeliefEdge[];
         cascade_log?: Array<Record<string, unknown>>;
-        provenance_log?: Array<Record<string, unknown>>;
         sleep_cycle_log?: Array<Record<string, unknown>>;
         [key: string]: unknown;
     };
@@ -203,6 +207,7 @@ export interface DashboardStory {
         };
         [key: string]: unknown;
     };
+    generated_world?: import('@/types').Story['generated_world'];
     [key: string]: unknown;
 }
 
@@ -280,6 +285,8 @@ export interface DashboardViewProps {
     handleExportEpub: () => void | Promise<void>;
     handleDownloadStoryAudio: () => void | Promise<void>;
     handleExportAudioDramaTxt: () => void | Promise<void>;
+    handleExportMarkdown: () => void;
+    handleExportPdf: () => void;
     isExportingStoryAudio: boolean;
     isExportingSequenceAudio: boolean;
     isExportingSceneAudio: boolean;
@@ -292,6 +299,9 @@ export interface DashboardViewProps {
         options?: Record<string, unknown>
     ) => void | Promise<void>;
     generateStoryArc: () => void | Promise<void>;
+    rebuildStorySoFar?: () => void | Promise<void>;
+    /** Starts the next book of the series from this story. Absent hides the action. */
+    startNextBook?: (input: { title?: string; concept: string; seriesTitle?: string }) => void | Promise<unknown>;
     epistemicViewTab: string;
     setEpistemicViewTab: (tab: string) => void;
     epistemicScrubberCoord: string;

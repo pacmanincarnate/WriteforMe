@@ -4,11 +4,18 @@
  */
 
 import {
+    formatActiveActAndSequenceXml,
+    resolveNarrativeActForSequence,
+    resolveNarrativeSequenceForIndex
+} from '@/config';
+import {
     formatContinuityLedgerForPrompt,
+    getSequenceScenesList,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import {
     actForSequence,
+    buildGenreToneStyleBlocks,
     getSceneActiveCast,
     type ActiveCastMember
 } from '@/domain/story';
@@ -23,7 +30,7 @@ export const DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA = `<output_format_description
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
-CRITICAL AUDIT DIRECTIVE: Compare <generated_prose> against <scene_blueprint> (especially scene_events, objective, surface_activity, main_character_heart, other_character_heart, the_hinge_moment, value_shift, exit_hook, plot_commitments, pov_character, setting, and cast_names). Verify that every crucial plot event, wager, rule, turning point, and character commitment in the scene blueprint is realized with fidelity. If the prose softens, dilutes, contradicts, or omits a core scene blueprint commitment or turning point, mark <status>FAIL</status> with CRITICAL severity under category: CHOREOGRAPHY, quote the mismatch, and demand a fix.
+CRITICAL AUDIT DIRECTIVE: Compare <generated_prose> against <scene_blueprint> (especially scene_events, objective, surface_activity, main_character_heart, other_character_heart, the_hinge_moment, value_shift, exit_hook, plot_commitments, pov_character, setting, and characters_present). Verify that every crucial plot event, wager, rule, turning point, and character commitment in the scene blueprint is realized with fidelity. If the prose softens, dilutes, contradicts, or omits a core scene blueprint commitment or turning point, mark <status>FAIL</status> with CRITICAL severity under category: CHOREOGRAPHY, quote the mismatch, and demand a fix.
 
 Output Schema:
 <response>
@@ -44,10 +51,6 @@ Output Schema:
 </response>
 </output_format_description>`;
 
-export const DIRECTIVE_REVIEW_OUTPUT_FORMAT = `${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
-
-BEGIN PROSE CRITIQUE REVIEW`;
-
 export interface DirectiveReviewResult {
     status: 'PASS' | 'FAIL';
     issues: ReviewIssueItem[];
@@ -59,6 +62,8 @@ export interface DirectiveReviewStoryState extends ContinuityStoryState {
     sequences?: Sequence[];
     scenes?: Record<string, Array<SceneBlueprint & Record<string, unknown>>>;
     cast?: ActiveCastMember[];
+    world_primer?: string;
+    story_so_far?: string;
     synthesized_authorial_persona?: string;
     genre_pacing_and_dialogue_rules?: string;
     strict_anti_patterns?: string;
@@ -66,7 +71,9 @@ export interface DirectiveReviewStoryState extends ContinuityStoryState {
         genre?: string;
         mood?: string;
         writing_guide?: string;
-        synthesized_authorial_persona?: string;
+        world_primer?: string;
+    story_so_far?: string;
+    synthesized_authorial_persona?: string;
         genre_pacing_and_dialogue_rules?: string;
         strict_anti_patterns?: string;
     };
@@ -102,7 +109,7 @@ export function buildDirectiveReviewContext(
         'entrance_conditions',
         'exit_conditions',
         'plot_commitments',
-        'cast_names',
+        'characters_present',
         'description'
     ];
     const blueprint = Object.fromEntries(
@@ -110,7 +117,7 @@ export function buildDirectiveReviewContext(
             key,
             scene[key] !== undefined
                 ? scene[key]
-                : key === 'cast_names' || key === 'modality_hand'
+                : key === 'characters_present' || key === 'modality_hand'
                   ? []
                   : ''
         ])
@@ -133,14 +140,40 @@ export function buildDirectiveReviewContext(
     const antiPatterns =
         storyState.strict_anti_patterns || storyState.style?.strict_anti_patterns || '';
     const pillars = `${persona ? `<synthesized_authorial_persona>\n${persona}\n</synthesized_authorial_persona>\n\n` : ''}${genreRules ? `<genre_pacing_and_dialogue_rules>\n${genreRules}\n</genre_pacing_and_dialogue_rules>\n\n` : ''}${antiPatterns ? `<strict_anti_patterns>\n${antiPatterns}\n</strict_anti_patterns>\n\n` : ''}`;
+    const styleBlocks = buildGenreToneStyleBlocks(
+        (storyState.style || {}) as Record<string, unknown>
+    );
+    const worldPrimerBlock = storyState.world_primer
+        ? `<world_primer>\n${String(storyState.world_primer).trim()}\n</world_primer>\n\n`
+        : '';
+    const storySoFarBlock = `<story_so_far>\n${String(storyState.story_so_far || '').trim() || 'Beginning of story (no prior scenes).'}\n</story_so_far>\n`;
 
     const rawProseEntry = storyState.prose?.[sId];
     const generatedProse =
         typeof rawProseEntry === 'string' ? rawProseEntry : rawProseEntry?.final || '';
+    const sequencesList = (storyState.sequences || []) as Array<Record<string, unknown>>;
+    const seqScenes = getSequenceScenesList(storyState as Record<string, unknown>, seqIdx);
+    const actDef = resolveNarrativeActForSequence(
+        seqIdx,
+        sequencesList,
+        sequence as Record<string, unknown> | undefined
+    );
+    const seqDef = resolveNarrativeSequenceForIndex(
+        seqIdx,
+        sequencesList,
+        sequence as Record<string, unknown> | undefined
+    );
+    const actAndSeqXml = formatActiveActAndSequenceXml(
+        actDef,
+        seqDef,
+        seqScenes.length > 0 ? { sceneIndex: sceneIdx, totalScenes: seqScenes.length } : undefined
+    );
 
-    return `${pillars}${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
+    return `${pillars}${styleBlocks}
 
-<continuity_ledger>
+${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
+
+${worldPrimerBlock}${storySoFarBlock}<continuity_ledger>
 ${formatContinuityLedgerForPrompt(storyState, {
     sequence: seqIdx + 1,
     scene: sceneIdx + 1,
@@ -155,6 +188,7 @@ ${JSON.stringify(profiles, null, 2)}
 <scene_blueprint>
 ${JSON.stringify(blueprint, null, 2)}
 </scene_blueprint>
+${actAndSeqXml}
 <generated_prose>
 ${generatedProse}
 </generated_prose>

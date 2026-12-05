@@ -1,4 +1,4 @@
-export type WritingMode = 'novel' | 'audio_drama' | 'screenplay' | 'short_story' | string;
+export type WritingMode = 'novel' | 'full_cast' | 'audio_drama' | 'screenplay' | 'short_story' | string;
 
 export interface Act {
     number: number;
@@ -31,7 +31,6 @@ export interface SceneBlueprint {
     type?: string;
     pov_character?: string;
     characters_present?: string[];
-    cast_names?: string[];
     cast_ids?: string[];
     location?: string;
     setting?: string;
@@ -46,15 +45,37 @@ export interface SceneBlueprint {
     [key: string]: unknown;
 }
 
+export interface CastTimelineEntry {
+    coord: string;
+    text: string;
+    source?: 'user' | 'init' | 'archivist';
+}
+
+export interface CastDetails {
+    deep_profile?: string;
+    appearance?: string;
+    history?: string;
+    story_events?: string;
+    history_entries?: CastTimelineEntry[];
+    story_event_entries?: CastTimelineEntry[];
+    aliases?: unknown[];
+    [key: string]: unknown;
+}
+
 export interface CastMember {
     id?: string;
     name: string;
+    aliases?: string[];
     role?: string;
     core_flaw?: string;
     core_desire?: string;
     vocal_cadence?: string;
+    corner_role?: string;
+    secret_id?: string;
+    reference_text?: string;
+    audio_voice_id?: string;
     voice_seed?: number | string;
-    details?: Record<string, unknown>;
+    details?: CastDetails;
     [key: string]: unknown;
 }
 
@@ -100,7 +121,7 @@ export interface Relationship {
     tension?: string;
     dynamic?: string;
     current?: string;
-    hidden_tension?: string;
+    hidden_tension?: string | null;
     trust_level?: number | string;
     history?: Array<{ chapter?: string; change?: string; [key: string]: unknown }>;
     [key: string]: unknown;
@@ -115,11 +136,47 @@ export interface SecretEntry {
         act_number?: number;
         sequence_number?: number;
         scene_number?: number;
+        scene_hint?: string;
     };
     cover_story?: {
         character_masks?: Record<string, Record<string, string>>;
     };
     [key: string]: unknown;
+}
+
+export interface StoryMemoryActEntry {
+    actNumber: number;
+    title: string;
+    summary: string;
+    updatedAt: number;
+}
+
+export interface StoryMemorySequenceEntry {
+    seqIdx: number;
+    seqNumber: number;
+    parentAct: number;
+    title: string;
+    summary: string;
+    sceneCount: number;
+    updatedAt: number;
+}
+
+export interface StoryMemorySceneEntry {
+    key: string; // `${seqIdx}-${sceneIdx}`
+    seqIdx: number;
+    sceneIdx: number;
+    sceneNumber: string; // e.g. "1.1"
+    title: string;
+    synopsis: string;
+    updatedAt: number;
+}
+
+export interface StoryMemory {
+    acts: Record<string, StoryMemoryActEntry>;
+    sequences: Record<string, StoryMemorySequenceEntry>;
+    scenes: Record<string, StoryMemorySceneEntry>;
+    lastHandoffDossier?: string;
+    manualBaseText?: string;
 }
 
 export interface Story {
@@ -133,19 +190,36 @@ export interface Story {
     logline?: string;
     world_primer?: string;
     story_so_far?: string;
+    story_memory?: StoryMemory;
     author_note?: string;
     style?: {
         genre?: string;
         mood?: string;
         writing_guide?: string;
+        /** One of `NARRATION_POV_OPTIONS`. */
+        pov?: string;
+        /** One of `NARRATION_TENSE_OPTIONS`. */
+        tense?: string;
     };
     cast?: CastMember[];
-    characters?: CastMember[];
+    user_edited?: Record<string, boolean | undefined>;
+    narrator_vocal_cadence?: string;
+    narrator_voice_seed?: number;
     acts?: Act[];
     sequences?: Sequence[];
     scenes?: Record<string, SceneBlueprint[]>;
     beats?: Record<string, BeatItem[]>;
     prose?: Record<string, ProseEntry | string>;
+    /**
+     * Full-Cast Novel: who speaks each quoted line of a scene and how, keyed like `prose`.
+     * See `src/domain/audio/performanceSheet.ts`.
+     */
+    performance_sheets?: Record<string, { version: 1; lines: Record<string, unknown> }>;
+    /**
+     * How written terms are said aloud ("602" as "six-oh-two"). Only the text handed to the
+     * voices changes. See `src/domain/audio/pronunciation.ts`.
+     */
+    pronunciations?: Array<{ term: string; spoken: string }>;
     lore?: LoreItem[];
     /** Keyed by `"<from>-><to>"` (see `createDefaultStoryTemplate`). */
     relationships?: Record<string, Relationship>;
@@ -153,5 +227,37 @@ export interface Story {
     epistemic_graph?: Record<string, unknown> | null;
     length_control?: Record<string, unknown>;
     timestamp?: number;
+    /** Present only on books that belong to a series. */
+    series?: import('./series').SeriesInfo;
+    /** Series threads carried across books. Per-book A/B/C threads stay in `threads`. */
+    open_threads?: import('./series').OpenThread[];
+    /** Present only on a serial: a series whose books are arcs released in episodes. */
+    serial?: import('./serial').SerialInfo;
+    /** Last world built from a pitch on the Lore view, saved for inspection from Overview. */
+    generated_world?: {
+        pitch: string;
+        size: string;
+        createdAt?: string;
+        draft: {
+            land?: {
+                regions: Array<{ name: string; summary: string }>;
+                places: Array<{ name: string; region: string; kind: string; summary: string }>;
+            };
+            powers?: {
+                peoples: Array<{ name: string; summary: string }>;
+                factions: Array<{
+                    name: string;
+                    goal: string;
+                    holds: string[];
+                    rivals: string[];
+                    allies: string[];
+                }>;
+            };
+            past?: {
+                history: Array<{ when: string; event: string }>;
+                rules: Array<{ name: string; rule: string }>;
+            };
+        };
+    } | null;
     [key: string]: unknown;
 }

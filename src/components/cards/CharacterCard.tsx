@@ -4,18 +4,13 @@
  * and Breeze 2 7-dimension voice profile + reference transcript inspection.
  */
 
-import React, { useRef, useState } from 'react';
 import {
-    Loader2,
+    FileText,
+    Maximize2,
     MessageSquare,
-    Minus,
     RefreshCw,
     RotateCcw,
-    Sparkles,
     Square,
-    Trash2,
-    Upload,
-    User,
     Volume2
 } from '@/components/icons';
 import {
@@ -28,36 +23,61 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast';
 import { parseMarkdown } from '@/utils';
+import { CORNER_ROLE_OPTIONS, cornerRoleLabel, STORY_ROLE_PRESETS } from '@/config';
 import { EditButton } from '../common/EditButton';
+import { InlineChoiceField } from '../common/InlineChoiceField';
+import { CharacterPortrait } from './CharacterPortrait';
+import { CharacterStoryPulse } from './CharacterStoryPulse';
+import { READER_SECTION_TITLES, type ReaderSectionId } from './characterReaderSections';
 
 export interface CharacterCardCharacter extends VoiceCastMember {
     role?: string;
+    aliases?: string[];
+    summary?: string;
     why_it_makes_sense?: string;
     what_it_costs_them?: string;
     way_of_living?: string;
     why_it_is_appealing?: string;
     shared_outlook?: string;
+    why_they_are_tempting?: string;
     the_hidden_trap?: string;
     how_they_ended_up?: string;
+    human_sympathy?: string;
     the_wake_up_call?: string;
+    audio_voice_id?: string;
     voice_sample?: string;
     vocal_cadence?: string;
     voice_seed?: number;
     details?: {
+        appearance?: string;
         story_events?: string;
-        goals?: string;
         history?: string;
         deep_profile?: string;
-        vocal_profile?: string;
         [key: string]: unknown;
     };
 }
 
+const TAG_CLASS =
+    'text-[0.625rem] uppercase font-mono font-bold border px-2 py-0.5 rounded-full break-words min-w-0';
+
+const READ_BUTTON_CLASS =
+    'text-xs font-semibold text-ink-700 hover:text-ink-900 flex items-center gap-2 px-4 py-2.5 bg-mist-50 rounded-xl border border-edge-strong hover:bg-wash transition-colors';
+
+const SEED_CLASS =
+    'text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-gold-tint border border-gold-edge text-gold-ink font-semibold';
+
 export interface CharacterCardProps {
     c: CharacterCardCharacter | null;
-    story?: AudioStoryLike | null;
+    story?: (AudioStoryLike & Record<string, unknown>) | null;
     onEdit?: (fieldPath: string, label: string, currentValue?: string) => void;
+    /** Navigates to another studio view (e.g. `dashboard`, `relationships`). */
+    onNavigateView?: (viewId: string) => void;
+    /** Saves a short field edited in place on the card (name, role, corner role). */
+    onEditInline?: (fieldPath: string, value: string) => void;
+    /** Opens this character in the large reader, on the given tab when one is named. */
+    onRead?: (section?: ReaderSectionId) => void;
     onAuditionVoice?: (
         char: CharacterCardCharacter,
         opts?: { forceRecalibrate?: boolean }
@@ -78,6 +98,9 @@ export function CharacterCard({
     c,
     story,
     onEdit,
+    onNavigateView,
+    onEditInline,
+    onRead,
     onAuditionVoice,
     onRecalibrateVoice,
     onRerollVoiceSeed,
@@ -90,8 +113,7 @@ export function CharacterCard({
     onUploadPortrait,
     onRemovePortrait
 }: CharacterCardProps) {
-    const [isExpanded, setIsExpanded] = useState(false);
-    const portraitInputRef = useRef<HTMLInputElement | null>(null);
+    const hasSheet = typeof c?.details?.sheet === 'string' && Boolean(c.details.sheet);
     if (!c) return null;
 
     const resolvedVoiceProfile = getVoiceDescriptionForCharacter(c, story) || c.vocal_cadence || '';
@@ -100,143 +122,132 @@ export function CharacterCard({
     const resolvedSigHash = resolveSpeakerVoiceIdentity(c, story)?.sigHash || '';
     const resolvedReferenceSeconds = Math.round(estimateReferenceTextSeconds(resolvedReferenceText));
     const resolvedReferenceWords = (String(resolvedReferenceText || '').match(/\b[\w'’]+\b/g) || []).length;
-    const isCustomReferenceText = Boolean(
-        c.user_edited_reference_text || story?.user_edited?.[`cast.${c.name}.reference_text`]
-    );
+    const isCustomReferenceText = isCastFieldLocked(story, c, 'reference_text');
     const isRefMatchingProfile = Boolean(
         resolvedReferenceText &&
             resolvedVoiceProfile &&
             resolvedReferenceText.trim().replace(/[.!?]+$/g, '').toLowerCase() ===
                 resolvedVoiceProfile.trim().replace(/[.!?]+$/g, '').toLowerCase()
     );
-    const interviewSourceForBadge =
-        c.details?.deep_profile ||
-        c.interview_psychology ||
-        c.deep_profile ||
-        c.canonical_interview_voice ||
-        '';
+    const interviewSourceForBadge = c.details?.deep_profile || '';
     const hasInterviewSource = Boolean(
         extractPersonalizedReferenceTextFromInterview(interviewSourceForBadge)
     );
 
     return (
         <div className="bg-surface rounded-2xl border border-edge overflow-hidden shadow-sm hover:shadow-md transition-all">
-            <div className="p-5 border-b border-edge bg-inset flex items-start gap-4">
-                <div className="w-[72px] md:w-24 shrink-0 space-y-2">
-                    <div className="w-[72px] h-24 md:w-24 md:h-32 rounded-xl bg-gold-tint border border-gold-edge overflow-hidden flex items-center justify-center text-gold-ink font-bold font-serif text-2xl shadow-sm">
-                        {portraitSrc ? (
-                            <img
-                                src={portraitSrc}
-                                alt={`Portrait of ${c.name || 'character'}`}
-                                className="w-full h-full object-cover"
-                            />
-                        ) : c.name ? (
-                            c.name.charAt(0).toUpperCase()
-                        ) : (
-                            <User size={24} />
-                        )}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                        {onGeneratePortrait && (
-                            <button
-                                type="button"
-                                title="Generate"
-                                aria-label={`Generate portrait for ${c.name}`}
-                                disabled={portraitLoading}
-                                onClick={() => onGeneratePortrait?.(c)}
-                                className="p-1.5 shrink-0 rounded-lg bg-surface border border-edge text-gold-ink hover:bg-gold-tint disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {portraitLoading ? (
-                                    <Loader2 size={14} className="animate-spin" />
-                                ) : (
-                                    <Sparkles size={14} />
-                                )}
-                            </button>
-                        )}
-                        {onUploadPortrait && (
-                            <button
-                                type="button"
-                                title="Upload"
-                                aria-label={`Upload portrait for ${c.name}`}
-                                disabled={portraitLoading}
-                                onClick={() => portraitInputRef.current?.click()}
-                                className="p-1.5 shrink-0 rounded-lg bg-surface border border-edge text-ink-600 hover:bg-gold-tint disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                <Upload size={14} />
-                            </button>
-                        )}
-                        {portraitSrc && onRemovePortrait && (
-                            <button
-                                type="button"
-                                title="Remove"
-                                aria-label={`Remove portrait for ${c.name}`}
-                                disabled={portraitLoading}
-                                onClick={() => onRemovePortrait?.(c)}
-                                className="p-1.5 shrink-0 rounded-lg bg-surface border border-edge text-ink-600 hover:bg-gold-tint disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                <Trash2 size={14} />
-                            </button>
-                        )}
-                        {!onGeneratePortrait && !onUploadPortrait && !onRemovePortrait && (
-                            <span className="p-1.5 rounded-lg bg-surface border border-edge text-ink-400">
-                                <User size={16} />
-                            </span>
-                        )}
-                    </div>
-                    {onUploadPortrait && (
-                        <input
-                            ref={portraitInputRef}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            disabled={portraitLoading}
-                            onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                event.target.value = '';
-                                if (file && !portraitLoading) onUploadPortrait?.(c, file);
-                            }}
-                        />
-                    )}
-                </div>
+            <div className="p-5 border-b border-edge bg-inset grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3">
+                <CharacterPortrait
+                    name={c.name || ''}
+                    src={portraitSrc}
+                    loading={portraitLoading}
+                    onGenerate={onGeneratePortrait && (() => onGeneratePortrait(c))}
+                    onUpload={onUploadPortrait && ((file) => onUploadPortrait(c, file))}
+                    onRemove={onRemovePortrait && (() => onRemovePortrait(c))}
+                />
                 <div className="flex-1 min-w-0 space-y-3">
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-lg font-bold font-serif text-ink-900 break-words min-w-0">
-                            {c.name}
-                        </h3>
-                        {onEdit && (
-                            <EditButton
-                                className="p-1.5 min-w-7 min-h-7 shrink-0"
-                                title="Name"
-                                value={c.name}
-                                onSave={() => onEdit('name', 'Name', c.name)}
-                            />
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                            {onEditInline ? (
+                                <InlineChoiceField
+                                    label="Name"
+                                    value={c.name || ''}
+                                    onCommit={(next) => onEditInline('name', next)}
+                                    className="text-lg font-bold font-serif text-ink-900 px-1 -mx-1"
+                                />
+                            ) : (
+                                <h3 className="text-lg font-bold font-serif text-ink-900 break-words min-w-0">
+                                    {c.name}
+                                </h3>
+                            )}
+                        </div>
+                        {onRead && (
+                            <button
+                                type="button"
+                                onClick={() => onRead()}
+                                aria-label={`Open ${c.name}`}
+                                title="Open"
+                                className="character-read shrink-0 w-10 h-10 flex items-center justify-center rounded-xl text-ink-600 bg-surface border border-edge-strong hover:bg-wash hover:text-ink-900 transition-colors"
+                            >
+                                <Maximize2 size={15} />
+                            </button>
                         )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[10px] text-ink-600 uppercase font-mono font-bold bg-inset border border-edge-strong px-2 py-0.5 rounded-full break-words min-w-0">
-                            {c.role}
-                        </span>
-                        {onEdit && (
-                            <EditButton
-                                className="p-1.5 min-w-7 min-h-7 shrink-0"
-                                title="Role"
-                                value={c.role}
-                                onSave={() => onEdit('role', 'Role', c.role)}
-                            />
+                        {onEditInline ? (
+                            <>
+                                <InlineChoiceField
+                                    label="Role"
+                                    value={c.role || ''}
+                                    placeholder="Role"
+                                    options={STORY_ROLE_PRESETS}
+                                    onCommit={(next) => onEditInline('role', next)}
+                                    className={`${TAG_CLASS} text-ink-600 bg-inset border-edge-strong`}
+                                />
+                                <InlineChoiceField
+                                    label="Four-Corner role"
+                                    value={c.corner_role || ''}
+                                    placeholder="Four-Corner role"
+                                    options={CORNER_ROLE_OPTIONS}
+                                    allowCustom={false}
+                                    onCommit={(next) => onEditInline('corner_role', next)}
+                                    className={`${TAG_CLASS} text-gold-ink bg-gold-tint border-gold-edge`}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <span className={`${TAG_CLASS} text-ink-600 bg-inset border-edge-strong`}>
+                                    {c.role}
+                                </span>
+                                <span className={`${TAG_CLASS} text-gold-ink bg-gold-tint border-gold-edge`}>
+                                    {cornerRoleLabel(c.corner_role)}
+                                </span>
+                            </>
                         )}
-                        <span className="text-[10px] text-gold-ink uppercase font-mono font-bold bg-gold-tint border border-gold-edge px-2 py-0.5 rounded-full break-words min-w-0">
-                            {c.corner_role ? c.corner_role.replace(/_/g, ' ') : 'CORNER ROLE'}
-                        </span>
+                    </div>
+                    {Array.isArray(c.aliases) && c.aliases.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-ink-600">
+                            <span className="font-mono text-[0.625rem] uppercase text-ink-500 font-semibold">
+                                Known as:
+                            </span>
+                            {c.aliases.map((alias) => (
+                                <span
+                                    key={alias}
+                                    className="px-2 py-0.5 rounded-full bg-surface border border-edge text-ink-700 font-medium"
+                                >
+                                    {alias}
+                                </span>
+                            ))}
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1 min-w-6 min-h-6 shrink-0"
+                                    title="Aliases (comma-separated)"
+                                    value={c.aliases.join(', ')}
+                                    onSave={() =>
+                                        onEdit(
+                                            'aliases',
+                                            'Known As / Aliases (comma-separated)',
+                                            (c.aliases || []).join(', ')
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                    )}
+                </div>
+                {c.summary && (
+                    <div className="character-summary col-span-2 md:col-span-1 md:col-start-2 flex items-start gap-2">
+                        <p className="text-sm text-ink-600 leading-relaxed min-w-0 max-w-prose">{c.summary}</p>
                         {onEdit && (
                             <EditButton
-                                className="p-1.5 min-w-7 min-h-7 shrink-0"
-                                title="Corner Role (MAIN_CHARACTER, THE_CHALLENGER, THE_COMFORTER, THE_WARNING, SUPPORTING)"
-                                value={c.corner_role || ''}
-                                onSave={() => onEdit('corner_role', 'Corner Role', c.corner_role || '')}
+                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                title="Summary"
+                                value={c.summary || ''}
+                                onSave={() => onEdit('summary', 'Summary', c.summary || '')}
                             />
                         )}
                     </div>
-                </div>
+                )}
             </div>
 
             <div className="p-5 space-y-4">
@@ -245,20 +256,22 @@ export function CharacterCard({
                     c.what_it_costs_them ||
                     c.way_of_living ||
                     c.shared_outlook ||
+                    c.why_they_are_tempting ||
                     c.how_they_ended_up ||
+                    c.human_sympathy ||
                     c.the_wake_up_call) && (
                     <div className="bg-gold-tint/30 p-4 rounded-xl border border-gold-edge/60 space-y-2">
-                        <div className="flex justify-between items-center text-[10px] font-mono font-bold uppercase tracking-wider text-gold-ink">
+                        <div className="flex justify-between items-center text-[0.625rem] font-mono font-bold uppercase tracking-wider text-gold-ink">
                             <span>
                                 ⚖️ Four-Corner Dilemma Dynamic (
-                                {c.corner_role ? c.corner_role.replace(/_/g, ' ') : 'Web Reflection'})
+                                {cornerRoleLabel(c.corner_role) || 'Web Reflection'})
                             </span>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-serif">
                             {(c.why_it_makes_sense || c.corner_role === 'MAIN_CHARACTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Why It Makes Sense (Safety Habit):
                                         </strong>
                                         {onEdit && (
@@ -288,7 +301,7 @@ export function CharacterCard({
                             {(c.what_it_costs_them || c.corner_role === 'MAIN_CHARACTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             What It Costs Them:
                                         </strong>
                                         {onEdit && (
@@ -318,7 +331,7 @@ export function CharacterCard({
                             {(c.way_of_living || c.corner_role === 'THE_CHALLENGER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Way of Living (Foil Perspective):
                                         </strong>
                                         {onEdit && (
@@ -348,7 +361,7 @@ export function CharacterCard({
                             {(c.why_it_is_appealing || c.corner_role === 'THE_CHALLENGER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Why It Pulls Protagonist:
                                         </strong>
                                         {onEdit && (
@@ -378,7 +391,7 @@ export function CharacterCard({
                             {(c.shared_outlook || c.corner_role === 'THE_COMFORTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             Shared Outlook:
                                         </strong>
                                         {onEdit && (
@@ -405,10 +418,40 @@ export function CharacterCard({
                                     </span>
                                 </div>
                             )}
+                            {(c.why_they_are_tempting || c.corner_role === 'THE_COMFORTER') && (
+                                <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
+                                    <div className="flex justify-between items-center mb-0.5">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
+                                            Why They Are Tempting:
+                                        </strong>
+                                        {onEdit && (
+                                            <EditButton
+                                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                                title="Why They Are Tempting"
+                                                value={c.why_they_are_tempting || ''}
+                                                onSave={() =>
+                                                    onEdit(
+                                                        'why_they_are_tempting',
+                                                        'Why They Are Tempting',
+                                                        c.why_they_are_tempting || ''
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="text-ink-800 leading-snug">
+                                        {c.why_they_are_tempting || (
+                                            <span className="italic text-ink-400">
+                                                Click edit to define why their comfort is tempting.
+                                            </span>
+                                        )}
+                                    </span>
+                                </div>
+                            )}
                             {(c.the_hidden_trap || c.corner_role === 'THE_COMFORTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             The Hidden Trap (Stagnation):
                                         </strong>
                                         {onEdit && (
@@ -438,7 +481,7 @@ export function CharacterCard({
                             {(c.how_they_ended_up || c.corner_role === 'THE_WARNING') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             How They Ended Up:
                                         </strong>
                                         {onEdit && (
@@ -468,7 +511,7 @@ export function CharacterCard({
                             {(c.the_wake_up_call || c.corner_role === 'THE_WARNING') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
-                                        <strong className="text-[10px] font-mono uppercase text-ink-500">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
                                             The Wake-Up Call:
                                         </strong>
                                         {onEdit && (
@@ -492,6 +535,32 @@ export function CharacterCard({
                                                 Click edit to define the wake-up call mirror.
                                             </span>
                                         )}
+                                    </span>
+                                </div>
+                            )}
+                            {c.human_sympathy && (
+                                <div className="p-2.5 bg-surface/80 rounded-lg border border-edge md:col-span-2">
+                                    <div className="flex justify-between items-center mb-0.5">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
+                                            Human Sympathy:
+                                        </strong>
+                                        {onEdit && (
+                                            <EditButton
+                                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                                title="Human Sympathy"
+                                                value={c.human_sympathy}
+                                                onSave={() =>
+                                                    onEdit(
+                                                        'human_sympathy',
+                                                        'Human Sympathy',
+                                                        c.human_sympathy || ''
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="text-ink-800 leading-snug">
+                                        {c.human_sympathy}
                                     </span>
                                 </div>
                             )}
@@ -534,28 +603,106 @@ export function CharacterCard({
                                 <EditButton
                                     className="p-1.5 min-w-7 min-h-7 shrink-0"
                                     title="Yearning & Motivation"
-                                    value={c.details?.goals}
+                                    value={c.core_desire}
                                     onSave={() =>
                                         onEdit(
-                                            'details.goals',
+                                            'core_desire',
                                             'Yearning & Motivation',
-                                            c.details?.goals
+                                            c.core_desire
                                         )
                                     }
                                 />
                             )}
                         </div>
                         <div className="text-xs text-ink-800 leading-relaxed">
-                            {c.details?.goals || 'Quiet yearning yet to unfold.'}
+                            {c.core_desire || 'Quiet yearning yet to unfold.'}
+                        </div>
+                    </div>
+
+                    <div className="bg-inset p-5 rounded-xl border border-edge-strong md:col-span-2">
+                        <div className="flex justify-between items-center gap-2 mb-1.5">
+                            <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
+                                Safety Habit / Core Flaw
+                            </div>
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1.5 min-w-7 min-h-7 shrink-0"
+                                    title="Safety Habit / Core Flaw"
+                                    value={c.core_flaw}
+                                    onSave={() =>
+                                        onEdit(
+                                            'core_flaw',
+                                            'Safety Habit / Core Flaw',
+                                            c.core_flaw
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                        <div className="text-xs text-ink-800 leading-relaxed">
+                            {c.core_flaw || 'Click edit to define safety habit / core flaw.'}
                         </div>
                     </div>
                 </div>
+
+                {c.details?.appearance && (
+                    <div className="bg-inset p-4 rounded-xl border border-edge-strong">
+                        <div className="flex justify-between items-center gap-2 mb-1">
+                            <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
+                                Physical Appearance
+                            </div>
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1.5 min-w-7 min-h-7 shrink-0"
+                                    title="Physical Appearance"
+                                    value={c.details?.appearance}
+                                    onSave={() =>
+                                        onEdit(
+                                            'details.appearance',
+                                            'Physical Appearance',
+                                            c.details?.appearance || ''
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                        <div className="text-xs text-ink-700 leading-relaxed whitespace-pre-wrap">
+                            {c.details.appearance}
+                            {c.human_sympathy && (
+                                <div className="p-2.5 bg-surface/80 rounded-lg border border-edge md:col-span-2">
+                                    <div className="flex justify-between items-center mb-0.5">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
+                                            Human Sympathy:
+                                        </strong>
+                                        {onEdit && (
+                                            <EditButton
+                                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                                title="Human Sympathy"
+                                                value={c.human_sympathy}
+                                                onSave={() =>
+                                                    onEdit(
+                                                        'human_sympathy',
+                                                        'Human Sympathy',
+                                                        c.human_sympathy || ''
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="text-ink-800 leading-snug">
+                                        {c.human_sympathy}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {c.details?.history && (
                     <div className="bg-inset p-5 rounded-xl border border-edge-strong">
                         <div className="flex justify-between items-center gap-2 mb-1">
                             <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
-                                Backstory &amp; Provenance
+                                {READER_SECTION_TITLES.history}
                             </div>
                             {onEdit && (
                                 <EditButton
@@ -579,34 +726,35 @@ export function CharacterCard({
                     <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
                         <div className="flex items-center gap-2 flex-wrap">
                             <Volume2 size={13} className="text-gold-ink shrink-0" />
-                            <span className="text-[9px] text-ink-500 font-bold uppercase tracking-wider font-mono">
+                            <span className="text-[0.5625rem] text-ink-500 font-bold uppercase tracking-wider font-mono">
                                 Voice Profile (Breeze 2 Instruct)
                             </span>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    onEdit &&
-                                    onEdit(
-                                        'voice_seed',
-                                        `Deterministic Voice Seed for ${c.name}`,
-                                        String(resolvedVoiceSeed)
-                                    )
-                                }
-                                className={`text-[9px] font-mono px-1.5 py-0.5 rounded bg-gold-tint border border-gold-edge text-gold-ink font-semibold ${
-                                    onEdit ? 'hover:bg-gold-tint/80 cursor-pointer' : ''
-                                }`}
-                                title={`Deterministic voice seed for ${c.name}: #${resolvedVoiceSeed}${
-                                    onEdit ? ' (Click to edit seed number)' : ''
-                                }`}
-                            >
-                                Seed: #{resolvedVoiceSeed}
-                            </button>
+                            {onEditInline ? (
+                                <InlineChoiceField
+                                    label={`Voice seed for ${c.name}`}
+                                    value={String(resolvedVoiceSeed)}
+                                    inputMode="numeric"
+                                    onCommit={(next) => onEditInline('voice_seed', next)}
+                                    renderResting={(edit) => (
+                                        <button type="button" onClick={edit} className={SEED_CLASS}>
+                                            Seed: #{resolvedVoiceSeed}
+                                        </button>
+                                    )}
+                                />
+                            ) : (
+                                <span className={SEED_CLASS}>Seed: #{resolvedVoiceSeed}</span>
+                            )}
                             {resolvedSigHash && (
                                 <span
-                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
+                                    className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold"
                                     title={`Active Voice Signature Hash: ${resolvedSigHash} (updates whenever profile, seed, or reference transcript changes)`}
                                 >
                                     Sig: {resolvedSigHash}
+                                </span>
+                            )}
+                            {c.audio_voice_id && (
+                                <span className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold">
+                                    Voice: {c.audio_voice_id}
                                 </span>
                             )}
                         </div>
@@ -615,7 +763,7 @@ export function CharacterCard({
                                 <button
                                     type="button"
                                     onClick={() => onRerollVoiceSeed(c)}
-                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[10px] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[0.625rem] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
                                     title={`Re-roll Voice Seed for ${c.name}`}
                                 >
                                     <RotateCcw size={11} className="text-gold-ink" /> Seed
@@ -630,7 +778,7 @@ export function CharacterCard({
                                             ? onRecalibrateVoice(c)
                                             : onAuditionVoice?.(c, { forceRecalibrate: true })
                                     }
-                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[10px] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[0.625rem] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50 flex items-center gap-1"
                                     title={`Force Breeze 2 to recalibrate a fresh Master WAV for ${c.name} and play it`}
                                 >
                                     <RefreshCw size={11} className="text-gold-ink" /> Recalibrate
@@ -644,7 +792,7 @@ export function CharacterCard({
                                             ? stopAllAudioPlayback()
                                             : onAuditionVoice(c)
                                     }
-                                    className="px-2.5 py-1 rounded-lg border border-gold-edge bg-gold-tint hover:bg-gold-tint/80 text-gold-ink text-[10px] font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                    className="px-2.5 py-1 rounded-lg border border-gold-edge bg-gold-tint hover:bg-gold-tint/80 text-gold-ink text-[0.625rem] font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
                                     title={
                                         isAnyAudioPlaying
                                             ? 'Stop playing audio'
@@ -681,7 +829,7 @@ export function CharacterCard({
                     <div className="text-xs text-ink-800 leading-relaxed font-serif italic">
                         &quot;{resolvedVoiceProfile}&quot;
                     </div>
-                    <div className="text-[10px] text-ink-400 font-mono mt-1.5">
+                    <div className="text-[0.625rem] text-ink-400 font-mono mt-1.5">
                         7 Dimensions: Gender • Age • Pitch • Pace • Emotion • Characteristics • Use Case (15–40 words, objective acoustic traits, no character names)
                     </div>
                 </div>
@@ -690,14 +838,14 @@ export function CharacterCard({
                     <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
                         <div className="flex items-center gap-2 flex-wrap">
                             <MessageSquare size={13} className="text-gold-ink shrink-0" />
-                            <span className="text-[9px] text-ink-500 font-bold uppercase tracking-wider font-mono">
+                            <span className="text-[0.5625rem] text-ink-500 font-bold uppercase tracking-wider font-mono">
                                 Voice Reference Transcript (TTS Anchor)
                             </span>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-700 font-semibold">
+                            <span className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-mist-200 text-ink-700 font-semibold">
                                 ~{resolvedReferenceSeconds}s • {resolvedReferenceWords} words
                             </span>
                             <span
-                                className={`text-[9px] font-mono px-1.5 py-0.5 rounded border font-semibold ${
+                                className={`text-[0.5625rem] font-mono px-1.5 py-0.5 rounded border font-semibold ${
                                     isCustomReferenceText
                                         ? 'bg-gold-tint border-gold-edge text-gold-ink'
                                         : 'bg-surface border-edge text-ink-500'
@@ -711,7 +859,7 @@ export function CharacterCard({
                             </span>
                             {isRefMatchingProfile && (
                                 <span
-                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
+                                    className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-ember-tint border border-ember-edge text-ember-800 font-semibold"
                                     title="Reference transcript is identical to the Voice Profile description, so Breeze 2 speaks the description aloud as the cloning anchor."
                                 >
                                     Matches voice profile
@@ -729,7 +877,7 @@ export function CharacterCard({
                                             ''
                                         )
                                     }
-                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[10px] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                    className="px-2 py-1 rounded-lg border border-edge-strong bg-surface hover:bg-wash text-ink-700 hover:text-ink-900 text-[0.625rem] font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
                                     title={
                                         hasInterviewSource
                                             ? `Reset ${c.name}'s reference text to the auto-extracted interview excerpt`
@@ -758,7 +906,7 @@ export function CharacterCard({
                     <div className="text-xs text-ink-800 leading-relaxed font-serif">
                         {resolvedReferenceText}
                     </div>
-                    <div className="text-[10px] text-ink-400 font-mono mt-1.5">
+                    <div className="text-[0.625rem] text-ink-400 font-mono mt-1.5">
                         Spoken by Breeze 2 to calibrate this character&apos;s master voice (~15–20s full sentences from interview, quotation marks stripped).
                     </div>
                 </div>
@@ -772,50 +920,19 @@ export function CharacterCard({
                     </div>
                 )}
 
-                {c.details?.deep_profile && (
-                    <div className="pt-2 border-t border-edge-soft">
-                        <button
-                            onClick={() => setIsExpanded(!isExpanded)}
-                            className="w-full text-xs font-semibold text-ink-700 hover:text-ink-900 flex items-center justify-center gap-2 py-2.5 bg-mist-50 rounded-xl border border-edge-strong hover:bg-wash transition-colors"
-                        >
-                            {isExpanded ? (
-                                <React.Fragment>
-                                    <Minus size={12} /> Hide Full Interview
-                                </React.Fragment>
-                            ) : (
-                                <React.Fragment>
-                                    <MessageSquare size={12} /> Read Full Persona Interview
-                                </React.Fragment>
-                            )}
-                        </button>
-                        {isExpanded && (
-                            <div className="mt-3 p-5 bg-inset rounded-xl border border-edge-strong text-xs font-serif leading-loose h-80 overflow-y-auto custom-scrollbar animate-fade-in relative">
-                                <div className="flex justify-between items-center gap-2 mb-2 pb-2 border-b border-edge-strong">
-                                    <div className="text-xs text-ink-500 font-sans font-bold uppercase font-mono">
-                                        Archival Persona Interview Transcript
-                                    </div>
-                                    {onEdit && (
-                                        <EditButton
-                                            className="p-1.5 min-w-7 min-h-7 shrink-0"
-                                            title="Deep Profile"
-                                            value={c.details?.deep_profile}
-                                            onSave={() =>
-                                                onEdit(
-                                                    'details.deep_profile',
-                                                    'Deep Profile',
-                                                    c.details?.deep_profile
-                                                )
-                                            }
-                                        />
-                                    )}
-                                </div>
-                                <div
-                                    className="prose max-w-none text-ink-800 text-xs font-serif leading-loose"
-                                    dangerouslySetInnerHTML={{
-                                        __html: parseMarkdown(c.details.deep_profile)
-                                    }}
-                                />
-                            </div>
+                <CharacterStoryPulse c={c} story={story} onNavigateView={onNavigateView} />
+
+                {onRead && (hasSheet || c.details?.deep_profile) && (
+                    <div className="pt-2 border-t border-edge-soft flex flex-wrap gap-2">
+                        {hasSheet && (
+                            <button type="button" onClick={() => onRead('sheet')} className={READ_BUTTON_CLASS}>
+                                <FileText size={12} /> {READER_SECTION_TITLES.sheet}
+                            </button>
+                        )}
+                        {c.details?.deep_profile && (
+                            <button type="button" onClick={() => onRead('interview')} className={READ_BUTTON_CLASS}>
+                                <MessageSquare size={12} /> {READER_SECTION_TITLES.interview}
+                            </button>
                         )}
                     </div>
                 )}

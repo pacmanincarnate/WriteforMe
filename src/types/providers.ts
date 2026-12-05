@@ -1,12 +1,21 @@
-export type ProviderId = 'gemini' | 'openrouter' | 'nanogpt' | 'koboldcpp' | 'codex' | 'claude';
+import { DEFAULT_SERVICE_URLS } from '@/config/endpoints';
+
+export type ProviderId =
+    | 'gemini'
+    | 'openrouter'
+    | 'nanogpt'
+    | 'anthropic'
+    | 'koboldcpp'
+    | 'codex'
+    | 'claude';
 
 /**
  * Providers served by a local CLI bridge (codex-bridge.js, claude-bridge.js). Both speak the same
  * OpenAI-compatible contract and run on the user's own CLI login, so they share one code path.
  */
 export const CLI_BRIDGE_DEFAULT_URLS = {
-    codex: 'http://localhost:5010',
-    claude: 'http://localhost:5011'
+    codex: DEFAULT_SERVICE_URLS.codexBridge,
+    claude: DEFAULT_SERVICE_URLS.claudeBridge
 } as const;
 export type CliBridgeProviderId = keyof typeof CLI_BRIDGE_DEFAULT_URLS;
 
@@ -19,7 +28,7 @@ export function isLocalProvider(provider: unknown): boolean {
     return provider === 'koboldcpp' || isCliBridgeProvider(provider);
 }
 export type ModelRole = 'all' | 'dev' | 'review' | 'prose';
-export type ImageProviderId = 'gemini' | 'openrouter' | 'comfyui' | string;
+export type ImageProviderId = 'gemini' | 'openrouter' | 'openai' | 'comfyui' | string;
 
 export interface ProviderModelConfig {
     provider: ProviderId;

@@ -10,6 +10,10 @@ export { STRUCTURE_PROMPTS } from './tiers/structure';
 export { PROSE_PROMPTS } from './tiers/prose';
 export { CONTINUITY_PROMPTS } from './tiers/continuity';
 export { EDITORIAL_PROMPTS } from './tiers/editorial';
+export { SERIES_PROMPTS } from './tiers/series';
+export { SERIAL_PROMPTS } from './tiers/serial';
+export { SAFEGUARD_PROMPTS } from './tiers/safeguards';
+export { BOOKENDS_PROMPTS } from './tiers/bookends';
 
 import { buildWritingSystemPrompt } from './systemPrompt';
 import { CONCEPT_PROMPTS } from './tiers/concept';
@@ -28,20 +32,36 @@ export const PROMPTS = {
     get audioDramaWritingAgent(): string {
         return `${buildWritingSystemPrompt({ isAudioDrama: true })}\n\n${PROMPTS.audioDramaWritingModifier}`;
     },
-    // Backwards-compatibility aliases preserving exact 60-key legacy registry
+    // Backwards-compatibility aliases preserving legacy registry keys
+    storySoFarAgent: '',
     writing: '',
     characterDeveloper: '',
     storyArcPlanner: '',
     actDivisionPlanner: '',
     sequencePlanner: '',
-    sceneRosterPlanner: ''
+    sceneRosterPlanner: '',
+    sceneRosterAgent: '',
+    sceneRosterReview: '',
+    sceneExpanderAgent: '',
+    sceneExpanderReview: '',
+    surgicalEditorSceneExpansion: '',
+    surgicalMRUChoreographer: '',
+    editorialInvestigatorAgent: ''
 };
 
+PROMPTS.storySoFarAgent = PROMPTS.sequenceCompressorAgent;
 PROMPTS.writing = PROMPTS.writingAgent;
 PROMPTS.characterDeveloper = PROMPTS.characterDevelopment;
 PROMPTS.storyArcPlanner = PROMPTS.storyArc;
 PROMPTS.actDivisionPlanner = PROMPTS.actAgent;
 PROMPTS.sequencePlanner = PROMPTS.sequenceAgent;
 PROMPTS.sceneRosterPlanner = PROMPTS.scenePlannerAgent;
+PROMPTS.sceneRosterAgent = PROMPTS.scenePlannerAgent;
+PROMPTS.sceneRosterReview = PROMPTS.sequenceReview;
+PROMPTS.sceneExpanderAgent = PROMPTS.scenePlannerAgent;
+PROMPTS.sceneExpanderReview = PROMPTS.sequenceReview;
+PROMPTS.surgicalEditorSceneExpansion = PROMPTS.surgicalEditorStructural;
+PROMPTS.surgicalMRUChoreographer = PROMPTS.surgicalEditorStructural;
+PROMPTS.editorialInvestigatorAgent = PROMPTS.editorialTribunalAgent;
 
 export type PromptKey = keyof typeof PROMPTS;

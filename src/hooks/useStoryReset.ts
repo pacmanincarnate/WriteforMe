@@ -7,6 +7,7 @@
  */
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { STORAGE_KEYS } from '@/config';
 import {
     STORY_RESET_STAGES,
     buildRolledBackStoryState,
@@ -23,6 +24,7 @@ import {
     deleteStageResetImages,
     eraseAllStoredData,
     imageStore,
+    restorePointStore,
     storyStore
 } from '@/services/storage';
 
@@ -113,6 +115,15 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
         }
 
         params.setContinuousAutopilot(false);
+        if (sourceStory?.id) {
+            // A reset throws work away on purpose; keep a way back.
+            await restorePointStore.add(
+                sourceStory.id,
+                sourceStory as Record<string, unknown>,
+                'before',
+                `Before reset: ${cfg.label}`
+            );
+        }
         const { nextStory, removedCharIds, flags } = buildRolledBackStoryState(sourceStory, stage);
 
         storyRef.current = nextStory;
@@ -158,7 +169,7 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
 
         // Rebuild world memory from the lore that survived.
         params.graphManager?.current?.buildGraph(nextStory.lore || []);
-        removeStorageKey('ellipsisprose_rag_fingerprint');
+        removeStorageKey(STORAGE_KEYS.ragFingerprint);
         const vectors = params.vectorStore?.current;
         if (vectors) {
             try {
