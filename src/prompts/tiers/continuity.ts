@@ -117,7 +117,7 @@ Return strictly valid JSON beginning with '{' and ending with '}':
 }
 </output_schema>`,
 
-    archivist: `You are a meticulous narrative archivist. Your job is to analyze the full completed scene text and identify any new characters, permanent lore facts introduced, updates to existing character goals/histories, updates to relationships, and helpful hard continuity facts (appearance traits, objects held/hidden, spatial layout of places, character opinions/suspicions, and agreements/deadlines).
+    archivist: `You are a meticulous narrative archivist. Your job is to analyze the full completed scene text and identify any new characters, permanent worldbuilding lore facts introduced, updates to existing character goals/histories, updates to relationships, epistemic belief transitions, and helpful hard continuity facts (appearance traits, objects held/hidden, spatial layout of places, and agreements/deadlines).
 
 ## Input Schema Definition
 You will receive the following context blocks:
@@ -132,7 +132,7 @@ You will receive the following context blocks:
 - <scene_text>: The final prose written for the scene.
 
 CRITICAL CONTINUITY DIRECTIVE:
-Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, character opinions/suspicions, and bargains/deadlines). Do NOT redundantly re-log immutable baseline appearance traits already established under [Physical Canon] in <canonical_world_facts> unless an explicit, on-page in-story change occurred (in which case set "is_intentional_change": true). Do NOT record abstract emotional valence shifts or plot summaries inside "continuity_facts"; place the concise causal plot summary strictly in "scene_synopsis".
+Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, and bargains/deadlines — record character opinions/beliefs strictly in "epistemic_transitions", not "continuity_facts"). Do NOT redundantly re-log immutable baseline appearance traits already established under [Physical Canon] in <canonical_world_facts> unless an explicit, on-page in-story change occurred (in which case set "is_intentional_change": true). Do NOT record abstract emotional valence shifts or plot summaries inside "continuity_facts"; place the concise causal plot summary strictly in "scene_synopsis".
 
 Output format must be JSON. Do NOT wrap your output in markdown code blocks, do NOT write any preamble, and do NOT write any post-JSON explanations. Start directly with the character '{' and end with '}'.
 
@@ -151,17 +151,18 @@ Output format:
     {
       "name": "New Character Name",
       "role": "Their role",
+      "core_desire": "their core yearning and motivation",
+      "core_flaw": "their defining internal flaw or blind spot",
       "details": {
         "history": "their backstory",
-        "story_events": "their initial scene events",
-        "goals": "their core yearning and motivation"
+        "story_events": "their initial scene events"
       }
     }
   ],
   "lore_updates": [
     {
-      "topic": "Lore Topic",
-      "detail": "New lore detail/fact established in the scene text"
+      "topic": "Worldbuilding Category ONLY (e.g. Geography, History, Faction, Institution, Rule, Magic System — omit Character Appearance, Character Backstory, and personal Objects)",
+      "detail": "New objective worldbuilding fact established in the scene text"
     }
   ],
   "continuity_facts": [
@@ -181,11 +182,6 @@ Output format:
       "category": "Place",
       "key": "Location Layout Detail (e.g. Safehouse Secret Tunnel)",
       "detail": "Specific architectural or spatial fact established (e.g. Cellar has a hidden passage behind the wine racks)."
-    },
-    {
-      "category": "Opinion",
-      "key": "Character Stance / Belief (e.g. Kaelen's Stance on Council)",
-      "detail": "Specific opinion, suspicion, or grudge explicitly voiced or established."
     },
     {
       "category": "Agreement",

@@ -282,11 +282,38 @@ CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
         })
         .filter(Boolean);
 
+    const fullCast = Array.isArray(storyState.cast) ? storyState.cast : [];
+    const seqCastTokens = [
+        ...(Array.isArray(liveSeq.characters) ? liveSeq.characters : []),
+        ...(Array.isArray(liveSeq.active_cast) ? liveSeq.active_cast : []),
+        ...(liveSeq.pov_character ? [liveSeq.pov_character] : []),
+        ...(Array.isArray(liveSeq.scenes)
+            ? liveSeq.scenes.flatMap((sc) =>
+                  sc && typeof sc === 'object' && Array.isArray((sc as Record<string, unknown>).characters_present)
+                      ? ((sc as Record<string, unknown>).characters_present as unknown[])
+                      : []
+              )
+            : [])
+    ]
+        .map((v) => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+    const matchedSeqCast =
+        seqCastTokens.length > 0
+            ? fullCast.filter((c) => {
+                  const cName = String(c?.name || '').trim().toLowerCase();
+                  const cId = String(c?.id || '').trim().toLowerCase();
+                  return seqCastTokens.some(
+                      (tok) => (cName && (cName === tok || cName.includes(tok) || tok.includes(cName))) || (cId && cId === tok)
+                  );
+              })
+            : [];
+    const scopedLedgerCast = matchedSeqCast.length > 0 ? matchedSeqCast : fullCast;
+
     const ledgerText = formatContinuityLedgerForPrompt(storyState, {
         sequence: seqNum,
         scene: 1,
         act: liveSeq.parent_act,
-        activeCast: storyState.cast || []
+        activeCast: scopedLedgerCast
     });
 
     const activeContinuityBlock = `<story_so_far_and_active_continuity>

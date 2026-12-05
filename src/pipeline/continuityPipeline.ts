@@ -684,8 +684,8 @@ Output Schema:
   ],
   "lore_updates": [
     {
-      "topic": "Category (e.g. History, Lore, Magic, Object, Rule, Character Appearance)",
-      "detail": "Objective, encyclopedic description of the newly established fact."
+      "topic": "Worldbuilding Category ONLY (e.g. Geography, History, Faction, Institution, Rule, Magic System — do NOT log Character Appearance, Character Backstory, or personal Objects here; put those in cast_updates or continuity_facts)",
+      "detail": "Objective, encyclopedic worldbuilding fact established in the prose."
     }
   ],
   "continuity_facts": [

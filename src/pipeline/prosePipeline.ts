@@ -1648,9 +1648,9 @@ Pacing Register: ${sceneTarget.register.name} — ${sceneTarget.register.directi
 Reviewer Directive: Evaluate narrative pacing relative to this target and register. Do NOT penalize a scene for being concise if the register is TIGHT or LEAN, nor for being expansive if the register is RICH or EXPANSIVE.
 </scene_pacing_context>`;
 
-                return `${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
+                return `${getProseContext()}
 
-${getProseContext()}
+${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
 
 ${pacingNotice}
 
