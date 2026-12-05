@@ -103,12 +103,6 @@ export function buildStoryArcGeneratorPrompt({
     castList = [],
     authorNoteStory
 }: StoryArcPromptParams): string {
-    const safeCast =
-        castList.length > 0
-            ? castList
-            : ([{ name: 'Character Name', role: 'Protagonist', corner_role: 'MAIN_CHARACTER' }] as Array<
-                  CastMember & Record<string, unknown>
-              >);
     const authorNoteXml = authorNoteStory ? getAuthorNoteXml(authorNoteStory) : '';
     const seriesPlanningBlock = authorNoteStory ? formatSeriesPlanningBlock(authorNoteStory) : '';
     return `
@@ -162,15 +156,15 @@ Output Schema:
   </narrative_threads>
 
   <character_arcs>
-${safeCast.map((c) => `    <arc>
-      <char_id>${c.name}</char_id>
-      <corner_role>${asString(c.corner_role) || 'MAIN_CHARACTER'}</corner_role>
-      <lie_believed>Their Safety Habit or outlook (${c.name}'s initial defense or habit)${c.core_flaw ? ` (flaw: ${c.core_flaw})` : ''} - grounded in understandable human experience, NOT clinical diagnosis.</lie_believed>
-      <truth_needed>The specific realization, shift in priorities, or new way of living needed for authentic growth${c.core_desire ? ` (desire: ${c.core_desire})` : ''}.</truth_needed>
-      <arc_catalyst>The specific dramatic event or relationship forcing ${c.name} to confront their comfort zone.</arc_catalyst>
-      <arc_description>Detailed explanation of ${c.name}'s journey from safety habit to transformed realization, driven by messy human choices and genuine stakes.</arc_description>
-      <web_pressure>How ${c.name}'s choices and trajectory specifically pull, challenge, comfort, or mirror the other corners of the dilemma web.</web_pressure>
-    </arc>`).join('\n')}
+    <arc>
+      <char_id>Exact Character Name (provide one &lt;arc&gt; block for every character in &lt;cast_list&gt;)</char_id>
+      <corner_role>Corner role from &lt;cast_list&gt; (e.g., MAIN_CHARACTER)</corner_role>
+      <lie_believed>Their Safety Habit or outlook (initial defense or habit) - grounded in understandable human experience, NOT clinical diagnosis.</lie_believed>
+      <truth_needed>The specific realization, shift in priorities, or new way of living needed for authentic growth.</truth_needed>
+      <arc_catalyst>The specific dramatic event or relationship forcing the character to confront their comfort zone.</arc_catalyst>
+      <arc_description>Detailed explanation of the character's journey from safety habit to transformed realization, driven by messy human choices and genuine stakes.</arc_description>
+      <web_pressure>How the character's choices and trajectory specifically pull, challenge, comfort, or mirror the other corners of the dilemma web.</web_pressure>
+    </arc>
   </character_arcs>
   <secret_vault>
     <!-- Strictly 1 to 3 foundational mysteries/twists/secrets native to this story -->

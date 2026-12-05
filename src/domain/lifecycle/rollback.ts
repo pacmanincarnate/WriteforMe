@@ -5,6 +5,7 @@
  */
 
 import type { Act, CastMember, LoreItem, Relationship, SecretEntry, Sequence } from '@/types';
+import { extractBaselineText, rollbackCastTimelineToCoord } from '@/domain/cast/canonicalCast';
 import { computePacingRanges } from '@/domain/story';
 import {
     createEmptyStoryMemory,
@@ -63,9 +64,6 @@ export interface RollbackStoryState
     generation_ranges?: Record<string, unknown>;
     target_word_count?: number;
     editorial_harness?: Record<string, unknown> | null;
-    event_log?: unknown[];
-    knowledge_graph?: { nodes: unknown[]; edges: unknown[] };
-    graph_edges?: unknown[];
 }
 
 export interface RollbackCastMember extends CastMember {
@@ -266,46 +264,34 @@ export function isGeneratedCastMemberForStage(
 }
 
 /** Strips prose-time `[New]:` mutations and post-setup event bullets from preserved cast profiles. */
-export function cleanPreservedCastMember(
-    char: RollbackCastMember,
-    idx: number,
-    sourceStory?: RollbackStoryState | null
-): RollbackCastMember {
-    const nextChar: RollbackCastMember = { ...char };
-    const prevDetails =
-        char.details && typeof char.details === 'object' ? { ...char.details } : null;
-    if (prevDetails) {
-        if (typeof prevDetails.history === 'string') {
-            const strippedHistory = prevDetails.history
-                .replace(/(?:^|\n)\[New\]:[\s\S]*$/m, '')
-                .trim();
-            prevDetails.history = strippedHistory || char.core_flaw || '';
-        }
-        if (typeof prevDetails.story_events === 'string') {
-            if (prevDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
-                prevDetails.story_events = 'Identified in conceptual worldbuilding';
-            } else if (prevDetails.story_events.startsWith('Newly added to cast.')) {
-                prevDetails.story_events = 'Newly added to cast.';
-            } else {
-                prevDetails.story_events = prevDetails.story_events
-                    .replace(/(?:^|\n)-\s[\s\S]*$/m, '')
-                    .trim();
-            }
-        }
-        const userEdited = sourceStory?.user_edited || {};
-        const isGoalsUserEdited = Boolean(
-            char.user_edited_goals ||
-                userEdited[`cast.${idx}.goals`] ||
-                userEdited[`cast.${char.name}.goals`] ||
-                userEdited[`cast.${idx}.core_desire`] ||
-                userEdited[`cast.${char.name}.core_desire`]
-        );
-        if (!isGoalsUserEdited && char.core_desire) {
-            prevDetails.goals = char.core_desire;
-        }
-        nextChar.details = prevDetails;
+export function cleanPreservedCastMember(char: RollbackCastMember): RollbackCastMember {
+    if (!char.details || typeof char.details !== 'object') {
+        return { ...char };
     }
-    return nextChar;
+    const rolled = rollbackCastTimelineToCoord(char, '0.0');
+    const nextDetails: NonNullable<RollbackCastMember['details']> = {
+        ...(rolled.details || {})
+    };
+    if (!Array.isArray(nextDetails.history_entries) && typeof nextDetails.history === 'string') {
+        nextDetails.history = extractBaselineText(nextDetails.history, 'history');
+    }
+    if (
+        !Array.isArray(nextDetails.story_event_entries) &&
+        typeof nextDetails.story_events === 'string'
+    ) {
+        if (nextDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
+            nextDetails.story_events = 'Identified in conceptual worldbuilding';
+        } else if (nextDetails.story_events.startsWith('Newly added to cast.')) {
+            nextDetails.story_events = 'Newly added to cast.';
+        } else {
+            nextDetails.story_events = extractBaselineText(
+                nextDetails.story_events,
+                'story_events'
+            );
+        }
+    }
+    delete (nextDetails as Record<string, unknown>)['goals'];
+    return { ...rolled, details: nextDetails };
 }
 
 /** Rebuilds baseline runtime character state entries for surviving cast members. */
@@ -321,11 +307,7 @@ export function rebuildBaselineCharacterStates(
             physical_state: 'Baseline active condition',
             emotional_state: c.core_flaw || 'Baseline tension',
             location: 'Starting status quo',
-            goals: c.core_desire || '',
-            unresolved_tension: c.core_flaw || '',
-            held_items: [],
-            vocal_cadence: c.vocal_cadence || '',
-            relationships_status: {}
+            unresolved_tension: c.core_flaw || ''
         };
     });
     return nextStates;
@@ -468,9 +450,6 @@ export function cleanScenesForProseRollback(
                     ...(Array.isArray(sc.cast_ids)
                         ? { cast_ids: filterCastArr(sc.cast_ids, true) }
                         : {}),
-                    ...(Array.isArray(sc.cast_names)
-                        ? { cast_names: filterCastArr(sc.cast_names, false) }
-                        : {}),
                     ...(Array.isArray(sc.characters_present)
                         ? { characters_present: filterCastArr(sc.characters_present, false) }
                         : {})
@@ -516,12 +495,12 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
     const preservedCast: RollbackCastMember[] = [];
 
     (Array.isArray(sourceStory.cast) ? (sourceStory.cast as RollbackCastMember[]) : []).forEach(
-        (char, idx) => {
+        (char) => {
             if (isGeneratedCastMemberForStage(char, stage, sourceStory)) {
                 if (char?.id) removedCharIds.push(char.id);
                 if (char?.name) removedCharNames.push(char.name);
             } else {
-                preservedCast.push(cleanPreservedCastMember(char, idx, sourceStory));
+                preservedCast.push(cleanPreservedCastMember(char));
             }
         }
     );
@@ -613,9 +592,6 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
         story_memory: createEmptyStoryMemory(),
         editorial_harness: null,
         continuity_ledger: [],
-        event_log: [],
-        knowledge_graph: { nodes: [], edges: [] },
-        graph_edges: [],
         user_edited: nextUserEdited,
         epistemic_graph: null
     } as TStory;

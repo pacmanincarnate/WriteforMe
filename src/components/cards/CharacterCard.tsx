@@ -23,33 +23,38 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast';
 import { parseMarkdown } from '@/utils';
 import { CORNER_ROLE_OPTIONS, cornerRoleLabel, STORY_ROLE_PRESETS } from '@/config';
 import { EditButton } from '../common/EditButton';
 import { InlineChoiceField } from '../common/InlineChoiceField';
 import { CharacterPortrait } from './CharacterPortrait';
+import { CharacterStoryPulse } from './CharacterStoryPulse';
 import { READER_SECTION_TITLES, type ReaderSectionId } from './characterReaderSections';
 
 export interface CharacterCardCharacter extends VoiceCastMember {
     role?: string;
+    aliases?: string[];
     summary?: string;
     why_it_makes_sense?: string;
     what_it_costs_them?: string;
     way_of_living?: string;
     why_it_is_appealing?: string;
     shared_outlook?: string;
+    why_they_are_tempting?: string;
     the_hidden_trap?: string;
     how_they_ended_up?: string;
+    human_sympathy?: string;
     the_wake_up_call?: string;
+    audio_voice_id?: string;
     voice_sample?: string;
     vocal_cadence?: string;
     voice_seed?: number;
     details?: {
+        appearance?: string;
         story_events?: string;
-        goals?: string;
         history?: string;
         deep_profile?: string;
-        vocal_profile?: string;
         [key: string]: unknown;
     };
 }
@@ -65,8 +70,10 @@ const SEED_CLASS =
 
 export interface CharacterCardProps {
     c: CharacterCardCharacter | null;
-    story?: AudioStoryLike | null;
+    story?: (AudioStoryLike & Record<string, unknown>) | null;
     onEdit?: (fieldPath: string, label: string, currentValue?: string) => void;
+    /** Navigates to another studio view (e.g. `dashboard`, `relationships`). */
+    onNavigateView?: (viewId: string) => void;
     /** Saves a short field edited in place on the card (name, role, corner role). */
     onEditInline?: (fieldPath: string, value: string) => void;
     /** Opens this character in the large reader, on the given tab when one is named. */
@@ -91,6 +98,7 @@ export function CharacterCard({
     c,
     story,
     onEdit,
+    onNavigateView,
     onEditInline,
     onRead,
     onAuditionVoice,
@@ -114,21 +122,14 @@ export function CharacterCard({
     const resolvedSigHash = resolveSpeakerVoiceIdentity(c, story)?.sigHash || '';
     const resolvedReferenceSeconds = Math.round(estimateReferenceTextSeconds(resolvedReferenceText));
     const resolvedReferenceWords = (String(resolvedReferenceText || '').match(/\b[\w'’]+\b/g) || []).length;
-    const isCustomReferenceText = Boolean(
-        c.user_edited_reference_text || story?.user_edited?.[`cast.${c.name}.reference_text`]
-    );
+    const isCustomReferenceText = isCastFieldLocked(story, c, 'reference_text');
     const isRefMatchingProfile = Boolean(
         resolvedReferenceText &&
             resolvedVoiceProfile &&
             resolvedReferenceText.trim().replace(/[.!?]+$/g, '').toLowerCase() ===
                 resolvedVoiceProfile.trim().replace(/[.!?]+$/g, '').toLowerCase()
     );
-    const interviewSourceForBadge =
-        c.details?.deep_profile ||
-        c.interview_psychology ||
-        c.deep_profile ||
-        c.canonical_interview_voice ||
-        '';
+    const interviewSourceForBadge = c.details?.deep_profile || '';
     const hasInterviewSource = Boolean(
         extractPersonalizedReferenceTextFromInterview(interviewSourceForBadge)
     );
@@ -204,6 +205,35 @@ export function CharacterCard({
                             </>
                         )}
                     </div>
+                    {Array.isArray(c.aliases) && c.aliases.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-ink-600">
+                            <span className="font-mono text-[0.625rem] uppercase text-ink-500 font-semibold">
+                                Known as:
+                            </span>
+                            {c.aliases.map((alias) => (
+                                <span
+                                    key={alias}
+                                    className="px-2 py-0.5 rounded-full bg-surface border border-edge text-ink-700 font-medium"
+                                >
+                                    {alias}
+                                </span>
+                            ))}
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1 min-w-6 min-h-6 shrink-0"
+                                    title="Aliases (comma-separated)"
+                                    value={c.aliases.join(', ')}
+                                    onSave={() =>
+                                        onEdit(
+                                            'aliases',
+                                            'Known As / Aliases (comma-separated)',
+                                            (c.aliases || []).join(', ')
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                    )}
                 </div>
                 {c.summary && (
                     <div className="character-summary col-span-2 md:col-span-1 md:col-start-2 flex items-start gap-2">
@@ -226,7 +256,9 @@ export function CharacterCard({
                     c.what_it_costs_them ||
                     c.way_of_living ||
                     c.shared_outlook ||
+                    c.why_they_are_tempting ||
                     c.how_they_ended_up ||
+                    c.human_sympathy ||
                     c.the_wake_up_call) && (
                     <div className="bg-gold-tint/30 p-4 rounded-xl border border-gold-edge/60 space-y-2">
                         <div className="flex justify-between items-center text-[0.625rem] font-mono font-bold uppercase tracking-wider text-gold-ink">
@@ -386,6 +418,36 @@ export function CharacterCard({
                                     </span>
                                 </div>
                             )}
+                            {(c.why_they_are_tempting || c.corner_role === 'THE_COMFORTER') && (
+                                <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
+                                    <div className="flex justify-between items-center mb-0.5">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
+                                            Why They Are Tempting:
+                                        </strong>
+                                        {onEdit && (
+                                            <EditButton
+                                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                                title="Why They Are Tempting"
+                                                value={c.why_they_are_tempting || ''}
+                                                onSave={() =>
+                                                    onEdit(
+                                                        'why_they_are_tempting',
+                                                        'Why They Are Tempting',
+                                                        c.why_they_are_tempting || ''
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="text-ink-800 leading-snug">
+                                        {c.why_they_are_tempting || (
+                                            <span className="italic text-ink-400">
+                                                Click edit to define why their comfort is tempting.
+                                            </span>
+                                        )}
+                                    </span>
+                                </div>
+                            )}
                             {(c.the_hidden_trap || c.corner_role === 'THE_COMFORTER') && (
                                 <div className="p-2.5 bg-surface/80 rounded-lg border border-edge">
                                     <div className="flex justify-between items-center mb-0.5">
@@ -476,6 +538,32 @@ export function CharacterCard({
                                     </span>
                                 </div>
                             )}
+                            {c.human_sympathy && (
+                                <div className="p-2.5 bg-surface/80 rounded-lg border border-edge md:col-span-2">
+                                    <div className="flex justify-between items-center mb-0.5">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
+                                            Human Sympathy:
+                                        </strong>
+                                        {onEdit && (
+                                            <EditButton
+                                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                                title="Human Sympathy"
+                                                value={c.human_sympathy}
+                                                onSave={() =>
+                                                    onEdit(
+                                                        'human_sympathy',
+                                                        'Human Sympathy',
+                                                        c.human_sympathy || ''
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="text-ink-800 leading-snug">
+                                        {c.human_sympathy}
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
@@ -515,22 +603,100 @@ export function CharacterCard({
                                 <EditButton
                                     className="p-1.5 min-w-7 min-h-7 shrink-0"
                                     title="Yearning & Motivation"
-                                    value={c.details?.goals}
+                                    value={c.core_desire}
                                     onSave={() =>
                                         onEdit(
-                                            'details.goals',
+                                            'core_desire',
                                             'Yearning & Motivation',
-                                            c.details?.goals
+                                            c.core_desire
                                         )
                                     }
                                 />
                             )}
                         </div>
                         <div className="text-xs text-ink-800 leading-relaxed">
-                            {c.details?.goals || 'Quiet yearning yet to unfold.'}
+                            {c.core_desire || 'Quiet yearning yet to unfold.'}
+                        </div>
+                    </div>
+
+                    <div className="bg-inset p-5 rounded-xl border border-edge-strong md:col-span-2">
+                        <div className="flex justify-between items-center gap-2 mb-1.5">
+                            <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
+                                Safety Habit / Core Flaw
+                            </div>
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1.5 min-w-7 min-h-7 shrink-0"
+                                    title="Safety Habit / Core Flaw"
+                                    value={c.core_flaw}
+                                    onSave={() =>
+                                        onEdit(
+                                            'core_flaw',
+                                            'Safety Habit / Core Flaw',
+                                            c.core_flaw
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                        <div className="text-xs text-ink-800 leading-relaxed">
+                            {c.core_flaw || 'Click edit to define safety habit / core flaw.'}
                         </div>
                     </div>
                 </div>
+
+                {c.details?.appearance && (
+                    <div className="bg-inset p-4 rounded-xl border border-edge-strong">
+                        <div className="flex justify-between items-center gap-2 mb-1">
+                            <div className="text-xs text-ink-500 font-bold uppercase tracking-wider font-mono">
+                                Physical Appearance
+                            </div>
+                            {onEdit && (
+                                <EditButton
+                                    className="p-1.5 min-w-7 min-h-7 shrink-0"
+                                    title="Physical Appearance"
+                                    value={c.details?.appearance}
+                                    onSave={() =>
+                                        onEdit(
+                                            'details.appearance',
+                                            'Physical Appearance',
+                                            c.details?.appearance || ''
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                        <div className="text-xs text-ink-700 leading-relaxed whitespace-pre-wrap">
+                            {c.details.appearance}
+                            {c.human_sympathy && (
+                                <div className="p-2.5 bg-surface/80 rounded-lg border border-edge md:col-span-2">
+                                    <div className="flex justify-between items-center mb-0.5">
+                                        <strong className="text-[0.625rem] font-mono uppercase text-ink-500">
+                                            Human Sympathy:
+                                        </strong>
+                                        {onEdit && (
+                                            <EditButton
+                                                className="p-1 min-w-6 min-h-6 shrink-0"
+                                                title="Human Sympathy"
+                                                value={c.human_sympathy}
+                                                onSave={() =>
+                                                    onEdit(
+                                                        'human_sympathy',
+                                                        'Human Sympathy',
+                                                        c.human_sympathy || ''
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="text-ink-800 leading-snug">
+                                        {c.human_sympathy}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {c.details?.history && (
                     <div className="bg-inset p-5 rounded-xl border border-edge-strong">
@@ -584,6 +750,11 @@ export function CharacterCard({
                                     title={`Active Voice Signature Hash: ${resolvedSigHash} (updates whenever profile, seed, or reference transcript changes)`}
                                 >
                                     Sig: {resolvedSigHash}
+                                </span>
+                            )}
+                            {c.audio_voice_id && (
+                                <span className="text-[0.5625rem] font-mono px-1.5 py-0.5 rounded bg-surface border border-edge text-ink-600 font-semibold">
+                                    Voice: {c.audio_voice_id}
                                 </span>
                             )}
                         </div>
@@ -748,6 +919,8 @@ export function CharacterCard({
                         &quot;{c.voice_sample}&quot;
                     </div>
                 )}
+
+                <CharacterStoryPulse c={c} story={story} onNavigateView={onNavigateView} />
 
                 {onRead && (hasSheet || c.details?.deep_profile) && (
                     <div className="pt-2 border-t border-edge-soft flex flex-wrap gap-2">

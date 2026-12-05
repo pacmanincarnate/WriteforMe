@@ -148,9 +148,6 @@ export function formatObjectToXml(obj: unknown, itemTag: string | null = null): 
                     return `  <${tag}>${escapeXml(String(item))}</${tag}>`;
                 }
                 const rec = item as Record<string, unknown>;
-                const details = (rec.details && typeof rec.details === 'object'
-                    ? rec.details
-                    : null) as Record<string, unknown> | null;
 
                 // Domain: Character profile
                 if (
@@ -160,7 +157,7 @@ export function formatObjectToXml(obj: unknown, itemTag: string | null = null): 
                         rec.vocal_cadence !== undefined ||
                         rec.role !== undefined)
                 ) {
-                    return `  <character_profile>\n    <id>${escapeXml(rec.id)}</id>\n    <name>${escapeXml(rec.name || 'Unnamed')}</name>\n    <role>${escapeXml(rec.role || '')}</role>\n${rec.corner_role ? `    <corner_role>${escapeXml(rec.corner_role)}</corner_role>\n` : ''}    <core_flaw>${escapeXml(rec.core_flaw || details?.history || '')}</core_flaw>\n    <core_desire>${escapeXml(rec.core_desire || details?.goals || '')}</core_desire>\n    <vocal_cadence>${escapeXml(rec.vocal_cadence || rec.voice_sample || 'Standard')}</vocal_cadence>\n  </character_profile>`;
+                    return `  <character_profile>\n    <id>${escapeXml(rec.id)}</id>\n    <name>${escapeXml(rec.name || 'Unnamed')}</name>\n    <role>${escapeXml(rec.role || '')}</role>\n${rec.corner_role ? `    <corner_role>${escapeXml(rec.corner_role)}</corner_role>\n` : ''}    <core_flaw>${escapeXml(rec.core_flaw || '')}</core_flaw>\n    <core_desire>${escapeXml(rec.core_desire || '')}</core_desire>\n    <vocal_cadence>${escapeXml(rec.vocal_cadence || rec.voice_sample || 'Standard')}</vocal_cadence>\n  </character_profile>`;
                 }
                 // Domain: Thread
                 if (rec.id && (rec.name !== undefined || rec.description !== undefined) && !rec.core_flaw) {

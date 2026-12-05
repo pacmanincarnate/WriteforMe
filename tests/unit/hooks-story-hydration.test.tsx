@@ -73,7 +73,7 @@ describe('story hydration (pure)', () => {
         const { story, worldPrimer, migrated } = hydrateStoredStory(stored, 'resolved');
         expect(story.id).toBe('resolved');
         expect(worldPrimer).toBe('primer');
-        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, graph_edges: [], continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, continuity_ledger: [], secret_vault: [] });
         expect((story.epistemic_graph as { propositions: unknown }).propositions).toBeDefined();
         expect((story.scenes as Record<string, Array<{ valence: number }>>)['0'][0].valence).toBe(3);
         expect(Array.isArray(migrated.lore)).toBe(true);
@@ -98,7 +98,7 @@ describe('story hydration (pure)', () => {
 
     it('prepares a library selection without building a graph or primer', () => {
         const story = prepareLibraryStorySelection(written('a'), 'picked');
-        expect(story).toMatchObject({ id: 'picked', relationships: {}, graph_edges: [], continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ id: 'picked', relationships: {}, continuity_ledger: [], secret_vault: [] });
         expect('world_primer' in story).toBe(false);
     });
 

@@ -38,7 +38,6 @@ export interface SceneRowData {
     user_edited?: boolean;
     is_bridge_scene?: boolean;
     characters_present?: unknown;
-    cast_names?: unknown;
     causality?: {
         interaction_type?: string;
         justification?: string;

@@ -339,7 +339,7 @@ export function sheetToCastMember(sheet: CharacterSheet, id: string): SheetCastM
         archetype: pick([/^archetype$/]).split('\n')[0].slice(0, 60) || 'Pragmatist',
         logline,
         core_flaw: brief(pick(FLAW_LABELS)) || 'Defending their current comfort zone or safety habit.',
-        core_desire: brief(pick(DESIRE_LABELS)) || 'Pursuing their personal goal within the story world.',
+        core_desire: brief(pick(DESIRE_LABELS)) || lines('goals') || 'Pursuing their personal goal within the story world.',
         why_it_makes_sense: '',
         what_it_costs_them: '',
         way_of_living: '',
@@ -354,7 +354,6 @@ export function sheetToCastMember(sheet: CharacterSheet, id: string): SheetCastM
         ...(gender && gender.length <= 30 ? { gender } : {}),
         details: {
             history,
-            goals: lines('goals') || 'Pursuing their personal goal within the story world.',
             story_events: 'Imported from a Markdown file.',
             deep_profile: '',
             sheet: profile,

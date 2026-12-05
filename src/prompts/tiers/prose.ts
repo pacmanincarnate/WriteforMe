@@ -234,9 +234,8 @@ You will receive the following context blocks:
 - <narrative_world_context> / <world_primer>: Canonical world bible overview (when present).
 - <story_so_far>: Chronological narrative summary of prior scenes in the novel.
 - <canonical_character_interview_voice>: The unedited first-person interview establishing each character's authentic voice and idioms.
-- <active_characters_profiles>: Characters participating in this scene.
-- <relationship_friction_matrix>: Interpersonal relationship dynamics.
-- <active_state>: Unified ground truth including <continuity_ledger> (active canon facts and inventory), <relational_ground_truth>, <verified_character_locations_and_states>, <recent_event_chronology>, <focalized_epistemic_projection>, and <epistemic_tension_and_behavioral_directives>.
+- <active_characters_profiles>: Characters participating in this scene (profiles, roles, <appearance> when specified, flaws, desires, and vocal cadences).
+- <active_state>: Unified ground truth including <continuity_ledger> (active canon facts and inventory), <relational_ground_truth> (interpersonal relationship dynamics), <verified_character_locations_and_states>, <focalized_epistemic_projection>, and <epistemic_tension_and_behavioral_directives>.
 - <lore_context>: Scene-relevant canonical world rules, factions, and physical environment constraints (standalone or inside <narrative_world_context>).
 - <continuity_ledger>: Active canon facts and inventory (nested inside <active_state> during scene drafting, or standalone during directive verification).
 - <previous_context>: Previous scene description, exit state, and prose.
@@ -344,9 +343,8 @@ You will receive the following context blocks:
 - <narrative_world_context> / <world_primer>: Canonical world bible overview (when present).
 - <story_so_far>: Chronological narrative summary of prior scenes in the novel.
 - <canonical_character_interview_voice>: The unedited first-person interview establishing each character's authentic voice and idioms.
-- <active_characters_profiles>: Characters participating in this scene.
-- <relationship_friction_matrix>: Interpersonal relationship dynamics.
-- <active_state>: Unified ground truth including <continuity_ledger> (active canon facts and inventory), <relational_ground_truth>, <verified_character_locations_and_states>, <recent_event_chronology>, <focalized_epistemic_projection>, and <epistemic_tension_and_behavioral_directives>.
+- <active_characters_profiles>: Characters participating in this scene (profiles, roles, <appearance> when specified, flaws, desires, and vocal cadences).
+- <active_state>: Unified ground truth including <continuity_ledger> (active canon facts and inventory), <relational_ground_truth> (interpersonal relationship dynamics), <verified_character_locations_and_states>, <focalized_epistemic_projection>, and <epistemic_tension_and_behavioral_directives>.
 - <lore_context>: Scene-relevant canonical world rules, factions, and physical environment constraints (standalone or inside <narrative_world_context>).
 - <previous_context>: Previous scene description and prose.
 - <scene_blueprint>: Scene parameters, environment, objectives, and entrance/exit conditions.
@@ -390,7 +388,7 @@ Fish Audio Drama-3 natively understands natural-language actor directions in squ
 - Place plain-English directing notes in square brackets [...] directly before the spoken words they shape, just as you would brief a voice actor.
 - **Persistence & Mid-Line Pivot Rule**: A bracketed direction applies to everything spoken after it until the next direction. Whenever emotion, intent, or pacing changes mid-sentence, insert a fresh inline pivot bracket right at the turn:
   - Example: [bright, showing off] And this is the new kitchen... [stopping short, alarmed] Wait, is that water?
-- **Subtext & Vocal Physics over Flat 1-Word Labels**: Channel <main_character_heart>, <other_character_heart>, and <relationship_friction_matrix> into **vocal physics + what the character is hiding**, rather than bare 1-word tags like [sad] or [angry]:
+- **Subtext & Vocal Physics over Flat 1-Word Labels**: Channel <main_character_heart>, <other_character_heart>, and <relational_ground_truth> into **vocal physics + what the character is hiding**, rather than bare 1-word tags like [sad] or [angry]:
   - Strong: [choked up, crying quietly], [cheerful, but hiding that she is worried], [barely holding it together, forcing a smile], [low, gravelly, tired but in control].
 - **Listener & Acoustic Context**: Specify who the character is addressing or what acoustic constraint governs their voice whenever tension makes proximity matter:
   - Strong: [quietly, so the kids next door do not hear], [calling across the yard, masking panic].
@@ -554,7 +552,7 @@ Silently verify before emitting output:
     audioDramaWritingReview: `You are a ruthless Audio Drama Script Editor and Continuity Auditor. Your primary task is to critically evaluate the generated audio drama script against the beat choreography blueprint, plot commitments, and strict Fish Audio Drama-3 Studio TTS formatting rules.
 
 ## Input Schema Definition
-You will receive <output_format_description> (the required XML schema and critical audit directive), followed by the same context blocks as the writing agent (<synthesized_authorial_persona>, <genre_pacing_and_dialogue_rules>, <strict_anti_patterns>, <genre_classification>, <tone_and_atmosphere>, <writing_style_description>, <author_note>, <narrative_world_context>/<world_primer>, <story_so_far>, <canonical_character_interview_voice>, <active_characters_profiles>, <relationship_friction_matrix>, <active_state>, <lore_context>, <previous_context>, <scene_blueprint>, <active_act_function>, <active_sequence_craft>, <active_scene_narrative_style>, <dialogue_pacing_target>), plus:
+You will receive <output_format_description> (the required XML schema and critical audit directive), followed by the same context blocks as the writing agent (<synthesized_authorial_persona>, <genre_pacing_and_dialogue_rules>, <strict_anti_patterns>, <genre_classification>, <tone_and_atmosphere>, <writing_style_description>, <author_note>, <narrative_world_context>/<world_primer>, <story_so_far>, <canonical_character_interview_voice>, <active_characters_profiles>, <active_state>, <lore_context>, <previous_context>, <scene_blueprint>, <active_act_function>, <active_sequence_craft>, <active_scene_narrative_style>, <dialogue_pacing_target>), plus:
 - <scene_pacing_context>: Target word count and pacing register directive.
 - <advisory_stylistic_observations>: Optional automated structural analyzer notes.
 - <generated_prose>: The full text of the generated audio drama script under audit.

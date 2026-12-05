@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { GraphManager } from '@/domain/lore';
 import { calculateStoryStats } from '@/domain/story';
@@ -8,6 +8,7 @@ import { ensureJSZip } from '@/services/documents';
 import {
     buildAudioDramaTxtScript,
     buildStoryEpubBlob,
+    formatExportDateStamp,
     parseStoryImportFile,
     persistImportedStory
 } from '@/services/export';
@@ -31,6 +32,10 @@ const SAMPLE_TINY_PNG_DATA_URL =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
 
 describe('Phase 5A: domain templates/stats, image API, export/import, and RAG retrieval', () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
     afterEach(() => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
@@ -379,9 +384,10 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
     });
 
     it('builds Audio Drama TXT scripts with dramatis personae and fallback prose scan', () => {
+        const stamp = formatExportDateStamp(new Date());
         const emptyResult = buildAudioDramaTxtScript({ title: 'Empty Script', acts: [], sequences: [] });
         expect(emptyResult.sceneCount).toBe(0);
-        expect(emptyResult.filename).toBe('empty_script_audio_drama.txt');
+        expect(emptyResult.filename).toBe(`ELP_Empty_Script_${stamp}_01.txt`);
 
         const built = buildAudioDramaTxtScript({
             title: 'Harbor Signal',
@@ -395,7 +401,7 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         });
 
         expect(built.sceneCount).toBe(1);
-        expect(built.filename).toBe('harbor_signal_audio_drama.txt');
+        expect(built.filename).toBe(`ELP_Harbor_Signal_${stamp}_01.txt`);
         expect(built.content).toContain('HARBOR SIGNAL - AUDIO DRAMA SCRIPT');
         expect(built.content).toContain('Mara Vance (Protagonist)');
         expect(built.content).toContain('Mara Vance: Did you hear that clicking?');
@@ -512,7 +518,7 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
 
         const epubResult = await buildStoryEpubBlob(story, { imageStore, audioStore: mockAudioStore });
         expect(epubResult.audioCount).toBe(1);
-        expect(epubResult.filename).toMatch(/^ellipsisprose_export_Glass_Meridian_/);
+        expect(epubResult.filename).toMatch(/^ELP_Glass_Meridian_\d{6}_01\.epub$/);
 
         const JSZip = await ensureJSZip();
         const epubBytes = await epubResult.blob.arrayBuffer();

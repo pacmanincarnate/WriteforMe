@@ -266,17 +266,14 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                     const updatedList = [...sceneList];
                     const scene = { ...updatedList[sceneIdx] };
                     const castIds = asStringArray(scene.cast_ids);
-                    const castNames = asStringArray(scene.cast_names ?? scene.characters_present);
-                    const charsPresent = [...castNames];
+                    const charsPresent = asStringArray(scene.characters_present);
                     for (const char of newlySpawned) {
                         if (char.id && !castIds.includes(char.id)) castIds.push(char.id);
-                        if (!castNames.includes(char.name)) {
-                            castNames.push(char.name);
+                        if (!charsPresent.includes(char.name)) {
                             charsPresent.push(char.name);
                         }
                     }
                     scene.cast_ids = castIds;
-                    scene.cast_names = castNames;
                     scene.characters_present = charsPresent;
                     updatedList[sceneIdx] = scene;
                     nextScenes[spawnSceneKey] = updatedList;

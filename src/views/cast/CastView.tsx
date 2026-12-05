@@ -21,15 +21,32 @@ import {
     sanitizeVoiceReferenceText,
     type AudioStoryLike
 } from '@/domain/audio';
-import { splitCharacterRole, withShortRole } from '@/domain/cast';
+import { isCastFieldLocked, lockCastField, splitCharacterRole, withShortRole } from '@/domain/cast';
 import { CAST_FILE_ACCEPT, useCastImport } from '@/hooks';
 import { CastBoardPanel } from './CastBoardPanel';
 import { CastCards } from './CastCards';
+import { CastQuickJumpBar } from './CastQuickJumpBar';
 import { DeadRecordPanel } from './DeadRecordPanel';
 
 export type CastCharacterRecord = CharacterCardCharacter & {
     name: string;
 };
+
+/** Updates a nested cast field and clears stale timeline entries when the user edits history or story_events. */
+export const applyCastNestedFieldUpdate = <T extends Record<string, unknown>>(
+    parentObj: T,
+    field: string,
+    child: string,
+    newValue: string
+): T => ({
+    ...parentObj,
+    [child]: newValue,
+    ...(field === 'details.history'
+        ? { history_entries: [] }
+        : field === 'details.story_events'
+          ? { story_event_entries: [] }
+          : {})
+});
 
 export interface CastStory extends AudioStoryLike {
     cast?: CastCharacterRecord[];
@@ -124,14 +141,8 @@ export function CastView({
                 ...newCast[idx]
             };
             const charName = targetChar.name || `Character ${idx + 1}`;
-            const nextUserEdited: Record<string, boolean> = {
+            let nextUserEdited: Record<string, boolean> = {
                 ...(prev.user_edited || {})
-            };
-            const nextCharacterStates: Record<
-                string,
-                Record<string, unknown>
-            > = {
-                ...(prev.character_states || {})
             };
 
             if (field === 'vocal_cadence') {
@@ -141,106 +152,54 @@ export function CastView({
                 );
                 if (!cleaned) return null;
                 targetChar.vocal_cadence = cleaned;
-                targetChar.vocal_profile = cleaned;
-                targetChar.voice_profile = cleaned;
-                targetChar.voice_description = cleaned;
-                targetChar.user_edited_cadence = true;
-                targetChar.is_user_edited = true;
-                targetChar.user_edited = true;
-                if (
-                    targetChar.details &&
-                    typeof targetChar.details === 'object'
-                ) {
-                    targetChar.details = {
-                        ...targetChar.details,
-                        vocal_profile: cleaned
-                    };
-                }
-                if (nextCharacterStates[charName]) {
-                    nextCharacterStates[charName] = {
-                        ...nextCharacterStates[charName],
-                        vocal_cadence: cleaned
-                    };
-                }
-                nextUserEdited[`cast.${charName}.vocal_cadence`] = true;
-                nextUserEdited[`cast.${idx}.vocal_cadence`] = true;
-                nextUserEdited[`cast.${charName}`] = true;
+                nextUserEdited = lockCastField(nextUserEdited, targetChar, 'vocal_cadence');
             } else if (field === 'reference_text') {
-                const cleanedRef = sanitizeVoiceReferenceText(
-                    String(newValue || '').trim()
-                );
+                const cleanedRef = sanitizeVoiceReferenceText(String(newValue || '').trim());
                 if (!cleanedRef) {
-                    showToast(
-                        'Reference text cannot be empty',
-                        'warning'
-                    );
+                    showToast('Reference text cannot be empty', 'warning');
                     return null;
                 }
                 targetChar.reference_text = cleanedRef;
-                targetChar.user_edited_reference_text = true;
-                targetChar.is_user_edited = true;
-                targetChar.user_edited = true;
-                nextUserEdited[`cast.${charName}.reference_text`] =
-                    true;
-                nextUserEdited[`cast.${idx}.reference_text`] = true;
-                nextUserEdited[`cast.${charName}`] = true;
+                nextUserEdited = lockCastField(nextUserEdited, targetChar, 'reference_text');
             } else if (field === 'voice_seed') {
-                const parsed = parseInt(
-                    String(newValue || '').replace(/[^0-9]/g, ''),
-                    10
-                );
+                const parsed = parseInt(String(newValue || '').replace(/[^0-9]/g, ''), 10);
                 if (!Number.isFinite(parsed) || parsed <= 0) {
-                    showToast(
-                        'Please enter a valid positive integer seed',
-                        'warning'
-                    );
+                    showToast('Please enter a valid positive integer seed', 'warning');
                     return null;
                 }
                 targetChar.voice_seed = parsed;
                 nextUserEdited[`cast.${charName}.voice_seed`] = true;
             } else if (field.includes('.')) {
                 const [parent, child] = field.split('.');
-                const parentObj =
-                    (targetChar[parent] as Record<string, unknown>) ||
-                    {};
-                targetChar[parent] = {
-                    ...parentObj,
-                    [child]: newValue
-                };
-                if (
-                    field === 'details.deep_profile' &&
-                    !targetChar.user_edited_reference_text &&
-                    !nextUserEdited[`cast.${charName}.reference_text`]
-                ) {
-                    const refreshedRef =
-                        extractPersonalizedReferenceTextFromInterview(
-                            newValue
-                        );
-                    if (refreshedRef) {
-                        targetChar.reference_text = refreshedRef;
-                    }
+                targetChar[parent] = applyCastNestedFieldUpdate(
+                    (targetChar[parent] as Record<string, unknown>) || {},
+                    field,
+                    child,
+                    newValue
+                );
+                if (field === 'details.deep_profile' && !isCastFieldLocked(prev, targetChar, 'reference_text', idx)) {
+                    const refreshedRef = extractPersonalizedReferenceTextFromInterview(newValue);
+                    if (refreshedRef) targetChar.reference_text = refreshedRef;
                 }
+            } else if (field === 'aliases') {
+                targetChar.aliases = Array.from(new Set(String(newValue || '').split(',').map((s) => s.trim()).filter(Boolean)));
             } else {
                 targetChar[field] = newValue;
+                if (field === 'core_desire' || field === 'core_flaw') {
+                    nextUserEdited = lockCastField(nextUserEdited, targetChar, field);
+                }
             }
 
             newCast[idx] = field === 'role' ? withShortRole(targetChar) : targetChar;
             return {
                 ...prev,
                 cast: newCast,
-                character_states: nextCharacterStates,
                 user_edited: nextUserEdited
             };
         };
 
         const baseCheck = storyRef.current || story;
-        const existingRefEdited = Boolean(
-            (c as unknown as Record<string, unknown>)
-                .user_edited_reference_text ||
-                baseCheck?.user_edited?.[
-                    `cast.${c.name}.reference_text`
-                ]
-        );
+        const existingRefEdited = isCastFieldLocked(baseCheck, c, 'reference_text', i);
         const affectsVoice =
             isVoiceEdit ||
             (field === 'details.deep_profile' && !existingRefEdited);
@@ -342,7 +301,6 @@ export function CastView({
                     the_wake_up_call: '',
                     details: {
                         history: 'Introduced by the author.',
-                        goals: 'Pursuing their personal goal within the story world.',
                         story_events: 'Newly added to cast.'
                     },
                     voice: {
@@ -372,9 +330,7 @@ export function CastView({
                 activeView={view}
                 onSelectView={setView}
                 story={story as EditorialSubNavProps['story']}
-                isInspectorMode={isInspectorMode}
-                selectedSequence={selectedSequence}
-                selectedScene={selectedScene}
+                isInspectorMode={isInspectorMode} selectedSequence={selectedSequence} selectedScene={selectedScene}
             />
             {/* Cast Header */}
             <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row sm:flex-wrap justify-between items-start sm:items-center gap-4">
@@ -385,11 +341,7 @@ export function CastView({
                 </div>
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                     <input
-                        type="file"
-                        id="characterCardFileInput"
-                        accept={CAST_FILE_ACCEPT}
-                        multiple
-                        className="hidden"
+                        type="file" id="characterCardFileInput" accept={CAST_FILE_ACCEPT} multiple className="hidden"
                         onChange={(e) => {
                             const files = Array.from(e.target.files || []);
                             e.target.value = '';
@@ -412,11 +364,13 @@ export function CastView({
                 </div>
             </div>
 
+            <CastQuickJumpBar cast={story.cast || []} portraits={loadedImages.portraits} />
             <CastBoardPanel story={story} setStory={(updater) => setStory(updater)} />
             <DeadRecordPanel story={story} setStory={(updater) => setStory(updater)} />
 
             <CastCards
                 story={story}
+                setView={setView}
                 loadedImages={loadedImages}
                 portraitLoading={portraitLoading}
                 isAnyAudioPlaying={isAnyAudioPlaying}

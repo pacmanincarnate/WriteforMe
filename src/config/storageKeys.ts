@@ -66,6 +66,7 @@ export const STORAGE_KEYS = {
     enableThinkingAct: 'ellipsisprose_enable_thinking_act',
     enableThinkingScene: 'ellipsisprose_enable_thinking_scene',
     enableThinkingWriting: 'ellipsisprose_enable_thinking_writing',
+    exportCountersV1: 'ellipsisprose_export_counters_v1',
     geminiApiKey: 'gemini_api_key',
     geminiImageModelsCache: 'ellipsisprose_gemini_image_models_cache',
     geminiModel: 'ellipsisprose_gemini_model',

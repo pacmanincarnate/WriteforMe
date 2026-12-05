@@ -131,9 +131,10 @@ describe('epistemic graph edits (pure)', () => {
         expect(graphOf(story).propositions.p1).toBeDefined();
     });
 
-    it('keeps the legacy first_order_edges alias readable', () => {
+    it('stores beliefs on holds_belief_edges without serializing first_order_edges', () => {
         const next = saveBelief(storyWithProp(), { holder_id: 'Ashe', proposition_id: 'p1' });
-        expect(graphOf(next).first_order_edges).toBe(graphOf(next).holds_belief_edges);
+        expect(Array.isArray(graphOf(next).holds_belief_edges)).toBe(true);
+        expect(graphOf(next).first_order_edges).toBeUndefined();
     });
 });
 

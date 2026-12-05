@@ -40,7 +40,7 @@ export interface DeadCheckResult {
 
 /** Everything the scene's plan says, as one text: a dead character named here is meant to appear. */
 function planText(scene: Record<string, unknown>): string {
-    const cast = [...asArray<unknown>(scene.cast_names), ...asArray<unknown>(scene.active_characters)].map((c) =>
+    const cast = [...asArray<unknown>(scene.characters_present), ...asArray<unknown>(scene.active_characters)].map((c) =>
         typeof c === 'string' ? c : asString((c as Record<string, unknown> | null)?.name)
     );
     return [

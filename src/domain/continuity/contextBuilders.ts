@@ -64,9 +64,12 @@ ${sanitizedCast
             c.why_it_makes_sense ? `Why it makes sense: ${c.why_it_makes_sense}` : '',
             c.what_it_costs_them ? `Cost: ${c.what_it_costs_them}` : '',
             c.way_of_living ? `Way of living: ${c.way_of_living}` : '',
+            c.why_it_is_appealing ? `Why it is appealing: ${c.why_it_is_appealing}` : '',
             c.shared_outlook ? `Shared outlook: ${c.shared_outlook}` : '',
+            c.why_they_are_tempting ? `Why they are tempting: ${c.why_they_are_tempting}` : '',
             c.the_hidden_trap ? `Hidden trap: ${c.the_hidden_trap}` : '',
             c.how_they_ended_up ? `How they ended up: ${c.how_they_ended_up}` : '',
+            c.human_sympathy ? `Human sympathy: ${c.human_sympathy}` : '',
             c.the_wake_up_call ? `Wake-up call: ${c.the_wake_up_call}` : ''
         ]
             .filter(Boolean)
@@ -76,14 +79,17 @@ ${sanitizedCast
     .join('\n')}
 </active_character_profiles>
 
-${buildCharacterArcsBlock(sanitizedStory)}
+${buildCharacterArcsBlock(sanitizedStory, { includeCornerRole: false })}
 
 <character_relationships>
 ${buildRelationshipFrictionBlock(sanitizedCast, rels)}
 </character_relationships>
 
 <continuity_ledger>
-${formatContinuityLedgerForPrompt(sanitizedStory)}
+${formatContinuityLedgerForPrompt(sanitizedStory, {
+    sequence: Number(currentSeqNum || 1),
+    activeCast: sanitizedCast
+})}
 </continuity_ledger>
 
 <act_descriptions>
@@ -163,8 +169,7 @@ export function formatSceneCharactersList(sc: Record<string, unknown> | null | u
     if (!sc) return '';
     const toCleanList = cleanCharacterNames;
     const pres = toCleanList(sc.characters_present);
-    const names = pres.length > 0 ? pres : toCleanList(sc.cast_names);
-    return names.join(', ');
+    return pres.join(', ');
 }
 
 /** Compiles cross-sequence handoff, lookahead anti-preemption guard, and continuity context for Scene Planning. */
@@ -208,14 +213,17 @@ export function buildScenePlannerContinuityBlock(
                           )
                               .slice(0, 220)
                               .trim();
-                          return `  - Scene ${sc.number || `${prevSeqNum}.${idx + 1}`}: "${sc.title || 'Untitled'}" | Setting: ${sc.setting || 'Unspecified'} | Cast Present: ${chars}\n    Key Events: ${summary}${sc.exit_hook ? `\n    Exit Hook: ${sc.exit_hook}` : ''}`;
+                          const exitCond = String(sc.exit_conditions || '').trim();
+                          const exitHook = String(sc.exit_hook || '').trim();
+                          const exitCondLine =
+                              exitCond && exitCond !== exitHook
+                                  ? `\n    Exit Conditions: ${exitCond}`
+                                  : '';
+                          const exitHookLine = exitHook ? `\n    Exit Hook: ${exitHook}` : '';
+                          return `  - Scene ${sc.number || `${prevSeqNum}.${idx + 1}`}: "${sc.title || 'Untitled'}" | Setting: ${sc.setting || 'Unspecified'} | Cast Present: ${chars}\n    Key Events: ${summary}${exitCondLine}${exitHookLine}`;
                       })
                       .join('\n')
                 : '  (No scene blueprints planned yet for previous sequence.)';
-
-        const lastPrevDetails = lastPrevScene
-            ? `Final Scene of Previous Sequence (${lastPrevScene.number || `${prevSeqNum}.${prevSeqScenes.length}`}: "${lastPrevScene.title || 'Untitled'}"):\n  - POV Character: ${lastPrevScene.pov_character || 'Unspecified'}\n  - Setting: ${lastPrevScene.setting || 'Unspecified'}\n  - Characters Present: ${formatSceneCharactersList(lastPrevScene) || 'Unspecified'}\n  - Scene Events: ${lastPrevScene.scene_events || lastPrevScene.objective || lastPrevScene.goal || 'Unspecified'}\n  - Exit Hook: ${lastPrevScene.exit_hook || prevSeq.ending_hook || 'Unspecified'}`
-            : `Previous Sequence Ending Hook: ${prevSeq.ending_hook || 'Not specified.'}`;
 
         prevSeqBlock = `<previous_sequence_handoff>
 Previous Sequence ${prevSeqNum}: "${prevSeq.title || `Sequence ${prevSeqNum}`}"
@@ -225,8 +233,6 @@ Previous Sequence ${prevSeqNum}: "${prevSeq.title || `Sequence ${prevSeqNum}`}"
 
 Scenes Already Established in Sequence ${prevSeqNum} (Cast Introductions & Events Already Completed):
 ${prevScenesSummary}
-
-${lastPrevDetails}
 ${prevProseTail ? `\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
 
 MANDATORY ENTRY ALIGNMENT FOR SCENE ${seqNum}.1:
@@ -276,11 +282,38 @@ CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
         })
         .filter(Boolean);
 
+    const fullCast = Array.isArray(storyState.cast) ? storyState.cast : [];
+    const seqCastTokens = [
+        ...(Array.isArray(liveSeq.characters) ? liveSeq.characters : []),
+        ...(Array.isArray(liveSeq.active_cast) ? liveSeq.active_cast : []),
+        ...(liveSeq.pov_character ? [liveSeq.pov_character] : []),
+        ...(Array.isArray(liveSeq.scenes)
+            ? liveSeq.scenes.flatMap((sc) =>
+                  sc && typeof sc === 'object' && Array.isArray((sc as Record<string, unknown>).characters_present)
+                      ? ((sc as Record<string, unknown>).characters_present as unknown[])
+                      : []
+              )
+            : [])
+    ]
+        .map((v) => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+    const matchedSeqCast =
+        seqCastTokens.length > 0
+            ? fullCast.filter((c) => {
+                  const cName = String(c?.name || '').trim().toLowerCase();
+                  const cId = String(c?.id || '').trim().toLowerCase();
+                  return seqCastTokens.some(
+                      (tok) => (cName && (cName === tok || cName.includes(tok) || tok.includes(cName))) || (cId && cId === tok)
+                  );
+              })
+            : [];
+    const scopedLedgerCast = matchedSeqCast.length > 0 ? matchedSeqCast : fullCast;
+
     const ledgerText = formatContinuityLedgerForPrompt(storyState, {
         sequence: seqNum,
         scene: 1,
         act: liveSeq.parent_act,
-        activeCast: storyState.cast || []
+        activeCast: scopedLedgerCast
     });
 
     const activeContinuityBlock = `<story_so_far_and_active_continuity>

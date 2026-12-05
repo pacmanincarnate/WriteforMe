@@ -3,6 +3,8 @@
  * Downloads a canonical JSON snapshot of the active story.
  */
 
+import { buildStoryExportFilename } from './exportFilename';
+
 /** Serializes a story document and triggers a `.json` browser download. */
 export function exportStoryJson(story: unknown): void {
     const jsonString = JSON.stringify(story);
@@ -10,7 +12,11 @@ export function exportStoryJson(story: unknown): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ellipsisprose_${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = buildStoryExportFilename(story, {
+        format: 'json',
+        ext: 'json',
+        increment: true
+    });
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

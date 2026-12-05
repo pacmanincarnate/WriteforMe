@@ -56,8 +56,7 @@ export function asReturningCastMember(member: CastLike, bookNumber: number, endS
                   location: clean(endState.location),
                   physical_state: clean(endState.physical_state),
                   emotional_state: clean(endState.emotional_state),
-                  unresolved_tension: clean(endState.unresolved_tension),
-                  goals: clean(endState.goals)
+                  unresolved_tension: clean(endState.unresolved_tension)
               }
             : rest.end_state
     };
@@ -224,7 +223,7 @@ export function mergeReturningCast<T extends CastLike>(generated: T[], returning
         const prior = returning.find((r) => sameName(r.name, g.name));
         if (!prior) return g;
         const priorDetails = (prior.details || {}) as AnyRecord;
-        const priorProfile = clean(priorDetails.deep_profile) || clean(prior.deep_profile);
+        const priorProfile = clean(priorDetails.deep_profile);
         const merged: AnyRecord = {
             ...g,
             returning_from_book: Number(prior.last_seen_book) || 1,
@@ -235,14 +234,12 @@ export function mergeReturningCast<T extends CastLike>(generated: T[], returning
         // Voice stays locked across books.
         if (clean(prior.vocal_cadence)) {
             merged.vocal_cadence = prior.vocal_cadence;
-            merged.user_edited_cadence = true;
         }
         if (prior.voice_seed !== undefined) merged.voice_seed = prior.voice_seed;
         if (clean(prior.reference_text)) {
             merged.reference_text = prior.reference_text;
-            merged.user_edited_reference_text = true;
         }
-        ['voice_profile', 'voice_id', 'voice_sample'].forEach((k) => {
+        ['voice_id', 'voice_sample'].forEach((k) => {
             if (prior[k] !== undefined && merged[k] === undefined) merged[k] = prior[k];
         });
         return merged as T;
@@ -279,8 +276,7 @@ export function mergeCarriedCharacterStates(
                   physical_state: clean(prior.physical_state) || state.physical_state,
                   emotional_state: clean(prior.emotional_state) || state.emotional_state,
                   location: clean(prior.location) || state.location,
-                  unresolved_tension: clean(prior.unresolved_tension) || state.unresolved_tension,
-                  held_items: Array.isArray(prior.held_items) ? prior.held_items : state.held_items
+                  unresolved_tension: clean(prior.unresolved_tension) || state.unresolved_tension
               }
             : state;
     });

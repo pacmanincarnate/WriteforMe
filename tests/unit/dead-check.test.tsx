@@ -147,7 +147,7 @@ describe('checking a written scene', () => {
         const callAI = vi.fn(async () => '<passage n="1">UNCHANGED</passage>');
         const planned = await checkSceneForTheDead(
             context(callAI),
-            params({ scene_events: 'Mara remembers the night Pell taught her the knots.', cast_names: ['Mara Vance', { name: 'Dov Hale' }] })
+            params({ scene_events: 'Mara remembers the night Pell taught her the knots.', characters_present: ['Mara Vance', { name: 'Dov Hale' }] })
         );
         expect(planned).toMatchObject({ checked: true, named: [], flagged: 0 });
         expect(callAI).not.toHaveBeenCalled();

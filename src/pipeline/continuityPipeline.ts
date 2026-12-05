@@ -18,15 +18,20 @@ import {
 } from '@/domain/audio';
 import {
     buildFallbackSceneDelta,
+    createContinuityEntry,
     ensureEpistemicGraph,
     formatArchivistBlueprintContext,
+    formatCanonicalWorldFactsForArchivist,
+    formatKnownCharacterBackstoryForArchivist,
     renderStorySoFar,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta,
+    selectActivePropositionsForPrompt,
     upsertSceneMemoryDelta,
     type ContinuityStoryState,
     type WorldUpdatesPayload
 } from '@/domain/continuity';
+import { isCastFieldLocked, sanitizeInterviewTranscript } from '@/domain/cast';
 import { computeChangeRatio, SURGICAL_MAX_CHANGE_RATIO } from '@/domain/editing';
 import { characterSheetBlock } from '@/domain/imports';
 import { createStoryNameRoll } from './nameBank';
@@ -167,7 +172,7 @@ export async function checkAndExecuteRSI(
             const scene = asRecord(scenes[sceneIdx]);
             const sId = `${seqIdx}-${sceneIdx}`;
 
-            const rawCast = scene.cast_names ?? scene.characters_present;
+            const rawCast = scene.characters_present;
             const sCast = Array.isArray(rawCast) ? rawCast : asStringArray(rawCast);
             const hasChar = sCast.some((c) => {
                 if (typeof c === 'string') return c.toLowerCase() === charName.toLowerCase();
@@ -244,13 +249,15 @@ BEGIN RETROACTIVE STATE INJECTION`;
     }
 
     const sceneIdStr = `${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`;
-    const newEdge = {
-        source: charName,
-        target: item,
-        relation: 'HAS',
-        learned_in_scene: sceneIdStr,
-        context: `Surgically injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1}`
-    };
+    const ledgerEntry = createContinuityEntry({
+        key: `${charName}: ${item}`,
+        value: `${charName} acquires ${item} (retroactively injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1})`,
+        category: 'Discovery',
+        source_scene: `Scene ${sceneIdStr}`,
+        valid_from_sequence: openSlot.seqNumber,
+        valid_from_scene: openSlot.sceneIdx + 1,
+        entity_id: charName
+    });
 
     const resolvedSlot = openSlot;
     ctx.setStory((prev) => {
@@ -274,12 +281,12 @@ BEGIN RETROACTIVE STATE INJECTION`;
             nextBeats[resolvedSlot.sId] = clonedBeats;
         }
 
-        const nextEdges = [...asArray(prev.graph_edges), newEdge];
+        const nextLedger = [...asArray(prev.continuity_ledger), ledgerEntry];
         return {
             ...prev,
             prose: nextProse,
             beats: nextBeats,
-            graph_edges: nextEdges
+            continuity_ledger: nextLedger
         };
     });
 
@@ -634,13 +641,22 @@ export async function runArchivistForScene(
                 ? `<target_epistemic_deltas>\n${JSON.stringify(targetDeltas, null, 2)}\n</target_epistemic_deltas>\n`
                 : '';
         const epGraphForArchivist = ensureEpistemicGraph(storyState as ContinuityStoryState);
-        const activePropsList = Object.values(epGraphForArchivist.propositions || {})
-            .slice(0, 20)
+        const activePropsList = selectActivePropositionsForPrompt(
+            epGraphForArchivist,
+            activeCast,
+            { limit: 25, includeRootLies: true }
+        )
             .map((p) => `- ${p.id}: "${p.claim_text}" (Truth: ${p.objective_truth})`)
             .join('\n');
         const activePropsBlock = activePropsList
             ? `<active_epistemic_propositions>\n${activePropsList}\n</active_epistemic_propositions>\n`
             : '';
+        const canonicalFactsBlock = formatCanonicalWorldFactsForArchivist(
+            storyState as ContinuityStoryState,
+            activeCast,
+            asString(scene.setting || scene.location || scene.description || '')
+        );
+        const knownBackstoryBlock = formatKnownCharacterBackstoryForArchivist(activeCast);
 
         const archivistPrompt = `<output_format_description>
 FORMATTING DIRECTIVE: Output format must be strictly valid JSON. Do not write markdown code blocks, preamble, or explanations. Start directly with '{' and end with '}'.
@@ -651,7 +667,7 @@ Output Schema:
   "cast_updates": [
     {
       "name": "Character Name",
-      "append_history": "Backstory revealed in the scene to append.",
+      "append_history": "Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).",
       "append_story_events": "New narrative events from the scene to append.",
       "update_goals": "How their active yearning, emotional drive, or personal stakes deepened or evolved in this scene (focus on human drive rather than a dry task checklist)."
     }
@@ -660,33 +676,41 @@ Output Schema:
     {
       "name": "New Character Name",
       "role": "Their role (e.g. Ally, Antagonist, Witness)",
+      "core_desire": "their core yearning and motivation",
+      "core_flaw": "their defining internal flaw or blind spot",
       "details": {
         "history": "their backstory",
-        "story_events": "their initial scene events",
-        "goals": "their core yearning and motivation"
+        "story_events": "their initial scene events"
       }
     }
   ],
   "lore_updates": [
     {
-      "topic": "Category (e.g. History, Lore, Magic, Object, Rule, Character Appearance)",
-      "detail": "Objective, encyclopedic description of the newly established fact."
+      "topic": "Worldbuilding Category ONLY (e.g. Geography, History, Faction, Institution, Rule, Magic System — do NOT log Character Appearance, Character Backstory, or personal Objects here; put those in cast_updates or continuity_facts)",
+      "detail": "Objective, encyclopedic worldbuilding fact established in the prose."
     }
   ],
   "continuity_facts": [
     {
-      "category": "Appearance | Object | Place | Opinion | Agreement",
+      "category": "Appearance | Condition | Attire | Object | Place | Agreement",
       "key": "Specific Subject (e.g. Elara Hair Color)",
       "detail": "Concrete detail established in the prose text.",
-      "character": "Character Name or entity"
+      "character": "Character Name or entity",
+      "persistence": "permanent | sequence | scene",
+      "is_intentional_change": false
     }
+  ],
+  "resolved_facts": [
+    "Key or tracking_tag of any transient fact from <active_transient_facts> that was resolved, changed, or ended in this scene"
   ],
   "relationship_updates": [
     {
       "from": "Character A",
       "to": "Character B",
       "new_feeling": "New relationship dynamic",
-      "trigger": "Scene event that triggered this shift"
+      "trigger": "Scene event that triggered this shift",
+      "trust_level": 5,
+      "hidden_tension": "Unspoken friction or suspicion (set to null if a prior conflict or tension has resolved)"
     }
   ],
   "character_state_updates": [
@@ -713,13 +737,19 @@ Output Schema:
     }
   ]
 }
-CRITICAL MANDATE: For EVERY character listed in <cast_list> who participated in or was present during this scene, you MUST output their updated "character_state_updates" capturing their real-time emotional state, unresolved tension, physical condition, and location at the conclusion of the scene.
+CRITICAL MANDATE:
+- Reuse the EXACT character names from <cast_list> across "cast_updates", "relationship_updates", "character_state_updates", and "epistemic_transitions". NEVER add an existing <cast_list> character to "new_characters" under a title, nickname, or surname-only variant.
+- For "relationship_updates", emit ONLY individual cast-to-cast edges where both "from" and "to" are single individual character names (never collective/group phrases like "The Six Women" or compound names like "A and B"). Update "trust_level" (1-10) when trust shifts, and set "hidden_tension": null when a prior conflict or suspicion resolves.
+- For EVERY character listed in <cast_list> who participated in or was present during this scene, you MUST output their updated "character_state_updates" capturing their real-time emotional state, unresolved tension, physical condition, and location at the conclusion of the scene.
+- Preserve <canonical_world_facts> verbatim (including [Physical Canon] baseline appearances): NEVER alter or redundantly re-log established numbers, addresses, floor numbers, ownership, or permanent traits unless an explicit, on-page in-story change occurred, in which case set "is_intentional_change": true.
+- Mark temporary attire, posture, sweat, or transient physical conditions as "persistence": "scene" (or "sequence" if spanning the sequence), and list any resolved transient keys or tags from <active_transient_facts> in "resolved_facts".
+- Check <known_character_backstory> before emitting "append_history": ONLY add genuinely new pre-story backstory not already recorded there (never paraphrase already-known backstory). Reuse exact keys from <canonical_world_facts> or <active_transient_facts> whenever updating an existing object or location.
 </output_format_description>
 ${formatLongformContinuityAddendum(storyState as Partial<Story>)}
 <current_lore_topics>
 ${currentLoreList}
 </current_lore_topics>
-${activePropsBlock}<cast_list>
+${canonicalFactsBlock ? `${canonicalFactsBlock}\n` : ''}${knownBackstoryBlock ? `${knownBackstoryBlock}\n` : ''}${activePropsBlock}<cast_list>
 ${activeCast.map((ch) => ch.name).join(', ')}
 </cast_list>
 ${archivistBlueprint ? `${archivistBlueprint}\n` : ''}${epistemicContractBlock}<scene_text>
@@ -856,7 +886,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 scene
             );
             if (mergedStory) {
-                const sceneCast = scene.cast_names ?? scene.characters_present;
+                const sceneCast = scene.characters_present;
                 const seriesResult = applyLongformSceneReport(
                     mergedStory as Partial<Story>,
                     effectiveUpdates,
@@ -946,11 +976,10 @@ export async function generateCharacterProfile(
         typeof charOrName === 'object' && charOrName !== null ? charOrName : null;
 
     if (charObj) {
-        const details = asRecord(charObj.details);
         charName = asString(charObj.name, 'Character');
         charRole = asString(charObj.role, 'Supporting');
-        flaw = asString(charObj.core_flaw) || asString(details.history) || 'Unspecified flaw';
-        desire = asString(charObj.core_desire) || asString(details.goals) || 'Unspecified desire';
+        flaw = asString(charObj.core_flaw) || 'Unspecified flaw';
+        desire = asString(charObj.core_desire) || 'Unspecified desire';
         cadence = asString(charObj.vocal_cadence, 'Distinct speech cadence');
         storyCtx =
             typeof charRoleOrStoryContext === 'object' && charRoleOrStoryContext !== null
@@ -1056,7 +1085,7 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
     const parsedCadence = extractTag(interviewOutput, 'vocal_cadence');
     const parsedYearning = extractTag(interviewOutput, 'core_yearning');
     return {
-        deep_profile: decodeXmlEntities(interviewText),
+        deep_profile: sanitizeInterviewTranscript(decodeXmlEntities(interviewText)),
         vocal_cadence: parsedCadence ? decodeXmlEntities(parsedCadence).trim() : cadence,
         core_yearning: parsedYearning ? decodeXmlEntities(parsedYearning).trim() : ''
     };
@@ -1106,7 +1135,7 @@ export async function getCharacterDetails(
         target.voice_sample = spokenSample(deepProfileText);
     }
     const cleanedInterviewCadence = cleanCharacterNameFromVoiceProfile(parsedCadence, [char.name]);
-    if (!target.user_edited_cadence) {
+    if (!isCastFieldLocked(currentStory, target, 'vocal_cadence')) {
         if (isValidQwenVoiceProfile(cleanedInterviewCadence)) {
             target.vocal_cadence = cleanedInterviewCadence;
         } else if (!isValidQwenVoiceProfile(asString(target.vocal_cadence))) {
@@ -1117,12 +1146,11 @@ export async function getCharacterDetails(
             );
         }
     }
-    if (parsedYearning && parsedYearning.trim()) {
+    if (parsedYearning && parsedYearning.trim() && !isCastFieldLocked(currentStory, target, 'core_desire')) {
         target.core_desire = parsedYearning.trim();
-        targetDetails.goals = parsedYearning.trim();
     }
     target.details = targetDetails;
-    if (!target.user_edited_reference_text && deepProfileText) {
+    if (!isCastFieldLocked(currentStory, target, 'reference_text') && deepProfileText) {
         const personalizedRef = extractPersonalizedReferenceTextFromInterview(deepProfileText);
         if (personalizedRef) {
             target.reference_text = personalizedRef;

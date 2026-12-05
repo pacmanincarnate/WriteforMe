@@ -264,7 +264,6 @@ export function insertSceneAt<T extends SceneEditableStory>(
                 insertIdx === 0 ? 'Sequence opening' : 'Seamless temporal/spatial continuation',
             modality_hand: defaultHand,
             characters_present: [...defaultCast],
-            cast_names: [...defaultCast],
             epistemic_friction_level: 'MODERATE',
             value_shift: { start_state: '', end_state: '' },
             user_edited: true
@@ -429,16 +428,11 @@ export function applySceneBlueprintUpdate<T extends SceneEditableStory>(
         mergedUpdates.value_shift = parseValueShiftInput(mergedUpdates.value_shift);
     }
 
-    if ('cast_names' in mergedUpdates || 'characters_present' in mergedUpdates || 'cast_ids' in mergedUpdates) {
-        let parsedCastNames =
-            'cast_names' in mergedUpdates
-                ? parseRawCastList(mergedUpdates.cast_names)
-                : 'characters_present' in mergedUpdates
-                  ? parseRawCastList(mergedUpdates.characters_present)
-                  : parseRawCastList(mergedUpdates.cast_ids);
-        if (parsedCastNames.length === 0 && 'cast_names' in mergedUpdates && 'characters_present' in mergedUpdates) {
-            parsedCastNames = parseRawCastList(mergedUpdates.characters_present);
-        }
+    if ('characters_present' in mergedUpdates || 'cast_ids' in mergedUpdates) {
+        const parsedCastNames =
+            'characters_present' in mergedUpdates
+                ? parseRawCastList(mergedUpdates.characters_present)
+                : parseRawCastList(mergedUpdates.cast_ids);
         const castList: CastMember[] = Array.isArray(story.cast) ? story.cast : [];
         const deduped: string[] = [];
         const seen = new Set<string>();
@@ -453,7 +447,6 @@ export function applySceneBlueprintUpdate<T extends SceneEditableStory>(
                 deduped.push(displayName);
             }
         });
-        mergedUpdates.cast_names = [...deduped];
         mergedUpdates.characters_present = [...deduped];
         mergedUpdates.cast_ids = deduped.map((name) => {
             const matched = castList.find((c) => c.name?.toLowerCase() === name.toLowerCase());

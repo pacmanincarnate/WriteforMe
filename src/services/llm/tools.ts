@@ -12,13 +12,17 @@ import {
     isAudioDramaScriptText
 } from '@/domain/audio';
 import {
-    initKnowledgeGraph,
+    extractBaselineText,
+    filterCastEntriesUpToCoord,
+    renderCastTimelineText
+} from '@/domain/cast';
+import {
     projectFocalizedSubgraph,
-    querySemanticEventLog,
+    queryRecentSceneMemory,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, scanTextForSlop } from '@/domain/slop';
-import type { SlopConfig, Story } from '@/types';
+import type { CastTimelineEntry, SlopConfig, Story } from '@/types';
 import { safeEscapeRegex } from '@/utils';
 import type { LlmToolDefinition } from './types';
 
@@ -75,6 +79,7 @@ export interface LocalToolContext {
     activeCast?: Array<{ name?: string; id?: string; details?: Record<string, unknown> }>;
     sequenceData?: { number?: number | string };
     sceneNumber?: number;
+    currentCoord?: string;
     forceFullRewrite?: boolean;
     writing_mode?: string;
     slopConfig?: (SlopConfig & { enableSlopAudit?: boolean }) | null;
@@ -272,6 +277,35 @@ export function executeLocalTool(
             (currentScene?.number ? String(currentScene.number).split('.')[0] : 1) ||
             1
     );
+    const resolvedCoord = (() => {
+        if (typeof context.currentCoord === 'string' && context.currentCoord.trim()) {
+            return context.currentCoord.trim();
+        }
+        const sceneNumStr =
+            currentScene?.number !== undefined ? String(currentScene.number).trim() : '';
+        if (sceneNumStr && sceneNumStr.includes('.')) {
+            return sceneNumStr;
+        }
+        if (
+            context.sequenceData?.number !== undefined ||
+            context.sceneNumber !== undefined ||
+            sceneNumStr
+        ) {
+            const seqPart = Number(
+                context.sequenceData?.number || (sceneNumStr ? sceneNumStr.split('.')[0] : 1) || 1
+            );
+            const scenePart = Number(context.sceneNumber || sceneNumStr || 1);
+            if (
+                Number.isFinite(seqPart) &&
+                Number.isFinite(scenePart) &&
+                seqPart >= 1 &&
+                scenePart >= 1
+            ) {
+                return `${seqPart}.${scenePart}`;
+            }
+        }
+        return '';
+    })();
     const unrevealedVaultSecrets: LocalToolSecretEntry[] = Array.isArray(story.secret_vault)
         ? (story.secret_vault as LocalToolSecretEntry[]).filter(
               (sec) =>
@@ -303,7 +337,7 @@ export function executeLocalTool(
                     cloned.unresolved_tension = mask.apparent_flaw || mask.trait_mask;
                 }
                 if (mask.public_interview_voice) {
-                    cloned.canonical_interview_voice = mask.public_interview_voice;
+                    cloned['canonical_interview_voice'] = mask.public_interview_voice;
                 }
                 if (mask.history_mask) {
                     cloned.history = mask.history_mask;
@@ -311,8 +345,8 @@ export function executeLocalTool(
             }
             if (sec.truth && sec.truth.length > 5) {
                 const truthRegex = new RegExp(safeEscapeRegex(sec.truth), 'gi');
-                if (typeof cloned.canonical_interview_voice === 'string') {
-                    cloned.canonical_interview_voice = cloned.canonical_interview_voice.replace(
+                if (typeof cloned['canonical_interview_voice'] === 'string') {
+                    cloned['canonical_interview_voice'] = cloned['canonical_interview_voice'].replace(
                         truthRegex,
                         '[Private Personal Motivation]'
                     );
@@ -361,9 +395,74 @@ export function executeLocalTool(
             );
             const canonicalVoice =
                 castMember?.details?.deep_profile ||
-                castMember?.interview_psychology ||
                 castMember?.deep_profile ||
                 '';
+
+            const isInActiveCast = Boolean(
+                Array.isArray(activeCast) &&
+                    activeCast.some((ac) => {
+                        if (!ac) return false;
+                        const acObj = ac as { id?: string; name?: string };
+                        const acName = String(acObj.name || '').trim().toLowerCase();
+                        const acId = String(acObj.id || '').trim().toLowerCase();
+                        const targetName = String(castMember?.name || '').trim().toLowerCase();
+                        const targetId = String(castMember?.id || '').trim().toLowerCase();
+                        if (targetId && acId && targetId === acId) return true;
+                        if (targetName && acName && targetName === acName) return true;
+                        return Boolean(acName && acName === charQuery);
+                    })
+            );
+            const canonicalVoicePayload = isInActiveCast
+                ? {
+                      canonical_interview_voice_note:
+                          'Already provided in <canonical_character_interview_voice> for active cast.'
+                  }
+                : { canonical_interview_voice: canonicalVoice };
+
+            const scopedTimelinePayload: Record<string, string> = {};
+            const details = castMember?.details;
+            if (details) {
+                if (Array.isArray(details.history_entries) && resolvedCoord) {
+                    const baselineHistory = extractBaselineText(
+                        typeof details.history === 'string' ? details.history : undefined,
+                        'history'
+                    );
+                    const filteredHistory = filterCastEntriesUpToCoord(
+                        details.history_entries as CastTimelineEntry[],
+                        resolvedCoord,
+                        story
+                    );
+                    scopedTimelinePayload.history = renderCastTimelineText(
+                        baselineHistory,
+                        filteredHistory,
+                        'history'
+                    );
+                } else if (typeof details.history === 'string' && details.history.trim()) {
+                    scopedTimelinePayload.history = details.history;
+                }
+
+                if (Array.isArray(details.story_event_entries) && resolvedCoord) {
+                    const baselineEvents = extractBaselineText(
+                        typeof details.story_events === 'string' ? details.story_events : undefined,
+                        'story_events'
+                    );
+                    const filteredEvents = filterCastEntriesUpToCoord(
+                        details.story_event_entries as CastTimelineEntry[],
+                        resolvedCoord,
+                        story
+                    );
+                    scopedTimelinePayload.story_events = renderCastTimelineText(
+                        baselineEvents,
+                        filteredEvents,
+                        'story_events'
+                    );
+                } else if (
+                    typeof details.story_events === 'string' &&
+                    details.story_events.trim()
+                ) {
+                    scopedTimelinePayload.story_events = details.story_events;
+                }
+            }
 
             const matchKey = Object.keys(characterStates).find(
                 (k) => k.toLowerCase() === charQuery || k.toLowerCase().includes(charQuery)
@@ -375,7 +474,8 @@ export function executeLocalTool(
                     state: sanitizeStateObj(
                         {
                             ...characterStates[matchKey],
-                            canonical_interview_voice: canonicalVoice
+                            ...scopedTimelinePayload,
+                            ...canonicalVoicePayload
                         },
                         matchKey,
                         castMember?.id
@@ -395,7 +495,8 @@ export function executeLocalTool(
                             goals: castMember.core_desire || '',
                             vocal_cadence: castMember.vocal_cadence || '',
                             unresolved_tension: castMember.core_flaw || '',
-                            canonical_interview_voice: canonicalVoice
+                            ...scopedTimelinePayload,
+                            ...canonicalVoicePayload
                         },
                         castMember.name,
                         castMember.id
@@ -492,7 +593,7 @@ export function executeLocalTool(
                     previousScene?.setting || previousScene?.environment || 'Not specified',
                 previous_scene_characters: Array.isArray(previousScene?.characters_present)
                     ? previousScene.characters_present
-                    : previousScene?.cast_names || [],
+                    : [],
                 character_locations: characterLocations,
                 exit_hook:
                     previousScene?.exit_hook ||
@@ -819,26 +920,55 @@ export function executeLocalTool(
                 .toLowerCase();
             if (!q) return { error: 'No query provided to query_archivist.' };
 
-            const kg = initKnowledgeGraph(story);
-            const matchingNodes = kg.nodes.filter(
-                (n) =>
-                    (focus && n.name.toLowerCase().includes(focus)) ||
-                    q.toLowerCase().includes(n.name.toLowerCase()) ||
-                    (n.attributes &&
-                        Object.values(n.attributes).some((v) =>
-                            String(v).toLowerCase().includes(q.toLowerCase())
-                        ))
-            );
-            const matchingEdges = kg.edges.filter(
-                (e) =>
-                    (focus &&
-                        (e.source.toLowerCase().includes(focus) ||
-                            e.target.toLowerCase().includes(focus))) ||
-                    q.toLowerCase().includes(e.source.toLowerCase()) ||
-                    q.toLowerCase().includes(e.target.toLowerCase())
-            );
+            const qLower = q.toLowerCase();
+            const castList = Array.isArray(story.cast) ? story.cast : [];
+            const matchingEntities = castList
+                .filter((c) => {
+                    if (!c || !c.name) return false;
+                    const nameLower = c.name.toLowerCase();
+                    const searchable = `${c.name} ${c.role || ''} ${c.archetype || ''} ${c.core_desire || ''} ${c.core_flaw || ''}`.toLowerCase();
+                    return (
+                        (focus && nameLower.includes(focus)) ||
+                        qLower.includes(nameLower) ||
+                        searchable.includes(qLower)
+                    );
+                })
+                .map((c) => ({
+                    name: c.name,
+                    role: c.role || 'Character',
+                    archetype: c.archetype || '',
+                    core_desire: c.core_desire || '',
+                    core_flaw: c.core_flaw || ''
+                }));
 
-            const eventMatches = querySemanticEventLog(story, {
+            const matchingRelationships: Array<{
+                from: string;
+                to: string;
+                current: string;
+            }> = [];
+            Object.entries(story.relationships || {}).forEach(([relKey, relData]) => {
+                const parts = relKey.split('->');
+                if (parts.length !== 2) return;
+                const from = parts[0].trim();
+                const to = parts[1].trim();
+                const relObj = (relData && typeof relData === 'object' ? relData : {}) as {
+                    current?: unknown;
+                };
+                const current =
+                    typeof relObj.current === 'string' ? relObj.current : String(relData || '');
+                const matchesFocus =
+                    focus &&
+                    (from.toLowerCase().includes(focus) || to.toLowerCase().includes(focus));
+                const matchesQuery =
+                    qLower.includes(from.toLowerCase()) ||
+                    qLower.includes(to.toLowerCase()) ||
+                    current.toLowerCase().includes(qLower);
+                if (matchesFocus || matchesQuery) {
+                    matchingRelationships.push({ from, to, current });
+                }
+            });
+
+            const eventMatches = queryRecentSceneMemory(story, {
                 entityNames: focus ? [focus] : [],
                 query: q,
                 limit: 4
@@ -918,18 +1048,8 @@ export function executeLocalTool(
             return {
                 query: q,
                 historical_ground_truth: {
-                    knowledge_graph_nodes: matchingNodes.map((n) => ({
-                        name: n.name,
-                        type: n.type,
-                        status: n.status,
-                        attributes: n.attributes
-                    })),
-                    knowledge_graph_edges: matchingEdges.map((e) => ({
-                        from: e.source,
-                        to: e.target,
-                        relation: e.relation,
-                        status: e.status
-                    })),
+                    entities: matchingEntities,
+                    relationships: matchingRelationships,
                     recent_events: eventMatches.map((ev) => ({
                         scene: ev.scene_id,
                         summary: ev.summary

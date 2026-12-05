@@ -37,9 +37,7 @@ export function valueShiftLabel(raw: unknown): string {
 
 /** The names on a scene, whether it stores them as a list, objects or one comma-separated line. */
 export function sceneCastNames(scene: SceneRowData): string[] {
-    const clean = cleanCharacterNames;
-    const present = clean(scene.characters_present);
-    return present.length > 0 ? present : clean(scene.cast_names);
+    return cleanCharacterNames(scene.characters_present);
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');

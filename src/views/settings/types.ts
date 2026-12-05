@@ -29,12 +29,7 @@ export interface SettingsCustomImageStyle {
     description: string;
 }
 
-export interface SettingsCastMember extends CastMember {
-    interview_psychology?: string;
-    deep_profile?: string;
-    canonical_interview_voice?: string;
-    user_edited_reference_text?: boolean;
-}
+export type SettingsCastMember = CastMember;
 
 export interface SettingsStory extends Story {
     imageStyle?: string;

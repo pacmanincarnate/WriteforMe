@@ -23,6 +23,7 @@ import {
     pruneStoryMemoryForSequence,
     renderStorySoFar,
     resolveSequenceParentAct,
+    selectActivePropositionsForPrompt,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/characterNames';
@@ -40,6 +41,8 @@ import {
     normalizeSceneBlueprint,
     parseActNumber,
     parseValueShiftInput,
+    resolveCharacter,
+    sanitizeStoryContextForPosition,
     scenePlannerBookendsBlock
 } from '@/domain/story';
 import { applySerialSequencePlan, formatLongformSceneDirectives, planSerialSequence } from '@/domain/serial';
@@ -538,10 +541,6 @@ export async function generateScenes(
                             hadCharPlaceholder && charList.length === 0
                                 ? ['[Circular]']
                                 : [...charList],
-                        cast_names:
-                            hadCharPlaceholder && charList.length === 0
-                                ? ['[Circular]']
-                                : [...charList],
                         goal,
                         objective: goal,
                         value_shift: parsedValueShift,
@@ -627,14 +626,35 @@ export async function generateScenes(
         const worldPrimerBlock = formatLoreForPrompt(asString(storyToUse.world_primer) || null, null);
         const sequenceLoreBlock = formatLoreForPrompt(null, seqLoreDocs);
 
-        const castRosterBlock = `<cast_roster>\n${asArray<CastMember & Record<string, unknown>>(storyToUse.cast).map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
+        const storyCastList = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
+        const seqCastNamesRaw = [
+            ...asArray<unknown>(currentSequence.cast_names),
+            ...asArray<unknown>(currentSequence.characters),
+            ...asArray<unknown>(currentSequence.active_cast),
+            ...(currentSequence.pov_character ? [currentSequence.pov_character] : [])
+        ]
+            .map((v) => asString(v).trim().toLowerCase())
+            .filter(Boolean);
+        const matchedSeqCast =
+            seqCastNamesRaw.length > 0
+                ? storyCastList.filter((c) => {
+                      const cName = asString(c.name).trim().toLowerCase();
+                      const cId = asString(c.id).trim().toLowerCase();
+                      return seqCastNamesRaw.some(
+                          (n) => (cName && (cName === n || cName.includes(n))) || (cId && cId === n)
+                      );
+                  })
+                : [];
+        const activeCastInSeq = matchedSeqCast.length > 0 ? matchedSeqCast : storyCastList;
         const epGraph = ensureEpistemicGraph(storyToUse as ContinuityStoryState);
-        const epPropLines = Object.values(epGraph.propositions || {})
-            .slice(0, 15)
-            .map(
-                (p) =>
-                    `- Proposition [${p.id}]: "${p.claim_text}" (Objective Status: ${p.objective_truth})`
-            );
+        const epPropLines = selectActivePropositionsForPrompt(epGraph, activeCastInSeq, {
+            limit: 20,
+            includeRootLies: true,
+            excludeSecrets: true
+        }).map(
+            (p) =>
+                `- Proposition [${p.id}]: "${p.claim_text}" (Objective Status: ${p.objective_truth})`
+        );
         const seqSecretLines = Array.isArray(storyToUse.secret_vault)
             ? asArray<Record<string, unknown>>(storyToUse.secret_vault).map(
                   (s) =>
@@ -667,6 +687,40 @@ export async function generateScenes(
             const liveSeqs = asArray<Record<string, unknown>>(liveStoryForScenes.sequences);
             const liveSequence = liveSeqs[seqIdx] || currentSequence;
             const liveSeqNum = Number(liveSequence.number || currentSeqNum);
+            const sanitizedRosterStory = sanitizeStoryContextForPosition(
+                liveStoryForScenes as Partial<Story> & Record<string, unknown>,
+                Number(liveSequence.parent_act || actForSequence(liveSeqNum)),
+                liveSeqNum
+            );
+            const rosterCastList = asArray<CastMember & Record<string, unknown>>(sanitizedRosterStory.cast);
+            const rosterArcs = asArray<Record<string, unknown>>(sanitizedRosterStory.character_arcs);
+            const castRosterBlock = `<cast_roster>\n${rosterCastList
+                .map((c, idx) => {
+                    const matchedArc =
+                        rosterArcs.find((arc) => {
+                            const resolved = resolveCharacter(arc.char_id, rosterCastList);
+                            return Boolean(
+                                resolved &&
+                                    ((c.id && resolved.id === c.id) || resolved.name === c.name)
+                            );
+                        }) ||
+                        (rosterArcs[idx] && !rosterArcs[idx].char_id ? rosterArcs[idx] : undefined);
+                    const extras = [
+                        c.human_sympathy ? `Human Sympathy: ${asString(c.human_sympathy)}` : '',
+                        matchedArc?.arc_catalyst
+                            ? `Arc Catalyst: ${asString(matchedArc.arc_catalyst)}`
+                            : '',
+                        matchedArc?.web_pressure
+                            ? `Web Dynamic: ${asString(matchedArc.web_pressure)}`
+                            : '',
+                        liveSeqNum >= 7 && matchedArc?.truth_needed
+                            ? `Realization / Truth: ${asString(matchedArc.truth_needed)}`
+                            : ''
+                    ].filter(Boolean);
+                    const extrasSuffix = extras.length > 0 ? `, ${extras.join(', ')}` : '';
+                    return `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}${extrasSuffix}`;
+                })
+                .join('\n')}\n</cast_roster>`;
             const activeActDef = resolveNarrativeActForSequence(seqIdx, liveSeqs, liveSequence);
             const activeSeqDef = resolveNarrativeSequenceForIndex(seqIdx, liveSeqs, liveSequence);
             const activeActAndSeqXml = formatActiveActAndSequenceXml(activeActDef, activeSeqDef);
@@ -679,6 +733,9 @@ export async function generateScenes(
             // comes first, what belongs to this sequence follows. The dispatcher finds the
             // shared start by itself when the planner runs again within five minutes.
 const bookendsBlock = scenePlannerBookendsBlock(liveStoryForScenes, liveSeqNum);
+            const seqDescTrimmed = asString(liveSequence.description).trim();
+            const seqObjTrimmed = asString(liveSequence.sequence_objective).trim();
+            const showSeqObjective = Boolean(seqObjTrimmed && seqObjTrimmed !== seqDescTrimmed);
                         let prompt = `<story_bible_context>
 Synthesized Authorial Persona: ${asString(liveStoryForScenes.synthesized_authorial_persona)}
 Genre Pacing & Rules: ${asString(liveStoryForScenes.genre_pacing_and_dialogue_rules)}
@@ -693,7 +750,7 @@ ${worldPrimerBlock ? `${worldPrimerBlock}\n\n` : ''}${castRosterBlock}
 
 Plan approximately ${targetIdeal} high-leverage Scene Blueprints for Sequence ${liveSeqNum}: ${asString(liveSequence.title)}.
 Sequence Description & Mandates: ${asString(liveSequence.description)}
-${liveSequence.starting_state ? `Sequence Starting State / Entry Anchor: ${asString(liveSequence.starting_state)}\n` : ''}${liveSequence.sequence_objective ? `Sequence Objective: ${asString(liveSequence.sequence_objective)}\n` : ''}${liveSequence.dramatic_question ? `Dramatic Question: ${asString(liveSequence.dramatic_question)}\n` : ''}${liveSequence.sequence_climax ? `Sequence Climax: ${asString(liveSequence.sequence_climax)}\n` : ''}${liveSequence.ending_hook ? `Sequence Ending Hook: ${asString(liveSequence.ending_hook)}\n` : ''}${liveSequence.next_sequence_boundary_guard ? `Sequence Boundary Guard (Do NOT Preempt Next Sequence): ${asString(liveSequence.next_sequence_boundary_guard)}\n` : ''}${liveSequence.four_corner_movement ? `\nSequence Four-Corner Movement (Safety Habit testing): ${asString(liveSequence.four_corner_movement)}\n` : ''}${liveStoryForScenes.heart_of_the_dilemma ? `\nCentral Human Dilemma: "${asString(liveStoryForScenes.heart_of_the_dilemma)}"\n` : ''}
+${liveSequence.starting_state ? `Sequence Starting State / Entry Anchor: ${asString(liveSequence.starting_state)}\n` : ''}${showSeqObjective ? `Sequence Objective: ${seqObjTrimmed}\n` : ''}${liveSequence.dramatic_question ? `Dramatic Question: ${asString(liveSequence.dramatic_question)}\n` : ''}${liveSequence.sequence_climax ? `Sequence Climax: ${asString(liveSequence.sequence_climax)}\n` : ''}${liveSequence.ending_hook ? `Sequence Ending Hook: ${asString(liveSequence.ending_hook)}\n` : ''}${liveSequence.next_sequence_boundary_guard ? `Sequence Boundary Guard (Do NOT Preempt Next Sequence): ${asString(liveSequence.next_sequence_boundary_guard)}\n` : ''}${liveSequence.four_corner_movement ? `\nSequence Four-Corner Movement (Safety Habit testing): ${asString(liveSequence.four_corner_movement)}\n` : ''}${liveStoryForScenes.heart_of_the_dilemma ? `\nCentral Human Dilemma: "${asString(liveStoryForScenes.heart_of_the_dilemma)}"\n` : ''}
 ${sceneTargetBlock}
 
 ${sceneContinuityBlock}
@@ -873,13 +930,8 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                                         .filter((x) => x && !isSerializationPlaceholder(x));
                                 const repairedCast = cleanRepairCast(cScene.characters_present);
                                 const origPresCast = cleanRepairCast(orig.characters_present);
-                                const origNamesCast = cleanRepairCast(orig.cast_names);
                                 const nextCast =
-                                    repairedCast.length > 0
-                                        ? repairedCast
-                                        : origPresCast.length > 0
-                                          ? origPresCast
-                                          : origNamesCast;
+                                    repairedCast.length > 0 ? repairedCast : origPresCast;
                                 const repairedScene = normalizeSceneBlueprint(
                                     {
                                         ...orig,
@@ -892,7 +944,6 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                                         transition_jump: nextTransition,
                                         entrance_conditions: nextEntrance,
                                         characters_present: [...nextCast],
-                                        cast_names: [...nextCast],
                                         goal: nextGoal,
                                         objective: nextGoal,
                                         scene_events: nextEvents,
@@ -1010,7 +1061,6 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                             surface_activity: cascadeVal(sc.surface_activity) as string,
                             the_hinge_moment: cascadeVal(sc.the_hinge_moment) as string,
                             exit_hook: cascadeVal(sc.exit_hook) as string,
-                            cast_names: cascadeVal(sc.cast_names) as string[],
                             characters_present: cascadeVal(sc.characters_present) as string[]
                         }));
                         ctx.showToast(

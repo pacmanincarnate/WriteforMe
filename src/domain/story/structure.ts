@@ -1466,6 +1466,7 @@ export function normalizeSceneBlueprint(
         counterpart_heart: legacyOtherHeartAlias,
         micro_conflict: legacyMicroAlias,
         pacing_tempo: legacyTempoAlias,
+        cast_names: legacyCastNames,
         ...restScene
     } = safeRaw;
     const legacy = parseLegacyDescriptionFields(legacyDesc);
@@ -1521,7 +1522,7 @@ export function normalizeSceneBlueprint(
     const resolveCast = () => {
         const castList = Array.isArray(storyCast) ? storyCast : [];
         const presNames = parseStrList(restScene.characters_present);
-        const castNamesRaw = parseStrList(restScene.cast_names);
+        const castNamesRaw = parseStrList(legacyCastNames);
         const rawIds = parseStrList(restScene.cast_ids);
         let rawNames = [...presNames, ...castNamesRaw];
         if (rawNames.length === 0 && rawIds.length > 0) {
@@ -1533,7 +1534,7 @@ export function normalizeSceneBlueprint(
             });
         }
         const hadCastPlaceholder =
-            containsPlaceholder(restScene.cast_names) ||
+            containsPlaceholder(legacyCastNames) ||
             containsPlaceholder(restScene.characters_present) ||
             containsPlaceholder(restScene.cast_ids);
         if (rawNames.length === 0 && hadCastPlaceholder) {
@@ -1627,13 +1628,11 @@ export function normalizeSceneBlueprint(
             });
             return {
                 cast_ids: [...castIds],
-                cast_names: [...castNames],
                 characters_present: [...castNames]
             };
         }
         return {
             cast_ids: rawIds.length > 0 ? [...rawIds] : [...uniqueInputs],
-            cast_names: [...uniqueInputs],
             characters_present: [...uniqueInputs]
         };
     };
@@ -1735,13 +1734,14 @@ export function normalizeSceneBlueprint(
     const rawBridgeSnap = restScene.bridged_to_scene_snapshot as Record<string, unknown> | undefined;
     const sanitizedBridgeSnapshot =
         rawBridgeSnap && typeof rawBridgeSnap === 'object'
-            ? {
-                  ...rawBridgeSnap,
-                  characters_present: (() => {
-                      const snapPres = parseStrList(rawBridgeSnap.characters_present);
-                      return snapPres.length > 0 ? snapPres : parseStrList(rawBridgeSnap.cast_names);
-                  })()
-              }
+            ? (() => {
+                  const { cast_names: _snapCastNames, ...restSnap } = rawBridgeSnap;
+                  const snapPres = parseStrList(rawBridgeSnap.characters_present);
+                  return {
+                      ...restSnap,
+                      characters_present: snapPres.length > 0 ? snapPres : parseStrList(_snapCastNames)
+                  };
+              })()
             : rawBridgeSnap;
 
     const normalized: SceneBlueprint = {
@@ -1784,7 +1784,6 @@ export function normalizeSceneBlueprint(
         character_voice_directives: String(restScene.character_voice_directives || '').trim(),
         modality_hand: modalityHand,
         characters_present: castFields.characters_present,
-        cast_names: castFields.cast_names,
         cast_ids: castFields.cast_ids,
         epistemic_friction_level: String(restScene.epistemic_friction_level || '').trim(),
         activation_contexts: parseStrList(restScene.activation_contexts),

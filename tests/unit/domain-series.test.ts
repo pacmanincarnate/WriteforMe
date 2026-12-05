@@ -492,7 +492,7 @@ describe('sequel seed', () => {
             ] as never,
             returning as never
         ) as Array<Record<string, unknown>>;
-        expect(merged[0]).toMatchObject({ corner_role: 'ALLY', vocal_cadence: 'Clipped.', user_edited_cadence: true });
+        expect(merged[0]).toMatchObject({ corner_role: 'ALLY', vocal_cadence: 'Clipped.' });
         expect(merged[0].returning_from_book).toBeTruthy();
         expect(merged[0].prior_deep_profile).toBe('OLD INTERVIEW');
         expect(merged[1].vocal_cadence).toBe('Blunt.');

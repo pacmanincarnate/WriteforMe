@@ -26,7 +26,6 @@ import {
 import { formatLongformSceneDirectives } from '@/domain/serial';
 import {
     buildGenreToneStyleBlocks,
-    buildRelationshipFrictionBlock,
     formatSceneSummary,
     getAuthorNoteXml,
     parseActNumber,
@@ -41,7 +40,6 @@ import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 
 export interface ProseContextCastMember extends Partial<CastMember>, Record<string, unknown> {
     name?: string;
-    aliases?: unknown[];
     interview_psychology?: string;
     deep_profile?: string;
     corner_role?: string;
@@ -56,6 +54,7 @@ export interface ProseContextCastMember extends Partial<CastMember>, Record<stri
     human_sympathy?: string;
     the_wake_up_call?: string;
     details?: {
+        appearance?: string;
         history?: string;
         goals?: string;
         deep_profile?: string;
@@ -183,7 +182,6 @@ export function sanitizeActiveCast(
                 if (mask.apparent_flaw) cloned.core_flaw = mask.apparent_flaw;
                 if (mask.public_interview_voice) {
                     cloned.details.deep_profile = mask.public_interview_voice;
-                    cloned.interview_psychology = mask.public_interview_voice;
                 }
             }
             if (sec.truth && sec.truth.length > 5 && cloned.details) {
@@ -194,8 +192,10 @@ export function sanitizeActiveCast(
                         ignoreWords: castNameWords
                     });
                 if (cloned.details.deep_profile) cloned.details.deep_profile = scrub(cloned.details.deep_profile);
+                if (typeof cloned.details.appearance === 'string' && cloned.details.appearance) {
+                    cloned.details.appearance = scrub(cloned.details.appearance);
+                }
                 if (typeof cloned.details.sheet === 'string') cloned.details.sheet = scrub(cloned.details.sheet);
-                if (cloned.interview_psychology) cloned.interview_psychology = scrub(cloned.interview_psychology);
                 if (cloned.deep_profile) cloned.deep_profile = scrub(cloned.deep_profile);
             }
         });
@@ -207,6 +207,67 @@ export function sanitizeActiveCast(
  * Compiles the 4-tier cache-friendly XML context string consumed by prose drafting,
  * rewrite, and Audio Drama Writing Agent prompts.
  */
+export interface CanonicalInterviewsBlockOptions {
+    includeSheets?: boolean;
+    includeMandate?: boolean;
+    includeVocalCadence?: boolean;
+}
+
+/**
+ * Formats `<canonical_character_interview_voice>` (and optional `<character_sheet>` blocks)
+ * from an already-sanitized active cast array.
+ */
+export function buildCanonicalInterviewsBlock(
+    sanitizedActiveCast: Array<ProseContextCastMember | null | undefined>,
+    options: CanonicalInterviewsBlockOptions = {}
+): string {
+    const {
+        includeSheets = true,
+        includeMandate = true,
+        includeVocalCadence = false
+    } = options;
+    const canonicalInterviews = (sanitizedActiveCast || [])
+        .filter((ch): ch is ProseContextCastMember => Boolean(ch))
+        .map((ch) => {
+            const rawInterview =
+                ch.details?.deep_profile ||
+                ch.deep_profile ||
+                ch.details?.personality ||
+                '';
+            const cadenceLine =
+                includeVocalCadence && ch.vocal_cadence
+                    ? `\nVocal Cadence: ${ch.vocal_cadence}`
+                    : '';
+            if ((!rawInterview || rawInterview.length < 20) && !cadenceLine) return '';
+            const mandateLine = includeMandate
+                ? '[CANONICAL VOICE MANDATE — ADOPT THIS EXACT VOICE, SPEECH RHYTHM, AND PSYCHOLOGICAL DEFENSE STYLE IN PROSE AND DIALOGUE]:\n'
+                : '';
+            return `<character_canonical_voice name="${ch.name || 'Character'}">
+${mandateLine}${rawInterview}${cadenceLine}
+</character_canonical_voice>`;
+        })
+        .filter(Boolean)
+        .join('\n\n');
+    const sheets = includeSheets
+        ? (sanitizedActiveCast || [])
+              .filter((ch): ch is ProseContextCastMember => Boolean(ch))
+              .map((ch) => characterSheetBlock(ch))
+              .filter(Boolean)
+              .join('')
+        : '';
+    return `${sheets}${
+        canonicalInterviews
+            ? `<canonical_character_interview_voice>
+${
+    includeMandate
+        ? '[CANONICAL VOICE MANDATE: The following excerpts represent each character\'s authentic voice, speech rhythm, emotional defense mechanisms, and vocabulary. In dialogue and POV narration, you MUST honor the vocal cadence, idioms, and emotional defense style established in their own words below.]\n'
+        : ''
+}${canonicalInterviews}
+</canonical_character_interview_voice>\n`
+            : ''
+    }`;
+}
+
 export function buildProseContext({
     storyToUse = {},
     scene = {} as SceneBlueprint & Record<string, unknown>,
@@ -272,11 +333,6 @@ export function buildProseContext({
             ? scene.characters_present
             : scene.characters_present
               ? [scene.characters_present]
-              : []),
-        ...(Array.isArray(scene.cast_names)
-            ? scene.cast_names
-            : scene.cast_names
-              ? [scene.cast_names]
               : []),
         ...(Array.isArray(activeCast) ? activeCast : activeCast ? [activeCast] : [])
     ];
@@ -404,7 +460,8 @@ export function buildProseContext({
         {
             sequence: seqObj.number || 1,
             scene: s + 1,
-            act: seqObj.parent_act
+            act: seqObj.parent_act,
+            includeRecentEvents: false
         }
     );
 
@@ -505,32 +562,7 @@ ${injectionPrompt || narrativeModeObj.prompt || 'Balance pacing and interiority.
     const vsStart = String(scene.start_valence || parsedVs.start_state || 'Neutral');
     const vsEnd = String(scene.end_valence || parsedVs.end_state || 'Shifted');
 
-    const canonicalInterviewsBlock = (() => {
-        const canonicalInterviews = sanitizedActiveCast
-            .filter(Boolean)
-            .map((ch) => {
-                const rawInterview =
-                    ch.details?.deep_profile ||
-                    ch.interview_psychology ||
-                    ch.deep_profile ||
-                    ch.details?.personality ||
-                    '';
-                if (!rawInterview || rawInterview.length < 20) return '';
-                return `<character_canonical_voice name="${ch.name || 'Character'}">
-[CANONICAL VOICE MANDATE — ADOPT THIS EXACT VOICE, SPEECH RHYTHM, AND PSYCHOLOGICAL DEFENSE STYLE IN PROSE AND DIALOGUE]:
-${rawInterview}
-</character_canonical_voice>`;
-            })
-            .filter(Boolean)
-            .join('\n\n');
-        const sheets = sanitizedActiveCast.map((ch) => characterSheetBlock(ch)).filter(Boolean).join('');
-        return `${sheets}${canonicalInterviews
-            ? `<canonical_character_interview_voice>
-[CANONICAL VOICE MANDATE: The following excerpts represent each character's authentic voice, speech rhythm, emotional defense mechanisms, and vocabulary. In dialogue and POV narration, you MUST honor the vocal cadence, idioms, and emotional defense style established in their own words below.]
-${canonicalInterviews}
-</canonical_character_interview_voice>\n`
-            : ''}`;
-    })();
+    const canonicalInterviewsBlock = buildCanonicalInterviewsBlock(sanitizedActiveCast);
 
     // Everything above this mark is the same for every call that writes this scene (its later
     // turns and its rewrites); what follows changes with each call. See domain/prompt/cacheLayout.
@@ -555,11 +587,7 @@ ${canonicalInterviews}
         if (!targetNextScene) return '';
         const targetChars = Array.isArray(targetNextScene.characters_present)
             ? targetNextScene.characters_present.join(', ')
-            : targetNextScene.characters_present ||
-              (Array.isArray(targetNextScene.cast_names)
-                  ? targetNextScene.cast_names.join(', ')
-                  : targetNextScene.cast_names) ||
-              '';
+            : targetNextScene.characters_present || '';
         return `<bridge_scene_handoff_mandate>
 [CRITICAL CONTINUITY BRIDGE SCENE MANDATE — STRICT POINT-A TO POINT-B HANDOFF]:
 This scene is an inserted Continuity Bridge Scene designed specifically to connect the end of the previous scene to the opening of Upcoming Scene ${seqObj.number || seq + 1}.${s + 2} ("${targetNextScene.title || 'Next Planned Scene'}").
@@ -605,7 +633,7 @@ ${sanitizedActiveCast
     .filter(Boolean)
     .map((ch) => {
         const flaw = ch.core_flaw || ch.details?.history || 'Unspecified flaw';
-        const desire = ch.core_desire || ch.details?.goals || 'Unspecified desire';
+        const desire = ch.core_desire || 'Unspecified desire';
         const cadence = getVoiceDescriptionForCharacter(
             ch as VoiceCastMember,
             storyToUse as unknown as AudioStoryLike
@@ -638,10 +666,12 @@ ${sanitizedActiveCast
             .filter(Boolean)
             .join('\n');
         const stands = sideLine(sideOfMember(castBoard, ch));
+        const appearance =
+            typeof ch.details?.appearance === 'string' ? ch.details.appearance.trim() : '';
         return `<character_profile>
   <name>${ch.name || 'Character'}</name>
   <role>${ch.role || 'Character'}</role>
-${stands ? `  <stands_with>${stands}</stands_with>\n` : ''}${cornerXml ? `${cornerXml}\n` : ''}  <psychological_wound>${flaw}</psychological_wound>
+${stands ? `  <stands_with>${stands}</stands_with>\n` : ''}${appearance ? `  <appearance>${appearance}</appearance>\n` : ''}${cornerXml ? `${cornerXml}\n` : ''}  <psychological_wound>${flaw}</psychological_wound>
   <core_yearning>${desire}</core_yearning>
   <vocal_cadence>${cadence}</vocal_cadence>
 </character_profile>`;
@@ -654,23 +684,24 @@ ${storyToUse.story_so_far || 'The story is just beginning (no prose has been wri
 </story_so_far>
 
 ${formatLongformSceneDirectives(storyToUse as unknown as Partial<Story>, currentSeqNum, 'prose', storyToUse.sequences?.length || 8, { index: s, count: serialSceneCount })}
-<relationship_friction_matrix>
-${buildRelationshipFrictionBlock(
-    sanitizedActiveCast as unknown as CastMember[],
-    Array.isArray(storyToUse.relationships) ? {} : storyToUse.relationships || {}
-)}
-</relationship_friction_matrix>
-
 ${activeStateBlock}
 
 ${dynamicLoreBlock}<previous_context>
 ${
     previousScene
-        ? `Previous Scene (${previousScene.number || (s > 0 ? `${seqObj.number || 1}.${s}` : `${Number(seqObj.number || 1) - 1}.last`)}: ${previousScene.title}):
+        ? (() => {
+              const prevExitCond = String(previousScene.exit_conditions || '').trim();
+              const prevExitHook = String(previousScene.exit_hook || '').trim();
+              const exitStateLine = `Preceding Scene Physical Exit State: ${prevExitCond || prevExitHook || 'Characters exited from previous scene.'}`;
+              const lingeringHookLine =
+                  prevExitHook && prevExitHook !== prevExitCond
+                      ? `\nLingering Exit Hook from Prior Scene: ${prevExitHook}`
+                      : '';
+              return `Previous Scene (${previousScene.number || (s > 0 ? `${seqObj.number || 1}.${s}` : `${Number(seqObj.number || 1) - 1}.last`)}: ${previousScene.title}):
 ${formatSceneSummary(previousScene) || String(previousScene.scene_events || '') || previousScene.objective || ''}
-Preceding Scene Physical Exit State: ${previousScene.exit_conditions || previousScene.exit_hook || 'Characters exited from previous scene.'}
-Lingering Exit Hook from Prior Scene: ${previousScene.exit_hook || 'None.'}
-`
+${exitStateLine}${lingeringHookLine}
+`;
+          })()
         : 'This is the opening scene of the novel.\n'
 }
 ${

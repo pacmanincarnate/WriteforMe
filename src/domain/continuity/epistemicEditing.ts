@@ -7,7 +7,6 @@
 
 import {
     ensureEpistemicGraph,
-    ensureEpistemicGraphAccessors,
     resolveEntityId,
     normalizeEpistemicPropositionsMap,
     type EpistemicBeliefEdge,
@@ -43,12 +42,11 @@ export interface BeliefDraft {
 type BeliefEdgeRef = Pick<EpistemicBeliefEdge, 'holder_id' | 'proposition_id' | 'acquired_at_scene'>;
 
 function beliefEdgesOf(graph: EpistemicGraph): EpistemicBeliefEdge[] {
-    if (Array.isArray(graph.holds_belief_edges)) return graph.holds_belief_edges;
-    return Array.isArray(graph.first_order_edges) ? graph.first_order_edges : [];
+    return Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
 }
 
 function withGraph<T extends ContinuityStoryState>(story: T, graph: EpistemicGraph): T {
-    return { ...story, epistemic_graph: ensureEpistemicGraphAccessors(graph) };
+    return { ...story, epistemic_graph: graph };
 }
 
 /**

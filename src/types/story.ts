@@ -31,7 +31,6 @@ export interface SceneBlueprint {
     type?: string;
     pov_character?: string;
     characters_present?: string[];
-    cast_names?: string[];
     cast_ids?: string[];
     location?: string;
     setting?: string;
@@ -46,15 +45,37 @@ export interface SceneBlueprint {
     [key: string]: unknown;
 }
 
+export interface CastTimelineEntry {
+    coord: string;
+    text: string;
+    source?: 'user' | 'init' | 'archivist';
+}
+
+export interface CastDetails {
+    deep_profile?: string;
+    appearance?: string;
+    history?: string;
+    story_events?: string;
+    history_entries?: CastTimelineEntry[];
+    story_event_entries?: CastTimelineEntry[];
+    aliases?: unknown[];
+    [key: string]: unknown;
+}
+
 export interface CastMember {
     id?: string;
     name: string;
+    aliases?: string[];
     role?: string;
     core_flaw?: string;
     core_desire?: string;
     vocal_cadence?: string;
+    corner_role?: string;
+    secret_id?: string;
+    reference_text?: string;
+    audio_voice_id?: string;
     voice_seed?: number | string;
-    details?: Record<string, unknown>;
+    details?: CastDetails;
     [key: string]: unknown;
 }
 
@@ -100,7 +121,7 @@ export interface Relationship {
     tension?: string;
     dynamic?: string;
     current?: string;
-    hidden_tension?: string;
+    hidden_tension?: string | null;
     trust_level?: number | string;
     history?: Array<{ chapter?: string; change?: string; [key: string]: unknown }>;
     [key: string]: unknown;
@@ -181,7 +202,9 @@ export interface Story {
         tense?: string;
     };
     cast?: CastMember[];
-    characters?: CastMember[];
+    user_edited?: Record<string, boolean | undefined>;
+    narrator_vocal_cadence?: string;
+    narrator_voice_seed?: number;
     acts?: Act[];
     sequences?: Sequence[];
     scenes?: Record<string, SceneBlueprint[]>;

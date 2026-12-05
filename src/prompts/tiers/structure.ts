@@ -81,7 +81,7 @@ You will receive the following structured context blocks:
 - <active_sequence_craft>: Always-active meso Sequence Craft Elevation and AI Pitfall guardrails for the current sequence.
 - <available_narrative_styles>: Catalog of narrative style IDs for <dominant_narrative_mode>.
 - <world_primer> / <relevant_lore>: Canonical world rules, locations, and factions.
-- <cast_roster>: Approved cast members with their roles, flaws, and desires.
+- <cast_roster>: Approved cast members with their roles, flaws, desires, and (when available) human sympathy, arc catalyst, web dynamic, and Act III realization/truth.
 - <active_epistemic_propositions>: Active secrets, cover beliefs, and character epistemic anchors available for progression.
 - <story_bible_context>: Synthesized authorial persona, genre pacing rules, anti-patterns, and world baseline.
 </input_schema>
@@ -598,8 +598,8 @@ You will receive the following context blocks to inform your architectural desig
 - <overall_story_information>: The macro narrative framework, themes, and overarching concept.
 - <world_primer>: Optional canonical World Primer defining world rules, geography, history, and factions.
 - <relevant_lore>: Optional targeted world lore excerpts relevant to the active sequence.
-- <active_character_profiles>: The characters available for the story.
-- <character_psychological_arcs>: The global character arcs to be tested and advanced.
+- <active_character_profiles>: The characters available for the story, including their roles, flaws, core yearnings, and cornerstone psychological dynamics (appeal, temptation, cost, human sympathy, hidden trap, wake-up call).
+- <character_psychological_arcs>: The global character arcs (lies believed, truths needed, arc catalysts, and web dynamics) to be tested and advanced.
 - <character_relationships>: Existing relationship dynamics and tensions.
 - <continuity_ledger>: Hard facts established in the story.
 - <act_descriptions>: The macro Act structure and mandates your sequences must fulfill.
@@ -644,8 +644,8 @@ You will receive the following context blocks:
 - <genre_classification>: Genre guidelines and inviolable universe rules/constraints.
 - <tone_and_atmosphere>: Authorial blend and atmospheric resonance.
 - <overall_story_information>: The macro narrative framework, themes, and overarching concept.
-- <active_character_profiles>: The characters available for the story.
-- <character_psychological_arcs>: The global character arcs.
+- <active_character_profiles>: The characters available for the story, including their roles, flaws, core yearnings, and cornerstone psychological dynamics.
+- <character_psychological_arcs>: The global character arcs (lies believed, truths needed, arc catalysts, and web dynamics).
 - <character_relationships>: Existing relationship dynamics and tensions.
 - <continuity_ledger>: Hard facts established in the story.
 - <act_descriptions>: The macro Act structure context.
