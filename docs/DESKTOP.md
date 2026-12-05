@@ -85,7 +85,7 @@ npm start           # run from source without packaging (uses ../dist)
 
 On GitHub, `.github/workflows/desktop.yml`:
 
-- Push a tag `v2.2.0` and the workflow builds both exes and attaches them, with `SHA256SUMS.txt`,
+- Push a tag `v2.3.0` and the workflow builds both exes and attaches them, with `SHA256SUMS.txt`,
   to a **draft** release for that tag. Check it, then press Publish.
 - Actions tab, Desktop app, Run workflow builds the same files as a downloadable artifact.
 - Pull requests that touch the desktop code run the desktop tests on Linux and Windows.
