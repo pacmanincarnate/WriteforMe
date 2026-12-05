@@ -22,6 +22,7 @@ import {
     ensureEpistemicGraph,
     formatArchivistBlueprintContext,
     formatCanonicalWorldFactsForArchivist,
+    formatKnownCharacterBackstoryForArchivist,
     renderStorySoFar,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta,
@@ -655,6 +656,7 @@ export async function runArchivistForScene(
             activeCast,
             asString(scene.setting || scene.location || scene.description || '')
         );
+        const knownBackstoryBlock = formatKnownCharacterBackstoryForArchivist(activeCast);
 
         const archivistPrompt = `<output_format_description>
 FORMATTING DIRECTIVE: Output format must be strictly valid JSON. Do not write markdown code blocks, preamble, or explanations. Start directly with '{' and end with '}'.
@@ -684,8 +686,8 @@ Output Schema:
   ],
   "lore_updates": [
     {
-      "topic": "Category (e.g. History, Lore, Magic, Object, Rule, Character Appearance)",
-      "detail": "Objective, encyclopedic description of the newly established fact."
+      "topic": "Worldbuilding Category ONLY (e.g. Geography, History, Faction, Institution, Rule, Magic System — do NOT log Character Appearance, Character Backstory, or personal Objects here; put those in cast_updates or continuity_facts)",
+      "detail": "Objective, encyclopedic worldbuilding fact established in the prose."
     }
   ],
   "continuity_facts": [
@@ -741,12 +743,13 @@ CRITICAL MANDATE:
 - For EVERY character listed in <cast_list> who participated in or was present during this scene, you MUST output their updated "character_state_updates" capturing their real-time emotional state, unresolved tension, physical condition, and location at the conclusion of the scene.
 - Preserve <canonical_world_facts> verbatim (including [Physical Canon] baseline appearances): NEVER alter or redundantly re-log established numbers, addresses, floor numbers, ownership, or permanent traits unless an explicit, on-page in-story change occurred, in which case set "is_intentional_change": true.
 - Mark temporary attire, posture, sweat, or transient physical conditions as "persistence": "scene" (or "sequence" if spanning the sequence), and list any resolved transient keys or tags from <active_transient_facts> in "resolved_facts".
+- Check <known_character_backstory> before emitting "append_history": ONLY add genuinely new pre-story backstory not already recorded there (never paraphrase already-known backstory). Reuse exact keys from <canonical_world_facts> or <active_transient_facts> whenever updating an existing object or location.
 </output_format_description>
 ${formatLongformContinuityAddendum(storyState as Partial<Story>)}
 <current_lore_topics>
 ${currentLoreList}
 </current_lore_topics>
-${canonicalFactsBlock ? `${canonicalFactsBlock}\n` : ''}${activePropsBlock}<cast_list>
+${canonicalFactsBlock ? `${canonicalFactsBlock}\n` : ''}${knownBackstoryBlock ? `${knownBackstoryBlock}\n` : ''}${activePropsBlock}<cast_list>
 ${activeCast.map((ch) => ch.name).join(', ')}
 </cast_list>
 ${archivistBlueprint ? `${archivistBlueprint}\n` : ''}${epistemicContractBlock}<scene_text>

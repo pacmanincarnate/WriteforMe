@@ -623,8 +623,29 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     normalizeSeriesFields(story as Record<string, unknown>);
     normalizeSerialFields(story as Record<string, unknown>);
 
-    if (story.epistemic_graph && typeof story.epistemic_graph === 'object') {
+    const hasLegacyOpinions =
+        Array.isArray(story.continuity_ledger) &&
+        story.continuity_ledger.some(
+            (e) =>
+                e &&
+                typeof e === 'object' &&
+                String((e as Record<string, unknown>).category || '').trim().toLowerCase() ===
+                    'opinion'
+        );
+    if (
+        (story.epistemic_graph && typeof story.epistemic_graph === 'object') ||
+        hasLegacyOpinions
+    ) {
         story.epistemic_graph = ensureEpistemicGraph(story as unknown as ContinuityStoryState);
+    }
+    if (hasLegacyOpinions && Array.isArray(story.continuity_ledger)) {
+        story.continuity_ledger = story.continuity_ledger.filter(
+            (e) =>
+                !e ||
+                typeof e !== 'object' ||
+                String((e as Record<string, unknown>).category || '').trim().toLowerCase() !==
+                    'opinion'
+        );
     }
 
     return story as unknown as TStory;

@@ -446,6 +446,7 @@ export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(
     if (Array.isArray(cFacts) && cFacts.length > 0) {
         cFacts.forEach((cf) => {
             const category = cf.category || 'Fact';
+            if (category.trim().toLowerCase() === 'opinion') return;
             const key = (cf.key || cf.subject || cf.name || 'Fact').trim();
             const value = (cf.detail || cf.fact || cf.value || cf.description || '').trim();
             if (!key || !value) return;
