@@ -164,6 +164,12 @@ export const IDB_DATABASES = {
         version: 1,
         stores: { vectors: 'vectors' }
     },
+    /** Embeddings of scene notes, for scene recall. Same shape as `vector`; never cleared with lore. */
+    sceneVector: {
+        name: 'EllipsisSceneVectorStore',
+        version: 1,
+        stores: { vectors: 'vectors' }
+    },
     restore: {
         name: 'EllipsisRestoreStore',
         version: 1,

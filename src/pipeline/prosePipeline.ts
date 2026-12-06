@@ -122,6 +122,7 @@ import { auditTextAgainstContract } from './series';
 import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
+import { recallEarlierScenes } from './sceneRecall';
 import { tagScenePerformance } from './performanceSheet';
 import { runAudioDramaVoiceDirectorPass } from './voiceDirector';
 
@@ -1333,6 +1334,13 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                       .join('\n\n')
                 : 'No specific relevant world lore found for this moment.';
 
+        const recalledScenes = await recallEarlierScenes(ctx, {
+            story: storyToUse as unknown as PipelineStory,
+            seqIdx: seq,
+            query: sceneQuery,
+            cast: activeCast.map((c) => asString(c.name)).filter(Boolean)
+        });
+
         const dynamicExclusions = [
             ...activeCast.map((c) => c.name),
             ...asArray<Record<string, unknown>>(storyToUse.lore)
@@ -1445,6 +1453,7 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                         ? liveActiveCast
                         : activeCast) as unknown as ProseContextCastMember[],
                     loreContext,
+                    recalledScenes,
                     previousScene: previousScene as (SceneBlueprint & Record<string, unknown>) | null,
                     previousSceneProseText,
                     enableNarrativeLenses,

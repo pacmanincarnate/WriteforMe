@@ -72,6 +72,25 @@ export const RAG_LIMITS = {
     distillClusterFallbackChars: 4000
 } as const;
 
+/** Recalling earlier scenes for the scene being written. See docs/SCENE_RECALL.md. */
+export const SCENE_RECALL = {
+    /** Earlier scenes added to the writing prompt. */
+    limit: 6,
+    /** Cosine similarity an earlier scene needs to count as relevant by meaning. */
+    minSimilarity: 0.5,
+    /** Word-search score (0 to 1) an earlier scene needs to count as relevant by words. */
+    minWordScore: 0.35,
+    /** A word match is worth this much of an equal meaning match. */
+    wordScoreScale: 0.8,
+    bothBonus: 0.05,
+    /** Used for scenes written before importance was recorded. */
+    defaultImportance: 5,
+    weights: { relevance: 0.7, importance: 0.2, cast: 0.1 },
+    /** Scene notes embedded per scene written, so a long imported story indexes over a few scenes. */
+    indexBatch: 40,
+    indexConcurrency: 4
+} as const;
+
 export const LOG_AND_PROMPT_LIMITS = {
     promptLogCap: 250,
     responseSnippetChars: 300

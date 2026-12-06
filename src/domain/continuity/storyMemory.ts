@@ -29,6 +29,26 @@ export function createEmptyStoryMemory(): StoryMemory {
     };
 }
 
+/** The optional fields scene recall ranks by, cleaned; absent ones are left off the entry. */
+function sceneRecallFields(
+    entry: Record<string, unknown>
+): Pick<StoryMemorySceneEntry, 'importance' | 'characters' | 'place'> {
+    const out: Pick<StoryMemorySceneEntry, 'importance' | 'characters' | 'place'> = {};
+    const importance = Number(entry.importance);
+    if (Number.isFinite(importance) && importance >= 1) {
+        out.importance = Math.min(10, Math.round(importance));
+    }
+    if (Array.isArray(entry.characters)) {
+        const names = entry.characters
+            .filter((c): c is string => typeof c === 'string')
+            .map((c) => c.trim())
+            .filter(Boolean);
+        if (names.length > 0) out.characters = names;
+    }
+    if (typeof entry.place === 'string' && entry.place.trim()) out.place = entry.place.trim();
+    return out;
+}
+
 /** Normalizes and shallow-clones any partial or legacy `story_memory` object safely. */
 export function ensureStoryMemory(raw: unknown): StoryMemory {
     if (!raw || typeof raw !== 'object') {
@@ -99,7 +119,8 @@ export function ensureStoryMemory(raw: unknown): StoryMemory {
                     : `${seqIdx + 1}.${sceneIdx + 1}`,
             title: typeof entry.title === 'string' ? entry.title : `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
             synopsis,
-            updatedAt: Number(entry.updatedAt) || 0
+            updatedAt: Number(entry.updatedAt) || 0,
+            ...sceneRecallFields(entry)
         };
     });
 
@@ -241,7 +262,10 @@ export function upsertSceneMemoryDelta(
             sceneNumber: entry.sceneNumber,
             title: entry.title,
             synopsis: cleanSynopsis,
-            updatedAt: Date.now()
+            updatedAt: Date.now(),
+            // A later upsert of the same scene (the Story So Far sync) keeps what the Archivist recorded.
+            ...sceneRecallFields((memory.scenes[entry.key] ?? {}) as unknown as Record<string, unknown>),
+            ...sceneRecallFields(entry as unknown as Record<string, unknown>)
         }
     };
 

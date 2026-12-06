@@ -111,6 +111,19 @@ export interface CharacterProfileResult {
     core_yearning: string;
 }
 
+/** Who was in a scene and where, from its blueprint: what scene recall ranks and labels by. */
+function sceneRecallContext(scene: Record<string, unknown>): { characters?: string[]; place?: string } {
+    const rawCast = scene.characters_present;
+    const characters = (Array.isArray(rawCast) ? rawCast : asStringArray(rawCast))
+        .map((c) => (typeof c === 'string' ? c : asString(asRecord(c).name)).trim())
+        .filter(Boolean);
+    const place = asString(scene.location || scene.setting).trim();
+    return {
+        ...(characters.length > 0 ? { characters } : {}),
+        ...(place ? { place: place.length > 80 ? `${place.slice(0, 77)}...` : place } : {})
+    };
+}
+
 function getAuditFn(ctx: PipelineRuntimeContext) {
     return ctx.auditEntityNamesAndPlaces || domainAuditEntityNamesAndPlaces;
 }
@@ -676,6 +689,7 @@ FORMATTING DIRECTIVE: Output format must be strictly valid JSON. Do not write ma
 Output Schema:
 {
   "scene_synopsis": "2-3 concise narrative sentences (35-65 words) summarizing ONLY the key plot actions, causal turns, and irreversible character or relationship shifts dramatized in this scene. Name characters explicitly; omit room-by-room blocking and atmospheric description.",
+  "scene_importance": "A whole number from 1 to 10: how much this scene matters to the story as a whole. 1-3 routine, 4-6 a real step forward, 7-8 a turning point, 9-10 changes everything.",
   "cast_updates": [
     {
       "name": "Character Name",
@@ -935,6 +949,8 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                     asString(scene.number) || `${Number(sequenceData.number || seqIdx + 1)}.${sceneIdx + 1}`,
                 title: asString(scene.title) || `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
                 synopsis: effectiveSynopsis,
+                importance: asNumber(effectiveUpdates.scene_importance, 0) || undefined,
+                ...sceneRecallContext(scene),
                 parentAct: resolveSequenceParentAct(sequenceData, seqIdx),
                 totalScenesInSeq: scenes.length
             });
@@ -955,6 +971,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 asString(scene.number) || `${Number(sequenceData.number || seqIdx + 1)}.${sceneIdx + 1}`,
             title: asString(scene.title) || `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
             synopsis: fallbackSynopsis,
+            ...sceneRecallContext(scene),
             parentAct: resolveSequenceParentAct(sequenceData, seqIdx),
             totalScenesInSeq: scenes.length
         });
