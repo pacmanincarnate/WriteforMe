@@ -6,3 +6,4 @@ export * from './importedFiles';
 export * from './loreBrowsing';
 export * from './proposals';
 export * from './worldBuilder';
+export * from './searchTokens';
