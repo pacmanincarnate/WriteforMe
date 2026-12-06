@@ -1041,11 +1041,6 @@ export function ReaderView({
                                     <h4 className="font-serif font-bold text-base text-ink-900 dark:text-stone-100">
                                         {activeChapter.title}
                                     </h4>
-                                    {activeChapter.summary && (
-                                        <p className="text-[0.6875rem] font-sans opacity-60 italic line-clamp-2">
-                                            {activeChapter.summary}
-                                        </p>
-                                    )}
                                 </div>
                             </div>
                         )}
@@ -1107,11 +1102,6 @@ export function ReaderView({
                                         <h2 className="reader-chapter-title font-serif font-bold text-2xl sm:text-3xl text-ink-900 dark:text-stone-100 tracking-tight leading-tight">
                                             {activeChapter.title}
                                         </h2>
-                                        {activeChapter.summary && (
-                                            <p className="text-xs sm:text-sm font-sans italic opacity-70 max-w-md mx-auto pt-1 leading-relaxed">
-                                                {activeChapter.summary}
-                                            </p>
-                                        )}
                                     </div>
 
                                     {activeChapterScenes.map((sc, scIdx) => {
@@ -1259,11 +1249,6 @@ export function ReaderView({
                                             <h2 className="reader-chapter-title font-serif font-bold text-2xl sm:text-3xl md:text-4xl text-ink-900 dark:text-stone-100 tracking-tight leading-tight">
                                                 {ch.title}
                                             </h2>
-                                            {ch.summary && (
-                                                <p className="text-xs sm:text-sm font-sans italic opacity-70 max-w-md mx-auto pt-1 leading-relaxed">
-                                                    {ch.summary}
-                                                </p>
-                                            )}
                                         </div>
 
                                         {ch.scenes.map((sc, scIdx) => {
