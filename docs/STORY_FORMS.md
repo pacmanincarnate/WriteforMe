@@ -79,6 +79,17 @@ A form without a role falls back to its act breaks, then to quarters (`formPhase
 
 `ensureActOutputCompleteness` and `ensureSequenceOutputCompleteness` (`src/domain/validation/completenessNormalizers.ts`) fill what a cut-off reply left out. Both read the form from the story they are given: acts are filled by position (opening, middle, last) and sequences by craft slot, with the number, act, title and function of the form.
 
+## What else follows the form
+
+| Part | Reads | From |
+| --- | --- | --- |
+| Bookends | first turn, midpoint and anchoring order | `bookendsShape(form)` |
+| Secrets | default reveal sequence and act, default clue sequences; numbers outside the form are pulled inside it | `formSecretDefaults(form)`, in `normalizeSecretVault` |
+| Scene craft | `<active_act_function>` and `<active_sequence_craft>` for the scene in hand | `formatSceneCraftXml(form, ...)` |
+| Series and serial | the sequence count when a story has no sequences yet | `storySequenceCount(story)` |
+
+A story whose sequences no longer match its form, after one was inserted by hand, has its scene craft read by position as before.
+
 ## The guard
 
-`tests/unit/story-form-literals.test.ts` fails when a file under `src` contains a fixed-shape literal such as "8 sequences" or "exactly 3 acts". Files not yet converted are in its `PENDING` list. When you convert one, remove it from the list; the test fails if a listed file is already clean, so the list cannot go stale.
+`tests/unit/story-form-literals.test.ts` fails when a file under `src` contains a fixed-shape literal such as "8 sequences" or "exactly 3 acts". Its `PENDING` list is empty: every file is converted. Do not add to it.

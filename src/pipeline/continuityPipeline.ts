@@ -49,7 +49,9 @@ import {
 } from '@/domain/serial';
 import { describeViolation, type SeriesSceneReport } from '@/domain/series';
 import {
-    actForSequence, formOf,
+    actForSequence,
+    formOf,
+    storySequenceCount,
     buildGenreToneBlocks,
     buildRelationshipFrictionBlock,
     formatLoreForPrompt,
@@ -921,7 +923,9 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                         seqNum: asNumber(sequenceData.number, seqIdx + 1),
                         sceneIdx,
                         sceneCount: asArray(asRecord(mergedStory.scenes)[`${seqIdx}`]).length || sceneIdx + 1,
-                        sequenceCount: asArray(mergedStory.sequences).length || 8,
+                        sequenceCount:
+                            asArray(mergedStory.sequences).length ||
+                            storySequenceCount(mergedStory),
                         sceneKey: `${seqIdx}-${sceneIdx}`,
                         charactersPresent: (Array.isArray(sceneCast) ? sceneCast : asStringArray(sceneCast))
                             .map((c) => (typeof c === 'string' ? c : asString(asRecord(c).name)))

@@ -33,6 +33,7 @@ import { applyArcCast, planArcCast } from './cast';
 import { formatSerialContext } from './promptBlock';
 import { phaseOf, scheduleAhead, scheduleEpisode } from './scheduler';
 import { DEFAULT_CAST_POLICY, DEFAULT_THREAD_POLICY } from './types';
+import { storySequenceCount } from '@/domain/story/form';
 
 export type SerialStory = Partial<Story> & { series: SeriesInfo; serial: SerialInfo };
 
@@ -156,9 +157,12 @@ function leavingNames(serial: SerialInfo): string[] {
     return serial.roster.filter((r) => r.status === 'active' && !staying.has(lower(r.name))).map((r) => r.name);
 }
 
-export function arcWindowOf(story: SerialStory, sequenceCount = 8): ArcWindow {
+export function arcWindowOf(
+    story: SerialStory,
+    sequenceCount = storySequenceCount(story)
+): ArcWindow {
     const first = story.serial.arc_first_episode;
-    const count = Math.max(1, Math.floor(sequenceCount) || 8) * perSequence(story.serial);
+    const count = Math.max(1, Math.floor(sequenceCount) || storySequenceCount(story)) * perSequence(story.serial);
     return { startsAt: first, endsAt: first + count - 1, leaving: leavingNames(story.serial) };
 }
 
@@ -314,7 +318,11 @@ export interface SerialSequencePlan {
  * wrap-up on it also picks the next arc's cast, so this arc can settle the business of whoever
  * is about to leave.
  */
-export function planSerialSequence(story: Partial<Story> | null | undefined, seqNum: number, sequenceCount = 8): SerialSequencePlan | null {
+export function planSerialSequence(
+    story: Partial<Story> | null | undefined,
+    seqNum: number,
+    sequenceCount = storySequenceCount(story)
+): SerialSequencePlan | null {
     if (!isSerialStory(story)) return null;
     const eps = episodesOfSequence(story, seqNum);
     let serial = syncSerial(story, eps[0]);
@@ -352,7 +360,11 @@ export function applySerialSequencePlan(story: Partial<Story> | null | undefined
 }
 
 /** The plan for one episode: the one the scene planner saw, or a fresh one when none was stored. */
-export function episodePlanFor(story: SerialStory, episode: number, sequenceCount = 8): EpisodePlan {
+export function episodePlanFor(
+    story: SerialStory,
+    episode: number,
+    sequenceCount = storySequenceCount(story)
+): EpisodePlan {
     const stored = story.serial.plans[String(episode)];
     if (stored) return stored;
     return scheduleEpisode(serialStateOf(story, episode), 'main', arcWindowOf(story, sequenceCount));
@@ -374,7 +386,7 @@ export function formatLongformSceneDirectives(
     story: Partial<Story> | null | undefined,
     seqNum: number | string,
     audience: 'planner' | 'prose' = 'planner',
-    sequenceCount = 8,
+    sequenceCount = storySequenceCount(story),
     scene?: { index: number; count: number },
     plans?: EpisodePlan[]
 ): string {
@@ -578,7 +590,8 @@ function pickMeta(t: SerialThread): SerialThreadMeta {
  */
 export function carrySerialToNextArc(source: Partial<Story> | null | undefined, sequenceCount?: number): SerialInfo | undefined {
     if (!isSerialStory(source)) return undefined;
-    const count = sequenceCount || (Array.isArray(source.sequences) ? source.sequences.length : 0) || 8;
+    const count = sequenceCount || (Array.isArray(source.sequences) ? source.sequences.length : 0) ||
+        storySequenceCount(source);
     const lastWritten = source.serial.episodes.reduce((max, e) => Math.max(max, e.number), 0);
     const nextFirst = Math.max(lastWritten, arcWindowOf(source, count).endsAt) + 1;
     const state = serialStateOf(source, nextFirst);
@@ -623,7 +636,7 @@ export interface SerialSummary {
 /** A read-only overview of where the serial stands, for the dashboard card. */
 export function summarizeSerial(story: Partial<Story> | null | undefined): SerialSummary | null {
     if (!isSerialStory(story)) return null;
-    const count = (Array.isArray(story.sequences) ? story.sequences.length : 0) || 8;
+    const count = (Array.isArray(story.sequences) ? story.sequences.length : 0) || storySequenceCount(story);
     const window = arcWindowOf(story, count);
     const inArc = story.serial.episodes.filter((e) => e.number >= window.startsAt && e.number <= window.endsAt);
     const nextEpisode = inArc.reduce((max, e) => Math.max(max, e.number), window.startsAt - 1) + 1;

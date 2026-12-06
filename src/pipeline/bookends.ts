@@ -6,10 +6,13 @@
  */
 
 import {
-    BOOKEND_ROUNDS,
+    bookendsShape,
     buildGenreToneBlocks,
+    formOf,
     formatDestinationXml,
+    formatFixedPointsXml,
     formatSpineXml,
+    formatStoryFormXml,
     getAuthorNoteXml,
     parseDestination,
     parseSpineEntries,
@@ -44,7 +47,12 @@ export function buildBookendsStoryContext(story: PipelineStory): string {
         items.map((item) => render(asRecord(item))).join('\n');
     const secrets = asArray(story.secret_vault);
     const acts = asArray(story.acts);
+    const form = formOf(story);
     return `${buildGenreToneBlocks(asRecord(story.style))}
+
+${formatStoryFormXml(form)}
+
+${formatFixedPointsXml(bookendsShape(form))}
 
 <concept>${asString(story.concept)}</concept>
 ${story.heart_of_the_dilemma ? `<heart_of_the_dilemma>${asString(story.heart_of_the_dilemma)}</heart_of_the_dilemma>\n` : ''}<status_quo>${asString(story.status_quo)}</status_quo>
@@ -131,7 +139,7 @@ export async function planDestination(ctx: PipelineRuntimeContext): Promise<Stor
 }
 
 /**
- * Anchors sequences 2 to 8 from the ends inward, one short call per round, each shown the
+ * Anchors the sequences from the first turn on, from the ends inward, one short call per round, each shown the
  * anchors fixed before it. A story without a destination is left alone. A round that fails twice
  * stops the spine there: the sequence planner is still held to the anchors that were made.
  */
@@ -142,7 +150,7 @@ export async function planSpine(ctx: PipelineRuntimeContext): Promise<SpineEntry
     const spine: SpineEntry[] = [];
     try {
         const context = buildBookendsStoryContext(ctx.getStory());
-        for (const round of BOOKEND_ROUNDS) {
+        for (const round of bookendsShape(formOf(ctx.getStory())).rounds) {
             ctx.setLoadingStep(`Anchoring Sequence ${round.join(', ')} from the ends inward...`);
             const label = `Bookends Anchors (Sequence ${round.join(', ')})`;
             const prompt = `${context}

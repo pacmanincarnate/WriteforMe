@@ -140,8 +140,8 @@ export function planThreadsForBook(
 }
 
 /** Spreads each thread's touches over the book's sequences. Pay-offs land late. */
-export function allocateThreadBeats(threads: OpenThread[], sequenceCount = 8): OpenThread[] {
-    const n = Math.max(3, Math.floor(sequenceCount) || 8);
+export function allocateThreadBeats(threads: OpenThread[], sequenceCount: number): OpenThread[] {
+    const n = Math.max(3, Math.floor(sequenceCount) || 3);
     const at = (fraction: number) => Math.min(n, Math.max(1, Math.round(fraction * n)));
     const uniq = (list: number[]) => Array.from(new Set(list)).sort((a, b) => a - b);
     return threads.map((t, idx) => {
@@ -277,7 +277,10 @@ export interface ThreadCoverageIssue {
 }
 
 /** Checks the plan before prose: every pay-off has a late sequence, and nothing is unscheduled. */
-export function validateThreadCoverage(threads: OpenThread[] | undefined, sequenceCount = 8): ThreadCoverageIssue[] {
+export function validateThreadCoverage(
+    threads: OpenThread[] | undefined,
+    sequenceCount: number
+): ThreadCoverageIssue[] {
     const issues: ThreadCoverageIssue[] = [];
     (threads || []).filter(isThreadOpen).forEach((t) => {
         const planned = t.planned_sequences || [];

@@ -18,6 +18,7 @@ import {
 import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
 import { contentDialXml } from './contentDial';
 import { narrationSpecLines } from './narration';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import { formActForSequence, formOf, formSequence, formSequenceCount } from './form';
 
 export interface CharacterArcEntry {
@@ -290,7 +291,8 @@ export function isLegacyValenceEntry(e: Record<string, unknown> | null | undefin
 /** Normalizes a raw Story Arc object or parsed JSON payload into canonical fields and repairs missing threads. */
 export function normalizeStoryArcObject(
     obj: Record<string, unknown>,
-    _rawText = ''
+    _rawText = '',
+    form: StoryForm = DEFAULT_STORY_FORM
 ): NormalizedStoryArc {
     void _rawText;
     const global = ((obj.global_arc || obj.globalArc || obj) as Record<string, unknown>) || {};
@@ -413,7 +415,8 @@ export function normalizeStoryArcObject(
         secret_vault: normalizeSecretVault(obj.secret_vault || obj.secrets || [], {
             majorSurprisesAndTwists: typeof twists === 'string' ? twists : '',
             characterArcs: charArcs,
-            incitingIncident: typeof inciting === 'string' ? inciting : ''
+            incitingIncident: typeof inciting === 'string' ? inciting : '',
+            form
         }),
         character_arcs: charArcs,
         threads
@@ -421,7 +424,10 @@ export function normalizeStoryArcObject(
 }
 
 /** Parses the Story Arc agent's XML, JSON, or pre-parsed object response. */
-export function parseStoryArcXml(text: unknown): NormalizedStoryArc {
+export function parseStoryArcXml(
+    text: unknown,
+    form: StoryForm = DEFAULT_STORY_FORM
+): NormalizedStoryArc {
     const defaultResult: NormalizedStoryArc = {
         secret_vault: [],
         starting_value_state: '',
@@ -436,7 +442,7 @@ export function parseStoryArcXml(text: unknown): NormalizedStoryArc {
     if (!text) return defaultResult;
 
     if (typeof text === 'object' && text !== null) {
-        return normalizeStoryArcObject(text as Record<string, unknown>);
+        return normalizeStoryArcObject(text as Record<string, unknown>, '', form);
     }
 
     if (typeof text !== 'string') return defaultResult;
@@ -464,7 +470,7 @@ export function parseStoryArcXml(text: unknown): NormalizedStoryArc {
         }
     }
     if (parsedJson && typeof parsedJson === 'object') {
-        return normalizeStoryArcObject(parsedJson, text);
+        return normalizeStoryArcObject(parsedJson, text, form);
     }
 
     const globalArcMatch = /<global_arc(?:\s+[^>]*)?>([\s\S]*?)<\/global_arc>/i.exec(text);
@@ -767,8 +773,8 @@ export function parseStoryArcXml(text: unknown): NormalizedStoryArc {
         const knownBy = extractTag(sBlock, 'known_by') || extractTag(sBlock, 'known_by_characters') || '';
         const concealedFrom =
             extractTag(sBlock, 'concealed_from') || extractTag(sBlock, 'concealed_from_characters') || '';
-        const targetAct = extractTag(sBlock, 'reveal_target_act') || extractTag(sBlock, 'act') || '3';
-        const targetSeq = extractTag(sBlock, 'reveal_target_sequence') || extractTag(sBlock, 'sequence') || '7';
+        const targetAct = extractTag(sBlock, 'reveal_target_act') || extractTag(sBlock, 'act');
+        const targetSeq = extractTag(sBlock, 'reveal_target_sequence') || extractTag(sBlock, 'sequence');
 
         const clueSchedule: Array<Record<string, unknown>> = [];
         const clueRegex = /<clue(?:\s+[^>]*)?>([\s\S]*?)<\/clue>/gi;
@@ -777,7 +783,7 @@ export function parseStoryArcXml(text: unknown): NormalizedStoryArc {
             const cBlock = clueMatch[1];
             const fullClueTag = clueMatch[0];
             const seqAttr = fullClueTag.match(/\bsequence=["']?(\d+)["']?/i);
-            const clueSeq = seqAttr ? Number(seqAttr[1]) : Number(extractTag(cBlock, 'sequence') || 2);
+            const clueSeq = seqAttr ? Number(seqAttr[1]) : Number(extractTag(cBlock, 'sequence') || 0);
             const directive =
                 extractTag(cBlock, 'behavioral_directive') ||
                 extractTag(cBlock, 'directive') ||
@@ -816,7 +822,8 @@ export function parseStoryArcXml(text: unknown): NormalizedStoryArc {
     const secretVault = normalizeSecretVault(rawSecrets, {
         majorSurprisesAndTwists,
         characterArcs: charArcs,
-        incitingIncident
+        incitingIncident,
+        form
     });
 
     return {

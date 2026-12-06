@@ -185,6 +185,32 @@ export function formCraftSlot(form: StoryForm, seqNumber: number): number {
     return FORM_PHASES.indexOf(phase) * 2 + (ends ? 2 : 1);
 }
 
+/**
+ * Where a secret is revealed and where its two clues fall when a plan does not say: the reveal in
+ * the `climax` sequence (else the one before last), the first clue in the `inciting` sequence
+ * (else the second), the second clue just after the midpoint. Clues come before the reveal.
+ */
+export function formSecretDefaults(form: StoryForm): {
+    revealAct: number;
+    revealSequence: number;
+    clueSequences: [number, number];
+} {
+    const count = formSequenceCount(form);
+    const role = (name: FormSequenceRole) =>
+        formSequences(form).find((seq) => seq.role === name)?.number;
+    const revealSequence = role('climax') ?? Math.max(1, count - 1);
+    const before = Math.max(1, revealSequence - 1);
+    const [, risingEnd] = formPhaseEnds(form);
+    return {
+        revealAct: formActForSequence(form, revealSequence),
+        revealSequence,
+        clueSequences: [
+            Math.min(before, role('inciting') ?? 2),
+            Math.min(before, (role('midpoint') ?? risingEnd) + 1)
+        ]
+    };
+}
+
 /** Each sequence's share of the story's length, in reading order. */
 export function formSequenceWeights(form: StoryForm): number[] {
     return formSequences(form).map((seq) => seq.weight);
