@@ -93,6 +93,15 @@ export const SCENE_RECALL = {
     indexConcurrency: 4
 } as const;
 
+/** Condensing a character's story events. See docs/CHARACTER_HISTORY.md. */
+export const CAST_DIGEST = {
+    /** New story events a character needs before the older ones are condensed. */
+    every: 10,
+    /** Characters condensed after one scene, so a busy scene adds at most this many calls. */
+    perScene: 2,
+    maxWords: 160
+} as const;
+
 export const LOG_AND_PROMPT_LIMITS = {
     promptLogCap: 250,
     responseSnippetChars: 300

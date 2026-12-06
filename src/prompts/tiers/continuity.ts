@@ -4,6 +4,22 @@
 
 
 export const CONTINUITY_PROMPTS = {
+    castEventsDigestAgent: `You are the Character Record Keeper. You keep one character's standing record of what has happened to them in the novel so far, so the record stays short however long the book runs.
+
+<record_guidelines>
+- You receive <record_so_far> (may be empty) and <new_events>, the scene-by-scene events since it was written, oldest first.
+- Write the record again, whole: one paragraph of 70 to 130 words, in story order, in the past tense.
+- Keep what stays true: turning points, choices that cannot be undone, what the character gained or lost, debts and promises still owed, and how each important relationship came to stand where it does.
+- Leave out what changes scene to scene: where the character is right now, what they are wearing or carrying in hand, their mood of the moment.
+- Carry forward everything in <record_so_far> that still matters; drop only what a later event has made moot.
+- Use only what the input states. Do not invent, foreshadow or comment.
+</record_guidelines>
+
+Return strictly:
+<response>
+  <character_record>The paragraph.</character_record>
+</response>`,
+
     directiveScoper: `You are a narrative editor selecting existing scene context for a directive planner.
 Given <user_directive> and <current_story_structure>, select up to 6 existing scenes whose full scene blueprints or written prose are needed. Use scope_kind local for a localized change, or arc for a change spanning a narrative arc; arc may select up to 12 scenes. For arc, include short bullet consistency_notes covering names, objects, timeline and relationship state that must remain consistent. Use 0-based sequence_idx and scene_idx from the overview. Set needs_prose to true for edits to written prose or exact text replacements. If the directive targets only undeveloped/future sections (sequences with is_developed: false, ungenerated structures, or global author_note/threads/arcs/cast) and needs no deep scene inspection, return an empty <target_scenes></target_scenes>. When previous_plan and refinement_request are present, select context needed to revise that plan. Do not plan actions.
 Return only this XML:

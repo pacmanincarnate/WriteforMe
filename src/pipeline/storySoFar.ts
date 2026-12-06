@@ -33,6 +33,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { condenseDueCastEvents } from './castDigest';
 import { runAgentWithEscalation } from './escalation';
 
 function getScenesListForSeq(story: PipelineStory, seqIdx: number): Record<string, unknown>[] {
@@ -446,12 +447,16 @@ export async function syncStorySoFarAfterScene(
         story_so_far: renderedSoFar
     }));
 
-    return {
-        ...workingStory,
-        ...committedStory,
-        story_memory: memory,
-        story_so_far: renderedSoFar
-    };
+    return condenseDueCastEvents(
+        ctx,
+        {
+            ...workingStory,
+            ...committedStory,
+            story_memory: memory,
+            story_so_far: renderedSoFar
+        },
+        isAutopilot
+    );
 }
 
 /**
