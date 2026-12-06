@@ -169,6 +169,12 @@ export interface StoryMemorySceneEntry {
     title: string;
     synopsis: string;
     updatedAt: number;
+    /** How much the scene matters to the whole story, 1 to 10, as the Archivist rated it. */
+    importance?: number;
+    /** Who was in the scene, from its blueprint. */
+    characters?: string[];
+    /** Where it happened, from its blueprint. */
+    place?: string;
 }
 
 export interface StoryMemory {

@@ -7,3 +7,4 @@ export * from './epistemicEditing';
 export * from './storyMemory';
 export * from './secretScrub';
 export * from './characterNames';
+export * from './sceneRecall';

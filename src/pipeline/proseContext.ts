@@ -131,6 +131,8 @@ export interface BuildProseContextParams {
     actData?: (Act & Record<string, unknown>) | null;
     activeCast?: ProseContextCastMember[];
     loreContext?: string | Array<{ text?: string; detail?: string }>;
+    /** Earlier scenes that bear on this one, already formatted (pipeline/sceneRecall). */
+    recalledScenes?: string;
     previousScene?: (SceneBlueprint & Record<string, unknown>) | null;
     previousSceneProseText?: string | null;
     enableNarrativeLenses?: boolean;
@@ -289,6 +291,7 @@ export function buildProseContext({
     actData = null,
     activeCast = [],
     loreContext = '',
+    recalledScenes = '',
     previousScene = null,
     previousSceneProseText = null,
     enableNarrativeLenses = false,
@@ -692,7 +695,7 @@ ${stands ? `  <stands_with>${stands}</stands_with>\n` : ''}${appearance ? `  <ap
 <story_so_far>
 ${storyToUse.story_so_far || 'The story is just beginning (no prose has been written yet).'}
 </story_so_far>
-
+${recalledScenes.trim() ? `\n<earlier_scenes_this_one_builds_on>\nScenes from earlier in the book that bear on this one. Stay consistent with them; do not retell them.\n${recalledScenes.trim()}\n</earlier_scenes_this_one_builds_on>\n` : ''}
 ${formatLongformSceneDirectives(storyToUse as unknown as Partial<Story>, currentSeqNum, 'prose', storyToUse.sequences?.length || 8, { index: s, count: serialSceneCount })}
 ${activeStateBlock}
 

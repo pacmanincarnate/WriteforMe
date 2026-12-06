@@ -139,6 +139,7 @@ Output format must be JSON. Do NOT wrap your output in markdown code blocks, do 
 Output format:
 {
   "scene_synopsis": "2-3 concise narrative sentences (35-65 words) summarizing ONLY the key plot actions, causal turns, and irreversible character or relationship shifts dramatized in this scene. Name characters explicitly; omit room-by-room blocking and atmospheric description.",
+  "scene_importance": "A whole number from 1 to 10: how much this scene matters to the story as a whole. 1-3 routine, 4-6 a real step forward, 7-8 a turning point, 9-10 changes everything.",
   "cast_updates": [
     {
       "name": "Character Name",
