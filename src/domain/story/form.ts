@@ -123,6 +123,68 @@ export function isFinalActSequence(form: StoryForm, seqNumber: number): boolean 
     return formActForSequence(form, seqNumber) === form.acts[form.acts.length - 1].number;
 }
 
+/**
+ * The four stretches every form moves through, whatever its act count: setup, the rise to the
+ * midpoint, the fall to the lowest point, and the close. The craft guides are written per phase.
+ */
+export type FormPhase = 'setup' | 'rising' | 'falling' | 'closing';
+
+export const FORM_PHASES: readonly FormPhase[] = ['setup', 'rising', 'falling', 'closing'];
+
+/**
+ * The last sequence number of the setup, rising and falling phases. Roles decide where a phase
+ * ends (the inciting sequence, the midpoint, the lowest point); a form without a role falls back
+ * to its act breaks, then to quarters. The closing phase always holds at least the last sequence.
+ */
+export function formPhaseEnds(form: StoryForm): [number, number, number] {
+    const count = formSequenceCount(form);
+    const firstAct = form.acts[0].sequences.length;
+    const lastAct = form.acts[form.acts.length - 1].sequences.length;
+    const several = form.acts.length > 1;
+    const role = (name: FormSequenceRole) =>
+        formSequences(form).find((seq) => seq.role === name)?.number;
+    const clamp = (value: number, low: number) => Math.min(count - 1, Math.max(low, value));
+
+    const setupEnd = clamp(role('inciting') ?? (several ? firstAct : Math.round(count / 4)), 1);
+    const fallingRaw =
+        role('low_point') ?? (several ? count - lastAct : Math.round((count * 3) / 4));
+    const risingEnd = clamp(role('midpoint') ?? Math.ceil((setupEnd + fallingRaw) / 2), setupEnd);
+    const fallingEnd = clamp(fallingRaw, risingEnd);
+    return [setupEnd, risingEnd, fallingEnd];
+}
+
+/** The first and last sequence number of each phase. An empty phase has `from > to`. */
+export function formPhaseRanges(form: StoryForm): Record<FormPhase, { from: number; to: number }> {
+    const [setupEnd, risingEnd, fallingEnd] = formPhaseEnds(form);
+    return {
+        setup: { from: 1, to: setupEnd },
+        rising: { from: setupEnd + 1, to: risingEnd },
+        falling: { from: risingEnd + 1, to: fallingEnd },
+        closing: { from: fallingEnd + 1, to: formSequenceCount(form) }
+    };
+}
+
+/** The phase a sequence sits in, by its 1-based number. */
+export function formPhaseForSequence(form: StoryForm, seqNumber: number): FormPhase {
+    const [setupEnd, risingEnd, fallingEnd] = formPhaseEnds(form);
+    if (seqNumber <= setupEnd) return 'setup';
+    if (seqNumber <= risingEnd) return 'rising';
+    if (seqNumber <= fallingEnd) return 'falling';
+    return 'closing';
+}
+
+/**
+ * Which of the eight craft slots a sequence takes, 1 to 8. Each phase has two: one for the
+ * sequences that build it and one for the sequence that ends it. For the default form the slot
+ * is the sequence's own number.
+ */
+export function formCraftSlot(form: StoryForm, seqNumber: number): number {
+    const phase = formPhaseForSequence(form, seqNumber);
+    const { from, to } = formPhaseRanges(form)[phase];
+    const ends = to > from ? seqNumber >= to : phase === 'closing';
+    return FORM_PHASES.indexOf(phase) * 2 + (ends ? 2 : 1);
+}
+
 /** Each sequence's share of the story's length, in reading order. */
 export function formSequenceWeights(form: StoryForm): number[] {
     return formSequences(form).map((seq) => seq.weight);

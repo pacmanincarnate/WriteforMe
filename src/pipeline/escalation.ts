@@ -552,7 +552,10 @@ FINAL ESCALATION PROTOCOL:
         }
 
         if (tierName === 'Sequence Agent') {
-            const seqFix = ensureSequenceOutputCompleteness(genOutput);
+            const seqFix = ensureSequenceOutputCompleteness(
+                genOutput,
+                validationContext as CompletenessContext
+            );
             if (seqFix.repaired) {
                 console.log(
                     '[Sequence Agent] Auto-completed missing sequences/fields in generator output:',

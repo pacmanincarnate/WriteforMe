@@ -2,7 +2,7 @@
 
 A story form is the shape of a story: its acts, and the sequences inside each act. Until now that shape was fixed in code at 3 acts and 8 sequences split 2-4-2. The form makes it data, so a story can follow another shape.
 
-This page covers the first step: the model, the helpers and the default form. Nothing changes for the writer yet. A story with no form behaves exactly as before.
+A story with no form uses the default form, which is the old shape. The writer cannot pick another form yet; the planners already follow whichever form a story carries.
 
 ## The model
 
@@ -11,10 +11,11 @@ This page covers the first step: the model, the helpers and the default form. No
 ```ts
 StoryForm    { id, name, version: 1, chosen_by: 'writer' | 'model' | 'default', reason?, acts }
 FormAct      { number, title, function, sequences }
-FormSequence { number, title, function, role?, weight, pinned?, locked? }
+FormSequence { number, title, function, guidance?, role?, weight, pinned?, locked? }
 ```
 
 - Sequence numbers run 1..N across the whole story, not per act.
+- `function` is the short name of what the sequence does. `guidance` is one line on how to deliver it.
 - `weight` is the sequence's share of the story's length. Weights sum to 1.
 - `role` marks a turning point: `status_quo`, `inciting`, `midpoint`, `low_point`, `climax`, `resolution`. Code that used to say "sequence 4" or "sequence 8" asks for a role instead.
 - The form is a copy stored on the story (`story.form`). Editing the bank later does not change a story already planned.
@@ -47,6 +48,36 @@ FormSequence { number, title, function, role?, weight, pinned?, locked? }
 | `storySequenceCount(story)`, `storyActCount(story)` | Shorthand over `formOf` |
 
 `actForSequence`, `defaultSequenceFunction`, `normalizeSequences` and `parseSequencesXML` in `src/domain/story/structure.ts` take the form as a required argument.
+
+## How the planners read the form
+
+The act planner, the sequence planner and their critics no longer name a shape. Each call carries the form:
+
+| Block | From | Says |
+| --- | --- | --- |
+| `<story_form>` | `formatStoryFormXml(form)` | Every act, the sequences it holds, each sequence's function, guidance and pinned text |
+| `<act_function_craft_guide>` | `formatActFunctionGuideXml(form)` | The four act functions, each scoped to the sequences of this form it covers |
+| `<sequence_craft_elevation_guide>` | `formatSequenceCraftGuideXml(form)` | One craft entry per sequence, numbered by the form |
+| `<output_format_description>` | `src/pipeline/plannerFormats.ts` | The acts or sequences to return, counted and listed from the form |
+
+The first three are in `src/domain/story/formPrompt.ts`. The system prompts (`actAgent`, `actReview`, `sequenceAgent`, `sequenceReview` in `src/prompts/tiers/structure.ts`) tell the model to follow `<story_form>` and hold no counts.
+
+### Phases and craft slots
+
+The craft text was written for eight sequences. A form of any size borrows it through four phases:
+
+| Phase | Ends on | Act function |
+| --- | --- | --- |
+| setup | the `inciting` sequence | `ACT_1` |
+| rising | the `midpoint` sequence | `ACT_2A` |
+| falling | the `low_point` sequence | `ACT_2B` |
+| closing | the last sequence | `ACT_3` |
+
+A form without a role falls back to its act breaks, then to quarters (`formPhaseEnds`). Each phase has two craft slots: one for the sequences that build it, one for the sequence that ends it. `formCraftSlot(form, n)` gives the slot, 1 to 8. For the default form the slot is the sequence's own number, so its craft text is unchanged.
+
+### Repair of cut-off replies
+
+`ensureActOutputCompleteness` and `ensureSequenceOutputCompleteness` (`src/domain/validation/completenessNormalizers.ts`) fill what a cut-off reply left out. Both read the form from the story they are given: acts are filled by position (opening, middle, last) and sequences by craft slot, with the number, act, title and function of the form.
 
 ## The guard
 

@@ -1,10 +1,15 @@
 /**
  * @module pipeline/arcAndActs
- * Tier 1.1 Story Arc Planner, Tier 2.1/2.2 Act Architect, and Tier 3.1/3.2 8-Sequence Weaver.
+ * Tier 1.1 Story Arc Planner, Tier 2.1/2.2 Act Architect, and Tier 3.1/3.2 Sequence Weaver.
  */
 
 import { isModelStop } from '@/services/llm';
-import { formatActFunctionGuideXml } from '@/config';
+import {
+    actPlannerFormat,
+    actReviewFormat,
+    sequencePlannerFormat,
+    sequenceReviewFormat
+} from './plannerFormats';
 import {
     buildSequencePromptContext,
     createEmptyStoryMemory,
@@ -16,7 +21,13 @@ import {
     computePacingRanges,
     formatLoreForPrompt,
     getAuthorNoteXml,
+    formActCount,
     formOf,
+    formSequenceCount,
+    formSequenceWithRole,
+    formatActFunctionGuideXml,
+    formatStoryFormXml,
+    storySequenceCount,
     normalizeSequences,
     parseActNumber,
     parseSequencesXML,
@@ -105,6 +116,7 @@ export function buildStoryArcGeneratorPrompt({
     authorNoteStory
 }: StoryArcPromptParams): string {
     const authorNoteXml = authorNoteStory ? getAuthorNoteXml(authorNoteStory) : '';
+    const arcForm = formOf(authorNoteStory);
     const seriesPlanningBlock = authorNoteStory ? formatSeriesPlanningBlock(authorNoteStory) : '';
     return `
 <user_concept>
@@ -176,8 +188,8 @@ Output Schema:
       <public_cover_story>The false or baseline narrative that characters and reader believe prior to reveal.</public_cover_story>
       <known_by>Character Name(s) who know in-universe</known_by>
       <concealed_from>Character Name(s) who are deceived</concealed_from>
-      <reveal_target_act>3</reveal_target_act>
-      <reveal_target_sequence>7</reveal_target_sequence>
+      <reveal_target_act>${formActCount(arcForm)}</reveal_target_act>
+      <reveal_target_sequence>${formSequenceWithRole(arcForm, 'climax') ?? formSequenceCount(arcForm)}</reveal_target_sequence>
       <clue_schedule>
         <!-- Lean clue density: STRICTLY 2 clues prior to reveal -->
         <clue sequence="2">
@@ -397,13 +409,14 @@ export async function generateStoryArc(
     }
 }
 
-/** TIER 2.1–3.2: Act Architect + 8-Sequence Weaver orchestrator. */
+/** TIER 2.1–3.2: Act Architect + Sequence Weaver orchestrator. */
 export async function generateActsAndSequences(
     ctx: PipelineRuntimeContext,
     currentStory?: PipelineStory | null,
     isAutopilot = false
 ): Promise<PipelineStory> {
     const storyToUse = currentStory || ctx.getStory();
+    const form = formOf(storyToUse);
     ctx.setLoading(true);
     ctx.setLoadingStep('Structuring Acts & Sequences (Tier 2.1, 2.2, 3.1, 3.2)...');
 
@@ -417,7 +430,7 @@ export async function generateActsAndSequences(
             mode: 'novel',
             phase: 3,
             elementType: 'act',
-            title: '3-Act Narrative Structure',
+            title: `${formActCount(form)}-Act Narrative Structure`,
             subStep: 'Act Planner (Tier 2.1)',
             startedAt: Date.now()
         });
@@ -628,108 +641,15 @@ ${threads.map((t) => `<thread><thread_id>${asString(t.id)}</thread_id><name>${as
 ${cast.map((c) => `- ${c.name} (${c.role})`).join('\n')}
 </cast_list>
 
-${formatActFunctionGuideXml()}
+${formatStoryFormXml(form)}
 
-${actPlannerBookendsBlock(ctx.getStory())}<output_format_description>
-FORMATTING DIRECTIVE: Return your act structure strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
+${formatActFunctionGuideXml(form)}
 
-STRUCTURAL INTEGRITY REQUIREMENTS:
-1. You MUST generate all 3 acts (<act><number>1</number>...</act>, <act><number>2</number>...</act>, <act><number>3</number>...</act>).
-2. MANDATORY MANDATE HEADINGS: Every single act's <act_mandate> MUST contain all five bold markdown headings:
-   - **THEMATIC & STRUCTURAL FUNCTION:**
-   - **DRAMATIC ARC & PACING CURVES:**
-   - **THREAD PROGRESSION & CONVERGENCE:**
-   - **CHARACTER & PSYCHOLOGICAL JOURNEY:**
-   - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:**
-   Do not omit, truncate, or combine any heading in ANY act.
-3. 8-SEQUENCE MATH:
-   - Act I houses 2 Sequences (Seq 1: Setup; Seq 2: Inciting Incident & Lock-In).
-   - Act II houses 4 Sequences (Seq 3: New World; Seq 4: Midpoint Climax; Seq 5: Fallout; Seq 6: Dark Night).
-   - Act III houses 2 Sequences (Seq 7: Climax; Seq 8: Resolution).
-4. MANDATORY THREAD COVERAGE: You MUST declare a <thread_status> block inside <thread_statuses_at_end> for EVERY active thread listed in <narrative_threads> (${threads.map((t) => asString(t.id)).join(', ') || 'T1'}).
-
-Output Schema:
-<response>
-  <acts>
-    <act>
-      <number>1</number>
-      <title>Act I: Setup & The Inciting Shift</title>
-      <act_mandate>
-        - **THEMATIC & STRUCTURAL FUNCTION:** Deep thematic and emotional exploration of Act I. Establish status quo equilibrium, introduce core thematic argument, and disrupt equilibrium.
-        - **DRAMATIC ARC & PACING CURVES:** Narrative movement across Sequences 1 and 2. Detail starting emotional/value state, rising action, sequence division, and Point of No Return climax crossing into Act II.
-        - **THREAD PROGRESSION & CONVERGENCE:** How active plot threads originate, interweave, and create initial friction in Act I.
-        - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Protagonist flaw confrontation. Ground in defined "Lie Believed" and what triggers the disruption.
-        - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Structural problems or pacing pitfalls for downstream Sequence 1 & 2 planners.
-      </act_mandate>
-      <world_building_developments>How setting and lore rules are introduced here.</world_building_developments>
-      <knots>
-        <knot>
-          <description>Irreversible event collision...</description>
-          <interaction>Plot thread event forces character crisis.</interaction>
-        </knot>
-      </knots>
-    </act>
-    <act>
-      <number>2</number>
-      <title>Act II: Confrontation, The Midpoint Shift & Dark Night</title>
-      <act_mandate>
-        - **THEMATIC & STRUCTURAL FUNCTION:** Exploration of sustained narrative disequilibrium. Test the thematic argument through escalating crises, irreversible trials, and devastating reversals across 4 sequences.
-        - **DRAMATIC ARC & PACING CURVES:** Movement across Sequences 3, 4, 5, and 6. Map the New World escalation (Seq 3), the major Midpoint shift/revelation (Seq 4), the cascading fallout (Seq 5), and the descent into the Dark Night of the Soul (Seq 6).
-        - **THREAD PROGRESSION & CONVERGENCE:** Collide all primary and secondary plot threads at the Midpoint knot and climax of Act II.
-        - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Push character defenses to catastrophic collapse. Strip away the "Lie Believed" before the truth can take root.
-        - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Pacing pitfalls, saggy middle prevention, and constraints for Sequences 3 through 6.
-      </act_mandate>
-      <world_building_developments>How the world expands and hidden rules/consequences are unveiled.</world_building_developments>
-      <knots>
-        <knot>
-          <description>Midpoint collision...</description>
-          <interaction>Primary thread crisis forces secondary thread explosion.</interaction>
-        </knot>
-      </knots>
-    </act>
-    <act>
-      <number>3</number>
-      <title>Act III: Climax, Synthesis & Transformed Equilibrium</title>
-      <act_mandate>
-        - **THEMATIC & STRUCTURAL FUNCTION:** Narrative synthesis and catharsis. Resolve the core thematic argument and establish a transformed Todorov equilibrium.
-        - **DRAMATIC ARC & PACING CURVES:** High-tension pacing through Sequence 7 (Climactic Confrontation) and Sequence 8 (Denouement & Resolution).
-        - **THREAD PROGRESSION & CONVERGENCE:** Definitively converge all remaining narrative threads to ultimate closure or intentional resonant lingering hooks.
-        - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Character embraces the "Truth Needed," achieving synthesis and profound internal/external transformation.
-        - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against anti-climactic resolution, rushed denouement, or dropped character payoffs.
-      </act_mandate>
-      <world_building_developments>How the world state is permanently transformed post-climax.</world_building_developments>
-      <knots>
-        <knot>
-          <description>Climactic confluence...</description>
-          <interaction>All lingering threads converge at the point of maximum consequence.</interaction>
-        </knot>
-      </knots>
-    </act>
-  </acts>
-
-  <thread_statuses_at_end>
-${
-    threads.length > 0
-        ? threads
-              .map(
-                  (t) =>
-                      `    <thread_status>\n      <thread_id>${asString(t.id)}</thread_id>\n      <status>Definitive status and trajectory for thread "${asString(t.name)}" across the act structure.</status>\n    </thread_status>`
-              )
-              .join('\n')
-        : `    <thread_status>\n      <thread_id>T1</thread_id>\n      <status>Exact status of primary plot thread.</status>\n    </thread_status>`
-}
-  </thread_statuses_at_end>
-
-  <relationship_shifts>
-    <shift>
-      <source_id>${cast[0] ? cast[0].name : 'Character Name'}</source_id>
-      <target_id>${cast[1] ? cast[1].name : 'Character Name'}</target_id>
-      <new_dynamic>How their relationship fundamentally evolved across the acts.</new_dynamic>
-    </shift>
-  </relationship_shifts>
-</response>
-</output_format_description>
+${actPlannerBookendsBlock(ctx.getStory())}${actPlannerFormat(
+    form,
+    threads.map((t) => ({ id: asString(t.id), name: asString(t.name) })),
+    cast.map((c) => c.name)
+)}
 ${getAuthorNoteXml(storyToUse as Partial<Story> & Record<string, unknown>)}
 
 BEGIN STRUCTURING ACTS
@@ -762,32 +682,14 @@ ${formatObjectToXml(threads)}
 ${cast.map((c) => `- ${c.name} (${c.role})`).join('\n')}
 </cast_list>
 
-${formatActFunctionGuideXml()}
+${formatStoryFormXml(form)}
 
-${actPlannerBookendsBlock(ctx.getStory())}<output_format_description>
-FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
+${formatActFunctionGuideXml(form)}
 
-EVALUATION DIRECTIVE:
-1. Verify each of the 3 Acts individually contains all 5 required mandate headings:
-   - **THEMATIC & STRUCTURAL FUNCTION:**
-   - **DRAMATIC ARC & PACING CURVES:**
-   - **THREAD PROGRESSION & CONVERGENCE:**
-   - **CHARACTER & PSYCHOLOGICAL JOURNEY:**
-   - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:**
-2. Verify all active thread IDs (${threads.map((t) => asString(t.id)).join(', ') || 'T1'}) have a declared status in <thread_statuses_at_end>.
-3. If the outline is structurally sound and narrative developments are logical and earned, set status to PASS.
-4. If setting status to FAIL, you MUST list specific, actionable reasons in <deviation_reasons> (e.g. "Act 2 is missing ANTICIPATED ISSUES & CRITICAL CONSTRAINTS heading", "Thread T2 missing from thread_statuses_at_end", or "Act 2 Midpoint shift lacks dramatic reversal") so the Act Agent can surgically address them on revision.
-
-Output Schema:
-<response>
-  <critique_analysis>Critically analyze each Act's mandate, structural points, and thread statuses. Specifically verify that all five mandate sections are present and robustly addressed in EACH act. Verify every thread ID from the input is accounted for in thread_statuses_at_end.</critique_analysis>
-  <status>PASS</status> <!-- or FAIL -->
-  <deviation_reasons>
-    <reason>Explain the exact issue and how to fix it.</reason>
-  </deviation_reasons>
-</response>
-</output_format_description>
+${actPlannerBookendsBlock(ctx.getStory())}${actReviewFormat(
+    form,
+    threads.map((t) => ({ id: asString(t.id), name: asString(t.name) }))
+)}
 
 <generated_acts>
 ${genOutput}
@@ -900,7 +802,7 @@ BEGIN ACT CRITIQUE REVIEW
             mode: 'novel',
             phase: 3,
             elementType: 'sequence',
-            title: '8-Sequence Framework',
+            title: `${storySequenceCount(ctx.getStory())}-Sequence Framework`,
             subStep: 'Weaving Sequences (Tier 3.1)',
             startedAt: Date.now()
         });
@@ -937,80 +839,14 @@ BEGIN ACT CRITIQUE REVIEW
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
-FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
-
-MANDATORY ARCHITECTURE DIRECTIVE: You MUST generate EXACTLY 8 SEQUENCES across all 3 Acts:
-- Act 1: Sequence 1 (Status Quo & Setup), Sequence 2 (Inciting Incident & Lock-In)
-- Act 2: Sequence 3 (First Obstacles & New World), Sequence 4 (Escalation & Midpoint Reversal), Sequence 5 (Midpoint Fallout & Counter-Strategies), Sequence 6 (Tightening Net & Dark Night)
-- Act 3: Sequence 7 (Climax & Decisive Confrontation), Sequence 8 (Resolution & New Equilibrium)
-
-DO NOT stop after Sequence 1 or 2. You MUST include all 8 <sequence> blocks in your response.
-
-COMPLETENESS & CONCISENESS DIRECTIVE: You MUST complete all 8 sequences across Acts 1, 2, and 3 in this single response without truncation. To fit all 8 sequences comfortably within output token limits, maintain high narrative density: write 1 to 2 focused, punchy sentences for EACH of the 5 required headings in <description>. Do not write multi-paragraph essays per heading. Ensure every sequence has all 5 bold headings populated concisely so all 8 sequences are generated completely.
-
-Output Schema:
-<response>
-  <sequences>
-    <sequence>
-      <number>1</number>
-      <parent_act>1</parent_act> <!-- 1, 2, or 3 -->
-      <title>Sequence 1 Title</title>
-      <sequence_function>Status Quo & Setup</sequence_function> <!-- From the 8-sequence framework -->
-      <dramatic_question>The localized dramatic question driving this sequence.</dramatic_question>
-      <starting_state>Exact starting physical location(s), characters present, and causal pickup from the previous sequence's ending_hook (or status quo baseline for Sequence 1).</starting_state>
-      <description>
-        - **THEMATIC & STRUCTURAL FUNCTION:** Deep thematic and emotional exploration of this sequence. Explain its role in the global value shift.
-        - **DRAMATIC ARC & PACING CURVES:** Map the sequence-level narrative movement. Detail the starting state, rising action, and dramatic climax.
-        - **THREAD PROGRESSION & CONVERGENCE:** Describe how active plot threads evolve and intersect within this sequence.
-        - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Focus on internal struggles, character tests, and shifting motivations. (ACT 2 MANDATE: At least one sequence in Act 2 must explicitly incorporate a strong counterpoint to the protagonist's core lie that challenges their worldview and adds psychological complexity).
-        - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Identify potential structural problems for downstream scene planners to navigate.
-      </description>
-      <sequence_objective>The single most important narrative goal this sequence accomplishes.</sequence_objective>
-      <threads_advanced>
-        <thread>T1</thread>
-      </threads_advanced>
-      <thread_storylines>
-        <thread_storyline>
-          <thread_id>T1</thread_id>
-          <storyline_advancement>Detailed description of what develops, complicates, or changes for this thread during this sequence.</storyline_advancement>
-          <weaving_interaction>How this thread weaves into, clashes with, or impacts the main plot or other active threads in this sequence.</weaving_interaction>
-        </thread_storyline>
-      </thread_storylines>
-      <characters_in_focus>
-        <character>Character Name</character>
-      </characters_in_focus>
-      <four_corner_movement>How this sequence's events test the Main Character's Safety Habit via Challenger friction, Comforter temptation, or Warning mirror</four_corner_movement>
-      <sequence_climax>The specific moment of resolution or reversal for this sequence's dramatic question.</sequence_climax>
-      <ending_hook>How the sequence ends — including the exact terminal location and state that propel characters directly into the next sequence's starting_state.</ending_hook>
-      <next_sequence_boundary_guard>Explicitly name what upcoming plot turns, location arrivals, or first-time primary character introductions belong strictly to Sequence N+1 and MUST NOT be preempted in this sequence (or state final sequence resolution for Sequence 8).</next_sequence_boundary_guard>
-    </sequence>
-    <!-- Include ALL 8 <sequence> blocks (number 1 through 8) with their respective parent_act (Act 1: 1-2, Act 2: 3-6, Act 3: 7-8) -->
-  </sequences>
-</response>
-</output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}${sequencePlannerFormat(formOf(ctx.getStory()))}
 
 BEGIN DEVELOPING STORY SEQUENCES
 `,
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) => `\n${getSequenceContext()}\n
-${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
-FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
-
-Output Schema:
-<response>
-  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>
-  <status>PASS</status> <!-- or FAIL -->
-  <deviation_reasons>
-    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>
-  </deviation_reasons>
-</response>
-</output_format_description>
-
-MANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."
+${sequencePlannerBookendsBlock(ctx.getStory())}${sequenceReviewFormat(formOf(ctx.getStory()))}
 
 <generated_sequences>
 ${genOutput}
@@ -1189,7 +1025,7 @@ export async function generateSequences(
         mode: 'novel',
         phase: 3,
         elementType: 'sequence',
-        title: '8-Sequence Framework',
+        title: `${storySequenceCount(ctx.getStory())}-Sequence Framework`,
         subStep: 'Weaving Sequences (Tier 3.1 & 3.2)',
         startedAt: Date.now()
     });
@@ -1226,66 +1062,14 @@ export async function generateSequences(
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
-FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
-
-MANDATORY ARCHITECTURE DIRECTIVE: You MUST generate EXACTLY 8 SEQUENCES across all 3 Acts:
-- Act 1: Sequence 1 (Status Quo & Setup), Sequence 2 (Inciting Incident & Lock-In)
-- Act 2: Sequence 3 (First Obstacles & New World), Sequence 4 (Escalation & Midpoint Reversal), Sequence 5 (Midpoint Fallout & Counter-Strategies), Sequence 6 (Tightening Net & Dark Night)
-- Act 3: Sequence 7 (Climax & Decisive Confrontation), Sequence 8 (Resolution & New Equilibrium)
-
-DO NOT stop after Sequence 1 or 2. You MUST include all 8 <sequence> blocks in your response.
-
-COMPLETENESS & CONCISENESS DIRECTIVE: You MUST complete all 8 sequences across Acts 1, 2, and 3 in this single response without truncation. To fit all 8 sequences comfortably within output token limits, maintain high narrative density: write 1 to 2 focused, punchy sentences for EACH of the 5 required headings in <description>. Do not write multi-paragraph essays per heading. Ensure every sequence has all 5 bold headings populated concisely so all 8 sequences are generated completely.
-
-Output Schema:
-<response>
-  <sequences>
-    <sequence>
-      <number>1</number>
-      <parent_act>1</parent_act> <!-- 1, 2, or 3 -->
-      <title>Sequence 1 Title</title>
-      <sequence_function>Status Quo & Setup</sequence_function> <!-- From the 8-sequence framework -->
-      <dramatic_question>The localized dramatic question driving this sequence.</dramatic_question>
-      <starting_state>Exact starting physical location(s), characters present, and causal pickup from the previous sequence's ending_hook (or status quo baseline for Sequence 1).</starting_state>
-      <description>
-        - **THEMATIC & STRUCTURAL FUNCTION:** Deep thematic and emotional exploration of this sequence. Explain its role in the global value shift.
-        - **DRAMATIC ARC & PACING CURVES:** Map the sequence-level narrative movement. Detail the starting state, rising action, and dramatic climax.
-        - **THREAD PROGRESSION & CONVERGENCE:** Describe how active plot threads evolve and intersect within this sequence.
-        - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Focus on internal struggles, character tests, and shifting motivations. (ACT 2 MANDATE: At least one sequence in Act 2 must explicitly incorporate a strong counterpoint to the protagonist's core lie that challenges their worldview and adds psychological complexity).
-        - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Identify potential structural problems for downstream scene planners to navigate.
-      </description>
-      <sequence_objective>The single most important narrative goal this sequence accomplishes.</sequence_objective>
-      <threads_advanced>
-        <thread>T1</thread>
-      </threads_advanced>
-      <thread_storylines>
-        <thread_storyline>
-          <thread_id>T1</thread_id>
-          <storyline_advancement>Detailed description of what develops, complicates, or changes for this thread during this sequence.</storyline_advancement>
-          <weaving_interaction>How this thread weaves into, clashes with, or impacts the main plot or other active threads in this sequence.</weaving_interaction>
-        </thread_storyline>
-      </thread_storylines>
-      <characters_in_focus>
-        <character>Character Name</character>
-      </characters_in_focus>
-      <four_corner_movement>How this sequence's events test the Main Character's Safety Habit via Challenger friction, Comforter temptation, or Warning mirror</four_corner_movement>
-      <sequence_climax>The specific moment of resolution or reversal for this sequence's dramatic question.</sequence_climax>
-      <ending_hook>How the sequence ends — including the exact terminal location and state that propel characters directly into the next sequence's starting_state.</ending_hook>
-      <next_sequence_boundary_guard>Explicitly name what upcoming plot turns, location arrivals, or first-time primary character introductions belong strictly to Sequence N+1 and MUST NOT be preempted in this sequence (or state final sequence resolution for Sequence 8).</next_sequence_boundary_guard>
-    </sequence>
-    <!-- Include ALL 8 <sequence> blocks (number 1 through 8) with their respective parent_act (Act 1: 1-2, Act 2: 3-6, Act 3: 7-8) -->
-  </sequences>
-</response>
-</output_format_description>
+${sequencePlannerBookendsBlock(ctx.getStory())}${sequencePlannerFormat(formOf(ctx.getStory()))}
 
 BEGIN DEVELOPING STORY SEQUENCES
 `,
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) =>
-                `${getSequenceContext()}\n\n${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>\nFORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.\nCRITICAL XML RULE: Enclose the entire response in <response>...</response>.\n\nOutput Schema:\n<response>\n  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>\n  <status>PASS</status> <!-- or FAIL -->\n  <deviation_reasons>\n    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>\n  </deviation_reasons>\n</response>\n</output_format_description>\n\nMANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
+                `${getSequenceContext()}\n\n${sequencePlannerBookendsBlock(ctx.getStory())}${sequenceReviewFormat(formOf(ctx.getStory()))}\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
             parserFn: (text) => ({ sequences: parseSequencesXML(text, formOf(ctx.getStory())) }),
             // Series only: the plan for the last sequences must respect the ending contract.
             gateFn: (genOutput) =>

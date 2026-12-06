@@ -6,7 +6,14 @@
 
 import type { CastMember } from '@/types';
 import { escapeRegExp, extractTag, extractTagList } from '@/utils';
-import { formOf, parseActNumber, parseSequencesXML } from '@/domain/story';
+import {
+    actSequenceRange,
+    formCraftSlot,
+    formOf,
+    formSequenceCount,
+    parseActNumber,
+    parseSequencesXML
+} from '@/domain/story';
 
 export interface CompletenessContext {
     core_thematic_argument?: string;
@@ -25,7 +32,7 @@ export interface CompletenessReport {
     repairs: string[];
 }
 
-/** Ensures all 3 acts include the 5 required mandate headings and `<thread_statuses_at_end>` coverage. */
+/** Ensures every act includes the 5 required mandate headings and `<thread_statuses_at_end>` coverage. */
 export function ensureActOutputCompleteness(
     rawOutput: unknown,
     storyContext: CompletenessContext = {}
@@ -36,11 +43,19 @@ export function ensureActOutputCompleteness(
 
     let updatedOutput = rawOutput;
     const repairs: string[] = [];
+    const form = formOf(storyContext);
+    /** The form's act with this number; a number past the end is the last act. */
+    const formAct = (num: number) =>
+        form.acts[Math.min(form.acts.length, Math.max(1, num)) - 1];
+    /** 1 for the opening act, 3 for the last act, 2 for every act between. */
+    const actSlot = (num: number): number =>
+        num >= form.acts.length ? 3 : num <= 1 ? 1 : 2;
     const requiredHeadings = [
         {
             key: 'THEMATIC & STRUCTURAL FUNCTION',
-            regex: /\*\*THEMATIC\s*(?:&|AND)\s*STRUCTURAL\s*FUNCTION:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*THEMATIC\s*(?:&amp;|&|AND)\s*STRUCTURAL\s*FUNCTION:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 const theme = storyContext.core_thematic_argument || 'the central thematic argument';
                 if (actNum === 1)
                     return `- **THEMATIC & STRUCTURAL FUNCTION:** Establish Todorov equilibrium and initial status quo, introducing the central thematic argument: "${theme}". Act I maps the disruptions that shatter the opening balance and commit the characters to the core conflict.`;
@@ -51,19 +66,23 @@ export function ensureActOutputCompleteness(
         },
         {
             key: 'DRAMATIC ARC & PACING CURVES',
-            regex: /\*\*DRAMATIC\s*ARC\s*(?:&|AND)\s*PACING\s*CURVES:\*\*/i,
-            synthesize: (actNum: number) => {
-                if (actNum === 1)
-                    return `- **DRAMATIC ARC & PACING CURVES:** Pacing opens with atmospheric orientation (Sequence 1) before the inciting incident forces irreversible lock-in (Sequence 2) at the Act I break.`;
-                if (actNum === 2)
-                    return `- **DRAMATIC ARC & PACING CURVES:** Pacing moves through the New World (Sequence 3), crests at the major Midpoint shift (Sequence 4), navigates the fallout (Sequence 5), and plunges into the Dark Night (Sequence 6).`;
-                return `- **DRAMATIC ARC & PACING CURVES:** Pacing accelerates through the climactic confrontation (Sequence 7) toward the resonant denouement and transformed resolution (Sequence 8).`;
+            regex: /\*\*DRAMATIC\s*ARC\s*(?:&amp;|&|AND)\s*PACING\s*CURVES:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
+                const act = formAct(num);
+                const path = act.sequences
+                    .map((seq) => `${seq.function} (Sequence ${seq.number})`)
+                    .join(', then ');
+                if (actNum === 3)
+                    return `- **DRAMATIC ARC & PACING CURVES:** Pacing accelerates through ${path} toward the resonant denouement and transformed resolution.`;
+                return `- **DRAMATIC ARC & PACING CURVES:** Pacing moves through ${path}, to an irreversible turn at the act break.`;
             }
         },
         {
             key: 'THREAD PROGRESSION & CONVERGENCE',
-            regex: /\*\*THREAD\s*PROGRESSION\s*(?:&|AND)\s*CONVERGENCE:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*THREAD\s*PROGRESSION\s*(?:&amp;|&|AND)\s*CONVERGENCE:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 const threadNames =
                     (storyContext.threads || []).map((t) => `${t.id} (${t.name})`).join(', ') ||
                     'primary and secondary threads';
@@ -76,8 +95,9 @@ export function ensureActOutputCompleteness(
         },
         {
             key: 'CHARACTER & PSYCHOLOGICAL JOURNEY',
-            regex: /\*\*CHARACTER\s*(?:&|AND)\s*PSYCHOLOGICAL\s*JOURNEY:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*CHARACTER\s*(?:&amp;|&|AND)\s*PSYCHOLOGICAL\s*JOURNEY:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 const leadChar =
                     storyContext.cast && storyContext.cast[0]
                         ? storyContext.cast[0].name
@@ -97,10 +117,11 @@ export function ensureActOutputCompleteness(
         },
         {
             key: 'ANTICIPATED ISSUES & CRITICAL CONSTRAINTS',
-            regex: /\*\*ANTICIPATED\s*ISSUES\s*(?:&|AND)\s*CRITICAL\s*CONSTRAINTS:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*ANTICIPATED\s*ISSUES\s*(?:&amp;|&|AND)\s*CRITICAL\s*CONSTRAINTS:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 if (actNum === 1)
-                    return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against exposition heavy pacing; ensure Sequence 1 and 2 establish immediate active stakes without informational stagnation.`;
+                    return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against exposition heavy pacing; ensure ${actSequenceRange(formAct(num))} establish immediate active stakes without informational stagnation.`;
                 if (actNum === 2)
                     return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against the saggy middle; ensure the Midpoint shift fundamentally alters the nature of the protagonist's struggle and raises irreversible stakes.`;
                 return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against anti-climactic resolution; ensure the climactic climax demands genuine sacrifice and every active thread earns its payoff.`;
@@ -558,7 +579,7 @@ export function ensureStoryArcOutputCompleteness(
     };
 }
 
-/** Heals truncated sequence XML tags, guarantees all 8 sequences exist, and backfills required headings. */
+/** Heals truncated sequence XML tags, guarantees every sequence of the form exists, and backfills required headings. */
 export function ensureSequenceOutputCompleteness(
     rawOutput: unknown,
     storyContext: CompletenessContext = {}
@@ -569,6 +590,7 @@ export function ensureSequenceOutputCompleteness(
 
     let updatedOutput = rawOutput.trim();
     const repairs: string[] = [];
+    const form = formOf(storyContext);
 
     const descOpens = (updatedOutput.match(/<description(?:\s+[^>]*)?>/gi) || []).length;
     const descCloses = (updatedOutput.match(/<\/description>/gi) || []).length;
@@ -631,7 +653,7 @@ export function ensureSequenceOutputCompleteness(
 
     const existingNumbers = new Set<number>();
     try {
-        const parsed = parseSequencesXML(updatedOutput, formOf(storyContext)) || [];
+        const parsed = parseSequencesXML(updatedOutput, form) || [];
         parsed.forEach((s) => {
             const num = parseInt(String(s.number), 10);
             if (!isNaN(num)) existingNumbers.add(num);
@@ -669,7 +691,8 @@ export function ensureSequenceOutputCompleteness(
               ];
     const threadIds = threads.map((t) => t.id);
 
-    const sequenceBlueprints = [
+    /** One fallback per craft slot. A sequence of the form takes the one for its slot. */
+    const slotBlueprints = [
         {
             number: 1,
             act: 1,
@@ -776,6 +799,17 @@ export function ensureSequenceOutputCompleteness(
         }
     ];
 
+    const sequenceBlueprints = form.acts.flatMap((act) =>
+        act.sequences.map((seq) => ({
+            ...slotBlueprints[formCraftSlot(form, seq.number) - 1],
+            number: seq.number,
+            act: act.number,
+            fn: seq.function,
+            title: seq.title
+        }))
+    );
+    const sequenceCount = formSequenceCount(form);
+
     const requiredHeadings = [
         'THEMATIC & STRUCTURAL FUNCTION',
         'DRAMATIC ARC & PACING CURVES',
@@ -823,11 +857,11 @@ ${charFocus}
       </characters_in_focus>
       <sequence_climax>Moments before the sequence closes, the central tension reaches a temporary inflection point, answering the dramatic question and setting the next stage.</sequence_climax>
       <ending_hook>An unexpected turn or pressing demand propels the characters directly into the following sequence.</ending_hook>
-      <next_sequence_boundary_guard>${bp.number < 8 ? `Deliver characters to the threshold of Sequence ${bp.number + 1} without preempting Sequence ${bp.number + 1}'s core events or new character introductions.` : `Final sequence of the novel; resolve all active narrative threads.`}</next_sequence_boundary_guard>
+      <next_sequence_boundary_guard>${bp.number < sequenceCount ? `Deliver characters to the threshold of Sequence ${bp.number + 1} without preempting Sequence ${bp.number + 1}'s core events or new character introductions.` : `Final sequence of the novel; resolve all active narrative threads.`}</next_sequence_boundary_guard>
     </sequence>`;
     };
 
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= sequenceCount; i++) {
         if (!existingNumbers.has(i)) {
             const bp = sequenceBlueprints[i - 1];
             const seqXml = formatSeqBlock(bp);
@@ -842,14 +876,17 @@ ${charFocus}
         const fullSeqTag = match[0];
         const seqInner = match[1];
         const num = parseInt(extractTag(seqInner, 'number'), 10) || 1;
-        const bp = sequenceBlueprints[(num - 1) % 8] || sequenceBlueprints[0];
+        const bp = sequenceBlueprints[(num - 1) % sequenceCount] || sequenceBlueprints[0];
 
         const descMatch = /<description(?:\s+[^>]*)?>([\s\S]*?)<\/description>/i.exec(seqInner);
         if (descMatch) {
             let descText = descMatch[1];
             let descModified = false;
             for (const reqH of requiredHeadings) {
-                const hRegex = new RegExp(`\\*\\*${escapeRegExp(reqH)}:\\*\\*`, 'i');
+                const hRegex = new RegExp(
+                    `\\*\\*${escapeRegExp(reqH).replace('&', '(?:&amp;|&)')}:\\*\\*`,
+                    'i'
+                );
                 if (!hRegex.test(descText)) {
                     let synthText: string;
                     if (reqH === 'THEMATIC & STRUCTURAL FUNCTION') synthText = bp.thematicFunc;

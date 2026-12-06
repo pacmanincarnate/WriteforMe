@@ -22,13 +22,15 @@ export const DEFAULT_STORY_FORM: StoryForm = {
     acts: [
         {
             number: 1,
-            title: 'Act 1',
+            title: 'Setup & The Inciting Shift',
             function: 'Setup: the world as it is, the disruption, and the lock-in.',
             sequences: [
                 {
                     number: 1,
                     title: 'Status Quo & Inciting Disruption',
                     function: 'Status Quo & Inciting Disruption',
+                    guidance:
+                        'Give the ordinary world a micro-arc of normalcy with demonstrated equilibrium (two lived-in pillars) and a subtle hairline crack before an oblique disruption intrudes sideways.',
                     role: 'status_quo',
                     weight: 0.1
                 },
@@ -36,6 +38,8 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     number: 2,
                     title: 'Predicament, Resistance & Lock-In',
                     function: 'Predicament, Resistance & Lock-In',
+                    guidance:
+                        'Drive active, intelligent resistance that narrows options until an earned, costly lock-in choice crosses the threshold.',
                     role: 'inciting',
                     weight: 0.11
                 }
@@ -43,19 +47,23 @@ export const DEFAULT_STORY_FORM: StoryForm = {
         },
         {
             number: 2,
-            title: 'Act 2',
+            title: 'Confrontation, The Midpoint Shift & Dark Night',
             function: 'Confrontation: rising attempts, the midpoint shift, and the lowest point.',
             sequences: [
                 {
                     number: 3,
                     title: 'First Attempt & Early Friction',
                     function: 'First Attempt & Early Friction',
+                    guidance:
+                        'Chain scenes with tight "therefore/but" causal momentum, productive ally friction, and competent failure against deeper new-territory rules.',
                     weight: 0.13
                 },
                 {
                     number: 4,
                     title: 'Escalating Tests & Midpoint Shift',
                     function: 'Escalating Tests & Midpoint Shift',
+                    guidance:
+                        'Entangle B-story bonds with external stakes, carve out earned contrast before the turn, and pivot on a Midpoint that retroactively recontextualizes earlier details.',
                     role: 'midpoint',
                     weight: 0.15
                 },
@@ -63,12 +71,16 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     number: 5,
                     title: 'Proactive Push & Counter-Pressure',
                     function: 'Proactive Push & Counter-Pressure',
+                    guidance:
+                        'Pit proactive effort against observant, adaptive opposition, yielding pyrrhic victories that accumulate moral or relational debt.',
                     weight: 0.13
                 },
                 {
                     number: 6,
                     title: 'Compounding Fallout & Lowest Point',
                     function: 'Compounding Fallout & Lowest Point',
+                    guidance:
+                        'Anchor rock bottom in tragic irony (the opening flaw coming due) and understated devastation through quiet concrete specifics rather than despair monologues.',
                     role: 'low_point',
                     weight: 0.14
                 }
@@ -76,13 +88,15 @@ export const DEFAULT_STORY_FORM: StoryForm = {
         },
         {
             number: 3,
-            title: 'Act 3',
+            title: 'Climax, Synthesis & Transformed Equilibrium',
             function: 'Resolution: the climax and what is left after it.',
             sequences: [
                 {
                     number: 7,
                     title: 'Regroup, Renewed Resolve & Climax Threshold',
                     function: 'Regroup, Renewed Resolve & Climax Threshold',
+                    guidance:
+                        'Open with reluctant, costly clarity, assemble the rally strictly from earned resources/bonds, and break the plan at the threshold to force improvisation.',
                     role: 'climax',
                     weight: 0.15
                 },
@@ -90,6 +104,8 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     number: 8,
                     title: 'Climax & Resonant Resolution',
                     function: 'Climax & Resonant Resolution',
+                    guidance:
+                        'Deliver thematic proof through sacrifice or restraint, honor a textured bittersweet aftermath, and close on a quiet structural echo of the opening sequence.',
                     role: 'resolution',
                     weight: 0.09
                 }
