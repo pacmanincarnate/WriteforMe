@@ -3,7 +3,9 @@
 
 EllipsisProse is an open-source, AI-powered writing studio that takes a story from an initial concept to a finished novel, multi-book series, serial, or full-cast audio drama. It runs a structured pipeline of planning, writing, continuity, and editorial agents—while giving you full control to step in, edit passages, review lore, or let Autopilot run on its own.
 
-![EllipsisProse Story Overview](docs/screenshots/overview.png)
+[![Watch the EllipsisProse v2.3.0 Release Tour](docs/media/release_video_poster.png)](docs/media/EllipsisProse_v2.3.0_Release.mp4)
+
+> **Watch the 2-Minute Release Tour:** Click the image above to open [EllipsisProse v2.3.0 Release Video](docs/media/EllipsisProse_v2.3.0_Release.mp4) (720p web edition, or download the full 1080p MP4 from the [v2.3.0 Release](https://github.com/pacmanincarnate/WriteforMe/releases/tag/v2.3.0)).
 
 ---
 
@@ -62,6 +64,11 @@ EllipsisProse now runs best as a **local application**. If you want to use local
 ---
 
 ## Screenshots
+
+### Story Overview
+Reader-first Overview with live progress, folded sections, and a unified Export menu:
+
+![EllipsisProse Story Overview](docs/screenshots/overview.png)
 
 ### New Story Setup
 Choose between **Novel**, **Full-Cast Novel**, and **Audio Drama**, set target length, and configure **Book Series** or **Serial Fiction** options:
