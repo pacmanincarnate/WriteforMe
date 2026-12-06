@@ -57,6 +57,15 @@ export const RAG_LIMITS = {
     bm25Weights: { topic: 4.0, detail: 1.0, related: 2.0 },
     queryExpansionLexical: 6,
     queryExpansionVector: 8,
+    /** Lore entries a search returns, before related topics. */
+    loreResults: 3,
+    /** Related topics added after the results. */
+    loreNeighbors: 3,
+    /** Candidates each of the two searches hands to the merge. */
+    hybridPool: 8,
+    /** How far under the similarity threshold an entry may be when the word search also finds it. */
+    hybridNearMiss: 0.15,
+    rrfK: 60,
     distillRawFallbackChars: 10000,
     distillSectionFallbackChars: 2000,
     distillMaxReduceInputChars: 20000,
