@@ -9,11 +9,8 @@
 import {
     DEFAULT_SERVICE_URLS,
     DEFAULT_TOKEN_LIMITS,
-    formatActiveActAndSequenceXml,
     NARRATIVE_MODES,
-    resolveNarrativeActForSequence,
     resolveNarrativeModeId,
-    resolveNarrativeSequenceForIndex,
     STRUCTURAL_MODALITIES,
     type NarrativeModeDefinition
 } from '@/config';
@@ -54,7 +51,8 @@ import {
     normalizeSceneBlueprint,
     parseActNumber,
     parseValueShiftInput,
-    type ActiveCastMember
+    type ActiveCastMember,
+    formatSceneCraftXml
 } from '@/domain/story';
 import {
     analyzeProseQuality,
@@ -700,9 +698,12 @@ Exit Hook: ${asString(scene.exit_hook)}
             const prevSceneLens = asString(previousScene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
             const upcomingSceneLens = asString(scene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
             const bridgeAllSeqs = asArray<Record<string, unknown>>(storyToUse.sequences);
-            const bridgeActDef = resolveNarrativeActForSequence(seq, bridgeAllSeqs, sequenceData);
-            const bridgeSeqDef = resolveNarrativeSequenceForIndex(seq, bridgeAllSeqs, sequenceData);
-            const bridgeActAndSeqXml = formatActiveActAndSequenceXml(bridgeActDef, bridgeSeqDef);
+            const bridgeActAndSeqXml = formatSceneCraftXml(
+                formOf(storyToUse),
+                seq,
+                bridgeAllSeqs,
+                sequenceData
+            );
 
             const bridgePrompt = `
 <story_so_far>
@@ -1834,19 +1835,11 @@ BEGIN PROSE CRITIQUE REVIEW`;
                     storyToUse as Record<string, unknown>,
                     seq
                 );
-                const polishActDef = resolveNarrativeActForSequence(
+                const polishActAndSeqXml = formatSceneCraftXml(
+                    formOf(storyToUse),
                     seq,
                     polishSequences,
-                    sequenceData
-                );
-                const polishSeqDef = resolveNarrativeSequenceForIndex(
-                    seq,
-                    polishSequences,
-                    sequenceData
-                );
-                const polishActAndSeqXml = formatActiveActAndSequenceXml(
-                    polishActDef,
-                    polishSeqDef,
+                    sequenceData,
                     polishSeqScenes.length > 0
                         ? { sceneIndex: s, totalScenes: polishSeqScenes.length }
                         : undefined
@@ -2432,7 +2425,8 @@ ${auditLines}
                               currentSeqNumForVault,
                               currentSceneNumForVault,
                               scene,
-                              scenesList.length
+                              scenesList.length,
+                              formOf(prev)
                           )
                       ) {
                           sCopy.status = 'revealed';

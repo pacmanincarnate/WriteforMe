@@ -6,6 +6,9 @@
 import {
     NARRATIVE_ACTS,
     NARRATIVE_SEQUENCES,
+    formatActiveActAndSequenceXml,
+    resolveNarrativeActForSequence,
+    resolveNarrativeSequenceForIndex,
     type NarrativeActDefinition,
     type NarrativeActId,
     type NarrativeSequenceDefinition,
@@ -15,6 +18,7 @@ import type { FormAct, StoryForm } from '@/types';
 import {
     FORM_PHASES,
     formCraftSlot,
+    formPhaseForSequence,
     formPhaseRanges,
     formSequenceCount,
     type FormPhase
@@ -119,4 +123,61 @@ export function formatSequenceCraftGuideXml(form: StoryForm): string {
     return `<sequence_craft_elevation_guide>
 ${body}
 </sequence_craft_elevation_guide>`;
+}
+
+type SequenceRecord = Record<string, unknown>;
+
+export interface SceneCraft {
+    act: NarrativeActDefinition;
+    sequence: NarrativeSequenceDefinition;
+}
+
+/**
+ * The act function and sequence craft for the sequence a scene sits in. A sequence keeps an
+ * override it carries (`narrative_act_id`, `narrative_sequence_id`). A story whose sequences no
+ * longer match its form, after one was inserted by hand, is read by position instead.
+ */
+export function sceneCraftFor(
+    form: StoryForm,
+    seqIdx: number,
+    sequences?: ReadonlyArray<SequenceRecord> | null,
+    sequence?: SequenceRecord | null
+): SceneCraft {
+    const list = Array.isArray(sequences) ? sequences : [];
+    const seqObj = sequence || list[seqIdx] || null;
+    const offForm = list.length > 0 && list.length !== formSequenceCount(form);
+    const has = (key: string) => typeof seqObj?.[key] === 'string' && Boolean(seqObj[key]);
+    const number = Math.min(
+        formSequenceCount(form),
+        Math.max(1, Math.trunc(Number(seqObj?.number || seqIdx + 1)) || 1)
+    );
+
+    let act: NarrativeActDefinition;
+    if (offForm || has('narrative_act_id')) {
+        act = resolveNarrativeActForSequence(seqIdx, list, seqObj);
+    } else {
+        const phase = formPhaseForSequence(form, number);
+        const range = formPhaseRanges(form)[phase];
+        act = {
+            ...NARRATIVE_ACTS[PHASE_ACT_ID[phase]],
+            sequenceScope: sequenceRangeLabel(range.from, range.to)
+        };
+    }
+    const craft =
+        offForm || has('narrative_sequence_id')
+            ? resolveNarrativeSequenceForIndex(seqIdx, list, seqObj)
+            : formSequenceCraft(form, number);
+    return { act, sequence: craft };
+}
+
+/** `<active_act_function>` and `<active_sequence_craft>` for the scene in hand. */
+export function formatSceneCraftXml(
+    form: StoryForm,
+    seqIdx: number,
+    sequences?: ReadonlyArray<SequenceRecord> | null,
+    sequence?: SequenceRecord | null,
+    scenePos?: { sceneIndex: number; totalScenes: number }
+): string {
+    const craft = sceneCraftFor(form, seqIdx, sequences, sequence);
+    return formatActiveActAndSequenceXml(craft.act, craft.sequence, scenePos);
 }

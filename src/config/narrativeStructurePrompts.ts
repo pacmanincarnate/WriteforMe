@@ -264,8 +264,8 @@ export function resolveNarrativeActForSequence(
 }
 
 /**
- * Resolves the 8-Sequence Craft Elevation definition (`SEQUENCE_1`..`SEQUENCE_8`) for a
- * sequence at `seqIdx`, handling both canonical 8-sequence novels and custom sequence counts.
+ * Resolves the Craft Elevation definition (`SEQUENCE_1`..`SEQUENCE_8`) for a
+ * sequence at `seqIdx`, handling both stories with one sequence per craft slot and stories of any other length.
  */
 export function resolveNarrativeSequenceForIndex(
     seqIdx: number,

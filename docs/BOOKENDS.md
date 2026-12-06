@@ -20,6 +20,19 @@ The switch is read when acts and sequences are planned. The story then remembers
 planned, so turning the switch off later does not change a story that is already outlined. Planning
 the acts again with the switch off removes the story's bookends.
 
+
+## Other story forms
+
+The sequence numbers on this page are those of the default form. For any other form the fixed points come from `bookendsShape(formOf(story))` in `src/domain/story/bookends.ts`:
+
+| Fixed point | Sequence |
+| --- | --- |
+| First turn | opens the form's `inciting` sequence; without one, the sequence after `status_quo`, else the second |
+| Midpoint | closes the form's `midpoint` sequence; without one, the middle of what follows the first turn |
+| Closing scene | closes the last sequence |
+
+Every sequence before the first turn is the status quo and is not anchored. A form whose first sequence is the first turn has no status quo sequence. The anchoring order is both ends, the midpoint, then inward in pairs. Each bookends call is sent `<story_form>` and `<fixed_points>`. See `docs/STORY_FORMS.md`.
+
 ## What it changes
 
 | Step | Front to back | Bookends |

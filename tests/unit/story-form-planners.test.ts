@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STORY_FORM } from '@/config';
+import {
+    DEFAULT_STORY_FORM,
+    resolveNarrativeActForSequence,
+    resolveNarrativeSequenceForIndex
+} from '@/config';
+import { allocateThreadBeats } from '@/domain/series';
 import {
     formCraftSlot,
     formPhaseForSequence,
     formPhaseRanges,
+    formSecretDefaults,
     formSequenceCount,
     formatActFunctionGuideXml,
     formatSequenceCraftGuideXml,
+    formatSceneCraftXml,
     formatStoryFormXml,
-    normalizeStoryForm
+    normalizeSecretVault,
+    normalizeStoryForm,
+    sceneCraftFor,
+    storySequenceCount
 } from '@/domain/story';
 import { ensureActOutputCompleteness, ensureSequenceOutputCompleteness } from '@/domain/validation';
 import {
@@ -215,5 +225,74 @@ describe('repair of cut-off plans reads escaped headings', () => {
             {}
         );
         expect(seqs.repairs.filter((r) => r.includes('Sequence 1: Added'))).toEqual([]);
+    });
+});
+
+describe('secrets, scene craft and series follow the form', () => {
+    it('places a reveal and its clues by role', () => {
+        expect(formSecretDefaults(DEFAULT_STORY_FORM)).toEqual({
+            revealAct: 3,
+            revealSequence: 7,
+            clueSequences: [2, 5]
+        });
+        expect(formSecretDefaults(FOUR_PART)).toEqual({
+            revealAct: 3,
+            revealSequence: 3,
+            clueSequences: [2, 2]
+        });
+    });
+
+    it('pulls a secret planned past the end of the form back inside it', () => {
+        const [secret] = normalizeSecretVault(
+            [
+                {
+                    title: 'The page',
+                    truth: 'It was him.',
+                    reveal_target_sequence: 7,
+                    reveal_target_act: 3,
+                    clue_schedule: [{ sequence_number: 6, behavioral_directive: 'x' }]
+                }
+            ],
+            { form: FOUR_PART }
+        );
+        expect(secret.reveal_anchor).toMatchObject({ act_number: 4, sequence_number: 4 });
+        expect(secret.clue_schedule[0].sequence_number).toBe(4);
+
+        const [byDefault] = normalizeSecretVault([{ title: 'The page', truth: 'It was him.' }]);
+        expect(byDefault.reveal_anchor).toMatchObject({ act_number: 3, sequence_number: 7 });
+        expect(byDefault.clue_schedule.map((c) => c.sequence_number)).toEqual([2, 5]);
+    });
+
+    it('gives a scene the craft of its phase', () => {
+        const sequences = Array.from({ length: 12 }, (_, i) => ({ number: i + 1 }));
+        const late = sceneCraftFor(TWELVE, 8, sequences);
+        expect(late.act.id).toBe('ACT_2B');
+        expect(late.act.sequenceScope).toBe('Sequences 7–9');
+        expect(late.sequence.id).toBe('SEQUENCE_6');
+        expect(formatSceneCraftXml(TWELVE, 11, sequences)).toContain('SEQUENCE_8');
+
+        const eight = Array.from({ length: 8 }, (_, i) => ({
+            number: i + 1,
+            parent_act: [1, 1, 2, 2, 2, 2, 3, 3][i]
+        }));
+        for (let i = 0; i < 8; i++) {
+            const craft = sceneCraftFor(DEFAULT_STORY_FORM, i, eight);
+            expect(craft.sequence.id).toBe(`SEQUENCE_${i + 1}`);
+            expect(craft.act).toEqual(resolveNarrativeActForSequence(i, eight));
+        }
+    });
+
+    it('reads a story off its form by position and keeps an override', () => {
+        const nine = Array.from({ length: 9 }, (_, i) => ({ number: i + 1, parent_act: 2 }));
+        expect(sceneCraftFor(DEFAULT_STORY_FORM, 4, nine).sequence).toEqual(
+            resolveNarrativeSequenceForIndex(4, nine)
+        );
+        const pinned = [{ number: 1, narrative_sequence_id: 'SEQUENCE_5' }];
+        expect(sceneCraftFor(makeForm([1, 1, 1]), 0, pinned).sequence.id).toBe('SEQUENCE_5');
+    });
+
+    it('counts the sequences of a series book from its form', () => {
+        expect(storySequenceCount({ form: TWELVE })).toBe(12);
+        expect(allocateThreadBeats([], 12)).toEqual([]);
     });
 });

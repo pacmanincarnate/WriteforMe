@@ -9,19 +9,7 @@ import { describe, expect, it } from 'vitest';
  * `PENDING` lists the files that still do. Each is cleared by a later step of the story forms
  * work. Remove a file from the list when it is clean; never add one.
  */
-const PENDING = new Set([
-    // Craft text for the scene in hand.
-    'src/prompts/tiers/continuity.ts',
-    'src/config/narrativeStructurePrompts.ts',
-    // Bookends, series and serial.
-    'src/prompts/tiers/bookends.ts',
-    'src/domain/series/threads.ts',
-    'src/domain/series/prompts.ts',
-    'src/domain/serial/story.ts',
-    'src/pipeline/series.ts',
-    'src/pipeline/continuityPipeline.ts',
-    'src/pipeline/proseContext.ts'
-]);
+const PENDING = new Set<string>([]);
 
 /** The default form is the one place the old shape is written down. */
 const ALLOWED = new Set(['src/config/storyForms.ts']);

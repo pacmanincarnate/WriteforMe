@@ -6,10 +6,7 @@
 import { normalizeCastBoard, sideLine, sideOfMember } from '@/domain/cast';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import {
-    formatActiveActAndSequenceXml,
     formatModalityHand,
-    resolveNarrativeActForSequence,
-    resolveNarrativeSequenceForIndex
 } from '@/config';
 import {
     getVoiceDescriptionForCharacter,
@@ -29,7 +26,11 @@ import {
     formatSceneSummary,
     getAuthorNoteXml,
     parseActNumber,
-    parseValueShiftInput
+    parseValueShiftInput,
+    formOf,
+    formatSceneCraftXml,
+    sceneCraftFor,
+    storySequenceCount
 } from '@/domain/story';
 import type { Act, CastMember, Relationship, SceneBlueprint, Sequence, Story } from '@/types';
 import { isSerializationPlaceholder } from '@/utils';
@@ -525,12 +526,13 @@ ${formatModalityHand(modalityHand)}
         ? (storyToUse.sequences as Array<Record<string, unknown>>)
         : [];
     const seqScenesForPos = getSequenceScenesList(storyToUse as Record<string, unknown>, seq);
-    const activeActDef = resolveNarrativeActForSequence(seq, allSequences, seqObj);
-    const activeSeqDef = resolveNarrativeSequenceForIndex(seq, allSequences, seqObj);
+    const activeSeqDef = sceneCraftFor(formOf(storyToUse), seq, allSequences, seqObj).sequence;
     const activeActAndSequenceBlock = `
-${formatActiveActAndSequenceXml(
-    activeActDef,
-    activeSeqDef,
+${formatSceneCraftXml(
+    formOf(storyToUse),
+    seq,
+    allSequences,
+    seqObj,
     seqScenesForPos.length > 0 ? { sceneIndex: s, totalScenes: seqScenesForPos.length } : undefined
 )}
 `;
@@ -696,7 +698,7 @@ ${stands ? `  <stands_with>${stands}</stands_with>\n` : ''}${appearance ? `  <ap
 ${storyToUse.story_so_far || 'The story is just beginning (no prose has been written yet).'}
 </story_so_far>
 ${recalledScenes.trim() ? `\n<earlier_scenes_this_one_builds_on>\nScenes from earlier in the book that bear on this one. Stay consistent with them; do not retell them.\n${recalledScenes.trim()}\n</earlier_scenes_this_one_builds_on>\n` : ''}
-${formatLongformSceneDirectives(storyToUse as unknown as Partial<Story>, currentSeqNum, 'prose', storyToUse.sequences?.length || 8, { index: s, count: serialSceneCount })}
+${formatLongformSceneDirectives(storyToUse as unknown as Partial<Story>, currentSeqNum, 'prose', storyToUse.sequences?.length || storySequenceCount(storyToUse), { index: s, count: serialSceneCount })}
 ${activeStateBlock}
 
 ${dynamicLoreBlock}<previous_context>

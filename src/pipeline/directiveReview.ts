@@ -4,11 +4,6 @@
  */
 
 import {
-    formatActiveActAndSequenceXml,
-    resolveNarrativeActForSequence,
-    resolveNarrativeSequenceForIndex
-} from '@/config';
-import {
     formatContinuityLedgerForPrompt,
     getSequenceScenesList,
     type ContinuityStoryState
@@ -17,7 +12,8 @@ import {
     actForSequence, formOf,
     buildGenreToneStyleBlocks,
     getSceneActiveCast,
-    type ActiveCastMember
+    type ActiveCastMember,
+    formatSceneCraftXml
 } from '@/domain/story';
 import {
     extractReviewStatus,
@@ -153,19 +149,11 @@ export function buildDirectiveReviewContext(
         typeof rawProseEntry === 'string' ? rawProseEntry : rawProseEntry?.final || '';
     const sequencesList = (storyState.sequences || []) as Array<Record<string, unknown>>;
     const seqScenes = getSequenceScenesList(storyState as Record<string, unknown>, seqIdx);
-    const actDef = resolveNarrativeActForSequence(
+    const actAndSeqXml = formatSceneCraftXml(
+        formOf(storyState),
         seqIdx,
         sequencesList,
-        sequence as Record<string, unknown> | undefined
-    );
-    const seqDef = resolveNarrativeSequenceForIndex(
-        seqIdx,
-        sequencesList,
-        sequence as Record<string, unknown> | undefined
-    );
-    const actAndSeqXml = formatActiveActAndSequenceXml(
-        actDef,
-        seqDef,
+        sequence as Record<string, unknown> | undefined,
         seqScenes.length > 0 ? { sceneIndex: sceneIdx, totalScenes: seqScenes.length } : undefined
     );
 
