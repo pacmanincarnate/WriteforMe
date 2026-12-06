@@ -268,6 +268,18 @@ ${
     }`;
 }
 
+/** What the repeated phrase helpers read for scene `seq`-`s`; cast and place names are not habits. */
+export function phraseHabitInputs(
+    story: ProseContextStoryInput,
+    seq: number,
+    s: number
+): [ReturnType<typeof recentScenePassages>, { ignoreWords: string[] }] {
+    return [
+        recentScenePassages(story.prose, seq, s),
+        { ignoreWords: (Array.isArray(story.cast) ? story.cast : []).map((c) => String(c?.name || '')) }
+    ];
+}
+
 export function buildProseContext({
     storyToUse = {},
     scene = {} as SceneBlueprint & Record<string, unknown>,
@@ -368,12 +380,10 @@ export function buildProseContext({
     });
     const isSolo = presentChars.length <= 1;
 
-    // Wording the last few scenes keep reusing; cast and place names are not habits.
+    // Wording the last few scenes keep reusing. Only Auto-Fix tells the writer; Flag is logged by the caller.
     let phraseHabitsBlock = '';
-    if (getFeatureOptions().phraseHabitWatch) {
-        const habits = phraseHabitsLine(recentScenePassages(storyToUse.prose, seq, s), {
-            ignoreWords: (Array.isArray(storyToUse.cast) ? storyToUse.cast : []).map((c) => String(c?.name || ''))
-        });
+    if (getFeatureOptions().phraseHabitWatch === 'fix') {
+        const habits = phraseHabitsLine(...phraseHabitInputs(storyToUse, seq, s));
         if (habits) phraseHabitsBlock = `\n<phrase_habits>\n${habits}\n</phrase_habits>`;
     }
 

@@ -39,7 +39,7 @@ reader knowing a truth. Clues, hints and the cover story are not leaks, and the 
   passages, and a warning toast names the scene.
 - No call is made when the story has no unrevealed secret at that point.
 
-Turn it off under **Settings, Pipeline, Secret Leak Check**. The judge's wording is the "Secret leak judge" prompt
+Set it to Off or Flag (leaks are logged, not rewritten) under **Settings, Pipeline, Secret Leak Check**. The judge's wording is the "Secret leak judge" prompt
 under Settings, Prompts.
 
 Code: `src/pipeline/secretLeak.ts`, called from `writeSceneProse` between the polish pass and the slop gate.

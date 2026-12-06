@@ -43,6 +43,7 @@ export {
 } from './dialogueShape';
 export {
     detectRepeatedPhrases,
+    phraseHabitsFound,
     phraseHabitsLine,
     recentScenePassages,
     type PhrasePassage,

@@ -151,22 +151,29 @@ export function detectRepeatedPhrases(
     return findings;
 }
 
-/** One prompt line naming wording the last scenes keep reusing, or '' when there is none. */
-export function phraseHabitsLine(
+/** The wording the last scenes keep reusing, as a quoted list, or '' when there is none. */
+export function phraseHabitsFound(
     passages: readonly PhrasePassage[],
     options: { minimumScenes?: number; shown?: number; ignoreWords?: Iterable<string> } = {}
 ): string {
     const minimumScenes = options.minimumScenes ?? 3;
     const shown = options.shown ?? 5;
     if (passages.length < minimumScenes) return '';
-    const habits = detectRepeatedPhrases(passages, { minimum: minimumScenes, ignoreWords: options.ignoreWords })
+    return detectRepeatedPhrases(passages, { minimum: minimumScenes, ignoreWords: options.ignoreWords })
         .filter((found) => found.passageCount >= minimumScenes)
         .sort((a, b) => b.passageCount - a.passageCount || b.words - a.words || a.phrase.localeCompare(b.phrase))
-        .slice(0, shown);
-    if (habits.length === 0) return '';
-    const listed = habits
+        .slice(0, shown)
         .map((h) => `"${h.phrase}" (${h.passageCount} of the last ${passages.length} scenes)`)
         .join(', ');
+}
+
+/** One prompt line naming wording the last scenes keep reusing, or '' when there is none. */
+export function phraseHabitsLine(
+    passages: readonly PhrasePassage[],
+    options: { minimumScenes?: number; shown?: number; ignoreWords?: Iterable<string> } = {}
+): string {
+    const listed = phraseHabitsFound(passages, options);
+    if (!listed) return '';
     return `Wording the recent scenes keep reusing: ${listed}. Do not use these phrases in this scene; say it another way.`;
 }
 

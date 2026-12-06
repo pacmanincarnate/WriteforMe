@@ -16,3 +16,4 @@ export * from './SegmentedChoice';
 export * from './SizeSlider';
 export * from './Switch';
 export * from './ReaderDialog';
+export * from './ChoiceBar';

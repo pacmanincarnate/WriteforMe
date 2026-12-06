@@ -1,6 +1,7 @@
 /**
  * Leak judge: one extra call that reads a finished scene for an unrevealed secret told in other
- * words, which no word match can catch, and a surgical edit that takes the telling out.
+ * words, which no word match can catch, and a surgical edit that takes the telling out. Set to
+ * Flag, it names the leaks and makes no edit.
  *
  * It fails open. If the judge call fails, replies in the wrong shape, quotes words that are not
  * in the scene, or the edit cannot be applied, the scene is kept as written.
@@ -31,6 +32,8 @@ export interface SecretLeakCheckResult {
     fixed: boolean;
     /** False when there was nothing to check or the check is off. */
     checked: boolean;
+    /** True when the check is set to Flag: leaks are named and the scene is left as written. */
+    flagOnly: boolean;
 }
 
 /** Secrets the reader must not know yet at this sequence. */
@@ -93,8 +96,10 @@ export async function checkSceneForSecretLeaks(
     ctx: PipelineRuntimeContext,
     { story, sequenceNumber, prose, isAudioDrama = false, label = 'Secret Leak Check' }: SecretLeakCheckParams
 ): Promise<SecretLeakCheckResult> {
-    const untouched: SecretLeakCheckResult = { prose, leaks: [], fixed: false, checked: false };
-    if (!getFeatureOptions().secretLeakCheck || !prose || prose.trim().length < 200) return untouched;
+    const mode = getFeatureOptions().secretLeakCheck;
+    const flagOnly = mode === 'flag';
+    const untouched: SecretLeakCheckResult = { prose, leaks: [], fixed: false, checked: false, flagOnly };
+    if (mode === 'off' || !prose || prose.trim().length < 200) return untouched;
     const secrets = unrevealedSecretsAt(story, sequenceNumber);
     if (secrets.length === 0) return untouched;
 
@@ -114,6 +119,7 @@ export async function checkSceneForSecretLeaks(
         return { ...untouched, checked: true };
     }
     if (leaks.length === 0) return { ...untouched, checked: true };
+    if (flagOnly) return { ...untouched, leaks, checked: true };
 
     try {
         const instructions = `These passages give away a truth the reader must not know yet. Rewrite ONLY each quoted passage so the scene still works but the truth is no longer stated or made certain. Keep any hint or odd detail a careful reader could notice later. Do not state the truth anywhere in your rewrite.\n${leaks
@@ -136,10 +142,10 @@ export async function checkSceneForSecretLeaks(
         });
         const stillThere = leaks.some((leak) => squash(report.text).includes(squash(leak.quote)));
         if (report.applied.length > 0 && !stillThere && computeChangeRatio(prose, report.text) <= MAX_FIX_CHANGE_RATIO) {
-            return { prose: report.text, leaks, fixed: true, checked: true };
+            return { prose: report.text, leaks, fixed: true, checked: true, flagOnly };
         }
     } catch (err) {
         console.warn(`[${label}] The leak fix could not be applied; the scene is kept as written:`, err);
     }
-    return { prose, leaks, fixed: false, checked: true };
+    return { prose, leaks, fixed: false, checked: true, flagOnly };
 }

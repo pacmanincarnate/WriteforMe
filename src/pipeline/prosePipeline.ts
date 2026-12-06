@@ -40,7 +40,7 @@ import {
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { isRevealDueThisBook, isSeriesStory } from '@/domain/series';
-import { formatSlopAuditForPrompt, scanTextForSlop } from '@/domain/slop';
+import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
 import {
     actForSequence,
     buildLengthMandateBlock,
@@ -109,12 +109,14 @@ import { checkSceneForTheDead } from './deadCheck';
 import {
     buildCanonicalInterviewsBlock,
     buildProseContext,
+    phraseHabitInputs,
     sanitizeActiveCast,
     unrevealedSecretsAt,
     type ProseContextCastMember,
     type ProseContextStoryInput
 } from './proseContext';
 import { markRestorePoint } from './restorePoint';
+import { getFeatureOptions } from '@/stores';
 import { generateScenes } from './sceneBlueprints';
 import { auditTextAgainstContract } from './series';
 import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
@@ -1925,6 +1927,24 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
             }
         }
 
+        // REPEATED PHRASE WATCH, set to Flag: name the habits in the log; the writer was not told.
+        if (finalProseText && getFeatureOptions().phraseHabitWatch === 'flag') {
+            const habits = phraseHabitsFound(...phraseHabitInputs(storyToUse as ProseContextStoryInput, seq, s));
+            if (habits) {
+                ctx.logPipelineValidation(
+                    `Repeated Phrase Watch (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    false,
+                    [`Wording the recent scenes keep reusing: ${habits}`],
+                    null,
+                    {
+                        tierName: 'Repeated Phrase Watch',
+                        type: 'phrase_habits',
+                        actionTaken: 'Flag only: the writer was not told to avoid them.'
+                    }
+                );
+            }
+        }
+
         // SECRET LEAK CHECK: a second reader looks for an unrevealed secret told in other words.
         if (finalProseText) {
             const leakCheck = await checkSceneForSecretLeaks(ctx, {
@@ -1946,7 +1966,9 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                         type: 'secret_leak',
                         actionTaken: leakCheck.fixed
                             ? 'Rewrote the passages that gave a secret away.'
-                            : 'Could not rewrite them; the scene is kept as written.'
+                            : leakCheck.flagOnly
+                              ? 'Flag only: the scene is kept as written.'
+                              : 'Could not rewrite them; the scene is kept as written.'
                     }
                 );
                 if (!leakCheck.fixed) {
@@ -1973,7 +1995,7 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                 const fixedAll = deadCheck.rewritten > 0;
                 ctx.logPipelineValidation(
                     deadLabel,
-                    true,
+                    !deadCheck.flagOnly,
                     [`Named in ${deadCheck.flagged} paragraph(s): ${deadCheck.named.join(', ')}`],
                     null,
                     {
@@ -1981,9 +2003,18 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                         type: 'dead_character',
                         actionTaken: fixedAll
                             ? `Rewrote ${deadCheck.rewritten} paragraph(s) that had the dead alive.`
-                            : 'The paragraphs agree with the record, or could not be rewritten; the scene is kept as written.'
+                            : deadCheck.flagOnly
+                              ? 'Flag only: the scene is kept as written.'
+                              : 'The paragraphs agree with the record, or could not be rewritten; the scene is kept as written.'
                     }
                 );
+                if (deadCheck.flagOnly) {
+                    ctx.showToast(
+                        `Sequence ${seq + 1}, Scene ${s + 1} names ${deadCheck.named.join(', ')}, who the story holds dead.`,
+                        'warning',
+                        { goTo: 'logs' }
+                    );
+                }
             }
         }
 
