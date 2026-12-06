@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EllipsisProse v2.3.0 — Release Tour</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    background: radial-gradient(ellipse 130% 110% at 50% 25%, #1E1B18 0%, #141210 60%, #0D0C0B 100%);
+    color: #F5F2EB;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    min-height: 100vh;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 36px 24px 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+  header {
+    text-align: center;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #B8935A;
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(30px, 4vw, 44px);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: #F5F2EB;
+  }
+  .player-frame {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #0D0C0B;
+    border: 1px solid rgba(184, 147, 90, 0.35);
+    box-shadow: 0 32px 84px rgba(0, 0, 0, 0.65), 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #0D0C0B;
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 24px;
+    font-size: 14px;
+    color: rgba(245, 242, 235, 0.72);
+  }
+  footer a {
+    color: #E3C998;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(227, 201, 152, 0.35);
+    padding-bottom: 1px;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  footer a:hover {
+    color: #F5F2EB;
+    border-bottom-color: #F5F2EB;
+  }
+</style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="eyebrow">Release 2.3.0 · 2-Minute Feature Tour</div>
+      <h1>EllipsisProse v2.3.0 — Release Tour</h1>
+    </header>
+
+    <div class="player-frame">
+      <video id="tour-video" controls autoplay playsinline preload="metadata" poster="release_video_poster.png">
+        <source src="EllipsisProse_v2.3.0_Release.mp4" type="video/mp4" />
+        Your browser does not support HTML5 video. You can
+        <a href="EllipsisProse_v2.3.0_Release.mp4">download the video directly</a>.
+      </video>
+    </div>
+
+    <footer>
+      <a href="https://github.com/pacmanincarnate/WriteforMe/releases/tag/v2.3.0">Download Desktop App (v2.3.0)</a>
+      <a href="https://github.com/pacmanincarnate/WriteforMe/releases/download/v2.3.0/EllipsisProse_v2.3.0_Release.mp4">Download Full 1080p MP4</a>
+      <a href="../">Open Web App</a>
+      <a href="https://github.com/pacmanincarnate/WriteforMe">GitHub Repository</a>
+    </footer>
+  </main>
+  <script>
+    (function () {
+      var v = document.getElementById('tour-video');
+      if (!v) return;
+      var p = v.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () { /* Browser requires user click for unmuted playback; controls stay ready. */ });
+      }
+    })();
+  </script>
+</body>
+</html>
