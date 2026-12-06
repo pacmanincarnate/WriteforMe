@@ -43,3 +43,16 @@ export function nameAuditMode(config: NameAuditSwitches | null | undefined): Che
 export function nameAuditSwitches(mode: CheckMode): Required<NameAuditSwitches> {
     return { enableUpstreamNameAudit: mode !== 'off', upstreamNameAuditFlagOnly: mode === 'flag' };
 }
+
+/**
+ * Pipeline Review Agents is older than the scale too: an on/off switch owned by the shell, plus
+ * `featureOptions.reviewFlagOnly`. Read and write the pair through these.
+ */
+export function reviewMode(enableReview: boolean, flagOnly: boolean): CheckMode {
+    if (!enableReview) return 'off';
+    return flagOnly ? 'flag' : 'fix';
+}
+
+export function reviewSwitches(mode: CheckMode): { enableReview: boolean; reviewFlagOnly: boolean } {
+    return { enableReview: mode !== 'off', reviewFlagOnly: mode === 'flag' };
+}

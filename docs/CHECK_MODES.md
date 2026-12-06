@@ -22,6 +22,7 @@ Outline, Style Polish).
 | Dead Character Check | `featureOptions.deadCharacterCheck` | Found in code; logged with a warning toast; no model call at all. |
 | Repeated Phrase Watch | `featureOptions.phraseHabitWatch` | Habits from the last six scenes are logged after the scene is written; the writer prompt gets no `<phrase_habits>` block. |
 | Stock Names & Places | `slopConfig.enableUpstreamNameAudit` + `upstreamNameAuditFlagOnly` | `repairBannedEntitiesWithAI` logs the names and returns an empty rename map; no model call. |
+| Pipeline Review Agents | `enableReview` + `featureOptions.reviewFlagOnly` | See below. |
 | Each slop category | `slopConfig.categorySeverities` (`'off' \| 'flag' \| 'hard'`) | Unchanged: counted, and cleaned up only when clustered. `'hard'` is shown as Auto-Fix. |
 
 The default for each is Auto-Fix, which is what "on" did before.
@@ -41,7 +42,15 @@ one, so exported slop packs still import; read them through `nameAuditMode()` an
    `actionTaken: 'Flag only: ...'`. A toast for a flag uses `{ goTo: 'logs' }` (see `docs/TOASTS.md`).
 3. In Settings, add a row to `CHECKS` in `SettingsFeatureOptions.tsx` with one help line each for Flag and Auto-Fix. Off shows none.
 
-## Not yet on the scale
+## Pipeline Review Agents
 
-Pipeline Review Agents is still a switch: its reviewers gate every tier, so a flag-only path
-touches the shared review loop.
+Stored as the shell's `enableReview` switch plus `featureOptions.reviewFlagOnly`; read and write
+the pair through `reviewMode()` and `reviewSwitches()`. Set to Flag:
+
+- **Review loop** (`runEscalation`, every tier): the reviewer runs once; a FAIL is logged with its
+  reasons and the output is accepted. No RSI, no Surgical Editor, no regeneration.
+- **Slop gate** after a scene: the audit is logged; the Surgical Editor is not called.
+- **Continuity Auditor**: it still runs (finding and patching are one call), its patch is
+  discarded and the count is logged.
+- **Scene boundary audit**: the auditor's summary is logged; planned scenes are not changed.
+- **Directive reviews** already only report, so Flag and Auto-Fix behave the same there.

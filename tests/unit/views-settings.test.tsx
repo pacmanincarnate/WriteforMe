@@ -318,9 +318,12 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
             findButton('Pipeline Settings').click();
         });
         expect(container.textContent).toContain('AI Slop & Naming Audit');
-        const reviewToggle = container.querySelector('button[aria-label="Toggle Pipeline Review Agents"]') as HTMLButtonElement;
+        const reviewChoices = Array.from(
+            container.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Pipeline Review Agents"] input')
+        );
+        expect(reviewChoices.map((choice) => [choice.value, choice.checked])).toEqual([['off', false], ['flag', false], ['fix', true]]);
         act(() => {
-            reviewToggle.click();
+            reviewChoices[0].click();
         });
         expect(setEnableReview).toHaveBeenCalledWith(false);
 
