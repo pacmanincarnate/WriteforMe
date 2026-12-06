@@ -4,6 +4,7 @@
  * Cross-Sequence Boundary Continuity Auditor, and Upstream Place Name Repair.
  */
 
+import { getFeatureOptions } from '@/stores';
 import { isModelStop } from '@/services/llm';
 import { markRestorePoint } from './restorePoint';
 import {
@@ -878,11 +879,23 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                     'review'
                 );
 
-                if (
-                    boundaryAuditRes &&
-                    /<continuity_status>\s*FAIL\s*<\/continuity_status>/i.test(boundaryAuditRes) &&
-                    /<corrected_scenes>/i.test(boundaryAuditRes)
-                ) {
+                const boundaryFailed =
+                    Boolean(boundaryAuditRes) &&
+                    /<continuity_status>\s*FAIL\s*<\/continuity_status>/i.test(boundaryAuditRes);
+                if (boundaryFailed && getFeatureOptions().reviewFlagOnly) {
+                    // Review set to Flag: the auditor's summary is logged and the plan is left as it is.
+                    ctx.logPipelineValidation(
+                        `Scene Boundary Continuity Audit (Sequence ${currentSeqNum})`,
+                        false,
+                        extractTag(boundaryAuditRes, 'audit_summary') || 'The auditor found a boundary continuity problem.',
+                        null,
+                        {
+                            tierName: 'Scene Planner',
+                            type: 'scene_boundary_flag',
+                            actionTaken: 'Flag only: the planned scenes are kept as written.'
+                        }
+                    );
+                } else if (boundaryFailed && /<corrected_scenes>/i.test(boundaryAuditRes)) {
                     const correctedSection =
                         extractTag(boundaryAuditRes, 'corrected_scenes') || boundaryAuditRes;
                     const correctedParsed = parseSceneBlueprints(correctedSection);

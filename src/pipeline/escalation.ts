@@ -56,6 +56,7 @@ import {
     repairBannedEntitiesWithAI
 } from './continuityPipeline';
 import { throwIfModelStopped } from '@/services/llm';
+import { getFeatureOptions } from '@/stores';
 import { ensureNameBanks } from './nameBank';
 import { triggerLoreExtraction } from './lorePipeline';
 import { applySurgicalEditsWithRetry } from './surgicalPatch';
@@ -905,6 +906,7 @@ FINAL ESCALATION PROTOCOL:
             return { genOutput, parsedData, spawnedBriefs };
         }
 
+        const reviewFlagOnly = getFeatureOptions().reviewFlagOnly;
         ctx.logPipelineValidation(
             `${tierName} Review Gate (Attempt ${attempt}/3)${chunkPrefix}`,
             false,
@@ -915,11 +917,22 @@ FINAL ESCALATION PROTOCOL:
                 maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
                 tierName,
                 type: 'review_gate',
-                actionTaken: 'Checking RSI context and surgical editor repair options',
+                actionTaken: reviewFlagOnly
+                    ? 'Flag only: output accepted as written'
+                    : 'Checking RSI context and surgical editor repair options',
                 errors: reasons,
                 errorDetails: critique
             }
         );
+
+        // Review set to Flag: the reviewer's notes are in the log; nothing is repaired or redone.
+        if (reviewFlagOnly) {
+            ctx.showToast(`${tierName} review flagged ${reasons.length || 1} issue(s). Accepted as written.`, 'warning');
+            clearFeedbackForTier();
+            await runPostAcceptLore(genOutput);
+            console.groupEnd();
+            return { genOutput, parsedData, spawnedBriefs };
+        }
 
         let rsiExecuted = false;
         for (const reason of reasons) {

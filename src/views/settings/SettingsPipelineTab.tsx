@@ -25,13 +25,22 @@ import {
     SLOP_SEVERITY_CHOICES,
     nameAuditMode,
     nameAuditSwitches,
+    reviewMode,
+    reviewSwitches,
     type CheckMode
 } from '@/domain/checks/checkMode';
 import { DEFAULT_SLOP_CONFIG, buildEffectiveSlopData } from '@/domain/slop';
+import { useFeatureOptionsStore } from '@/stores';
 import { SettingsAutopilotLimits } from './SettingsAutopilotLimits';
 import { SettingsFeatureOptions } from './SettingsFeatureOptions';
 import type { SlopSeverity } from '@/types';
 import type { SettingsPipelineTabProps } from './types';
+
+const REVIEW_TITLE = 'Pipeline Review Agents';
+const REVIEW_HELP: Record<Exclude<CheckMode, 'off'>, string> = {
+    flag: `Reviewers read each step and their notes go to the ${VIEW_LABELS.logs}. Drafts are accepted as written, slop included.`,
+    fix: 'Reviewers read each step and their notes are applied automatically. Adds calls per step.'
+};
 
 const STOCK_NAMES_TITLE = 'Stock Names & Places';
 const STOCK_NAMES_HELP: Record<Exclude<CheckMode, 'off'>, string> = {
@@ -128,6 +137,9 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
     ];
 
     const stockNamesMode = nameAuditMode(slopConfig);
+    const reviewFlagOnly = useFeatureOptionsStore((st) => st.options.reviewFlagOnly);
+    const setFeatureOption = useFeatureOptionsStore((st) => st.setOption);
+    const reviewAgentsMode = reviewMode(enableReview, reviewFlagOnly);
 
     const setEmDashMode = (mode: 'off' | 'density' | 'strict') => {
         const mappedSev: SlopSeverity = mode === 'off' ? 'off' : mode === 'strict' ? 'hard' : 'flag';
@@ -203,31 +215,24 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                 </div>
             </div>
 
-            {/* Pipeline Review Agents Toggle */}
-            <div className="flex items-center justify-between p-4 bg-inset border border-edge-strong rounded-xl">
-                <div className="space-y-0.5 pr-4">
+            {/* Pipeline Review Agents: Off / Flag / Auto-Fix */}
+            <div className="p-4 bg-inset border border-edge-strong rounded-xl space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
-                        Pipeline Review Agents
+                        {REVIEW_TITLE}
                     </span>
-                    <p className="text-xs text-ink-500">
-                        When toggled off, skips all review passes and surgical editors for maximum generation speed,
-                        immediately accepting generator drafts.
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setEnableReview(!enableReview)}
-                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-                        enableReview ? 'bg-btn' : 'bg-mist-300'
-                    }`}
-                    aria-label="Toggle Pipeline Review Agents"
-                >
-                    <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform shadow-sm ${
-                            enableReview ? 'translate-x-6' : 'translate-x-1'
-                        }`}
+                    <ChoiceBar
+                        name={REVIEW_TITLE}
+                        value={reviewAgentsMode}
+                        options={CHECK_MODE_CHOICES}
+                        onChange={(mode) => {
+                            const next = reviewSwitches(mode);
+                            setEnableReview(next.enableReview);
+                            setFeatureOption('reviewFlagOnly', next.reviewFlagOnly);
+                        }}
                     />
-                </button>
+                </div>
+                {reviewAgentsMode !== 'off' && <p className="text-xs text-ink-500">{REVIEW_HELP[reviewAgentsMode]}</p>}
             </div>
 
             {/* Style & Sensory Polish Toggle */}

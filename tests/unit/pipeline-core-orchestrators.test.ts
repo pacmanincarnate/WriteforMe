@@ -15,6 +15,7 @@ import {
 import type { StoryMemory } from '@/types';
 import { buildConceptNameBankBlock } from '@/pipeline/nameBank';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
+import { DEFAULT_FEATURE_OPTIONS, useFeatureOptionsStore } from '@/stores';
 import * as validation from '@/domain/validation';
 
 // Wraps one validation helper in a spy (same behaviour) so a test can check what the pipeline passes to it.
@@ -401,6 +402,38 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
 
         expect(step).toBeGreaterThanOrEqual(4);
         expect(res.parsedData.prose).toContain('sealed dispatch to her ribs');
+    });
+
+    it('runAgentWithEscalation, with review set to Flag, logs a FAIL and accepts the draft with no editor call', async () => {
+        const draft = 'Mara crossed the bridge at dusk while rain hammered the iron railings.';
+        const callAI = vi.fn(async (_prompt, _sys, _json, logName) => {
+            if (String(logName).startsWith('Writing Agent (Attempt 1')) return `<prose_text>${draft}</prose_text>`;
+            if (String(logName).includes('Reviewer')) {
+                return '<response><critique_analysis>Thin.</critique_analysis><issues></issues><status>FAIL</status><deviation_reasons><reason>Missing dispatch prop</reason></deviation_reasons></response>';
+            }
+            return '<extracted_lore>NONE</extracted_lore>';
+        });
+        const { ctx, toasts, validations } = makeTestContext({ id: 'story_flag', writing_mode: 'novel', cast: [], lore: [] }, callAI);
+        useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS, reviewFlagOnly: true } });
+        try {
+            const res = await runAgentWithEscalation<{ prose: string }>(ctx, {
+                tierName: 'Writing Agent',
+                generatorPromptFn: () => 'Write the bridge crossing scene.',
+                systemPrompt: 'Writer system prompt',
+                reviewerSystemPrompt: 'Reviewer system prompt',
+                reviewerPromptFn: (out) => `Review: ${out}`,
+                parserFn: (raw) => ({ prose: raw.match(/<prose_text>([\s\S]*?)<\/prose_text>/i)?.[1].trim() ?? raw }),
+                context: { writing_mode: 'novel', slopConfig: { ...DEFAULT_SLOP_CONFIG, enableSlopAudit: false }, cast: [] }
+            });
+            expect(res.parsedData.prose).toBe(draft);
+            const labels = callAI.mock.calls.map((call) => String(call[3]));
+            expect(labels.filter((label) => label.startsWith('Writing Agent (Attempt'))).toHaveLength(1);
+            expect(labels.some((label) => label.startsWith('Surgical Editor'))).toBe(false);
+            expect(validations.some((v) => v.stageName.includes('Review Gate') && !v.isPassed)).toBe(true);
+            expect(toasts.some((t) => t.message.includes('flagged 1 issue'))).toBe(true);
+        } finally {
+            useFeatureOptionsStore.setState({ options: DEFAULT_FEATURE_OPTIONS });
+        }
     });
 
     it('runArchivistForScene records scene_synopsis into story_memory and overwrites rewrites without duplication', async () => {

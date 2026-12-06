@@ -2036,11 +2036,14 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
             story: storyToUse as Partial<Story>,
             isAudioDrama: isAudioDramaScene
         });
-        const shouldTriggerSlopSurgical = Boolean(
+        const slopGateTripped = Boolean(
             enableReview &&
                 slopConfig?.enableSlopAudit !== false &&
                 slopAudit?.summary?.shouldTriggerSurgicalGate
         );
+        // Review set to Flag: the audit is logged and the Surgical Editor is not called.
+        const reviewFlagOnly = getFeatureOptions().reviewFlagOnly;
+        const shouldTriggerSlopSurgical = slopGateTripped && !reviewFlagOnly;
 
         if (shouldTriggerSlopSurgical && slopAudit) {
             const triggerSummary =
@@ -2132,6 +2135,18 @@ ${auditLines}
                     }
                 );
             }
+        } else if (slopGateTripped && slopAudit) {
+            ctx.logPipelineValidation(
+                `Writing Agent AI Slop Gate (Sequence ${seq + 1}, Scene ${s + 1})`,
+                false,
+                formatSlopAuditForPrompt(slopAudit, { maxItems: 18, includeSentences: true }).split('\n').filter(Boolean),
+                null,
+                {
+                    tierName: 'Writing Agent',
+                    type: 'banned_words_gate',
+                    actionTaken: 'Flag only: the scene is kept as written.'
+                }
+            );
         } else {
             ctx.logPipelineValidation(
                 `Writing Agent AI Slop Gate (Sequence ${seq + 1}, Scene ${s + 1})`,
@@ -2185,7 +2200,19 @@ ${auditLines}
                     isAutopilot: autoP,
                     isAudioDrama: isAudioDramaStory
                 });
-                if (auditResult && auditResult.status === 'PATCHED' && auditResult.prose) {
+                if (auditResult && auditResult.status === 'PATCHED' && auditResult.prose && reviewFlagOnly) {
+                    ctx.logPipelineValidation(
+                        `Continuity Auditor Gate (Sequence ${seq + 1}, Scene ${s + 1})`,
+                        false,
+                        `Found ${auditResult.patchesApplied} contradiction(s) against <active_state>.`,
+                        null,
+                        {
+                            tierName: 'Continuity Auditor',
+                            type: 'continuity_audit_flag',
+                            actionTaken: 'Flag only: the scene is kept as written.'
+                        }
+                    );
+                } else if (auditResult && auditResult.status === 'PATCHED' && auditResult.prose) {
                     finalProseText = auditResult.prose;
                     ctx.logPipelineValidation(
                         `Continuity Auditor Surgical Patch (Sequence ${seq + 1}, Scene ${s + 1})`,

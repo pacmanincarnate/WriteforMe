@@ -159,3 +159,15 @@ describe('stock names', () => {
         expect(showToast.mock.calls[0][2]).toEqual({ goTo: 'logs' });
     });
 });
+
+describe('review agents', () => {
+    it('maps the shell switch and the flag-only option to the scale and back', async () => {
+        const { reviewMode, reviewSwitches } = await import('@/domain/checks/checkMode');
+        expect(reviewMode(false, true)).toBe('off');
+        for (const mode of ['off', 'flag', 'fix'] as const) {
+            const { enableReview, reviewFlagOnly } = reviewSwitches(mode);
+            expect(reviewMode(enableReview, reviewFlagOnly)).toBe(mode);
+        }
+        expect(normalizeFeatureOptions({}).reviewFlagOnly).toBe(false);
+    });
+});
