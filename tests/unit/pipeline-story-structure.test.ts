@@ -291,6 +291,76 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
         expect((getStorySnapshot().sequences as unknown[]).length).toBe(8);
     });
 
+    it('generateSequences plans a long form one act per call, each call shown what came before', async () => {
+        // Three acts of four sequences: more than one reply is asked to hold.
+        const form = {
+            id: 'custom',
+            name: 'Twelve',
+            version: 1 as const,
+            chosen_by: 'writer' as const,
+            acts: [1, 2, 3].map((act) => ({
+                number: act,
+                title: `Part ${act}`,
+                function: `Part ${act} function`,
+                sequences: [1, 2, 3, 4].map((n) => ({
+                    number: (act - 1) * 4 + n,
+                    title: `Beat ${(act - 1) * 4 + n}`,
+                    function: `Beat ${(act - 1) * 4 + n}`,
+                    weight: 1 / 12
+                }))
+            }))
+        };
+        const sequenceXml = (n: number) => `<sequence><number>${n}</number><parent_act>${Math.ceil(n / 4)}</parent_act><title>Woven ${n}</title><sequence_function>Beat ${n}</sequence_function><dramatic_question>Question ${n}?</dramatic_question><starting_state>Start ${n}.</starting_state><description>
+- **THEMATIC & STRUCTURAL FUNCTION:** Theme ${n}.
+- **DRAMATIC ARC & PACING CURVES:** Arc ${n}.
+- **THREAD PROGRESSION & CONVERGENCE:** Threads ${n}.
+- **CHARACTER & PSYCHOLOGICAL JOURNEY:** Journey ${n}.
+- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Limits ${n}.
+</description><sequence_objective>Objective ${n}.</sequence_objective><threads_advanced><thread>T1</thread></threads_advanced><characters_in_focus><character>Hannah Mercer</character></characters_in_focus><sequence_climax>Climax ${n}.</sequence_climax><ending_hook>Hook out of ${n}.</ending_hook><next_sequence_boundary_guard>Guard ${n}.</next_sequence_boundary_guard></sequence>`;
+        const plannerPrompts: string[] = [];
+        const reviewerPrompts: string[] = [];
+        const callAI = vi.fn(async (prompt, _s, _j, logName) => {
+            if (String(logName).includes('Reviewer')) {
+                reviewerPrompts.push(String(prompt));
+                return '<response><critique_analysis>Fine.</critique_analysis><status>PASS</status><deviation_reasons></deviation_reasons></response>';
+            }
+            if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
+            plannerPrompts.push(String(prompt));
+            const first = plannerPrompts.length * 4 - 3;
+            return `<response><sequences>${[0, 1, 2, 3].map((i) => sequenceXml(first + i)).join('')}</sequences></response>`;
+        });
+        const initial: PipelineStory = {
+            id: 'story_seq_long',
+            concept: 'Sinking coastal prison.',
+            status_quo: 'Baseline.',
+            target_word_count: 80000,
+            form,
+            acts: [1, 2, 3].map((n) => ({ number: n, title: `Act ${n}`, act_mandate: 'Mandate.' })),
+            cast: [{ id: 'C1', name: 'Hannah Mercer', role: 'Protagonist' }],
+            threads: [{ id: 'T1', name: 'A-Story', description: 'Wall' }],
+            lore: []
+        };
+        const { ctx, getStorySnapshot } = makeStructureTestContext(initial, callAI);
+
+        await generateSequences(ctx, initial, true);
+
+        const sequences = getStorySnapshot().sequences as Array<{ number: number; title: string }>;
+        expect(sequences.map((seq) => seq.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        expect(sequences.map((seq) => seq.title)).toEqual(
+            sequences.map((seq) => `Woven ${seq.number}`)
+        );
+        expect(plannerPrompts.length).toBe(3);
+        expect(plannerPrompts[0]).toContain('This reply holds Sequences 1 to 4 ONLY');
+        expect(plannerPrompts[0]).not.toContain('<sequences_already_planned>');
+        expect(plannerPrompts[1]).toContain('This reply holds Sequences 5 to 8 ONLY');
+        expect(plannerPrompts[1]).toContain('<ending_hook>Hook out of 4.</ending_hook>');
+        expect(plannerPrompts[2]).toContain('<ending_hook>Hook out of 8.</ending_hook>');
+        expect(plannerPrompts[2]).toContain('<number>9</number>');
+        // The critic is told the rest of the story is absent on purpose.
+        expect(reviewerPrompts[1]).toContain('Only Sequences 5 to 8 are under review here');
+        expect(reviewerPrompts[1]).not.toContain('Auto-synthesized');
+    });
+
     it('generateScenes parses scene blueprints and persists length plan', async () => {
         const scenesXml = Array.from({ length: 4 }, (_, i) => `<scene>
   <scene_id>1.${i + 1}</scene_id>

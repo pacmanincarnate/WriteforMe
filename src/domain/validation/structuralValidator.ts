@@ -6,7 +6,14 @@
 
 import { decodeXmlEntities, extractTag, extractTagList } from '@/utils';
 import type { CastMember, Story } from '@/types';
-import { ensureCharacter, formActCount, formOf, formSequenceCount, resolveCharacter } from '@/domain/story';
+import {
+    ensureCharacter,
+    formActCount,
+    formOf,
+    formSequenceCount,
+    resolveCharacter,
+    sequenceBatchOf
+} from '@/domain/story';
 import { analyzeAudioDramaScriptFormatting, isAudioDramaScriptText } from '@/domain/audio';
 import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, isDialogueShapeHit, scanTextForSlop } from '@/domain/slop';
 import type { SlopConfig } from '@/types/slop';
@@ -171,10 +178,14 @@ export function validateStructuralOutput(
                   : []
         ) as unknown[];
         const form = formOf(context.story || context);
-        const seqsWanted = formSequenceCount(form);
+        const batch = sequenceBatchOf(context.story || context);
+        const seqsWanted = batch ? batch.to - batch.from + 1 : formSequenceCount(form);
         if (!Array.isArray(seqs) || seqs.length !== seqsWanted) {
+            const scope = batch
+                ? `for Sequences ${batch.from} to ${batch.to}`
+                : `across ${formActCount(form)} acts`;
             errors.push(
-                `Sequence Agent: Exactly ${seqsWanted} sequences required across ${formActCount(form)} acts (got ${seqs.length || 0})`
+                `Sequence Agent: Exactly ${seqsWanted} sequences required ${scope} (got ${seqs.length || 0})`
             );
         }
     } else if (tierName === 'Scene Agent' || tierName === 'Scene Roster Agent') {

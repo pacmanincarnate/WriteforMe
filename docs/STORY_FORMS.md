@@ -43,6 +43,7 @@ FormSequence { number, title, function, guidance?, role?, weight, pinned?, locke
 | `formActForSequence(form, n)` | Act number of sequence `n`; past the end gives the last act |
 | `formSequenceWithRole(form, role)` | The sequence with that role; `resolution` falls back to the last sequence |
 | `isFinalActSequence(form, n)` | Whether `n` is in the last act |
+| `formSequenceBatches(form)` | The planner calls a form needs: one, or one per act |
 | `formSequenceWeights(form)` | Length weights, in order |
 | `normalizeStoryForm(raw)` | Renumbers and rescales weights to sum 1 |
 | `storySequenceCount(story)`, `storyActCount(story)` | Shorthand over `formOf` |
@@ -74,6 +75,17 @@ The craft text was written for eight sequences. A form of any size borrows it th
 | closing | the last sequence | `ACT_3` |
 
 A form without a role falls back to its act breaks, then to quarters (`formPhaseEnds`). Each phase has two craft slots: one for the sequences that build it, one for the sequence that ends it. `formCraftSlot(form, n)` gives the slot, 1 to 8. For the default form the slot is the sequence's own number, so its craft text is unchanged.
+
+### Long forms: one act per call
+
+A reply can only hold so much. On a real model a fifteen-sequence plan ran out of room after nine sequences, three attempts in a row. So a form with more than `SEQUENCES_PER_PLANNER_CALL` sequences (8, in `src/config/storyForms.ts`) is planned one act per call. `formSequenceBatches(form)` gives the calls; `planFormSequences` in `src/pipeline/sequencePlanning.ts` runs them in order, for both the first outline and a re-weave.
+
+- Each call asks for its own sequences only (`sequencePlannerFormat(form, batch)`), and the critic is told the rest of the story is absent on purpose (`sequenceReviewFormat(form, batch)`).
+- A later call is shown `<sequences_already_planned>`: the title, dramatic question, objective, climax, ending hook and boundary guard of every sequence before it.
+- The batch travels on the validation context as `sequence_batch`, so the parser, the repair and the count check all expect that batch and nothing else.
+- The series ending contract is checked on the call that holds the last sequence.
+
+The default form and every form of eight sequences or fewer are planned in one call, as before.
 
 ### Repair of cut-off replies
 

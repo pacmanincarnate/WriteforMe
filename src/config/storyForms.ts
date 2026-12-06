@@ -11,6 +11,12 @@ export const DEFAULT_STORY_FORM_ID = 'eight_sequence';
 export const STORY_FORM_LIMITS = { maxActs: 5, minSequences: 3, maxSequences: 16 } as const;
 
 /**
+ * The most sequences the sequence planner writes in one reply. A longer form is planned one act
+ * per call, so no reply has to hold more than a model can finish.
+ */
+export const SEQUENCES_PER_PLANNER_CALL = 8;
+
+/**
  * Three acts and eight sequences, split 2-4-2. The functions and length shares are the ones the
  * planners and length control have always used.
  */

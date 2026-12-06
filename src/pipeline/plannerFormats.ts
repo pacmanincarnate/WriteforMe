@@ -4,7 +4,11 @@
  * story form in hand: how many acts, which sequences each holds, and what each must do.
  * See `docs/STORY_FORMS.md`.
  */
-import { actSequenceRange, formSequenceCount, formSequences } from '@/domain/story';
+import {
+    actSequenceRange,
+    formSequenceCount,
+    type SequenceBatch
+} from '@/domain/story';
 import type { FormAct, StoryForm } from '@/types';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
@@ -191,44 +195,58 @@ const actsPhrase = (form: StoryForm): string =>
     `${form.acts.length === 1 ? 'Act' : 'Acts'} ${listNumbers(form.acts.map((act) => act.number))}`;
 
 /** The sequence planner's output format: every sequence of the form, by act. */
-export function sequencePlannerFormat(form: StoryForm): string {
-    const count = formSequenceCount(form);
-    const all = `all ${plural(count, 'sequence')}`;
-    const firstSeq = formSequences(form)[0];
-    const first = { act: form.acts[0].number, fn: firstSeq.function };
-    const actNumbers = listNumbers(form.acts.map((act) => act.number)).replace(' and ', ' or ');
-    const actRanges = form.acts
+export function sequencePlannerFormat(form: StoryForm, batch?: SequenceBatch | null): string {
+    const total = formSequenceCount(form);
+    const from = batch?.from ?? 1;
+    const to = batch?.to ?? total;
+    const inBatch = (n: number) => n >= from && n <= to;
+    const acts = form.acts
+        .map((act) => ({ ...act, sequences: act.sequences.filter((seq) => inBatch(seq.number)) }))
+        .filter((act) => act.sequences.length > 0);
+    const count = to - from + 1;
+    const all = batch ? `Sequences ${from} to ${to}` : `all ${plural(count, 'sequence')}`;
+    const firstSeq = acts[0].sequences[0];
+    const first = { act: acts[0].number, fn: firstSeq.function };
+    const actNumbers = listNumbers(acts.map((act) => act.number)).replace(' and ', ' or ');
+    const actRanges = acts
         .map((act) => {
-            const from = act.sequences[0].number;
-            const to = act.sequences[act.sequences.length - 1].number;
-            return `Act ${act.number}: ${from === to ? from : `${from}-${to}`}`;
+            const a = act.sequences[0].number;
+            const b = act.sequences[act.sequences.length - 1].number;
+            return `Act ${act.number}: ${a === b ? a : `${a}-${b}`}`;
         })
         .join(', ');
-    const architecture = form.acts
+    const architecture = acts
         .map(
             (act) =>
                 `- Act ${act.number}: ${act.sequences.map((seq) => `Sequence ${seq.number} (${seq.function})`).join(', ')}`
         )
         .join('\n');
+    const across = batch
+        ? `, numbered ${from} to ${to}`
+        : ` across all ${plural(form.acts.length, 'Act')}`;
+    const span = batch ? plural(acts.length, 'act') : actsPhrase(form);
+    const batchNote = batch
+        ? `\nBATCH DIRECTIVE: This story has ${total} sequences and is planned one act at a time. This reply holds Sequences ${from} to ${to} ONLY.${from > 1 ? ` Sequences 1 to ${from - 1} are already planned and are given in <sequences_already_planned>: continue from where Sequence ${from - 1} ends and do not return them again.` : ''}${to < total ? ` Sequences ${to + 1} to ${total} are planned next: leave their events to them.` : ''}\n`
+        : '';
 
     return `<output_format_description>
 FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
-MANDATORY ARCHITECTURE DIRECTIVE: You MUST generate EXACTLY ${count} SEQUENCES across all ${plural(form.acts.length, 'Act')}:
+MANDATORY ARCHITECTURE DIRECTIVE: You MUST generate EXACTLY ${count} SEQUENCES${across}:
 ${architecture}
+${batchNote}
+DO NOT stop early. You MUST include all ${count} <sequence> blocks in your response.
 
-DO NOT stop after Sequence 1 or 2. You MUST include all ${count} <sequence> blocks in your response.
-
-COMPLETENESS & CONCISENESS DIRECTIVE: You MUST complete ${all} across ${actsPhrase(form)} in this single response without truncation. To fit ${all} comfortably within output token limits, maintain high narrative density: write 1 to 2 focused, punchy sentences for EACH of the 5 required headings in <description>. Do not write multi-paragraph essays per heading. Ensure every sequence has all 5 bold headings populated concisely so ${all} are generated completely.
+COMPLETENESS & CONCISENESS DIRECTIVE: You MUST complete ${all} across ${span} in this single response without truncation. To fit ${all} comfortably within output token limits, maintain high narrative density: write 1 to 2 focused, punchy sentences for EACH of the 5 required headings in <description>. Do not write multi-paragraph essays per heading. Ensure every sequence has all 5 bold headings populated concisely so ${all} are generated completely.
 
 Output Schema:
 <response>
   <sequences>
     <sequence>
-      <number>1</number>
+      <number>${from}</number>
       <parent_act>${first.act}</parent_act> <!-- ${actNumbers} -->
-      <title>Sequence 1 Title</title>
+      <title>Sequence ${from} Title</title>
       <sequence_function>${first.fn}</sequence_function> <!-- From <story_form> -->
       <dramatic_question>The localized dramatic question driving this sequence.</dramatic_question>
       <starting_state>Exact starting physical location(s), characters present, and causal pickup from the previous sequence's ending_hook (or status quo baseline for Sequence 1).</starting_state>
@@ -256,24 +274,32 @@ Output Schema:
       <four_corner_movement>How this sequence's events test the Main Character's Safety Habit via Challenger friction, Comforter temptation, or Warning mirror</four_corner_movement>
       <sequence_climax>The specific moment of resolution or reversal for this sequence's dramatic question.</sequence_climax>
       <ending_hook>How the sequence ends — including the exact terminal location and state that propel characters directly into the next sequence's starting_state.</ending_hook>
-      <next_sequence_boundary_guard>Explicitly name what upcoming plot turns, location arrivals, or first-time primary character introductions belong strictly to Sequence N+1 and MUST NOT be preempted in this sequence (or state final sequence resolution for Sequence ${count}).</next_sequence_boundary_guard>
+      <next_sequence_boundary_guard>Explicitly name what upcoming plot turns, location arrivals, or first-time primary character introductions belong strictly to Sequence N+1 and MUST NOT be preempted in this sequence (or state final sequence resolution for Sequence ${total}).</next_sequence_boundary_guard>
     </sequence>
-    <!-- Include ALL ${count} <sequence> blocks (number 1 through ${count}) with their respective parent_act (${actRanges}) -->
+    <!-- Include ALL ${count} <sequence> blocks (number ${from} through ${to}) with their respective parent_act (${actRanges}) -->
   </sequences>
 </response>
 </output_format_description>`;
 }
 
 /** The sequence critic's output format, and the count it must enforce. */
-export function sequenceReviewFormat(form: StoryForm): string {
-    const count = formSequenceCount(form);
+export function sequenceReviewFormat(form: StoryForm, batch?: SequenceBatch | null): string {
+    const from = batch?.from ?? 1;
+    const to = batch?.to ?? formSequenceCount(form);
+    const count = to - from + 1;
+    const required = batch
+        ? `exactly ${count} sequences, numbered ${from} to ${to}, are required in this batch.`
+        : `exactly ${count} sequences across ${actsPhrase(form)} are required.`;
+    const batchNote = batch
+        ? `\n\nBATCH NOTE: This story is planned one act at a time. Only Sequences ${from} to ${to} are under review here; the other sequences of the story are absent on purpose and that is not a fault.${from > 1 ? ` Check that Sequence ${from} picks up from the end of Sequence ${from - 1} in <sequences_already_planned>.` : ''}`
+        : '';
     return `<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
 Output Schema:
 <response>
-  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY ${count} sequences (Sequences 1 through ${count}) are present.</critique_analysis>
+  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY ${count} sequences (Sequences ${from} through ${to}) are present.</critique_analysis>
   <status>PASS</status> <!-- or FAIL -->
   <deviation_reasons>
     <reason>Explain the exact issue and how to fix it. If fewer than ${count} sequences are generated, FAIL and explicitly demand all ${count} sequences.</reason>
@@ -281,5 +307,5 @@ Output Schema:
 </response>
 </output_format_description>
 
-MANDATORY CRITERION: Count the <sequence> tags. If fewer than ${count} sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly ${count} sequences across ${actsPhrase(form)} are required."`;
+MANDATORY CRITERION: Count the <sequence> tags. If fewer than ${count} sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: ${required}"${batchNote}`;
 }

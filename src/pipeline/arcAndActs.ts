@@ -4,12 +4,7 @@
  */
 
 import { isModelStop } from '@/services/llm';
-import {
-    actPlannerFormat,
-    actReviewFormat,
-    sequencePlannerFormat,
-    sequenceReviewFormat
-} from './plannerFormats';
+import { actPlannerFormat, actReviewFormat } from './plannerFormats';
 import {
     buildSequencePromptContext,
     createEmptyStoryMemory,
@@ -30,13 +25,10 @@ import {
     storySequenceCount,
     normalizeSequences,
     parseActNumber,
-    parseSequencesXML,
     parseStoryArcXml,
     actPlannerBookendsBlock,
-    sequencePlannerBookendsBlock,
     storyBookends,
-    resolveCharacter,
-    type NormalizedSequence
+    resolveCharacter
 } from '@/domain/story';
 import {
     formatSeriesPlanningBlock,
@@ -59,13 +51,8 @@ import {
 } from './context';
 import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookends';
 import { runAgentWithEscalation } from './escalation';
-import { applySeriesAfterArc, auditTextAgainstContract } from './series';
-
-/** The last two `<sequence>` blocks of a sequence plan: the part an ending contract governs. */
-function finalSequenceBlocks(genOutput: string): string {
-    const blocks = genOutput.match(/<sequence(?:\s+[^>]*)?>[\s\S]*?<\/sequence>/gi) || [];
-    return blocks.slice(-2).join('\n');
-}
+import { planFormSequences } from './sequencePlanning';
+import { applySeriesAfterArc } from './series';
 
 export interface ParsedActItem {
     number: number;
@@ -833,40 +820,10 @@ BEGIN ACT CRITIQUE REVIEW
             )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
         };
 
-        const seqResult = await runAgentWithEscalation<{ sequences: NormalizedSequence[] }>(ctx, {
-            tierName: 'Sequence Agent',
-            isAutopilot,
+        const plannedSequences = await planFormSequences(ctx, {
             context: intermediateStoryWithActs,
-            generatorPromptFn: () => `
-${getSequenceContext()}
-
-${sequencePlannerBookendsBlock(ctx.getStory())}${sequencePlannerFormat(formOf(ctx.getStory()))}
-
-BEGIN DEVELOPING STORY SEQUENCES
-`,
-            systemPrompt: PROMPTS.sequenceAgent,
-            reviewerSystemPrompt: PROMPTS.sequenceReview,
-            reviewerPromptFn: (genOutput) => `\n${getSequenceContext()}\n
-${sequencePlannerBookendsBlock(ctx.getStory())}${sequenceReviewFormat(formOf(ctx.getStory()))}
-
-<generated_sequences>
-${genOutput}
-</generated_sequences>
-
-BEGIN SEQUENCE CRITIQUE REVIEW
-`,
-            parserFn: (text) => ({ sequences: parseSequencesXML(text, formOf(ctx.getStory())) }),
-            // Series only: the plan for the last sequences must respect the ending contract.
-            gateFn: (genOutput) =>
-                auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
-            modelSize: 'dev',
-            spawningContext: 'Novel Sequence Architecture',
-            parentTierFailFn: async (reasons) => {
-                ctx.setFeedbackLedger((prev) => ({
-                    ...prev,
-                    'Act Agent': reasons
-                }));
-            }
+            isAutopilot,
+            getSequenceContext
         });
 
         console.log('[generateActsAndSequences] Tier 2.2 Sequence Agent complete.');
@@ -929,7 +886,7 @@ BEGIN SEQUENCE CRITIQUE REVIEW
         const parsedPacing = computePacingRanges(
             Number(currentForPacing.target_word_count || 80000)
         );
-        const normalizedSequences = normalizeSequences(seqResult.parsedData.sequences, formOf(ctx.getStory()));
+        const normalizedSequences = normalizeSequences(plannedSequences, formOf(ctx.getStory()));
 
         const finalStory = ctx.setStory((prev) => {
             const hasDraftedProseInStory = Object.values(asRecord(prev.prose)).some((p) => {
@@ -1056,38 +1013,15 @@ export async function generateSequences(
             )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
         };
 
-        const seqResult = await runAgentWithEscalation<{ sequences: NormalizedSequence[] }>(ctx, {
-            tierName: 'Sequence Agent',
-            isAutopilot,
+        const plannedSequences = await planFormSequences(ctx, {
             context: storyToUse,
-            generatorPromptFn: () => `
-${getSequenceContext()}
-
-${sequencePlannerBookendsBlock(ctx.getStory())}${sequencePlannerFormat(formOf(ctx.getStory()))}
-
-BEGIN DEVELOPING STORY SEQUENCES
-`,
-            systemPrompt: PROMPTS.sequenceAgent,
-            reviewerSystemPrompt: PROMPTS.sequenceReview,
-            reviewerPromptFn: (genOutput) =>
-                `${getSequenceContext()}\n\n${sequencePlannerBookendsBlock(ctx.getStory())}${sequenceReviewFormat(formOf(ctx.getStory()))}\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
-            parserFn: (text) => ({ sequences: parseSequencesXML(text, formOf(ctx.getStory())) }),
-            // Series only: the plan for the last sequences must respect the ending contract.
-            gateFn: (genOutput) =>
-                auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
-            modelSize: 'dev',
-            spawningContext: 'Novel Sequence Architecture',
-            parentTierFailFn: async (reasons) => {
-                ctx.setFeedbackLedger((prev) => ({
-                    ...prev,
-                    'Act Agent': reasons
-                }));
-            }
+            isAutopilot,
+            getSequenceContext
         });
 
         const nextStory = ctx.setStory((prev) => ({
             ...prev,
-            sequences: normalizeSequences(seqResult.parsedData.sequences, formOf(prev)),
+            sequences: normalizeSequences(plannedSequences, formOf(prev)),
             scenes: {},
             beats: {},
             prose: {},
