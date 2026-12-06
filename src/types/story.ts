@@ -232,6 +232,11 @@ export interface Story {
     secret_vault?: SecretEntry[];
     epistemic_graph?: Record<string, unknown> | null;
     length_control?: Record<string, unknown>;
+    /**
+     * The story's shape. Absent on stories made before story forms: read it with `formOf(story)`,
+     * which answers the default form for them.
+     */
+    form?: import('./storyForm').StoryForm;
     timestamp?: number;
     /** Present only on books that belong to a series. */
     series?: import('./series').SeriesInfo;

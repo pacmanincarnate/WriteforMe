@@ -12,7 +12,7 @@ import {
     type ImageStore,
     type SceneAudioRecord
 } from '@/services/storage';
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import { escapeXml, parseMarkdown } from '@/utils';
 import type { SceneBlueprint, Sequence } from '@/types';
 import type {
@@ -570,7 +570,7 @@ export async function buildStoryEpubBlob(
             (seq) =>
                 parseActNumber(
                     seq.parent_act,
-                    actForSequence(Number(seq.number) || seq.origIdx + 1)
+                    actForSequence(Number(seq.number) || seq.origIdx + 1, formOf(story))
                 ) === actNum
         );
         if (actSequences.length === 0) return;

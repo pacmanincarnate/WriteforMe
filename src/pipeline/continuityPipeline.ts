@@ -49,7 +49,7 @@ import {
 } from '@/domain/serial';
 import { describeViolation, type SeriesSceneReport } from '@/domain/series';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildGenreToneBlocks,
     buildRelationshipFrictionBlock,
     formatLoreForPrompt,
@@ -649,7 +649,7 @@ export async function runArchivistForScene(
         );
         const sequences = asArray<Record<string, unknown>>(storyState.sequences);
         const sequenceData = asRecord(
-            sequences[seqIdx] || { number: seqIdx + 1, parent_act: actForSequence(seqIdx + 1) }
+            sequences[seqIdx] || { number: seqIdx + 1, parent_act: actForSequence(seqIdx + 1, formOf(storyState)) }
         );
         const proseMap = asRecord(storyState.prose);
         const finalProseText = asString(asOptionalRecord(proseMap[`${seqIdx}-${sceneIdx}`])?.final);
@@ -951,7 +951,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 synopsis: effectiveSynopsis,
                 importance: asNumber(effectiveUpdates.scene_importance, 0) || undefined,
                 ...sceneRecallContext(scene),
-                parentAct: resolveSequenceParentAct(sequenceData, seqIdx),
+                parentAct: resolveSequenceParentAct(sequenceData, seqIdx, formOf(storyState)),
                 totalScenesInSeq: scenes.length
             });
             const nextSoFar = renderStorySoFar(nextMemory, resultStory);
@@ -972,7 +972,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
             title: asString(scene.title) || `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
             synopsis: fallbackSynopsis,
             ...sceneRecallContext(scene),
-            parentAct: resolveSequenceParentAct(sequenceData, seqIdx),
+            parentAct: resolveSequenceParentAct(sequenceData, seqIdx, formOf(storyState)),
             totalScenesInSeq: scenes.length
         });
         return {

@@ -6,7 +6,7 @@
 
 import type { CastMember } from '@/types';
 import { escapeRegExp, extractTag, extractTagList } from '@/utils';
-import { parseActNumber, parseSequencesXML } from '@/domain/story';
+import { formOf, parseActNumber, parseSequencesXML } from '@/domain/story';
 
 export interface CompletenessContext {
     core_thematic_argument?: string;
@@ -631,7 +631,7 @@ export function ensureSequenceOutputCompleteness(
 
     const existingNumbers = new Set<number>();
     try {
-        const parsed = parseSequencesXML(updatedOutput) || [];
+        const parsed = parseSequencesXML(updatedOutput, formOf(storyContext)) || [];
         parsed.forEach((s) => {
             const num = parseInt(String(s.number), 10);
             if (!isNaN(num)) existingNumbers.add(num);

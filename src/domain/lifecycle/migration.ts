@@ -1,6 +1,6 @@
 /**
  * @module domain/lifecycle/migration
- * Legacy chapter-to-8-sequence story migration and schema/voice/blueprint hydration pass.
+ * Legacy chapter-to-sequence story migration and schema/voice/blueprint hydration pass.
  */
 
 import type { Act, CastMember, Sequence, Story, StoryMemory, StoryMemorySceneEntry } from '@/types';
@@ -21,7 +21,9 @@ import {
     resolveRelationshipEndpoints
 } from '@/domain/continuity/entityIds';
 import {
-    SEQUENCE_DEFAULT_FUNCTIONS,
+    defaultSequenceFunction,
+    formOf,
+    formSequenceCount,
     normalizeIntentionalOverrides,
     normalizeSceneBlueprint,
     normalizeSequences,
@@ -111,7 +113,7 @@ export interface MigratedStory extends Partial<Omit<Story, 'scenes' | 'beats' | 
     [key: string]: unknown;
 }
 
-/** Migrates legacy chaptered or partial stories into normalized 8-sequence schema and voice profiles. */
+/** Migrates legacy chaptered or partial stories into the normalized sequence schema and voice profiles. */
 export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     if (!storyData || typeof storyData !== 'object') return storyData;
     const story = { ...(storyData as unknown as MigratedStory) };
@@ -213,7 +215,8 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
             chaptersInAct.forEach((chap, chapIdx) => {
                 const seqIdx = newSequences.length;
                 const seqNumber = seqCounter++;
-                const defaultFunc = SEQUENCE_DEFAULT_FUNCTIONS[seqIdx % 8] || `Sequence ${seqNumber}`;
+                const legacyForm = formOf(story);
+                const defaultFunc = defaultSequenceFunction((seqIdx % formSequenceCount(legacyForm)) + 1, legacyForm);
 
                 newSequences.push({
                     number: seqNumber,
@@ -287,7 +290,7 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     }
 
     if (Array.isArray(story.sequences) && story.sequences.length > 0) {
-        story.sequences = normalizeSequences(story.sequences) as Sequence[];
+        story.sequences = normalizeSequences(story.sequences, formOf(story)) as Sequence[];
         story.sequences.forEach((seq, seqIdx) => {
             if (Array.isArray(seq.scenes)) {
                 seq.scenes = seq.scenes.map((sc, scIdx) =>
