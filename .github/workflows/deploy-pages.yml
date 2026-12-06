@@ -65,6 +65,12 @@ jobs:
           mkdir -p dist/download
           cp dist-singlefile/EllipsisProse-portable.html dist/download/EllipsisProse-portable.html
 
+      # Playable release tour page: <site>/tour/
+      - name: Add release tour video to the site
+        run: |
+          mkdir -p dist/tour
+          cp docs/media/index.html docs/media/release_video_poster.png docs/media/EllipsisProse_v2.3.0_Release.mp4 dist/tour/
+
       - name: Upload portable build
         uses: actions/upload-artifact@v4
         with:
