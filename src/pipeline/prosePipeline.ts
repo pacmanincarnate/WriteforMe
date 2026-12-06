@@ -33,6 +33,7 @@ import { isCastFieldLocked } from '@/domain/cast';
 import {
     buildUpcomingBoundaryGuardInfo,
     compileActiveState,
+    sceneThreadIds,
     ensureStoryMemory,
     formatContinuityLedgerForPrompt,
     getSequenceScenesList,
@@ -1338,7 +1339,8 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
             story: storyToUse as unknown as PipelineStory,
             seqIdx: seq,
             query: sceneQuery,
-            cast: activeCast.map((c) => asString(c.name)).filter(Boolean)
+            cast: activeCast.map((c) => asString(c.name)).filter(Boolean),
+            threads: sceneThreadIds(scene)
         });
 
         const dynamicExclusions = [

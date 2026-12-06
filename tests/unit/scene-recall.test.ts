@@ -4,6 +4,8 @@ import {
     formatRecalledScenes,
     rankSceneRecall,
     sceneRecallCandidates,
+    sceneThreadIds,
+    sharedThreadsByScene,
     upsertSceneMemoryDelta
 } from '@/domain/continuity';
 import { buildProseContext } from '@/pipeline/proseContext';
@@ -59,6 +61,49 @@ describe('scene recall ranking', () => {
         const text = formatRecalledScenes([{ entry: market, score: 0.9 }, { entry: debt, score: 0.5 }]);
         expect(text.split('\n')[0]).toBe(`- Scene 1.2 (The Loan; at Vell docks): ${debt.synopsis}`);
         expect(text.split('\n')[1]).toContain('Market Day');
+    });
+});
+
+describe('plot threads', () => {
+    it('reads thread ids from a blueprint, without repeats', () => {
+        expect(
+            sceneThreadIds({ thread_storylines: [{ thread_id: 'T2' }, { thread_id: ' T1 ' }], active_thread_ids: ['T1', 'T3'] })
+        ).toEqual(['T2', 'T1', 'T3']);
+        expect(sceneThreadIds(null)).toEqual([]);
+    });
+
+    it('recalls an earlier step of the same thread that nothing else matched, and names the thread', () => {
+        const blueprints: Record<string, unknown> = { [debt.key]: { active_thread_ids: ['T2'] }, [market.key]: { active_thread_ids: ['T1'] } };
+        const shared = sharedThreadsByScene((key) => blueprints[key], [debt, market], ['T2']);
+        expect([...shared.keys()]).toEqual([debt.key]);
+
+        const ranked = rankSceneRecall([debt, market], { sharedThreads: shared });
+        expect(ranked.map((r) => r.entry.title)).toEqual(['The Loan']);
+        expect(formatRecalledScenes(ranked, new Map([['T2', "Kai's debt"]]))).toContain("[thread: Kai's debt]");
+    });
+
+    it('ranks a thread step above an equally relevant scene off the thread', () => {
+        const a = note(0, 0, 'A', 'x');
+        const b = note(0, 1, 'B', 'x');
+        const ranked = rankSceneRecall([a, b], {
+            byMeaning: new Map([[a.key, 0.6], [b.key, 0.6]]),
+            sharedThreads: new Map([[b.key, ['T1']]])
+        });
+        expect(ranked[0].entry.title).toBe('B');
+    });
+
+    it('finds thread steps through the story outline', async () => {
+        const text = await recallEarlierScenes(
+            { getEmbeddingService: () => null },
+            {
+                story: { id: 's1', story_memory: memory, threads: [{ id: 'T2', name: "Kai's debt" }], scenes: { '0': [{}, { active_thread_ids: ['T2'] }, {}] } },
+                seqIdx: 1,
+                query: 'A quiet dinner',
+                cast: [],
+                threads: ['T2']
+            }
+        );
+        expect(text).toContain("(The Loan; at Vell docks) [thread: Kai's debt]");
     });
 });
 

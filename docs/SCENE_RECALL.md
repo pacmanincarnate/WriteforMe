@@ -19,15 +19,25 @@ detail is still there to be found.
    every scene in earlier sequences: by words always, and by meaning when an embedding provider is
    set. The current sequence is skipped because Story So Far still lists its scenes one by one.
 3. `rankSceneRecall` (`src/domain/continuity/sceneRecall.ts`) keeps only relevant scenes, then
-   orders them by relevance (0.7), importance (0.2) and shared cast (0.1). Recency earns nothing:
-   recent scenes are the ones Story So Far still spells out.
-4. The best 6 go into the writing prompt in story order, right after Story So Far:
+   orders them by relevance (0.7), importance (0.2), shared plot threads (0.15) and shared cast
+   (0.1). Recency earns nothing: recent scenes are the ones Story So Far still spells out.
+4. The best 8 go into the writing prompt in story order, right after Story So Far:
 
 ```
 <earlier_scenes_this_one_builds_on>
-- Scene 1.2 (The Loan; at Vell docks): Kai borrowed forty crowns from the river guild...
+- Scene 1.2 (The Loan; at Vell docks) [thread: Kai's debt]: Kai borrowed forty crowns...
 </earlier_scenes_this_one_builds_on>
 ```
+
+## Plot threads
+
+The outline already says which threads each scene moves (`thread_storylines` and
+`active_thread_ids` on its blueprint). An earlier scene that moves a thread the new scene also
+moves counts as relevant even when neither search matched it, and ranks higher. So a payoff scene
+is handed the steps of its setup in order, each labelled with the thread's name.
+
+The threads are read from the outline at recall time, not stored on the scene note, so they follow
+edits to the outline and work for scenes written before this existed.
 
 ## The index
 

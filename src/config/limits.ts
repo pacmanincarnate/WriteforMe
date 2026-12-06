@@ -75,7 +75,7 @@ export const RAG_LIMITS = {
 /** Recalling earlier scenes for the scene being written. See docs/SCENE_RECALL.md. */
 export const SCENE_RECALL = {
     /** Earlier scenes added to the writing prompt. */
-    limit: 6,
+    limit: 8,
     /** Cosine similarity an earlier scene needs to count as relevant by meaning. */
     minSimilarity: 0.5,
     /** Word-search score (0 to 1) an earlier scene needs to count as relevant by words. */
@@ -85,7 +85,9 @@ export const SCENE_RECALL = {
     bothBonus: 0.05,
     /** Used for scenes written before importance was recorded. */
     defaultImportance: 5,
-    weights: { relevance: 0.7, importance: 0.2, cast: 0.1 },
+    /** Relevance of an earlier step of a thread the new scene moves, when nothing else matched it. */
+    threadRelevance: 0.5,
+    weights: { relevance: 0.7, importance: 0.2, cast: 0.1, thread: 0.15 },
     /** Scene notes embedded per scene written, so a long imported story indexes over a few scenes. */
     indexBatch: 40,
     indexConcurrency: 4
