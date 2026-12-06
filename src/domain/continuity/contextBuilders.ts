@@ -4,7 +4,6 @@
  */
 
 import { cleanCharacterNames } from './characterNames';
-import { formatSequenceCraftGuideXml } from '@/config';
 import type { CastMember, Story } from '@/types';
 import {
     STOPWORDS,
@@ -16,8 +15,12 @@ import {
     buildGenreToneBlocks,
     buildRelationshipFrictionBlock,
     buildStoryInfoBlock,
+    formActForSequence,
+    formOf,
     formatLoreForPrompt,
     formatSceneSummary,
+    formatSequenceCraftGuideXml,
+    formatStoryFormXml,
     getAuthorNoteXml,
     sanitizeStoryContextForPosition
 } from '@/domain/story';
@@ -41,9 +44,10 @@ export function buildSequencePromptContext(
     const rels =
         nextRels || (storyToUse.relationships as Record<string, Record<string, unknown>> | undefined) || {};
     const acts = (actsData || storyToUse.acts || []) as Array<Record<string, unknown>>;
+    const form = formOf(storyToUse);
     const sanitizedStory = sanitizeStoryContextForPosition(
         storyToUse,
-        Math.ceil(Number(currentSeqNum || 1) / 2.5),
+        formActForSequence(form, Number(currentSeqNum || 1)),
         Number(currentSeqNum || 1)
     );
     const loreBlocks = formatLoreForPrompt(sanitizedStory.world_primer, relevantLore);
@@ -128,7 +132,9 @@ ${acts
 </act_descriptions>
 ${getAuthorNoteXml(sanitizedStory)}
 
-${formatSequenceCraftGuideXml()}`;
+${formatStoryFormXml(form)}
+
+${formatSequenceCraftGuideXml(form)}`;
 }
 
 /** Extracts the trailing `wordLimit` words of a prose string or entry object. */

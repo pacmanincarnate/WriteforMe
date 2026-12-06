@@ -21,6 +21,8 @@ export interface FormSequence {
     title: string;
     /** What the sequence must do. Shown to the planners. */
     function: string;
+    /** One line on how to deliver it. Shown to the planners after the function. */
+    guidance?: string;
     role?: FormSequenceRole;
     /** Share of the story's length. The shares of a form add up to 1. */
     weight: number;

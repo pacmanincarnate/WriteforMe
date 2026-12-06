@@ -10,13 +10,9 @@ import { describe, expect, it } from 'vitest';
  * work. Remove a file from the list when it is clean; never add one.
  */
 const PENDING = new Set([
-    // Planner prompts, critics, repair of cut-off replies and gate text.
-    'src/pipeline/arcAndActs.ts',
-    'src/prompts/tiers/structure.ts',
+    // Craft text for the scene in hand.
     'src/prompts/tiers/continuity.ts',
     'src/config/narrativeStructurePrompts.ts',
-    'src/config/pipelineSteps.ts',
-    'src/domain/validation/completenessNormalizers.ts',
     // Bookends, series and serial.
     'src/prompts/tiers/bookends.ts',
     'src/domain/series/threads.ts',

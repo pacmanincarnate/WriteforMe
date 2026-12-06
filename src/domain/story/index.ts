@@ -21,3 +21,4 @@ export * from './relationshipGraph';
 export * from './narration';
 export * from './bookends';
 export * from './form';
+export * from './formPrompt';
