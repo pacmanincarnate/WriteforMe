@@ -12,7 +12,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
             title: "Feminine given names",
             severity: "hard",
             match: "name",
-            note: "Hard ban. Matches the name and obvious derivatives (prefix match).",
+            note: "Matches the name and obvious derivatives (prefix match).",
             items: [
                 "Elara", "Lyra", "Seraphina", "Aria", "Elowen", "Isolde", "Aurelia",
                 "Liora", "Lirael", "Seren", "Thalia", "Selene", "Celeste", "Astra",
@@ -26,7 +26,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
             title: "Masculine given names",
             severity: "hard",
             match: "name",
-            note: "Hard ban. Prefix match covers Kaelen, Kaelith, Dravenor.",
+            note: "Prefix match covers Kaelen, Kaelith, Dravenor.",
             items: [
                 "Kael", "Cael", "Caspian", "Lysander", "Cassian", "Evander", "Alaric",
                 "Soren", "Dorian", "Orion", "Zephyr", "Corvin", "Torin", "Riven",
@@ -64,7 +64,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
             title: "Ordinary words used as names",
             severity: "hard",
             match: "name",
-            note: "Hard ban as names. Matched only when capitalized mid-sentence, so ordinary use of the word passes.",
+            note: "As names: matched only when capitalized mid-sentence, so ordinary use of the word passes.",
             items: [
                 "Ash", "Storm", "Shadow", "Rain", "Sky", "Ever", "Haven", "Indigo",
                 "Zen", "Arden", "Echo", "Sage", "Phoenix", "Rook", "Raven", "Willow",
@@ -378,7 +378,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
             title: "Assistant and service-desk voice",
             severity: "hard",
             match: "phrase",
-            note: "Hard ban in fiction narration. Conversational items ignore quoted character dialogue.",
+            note: "In fiction narration. Conversational items ignore quoted character dialogue.",
             items: [
                 "Great question", "I hope this helps", "Feel free to", "Certainly!",
                 "Absolutely!", "Of course!", "As an AI", "I'd be happy to",
@@ -461,7 +461,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
             title: "Custom User Rules",
             severity: "flag",
             match: "phrase",
-            note: "User-defined words and phrases (defaults to flag; switch to Hard if you want every hit rewritten).",
+            note: "User-defined words and phrases (Flag by default; Auto-Fix rewrites every hit).",
             items: []
         }
     ],

@@ -32,6 +32,7 @@ import {
     type WorldUpdatesPayload
 } from '@/domain/continuity';
 import { isCastFieldLocked, sanitizeInterviewTranscript } from '@/domain/cast';
+import { nameAuditMode } from '@/domain/checks/checkMode';
 import { computeChangeRatio, SURGICAL_MAX_CHANGE_RATIO } from '@/domain/editing';
 import { characterSheetBlock } from '@/domain/imports';
 import { createStoryNameRoll } from './nameBank';
@@ -480,6 +481,17 @@ export async function repairBannedEntitiesWithAI(
 ): Promise<RepairBannedEntitiesResult> {
     if (!Array.isArray(violations) || violations.length === 0) {
         return { renameMap: {}, usedFallback: false, remainingViolations: [] };
+    }
+    // Set to Flag: name them in the log and rename nothing. Every caller treats an empty map as "no change".
+    if (nameAuditMode(ctx.getSlopConfig()) === 'flag') {
+        const names = [...new Set(violations.map((v) => String(v.name || '').trim()).filter(Boolean))];
+        ctx.logPipelineValidation('Stock Names', false, violations.map((v) => `${v.name}: ${v.reason}`), null, {
+            tierName: 'Stock Names',
+            type: 'name_audit',
+            actionTaken: 'Flag only: the names are kept as written.'
+        });
+        ctx.showToast(`Stock names kept as written: ${names.join(', ')}`, 'warning', { goTo: 'logs' });
+        return { renameMap: {}, usedFallback: false, remainingViolations: violations.slice() };
     }
     const renameMap: Record<string, string> = {};
     const usedNamesLower = new Set(

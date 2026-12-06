@@ -9,6 +9,7 @@ import {
     Check,
     ChevronDown,
     ChevronRight,
+    ChoiceBar,
     Download,
     Edit3,
     Icon,
@@ -18,12 +19,25 @@ import {
     Upload,
     X
 } from '@/components';
-import { AVAILABLE_ICONS } from '@/config';
+import { AVAILABLE_ICONS, VIEW_LABELS } from '@/config';
+import {
+    CHECK_MODE_CHOICES,
+    SLOP_SEVERITY_CHOICES,
+    nameAuditMode,
+    nameAuditSwitches,
+    type CheckMode
+} from '@/domain/checks/checkMode';
 import { DEFAULT_SLOP_CONFIG, buildEffectiveSlopData } from '@/domain/slop';
 import { SettingsAutopilotLimits } from './SettingsAutopilotLimits';
 import { SettingsFeatureOptions } from './SettingsFeatureOptions';
 import type { SlopSeverity } from '@/types';
 import type { SettingsPipelineTabProps } from './types';
+
+const STOCK_NAMES_TITLE = 'Stock Names & Places';
+const STOCK_NAMES_HELP: Record<Exclude<CheckMode, 'off'>, string> = {
+    flag: `Stock and overused names are noted in the ${VIEW_LABELS.logs} and kept.`,
+    fix: 'Stock and overused names are replaced before writing.'
+};
 
 interface SlopManagerEntry {
     id: string;
@@ -112,6 +126,8 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
             desc: 'Your custom words & phrases filtered across generation, review, and editorial telemetry.'
         }
     ];
+
+    const stockNamesMode = nameAuditMode(slopConfig);
 
     const setEmDashMode = (mode: 'off' | 'density' | 'strict') => {
         const mappedSev: SlopSeverity = mode === 'off' ? 'off' : mode === 'strict' ? 'hard' : 'flag';
@@ -562,9 +578,9 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                     </div>
                     <p className="text-xs text-ink-500">
                         {effSlop.categories.length} categories and {effSlop.patterns.length} patterns
-                        {importedPackName ? `, from the pack ${importedPackName}` : ''}. Hard defects always
-                        trigger surgical cleanup; Flag hits escalate when clustered (2+ in a paragraph or 3+ per
-                        scene) or in final 2 scene-closer sentences.
+                        {importedPackName ? `, from the pack ${importedPackName}` : ''}. Auto-Fix hits are
+                        always cleaned up; Flag hits only when clustered (2+ in a paragraph or 3+ per scene) or in
+                        the final 2 sentences of a scene.
                     </p>
                 </div>
 
@@ -590,25 +606,22 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                         </div>
                     </label>
 
-                    <label className="flex items-start gap-2.5 p-3 rounded-xl bg-wash border border-edge cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={slopConfig?.enableUpstreamNameAudit !== false}
-                            onChange={(e) =>
-                                setSlopConfig((prev) => ({
-                                    ...(prev || DEFAULT_SLOP_CONFIG),
-                                    enableUpstreamNameAudit: e.target.checked
-                                }))
+                    <div className="p-3 rounded-xl bg-wash border border-edge space-y-2">
+                        <div className="text-xs font-bold text-ink-900">{STOCK_NAMES_TITLE}</div>
+                        <ChoiceBar
+                            fill
+                            size="sm"
+                            name={STOCK_NAMES_TITLE}
+                            value={stockNamesMode}
+                            options={CHECK_MODE_CHOICES}
+                            onChange={(mode) =>
+                                setSlopConfig((prev) => ({ ...(prev || DEFAULT_SLOP_CONFIG), ...nameAuditSwitches(mode) }))
                             }
-                            className="mt-0.5 accent-[#9A7432]"
                         />
-                        <div>
-                            <div className="text-xs font-bold text-ink-900">Upstream Name &amp; Place Auto-Rename</div>
-                            <div className="text-[0.6875rem] text-ink-500 mt-0.5">
-                                Auto-replace stock/overdrawn names at cast &amp; scene spawn before writing.
-                            </div>
-                        </div>
-                    </label>
+                        {stockNamesMode !== 'off' && (
+                            <div className="text-[0.6875rem] text-ink-500">{STOCK_NAMES_HELP[stockNamesMode]}</div>
+                        )}
+                    </div>
 
                     <label className="flex items-start gap-2.5 p-3 rounded-xl bg-wash border border-edge cursor-pointer">
                         <input
@@ -843,33 +856,14 @@ export const SettingsPipelineTab: React.FC<SettingsPipelineTabProps> = ({
                                                             </div>
                                                         </div>
 
-                                                        {/* Hard / Flag / Off Severity Toggle */}
-                                                        <div className="inline-flex items-center rounded-lg border border-edge bg-inset p-0.5 shrink-0 self-start sm:self-center">
-                                                            {(['hard', 'flag', 'off'] as const).map((sevOpt) => {
-                                                                const isAct = entry.severity === sevOpt;
-                                                                const actClass =
-                                                                    sevOpt === 'hard'
-                                                                        ? 'bg-blush-tint text-blush-700 border border-blush-edge font-bold'
-                                                                        : sevOpt === 'flag'
-                                                                          ? 'bg-gold/20 text-gold-ink border border-gold/40 font-bold'
-                                                                          : 'bg-surface text-ink-600 border border-edge-strong font-bold';
-                                                                return (
-                                                                    <button
-                                                                        key={sevOpt}
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            handleSeverityPill(entry.id, sevOpt)
-                                                                        }
-                                                                        className={`px-2 py-0.5 rounded text-[0.625rem] font-mono uppercase cursor-pointer transition-all ${
-                                                                            isAct
-                                                                                ? actClass
-                                                                                : 'text-ink-400 hover:text-ink-800'
-                                                                        }`}
-                                                                    >
-                                                                        {sevOpt}
-                                                                    </button>
-                                                                );
-                                                            })}
+                                                        <div className="shrink-0 self-start sm:self-center">
+                                                            <ChoiceBar
+                                                                size="sm"
+                                                                name={entry.title}
+                                                                value={entry.severity}
+                                                                options={SLOP_SEVERITY_CHOICES}
+                                                                onChange={(sev) => handleSeverityPill(entry.id, sev)}
+                                                            />
                                                         </div>
                                                     </div>
 

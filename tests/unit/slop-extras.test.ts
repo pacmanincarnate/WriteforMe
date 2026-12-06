@@ -166,7 +166,7 @@ describe('the writer prompt', () => {
     };
 
     it('names the phrases recent scenes keep reusing, and not the cast', () => {
-        useFeatureOptionsStore.getState().setOption('phraseHabitWatch', true);
+        useFeatureOptionsStore.getState().setOption('phraseHabitWatch', 'fix');
         const prompt = buildProseContext({ storyToUse: story as never, seq: 0, s: 3 });
         expect(prompt).toContain('<phrase_habits>');
         expect(prompt).toContain('"something like relief" (3 of the last 3 scenes)');
@@ -174,9 +174,9 @@ describe('the writer prompt', () => {
     });
 
     it('says nothing when the option is off or nothing repeats', () => {
-        useFeatureOptionsStore.getState().setOption('phraseHabitWatch', false);
+        useFeatureOptionsStore.getState().setOption('phraseHabitWatch', 'off');
         expect(buildProseContext({ storyToUse: story as never, seq: 0, s: 3 })).not.toContain('<phrase_habits>');
-        useFeatureOptionsStore.getState().setOption('phraseHabitWatch', true);
+        useFeatureOptionsStore.getState().setOption('phraseHabitWatch', 'fix');
         expect(buildProseContext({ storyToUse: story as never, seq: 0, s: 1 })).not.toContain('<phrase_habits>');
     });
 });

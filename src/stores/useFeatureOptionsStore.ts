@@ -1,11 +1,12 @@
 /**
  * @module stores/useFeatureOptionsStore
- * Switches for optional pipeline safeguards. One persisted object, so a new option needs no
+ * Options for optional pipeline safeguards. One persisted object, so a new option needs no
  * new storage key or shell wiring: the pipeline reads `getFeatureOptions()`, Settings writes
  * through the store.
  */
 
 import { isCharacterLinesMode, type CharacterLinesMode } from '@/domain/cast/characterLines';
+import { checkModeFromStored, type CheckMode } from '@/domain/checks/checkMode';
 import { create } from 'zustand';
 import { STORAGE_KEYS } from '@/config';
 import {
@@ -18,11 +19,11 @@ import { readStorageJson, writeStorageValue } from './storageHelpers';
 
 export interface FeatureOptions {
     /** After a scene is written, one extra call reads it for unrevealed secrets told in other words. */
-    secretLeakCheck: boolean;
-    /** Tell the writer which phrases the last few scenes keep reusing, so it stops. */
-    phraseHabitWatch: boolean;
-    /** When a new scene names someone the record holds dead, have those paragraphs checked and put right. */
-    deadCharacterCheck: boolean;
+    secretLeakCheck: CheckMode;
+    /** Find the phrases the last few scenes keep reusing; 'fix' tells the writer to stop. */
+    phraseHabitWatch: CheckMode;
+    /** When a new scene names someone the record holds dead; 'fix' has those paragraphs put right. */
+    deadCharacterCheck: CheckMode;
     /** Hold lore the model adds by itself for the author to approve, instead of adding it at once. */
     reviewNewLore: boolean;
     /** Ask the main characters in a scene for their own lines before it is written: 'off', 'key' or 'all'. */
@@ -38,9 +39,9 @@ export interface FeatureOptions {
 }
 
 export const DEFAULT_FEATURE_OPTIONS: FeatureOptions = {
-    secretLeakCheck: true,
-    phraseHabitWatch: true,
-    deadCharacterCheck: true,
+    secretLeakCheck: 'fix',
+    phraseHabitWatch: 'fix',
+    deadCharacterCheck: 'fix',
     reviewNewLore: false,
     characterLines: 'off',
     bookendsOutline: false,
@@ -48,6 +49,9 @@ export const DEFAULT_FEATURE_OPTIONS: FeatureOptions = {
     autopilotTokenCap: 0,
     autopilotSpendCap: 0
 };
+
+/** The options that are a check mode. Stored as true/false before they had a Flag state. */
+const CHECK_MODE_KEYS = ['secretLeakCheck', 'phraseHabitWatch', 'deadCharacterCheck'] as const;
 
 export function normalizeFeatureOptions(raw: unknown): FeatureOptions {
     const next: FeatureOptions = { ...DEFAULT_FEATURE_OPTIONS };
@@ -57,6 +61,9 @@ export function normalizeFeatureOptions(raw: unknown): FeatureOptions {
         if (typeof source[key] === typeof DEFAULT_FEATURE_OPTIONS[key]) {
             (next as unknown as Record<string, unknown>)[key] = source[key];
         }
+    });
+    CHECK_MODE_KEYS.forEach((key) => {
+        next[key] = checkModeFromStored(source[key], DEFAULT_FEATURE_OPTIONS[key]);
     });
     if (!isAutopilotPauseAt(next.autopilotPauseAt)) next.autopilotPauseAt = 'never';
     if (!isCharacterLinesMode(next.characterLines)) next.characterLines = 'off';
