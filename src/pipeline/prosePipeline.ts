@@ -42,7 +42,7 @@ import {
 import { isRevealDueThisBook, isSeriesStory } from '@/domain/series';
 import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildLengthMandateBlock,
     computeSceneWordTarget,
     contentDialXml,
@@ -389,7 +389,7 @@ export async function writeSceneProse(
     const sequencesArr = asArray<Record<string, unknown>>(storyToUse.sequences);
     const sequenceData = sequencesArr[seq] || {
         number: seq + 1,
-        parent_act: actForSequence(seq + 1)
+        parent_act: actForSequence(seq + 1, formOf(storyToUse))
     };
     const actsArr = asArray<Record<string, unknown>>(storyToUse.acts);
     const actData =
@@ -405,7 +405,7 @@ export async function writeSceneProse(
         mode: 'novel',
         phase: 4,
         elementType: 'scene',
-        actNumber: parseActNumber(sequenceData?.parent_act, actForSequence(seq + 1)),
+        actNumber: parseActNumber(sequenceData?.parent_act, actForSequence(seq + 1, formOf(storyToUse))),
         seqIdx: seq,
         seqNumber: initSeqNum,
         seqTitle: asString(sequenceData?.title) || `Sequence ${seq + 1}`,

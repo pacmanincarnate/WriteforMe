@@ -4,7 +4,15 @@
  * and aggregate story progress metrics.
  */
 
-import type { ProseEntry, SceneBlueprint, Sequence, Story } from '@/types';
+import type { ProseEntry, SceneBlueprint, Sequence, Story, StoryForm } from '@/types';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import {
+    formOf,
+    formSequenceCount,
+    formSequenceWeights,
+    formSequenceWithRole,
+    isFinalActSequence
+} from './form';
 
 export interface BookTypeSpec {
     label: string;
@@ -22,7 +30,6 @@ export const LENGTH_CONTROL = {
         full_length: { label: 'Full Length', words: 100000, sceneFloor: 3 },
         epic: { label: 'Epic', words: 200000, sceneFloor: 4 }
     } as Record<string, BookTypeSpec>,
-    SEQUENCE_WEIGHTS: [0.1, 0.11, 0.13, 0.15, 0.13, 0.14, 0.15, 0.09],
     DEADBAND: 0.03,
     KP: 0.7,
     MAX_HORIZON_SHARE: 0.4,
@@ -103,6 +110,16 @@ export interface StoryProgressMetrics {
 }
 
 /**
+ * A book type's scene floor is set per sequence of the default form. A form with more sequences
+ * gets a lower floor per sequence and one with fewer gets a higher one, so the floor for the
+ * whole story stays the same. Never under 1.
+ */
+export function scaledSceneFloor(sceneFloor: number, form: StoryForm): number {
+    const scale = formSequenceCount(DEFAULT_STORY_FORM) / formSequenceCount(form);
+    return Math.max(1, Math.round(sceneFloor * scale));
+}
+
+/**
  * Pure measurement function: scans story prose without mutating state.
  */
 export function measureNovelLength(
@@ -112,15 +129,16 @@ export function measureNovelLength(
     const excludeId = options.excludeSceneId || null;
     let wordsWritten = 0;
     let scenesWritten = 0;
-    const perSequenceWords = [0, 0, 0, 0, 0, 0, 0, 0];
-    const perSequenceScenes = [0, 0, 0, 0, 0, 0, 0, 0];
-    const perSequenceUnwritten = [0, 0, 0, 0, 0, 0, 0, 0];
+    const seqCount = formSequenceCount(formOf(story));
+    const perSequenceWords: number[] = new Array(seqCount).fill(0);
+    const perSequenceScenes: number[] = new Array(seqCount).fill(0);
+    const perSequenceUnwritten: number[] = new Array(seqCount).fill(0);
     let biasRatio = LENGTH_CONTROL.BIAS_SEED;
 
     const scenesMap = (story?.scenes || {}) as Record<string, SceneBlueprint[]>;
     const proseMap = (story?.prose || {}) as Record<string, ProseEntry | string>;
 
-    for (let sq = 0; sq < 8; sq++) {
+    for (let sq = 0; sq < seqCount; sq++) {
         const seqScenes = scenesMap[`${sq}`] || scenesMap[sq] || [];
         if (Array.isArray(seqScenes)) {
             seqScenes.forEach((sc, scIdx) => {
@@ -182,14 +200,16 @@ export function computeSequenceLengthPlan(
     story: (Partial<Story> & Record<string, unknown>) | null | undefined,
     seqIdx: number | string = 0
 ): SequenceLengthPlan {
-    const safeSeq = Math.max(0, Math.min(7, parseInt(String(seqIdx), 10) || 0));
+    const form = formOf(story);
+    const seqCount = formSequenceCount(form);
+    const safeSeq = Math.max(0, Math.min(seqCount - 1, parseInt(String(seqIdx), 10) || 0));
     const targetWords = Math.max(
         10000,
         parseInt(String(story?.target_word_count || ''), 10) || LENGTH_CONTROL.DEFAULT_TARGET_WORDS
     );
     const bookTypeKey = story?.book_type || 'popular';
     const bookTypeConfig = LENGTH_CONTROL.BOOK_TYPES[bookTypeKey] || LENGTH_CONTROL.BOOK_TYPES.popular;
-    const weights = LENGTH_CONTROL.SEQUENCE_WEIGHTS;
+    const weights = formSequenceWeights(form);
 
     const measure = measureNovelLength(story);
     const r = measure.biasRatio;
@@ -215,7 +235,7 @@ export function computeSequenceLengthPlan(
     }
 
     let remainingWeight = 0;
-    for (let i = safeSeq; i < 8; i++) {
+    for (let i = safeSeq; i < seqCount; i++) {
         remainingWeight += weights[i];
     }
     const currentWeight = weights[safeSeq];
@@ -228,7 +248,7 @@ export function computeSequenceLengthPlan(
         m = 1.0 - (LENGTH_CONTROL.KP * filteredDrift * horizonShare) / sequenceBudgetIdeal;
     }
 
-    if (safeSeq >= 6) {
+    if (isFinalActSequence(form, safeSeq + 1)) {
         m = Math.max(m, LENGTH_CONTROL.ACT_III_MIN_MULTIPLIER);
     }
 
@@ -261,9 +281,12 @@ export function computeSequenceLengthPlan(
     const idealScenesRaw = adjustedSeqBudget / Math.max(500, sceneWordTarget * r);
     const idealScenes = Math.max(1, Math.round(idealScenesRaw));
 
-    let baseFloor = bookTypeConfig.sceneFloor || 3;
-    if (safeSeq === 6) baseFloor = Math.max(baseFloor, LENGTH_CONTROL.CLIMAX_MIN_SCENES);
-    else if (safeSeq === 7) baseFloor = Math.max(baseFloor, LENGTH_CONTROL.RESOLUTION_MIN_SCENES);
+    let baseFloor = scaledSceneFloor(bookTypeConfig.sceneFloor || 3, form);
+    if (safeSeq + 1 === formSequenceWithRole(form, 'climax')) {
+        baseFloor = Math.max(baseFloor, LENGTH_CONTROL.CLIMAX_MIN_SCENES);
+    } else if (safeSeq + 1 === formSequenceWithRole(form, 'resolution')) {
+        baseFloor = Math.max(baseFloor, LENGTH_CONTROL.RESOLUTION_MIN_SCENES);
+    }
 
     const floor = Math.max(baseFloor, idealScenes - 2);
     const rangeMin = Math.max(floor, idealScenes - 1);
@@ -343,7 +366,8 @@ export function computeSceneWordTarget(
     seqIdx: number | string = 0,
     sceneIdx: number | string = 0
 ): SceneWordTarget {
-    const safeSeq = Math.max(0, Math.min(7, parseInt(String(seqIdx), 10) || 0));
+    const form = formOf(story);
+    const safeSeq = Math.max(0, Math.min(formSequenceCount(form) - 1, parseInt(String(seqIdx), 10) || 0));
     const safeSc = Math.max(0, parseInt(String(sceneIdx), 10) || 0);
 
     const lcSeqs = (story?.length_control as { sequences?: SequenceLengthPlan[] } | undefined)?.sequences;
@@ -356,7 +380,7 @@ export function computeSceneWordTarget(
     const r = seqPlan.biasRatio || measure.biasRatio || 1.15;
     const seqBudget =
         seqPlan.sequenceBudget ||
-        LENGTH_CONTROL.DEFAULT_TARGET_WORDS * (LENGTH_CONTROL.SEQUENCE_WEIGHTS[safeSeq] || 0.125);
+        LENGTH_CONTROL.DEFAULT_TARGET_WORDS * (formSequenceWeights(form)[safeSeq] || 1 / formSequenceCount(form));
     const wordsWrittenInSeq = measure.perSequenceWords[safeSeq] || 0;
     const remainingBudget = Math.max(1000, seqBudget - wordsWrittenInSeq);
 

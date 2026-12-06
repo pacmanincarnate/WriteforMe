@@ -34,7 +34,7 @@ import {
     extractCandidatePlaceNames as domainExtractCandidatePlaceNames
 } from '@/domain/slop';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildSceneCountTargetBlock,
     computeSequenceLengthPlan,
     formatLoreForPrompt,
@@ -111,7 +111,7 @@ export async function generateScenes(
             mode: 'novel',
             phase: 3,
             elementType: 'sequence',
-            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1)),
+            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1, formOf(storyToUse))),
             seqIdx,
             seqNumber: currentSeqNum,
             seqTitle: asString(currentSequence.title) || `Sequence ${seqIdx + 1}`,
@@ -690,7 +690,7 @@ export async function generateScenes(
             const liveSeqNum = Number(liveSequence.number || currentSeqNum);
             const sanitizedRosterStory = sanitizeStoryContextForPosition(
                 liveStoryForScenes as Partial<Story> & Record<string, unknown>,
-                Number(liveSequence.parent_act || actForSequence(liveSeqNum)),
+                Number(liveSequence.parent_act || actForSequence(liveSeqNum, formOf(liveStoryForScenes))),
                 liveSeqNum
             );
             const rosterCastList = asArray<CastMember & Record<string, unknown>>(sanitizedRosterStory.cast);
@@ -1128,7 +1128,7 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
             const nextMemory = pruneStoryMemoryForSequence(
                 prev.story_memory,
                 seqIdx,
-                resolveSequenceParentAct(currentSequence, seqIdx)
+                resolveSequenceParentAct(currentSequence, seqIdx, formOf(prev))
             );
             const nextSoFar = renderStorySoFar(nextMemory, {
                 ...prev,

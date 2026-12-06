@@ -6,7 +6,14 @@
  * Sequence Scene Weaving (+ background prefetch) -> Scene Prose Writing -> Editorial Harness.
  */
 
-import { computePacingRanges, LENGTH_CONTROL, normalizeSequences } from '@/domain/story';
+import {
+    computePacingRanges,
+    formOf,
+    LENGTH_CONTROL,
+    normalizeSequences,
+    storyActCount,
+    storySequenceCount
+} from '@/domain/story';
 import { isModelStop } from '@/services/llm';
 import { storyStore } from '@/services/storage';
 import { isLocalProvider, type Sequence } from '@/types';
@@ -219,7 +226,7 @@ export async function runContinuousAutopilotStep(
     const sequencesList = asArray<Record<string, unknown>>(currentStory.sequences);
     if (sequencesList.length === 0) {
         if (!ctx.isAutopilotProtectedView?.()) ctx.setView?.('structure');
-        if (asArray(currentStory.acts).length >= 3) {
+        if (asArray(currentStory.acts).length >= storyActCount(currentStory)) {
             ctx.setLoadingStep('Autopilot: Weaving Sequences...');
             currentStory = (await generateSequences(ctx, currentStory, true)) || currentStory;
         } else {
@@ -240,12 +247,13 @@ export async function runContinuousAutopilotStep(
         await new Promise((resolve) => setTimeout(resolve, 3000));
         ctx.setLoading(false);
         return true;
-    } else if (sequencesList.length < 8) {
+    } else if (sequencesList.length < storySequenceCount(currentStory)) {
         const prevSeqLen = sequencesList.length;
         currentStory = ctx.setStory((prev) => ({
             ...prev,
             sequences: normalizeSequences(
-                asArray<Sequence>(prev.sequences || currentStory.sequences)
+                asArray<Sequence>(prev.sequences || currentStory.sequences),
+                formOf(prev)
             )
         }));
         const savedId = asString(currentStory.id);
@@ -528,7 +536,7 @@ export async function runContinuousAutopilotStep(
     }
 
     const postSeqs = asArray(currentStory.sequences);
-    if (postSeqs.length < 8) {
+    if (postSeqs.length < storySequenceCount(currentStory)) {
         console.warn(`[Autopilot] Completion halted: sequences length is ${postSeqs.length}`);
         ctx.setContinuousAutopilot?.(false);
         if (continuousRef) continuousRef.current = false;

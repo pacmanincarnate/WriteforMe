@@ -506,6 +506,8 @@ describe('Phase 5F: WriterView and PipelineView', () => {
             interviewedCount: 2,
             actsCount: 1,
             seqCount: 1,
+            formActCount: 3,
+            formSeqCount: 8,
             wovenSeqCount: 1,
             editorialDone: false,
             enableEditorialHarness: true,

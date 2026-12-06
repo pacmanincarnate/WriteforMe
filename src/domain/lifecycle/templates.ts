@@ -48,7 +48,7 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     };
 }
 
-/** Creates a blank canonical 8-sequence story object initialized with an empty GESM graph. */
+/** Creates a blank canonical story object initialized with an empty GESM graph. */
 export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTemplate {
     return {
         id: id || 'story_default',
