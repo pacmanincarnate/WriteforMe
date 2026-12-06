@@ -11,9 +11,9 @@ import {
 } from '@/prompts';
 
 describe('Prompt Registry & Protocol Builders', () => {
-    it('exports all 61 canonical prompt keys with non-empty strings', () => {
+    it('exports all 62 canonical prompt keys with non-empty strings', () => {
         const keys = Object.keys(PROMPTS);
-        expect(keys).toHaveLength(61);
+        expect(keys).toHaveLength(62);
         for (const key of keys) {
             const val = PROMPTS[key as keyof typeof PROMPTS];
             expect(typeof val).toBe('string');

@@ -51,6 +51,15 @@ export interface CastTimelineEntry {
     source?: 'user' | 'init' | 'archivist';
 }
 
+/** A short standing summary of a character's older story events. See docs/CHARACTER_HISTORY.md. */
+export interface CastEventsDigest {
+    text: string;
+    /** Coordinate of the last story event folded into `text`; later events are listed after it. */
+    through: string;
+    /** How many events `text` stands for. */
+    count: number;
+}
+
 export interface CastDetails {
     deep_profile?: string;
     appearance?: string;
@@ -58,6 +67,7 @@ export interface CastDetails {
     story_events?: string;
     history_entries?: CastTimelineEntry[];
     story_event_entries?: CastTimelineEntry[];
+    story_events_digest?: CastEventsDigest;
     aliases?: unknown[];
     [key: string]: unknown;
 }
