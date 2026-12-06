@@ -29,7 +29,7 @@ import {
     type SceneRowData
 } from '@/components';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber, storySequenceCount } from '@/domain/story';
 import { parseMarkdown } from '@/utils';
 
 export interface StructureActItem {
@@ -287,7 +287,7 @@ export function StructureView({
                                 >
                                     <RefreshCw size={12} /> Recreate Acts
                                 </button>
-                                {(!story.sequences || story.sequences.length < 8) && (
+                                {(!story.sequences || story.sequences.length < storySequenceCount(story)) && (
                                     <button
                                         onClick={() => requestSequenceWeaving()}
                                         disabled={loading}
@@ -381,8 +381,8 @@ export function StructureView({
                                 const pAct = parseActNumber(
                                     seq.parent_act != null
                                         ? seq.parent_act
-                                        : actForSequence(seq.number || seq.origIdx + 1),
-                                    actForSequence(seq.origIdx + 1)
+                                        : actForSequence(seq.number || seq.origIdx + 1, formOf(story)),
+                                    actForSequence(seq.origIdx + 1, formOf(story))
                                 );
                                 return pAct === actNum;
                             });
@@ -477,7 +477,7 @@ export function StructureView({
                                             />{' '}
                                             {!story.sequences || story.sequences.length === 0
                                                 ? 'Weave Sequences'
-                                                : story.sequences.length < 8
+                                                : story.sequences.length < storySequenceCount(story)
                                                   ? 'Complete Sequences'
                                                   : 'Re-Weave Sequences'}
                                         </button>
@@ -1071,7 +1071,7 @@ export function StructureView({
                             Act{' '}
                             {parseActNumber(
                                 sequence.parent_act,
-                                actForSequence(sequence.number || selectedSequence + 1)
+                                actForSequence(sequence.number || selectedSequence + 1, formOf(story))
                             )}{' '}
                             — Sequence {sequence.number || selectedSequence + 1}
                         </span>

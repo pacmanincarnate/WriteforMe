@@ -14,7 +14,7 @@ import {
     type ContinuityStoryState
 } from '@/domain/continuity';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildGenreToneStyleBlocks,
     getSceneActiveCast,
     type ActiveCastMember
@@ -177,7 +177,7 @@ ${worldPrimerBlock}${storySoFarBlock}<continuity_ledger>
 ${formatContinuityLedgerForPrompt(storyState, {
     sequence: seqIdx + 1,
     scene: sceneIdx + 1,
-    act: sequence?.parent_act || actForSequence(seqIdx + 1),
+    act: sequence?.parent_act || actForSequence(seqIdx + 1, formOf(storyState)),
     sceneObj: scene,
     activeCast: profiles as unknown as ActiveCastMember[]
 })}

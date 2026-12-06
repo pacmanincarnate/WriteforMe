@@ -4,7 +4,7 @@
  * normalization, sequence insert/delete reindexing, and intentional overrides.
  */
 
-import type { BeatItem, CastMember, SceneBlueprint, Sequence, Story, ValueShift } from '@/types';
+import type { BeatItem, CastMember, SceneBlueprint, Sequence, Story, StoryForm, ValueShift } from '@/types';
 import { inferNarrativeModeForScene } from '@/config';
 import {
     STOPWORDS,
@@ -18,6 +18,7 @@ import {
 import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
 import { contentDialXml } from './contentDial';
 import { narrationSpecLines } from './narration';
+import { formActForSequence, formOf, formSequence, formSequenceCount } from './form';
 
 export interface CharacterArcEntry {
     char_id: string;
@@ -104,25 +105,18 @@ export interface EpistemicDeltaEntry {
     [key: string]: unknown;
 }
 
-export const SEQUENCE_DEFAULT_FUNCTIONS: readonly string[] = [
-    'Status Quo & Inciting Disruption',
-    'Predicament, Resistance & Lock-In',
-    'First Attempt & Early Friction',
-    'Escalating Tests & Midpoint Shift',
-    'Proactive Push & Counter-Pressure',
-    'Compounding Fallout & Lowest Point',
-    'Regroup, Renewed Resolve & Climax Threshold',
-    'Climax & Resonant Resolution'
-];
-
-export const SEQUENCE_ACT_MAP: readonly number[] = [1, 1, 2, 2, 2, 2, 3, 3];
-
 /**
- * Single source of truth for inferring a sequence's act when `parent_act` is absent.
- * Takes the 1-based sequence number; sequences beyond the 8-sequence model default to Act 3.
+ * Single source of truth for inferring a sequence's act when `parent_act` is absent. Takes the
+ * 1-based sequence number and the story's form (`formOf(story)`); a number past the end of the
+ * form belongs to its last act.
  */
-export function actForSequence(seqNumber: number): number {
-    return SEQUENCE_ACT_MAP[seqNumber - 1] || 3;
+export function actForSequence(seqNumber: number, form: StoryForm): number {
+    return formActForSequence(form, seqNumber);
+}
+
+/** What the form says a sequence is for, or a plain "Sequence N" past the end of the form. */
+export function defaultSequenceFunction(seqNumber: number, form: StoryForm): string {
+    return formSequence(form, seqNumber)?.function || `Sequence ${seqNumber}`;
 }
 
 /** Parses and normalizes act numbers from integers, strings, or Roman numerals. */
@@ -161,15 +155,15 @@ export function reindexStoryForSequenceInsert<T extends Partial<Story> & Record<
     const sequences: Array<Record<string, unknown> & { parent_act: number }> = original.map((seq, idx) => ({
         ...seq,
         parent_act: parseActNumber(
-            seq.parent_act != null ? seq.parent_act : actForSequence(idx + 1),
-            actForSequence(idx + 1)
+            seq.parent_act != null ? seq.parent_act : actForSequence(idx + 1, formOf(story)),
+            actForSequence(idx + 1, formOf(story))
         )
     }));
     sequences.splice(insertIdx, 0, {
         ...newSequence,
         parent_act: parseActNumber(
-            newSequence.parent_act != null ? newSequence.parent_act : actForSequence(insertIdx + 1),
-            actForSequence(insertIdx + 1)
+            newSequence.parent_act != null ? newSequence.parent_act : actForSequence(insertIdx + 1, formOf(story)),
+            actForSequence(insertIdx + 1, formOf(story))
         )
     });
 
@@ -232,7 +226,7 @@ export function reindexStoryForSequenceDelete<T extends Partial<Story> & Record<
     }
     const sequences = original.map((seq, idx) => ({
         ...seq,
-        parent_act: parseActNumber(seq.parent_act, actForSequence(idx + 1))
+        parent_act: parseActNumber(seq.parent_act, actForSequence(idx + 1, formOf(story)))
     }));
     sequences.splice(deleteIdx, 1);
 
@@ -1149,16 +1143,20 @@ export function getAuthorNoteXml(story: (Partial<Story> & Record<string, unknown
     return note + contentDialXml(story.content_dial);
 }
 
-/** Normalizes raw sequence array into a complete 8-sequence Frank Daniel structure. */
-export function normalizeSequences(rawSequences: unknown): NormalizedSequence[] {
+/**
+ * Normalizes a raw sequence array into the complete set of sequences the story's form calls for,
+ * filling any the array lacks from the form.
+ */
+export function normalizeSequences(rawSequences: unknown, form: StoryForm): NormalizedSequence[] {
     if (!rawSequences || !Array.isArray(rawSequences) || rawSequences.length === 0) {
         return [];
     }
     const result: NormalizedSequence[] = [];
-    for (let idx = 0; idx < 8; idx++) {
+    const count = formSequenceCount(form);
+    for (let idx = 0; idx < count; idx++) {
         const seqNum = idx + 1;
-        const defaultAct = actForSequence(seqNum);
-        const defaultFn = SEQUENCE_DEFAULT_FUNCTIONS[idx % 8] || `Sequence ${seqNum}`;
+        const defaultAct = actForSequence(seqNum, form);
+        const defaultFn = defaultSequenceFunction(seqNum, form);
 
         let seq = rawSequences.find(
             (s) =>
@@ -1249,8 +1247,8 @@ export function normalizeSequences(rawSequences: unknown): NormalizedSequence[] 
     return result;
 }
 
-/** Parses Sequence Agent XML output and normalizes it to 8 sequences. */
-export function parseSequencesXML(text: string): NormalizedSequence[] {
+/** Parses Sequence Agent XML output and normalizes it to the sequences of the story's form. */
+export function parseSequencesXML(text: string, form: StoryForm): NormalizedSequence[] {
     if (!text || typeof text !== 'string') return [];
     const sequencesMatch = /<sequences(?:\s+[^>]*)?>([\s\S]*?)<\/sequences>/i.exec(text);
     const sequencesXML = sequencesMatch ? sequencesMatch[1] : text;
@@ -1282,9 +1280,9 @@ export function parseSequencesXML(text: string): NormalizedSequence[] {
         }
 
         const parsedNum = parseInt(extractTag(seqData, 'number'), 10) || seqNumHint;
-        const defaultAct = actForSequence(parsedNum);
+        const defaultAct = actForSequence(parsedNum, form);
         const parsedAct = parseActNumber(extractTag(seqData, 'parent_act'), defaultAct);
-        const defaultFn = SEQUENCE_DEFAULT_FUNCTIONS[(parsedNum - 1) % 8] || `Sequence ${parsedNum}`;
+        const defaultFn = defaultSequenceFunction(parsedNum, form);
 
         return {
             id: String(parsedNum),
@@ -1327,7 +1325,7 @@ export function parseSequencesXML(text: string): NormalizedSequence[] {
         }
     }
 
-    return normalizeSequences(parsedSequences);
+    return normalizeSequences(parsedSequences, form);
 }
 
 /** Parses string/object value shifts (`"Calm -> Panic"`, JSON string, or `{ start_state, end_state }`). */

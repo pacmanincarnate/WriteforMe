@@ -7,6 +7,7 @@
 import type { CastMember, Story } from '@/types';
 import { TTS_PIPELINE_TIERS } from '@/config';
 import { LENGTH_CONTROL, computeSequenceLengthPlan } from './length';
+import { formActCount, formOf, formSequenceCount } from './form';
 import { actForSequence, parseActNumber } from './structure';
 
 export const AUDIO_PRODUCTION_STAGE_ORDER: readonly string[] = [
@@ -63,6 +64,9 @@ export interface NovelProgressEstimate {
     interviewedCount: number;
     actsCount: number;
     seqCount: number;
+    /** How many acts and sequences the story's form calls for. */
+    formActCount: number;
+    formSeqCount: number;
     wovenSeqCount: number;
     editorialDone: boolean;
     enableEditorialHarness: boolean;
@@ -389,10 +393,14 @@ export function computeNovelProgressEstimate(
         parseInt(String(story?.target_word_count || ''), 10) || defaultTargetWords
     );
 
-    const emptySequences: SequenceProgressItem[] = Array.from({ length: 8 }, (_, sq) => ({
+    const form = formOf(story);
+    const formActs = formActCount(form);
+    const formSeqs = formSequenceCount(form);
+
+    const emptySequences: SequenceProgressItem[] = Array.from({ length: formSeqs }, (_, sq) => ({
         index: sq,
         number: sq + 1,
-        actNumber: actForSequence(sq + 1),
+        actNumber: actForSequence(sq + 1, form),
         title: `Sequence ${sq + 1}`,
         isWoven: false,
         plannedScenes: 0,
@@ -426,6 +434,8 @@ export function computeNovelProgressEstimate(
             interviewedCount: 0,
             actsCount: 0,
             seqCount: 0,
+            formActCount: formActs,
+            formSeqCount: formSeqs,
             wovenSeqCount: 0,
             editorialDone: false,
             enableEditorialHarness,
@@ -468,14 +478,14 @@ export function computeNovelProgressEstimate(
     let wordsWritten = 0;
     let wovenSeqCount = 0;
 
-    for (let sq = 0; sq < 8; sq++) {
+    for (let sq = 0; sq < formSeqs; sq++) {
         const seqObj = sequences[sq] || null;
         const rawScenes = scenesMap[`${sq}`] || scenesMap[sq] || [];
         const sceneList = Array.isArray(rawScenes) ? rawScenes : [];
         const isWoven = sceneList.length > 0;
         if (isWoven) wovenSeqCount++;
 
-        const actNumber = parseActNumber(seqObj?.parent_act, actForSequence(sq + 1));
+        const actNumber = parseActNumber(seqObj?.parent_act, actForSequence(sq + 1, form));
 
         let seqEstimatedScenes = sceneList.length;
         if (!isWoven) {
@@ -547,11 +557,14 @@ export function computeNovelProgressEstimate(
         });
     }
 
-    const actsRatio = Math.min(acts.length, 3) / 3;
-    const seqsRatio = Math.min(sequences.length, 8) / 8;
-    const phase3Pct = Math.min(100, Math.round(actsRatio * 20 + seqsRatio * 27 + (wovenSeqCount / 8) * 53));
+    const actsRatio = Math.min(acts.length, formActs) / formActs;
+    const seqsRatio = Math.min(sequences.length, formSeqs) / formSeqs;
+    const phase3Pct = Math.min(
+        100,
+        Math.round(actsRatio * 20 + seqsRatio * 27 + (wovenSeqCount / formSeqs) * 53)
+    );
 
-    const isSceneCountEstimated = wovenSeqCount < 8;
+    const isSceneCountEstimated = wovenSeqCount < formSeqs;
     const sceneUnits = totalCompletedScenes + totalDraftedOnlyScenes * 0.5;
     const phase4Pct =
         estimatedTotalScenes > 0 ? Math.min(100, Math.round((sceneUnits / estimatedTotalScenes) * 100)) : 0;
@@ -599,7 +612,7 @@ export function computeNovelProgressEstimate(
         : 0;
 
     if (
-        wovenSeqCount >= 8 &&
+        wovenSeqCount >= formSeqs &&
         plannedTotalScenes > 0 &&
         totalCompletedScenes >= plannedTotalScenes &&
         (!enableEditorialHarness || editorialDone)
@@ -626,11 +639,14 @@ export function computeNovelProgressEstimate(
         nextUp = {
             phase: 3,
             elementType: 'act',
-            title: acts.length >= 3 ? 'Weave 8 Narrative Sequences' : 'Structure 3 Acts & 8 Sequences',
+            title:
+                acts.length >= formActs
+                    ? `Weave ${formSeqs} Narrative Sequences`
+                    : `Structure ${formActs} Acts & ${formSeqs} Sequences`,
             detail: 'Tier 2.1–3.2 Narrative Architecture'
         };
     } else {
-        for (let sq = 0; sq < 8; sq++) {
+        for (let sq = 0; sq < formSeqs; sq++) {
             const seqInfo = sequenceBreakdown[sq];
             if (!seqInfo.isWoven) {
                 nextUp = {
@@ -709,7 +725,7 @@ export function computeNovelProgressEstimate(
         phases: {
             1: phaseStatusObj(phase1Pct, 'Established'),
             2: phaseStatusObj(phase2Pct, `${cast.length} Cast Ready`),
-            3: phaseStatusObj(phase3Pct, 'All 8 Woven'),
+            3: phaseStatusObj(phase3Pct, `All ${formSeqs} Woven`),
             4: phaseStatusObj(phase4Pct, `${totalCompletedScenes} Drafted`),
             5: enableEditorialHarness
                 ? phaseStatusObj(phase5Pct, 'Verified', 'Polishing', 'Standing By')
@@ -727,6 +743,8 @@ export function computeNovelProgressEstimate(
         interviewedCount,
         actsCount: acts.length,
         seqCount: sequences.length,
+        formActCount: formActs,
+        formSeqCount: formSeqs,
         wovenSeqCount,
         editorialDone,
         enableEditorialHarness,

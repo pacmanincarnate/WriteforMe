@@ -9,7 +9,9 @@
  * bounded (~450–1,100 words) without losing early setup or accumulating tactical handoff bloat.
  */
 
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
+import type { StoryForm } from '@/types';
 import type {
     StoryMemory,
     StoryMemoryActEntry,
@@ -29,8 +31,12 @@ export function createEmptyStoryMemory(): StoryMemory {
     };
 }
 
-/** Normalizes and shallow-clones any partial or legacy `story_memory` object safely. */
-export function ensureStoryMemory(raw: unknown): StoryMemory {
+/**
+ * Normalizes and shallow-clones any partial or legacy `story_memory` object safely. `form` is
+ * only read for a stored sequence entry that has lost its act; callers that hold the story
+ * pass `formOf(story)`.
+ */
+export function ensureStoryMemory(raw: unknown, form: StoryForm = DEFAULT_STORY_FORM): StoryMemory {
     if (!raw || typeof raw !== 'object') {
         return createEmptyStoryMemory();
     }
@@ -68,7 +74,7 @@ export function ensureStoryMemory(raw: unknown): StoryMemory {
         sequences[k] = {
             seqIdx,
             seqNumber,
-            parentAct: Number(entry.parentAct) || actForSequence(seqNumber),
+            parentAct: Number(entry.parentAct) || actForSequence(seqNumber, form),
             title: typeof entry.title === 'string' ? entry.title : '',
             summary,
             sceneCount: Number(entry.sceneCount) || 0,
@@ -145,13 +151,14 @@ export function extractProseText(entry: unknown): string {
     return '';
 }
 
-/** Resolves a sequence's parent Act number consistently with the 8-sequence model. */
+/** Resolves a sequence's parent Act number, falling back to the act the story's form puts it in. */
 export function resolveSequenceParentAct(
     seq: Record<string, unknown> | undefined,
-    seqIdx: number
+    seqIdx: number,
+    form: StoryForm
 ): number {
     const seqNumber = Number(seq?.number) || seqIdx + 1;
-    const fallback = actForSequence(seqNumber);
+    const fallback = actForSequence(seqNumber, form);
     return parseActNumber(seq?.parent_act != null ? seq.parent_act : fallback, fallback);
 }
 
@@ -365,7 +372,7 @@ export function findCompletedUnsummarizedActs(
 
     const seqsByAct = new Map<number, number[]>();
     sequences.forEach((seq, seqIdx) => {
-        const actNum = resolveSequenceParentAct(seq, seqIdx);
+        const actNum = resolveSequenceParentAct(seq, seqIdx, formOf(story));
         const list = seqsByAct.get(actNum) || [];
         list.push(seqIdx);
         seqsByAct.set(actNum, list);
@@ -429,7 +436,7 @@ export function renderStorySoFar(memoryInput: unknown, story: Record<string, unk
     // Collect all act numbers referenced by sequences, acts memory, or scene memory.
     const actSeqMap = new Map<number, number[]>();
     sequencesArr.forEach((seq, seqIdx) => {
-        const actNum = resolveSequenceParentAct(seq, seqIdx);
+        const actNum = resolveSequenceParentAct(seq, seqIdx, formOf(story));
         const arr = actSeqMap.get(actNum) || [];
         arr.push(seqIdx);
         actSeqMap.set(actNum, arr);
@@ -443,7 +450,7 @@ export function renderStorySoFar(memoryInput: unknown, story: Record<string, unk
         }
     });
     orphanSeqIndices.forEach((seqIdx) => {
-        const actNum = actForSequence(seqIdx + 1);
+        const actNum = actForSequence(seqIdx + 1, formOf(story));
         const arr = actSeqMap.get(actNum) || [];
         if (!arr.includes(seqIdx)) {
             arr.push(seqIdx);

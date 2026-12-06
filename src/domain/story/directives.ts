@@ -5,6 +5,7 @@
  */
 
 import type { Story } from '@/types';
+import { formOf } from './form';
 import { actForSequence } from './structure';
 
 export const DIRECTIVE_STRUCTURAL_ACTIONS: ReadonlySet<string> = new Set([
@@ -126,7 +127,7 @@ export function isActionBlockedByProtection(
         const parentAct = Number(action.target_act_idx ?? 0) + 1;
         const sequences = story.sequences || [];
         const nextActIdx = sequences.findIndex(
-            (seq, idx) => (seq.parent_act || actForSequence(idx + 1)) > parentAct
+            (seq, idx) => (seq.parent_act || actForSequence(idx + 1, formOf(story))) > parentAct
         );
         const insertIdx = action.details?.insert_at_idx;
         const targetIdx =

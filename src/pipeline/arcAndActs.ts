@@ -16,6 +16,7 @@ import {
     computePacingRanges,
     formatLoreForPrompt,
     getAuthorNoteXml,
+    formOf,
     normalizeSequences,
     parseActNumber,
     parseSequencesXML,
@@ -1017,7 +1018,7 @@ ${genOutput}
 
 BEGIN SEQUENCE CRITIQUE REVIEW
 `,
-            parserFn: (text) => ({ sequences: parseSequencesXML(text) }),
+            parserFn: (text) => ({ sequences: parseSequencesXML(text, formOf(ctx.getStory())) }),
             // Series only: the plan for the last sequences must respect the ending contract.
             gateFn: (genOutput) =>
                 auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
@@ -1091,7 +1092,7 @@ BEGIN SEQUENCE CRITIQUE REVIEW
         const parsedPacing = computePacingRanges(
             Number(currentForPacing.target_word_count || 80000)
         );
-        const normalizedSequences = normalizeSequences(seqResult.parsedData.sequences);
+        const normalizedSequences = normalizeSequences(seqResult.parsedData.sequences, formOf(ctx.getStory()));
 
         const finalStory = ctx.setStory((prev) => {
             const hasDraftedProseInStory = Object.values(asRecord(prev.prose)).some((p) => {
@@ -1285,7 +1286,7 @@ BEGIN DEVELOPING STORY SEQUENCES
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) =>
                 `${getSequenceContext()}\n\n${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>\nFORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.\nCRITICAL XML RULE: Enclose the entire response in <response>...</response>.\n\nOutput Schema:\n<response>\n  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>\n  <status>PASS</status> <!-- or FAIL -->\n  <deviation_reasons>\n    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>\n  </deviation_reasons>\n</response>\n</output_format_description>\n\nMANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."\n\n<generated_sequences>\n${genOutput}\n</generated_sequences>\n\nBEGIN SEQUENCE CRITIQUE REVIEW`,
-            parserFn: (text) => ({ sequences: parseSequencesXML(text) }),
+            parserFn: (text) => ({ sequences: parseSequencesXML(text, formOf(ctx.getStory())) }),
             // Series only: the plan for the last sequences must respect the ending contract.
             gateFn: (genOutput) =>
                 auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
@@ -1301,7 +1302,7 @@ BEGIN DEVELOPING STORY SEQUENCES
 
         const nextStory = ctx.setStory((prev) => ({
             ...prev,
-            sequences: normalizeSequences(seqResult.parsedData.sequences),
+            sequences: normalizeSequences(seqResult.parsedData.sequences, formOf(prev)),
             scenes: {},
             beats: {},
             prose: {},

@@ -21,6 +21,8 @@ import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandi
 
 import {
     actForSequence,
+    formOf,
+    storySequenceCount,
     computeAudioProductionEstimate,
     computeNovelProgressEstimate,
     normalizeSequences,
@@ -917,7 +919,7 @@ import {
                     const actNum = parseActNumber(a.number, aIdx + 1);
                     const list: SceneBlueprint[] = [];
                     sequences.forEach((seq, sIdx) => {
-                        if (parseActNumber(seq.parent_act, actForSequence(sIdx + 1)) === actNum) {
+                        if (parseActNumber(seq.parent_act, actForSequence(sIdx + 1, formOf(story))) === actNum) {
                             const seqScenes = story?.scenes?.[`${sIdx}`] || [];
                             seqScenes.forEach(sc => list.push(sc));
                         }
@@ -1536,8 +1538,8 @@ import {
                     generateActsAndSequences();
                     return;
                 }
-                if (story.sequences && story.sequences.length > 0 && story.sequences.length < 8) {
-                    const padded = normalizeSequences(story.sequences);
+                if (story.sequences && story.sequences.length > 0 && story.sequences.length < storySequenceCount(story)) {
+                    const padded = normalizeSequences(story.sequences, formOf(story));
                     const updated = {
                         ...story,
                         sequences: padded
@@ -1550,7 +1552,7 @@ import {
                     showToast("Restored all sequences without overwriting existing scenes!", "success");
                     return;
                 }
-                if (story.sequences && story.sequences.length >= 8) {
+                if (story.sequences && story.sequences.length >= storySequenceCount(story)) {
                     requestConfirm({
                         title: "Rerun Sequence Weaver?",
                         message: "Rerunning the Sequence Weaver will overwrite ALL sequences and subsequent scenes/beats. This cannot be undone.",

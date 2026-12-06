@@ -12,7 +12,7 @@ import {
     type AppliedSurgicalEdit
 } from '@/domain/editing';
 import {
-    actForSequence,
+    actForSequence, formOf,
     clearDirectivePlanResults,
     parseActNumber,
     parseDirectivePlan,
@@ -482,7 +482,7 @@ export async function runDirectivePlanner(
                             typeof sq.parent_act === 'string' || typeof sq.parent_act === 'number'
                                 ? sq.parent_act
                                 : undefined,
-                            actForSequence(sIdx + 1)
+                            actForSequence(sIdx + 1, formOf(story))
                         ) === actNum
                 );
                 return {
