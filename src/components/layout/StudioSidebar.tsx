@@ -248,6 +248,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                             className={`nav-btn ${
                                 [
                                     'structure',
+                                    'board',
                                     'sequence_dashboard',
                                     'chapter_dashboard',
                                     'writer',

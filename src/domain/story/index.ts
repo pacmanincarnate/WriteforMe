@@ -19,6 +19,7 @@ export * from './restorePoints';
 export * from './contentDial';
 export * from './relationshipGraph';
 export * from './narration';
+export * from './board';
 export * from './bookends';
 export * from './form';
 export * from './formChoice';
