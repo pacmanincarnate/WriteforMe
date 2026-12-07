@@ -8,6 +8,12 @@ stored twice.
 - **Rows** are plot threads, or points of view. The switch above the grid picks which.
 - **Cards** are scenes. A card sits where its sequence and its row meet. A scene belongs to the
   first thread in its `active_thread_ids`; a scene with none goes in the last row.
+- A sequence with no scenes yet shows its plan in place of cards, as plain text: by thread,
+  what the plan says each thread does there (`thread_storylines`). Without that, one line for
+  the sequence sits in the top row under its header: its question, or, before the sequence is
+  planned, what the author fixed there or the beat of the form. That line never adds a row.
+  Long text is folded and a press unfolds the whole row. It all goes once the sequence has a
+  scene (`placeholders` from `buildStoryBoard`, `BoardPlaceholder.tsx`).
 - The dot on a card is filled once the scene has prose. A card with a dashed edge has a title
   and no plan yet.
 - A card opens the scene in the same reader the outline uses, so edits there save the same way,

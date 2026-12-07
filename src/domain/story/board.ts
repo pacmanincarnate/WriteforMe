@@ -2,7 +2,8 @@
  * @module domain/story/board
  * The story as a board: one column per sequence of its form, under its acts, and one lane per
  * plot thread or per point of view. Every scene is a card in the cell where its sequence and
- * lane meet. Pure: the Story Board view only draws what this returns. See `docs/STORY_BOARD.md`.
+ * lane meet; a sequence with no scenes yet shows its plan there instead. Pure: the Story Board
+ * view only draws what this returns. See `docs/STORY_BOARD.md`.
  */
 import { formOf, formSequences } from './form';
 
@@ -24,6 +25,13 @@ export interface BoardCard {
     threadId: string;
     laneId: string;
     state: BoardCardState;
+}
+
+/** What a sequence with no scenes yet plans for one lane, in place of its cards. */
+export interface BoardPlaceholder {
+    seqIdx: number;
+    laneId: string;
+    text: string;
 }
 
 export interface BoardColumn {
@@ -57,6 +65,7 @@ export interface StoryBoard {
     columns: BoardColumn[];
     lanes: BoardLane[];
     cards: BoardCard[];
+    placeholders: BoardPlaceholder[];
 }
 
 type Rec = Record<string, unknown>;
@@ -83,6 +92,26 @@ export function isSceneUnplanned(scene: object | null | undefined): boolean {
 function cardState(scene: Rec, prose: unknown): BoardCardState {
     if (hasProse(prose)) return 'written';
     return isSceneUnplanned(scene) ? 'titled' : 'outlined';
+}
+
+/** A planned sequence in one line. */
+const SEQUENCE_LINES = ['dramatic_question', 'tactical_question', 'sequence_objective', 'summary'];
+
+/** What the plan says each thread does in a sequence, by thread id; the first entry wins. */
+function threadPlans(sequence: Rec): Map<string, string> {
+    const plans = new Map<string, string>();
+    for (const entry of list(sequence.thread_storylines)) {
+        const id = text(entry.thread_id);
+        const line = text(entry.storyline_advancement);
+        if (id && line && !plans.has(id)) plans.set(id, line);
+    }
+    return plans;
+}
+
+/** One line for the whole sequence: its question, or else what the author or the form asks. */
+function sequenceLine(sequence: Rec | undefined, beat: { pinned?: string; summary?: string }) {
+    if (!sequence) return text(beat.pinned) || text(beat.summary);
+    return SEQUENCE_LINES.map((field) => text(sequence[field])).find(Boolean) || '';
 }
 
 /** The lane names for scenes with no thread, or no point of view. */
@@ -150,6 +179,20 @@ export function buildStoryBoard(story: object | null | undefined, mode: BoardLan
         })
     );
 
+    // What stands in a column until it has a scene. By thread, the plan's own line for each
+    // thread; otherwise one line for the sequence, which belongs to no lane.
+    const empty = columns.filter(({ seqIdx }) => list(scenes[String(seqIdx)]).length === 0);
+    const threadPlaceholders: BoardPlaceholder[] =
+        mode === 'thread'
+            ? empty.flatMap(({ seqIdx }) =>
+                  [...threadPlans(sequences[seqIdx] || {})].map(([laneId, line]) => ({
+                      seqIdx,
+                      laneId,
+                      text: line
+                  }))
+              )
+            : [];
+
     const named: Array<{ id: string; name: string }> =
         mode === 'thread'
             ? list(s.threads)
@@ -157,14 +200,21 @@ export function buildStoryBoard(story: object | null | undefined, mode: BoardLan
                   .filter((t) => t.id)
             : [];
     // A lane for every thread or narrator a card names, even one the story's lists do not hold.
-    for (const card of cards) {
-        if (card.laneId && !named.some((lane) => lane.id === card.laneId)) {
-            named.push({ id: card.laneId, name: card.laneId });
+    for (const { laneId } of [...cards, ...threadPlaceholders]) {
+        if (laneId && !named.some((lane) => lane.id === laneId)) {
+            named.push({ id: laneId, name: laneId });
         }
     }
     const lanes: BoardLane[] = named.map((lane, tone) => ({ ...lane, tone }));
     if (lanes.length === 0 || cards.some((card) => !card.laneId)) {
         lanes.push({ id: '', name: lanes.length === 0 ? '' : BOARD_NO_LANE[mode], tone: -1 });
     }
-    return { acts, columns, lanes, cards };
+    // A sequence's own line sits in the top row, under its header, and never makes a row.
+    const placeholders = empty.flatMap(({ seqIdx }): BoardPlaceholder[] => {
+        const perThread = threadPlaceholders.filter((p) => p.seqIdx === seqIdx);
+        if (perThread.length) return perThread;
+        const line = sequenceLine(sequences[seqIdx], beats[seqIdx] || {});
+        return line ? [{ seqIdx, laneId: lanes[0].id, text: line }] : [];
+    });
+    return { acts, columns, lanes, cards, placeholders };
 }

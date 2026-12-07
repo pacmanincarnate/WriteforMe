@@ -74,14 +74,6 @@ const LANE_MODES: Array<{ id: BoardLaneMode; label: string }> = [
 
 const HEAD_CELL = 'border-b border-l first:border-l-0 border-edge px-3 py-2 min-w-0';
 
-/** The value most cards of a lane share: saying it on every card would only repeat the row. */
-function commonest(values: string[]): string {
-    const counts = new Map<string, number>();
-    for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
-    const [value, count] = [...counts.entries()].sort((x, y) => y[1] - x[1])[0] ?? ['', 0];
-    return count > 1 ? value : '';
-}
-
 export function StoryBoardView({
     view,
     setView,
@@ -335,8 +327,8 @@ export function StoryBoardView({
                                 lane={lane}
                                 columns={board.columns.length}
                                 cards={cards}
+                                placeholders={board.placeholders}
                                 meta={metaOf}
-                                usual={commonest(cards.map(metaOf))}
                                 drag={drag}
                                 dropCell={dropCell}
                                 hintUnplanned={hinting}
