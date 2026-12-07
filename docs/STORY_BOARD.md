@@ -82,6 +82,9 @@ by sequence position, so a planned story is planned again from New Story instead
 The **Blank Board** form (Beginning, Middle, End) in the New Story picker is the smallest
 start for a shape built this way. It is not offered to the model when the form is Automatic.
 
+Once the shape is changed, **Save Form** appears on the board: see "Your own forms" in
+`docs/STORY_FORMS.md`.
+
 Code: `src/domain/story/formShape.ts` (`canReshapeForm`, `addStorySequence`,
 `removeStorySequence`, `editStoryBeat`), `src/views/board/BoardBeat.tsx`.
 

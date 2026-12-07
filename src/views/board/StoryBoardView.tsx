@@ -30,6 +30,7 @@ import {
     type SceneEditableStory
 } from '@/domain/story';
 import { BoardBeat, type BoardBeatProps } from './BoardBeat';
+import { SaveFormButton } from './SaveFormButton';
 import { BoardLaneRow, PINNED } from './BoardLaneRow';
 import { useCardDrag } from './useCardDrag';
 
@@ -203,7 +204,7 @@ export function StoryBoardView({
                 selectedSequence={selectedSequence}
                 selectedScene={selectedScene}
             />
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div
                     role="radiogroup"
                     aria-label="Rows"
@@ -226,37 +227,44 @@ export function StoryBoardView({
                         </button>
                     ))}
                 </div>
-                {emptyCount > 0 && (
-                    <button
-                        type="button"
-                        data-testid="board-fill"
-                        disabled={loading}
-                        aria-label={
-                            loading
-                                ? undefined
-                                : `Plan ${emptyCount} ${emptyCount === 1 ? 'Scene' : 'Scenes'}`
-                        }
-                        onClick={() => fillEmptyScenes()}
-                        // The button points at the cards it will plan.
-                        onMouseEnter={() => setHinting(true)}
-                        onMouseLeave={() => setHinting(false)}
-                        onFocus={() => setHinting(true)}
-                        onBlur={() => setHinting(false)}
-                        className="min-h-11 px-4 rounded-xl border border-edge-strong bg-surface text-xs font-bold text-ink-900 inline-flex items-center gap-2 cursor-pointer hover:bg-mist-100 disabled:opacity-50 disabled:cursor-default outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
-                    >
-                        <Feather size={14} aria-hidden="true" />
-                        {loading ? (
-                            'Planning\u2026'
-                        ) : (
-                            <span aria-hidden="true">
-                                Plan {emptyCount}
-                                <span className="hidden sm:inline">
-                                    {emptyCount === 1 ? ' Scene' : ' Scenes'}
+                <div className="flex flex-wrap items-center justify-end gap-2 min-w-0 max-sm:grow">
+                    <SaveFormButton
+                        story={story}
+                        setStory={setStory as unknown as BoardBeatProps['setStory']}
+                        showToast={showToast}
+                    />
+                    {emptyCount > 0 && (
+                        <button
+                            type="button"
+                            data-testid="board-fill"
+                            disabled={loading}
+                            aria-label={
+                                loading
+                                    ? undefined
+                                    : `Plan ${emptyCount} ${emptyCount === 1 ? 'Scene' : 'Scenes'}`
+                            }
+                            onClick={() => fillEmptyScenes()}
+                            // The button points at the cards it will plan.
+                            onMouseEnter={() => setHinting(true)}
+                            onMouseLeave={() => setHinting(false)}
+                            onFocus={() => setHinting(true)}
+                            onBlur={() => setHinting(false)}
+                            className="min-h-11 px-4 rounded-xl border border-edge-strong bg-surface text-xs font-bold text-ink-900 inline-flex items-center gap-2 whitespace-nowrap cursor-pointer hover:bg-mist-100 disabled:opacity-50 disabled:cursor-default outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
+                        >
+                            <Feather size={14} aria-hidden="true" />
+                            {loading ? (
+                                'Planning\u2026'
+                            ) : (
+                                <span aria-hidden="true">
+                                    Plan {emptyCount}
+                                    <span className="hidden sm:inline">
+                                        {emptyCount === 1 ? ' Scene' : ' Scenes'}
+                                    </span>
                                 </span>
-                            </span>
-                        )}
-                    </button>
-                )}
+                            )}
+                        </button>
+                    )}
+                </div>
             </div>
             <section
                 aria-label={VIEW_LABELS.board}
