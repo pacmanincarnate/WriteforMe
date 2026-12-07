@@ -3,10 +3,12 @@
  * The Story Board (`view === 'board'`): the story laid out as a grid. Columns are the
  * sequences of its form under their acts, lanes are plot threads or points of view, and each
  * scene is a card where the two meet. A card opens the scene in the same reader the outline
- * uses. The layout comes from `buildStoryBoard`; see `docs/STORY_BOARD.md`.
+ * uses, drags to another cell, and every cell can start a scene. The layout comes from
+ * `buildStoryBoard` and the changes from `boardEdit`; see `docs/STORY_BOARD.md`.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     EditorialSubNav,
     SceneReader,
@@ -15,11 +17,17 @@ import {
 } from '@/components';
 import { VIEW_LABELS } from '@/config';
 import {
+    addBoardScene,
     buildStoryBoard,
+    moveBoardScene,
+    removeSceneAt,
     type BoardCard,
-    type BoardLane,
-    type BoardLaneMode
+    type BoardCell,
+    type BoardLaneMode,
+    type SceneEditableStory
 } from '@/domain/story';
+import { BoardLaneRow, PINNED } from './BoardLaneRow';
+import { useCardDrag } from './useCardDrag';
 
 export interface StoryBoardViewProps {
     view: string;
@@ -32,6 +40,7 @@ export interface StoryBoardViewProps {
     setSelectedSequence: (seqIdx: number) => void;
     selectedScene: number | null;
     setSelectedScene: (sceneIdx: number) => void;
+    setStory: (updater: (prev: SceneEditableStory) => SceneEditableStory) => void;
     enableNarrativeLenses?: boolean;
     allNarrativeModes?: Record<string, unknown>;
     updateSceneBlueprint: (
@@ -40,7 +49,13 @@ export interface StoryBoardViewProps {
         patch: Record<string, unknown>
     ) => void;
     openEditModal: (title: string, initialVal: string, onSave: (val: string) => void) => void;
-    showToast: (msg: string, type?: string) => void;
+    showToast: (msg: string, type?: string, options?: Record<string, unknown>) => void;
+    requestConfirm: (opts: {
+        title: string;
+        message: string;
+        confirmLabel?: string;
+        onConfirm?: () => void;
+    }) => unknown;
 }
 
 const LANE_MODES: Array<{ id: BoardLaneMode; label: string }> = [
@@ -48,26 +63,7 @@ const LANE_MODES: Array<{ id: BoardLaneMode; label: string }> = [
     { id: 'pov', label: 'Point of View' }
 ];
 
-/** Card colours, one per lane in turn. The unnamed lane is plain. */
-const TONES = [
-    'bg-gold-tint border-gold-edge',
-    'bg-sage-tint border-sage-edge',
-    'bg-plum-tint border-plum-edge',
-    'bg-ember-tint border-ember-edge',
-    'bg-blush-tint border-blush-edge'
-];
-const PLAIN_TONE = 'bg-surface border-edge-strong';
-const toneOf = (lane: BoardLane) => (lane.tone < 0 ? PLAIN_TONE : TONES[lane.tone % TONES.length]);
-
-const STATE_LABEL: Record<BoardCard['state'], string> = {
-    written: 'Written',
-    outlined: 'Outlined',
-    titled: 'Title only'
-};
-
 const HEAD_CELL = 'border-b border-l first:border-l-0 border-edge px-3 py-2 min-w-0';
-/** Stays in view while the grid scrolls sideways, and never wider than the visible grid. */
-const PINNED = 'sticky left-3 ml-3 block w-fit truncate';
 
 /** The value most cards of a lane share: saying it on every card would only repeat the row. */
 function commonest(values: string[]): string {
@@ -86,11 +82,13 @@ export function StoryBoardView({
     setSelectedSequence,
     selectedScene,
     setSelectedScene,
+    setStory,
     enableNarrativeLenses,
     allNarrativeModes,
     updateSceneBlueprint,
     openEditModal,
-    showToast
+    showToast,
+    requestConfirm
 }: StoryBoardViewProps) {
     const [mode, setMode] = useState<BoardLaneMode>('thread');
     const [openKey, setOpenKey] = useState<string | null>(null);
@@ -106,6 +104,80 @@ export function StoryBoardView({
     );
     const metaOf = (card: BoardCard) =>
         mode === 'thread' ? card.pov : card.threadId ? threadNames.get(card.threadId) || '' : '';
+
+    // After a move the card has a new key; the keyboard stays on it.
+    const [focusKey, setFocusKey] = useState<string | null>(null);
+    useEffect(() => {
+        if (!focusKey) return;
+        document.querySelector<HTMLElement>(`[data-card-key="${focusKey}"]`)?.focus();
+        setFocusKey(null);
+    }, [focusKey]);
+
+    const cellName = (cell: BoardCell) =>
+        [`Seq ${cell.seqIdx + 1}`, board.lanes.find((lane) => lane.id === cell.laneId)?.name]
+            .filter(Boolean)
+            .join(', ');
+    const moveCard = (key: string, cell: BoardCell, keepFocus = false) => {
+        const card = board.cards.find((c) => c.key === key);
+        if (!card) return;
+        const before = story as SceneEditableStory;
+        const result = moveBoardScene(before, mode, card, cell);
+        if (!result.changed) return;
+        const apply = () => {
+            setStory((prev) => moveBoardScene(prev, mode, card, cell).story);
+            if (keepFocus) setFocusKey(`${result.at.seqIdx}-${result.at.sceneIdx}`);
+            showToast(`Moved \u201c${card.title}\u201d to ${cellName(cell)}`, 'info', {
+                actionLabel: 'Undo',
+                onAction: () =>
+                    setStory((prev) => ({
+                        ...prev,
+                        scenes: before.scenes,
+                        beats: before.beats,
+                        prose: before.prose
+                    }))
+            });
+        };
+        // Prose keeps the voice it was written in: a new narrator is a rewrite, so ask first.
+        if (mode === 'pov' && card.state === 'written' && cell.laneId && cell.laneId !== card.pov) {
+            requestConfirm({
+                title: `Give \u201c${card.title}\u201d to ${cell.laneId}?`,
+                message: `This scene is already written from ${card.pov || 'another'}'s point of view. Its prose stays as it is until you rewrite it.`,
+                confirmLabel: 'Move Scene',
+                onConfirm: apply
+            });
+        } else apply();
+    };
+    const drag = useCardDrag(moveCard);
+    const dragged = board.cards.find((card) => card.key === drag.dragging);
+    const dropCell =
+        dragged &&
+        drag.over &&
+        !(drag.over.seqIdx === dragged.seqIdx && drag.over.laneId === dragged.laneId)
+            ? drag.over
+            : null;
+    const nudgeCard = (card: BoardCard, dx: number, dy: number) => {
+        const laneAt = board.lanes.findIndex((lane) => lane.id === card.laneId) + dy;
+        const seqIdx = card.seqIdx + dx;
+        if (seqIdx < 0 || seqIdx >= board.columns.length || !board.lanes[laneAt]) return;
+        moveCard(card.key, { seqIdx, laneId: board.lanes[laneAt].id }, true);
+    };
+    // A scene started from the board and closed untouched was a stray press: it is not kept.
+    const [fresh, setFresh] = useState<string | null>(null);
+    const addScene = (cell: BoardCell) => {
+        const result = addBoardScene(story as SceneEditableStory, mode, cell);
+        if (!result.changed) return;
+        const key = `${result.at.seqIdx}-${result.at.sceneIdx}`;
+        setStory((prev) => addBoardScene(prev, mode, cell).story);
+        setFresh(key);
+        setOpenKey(key);
+    };
+    const closeReader = () => {
+        if (open && fresh === open.key) {
+            setStory((prev) => removeSceneAt(prev, open.seqIdx, open.sceneIdx));
+        }
+        setFresh(null);
+        setOpenKey(null);
+    };
 
     return (
         <div className="max-w-7xl mx-auto space-y-6 animate-fade-in pb-24">
@@ -141,6 +213,7 @@ export function StoryBoardView({
             </div>
             <section
                 aria-label={VIEW_LABELS.board}
+                data-board-scroller=""
                 data-overflow-ok="the board is wider than the page and scrolls sideways"
                 className="[container-type:inline-size] bg-surface rounded-2xl border border-edge shadow-sm overflow-x-auto"
             >
@@ -177,35 +250,56 @@ export function StoryBoardView({
                     {board.lanes.map((lane) => {
                         const cards = board.cards.filter((card) => card.laneId === lane.id);
                         return (
-                            <LaneRow
+                            <BoardLaneRow
                                 key={lane.id || 'none'}
                                 lane={lane}
                                 columns={board.columns.length}
                                 cards={cards}
                                 meta={metaOf}
                                 usual={commonest(cards.map(metaOf))}
+                                drag={drag}
+                                dropCell={dropCell}
                                 onOpen={setOpenKey}
+                                onAdd={addScene}
+                                onNudge={nudgeCard}
                             />
                         );
                     })}
                 </div>
             </section>
+            {dragged &&
+                // On the page itself: inside the view a fixed box would be placed from the view.
+                createPortal(
+                    <div
+                        ref={drag.ghostRef}
+                        aria-hidden="true"
+                        className="fixed left-0 top-0 z-50 pointer-events-none w-40 rounded-xl border border-edge-strong bg-surface shadow-lg px-2.5 py-2 font-serif font-semibold text-sm text-ink-900 leading-snug line-clamp-2"
+                    >
+                        {dragged.title}
+                    </div>,
+                    document.body
+                )}
             {open && openScene && (
                 <SceneReader
                     scene={openScene}
                     number={open.number}
-                    onClose={() => setOpenKey(null)}
-                    onStep={(delta) => setOpenKey(board.cards[openAt + delta]?.key ?? open.key)}
+                    onClose={closeReader}
+                    onStep={(delta) => {
+                        setFresh(null);
+                        setOpenKey(board.cards[openAt + delta]?.key ?? open.key);
+                    }}
                     hasPrevious={openAt > 0}
                     hasNext={openAt < board.cards.length - 1}
                     allNarrativeModes={allNarrativeModes}
                     enableNarrativeLenses={enableNarrativeLenses}
                     onPatch={(patch, toast) => {
+                        setFresh(null);
                         updateSceneBlueprint(open.seqIdx, open.sceneIdx, patch);
                         showToast(toast);
                     }}
                     openEditModal={openEditModal}
                     onWrite={() => {
+                        setFresh(null);
                         setSelectedSequence(open.seqIdx);
                         setSelectedScene(open.sceneIdx);
                         setView('writer');
@@ -213,79 +307,5 @@ export function StoryBoardView({
                 />
             )}
         </div>
-    );
-}
-
-interface LaneRowProps {
-    lane: BoardLane;
-    columns: number;
-    cards: BoardCard[];
-    /** The small line under a card's title: who tells it, or which thread it carries. */
-    meta: (card: BoardCard) => string;
-    /** The `meta` most of the lane shares; cards that match leave it out. */
-    usual: string;
-    onOpen: (key: string) => void;
-}
-
-function LaneRow({ lane, columns, cards, meta, usual, onOpen }: LaneRowProps) {
-    const tone = toneOf(lane);
-    return (
-        <>
-            {lane.name && (
-                <div className="col-span-full pt-3 min-w-0">
-                    <span
-                        className={`${PINNED} max-w-[calc(100cqw-1.5rem)] text-xs font-semibold text-ink-800`}
-                    >
-                        {lane.name}
-                    </span>
-                </div>
-            )}
-            {Array.from({ length: columns }, (_, seqIdx) => (
-                <div
-                    key={seqIdx}
-                    className="border-b border-l first:border-l-0 border-edge p-2 flex flex-col gap-2 min-w-0"
-                >
-                    {cards
-                        .filter((card) => card.seqIdx === seqIdx)
-                        .map((card) => {
-                            const line = meta(card);
-                            return (
-                                <button
-                                    key={card.key}
-                                    type="button"
-                                    data-testid="board-card"
-                                    onClick={() => onOpen(card.key)}
-                                    className={`w-full text-left rounded-xl border px-2.5 py-2 flex flex-col gap-1 cursor-pointer transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-gold/50 outline-none ${
-                                        card.state === 'titled'
-                                            ? 'border-dashed bg-surface border-edge-strong'
-                                            : tone
-                                    }`}
-                                >
-                                    <span className="flex items-center gap-1.5">
-                                        <span
-                                            role="img"
-                                            aria-label={STATE_LABEL[card.state]}
-                                            className={`w-2 h-2 rounded-full shrink-0 ${
-                                                card.state === 'written'
-                                                    ? 'bg-emerald-500'
-                                                    : 'border-[1.5px] border-ink-500'
-                                            }`}
-                                        />
-                                        <span className="text-xs text-ink-600">{card.number}</span>
-                                    </span>
-                                    <span className="font-serif font-semibold text-sm text-ink-900 leading-snug line-clamp-2 break-words">
-                                        {card.title}
-                                    </span>
-                                    {line && line !== usual && (
-                                        <span className="text-xs text-ink-600 truncate">
-                                            {line}
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })}
-                </div>
-            ))}
-        </>
     );
 }

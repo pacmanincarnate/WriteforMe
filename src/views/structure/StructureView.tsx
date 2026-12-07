@@ -139,7 +139,7 @@ export interface StructureViewProps {
         patch: Record<string, unknown>
     ) => void;
     openEditModal: (title: string, initialVal: string, onSave: (val: string) => void) => void;
-    showToast: (msg: string, type?: string) => void;
+    showToast: (msg: string, type?: string, options?: Record<string, unknown>) => void;
 }
 
 function hasSceneProseEntry(proseEntry: StructureProseEntry | string | null | undefined): boolean {
