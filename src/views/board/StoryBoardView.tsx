@@ -12,6 +12,8 @@ import { createPortal } from 'react-dom';
 import {
     EditorialSubNav,
     Feather,
+    Lock,
+    Pin,
     SceneReader,
     type EditorialSubNavProps,
     type SceneRowData
@@ -20,13 +22,19 @@ import { VIEW_LABELS } from '@/config';
 import {
     addBoardScene,
     buildStoryBoard,
+    editableStoryForm,
+    formSequences,
+    lockFormSequence,
     moveBoardScene,
+    pinFormBeat,
     removeSceneAt,
+    withStoryForm,
     type BoardCard,
     type BoardCell,
     type BoardLaneMode,
     type SceneEditableStory
 } from '@/domain/story';
+import { BeatDialog } from './BeatDialog';
 import { BoardLaneRow, PINNED } from './BoardLaneRow';
 import { useCardDrag } from './useCardDrag';
 
@@ -153,6 +161,23 @@ export function StoryBoardView({
                 onConfirm: apply
             });
         } else apply();
+    };
+    // The sequence whose beat is open, from its column header.
+    const [beatAt, setBeatAt] = useState<number | null>(null);
+    const beats = useMemo(() => formSequences(editableStoryForm(story)), [story]);
+    const beat = beatAt === null ? undefined : beats[beatAt];
+    const saveBeat = (pinned: string, locked: boolean) => {
+        if (!beat) return;
+        setStory((prev) =>
+            withStoryForm(
+                prev,
+                lockFormSequence(
+                    pinFormBeat(editableStoryForm(prev), beat.number, pinned),
+                    beat.number,
+                    locked
+                )
+            )
+        );
     };
     const emptyCount = board.cards.filter((card) => card.state === 'titled').length;
     const [hinting, setHinting] = useState(false);
@@ -282,12 +307,37 @@ export function StoryBoardView({
                         </div>
                     ))}
                     {board.columns.map((col) => (
-                        <div key={col.seqIdx} className={`${HEAD_CELL} bg-lift`}>
-                            <div className="text-xs text-ink-600">Seq {col.number}</div>
-                            <div className="text-xs font-semibold text-ink-900 leading-snug line-clamp-2 break-words">
+                        <button
+                            key={col.seqIdx}
+                            type="button"
+                            data-testid="board-seq"
+                            aria-haspopup="dialog"
+                            onClick={() => setBeatAt(col.seqIdx)}
+                            className={`${HEAD_CELL} bg-lift flex flex-col justify-start text-left cursor-pointer hover:bg-mist-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/50`}
+                        >
+                            <span className="flex items-center gap-1.5 text-xs text-ink-600">
+                                Seq {col.number}
+                                {col.pinned && (
+                                    <Pin
+                                        size={14}
+                                        role="img"
+                                        aria-label="Must happen"
+                                        className="text-ink-900"
+                                    />
+                                )}
+                                {col.locked && (
+                                    <Lock
+                                        size={14}
+                                        role="img"
+                                        aria-label="Plan locked"
+                                        className="text-ink-900"
+                                    />
+                                )}
+                            </span>
+                            <span className="text-xs font-semibold text-ink-900 leading-snug line-clamp-2 break-words">
                                 {col.title}
-                            </div>
-                        </div>
+                            </span>
+                        </button>
                     ))}
                     {board.lanes.map((lane) => {
                         const cards = board.cards.filter((card) => card.laneId === lane.id);
@@ -322,6 +372,23 @@ export function StoryBoardView({
                     </div>,
                     document.body
                 )}
+            {beat && beatAt !== null && (
+                <BeatDialog
+                    key={beat.number}
+                    beat={beat}
+                    title={board.columns[beatAt]?.title || ''}
+                    planned={Boolean(
+                        (story as { sequences?: Array<{ description?: string }> })?.sequences?.[
+                            beatAt
+                        ]?.description
+                    )}
+                    onClose={() => setBeatAt(null)}
+                    onStep={(delta) => setBeatAt(beatAt + delta)}
+                    hasPrevious={beatAt > 0}
+                    hasNext={beatAt < beats.length - 1}
+                    onChange={saveBeat}
+                />
+            )}
             {open && openScene && (
                 <SceneReader
                     scene={openScene}

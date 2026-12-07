@@ -59,9 +59,9 @@ describe('components & hooks Phase 4A', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders all 153 ICON_REGISTRY entries as SVGs, supports title, and falls back safely for unknown names', () => {
+    it('renders all 154 ICON_REGISTRY entries as SVGs, supports title, and falls back safely for unknown names', () => {
         const keys = Object.keys(ICON_REGISTRY);
-        expect(keys.length).toBe(153);
+        expect(keys.length).toBe(154);
 
         renderIntoRoot(
             <div>

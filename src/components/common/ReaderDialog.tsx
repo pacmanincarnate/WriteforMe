@@ -30,6 +30,8 @@ export interface ReaderDialogProps {
      * when the key was used, so the reader neither closes nor steps.
      */
     onKeyFirst?: (key: string) => boolean;
+    /** A few controls, not a page to read: on a wide screen the panel is as tall as they are. */
+    compact?: boolean;
     /** A fixed row under the header, e.g. tabs. */
     bar?: React.ReactNode;
     /** A fixed row at the bottom for the reader's actions. */
@@ -59,6 +61,7 @@ export function ReaderDialog({
     hasPrevious = true,
     hasNext = true,
     onKeyFirst,
+    compact = false,
     bar,
     footer,
     overlay,
@@ -123,7 +126,11 @@ export function ReaderDialog({
         >
             {/* Only the panel moves. A blurred, animated backdrop redraws the whole page behind it
                 on every frame, which made opening stutter on a long outline. */}
-            <div className="animate-fade-in bg-surface w-full h-full md:max-w-5xl md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden">
+            <div
+                className={`animate-fade-in bg-surface w-full h-full md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden ${
+                    compact ? 'md:h-auto md:max-h-full md:max-w-xl' : 'md:max-w-5xl'
+                }`}
+            >
                 <header className="flex items-center gap-3 px-4 md:px-6 py-3 border-b border-edge">
                     {lead}
                     <div className="min-w-0 flex-1">
