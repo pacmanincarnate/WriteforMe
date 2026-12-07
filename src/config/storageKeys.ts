@@ -117,6 +117,7 @@ export const STORAGE_KEYS = {
     sidebarCollapsed: 'ellipsisprose_sidebar_collapsed',
     skippedUpdateKey: 'ellipsisprose_skipped_update_key',
     slopConfigV1: 'ellipsisprose_slop_config_v1',
+    savedStoryForms: 'ellipsisprose_saved_story_forms',
     story: 'ellipsisprose_story',
     theme: 'ellipsisprose_theme',
     uiScale: 'ellipsisprose_ui_scale',

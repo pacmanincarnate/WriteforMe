@@ -5,7 +5,7 @@
  */
 
 import { isModelStop } from '@/services/llm';
-import { DEFAULT_STORY_FORM_ID, STORAGE_KEYS, bankStoryForm } from '@/config';
+import { DEFAULT_STORY_FORM_ID, STORAGE_KEYS } from '@/config';
 import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
@@ -58,7 +58,7 @@ import {
 } from '@/domain/series';
 import { createSerialInfo, formatSerialCastBlock } from '@/domain/serial';
 import { PROMPTS } from '@/prompts';
-import { logStore, storyStore } from '@/services/storage';
+import { logStore, storyFormById, storyStore } from '@/services/storage';
 import { isLocalProvider, type CastMember, type LoreItem, type Story } from '@/types';
 import {
     decodeXmlEntities,
@@ -166,7 +166,7 @@ export async function createStoryEntityFromSetup(
         setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
             ? (setupDraft.inputContentPreset as ContentPreset)
             : null;
-    const capturedForm = bankStoryForm(setupDraft.inputStoryForm || '');
+    const capturedForm = storyFormById(setupDraft.inputStoryForm || '');
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';

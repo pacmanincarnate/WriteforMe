@@ -11,6 +11,8 @@ import { formSequenceCount, formSequences, normalizeStoryForm } from './form';
 import { editableStoryForm, withStoryForm } from './formEdit';
 
 export const CUSTOM_STORY_FORM_ID = 'custom';
+/** What a form is called once its shape was changed by hand, until it is saved under a name. */
+export const CUSTOM_STORY_FORM_NAME = 'Custom Form';
 export const NEW_BEAT_TITLE = 'New Sequence';
 /** The longest name and purpose kept for a beat. */
 export const BEAT_TITLE_MAX_CHARS = 60;
@@ -19,7 +21,12 @@ export const BEAT_FUNCTION_MAX_CHARS = 300;
 type Rec = Record<string, unknown>;
 
 const custom = (form: StoryForm): StoryForm =>
-    normalizeStoryForm({ ...form, id: CUSTOM_STORY_FORM_ID, chosen_by: 'writer' });
+    normalizeStoryForm({
+        ...form,
+        id: CUSTOM_STORY_FORM_ID,
+        name: CUSTOM_STORY_FORM_NAME,
+        chosen_by: 'writer'
+    });
 
 /** True while the story has no planned act or sequence and no prose: its shape is still free. */
 export function canReshapeForm(story: object | null | undefined): boolean {

@@ -159,3 +159,22 @@ A story whose sequences no longer match its form, after one was inserted by hand
 ## The guard
 
 `tests/unit/story-form-literals.test.ts` fails when a file under `src` contains a fixed-shape literal such as "8 sequences" or "exactly 3 acts". Its `PENDING` list is empty: every file is converted. Do not add to it.
+
+## Your own forms
+
+A shape changed on the Story Board (see "Changing the shape" in `docs/STORY_BOARD.md`) is
+called Custom Form until it is saved. **Save Form** on the board asks for a name and keeps the
+shape for new stories; the story's own copy takes that name. A saved form holds the acts and
+sequences only, not what one story fixed or locked.
+
+Saved forms are listed first in the New Story picker, under "Saved", and are read act by act
+like any other. **Delete Form** is far left in the picker's footer and can be undone until the
+picker closes. Deleting a form changes no story: each story carries its own copy.
+
+They live in local storage (`STORAGE_KEYS.savedStoryForms`), at most
+`SAVED_STORY_FORMS_MAX`, with ids that start with `saved_`. They are not offered to the model
+under Automatic.
+
+Code: `src/domain/story/savedForms.ts`, `src/services/storage/savedStoryForms.ts`
+(`storyFormById` is the one lookup for a picked form), `src/views/board/SaveFormButton.tsx`,
+`src/views/setup/StoryFormPicker.tsx`.

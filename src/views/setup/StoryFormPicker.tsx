@@ -1,12 +1,12 @@
 /**
  * @module views/setup/StoryFormPicker
  * The story form of a new story: a field that names the pick, and the dialog it opens, where
- * every form in the bank can be read act by act before one is chosen, or the choice left to
- * the outline.
+ * every form in the bank and every form the writer saved can be read act by act before one is
+ * chosen, or the choice left to the outline.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, ReaderDialog } from '@/components';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, ChevronRight, ReaderDialog, Trash2 } from '@/components';
 import {
     DEFAULT_STORY_FORM_ID,
     STORY_FORM_BANK,
@@ -14,27 +14,39 @@ import {
     type StoryFormGroup
 } from '@/config';
 import { STORY_FORM_AUTO, STORY_FORM_AUTO_LABEL } from '@/domain/story';
+import {
+    deleteSavedStoryForm,
+    listSavedStoryForms,
+    restoreSavedStoryForm
+} from '@/services/storage';
 import type { StoryForm } from '@/types';
 
-const GROUPS: StoryFormGroup[] = ['Classic', 'Genre', 'Short Forms'];
+/** The writer's own forms come first, when there are any. */
+export const SAVED_FORMS_GROUP = 'Saved' as const;
+type Group = StoryFormGroup | typeof SAVED_FORMS_GROUP;
+const GROUPS: Group[] = [SAVED_FORMS_GROUP, 'Classic', 'Genre', 'Short Forms'];
 
 /** One row of the list: a form of the bank, or leaving the pick to the outline. */
 interface Choice {
     id: string;
     name: string;
     form: StoryForm | null;
-    group: StoryFormGroup | null;
+    group: Group | null;
 }
 
-const CHOICES: Choice[] = [
+const QUIET_BUTTON =
+    'min-w-0 min-h-11 flex items-center gap-2 px-3 rounded-xl text-sm font-semibold transition-colors cursor-pointer';
+
+const choicesWith = (saved: StoryForm[]): Choice[] => [
     { id: STORY_FORM_AUTO, name: STORY_FORM_AUTO_LABEL, form: null, group: null },
+    ...saved.map((form) => ({ id: form.id, name: form.name, form, group: SAVED_FORMS_GROUP })),
     ...STORY_FORM_BANK.map(({ group, form }) => ({ id: form.id, name: form.name, form, group }))
 ];
 
 /** The choice a stored field value stands for; '' and anything unknown is the default form. */
-const choiceOf = (value: string): Choice =>
-    CHOICES.find((choice) => choice.id === value) ??
-    CHOICES.find((choice) => choice.id === DEFAULT_STORY_FORM_ID)!;
+const choiceOf = (choices: Choice[], value: string): Choice =>
+    choices.find((choice) => choice.id === value) ??
+    choices.find((choice) => choice.id === DEFAULT_STORY_FORM_ID)!;
 
 export interface StoryFormFieldProps {
     /** The id of the picked form, `auto` to let the outline pick, or '' for the default form. */
@@ -45,7 +57,11 @@ export interface StoryFormFieldProps {
 /** The field on the New Story page. */
 export function StoryFormField({ value, onChange }: StoryFormFieldProps) {
     const [open, setOpen] = useState(false);
-    const picked = choiceOf(value);
+    // Read again when the dialog closes: a form may have been deleted in it.
+    const picked = useMemo(
+        () => choiceOf(choicesWith(listSavedStoryForms()), value),
+        [value, open]
+    );
     return (
         <>
             <button
@@ -82,7 +98,29 @@ interface StoryFormDialogProps {
 
 function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
     const [shownId, setShownId] = useState(pickedId);
-    const shown = choiceOf(shownId);
+    const [saved, setSaved] = useState(listSavedStoryForms);
+    // The forms deleted while the dialog is open and where each was, latest last, to put back.
+    const [deleted, setDeleted] = useState<Array<{ form: StoryForm; at: number }>>([]);
+    const CHOICES = useMemo(() => choicesWith(saved), [saved]);
+    const shown = choiceOf(CHOICES, shownId);
+    const groups = GROUPS.filter((group) => CHOICES.some((choice) => choice.group === group));
+    const deleteShown = () => {
+        const at = saved.findIndex((form) => form.id === shown.id);
+        if (at < 0) return;
+        deleteSavedStoryForm(shown.id);
+        setDeleted((list) => [...list, { form: saved[at], at }]);
+        setSaved(listSavedStoryForms());
+        // Back to the writer's pick, unless that was the form that just went.
+        setShownId(pickedId === shown.id ? DEFAULT_STORY_FORM_ID : pickedId);
+    };
+    const undoDelete = () => {
+        const last = deleted[deleted.length - 1];
+        if (!last) return;
+        restoreSavedStoryForm(last.form, last.at);
+        setSaved(listSavedStoryForms());
+        setShownId(last.form.id);
+        setDeleted((list) => list.slice(0, -1));
+    };
     const listRef = useRef<HTMLElement | null>(null);
     const rowOf = (id: string) =>
         listRef.current?.querySelector<HTMLElement>(`[data-form="${id}"]`) ?? null;
@@ -133,8 +171,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
             </button>
         );
     };
-    const inGroup = (group: StoryFormGroup | null) =>
-        CHOICES.filter((choice) => choice.group === group);
+    const inGroup = (group: Group | null) => CHOICES.filter((choice) => choice.group === group);
 
     return (
         <ReaderDialog
@@ -157,7 +194,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                                 {choice.name}
                             </option>
                         ))}
-                        {GROUPS.map((group) => (
+                        {groups.map((group) => (
                             <optgroup key={group} label={group}>
                                 {inGroup(group).map((choice) => (
                                     <option key={choice.id} value={choice.id}>
@@ -174,12 +211,35 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                 </div>
             }
             footer={
-                <footer className="flex justify-end border-t border-edge px-4 md:px-6 py-3">
+                <footer className="flex items-center justify-between gap-3 border-t border-edge px-4 md:px-6 py-3">
+                    <div className="flex items-center gap-1 min-w-0">
+                        {shown.group === SAVED_FORMS_GROUP && (
+                            <button
+                                type="button"
+                                data-testid="story-form-delete"
+                                onClick={deleteShown}
+                                className={`${QUIET_BUTTON} text-rose-700 hover:bg-rose-600/10`}
+                            >
+                                <Trash2 size={16} className="shrink-0" />
+                                <span className="truncate">Delete Form</span>
+                            </button>
+                        )}
+                        {deleted.length > 0 && (
+                            <button
+                                type="button"
+                                data-testid="story-form-undelete"
+                                onClick={undoDelete}
+                                className={`${QUIET_BUTTON} text-ink-900 hover:bg-wash`}
+                            >
+                                <span className="truncate">Undo Delete</span>
+                            </button>
+                        )}
+                    </div>
                     <button
                         type="button"
                         data-testid="story-form-use"
                         onClick={() => onPick(shown.id)}
-                        className="w-full md:w-auto min-w-0 max-w-full truncate min-h-11 bg-btn hover:bg-btn-hover text-btn-ink px-6 py-2.5 rounded-xl font-bold text-sm transition-colors cursor-pointer"
+                        className="min-w-0 truncate min-h-11 bg-btn hover:bg-btn-hover text-btn-ink px-6 py-2.5 rounded-xl font-bold text-sm transition-colors cursor-pointer"
                     >
                         Use {shown.name}
                     </button>
@@ -192,7 +252,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                 className="hidden md:block w-72 shrink-0 overflow-y-auto border-r border-edge p-3"
             >
                 <div className="mb-3">{inGroup(null).map(row)}</div>
-                {GROUPS.map((group) => (
+                {groups.map((group) => (
                     <div key={group} className="mb-3 last:mb-0">
                         <h3 className="px-3 py-1.5 text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">
                             {group}
@@ -205,12 +265,19 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                 <h3 className="hidden md:block font-serif font-bold text-2xl text-ink-900 tracking-tight break-words">
                     {shown.name}
                 </h3>
-                <p className="md:mt-1.5 text-sm text-ink-600 leading-relaxed text-pretty max-w-prose">
-                    {shown.form
-                        ? shown.form.description
-                        : 'Picks the form from this list that best fits your concept and story arc, before the acts are planned.'}
-                </p>
-                {shown.form && <StoryFormActs form={shown.form} />}
+                {(!shown.form || shown.form.description) && (
+                    <p className="md:mt-1.5 text-sm text-ink-600 leading-relaxed text-pretty max-w-prose">
+                        {shown.form
+                            ? shown.form.description
+                            : 'Picks the form from this list that best fits your concept and story arc, before the acts are planned.'}
+                    </p>
+                )}
+                {shown.form && (
+                    // With no description above it on a phone, the first act starts at the top.
+                    <div className={shown.form.description ? '' : 'max-md:-mt-6'}>
+                        <StoryFormActs form={shown.form} />
+                    </div>
+                )}
             </div>
         </ReaderDialog>
     );
@@ -236,7 +303,10 @@ function StoryFormActs({ form }: { form: StoryForm }) {
                                         {seq.title}
                                     </span>
                                     <span className="block text-xs text-ink-600 leading-snug mt-0.5 text-pretty">
-                                        {seq.summary || seq.guidance}
+                                        {seq.summary ||
+                                            seq.guidance ||
+                                            // A beat the writer described; the bank repeats the title here.
+                                            (seq.function !== seq.title ? seq.function : '')}
                                     </span>
                                 </span>
                             </li>
