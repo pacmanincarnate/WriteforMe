@@ -81,6 +81,7 @@ const SCREENS = [
     { view: 'lore' },
     { view: 'inspector' },
     { view: 'structure', each: '.act-node-btn' },
+    { view: 'board' },
     { view: 'sequence_dashboard', before: openFirstSequence },
     { view: 'writer', before: openFirstScene },
     { view: 'directive' },

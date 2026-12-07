@@ -112,7 +112,7 @@ import {
     RelationshipsView,
     SettingsView,
     SetupView,
-    StructureView,
+    OutlineViews,
     WriterView
 } from '@/views';
 
@@ -2228,8 +2228,8 @@ import {
                                 />
                             )}
 
-                            {(view === 'structure' || view === 'sequence_dashboard' || view === 'chapter_dashboard') && (
-                                <StructureView
+                            {(view === 'structure' || view === 'board' || view === 'sequence_dashboard' || view === 'chapter_dashboard') && (
+                                <OutlineViews
                                     view={view}
                                     setView={setView}
                                     story={storyFor(story)}
