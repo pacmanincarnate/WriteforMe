@@ -9,6 +9,7 @@ import {
     formOf,
     formSequenceBatches,
     formSequenceCount,
+    lockedSequencePlans,
     parseSequencesXML,
     sequencePlannerBookendsBlock,
     type NormalizedSequence,
@@ -53,6 +54,25 @@ ${body}
 `;
 }
 
+/** The plans of the locked sequences, in full, and what the planner is to do about them. */
+export function formatLockedSequencesXml(sequences: NormalizedSequence[]): string {
+    if (sequences.length === 0) return '';
+    const body = sequences
+        .map((seq) => {
+            const line = (tag: string, value: unknown) =>
+                value ? `\n    <${tag}>${escapeXml(String(value))}</${tag}>` : '';
+            return `  <sequence number="${seq.number}" act="${seq.parent_act}">${line('title', seq.title)}${line('dramatic_question', seq.dramatic_question)}${line('starting_state', seq.starting_state)}${line('description', seq.description)}${line('sequence_objective', seq.sequence_objective)}${line('sequence_climax', seq.sequence_climax)}${line('ending_hook', seq.ending_hook)}
+  </sequence>`;
+        })
+        .join('\n');
+    return `<sequences_locked_by_author>
+<!-- The author locked these sequences. Their plan stands exactly as given and is restored after your reply. Plan every other sequence so that it leads into and out of them. For a locked sequence return its <number>, <parent_act> and <title> only; anything more you write for it is discarded. A locked sequence is never a fault to report. -->
+${body}
+</sequences_locked_by_author>
+
+`;
+}
+
 /** Runs the Sequence Agent for every sequence of the story's form and returns them in order. */
 export async function planFormSequences(
     ctx: PipelineRuntimeContext,
@@ -60,6 +80,9 @@ export async function planFormSequences(
 ): Promise<NormalizedSequence[]> {
     const batches = formSequenceBatches(formOf(ctx.getStory()));
     const planned: NormalizedSequence[] = [];
+    // Sequences the writer locked keep the plan they have; the model plans around them.
+    const locked = lockedSequencePlans<NormalizedSequence>(ctx.getStory(), formOf(ctx.getStory()));
+    const lockedBlock = formatLockedSequencesXml([...locked.values()]);
 
     for (const scope of batches) {
         // One call for the whole form is not a batch: nothing about it is limited.
@@ -77,7 +100,7 @@ export async function planFormSequences(
             generatorPromptFn: () => `
 ${getSequenceContext()}
 
-${before()}${sequencePlannerBookendsBlock(ctx.getStory())}${sequencePlannerFormat(form(), batch)}
+${before()}${lockedBlock}${sequencePlannerBookendsBlock(ctx.getStory())}${sequencePlannerFormat(form(), batch)}
 
 BEGIN DEVELOPING STORY SEQUENCES
 `,
@@ -86,7 +109,7 @@ BEGIN DEVELOPING STORY SEQUENCES
             reviewerPromptFn: (genOutput) => `
 ${getSequenceContext()}
 
-${before()}${sequencePlannerBookendsBlock(ctx.getStory())}${sequenceReviewFormat(form(), batch)}
+${before()}${lockedBlock}${sequencePlannerBookendsBlock(ctx.getStory())}${sequenceReviewFormat(form(), batch)}
 
 <generated_sequences>
 ${genOutput}
@@ -115,7 +138,9 @@ BEGIN SEQUENCE CRITIQUE REVIEW
                 }));
             }
         });
-        planned.push(...result.parsedData.sequences);
+        planned.push(
+            ...result.parsedData.sequences.map((seq) => locked.get(seq.number) ?? seq)
+        );
     }
     return planned;
 }
