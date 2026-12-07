@@ -143,7 +143,7 @@ Two marks on a `FormSequence` let the writer hold part of the outline still. Bot
 - A fixed point is kept to `PINNED_BEAT_MAX_CHARS` characters: it is a beat, not a scene.
 - A locked sequence with no plan yet is planned like any other.
 - Locking keeps the sequence plan. A re-weave still clears the scenes and prose under every sequence, as before.
-- Nothing in the app sets these yet: the Story Board does.
+- They are set on the Story Board, from a column header: see `docs/STORY_BOARD.md`.
 
 ## What else follows the form
 

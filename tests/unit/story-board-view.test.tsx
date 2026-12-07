@@ -133,4 +133,20 @@ describe('StoryBoardView', () => {
         click(fill);
         expect(spies.fillEmptyScenes).toHaveBeenCalledTimes(1);
     });
+
+    it('fixes what happens in a sequence from its column header', () => {
+        mount();
+        click(document.querySelector('[data-testid="board-seq"]'));
+        const box = document.querySelector<HTMLTextAreaElement>('[data-testid="beat-pinned"]')!;
+        act(() => {
+            const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+            set.call(box, 'Imre sinks the seal.');
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        expect(spies.setStory).not.toHaveBeenCalled();
+        click(document.querySelector('.beat-dialog [aria-label="Close"]'));
+        const saved = spies.setStory.mock.calls[0][0](story);
+        expect(saved.form.acts[0].sequences[0].pinned).toBe('Imre sinks the seal.');
+        expect(document.querySelector('.beat-dialog')).toBeNull();
+    });
 });

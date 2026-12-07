@@ -51,8 +51,18 @@ for the rest. A restore point is taken first and the toast has Undo.
 `src/pipeline/sceneFill.ts` (`fillEmptyScenes`), prompt `sceneFiller` in
 `src/prompts/tiers/storyBoard.ts`.
 
+## Fix what must happen in a sequence
+
+A column header opens its sequence (`src/views/board/BeatDialog.tsx`): what the form asks of
+the beat, **What Must Happen** (the author's own words, up to 600 characters, which the planners
+must deliver as written) and, once the sequence has a plan, **Lock Plan** (the plan is kept when
+the outline is planned again). There is no Save: the text is kept when the box is left and the
+lock when it is switched. Changing the text unlocks the plan, since a locked plan would never
+deliver the new event. The header then carries a pin, a lock, or both. The rules themselves are
+in `docs/STORY_FORMS.md`, "Fixed and locked beats".
+
 ## Not here yet
 
-Reordering scenes inside a sequence from the board (the outline does that), fixing a beat from
-the board (`pinFormBeat`, `lockFormSequence` are ready in `src/domain/story/formEdit.ts`), and lines between a setup and its payoff. The story has no scene-to-scene
+Reordering scenes inside a sequence from the board (the outline does that), and lines between
+a setup and its payoff. The story has no scene-to-scene
 link list to draw those lines from.

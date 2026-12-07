@@ -31,6 +31,10 @@ export interface BoardColumn {
     number: number;
     title: string;
     act: number;
+    /** The author fixed what happens here. */
+    pinned: boolean;
+    /** Its plan is kept when the outline is planned again. */
+    locked: boolean;
 }
 
 export interface BoardAct {
@@ -108,7 +112,9 @@ export function buildStoryBoard(story: object | null | undefined, mode: BoardLan
             seqIdx,
             number: seqIdx + 1,
             title: text(sequences[seqIdx]?.title) || beat?.title || `Sequence ${seqIdx + 1}`,
-            act: act.number
+            act: act.number,
+            pinned: Boolean(beat?.pinned),
+            locked: Boolean(beat?.locked)
         };
     });
     const acts: BoardAct[] = form.acts

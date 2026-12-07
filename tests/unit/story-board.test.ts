@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_NO_LANE, buildStoryBoard } from '@/domain/story';
+import {
+    BOARD_NO_LANE,
+    buildStoryBoard,
+    editableStoryForm,
+    lockFormSequence,
+    pinFormBeat
+} from '@/domain/story';
 import { bankStoryForm } from '@/config/storyFormBank';
 
 const story = {
@@ -81,5 +87,15 @@ describe('buildStoryBoard', () => {
 
     it('survives a story with nothing in it', () => {
         expect(buildStoryBoard(null, 'thread').columns).toHaveLength(8);
+    });
+
+    it('marks the sequences the author fixed or locked', () => {
+        const form = lockFormSequence(pinFormBeat(editableStoryForm({}), 2, 'The seal sinks.'), 3, true);
+        const columns = buildStoryBoard({ form }, 'thread').columns;
+        expect(columns.map((col) => [col.pinned, col.locked]).slice(0, 3)).toEqual([
+            [false, false],
+            [true, false],
+            [false, true]
+        ]);
     });
 });
