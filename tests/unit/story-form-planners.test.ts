@@ -10,6 +10,7 @@ import {
     formPhaseForSequence,
     formPhaseRanges,
     formSecretDefaults,
+    formSequenceBatches,
     formSequenceCount,
     formatActFunctionGuideXml,
     formatSequenceCraftGuideXml,
@@ -17,10 +18,16 @@ import {
     formatStoryFormXml,
     normalizeSecretVault,
     normalizeStoryForm,
+    parseSequencesXML,
+    sequenceBatchOf,
     sceneCraftFor,
     storySequenceCount
 } from '@/domain/story';
-import { ensureActOutputCompleteness, ensureSequenceOutputCompleteness } from '@/domain/validation';
+import {
+    ensureActOutputCompleteness,
+    ensureSequenceOutputCompleteness,
+    validateStructuralOutput
+} from '@/domain/validation';
 import {
     actPlannerFormat,
     actReviewFormat,
@@ -295,4 +302,81 @@ describe('secrets, scene craft and series follow the form', () => {
         expect(storySequenceCount({ form: TWELVE })).toBe(12);
         expect(allocateThreadBeats([], 12)).toEqual([]);
     });
+
+describe('sequence batches', () => {
+    const twelve = normalizeStoryForm({
+        id: 'custom',
+        name: 'Twelve',
+        version: 1,
+        chosen_by: 'writer',
+        acts: [5, 4, 3].map((size, actIdx) => ({
+            number: actIdx + 1,
+            title: `Part ${actIdx + 1}`,
+            function: 'Function.',
+            sequences: Array.from({ length: size }, (_, i) => ({
+                number: 0,
+                title: `Beat ${actIdx + 1}.${i + 1}`,
+                function: `Beat ${actIdx + 1}.${i + 1}`,
+                weight: 1
+            }))
+        }))
+    });
+    const block = (n: number) =>
+        `<sequence><number>${n}</number><title>Seq ${n}</title><description>Body ${n}</description></sequence>`;
+
+    it('plans a short form in one call and a long one act by act', () => {
+        expect(formSequenceBatches(DEFAULT_STORY_FORM)).toEqual([{ from: 1, to: 8 }]);
+        expect(formSequenceBatches(twelve)).toEqual([
+            { from: 1, to: 5 },
+            { from: 6, to: 9 },
+            { from: 10, to: 12 }
+        ]);
+        expect(sequenceBatchOf({ sequence_batch: { from: 6, to: 9 } })).toEqual({ from: 6, to: 9 });
+        expect(sequenceBatchOf({})).toBeNull();
+        expect(sequenceBatchOf({ sequence_batch: { from: 4, to: 2 } })).toBeNull();
+    });
+
+    it('asks for, parses and checks only the sequences of the batch', () => {
+        const batch = { from: 6, to: 9 };
+        const format = sequencePlannerFormat(twelve, batch);
+        expect(format).toContain('EXACTLY 4 SEQUENCES, numbered 6 to 9');
+        expect(format).toContain('- Act 2: Sequence 6 (Beat 2.1)');
+        expect(format).not.toContain('- Act 1:');
+        expect(format).toContain('<number>6</number>');
+        expect(format).toContain('Sequences 1 to 5 are already planned');
+        expect(format).toContain('Sequences 10 to 12 are planned next');
+        expect(sequenceReviewFormat(twelve, batch)).toContain(
+            'exactly 4 sequences, numbered 6 to 9, are required in this batch.'
+        );
+        // The whole-form format is unchanged by batches.
+        expect(sequencePlannerFormat(DEFAULT_STORY_FORM)).toContain('EXACTLY 8 SEQUENCES across all 3 Acts');
+
+        const reply = `<response><sequences>${[6, 7, 8, 9].map(block).join('')}</sequences></response>`;
+        const parsed = parseSequencesXML(reply, twelve, batch);
+        expect(parsed.map((seq) => seq.number)).toEqual([6, 7, 8, 9]);
+        expect(parsed.map((seq) => seq.parent_act)).toEqual([2, 2, 2, 2]);
+        expect(
+            validateStructuralOutput('Sequence Agent', { sequences: parsed }, {
+                form: twelve,
+                sequence_batch: batch
+            }).valid
+        ).toBe(true);
+        expect(
+            validateStructuralOutput('Sequence Agent', { sequences: parsed.slice(1) }, {
+                form: twelve,
+                sequence_batch: batch
+            }).errors[0]
+        ).toContain('Exactly 4 sequences required for Sequences 6 to 9 (got 3)');
+    });
+
+    it('repairs a cut-off batch to its own sequences and no others', () => {
+        const batch = { from: 6, to: 9 };
+        const cut = `<response><sequences>${block(6)}${block(7)}`;
+        const fixed = ensureSequenceOutputCompleteness(cut, { form: twelve, sequence_batch: batch });
+        const numbers = parseSequencesXML(fixed.rawOutput, twelve, batch).map((seq) => seq.number);
+        expect(numbers).toEqual([6, 7, 8, 9]);
+        expect(fixed.rawOutput).not.toContain('<number>1</number>');
+        expect(fixed.rawOutput).not.toContain('<number>10</number>');
+    });
+});
 });

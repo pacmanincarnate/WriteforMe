@@ -4,7 +4,11 @@
  * sequence count: it asks `formOf(story)` and the helpers here. See `docs/STORY_FORMS.md`.
  */
 import type { FormAct, FormSequence, FormSequenceRole, StoryForm } from '@/types';
-import { DEFAULT_STORY_FORM, STORY_FORM_LIMITS } from '@/config/storyForms';
+import {
+    DEFAULT_STORY_FORM,
+    SEQUENCES_PER_PLANNER_CALL,
+    STORY_FORM_LIMITS
+} from '@/config/storyForms';
 
 /** Anything that may carry a form. Views keep their own narrow story types, so this stays loose. */
 type StoryLike = object | null | undefined;
@@ -209,6 +213,36 @@ export function formSecretDefaults(form: StoryForm): {
             Math.min(before, (role('midpoint') ?? risingEnd) + 1)
         ]
     };
+}
+
+/** A run of sequences planned in one call, by first and last number. */
+export interface SequenceBatch {
+    from: number;
+    to: number;
+}
+
+/**
+ * How the sequence planner is called for a form: once for the whole story when it is short
+ * enough, else once per act, in order.
+ */
+export function formSequenceBatches(form: StoryForm): SequenceBatch[] {
+    const count = formSequenceCount(form);
+    if (count <= SEQUENCES_PER_PLANNER_CALL) return [{ from: 1, to: count }];
+    return form.acts.map((act) => ({
+        from: act.sequences[0].number,
+        to: act.sequences[act.sequences.length - 1].number
+    }));
+}
+
+/** The batch a planning context is limited to (`sequence_batch`), or null for the whole form. */
+export function sequenceBatchOf(context: StoryLike): SequenceBatch | null {
+    const batch = (context as { sequence_batch?: Partial<SequenceBatch> } | null | undefined)
+        ?.sequence_batch;
+    const from = Number(batch?.from);
+    const to = Number(batch?.to);
+    return Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from
+        ? { from, to }
+        : null;
 }
 
 /** Each sequence's share of the story's length, in reading order. */

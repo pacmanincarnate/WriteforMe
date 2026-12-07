@@ -19,7 +19,13 @@ import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
 import { contentDialXml } from './contentDial';
 import { narrationSpecLines } from './narration';
 import { DEFAULT_STORY_FORM } from '@/config/storyForms';
-import { formActForSequence, formOf, formSequence, formSequenceCount } from './form';
+import {
+    formActForSequence,
+    formOf,
+    formSequence,
+    formSequenceCount,
+    type SequenceBatch
+} from './form';
 
 export interface CharacterArcEntry {
     char_id: string;
@@ -1255,7 +1261,13 @@ export function normalizeSequences(rawSequences: unknown, form: StoryForm): Norm
 }
 
 /** Parses Sequence Agent XML output and normalizes it to the sequences of the story's form. */
-export function parseSequencesXML(text: string, form: StoryForm): NormalizedSequence[] {
+export function parseSequencesXML(
+    text: string,
+    form: StoryForm,
+    batch?: SequenceBatch | null
+): NormalizedSequence[] {
+    // A reply for one batch numbers from the batch's first sequence, not from 1.
+    const firstNumber = batch?.from ?? 1;
     if (!text || typeof text !== 'string') return [];
     const sequencesMatch = /<sequences(?:\s+[^>]*)?>([\s\S]*?)<\/sequences>/i.exec(text);
     const sequencesXML = sequencesMatch ? sequencesMatch[1] : text;
@@ -1319,20 +1331,21 @@ export function parseSequencesXML(text: string, form: StoryForm): NormalizedSequ
     };
 
     while ((match = seqRegex.exec(sequencesXML)) !== null) {
-        parsedSequences.push(parseSingleSeq(match[1], idx + 1));
+        parsedSequences.push(parseSingleSeq(match[1], firstNumber + idx));
         idx++;
     }
 
     if (parsedSequences.length === 0) {
         const numberedRegex = /<(?:sequence|seq)_?(\d+)(?:\s+[^>]*)?>([\s\S]*?)<\/(?:sequence|seq)_?\1>/gi;
         while ((match = numberedRegex.exec(sequencesXML)) !== null) {
-            const numHint = parseInt(match[1], 10) || idx + 1;
+            const numHint = parseInt(match[1], 10) || firstNumber + idx;
             parsedSequences.push(parseSingleSeq(match[2], numHint));
             idx++;
         }
     }
 
-    return normalizeSequences(parsedSequences, form);
+    const all = normalizeSequences(parsedSequences, form);
+    return batch ? all.filter((seq) => seq.number >= batch.from && seq.number <= batch.to) : all;
 }
 
 /** Parses string/object value shifts (`"Calm -> Panic"`, JSON string, or `{ start_state, end_state }`). */
