@@ -197,4 +197,32 @@ describe('StoryBoardView', () => {
         expect(document.querySelector('[data-testid="beat-add"]')).toBeNull();
         expect(document.querySelector('[data-testid="beat-remove"]')).toBeNull();
     });
+
+    it('shows what a sequence plans until it has a scene, and unfolds it on a press', () => {
+        const long = 'They share a lamp. '.repeat(8).trim();
+        mount({
+            ...story,
+            sequences: [
+                { title: 'Counting House' },
+                {
+                    title: 'Low Tide',
+                    thread_storylines: [
+                        { thread_id: 'T1', storyline_advancement: 'A page goes missing.' },
+                        { thread_id: 'T2', storyline_advancement: long }
+                    ]
+                }
+            ]
+        });
+        const plans = [...document.querySelectorAll('[data-testid="board-placeholder"]')];
+        const plan = plans.find((el) => el.textContent === long);
+        // A short plan has nothing to unfold: it is plain text.
+        expect(plans.find((el) => el.textContent === 'A page goes missing.')?.tagName).toBe('P');
+        expect(plan?.closest('[data-board-cell]')?.getAttribute('data-board-cell')).toBe('1|T2');
+        expect(
+            document.querySelector('[data-board-cell="0|T1"] [data-testid="board-placeholder"]')
+        ).toBeNull();
+        expect(plan?.getAttribute('aria-expanded')).toBe('false');
+        click(plan);
+        expect(plan?.getAttribute('aria-expanded')).toBe('true');
+    });
 });

@@ -3,9 +3,10 @@
  * One lane of the Story Board: its name as a band, then a cell per sequence holding the lane's
  * scene cards and the button that starts a scene there.
  */
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Plus } from '@/components/icons';
-import type { BoardCard, BoardLane } from '@/domain/story';
+import type { BoardCard, BoardLane, BoardPlaceholder as Placeholder } from '@/domain/story';
+import { BoardPlaceholder } from './BoardPlaceholder';
 import type { CardDrag, DragCell } from './useCardDrag';
 
 /** Stays in view while the grid scrolls sideways. */
@@ -28,14 +29,22 @@ const STATE_LABEL: Record<BoardCard['state'], string> = {
     titled: 'Title only'
 };
 
+/** The value most cards of a lane share: saying it on every card would only repeat the row. */
+function commonest(values: string[]): string {
+    const counts = new Map<string, number>();
+    for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+    const [value, count] = [...counts.entries()].sort((x, y) => y[1] - x[1])[0] ?? ['', 0];
+    return count > 1 ? value : '';
+}
+
 export interface BoardLaneRowProps {
     lane: BoardLane;
     columns: number;
     cards: BoardCard[];
+    /** The board's plans for sequences that have no scene yet; the row shows its lane's. */
+    placeholders: Placeholder[];
     /** The small line under a card's title: who tells it, or which thread it carries. */
     meta: (card: BoardCard) => string;
-    /** The `meta` most of the lane shares; cards that match leave it out. */
-    usual: string;
     drag: CardDrag;
     /** The cell a dragged card would land in; null over its own cell. */
     dropCell: DragCell | null;
@@ -58,8 +67,8 @@ export function BoardLaneRow({
     lane,
     columns,
     cards,
+    placeholders,
     meta,
-    usual,
     drag,
     dropCell,
     hintUnplanned,
@@ -68,6 +77,9 @@ export function BoardLaneRow({
     onNudge
 }: BoardLaneRowProps) {
     const tone = toneOf(lane);
+    // Cards that say what most of the lane says leave it out.
+    const usual = commonest(cards.map(meta));
+    const [plansOpen, setPlansOpen] = useState(false);
     const nudge = (card: BoardCard) => (event: KeyboardEvent) => {
         const step = event.altKey ? ARROWS[event.key] : undefined;
         if (!step) return;
@@ -88,6 +100,7 @@ export function BoardLaneRow({
             {Array.from({ length: columns }, (_, seqIdx) => {
                 const target = dropCell?.seqIdx === seqIdx && dropCell.laneId === lane.id;
                 const inCell = cards.filter((card) => card.seqIdx === seqIdx);
+                const plan = placeholders.find((p) => p.seqIdx === seqIdx && p.laneId === lane.id);
                 return (
                     <div
                         key={seqIdx}
@@ -139,6 +152,13 @@ export function BoardLaneRow({
                                 </button>
                             );
                         })}
+                        {plan && (
+                            <BoardPlaceholder
+                                text={plan.text}
+                                open={plansOpen}
+                                onToggle={() => setPlansOpen((was) => !was)}
+                            />
+                        )}
                         {target ? (
                             // Where the card will land: last in its new sequence.
                             <div className="h-12 rounded-xl border-2 border-dashed border-gold/50" />
