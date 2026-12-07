@@ -137,7 +137,7 @@ export const FORM_PHASES: readonly FormPhase[] = ['setup', 'rising', 'falling', 
 
 /**
  * The last sequence number of the setup, rising and falling phases. Roles decide where a phase
- * ends (the inciting sequence, the midpoint, the lowest point); a form without a role falls back
+ * ends (the lock-in or else the inciting sequence, the midpoint, the lowest point); a form without a role falls back
  * to its act breaks, then to quarters. The closing phase always holds at least the last sequence.
  */
 export function formPhaseEnds(form: StoryForm): [number, number, number] {
@@ -149,7 +149,10 @@ export function formPhaseEnds(form: StoryForm): [number, number, number] {
         formSequences(form).find((seq) => seq.role === name)?.number;
     const clamp = (value: number, low: number) => Math.min(count - 1, Math.max(low, value));
 
-    const setupEnd = clamp(role('inciting') ?? (several ? firstAct : Math.round(count / 4)), 1);
+    const setupEnd = clamp(
+        role('lock_in') ?? role('inciting') ?? (several ? firstAct : Math.round(count / 4)),
+        1
+    );
     const fallingRaw =
         role('low_point') ?? (several ? count - lastAct : Math.round((count * 3) / 4));
     const risingEnd = clamp(role('midpoint') ?? Math.ceil((setupEnd + fallingRaw) / 2), setupEnd);

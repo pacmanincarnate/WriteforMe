@@ -74,7 +74,7 @@ function openFirstSequence() {
  */
 const SCREENS = [
     { view: 'library' },
-    { view: 'setup' },
+    { view: 'setup', open: '[data-testid="story-form-trigger"]' },
     { view: 'dashboard', open: '[data-testid="export-menu-trigger"]' },
     { view: 'cast' },
     { view: 'relationships' },

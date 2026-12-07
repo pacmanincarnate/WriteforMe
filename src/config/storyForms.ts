@@ -5,6 +5,9 @@
  */
 import type { StoryForm } from '@/types';
 
+/** What the app calls a story's shape wherever it is named. */
+export const STORY_FORM_TITLE = 'Story Form';
+
 export const DEFAULT_STORY_FORM_ID = 'eight_sequence';
 
 /** The most acts and sequences a form may have, and the fewest sequences. */
@@ -25,10 +28,13 @@ export const DEFAULT_STORY_FORM: StoryForm = {
     name: 'Eight Sequences',
     version: 1,
     chosen_by: 'default',
+    description:
+        'A novel in even stretches, each with a small arc of its own. Good when a long story needs steady momentum.',
     acts: [
         {
             number: 1,
             title: 'Setup & The Inciting Shift',
+            label: 'Setup',
             function: 'Setup: the world as it is, the disruption, and the lock-in.',
             sequences: [
                 {
@@ -37,6 +43,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Status Quo & Inciting Disruption',
                     guidance:
                         'Give the ordinary world a micro-arc of normalcy with demonstrated equilibrium (two lived-in pillars) and a subtle hairline crack before an oblique disruption intrudes sideways.',
+                    summary: 'Ordinary life, and the first sign that it will not last.',
                     role: 'status_quo',
                     weight: 0.1
                 },
@@ -46,6 +53,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Predicament, Resistance & Lock-In',
                     guidance:
                         'Drive active, intelligent resistance that narrows options until an earned, costly lock-in choice crosses the threshold.',
+                    summary: 'The lead resists, runs out of options and commits.',
                     role: 'inciting',
                     weight: 0.11
                 }
@@ -54,6 +62,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
         {
             number: 2,
             title: 'Confrontation, The Midpoint Shift & Dark Night',
+            label: 'Confrontation',
             function: 'Confrontation: rising attempts, the midpoint shift, and the lowest point.',
             sequences: [
                 {
@@ -62,6 +71,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'First Attempt & Early Friction',
                     guidance:
                         'Chain scenes with tight "therefore/but" causal momentum, productive ally friction, and competent failure against deeper new-territory rules.',
+                    summary: 'A first attempt that meets more than expected.',
                     weight: 0.13
                 },
                 {
@@ -70,6 +80,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Escalating Tests & Midpoint Shift',
                     guidance:
                         'Entangle B-story bonds with external stakes, carve out earned contrast before the turn, and pivot on a Midpoint that retroactively recontextualizes earlier details.',
+                    summary: 'Harder tests, then a turn that changes what the story is about.',
                     role: 'midpoint',
                     weight: 0.15
                 },
@@ -79,6 +90,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Proactive Push & Counter-Pressure',
                     guidance:
                         'Pit proactive effort against observant, adaptive opposition, yielding pyrrhic victories that accumulate moral or relational debt.',
+                    summary: 'The lead pushes forward and the opposition pushes back.',
                     weight: 0.13
                 },
                 {
@@ -87,6 +99,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Compounding Fallout & Lowest Point',
                     guidance:
                         'Anchor rock bottom in tragic irony (the opening flaw coming due) and understated devastation through quiet concrete specifics rather than despair monologues.',
+                    summary: 'The costs pile up to the lowest point.',
                     role: 'low_point',
                     weight: 0.14
                 }
@@ -95,6 +108,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
         {
             number: 3,
             title: 'Climax, Synthesis & Transformed Equilibrium',
+            label: 'Resolution',
             function: 'Resolution: the climax and what is left after it.',
             sequences: [
                 {
@@ -103,6 +117,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Regroup, Renewed Resolve & Climax Threshold',
                     guidance:
                         'Open with reluctant, costly clarity, assemble the rally strictly from earned resources/bonds, and break the plan at the threshold to force improvisation.',
+                    summary: 'The lead regroups and reaches the final confrontation.',
                     role: 'climax',
                     weight: 0.15
                 },
@@ -112,6 +127,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     function: 'Climax & Resonant Resolution',
                     guidance:
                         'Deliver thematic proof through sacrifice or restraint, honor a textured bittersweet aftermath, and close on a quiet structural echo of the opening sequence.',
+                    summary: 'The climax, and the changed life after it.',
                     role: 'resolution',
                     weight: 0.09
                 }

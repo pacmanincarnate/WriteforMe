@@ -185,6 +185,8 @@ export interface PipelineRuntimeContext {
         inputSerialRotation?: string;
         /** Content dial preset for the new story: 'restrained', 'mature', 'unflinching' or ''. */
         inputContentPreset?: string;
+        /** Id of the story form picked from the bank; '' or absent is the default form. */
+        inputStoryForm?: string;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;

@@ -17,3 +17,4 @@ export * from './cast';
 export * from './narration';
 export * from './pricing';
 export * from './storyForms';
+export * from './storyFormBank';
