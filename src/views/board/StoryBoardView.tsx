@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
     EditorialSubNav,
+    Feather,
     SceneReader,
     type EditorialSubNavProps,
     type SceneRowData
@@ -56,6 +57,10 @@ export interface StoryBoardViewProps {
         confirmLabel?: string;
         onConfirm?: () => void;
     }) => unknown;
+    /** True while a generation step runs. */
+    loading?: boolean;
+    /** Plans the scenes that have a title and nothing else. */
+    fillEmptyScenes: () => unknown;
 }
 
 const LANE_MODES: Array<{ id: BoardLaneMode; label: string }> = [
@@ -88,7 +93,9 @@ export function StoryBoardView({
     updateSceneBlueprint,
     openEditModal,
     showToast,
-    requestConfirm
+    requestConfirm,
+    loading,
+    fillEmptyScenes
 }: StoryBoardViewProps) {
     const [mode, setMode] = useState<BoardLaneMode>('thread');
     const [openKey, setOpenKey] = useState<string | null>(null);
@@ -147,6 +154,8 @@ export function StoryBoardView({
             });
         } else apply();
     };
+    const emptyCount = board.cards.filter((card) => card.state === 'titled').length;
+    const [hinting, setHinting] = useState(false);
     const drag = useCardDrag(moveCard);
     const dragged = board.cards.find((card) => card.key === drag.dragging);
     const dropCell =
@@ -189,27 +198,60 @@ export function StoryBoardView({
                 selectedSequence={selectedSequence}
                 selectedScene={selectedScene}
             />
-            <div
-                role="radiogroup"
-                aria-label="Rows"
-                className="inline-flex gap-1 p-1 bg-mist-100 rounded-xl border border-edge-strong"
-            >
-                {LANE_MODES.map((option) => (
+            <div className="flex items-center justify-between gap-3">
+                <div
+                    role="radiogroup"
+                    aria-label="Rows"
+                    className="inline-flex gap-1 p-1 bg-mist-100 rounded-xl border border-edge-strong"
+                >
+                    {LANE_MODES.map((option) => (
+                        <button
+                            key={option.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={mode === option.id}
+                            onClick={() => setMode(option.id)}
+                            className={`min-h-11 px-4 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
+                                mode === option.id
+                                    ? 'bg-btn text-btn-ink shadow-2xs'
+                                    : 'text-ink-600 hover:text-ink-900'
+                            }`}
+                        >
+                            {option.label}
+                        </button>
+                    ))}
+                </div>
+                {emptyCount > 0 && (
                     <button
-                        key={option.id}
                         type="button"
-                        role="radio"
-                        aria-checked={mode === option.id}
-                        onClick={() => setMode(option.id)}
-                        className={`min-h-11 px-4 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
-                            mode === option.id
-                                ? 'bg-btn text-btn-ink shadow-2xs'
-                                : 'text-ink-600 hover:text-ink-900'
-                        }`}
+                        data-testid="board-fill"
+                        disabled={loading}
+                        aria-label={
+                            loading
+                                ? undefined
+                                : `Plan ${emptyCount} ${emptyCount === 1 ? 'Scene' : 'Scenes'}`
+                        }
+                        onClick={() => fillEmptyScenes()}
+                        // The button points at the cards it will plan.
+                        onMouseEnter={() => setHinting(true)}
+                        onMouseLeave={() => setHinting(false)}
+                        onFocus={() => setHinting(true)}
+                        onBlur={() => setHinting(false)}
+                        className="min-h-11 px-4 rounded-xl border border-edge-strong bg-surface text-xs font-bold text-ink-900 inline-flex items-center gap-2 cursor-pointer hover:bg-mist-100 disabled:opacity-50 disabled:cursor-default outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
                     >
-                        {option.label}
+                        <Feather size={14} aria-hidden="true" />
+                        {loading ? (
+                            'Planning\u2026'
+                        ) : (
+                            <span aria-hidden="true">
+                                Plan {emptyCount}
+                                <span className="hidden sm:inline">
+                                    {emptyCount === 1 ? ' Scene' : ' Scenes'}
+                                </span>
+                            </span>
+                        )}
                     </button>
-                ))}
+                )}
             </div>
             <section
                 aria-label={VIEW_LABELS.board}
@@ -259,6 +301,7 @@ export function StoryBoardView({
                                 usual={commonest(cards.map(metaOf))}
                                 drag={drag}
                                 dropCell={dropCell}
+                                hintUnplanned={hinting}
                                 onOpen={setOpenKey}
                                 onAdd={addScene}
                                 onNudge={nudgeCard}

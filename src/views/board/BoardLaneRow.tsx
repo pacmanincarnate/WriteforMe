@@ -39,6 +39,8 @@ export interface BoardLaneRowProps {
     drag: CardDrag;
     /** The cell a dragged card would land in; null over its own cell. */
     dropCell: DragCell | null;
+    /** Rings the cards that have a title and no plan. */
+    hintUnplanned?: boolean;
     onOpen: (key: string) => void;
     onAdd: (cell: DragCell) => void;
     /** Alt and an arrow key on a card: one sequence left or right, one lane up or down. */
@@ -60,6 +62,7 @@ export function BoardLaneRow({
     usual,
     drag,
     dropCell,
+    hintUnplanned,
     onOpen,
     onAdd,
     onNudge
@@ -111,7 +114,7 @@ export function BoardLaneRow({
                                         card.state === 'titled'
                                             ? 'border-dashed bg-surface border-edge-strong'
                                             : tone
-                                    } ${drag.dragging === card.key ? 'opacity-40' : ''}`}
+                                    } ${drag.dragging === card.key ? 'opacity-40' : ''} ${hintUnplanned && card.state === 'titled' ? 'ring-2 ring-gold/50' : ''}`}
                                 >
                                     <span className="flex items-center gap-1.5">
                                         <span
