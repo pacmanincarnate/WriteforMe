@@ -3,7 +3,11 @@
  * Letting the outline pick a story form: what a story that asks for it looks like, the bank as
  * the chooser reads it, and the reading of its reply. See `docs/STORY_FORMS.md`.
  */
-import { STORY_FORM_BANK, type StoryFormBankEntry } from '@/config/storyFormBank';
+import {
+    BLANK_STORY_FORM_ID,
+    STORY_FORM_BANK,
+    type StoryFormBankEntry
+} from '@/config/storyFormBank';
 import type { StoryForm } from '@/types';
 import { extractTag } from '@/utils';
 import { formSequenceCount, isStoryForm } from './form';
@@ -23,6 +27,8 @@ export function wantsFormChoice(story: object | null | undefined): boolean {
 /** The bank as the chooser reads it: every form with its acts and beats. */
 export function formatFormBankXml(bank: StoryFormBankEntry[] = STORY_FORM_BANK): string {
     const forms = bank
+        // An empty shape is for a writer to build on, not for a model to pick.
+        .filter(({ form }) => form.id !== BLANK_STORY_FORM_ID)
         .map(({ group, form }) => {
             const acts = form.acts
                 .map(

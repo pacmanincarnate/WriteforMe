@@ -21,6 +21,7 @@ export * from './relationshipGraph';
 export * from './narration';
 export * from './board';
 export * from './boardEdit';
+export * from './formShape';
 export * from './sceneFill';
 export * from './bookends';
 export * from './form';

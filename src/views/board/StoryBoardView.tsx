@@ -22,19 +22,14 @@ import { VIEW_LABELS } from '@/config';
 import {
     addBoardScene,
     buildStoryBoard,
-    editableStoryForm,
-    formSequences,
-    lockFormSequence,
     moveBoardScene,
-    pinFormBeat,
     removeSceneAt,
-    withStoryForm,
     type BoardCard,
     type BoardCell,
     type BoardLaneMode,
     type SceneEditableStory
 } from '@/domain/story';
-import { BeatDialog } from './BeatDialog';
+import { BoardBeat, type BoardBeatProps } from './BoardBeat';
 import { BoardLaneRow, PINNED } from './BoardLaneRow';
 import { useCardDrag } from './useCardDrag';
 
@@ -164,21 +159,6 @@ export function StoryBoardView({
     };
     // The sequence whose beat is open, from its column header.
     const [beatAt, setBeatAt] = useState<number | null>(null);
-    const beats = useMemo(() => formSequences(editableStoryForm(story)), [story]);
-    const beat = beatAt === null ? undefined : beats[beatAt];
-    const saveBeat = (pinned: string, locked: boolean) => {
-        if (!beat) return;
-        setStory((prev) =>
-            withStoryForm(
-                prev,
-                lockFormSequence(
-                    pinFormBeat(editableStoryForm(prev), beat.number, pinned),
-                    beat.number,
-                    locked
-                )
-            )
-        );
-    };
     const emptyCount = board.cards.filter((card) => card.state === 'titled').length;
     const [hinting, setHinting] = useState(false);
     const drag = useCardDrag(moveCard);
@@ -372,21 +352,15 @@ export function StoryBoardView({
                     </div>,
                     document.body
                 )}
-            {beat && beatAt !== null && (
-                <BeatDialog
-                    key={beat.number}
-                    beat={beat}
+            {beatAt !== null && (
+                <BoardBeat
+                    story={story}
+                    setStory={setStory as unknown as BoardBeatProps['setStory']}
+                    at={beatAt}
+                    setAt={setBeatAt}
                     title={board.columns[beatAt]?.title || ''}
-                    planned={Boolean(
-                        (story as { sequences?: Array<{ description?: string }> })?.sequences?.[
-                            beatAt
-                        ]?.description
-                    )}
-                    onClose={() => setBeatAt(null)}
-                    onStep={(delta) => setBeatAt(beatAt + delta)}
-                    hasPrevious={beatAt > 0}
-                    hasNext={beatAt < beats.length - 1}
-                    onChange={saveBeat}
+                    showToast={showToast}
+                    requestConfirm={requestConfirm}
                 />
             )}
             {open && openScene && (

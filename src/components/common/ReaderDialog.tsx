@@ -42,7 +42,7 @@ export interface ReaderDialogProps {
 }
 
 export const READER_ICON_BUTTON =
-    'w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors disabled:opacity-30 disabled:pointer-events-none';
+    'w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors disabled:opacity-30 disabled:pointer-events-none';
 
 const isTyping = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&

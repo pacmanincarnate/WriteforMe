@@ -61,6 +61,30 @@ lock when it is switched. Changing the text unlocks the plan, since a locked pla
 deliver the new event. The header then carries a pin, a lock, or both. The rules themselves are
 in `docs/STORY_FORMS.md`, "Fixed and locked beats".
 
+## Changing the shape
+
+While nothing is planned or written (no act, no sequence, no prose), a story's shape is still
+free, and the sequence dialog shows it:
+
+- The title is a field: type a new name for the sequence.
+- The line under it is what the sequence is for, in the writer's words.
+- **Add Sequence** puts a new one after this sequence, in the same act, and opens it with its
+  name selected.
+- **Remove Sequence** (far left) takes this one away. If it holds scenes it asks first, because
+  they go with it.
+
+A changed form has the id `custom`. Scenes and beats of later sequences move along, and every
+change to the shape has Undo on its toast. A form keeps between
+`STORY_FORM_LIMITS.minSequences` and `maxSequences`; at either end the matching button is
+gone. Once the outline is planned the controls are gone too: scenes, prose and memory are kept
+by sequence position, so a planned story is planned again from New Story instead.
+
+The **Blank Board** form (Beginning, Middle, End) in the New Story picker is the smallest
+start for a shape built this way. It is not offered to the model when the form is Automatic.
+
+Code: `src/domain/story/formShape.ts` (`canReshapeForm`, `addStorySequence`,
+`removeStorySequence`, `editStoryBeat`), `src/views/board/BoardBeat.tsx`.
+
 ## Not here yet
 
 Reordering scenes inside a sequence from the board (the outline does that), and lines between

@@ -515,6 +515,9 @@ const GENRE: StoryForm[] = [
     )
 ];
 
+/** The form meant to be reshaped by hand. The model is never offered it. */
+export const BLANK_STORY_FORM_ID = 'blank_board';
+
 const SHORT_FORMS: StoryForm[] = [
     form('short_story', 'Short Story', 'One situation, one turn. Start late and leave early.', [
         [
@@ -566,6 +569,20 @@ const SHORT_FORMS: StoryForm[] = [
                 'A reason to come back.',
                 [['Hook', 'A question or reversal that pulls into the next one.', 'resolution']]
             ]
+        ]
+    ),
+    form(
+        BLANK_STORY_FORM_ID,
+        'Blank Board',
+        'Three plain beats to build your own shape from. Name, add and remove beats on the Story Board.',
+        [
+            [
+                'Beginning',
+                'How it starts.',
+                [['Beginning', 'Where the story starts and what sets it moving.', 'inciting']]
+            ],
+            ['Middle', 'What happens.', [['Middle', 'What the story is mostly about.', 'midpoint']]],
+            ['End', 'How it comes out.', [['End', 'How it ends and what is left.', 'resolution']]]
         ]
     )
 ];
