@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORY_FORM_BANK } from '@/config';
+import { BLANK_STORY_FORM_ID } from '@/config/storyFormBank';
 import {
     formOf,
     formatFormBankXml,
@@ -49,7 +50,11 @@ describe('letting the outline pick a story form', () => {
 
     it('shows the chooser every form of the bank with its beats', () => {
         const xml = formatFormBankXml();
-        for (const { form } of STORY_FORM_BANK) expect(xml).toContain(`<form id="${form.id}"`);
+        for (const { form } of STORY_FORM_BANK) {
+            // A blank board is the writer's to shape: the model is not offered it.
+            if (form.id === BLANK_STORY_FORM_ID) expect(xml).not.toContain(`id="${form.id}"`);
+            else expect(xml).toContain(`<form id="${form.id}"`);
+        }
         expect(xml).toContain('beats="15"');
         expect(xml).toContain('<act title="Ki">Introduction</act>');
         // The default form is shown in the writer's words, not planner prose.

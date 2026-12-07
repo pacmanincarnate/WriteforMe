@@ -35,7 +35,7 @@ const spies = {
     fillEmptyScenes: vi.fn()
 };
 
-function mount() {
+function mount(shown: object = story) {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -43,7 +43,7 @@ function mount() {
         root!.render(
             <StoryBoardView
                 view="board"
-                story={story as never}
+                story={shown as never}
                 selectedSequence={null}
                 selectedScene={null}
                 {...spies}
@@ -148,5 +148,53 @@ describe('StoryBoardView', () => {
         const saved = spies.setStory.mock.calls[0][0](story);
         expect(saved.form.acts[0].sequences[0].pinned).toBe('Imre sinks the seal.');
         expect(document.querySelector('.beat-dialog')).toBeNull();
+    });
+
+    it('adds, names and removes a sequence while nothing is planned', () => {
+        mount();
+        click(document.querySelector('[data-testid="board-seq"]'));
+        click(document.querySelector('[data-testid="beat-add"]'));
+        const grown = spies.setStory.mock.calls[0][0](story);
+        expect(grown.form.acts[0].sequences.map((seq: { title: string }) => seq.title)).toContain(
+            'New Sequence'
+        );
+        expect(spies.showToast).toHaveBeenCalledWith(
+            'Added Seq 2',
+            'info',
+            expect.objectContaining({ actionLabel: 'Undo' })
+        );
+        spies.showToast.mock.calls[0][2].onAction();
+        expect(spies.setStory.mock.calls[1][0](grown).form).toBeUndefined();
+
+        const name = document.querySelector<HTMLTextAreaElement>('[data-testid="beat-name"]')!;
+        act(() => {
+            const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+            set.call(name, 'The Flood');
+            name.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        click(document.querySelector('.beat-dialog [aria-label="Close"]'));
+        const named = spies.setStory.mock.calls[2][0](story);
+        expect(named.form.id).toBe('custom');
+        expect(JSON.stringify(named.form)).toContain('The Flood');
+
+        // A sequence that holds scenes asks before it goes.
+        click(document.querySelector('[data-testid="board-seq"]'));
+        click(document.querySelector('[data-testid="beat-remove"]'));
+        expect(spies.requestConfirm).toHaveBeenCalledWith(
+            expect.objectContaining({ title: 'Remove Seq 1 and its 2 scenes?' })
+        );
+        act(() => spies.requestConfirm.mock.calls[0][0].onConfirm());
+        const shrunk = spies.setStory.mock.calls[3][0](story);
+        expect(shrunk.scenes).toEqual({});
+        expect(document.querySelector('.beat-dialog')).toBeNull();
+    });
+
+    it('keeps the shape once the outline is planned', () => {
+        mount({ ...story, sequences: [{ title: 'Counting House', description: 'Planned.' }] });
+        click(document.querySelector('[data-testid="board-seq"]'));
+        expect(document.querySelector('[data-testid="beat-pinned"]')).not.toBeNull();
+        expect(document.querySelector('[data-testid="beat-name"]')).toBeNull();
+        expect(document.querySelector('[data-testid="beat-add"]')).toBeNull();
+        expect(document.querySelector('[data-testid="beat-remove"]')).toBeNull();
     });
 });

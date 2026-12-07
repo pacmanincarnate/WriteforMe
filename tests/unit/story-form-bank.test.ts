@@ -30,7 +30,7 @@ describe('story form bank', () => {
         expect(forms[0].id).toBe(DEFAULT_STORY_FORM_ID);
         expect(new Set(forms.map((form) => form.id)).size).toBe(forms.length);
         expect(new Set(forms.map((form) => form.name)).size).toBe(forms.length);
-        expect(forms.length).toBe(15);
+        expect(forms.length).toBe(16);
         expect(bankStoryForm('kishotenketsu')?.name).toBe('Kishōtenketsu');
         expect(bankStoryForm('nope')).toBeNull();
     });
