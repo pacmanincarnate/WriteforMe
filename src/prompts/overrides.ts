@@ -12,6 +12,7 @@
 
 import { PROMPTS } from './index';
 import { BOOKENDS_PROMPTS } from './tiers/bookends';
+import { STORY_BOARD_PROMPTS } from './tiers/storyBoard';
 import { STORY_FORM_PROMPTS } from './tiers/storyForm';
 import { CONCEPT_PROMPTS } from './tiers/concept';
 import { CONTINUITY_PROMPTS } from './tiers/continuity';
@@ -75,7 +76,8 @@ const GROUPS: Array<[string, PromptTable]> = [
     ['Serial fiction', SERIAL_PROMPTS as unknown as PromptTable],
     ['Safeguards', SAFEGUARD_PROMPTS as unknown as PromptTable],
     ['Bookends outline', BOOKENDS_PROMPTS as unknown as PromptTable],
-    ['Story form', STORY_FORM_PROMPTS as unknown as PromptTable]
+    ['Story form', STORY_FORM_PROMPTS as unknown as PromptTable],
+    ['Story Board', STORY_BOARD_PROMPTS as unknown as PromptTable]
 ];
 
 /** Old names in the registry that must follow the prompt they alias. */
@@ -112,6 +114,7 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
     serialContinuity: ['Serial thread tracking', 'Asks the Archivist to report threads put on hold or kept warm in a scene.'],
     bookendsDestination: ['Bookends destination', 'Fixes the closing scene, the first turn and the midpoint before the acts are planned.'],
     bookendsSpine: ['Bookends sequence anchors', 'Anchors where each sequence opens and closes, from the ends of the story inward.'],
+    sceneFiller: ['Scene filler', 'Plans the scenes started on the Story Board with only a title.'],
     storyFormChooser: ['Story form chooser', 'Picks a form from the bank when New Story leaves the choice to the outline.'],
     bookRecap: ['Book recap', 'Writes the recap the next book starts from.']
 };

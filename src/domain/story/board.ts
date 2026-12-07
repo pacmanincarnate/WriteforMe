@@ -70,9 +70,15 @@ function hasProse(entry: unknown): boolean {
     return Boolean(rec && (text(rec.final) || text(rec.draft)));
 }
 
+/** A scene with a title and nothing planned under it. */
+export function isSceneUnplanned(scene: object | null | undefined): boolean {
+    const rec = (scene || {}) as Rec;
+    return !PLAN_FIELDS.some((field) => text(rec[field]));
+}
+
 function cardState(scene: Rec, prose: unknown): BoardCardState {
     if (hasProse(prose)) return 'written';
-    return PLAN_FIELDS.some((field) => text(scene[field])) ? 'outlined' : 'titled';
+    return isSceneUnplanned(scene) ? 'titled' : 'outlined';
 }
 
 /** The lane names for scenes with no thread, or no point of view. */

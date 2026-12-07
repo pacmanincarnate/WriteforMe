@@ -63,6 +63,7 @@ import {
     generateActsAndSequences as orchestrateGenerateActsAndSequences,
     generateSequences as orchestrateGenerateSequences,
     generateScenes as orchestrateGenerateScenes,
+    fillEmptyScenes as orchestrateFillEmptyScenes,
     handleRunManualSlopClean as orchestrateHandleRunManualSlopClean,
     rewritePassage as orchestrateRewritePassage,
     buildWorldFromPitch as orchestrateBuildWorldFromPitch,
@@ -1333,6 +1334,7 @@ import {
             // ============================================================================
             const generateStoryArc = (currentStory: CtxArgs<typeof orchestrateGenerateStoryArc>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateStoryArc>[1] = false) => orchestrateGenerateStoryArc(getPipelineCtx(), currentStory, isAutopilot);
 
+            const fillEmptyScenes = () => orchestrateFillEmptyScenes(getPipelineCtx());
             const generateActsAndSequences = (currentStory: CtxArgs<typeof orchestrateGenerateActsAndSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateActsAndSequences>[1] = false) => orchestrateGenerateActsAndSequences(getPipelineCtx(), currentStory, isAutopilot);
 
 
@@ -1540,10 +1542,7 @@ import {
                 }
                 if (story.sequences && story.sequences.length > 0 && story.sequences.length < storySequenceCount(story)) {
                     const padded = normalizeSequences(story.sequences, formOf(story));
-                    const updated = {
-                        ...story,
-                        sequences: padded
-                    };
+                    const updated = { ...story, sequences: padded };
                     setStory(updated);
                     storyRef.current = updated;
                     if (updated.id) {
@@ -2258,6 +2257,7 @@ import {
                                     isExportingStoryAudio={isExportingStoryAudio}
                                     enterReaderMode={enterReaderMode}
                                     generateActsAndSequences={handOff(generateActsAndSequences)}
+                                    fillEmptyScenes={fillEmptyScenes}
                                     handleResetStoryStage={handleResetStoryStage}
                                     handleAddScene={handleAddScene}
                                     handleDeleteScene={handleDeleteScene}

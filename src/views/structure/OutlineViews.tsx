@@ -7,7 +7,12 @@
 import { StoryBoardView, type StoryBoardViewProps } from '../board';
 import { StructureView, type StructureViewProps } from './StructureView';
 
-export function OutlineViews(props: StructureViewProps) {
+export interface OutlineViewsProps extends StructureViewProps {
+    /** Plans the scenes that have a title and nothing else. */
+    fillEmptyScenes: () => unknown;
+}
+
+export function OutlineViews({ fillEmptyScenes, ...props }: OutlineViewsProps) {
     if (props.view !== 'board') return <StructureView {...props} />;
     return (
         <StoryBoardView
@@ -28,6 +33,8 @@ export function OutlineViews(props: StructureViewProps) {
             openEditModal={props.openEditModal}
             showToast={props.showToast}
             requestConfirm={props.requestConfirm}
+            loading={props.loading}
+            fillEmptyScenes={fillEmptyScenes}
         />
     );
 }

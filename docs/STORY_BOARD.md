@@ -38,9 +38,21 @@ The view id is `board` and its name is `VIEW_LABELS.board`.
 `src/domain/story/boardEdit.ts` holds the changes (`moveBoardScene`, `addBoardScene`,
 `sceneInLane`); `src/views/board/useCardDrag.ts` the drag; `BoardLaneRow.tsx` a row.
 
+## Plan the scenes you only titled
+
+When the board holds scenes with a title and no plan (the dashed cards), **Plan N Scenes**
+appears beside the row switch. It makes one call per sequence that holds any, so each call sees
+the whole row: the sequence's plan, the scenes already planned, and the last scene before and
+first scene after. The author's title, place, narrator and threads are kept; the reply sets only
+`SCENE_FILL_FIELDS`. A reply that is cut short or misses a scene is followed by one more call
+for the rest. A restore point is taken first and the toast has Undo.
+
+`src/domain/story/sceneFill.ts` (which scenes, the prompt context, reading the reply),
+`src/pipeline/sceneFill.ts` (`fillEmptyScenes`), prompt `sceneFiller` in
+`src/prompts/tiers/storyBoard.ts`.
+
 ## Not here yet
 
 Reordering scenes inside a sequence from the board (the outline does that), fixing a beat from
-the board (`pinFormBeat`, `lockFormSequence` are ready in `src/domain/story/formEdit.ts`),
-filling empty scenes, and lines between a setup and its payoff. The story has no scene-to-scene
+the board (`pinFormBeat`, `lockFormSequence` are ready in `src/domain/story/formEdit.ts`), and lines between a setup and its payoff. The story has no scene-to-scene
 link list to draw those lines from.

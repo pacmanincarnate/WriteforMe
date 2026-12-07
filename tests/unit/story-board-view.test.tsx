@@ -31,7 +31,8 @@ const spies = {
     updateSceneBlueprint: vi.fn(),
     openEditModal: vi.fn(),
     showToast: vi.fn(),
-    requestConfirm: vi.fn()
+    requestConfirm: vi.fn(),
+    fillEmptyScenes: vi.fn()
 };
 
 function mount() {
@@ -123,5 +124,13 @@ describe('StoryBoardView', () => {
         click(document.querySelectorAll('[data-testid="board-add"]')[1]);
         const added = spies.setStory.mock.calls[0][0](story);
         expect(added.scenes['1'][0]).toMatchObject({ number: '2.1', active_thread_ids: ['T1'] });
+    });
+
+    it('offers to fill the scenes that have only a title', () => {
+        mount();
+        const fill = document.querySelector('[data-testid="board-fill"]');
+        expect(fill?.getAttribute('aria-label')).toBe('Plan 1 Scene');
+        click(fill);
+        expect(spies.fillEmptyScenes).toHaveBeenCalledTimes(1);
     });
 });
