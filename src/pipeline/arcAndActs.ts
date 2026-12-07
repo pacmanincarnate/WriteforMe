@@ -52,6 +52,7 @@ import {
 import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookends';
 import { runAgentWithEscalation } from './escalation';
 import { planFormSequences } from './sequencePlanning';
+import { chooseStoryForm } from './storyFormChoice';
 import { applySeriesAfterArc } from './series';
 
 export interface ParsedActItem {
@@ -403,12 +404,14 @@ export async function generateActsAndSequences(
     currentStory?: PipelineStory | null,
     isAutopilot = false
 ): Promise<PipelineStory> {
-    const storyToUse = currentStory || ctx.getStory();
-    const form = formOf(storyToUse);
+    let storyToUse = currentStory || ctx.getStory();
     ctx.setLoading(true);
     ctx.setLoadingStep('Structuring Acts & Sequences (Tier 2.1, 2.2, 3.1, 3.2)...');
 
     try {
+        // A story that left its form to the outline gets one before anything reads its shape.
+        if (await chooseStoryForm(ctx)) storyToUse = ctx.getStory();
+        const form = formOf(storyToUse);
         // Bookends: the ends of the story are fixed before the acts are planned.
         if (bookendsWanted()) await planDestination(ctx);
         else await clearBookends(ctx);

@@ -247,6 +247,8 @@ export interface Story {
      * which answers the default form for them.
      */
     form?: import('./storyForm').StoryForm;
+    /** `auto` when the writer left the form to the outline: it is picked before the acts are planned. */
+    form_choice?: 'auto';
     timestamp?: number;
     /** Present only on books that belong to a series. */
     series?: import('./series').SeriesInfo;

@@ -12,6 +12,7 @@
 
 import { PROMPTS } from './index';
 import { BOOKENDS_PROMPTS } from './tiers/bookends';
+import { STORY_FORM_PROMPTS } from './tiers/storyForm';
 import { CONCEPT_PROMPTS } from './tiers/concept';
 import { CONTINUITY_PROMPTS } from './tiers/continuity';
 import { EDITORIAL_PROMPTS } from './tiers/editorial';
@@ -73,7 +74,8 @@ const GROUPS: Array<[string, PromptTable]> = [
     ['Book series', SERIES_PROMPTS as unknown as PromptTable],
     ['Serial fiction', SERIAL_PROMPTS as unknown as PromptTable],
     ['Safeguards', SAFEGUARD_PROMPTS as unknown as PromptTable],
-    ['Bookends outline', BOOKENDS_PROMPTS as unknown as PromptTable]
+    ['Bookends outline', BOOKENDS_PROMPTS as unknown as PromptTable],
+    ['Story form', STORY_FORM_PROMPTS as unknown as PromptTable]
 ];
 
 /** Old names in the registry that must follow the prompt they alias. */
@@ -109,7 +111,8 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
     serialEpisodeWriter: ['Serial episode writer', "Sent to the Writer with the plan of the scene's episode."],
     serialContinuity: ['Serial thread tracking', 'Asks the Archivist to report threads put on hold or kept warm in a scene.'],
     bookendsDestination: ['Bookends destination', 'Fixes the closing scene, the first turn and the midpoint before the acts are planned.'],
-    bookendsSpine: ['Bookends sequence anchors', 'Anchors where sequences 2 to 8 open and close, from the ends of the story inward.'],
+    bookendsSpine: ['Bookends sequence anchors', 'Anchors where each sequence opens and closes, from the ends of the story inward.'],
+    storyFormChooser: ['Story form chooser', 'Picks a form from the bank when New Story leaves the choice to the outline.'],
     bookRecap: ['Book recap', 'Writes the recap the next book starts from.']
 };
 

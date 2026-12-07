@@ -40,7 +40,8 @@ import {
     parseStructuredStyle,
     parseStructuredTone,
     readRememberedNarration,
-    formOf
+    formOf,
+    STORY_FORM_AUTO
 } from '@/domain/story';
 import {
     createSeriesOpener,
@@ -206,6 +207,7 @@ export async function createStoryEntityFromSetup(
         ...(capturedForm && capturedForm.id !== DEFAULT_STORY_FORM_ID
             ? { form: structuredClone(capturedForm) }
             : {}),
+        ...(setupDraft.inputStoryForm === STORY_FORM_AUTO ? { form_choice: STORY_FORM_AUTO } : {}),
         lore: rawUploadChunks,
         threads: [
             {

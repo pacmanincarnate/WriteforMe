@@ -118,6 +118,19 @@ New Story has one field, `Story Form: <name>` (`StoryFormField` in `src/views/se
 
 The picked id is kept in the setup draft (`inputStoryForm`, `''` for the default) and `createStoryEntityFromSetup` copies the form onto the new story. A story on the default form stores none.
 
+### Automatic
+
+The first row of the picker is `Automatic`. It stores `inputStoryForm: 'auto'`, and the new story gets `form_choice: 'auto'` and no form.
+
+Before the acts are planned, `chooseStoryForm` (`src/pipeline/storyFormChoice.ts`) makes one short call, logged as "Story Form Chooser". The model is shown the concept, the story arc, the target length and the whole bank (`formatFormBankXml`), and returns a form id and a one-sentence reason (`parseFormChoice`). The form is copied onto the story with `chosen_by: 'model'` and the reason, and a toast names it.
+
+- The writer's pick wins: a story that has a form is never asked about.
+- It is asked once. Re-planning the acts keeps the form the story has.
+- Two unusable replies leave the story on the default form, with a warning toast.
+- The prompt is `storyFormChooser` in `src/prompts/tiers/storyForm.ts`, editable under Settings, Prompts.
+
+Story Outline shows the name of the story's form under its title (`StoryFormName`), followed by the reason when the form was picked automatically.
+
 ## What else follows the form
 
 | Part | Reads | From |
