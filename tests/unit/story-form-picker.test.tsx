@@ -45,7 +45,7 @@ describe('StoryFormField', () => {
     it('lists the whole bank and shows the acts and beats of the form in hand', () => {
         mount('', () => {});
         click(trigger());
-        expect(dialog()?.querySelectorAll('nav button').length).toBe(STORY_FORM_BANK.length);
+        expect(dialog()?.querySelectorAll('nav button').length).toBe(STORY_FORM_BANK.length + 1);
         expect(listButton('Eight Sequences')?.getAttribute('aria-current')).toBe('true');
 
         click(listButton('Kishōtenketsu'));
@@ -86,13 +86,14 @@ describe('StoryFormField', () => {
             act(() => {
                 el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
             });
-        key(rows()[0], 'ArrowDown');
-        expect(rows()[1].getAttribute('aria-current')).toBe('true');
-        expect(document.activeElement).toBe(rows()[1]);
+        // Row 0 leaves the pick to the outline; row 1 is the default form the story has now.
+        key(rows()[1], 'ArrowDown');
+        expect(rows()[2].getAttribute('aria-current')).toBe('true');
+        expect(document.activeElement).toBe(rows()[2]);
         // The mark stays on the form the story has, wherever the reader has moved to.
-        expect(rows()[0].querySelector('[aria-label="Picked"]')).not.toBeNull();
-        expect(rows()[1].querySelector('[aria-label="Picked"]')).toBeNull();
-        key(rows()[1], 'Enter');
+        expect(rows()[1].querySelector('[aria-label="Picked"]')).not.toBeNull();
+        expect(rows()[2].querySelector('[aria-label="Picked"]')).toBeNull();
+        key(rows()[2], 'Enter');
         expect(picked).toEqual(['three_act']);
     });
 
@@ -105,6 +106,23 @@ describe('StoryFormField', () => {
             'Resolution'
         ]);
         expect(dialog()!.textContent).not.toContain('micro-arc');
+    });
+
+    it('can leave the pick to the outline', () => {
+        const picked: string[] = [];
+        mount('', (id) => picked.push(id));
+        click(trigger());
+        click(listButton('Automatic'));
+        expect(dialog()!.querySelectorAll('ol').length).toBe(0);
+        const use = dialog()?.querySelector('[data-testid="story-form-use"]');
+        expect(use?.textContent).toBe('Use Automatic');
+        click(use);
+        expect(picked).toEqual(['auto']);
+    });
+
+    it('names the outline as the picker when the field holds auto', () => {
+        mount('auto', () => {});
+        expect(trigger()?.textContent).toBe(`${STORY_FORM_TITLE}: Automatic`);
     });
 
     it('closing without picking changes nothing', () => {

@@ -14,6 +14,7 @@ export { SERIES_PROMPTS } from './tiers/series';
 export { SERIAL_PROMPTS } from './tiers/serial';
 export { SAFEGUARD_PROMPTS } from './tiers/safeguards';
 export { BOOKENDS_PROMPTS } from './tiers/bookends';
+export { STORY_FORM_PROMPTS } from './tiers/storyForm';
 
 import { buildWritingSystemPrompt } from './systemPrompt';
 import { CONCEPT_PROMPTS } from './tiers/concept';

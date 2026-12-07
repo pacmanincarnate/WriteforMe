@@ -1,7 +1,8 @@
 /**
  * @module views/setup/StoryFormPicker
- * The story form of a new story: a field that names the picked form, and the dialog it opens,
- * where every form in the bank can be read act by act before one is chosen.
+ * The story form of a new story: a field that names the pick, and the dialog it opens, where
+ * every form in the bank can be read act by act before one is chosen, or the choice left to
+ * the outline.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -10,15 +11,33 @@ import {
     DEFAULT_STORY_FORM_ID,
     STORY_FORM_BANK,
     STORY_FORM_TITLE,
-    bankStoryForm,
     type StoryFormGroup
 } from '@/config';
+import { STORY_FORM_AUTO, STORY_FORM_AUTO_LABEL } from '@/domain/story';
 import type { StoryForm } from '@/types';
 
 const GROUPS: StoryFormGroup[] = ['Classic', 'Genre', 'Short Forms'];
 
+/** One row of the list: a form of the bank, or leaving the pick to the outline. */
+interface Choice {
+    id: string;
+    name: string;
+    form: StoryForm | null;
+    group: StoryFormGroup | null;
+}
+
+const CHOICES: Choice[] = [
+    { id: STORY_FORM_AUTO, name: STORY_FORM_AUTO_LABEL, form: null, group: null },
+    ...STORY_FORM_BANK.map(({ group, form }) => ({ id: form.id, name: form.name, form, group }))
+];
+
+/** The choice a stored field value stands for; '' and anything unknown is the default form. */
+const choiceOf = (value: string): Choice =>
+    CHOICES.find((choice) => choice.id === value) ??
+    CHOICES.find((choice) => choice.id === DEFAULT_STORY_FORM_ID)!;
+
 export interface StoryFormFieldProps {
-    /** The id of the picked form; '' is the default form. */
+    /** The id of the picked form, `auto` to let the outline pick, or '' for the default form. */
     value: string;
     onChange: (formId: string) => void;
 }
@@ -26,7 +45,7 @@ export interface StoryFormFieldProps {
 /** The field on the New Story page. */
 export function StoryFormField({ value, onChange }: StoryFormFieldProps) {
     const [open, setOpen] = useState(false);
-    const picked = bankStoryForm(value) ?? bankStoryForm(DEFAULT_STORY_FORM_ID)!;
+    const picked = choiceOf(value);
     return (
         <>
             <button
@@ -63,7 +82,7 @@ interface StoryFormDialogProps {
 
 function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
     const [shownId, setShownId] = useState(pickedId);
-    const shown = bankStoryForm(shownId) ?? STORY_FORM_BANK[0].form;
+    const shown = choiceOf(shownId);
     const listRef = useRef<HTMLElement | null>(null);
     const rowOf = (id: string) =>
         listRef.current?.querySelector<HTMLElement>(`[data-form="${id}"]`) ?? null;
@@ -84,12 +103,38 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
         const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
         if (!step) return;
         e.preventDefault();
-        const at = STORY_FORM_BANK.findIndex((entry) => entry.form.id === id);
-        const next = STORY_FORM_BANK[at + step]?.form.id;
+        const next = CHOICES[CHOICES.findIndex((choice) => choice.id === id) + step]?.id;
         if (!next) return;
         setShownId(next);
         rowOf(next)?.focus();
     };
+
+    const row = (choice: Choice) => {
+        const on = choice.id === shown.id;
+        return (
+            <button
+                key={choice.id}
+                type="button"
+                data-form={choice.id}
+                aria-current={on ? 'true' : undefined}
+                tabIndex={on ? 0 : -1}
+                onClick={() => setShownId(choice.id)}
+                onKeyDown={(e) => onListKey(e, choice.id)}
+                className={`w-full min-h-11 px-3 py-1.5 rounded-xl border text-left text-sm flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                    on
+                        ? 'bg-gold-tint border-gold-edge text-gold-ink font-semibold'
+                        : 'border-transparent text-ink-800 hover:bg-wash'
+                }`}
+            >
+                <span className="min-w-0 break-words">{choice.name}</span>
+                {choice.id === pickedId && (
+                    <Check size={15} className="shrink-0" aria-label="Picked" />
+                )}
+            </button>
+        );
+    };
+    const inGroup = (group: StoryFormGroup | null) =>
+        CHOICES.filter((choice) => choice.group === group);
 
     return (
         <ReaderDialog
@@ -107,15 +152,18 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                         value={shown.id}
                         onChange={(e) => setShownId(e.target.value)}
                     >
+                        {inGroup(null).map((choice) => (
+                            <option key={choice.id} value={choice.id}>
+                                {choice.name}
+                            </option>
+                        ))}
                         {GROUPS.map((group) => (
                             <optgroup key={group} label={group}>
-                                {STORY_FORM_BANK.filter((entry) => entry.group === group).map(
-                                    ({ form }) => (
-                                        <option key={form.id} value={form.id}>
-                                            {form.name}
-                                        </option>
-                                    )
-                                )}
+                                {inGroup(group).map((choice) => (
+                                    <option key={choice.id} value={choice.id}>
+                                        {choice.name}
+                                    </option>
+                                ))}
                             </optgroup>
                         ))}
                     </select>
@@ -143,59 +191,35 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                 aria-label={STORY_FORM_TITLE}
                 className="hidden md:block w-72 shrink-0 overflow-y-auto border-r border-edge p-3"
             >
+                <div className="mb-3">{inGroup(null).map(row)}</div>
                 {GROUPS.map((group) => (
                     <div key={group} className="mb-3 last:mb-0">
                         <h3 className="px-3 py-1.5 text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">
                             {group}
                         </h3>
-                        {STORY_FORM_BANK.filter((entry) => entry.group === group).map(({ form }) => {
-                            const on = form.id === shown.id;
-                            return (
-                                <button
-                                    key={form.id}
-                                    type="button"
-                                    data-form={form.id}
-                                    aria-current={on ? 'true' : undefined}
-                                    tabIndex={on ? 0 : -1}
-                                    onClick={() => setShownId(form.id)}
-                                    onKeyDown={(e) => onListKey(e, form.id)}
-                                    className={`w-full min-h-11 px-3 py-1.5 rounded-xl border text-left text-sm flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                                        on
-                                            ? 'bg-gold-tint border-gold-edge text-gold-ink font-semibold'
-                                            : 'border-transparent text-ink-800 hover:bg-wash'
-                                    }`}
-                                >
-                                    <span className="min-w-0 break-words">{form.name}</span>
-                                    {form.id === pickedId && (
-                                        <Check
-                                            size={15}
-                                            className="shrink-0"
-                                            aria-label="Picked"
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
+                        {inGroup(group).map(row)}
                     </div>
                 ))}
             </nav>
-            <StoryFormPreview form={shown} />
+            <div className="flex-1 min-w-0 overflow-y-auto px-4 md:px-8 py-5 md:py-6 text-left">
+                <h3 className="hidden md:block font-serif font-bold text-2xl text-ink-900 tracking-tight break-words">
+                    {shown.name}
+                </h3>
+                <p className="md:mt-1.5 text-sm text-ink-600 leading-relaxed text-pretty max-w-prose">
+                    {shown.form
+                        ? shown.form.description
+                        : 'Picks the form from this list that best fits your concept and story arc, before the acts are planned.'}
+                </p>
+                {shown.form && <StoryFormActs form={shown.form} />}
+            </div>
         </ReaderDialog>
     );
 }
 
-/** One form, read top to bottom: what it is for, then its acts and the beats in them. */
-function StoryFormPreview({ form }: { form: StoryForm }) {
+/** The acts of a form and the beats in them, in reading order. */
+function StoryFormActs({ form }: { form: StoryForm }) {
     return (
-        <div className="flex-1 min-w-0 overflow-y-auto px-4 md:px-8 py-5 md:py-6 text-left">
-            <h3 className="hidden md:block font-serif font-bold text-2xl text-ink-900 tracking-tight break-words">
-                {form.name}
-            </h3>
-            {form.description && (
-                <p className="md:mt-1.5 text-sm text-ink-600 leading-relaxed text-pretty max-w-prose">
-                    {form.description}
-                </p>
-            )}
+        <>
             {form.acts.map((act) => (
                 <section key={act.number} className="mt-6">
                     <h4 className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono mb-2 break-words">
@@ -220,6 +244,6 @@ function StoryFormPreview({ form }: { form: StoryForm }) {
                     </ol>
                 </section>
             ))}
-        </div>
+        </>
     );
 }

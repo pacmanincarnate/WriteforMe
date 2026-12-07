@@ -309,6 +309,42 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
         expect((getStorySnapshot().sequences as unknown[]).length).toBe(8);
     });
 
+    it('generateActsAndSequences picks a form first for a story that left it to the outline', async () => {
+        const order: string[] = [];
+        const callAI = vi.fn(async (_p, _s, _j, logName) => {
+            order.push(String(logName));
+            if (String(logName).includes('Story Form Chooser')) {
+                return '<response><form_id>three_act</form_id><reason>A plain rise and fall.</reason></response>';
+            }
+            if (String(logName).includes('Reviewer')) {
+                return '<response><critique_analysis>Passes.</critique_analysis><status>PASS</status><deviation_reasons></deviation_reasons></response>';
+            }
+            if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
+            if (String(logName).includes('Act Agent')) return VALID_ACTS_XML;
+            return EIGHT_SEQUENCES_XML;
+        });
+        const initial: PipelineStory = {
+            id: 'story_auto_form',
+            concept: 'Sinking coastal prison.',
+            status_quo: 'Baseline.',
+            target_word_count: 80000,
+            form_choice: 'auto',
+            cast: [{ id: 'C1', name: 'Hannah Mercer', role: 'Protagonist' }],
+            threads: [{ id: 'T1', name: 'A-Story', description: 'Wall' }],
+            lore: []
+        };
+        const { ctx, getStorySnapshot } = makeStructureTestContext(initial, callAI);
+        await generateActsAndSequences(ctx, initial, true);
+
+        expect(order[0]).toBe('Story Form Chooser');
+        const snap = getStorySnapshot();
+        expect(snap.form).toMatchObject({ id: 'three_act', chosen_by: 'model', reason: 'A plain rise and fall.' });
+        // The planners were given the picked form, not the default one.
+        const actPrompt = String(callAI.mock.calls.find((call) => String(call[3]).includes('Act Agent'))?.[0]);
+        expect(actPrompt).toContain('<story_form name="Three-Act Structure"');
+        expect((snap.sequences as unknown[]).length).toBe(8);
+    });
+
     it('generateSequences plans a long form one act per call, each call shown what came before', async () => {
         // Three acts of four sequences: more than one reply is asked to hold.
         const form = {

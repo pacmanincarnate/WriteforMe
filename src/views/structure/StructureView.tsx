@@ -24,6 +24,7 @@ import {
     RefreshCw,
     SceneRow,
     Sparkles,
+    StoryFormName,
     StoryResetDropdown,
     type EditorialSubNavProps,
     type SceneRowData
@@ -242,12 +243,12 @@ export function StructureView({
                     selectedSequence={selectedSequence}
                     selectedScene={selectedScene}
                 />
-                {/* Page Header */}
                 <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
                         <h2 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
                             <Layers className="text-gold-ink" size={22} /> {VIEW_LABELS.structure}
                         </h2>
+                        <StoryFormName story={story} />
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
                         <StoryResetDropdown
@@ -395,7 +396,6 @@ export function StructureView({
                                 key={idx}
                                 className="bg-surface rounded-2xl border border-edge shadow-sm overflow-hidden animate-fade-in space-y-0"
                             >
-                                {/* Act Banner Header */}
                                 <div className="p-6 sm:p-7 border-b border-edge bg-inset">
                                     <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4">
                                         <div className="flex-1 min-w-0">
