@@ -131,6 +131,20 @@ Before the acts are planned, `chooseStoryForm` (`src/pipeline/storyFormChoice.ts
 
 Story Outline shows the name of the story's form under its title (`StoryFormName`), followed by the reason when the form was picked automatically.
 
+## Fixed and locked beats
+
+Two marks on a `FormSequence` let the writer hold part of the outline still. Both are set through `src/domain/story/formEdit.ts`, which returns a new form each time; `withStoryForm(story, form)` stores it, and gives a story on the default form its own copy the first time.
+
+| Mark | Set with | What the planners do |
+| --- | --- | --- |
+| `pinned` | `pinFormBeat(form, n, text)` | The writer's own words for what happens in the sequence. `<story_form>` prints it as `<fixed_by_author>` and adds `<author_fixed_points>`, which tells every planner and critic that the event happens in that sequence as written. Bookends reads the same block. |
+| `locked` | `lockFormSequence(form, n, locked)` | A sequence that already has a plan keeps it. `planFormSequences` shows the model the locked plans in `<sequences_locked_by_author>`, asks it to plan around them, and puts the stored plan back whatever it returns. |
+
+- A fixed point is kept to `PINNED_BEAT_MAX_CHARS` characters: it is a beat, not a scene.
+- A locked sequence with no plan yet is planned like any other.
+- Locking keeps the sequence plan. A re-weave still clears the scenes and prose under every sequence, as before.
+- Nothing in the app sets these yet: the Story Board does.
+
 ## What else follows the form
 
 | Part | Reads | From |

@@ -11,7 +11,12 @@ import {
 } from '@/pipeline';
 import { bankStoryForm } from '@/config';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
-import { storySequenceCount } from '@/domain/story';
+import {
+    editableStoryForm,
+    lockFormSequence,
+    pinFormBeat,
+    storySequenceCount
+} from '@/domain/story';
 import { storyStore, logStore } from '@/services/storage';
 
 function makeStructureTestContext(
@@ -413,6 +418,45 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
         // The critic is told the rest of the story is absent on purpose.
         expect(reviewerPrompts[1]).toContain('Only Sequences 5 to 8 are under review here');
         expect(reviewerPrompts[1]).not.toContain('Auto-synthesized');
+    });
+
+    it('generateSequences keeps a locked sequence as planned and tells the planner to work around it', async () => {
+        const prompts: string[] = [];
+        const callAI = vi.fn(async (prompt, _s, _j, logName) => {
+            if (String(logName).includes('Reviewer')) {
+                return '<response><critique_analysis>Fine.</critique_analysis><status>PASS</status><deviation_reasons></deviation_reasons></response>';
+            }
+            if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
+            prompts.push(String(prompt));
+            return EIGHT_SEQUENCES_XML;
+        });
+        const form = pinFormBeat(lockFormSequence(editableStoryForm({}), 3, true), 6, 'Hannah opens the floodgate herself.');
+        const initial: PipelineStory = {
+            id: 'story_locked',
+            concept: 'Sinking coastal prison.',
+            status_quo: 'Baseline.',
+            target_word_count: 80000,
+            form,
+            acts: [1, 2, 3].map((n) => ({ number: n, title: `Act ${n}`, act_mandate: 'Mandate.' })),
+            sequences: [
+                { number: 3, parent_act: 2, title: 'The Kept One', description: 'The plan the author locked.', ending_hook: 'Kept hook.' },
+                { number: 4, parent_act: 2, title: 'Old Four', description: 'Not locked.' }
+            ],
+            cast: [{ id: 'C1', name: 'Hannah Mercer', role: 'Protagonist' }],
+            threads: [{ id: 'T1', name: 'A-Story', description: 'Wall' }],
+            lore: []
+        };
+        const { ctx, getStorySnapshot } = makeStructureTestContext(initial, callAI);
+        await generateSequences(ctx, initial, true);
+
+        const sequences = getStorySnapshot().sequences as Array<Record<string, unknown>>;
+        expect(sequences.length).toBe(8);
+        expect(sequences[2]).toMatchObject({ number: 3, title: 'The Kept One', description: 'The plan the author locked.' });
+        expect(sequences[3].title).not.toBe('Old Four');
+        expect(prompts[0]).toContain('<sequences_locked_by_author>');
+        expect(prompts[0]).toContain('The plan the author locked.');
+        expect(prompts[0]).toContain('<fixed_by_author>Hannah opens the floodgate herself.</fixed_by_author>');
+        expect(prompts[0]).toContain('<author_fixed_points>Sequence 6 carries <fixed_by_author>');
     });
 
     it('generateScenes parses scene blueprints and persists length plan', async () => {

@@ -51,6 +51,23 @@ export function formSequenceCraft(form: StoryForm, seqNumber: number): Narrative
     return NARRATIVE_SEQUENCES[`SEQUENCE_${formCraftSlot(form, seqNumber)}` as NarrativeSequenceId];
 }
 
+/** "Sequence 3", "Sequences 3 and 7", "Sequences 2, 3 and 7". */
+function sequenceNumbersLabel(numbers: number[]): string {
+    if (numbers.length === 1) return `Sequence ${numbers[0]}`;
+    return `Sequences ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`;
+}
+
+/** What a planner and its critic are told when the author has fixed beats in their own words. */
+function formatFixedByAuthorRule(form: StoryForm): string {
+    const pinned = form.acts
+        .flatMap((act) => act.sequences)
+        .filter((seq) => seq.pinned)
+        .map((seq) => seq.number);
+    if (pinned.length === 0) return '';
+    const one = pinned.length === 1;
+    return `\n  <author_fixed_points>${sequenceNumbersLabel(pinned)} ${one ? 'carries' : 'carry'} <fixed_by_author>: ${one ? 'an event' : 'events'} the author wrote. ${one ? 'It' : 'Each'} must happen in ${one ? 'that' : 'its'} sequence as written. Do not move it to another sequence, soften it or replace it; plan what comes before so that it is earned and what comes after so that it matters. A plan that leaves ${one ? 'it' : 'one'} out is wrong and must be rejected.</author_fixed_points>`;
+}
+
 /** The form itself: every act, the sequences in it, and what each one must do. */
 export function formatStoryFormXml(form: StoryForm): string {
     const acts = form.acts
@@ -76,7 +93,7 @@ ${sequences}
         })
         .join('\n');
     const note = form.planner_note ? `\n  <form_note>${form.planner_note}</form_note>` : '';
-    return `<story_form name="${form.name}" acts="${form.acts.length}" sequences="${formSequenceCount(form)}">${note}
+    return `<story_form name="${form.name}" acts="${form.acts.length}" sequences="${formSequenceCount(form)}">${note}${formatFixedByAuthorRule(form)}
 ${acts}
 </story_form>`;
 }

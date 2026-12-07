@@ -22,4 +22,5 @@ export * from './narration';
 export * from './bookends';
 export * from './form';
 export * from './formChoice';
+export * from './formEdit';
 export * from './formPrompt';
