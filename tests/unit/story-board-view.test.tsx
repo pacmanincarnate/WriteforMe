@@ -27,9 +27,11 @@ const spies = {
     setView: vi.fn(),
     setSelectedSequence: vi.fn(),
     setSelectedScene: vi.fn(),
+    setStory: vi.fn(),
     updateSceneBlueprint: vi.fn(),
     openEditModal: vi.fn(),
-    showToast: vi.fn()
+    showToast: vi.fn(),
+    requestConfirm: vi.fn()
 };
 
 function mount() {
@@ -95,5 +97,31 @@ describe('StoryBoardView', () => {
         expect(spies.setSelectedSequence).toHaveBeenCalledWith(0);
         expect(spies.setSelectedScene).toHaveBeenCalledWith(1);
         expect(spies.setView).toHaveBeenCalledWith('writer');
+    });
+
+    it('moves a card with Alt and an arrow key, and offers to undo it', () => {
+        mount();
+        act(() => {
+            cards()[0].dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true })
+            );
+        });
+        expect(spies.setStory).toHaveBeenCalledTimes(1);
+        const moved = spies.setStory.mock.calls[0][0](story);
+        expect(moved.scenes['1'][0].title).toBe('Ink');
+        expect(spies.showToast).toHaveBeenCalledWith(
+            'Moved \u201cInk\u201d to Seq 2, The Night Ledger',
+            'info',
+            expect.objectContaining({ actionLabel: 'Undo' })
+        );
+        spies.showToast.mock.calls[0][2].onAction();
+        expect(spies.setStory.mock.calls[1][0](moved).scenes).toBe(story.scenes);
+    });
+
+    it('starts a scene in a cell', () => {
+        mount();
+        click(document.querySelectorAll('[data-testid="board-add"]')[1]);
+        const added = spies.setStory.mock.calls[0][0](story);
+        expect(added.scenes['1'][0]).toMatchObject({ number: '2.1', active_thread_ids: ['T1'] });
     });
 });

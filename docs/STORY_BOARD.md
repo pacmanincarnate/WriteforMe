@@ -23,8 +23,24 @@ stored twice.
 
 The view id is `board` and its name is `VIEW_LABELS.board`.
 
+## Arranging by hand
+
+- **Drag a card** to another cell. A mouse drags once it moves; a finger drags after a short
+  hold, so a swipe still scrolls the board. Escape cancels. In another sequence the scene goes
+  last and both sequences renumber; in another row it takes that row's thread (first in
+  `active_thread_ids`) or narrator. Beats and prose travel with it.
+- **Alt and an arrow key** on a card move it one sequence or one row.
+- The toast after a move has **Undo**. Giving a written scene a new narrator asks first, since
+  its prose keeps the old voice.
+- **The plus in a cell** starts a scene there and opens it. Closed without a change, the scene
+  is not kept. With a mouse the plus shows on hover; on a touch screen it shows in empty cells.
+
+`src/domain/story/boardEdit.ts` holds the changes (`moveBoardScene`, `addBoardScene`,
+`sceneInLane`); `src/views/board/useCardDrag.ts` the drag; `BoardLaneRow.tsx` a row.
+
 ## Not here yet
 
-Moving cards, adding scenes, fixing a beat from the board (`pinFormBeat`, `lockFormSequence` are
-ready in `src/domain/story/formEdit.ts`), filling empty scenes, and lines between a setup and its
-payoff. The story has no scene-to-scene link list to draw those lines from.
+Reordering scenes inside a sequence from the board (the outline does that), fixing a beat from
+the board (`pinFormBeat`, `lockFormSequence` are ready in `src/domain/story/formEdit.ts`),
+filling empty scenes, and lines between a setup and its payoff. The story has no scene-to-scene
+link list to draw those lines from.

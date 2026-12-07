@@ -20,6 +20,7 @@ export * from './contentDial';
 export * from './relationshipGraph';
 export * from './narration';
 export * from './board';
+export * from './boardEdit';
 export * from './bookends';
 export * from './form';
 export * from './formChoice';
