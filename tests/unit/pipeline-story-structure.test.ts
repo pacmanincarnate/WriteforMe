@@ -9,7 +9,9 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from '@/pipeline';
+import { bankStoryForm } from '@/config';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
+import { storySequenceCount } from '@/domain/story';
 import { storyStore, logStore } from '@/services/storage';
 
 function makeStructureTestContext(
@@ -225,6 +227,22 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
         expect(res?.story.series).toMatchObject({ book_number: 1 });
         expect(res?.story.open_threads).toEqual([]);
         expect(res?.story.serial).toMatchObject({ arc_first_episode: 1, policy: { cast: { rotation: 'ensemble' }, episodesPerSequence: 2 } });
+    });
+
+    it('createStoryEntityFromSetup gives the story its own copy of the picked form, and none for the default', async () => {
+        const plain = makeStructureTestContext({ id: 'story_default' }, vi.fn(async () => ''));
+        expect((await createStoryEntityFromSetup(plain.ctx))?.story.form).toBeUndefined();
+
+        const { ctx } = makeStructureTestContext({ id: 'story_default' }, vi.fn(async () => ''));
+        const draft = ctx.getSetupDraft?.() || {};
+        ctx.getSetupDraft = () => ({ ...draft, inputStoryForm: 'heros_journey' });
+        const res = await createStoryEntityFromSetup(ctx);
+        expect(storySequenceCount(res?.story)).toBe(12);
+        expect(res?.story.form).toEqual(bankStoryForm('heros_journey'));
+        expect(res?.story.form).not.toBe(bankStoryForm('heros_journey'));
+
+        ctx.getSetupDraft = () => ({ ...draft, inputStoryForm: 'eight_sequence' });
+        expect((await createStoryEntityFromSetup(ctx))?.story.form).toBeUndefined();
     });
 
     it('generateStoryArc updates active story arc fields when review passes', async () => {

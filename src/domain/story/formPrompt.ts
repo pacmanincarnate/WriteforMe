@@ -20,6 +20,7 @@ import {
     formCraftSlot,
     formPhaseForSequence,
     formPhaseRanges,
+    formSequence,
     formSequenceCount,
     type FormPhase
 } from './form';
@@ -74,13 +75,15 @@ ${sequences}
   </act>`;
         })
         .join('\n');
-    return `<story_form name="${form.name}" acts="${form.acts.length}" sequences="${formSequenceCount(form)}">
+    const note = form.planner_note ? `\n  <form_note>${form.planner_note}</form_note>` : '';
+    return `<story_form name="${form.name}" acts="${form.acts.length}" sequences="${formSequenceCount(form)}">${note}
 ${acts}
 </story_form>`;
 }
 
 /** The four act functions, each with the sequences of this form it covers. */
 export function formatActFunctionGuideXml(form: StoryForm): string {
+    if (form.craft === 'plain') return '';
     const ranges = formPhaseRanges(form);
     const body = FORM_PHASES.filter((phase) => ranges[phase].to >= ranges[phase].from)
         .map((phase) => {
@@ -106,6 +109,7 @@ ${body}
 
 /** The craft elevation entry for every sequence of the form, by its number. */
 export function formatSequenceCraftGuideXml(form: StoryForm): string {
+    if (form.craft === 'plain') return '';
     const body = form.acts
         .flatMap((act) =>
             act.sequences.map((seq) => {
@@ -170,6 +174,31 @@ export function sceneCraftFor(
     return { act, sequence: craft };
 }
 
+/** For a form without conflict craft: the beat's own function, and the form's note. */
+function formatPlainSceneCraftXml(
+    form: StoryForm,
+    seqIdx: number,
+    sequence?: SequenceRecord | null,
+    scenePos?: { sceneIndex: number; totalScenes: number }
+): string {
+    const count = formSequenceCount(form);
+    const number = Math.min(
+        count,
+        Math.max(1, Math.trunc(Number(sequence?.number || seqIdx + 1)) || 1)
+    );
+    const beat = formSequence(form, number);
+    const lines = [
+        `- Story Form: ${form.name}`,
+        `- Sequence ${number} of ${count}: ${beat?.title || ''}`,
+        scenePos && scenePos.totalScenes > 0
+            ? `- Scene Position in Sequence: Scene ${scenePos.sceneIndex + 1} of ${scenePos.totalScenes}`
+            : '',
+        beat ? `- What This Sequence Does: ${[beat.function, beat.guidance].filter(Boolean).join('. ')}` : '',
+        form.planner_note ? `- Form Note: ${form.planner_note}` : ''
+    ].filter(Boolean);
+    return `<active_sequence_function>\n${lines.join('\n')}\n</active_sequence_function>`;
+}
+
 /** `<active_act_function>` and `<active_sequence_craft>` for the scene in hand. */
 export function formatSceneCraftXml(
     form: StoryForm,
@@ -178,6 +207,7 @@ export function formatSceneCraftXml(
     sequence?: SequenceRecord | null,
     scenePos?: { sceneIndex: number; totalScenes: number }
 ): string {
+    if (form.craft === 'plain') return formatPlainSceneCraftXml(form, seqIdx, sequence, scenePos);
     const craft = sceneCraftFor(form, seqIdx, sequences, sequence);
     return formatActiveActAndSequenceXml(craft.act, craft.sequence, scenePos);
 }

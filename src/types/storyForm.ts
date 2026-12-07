@@ -9,6 +9,7 @@
 export type FormSequenceRole =
     | 'status_quo'
     | 'inciting'
+    | 'lock_in'
     | 'midpoint'
     | 'low_point'
     | 'climax'
@@ -23,6 +24,8 @@ export interface FormSequence {
     function: string;
     /** One line on how to deliver it. Shown to the planners after the function. */
     guidance?: string;
+    /** One plain line for the writer, shown where a form is picked in place of the guidance. */
+    summary?: string;
     role?: FormSequenceRole;
     /** Share of the story's length. The shares of a form add up to 1. */
     weight: number;
@@ -36,6 +39,8 @@ export interface FormAct {
     /** 1-based. */
     number: number;
     title: string;
+    /** A shorter name for the writer, shown where a form is picked in place of the title. */
+    label?: string;
     /** What the act must do. */
     function: string;
     sequences: FormSequence[];
@@ -49,5 +54,14 @@ export interface StoryForm {
     chosen_by: 'writer' | 'model' | 'default';
     /** Why the model picked this form, when it did. */
     reason?: string;
+    /** One or two lines on what the form is good for. Shown where a form is picked. */
+    description?: string;
+    /** What the planners must know about this form that its beats do not say. */
+    planner_note?: string;
+    /**
+     * `plain` for a form that is not built on rising conflict. The conflict craft guides are
+     * left out and each scene is given its beat's own function instead.
+     */
+    craft?: 'plain';
     acts: FormAct[];
 }

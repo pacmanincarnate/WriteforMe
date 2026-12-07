@@ -5,7 +5,7 @@
  */
 
 import { isModelStop } from '@/services/llm';
-import { STORAGE_KEYS } from '@/config';
+import { DEFAULT_STORY_FORM_ID, STORAGE_KEYS, bankStoryForm } from '@/config';
 import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
@@ -165,6 +165,7 @@ export async function createStoryEntityFromSetup(
         setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
             ? (setupDraft.inputContentPreset as ContentPreset)
             : null;
+    const capturedForm = bankStoryForm(setupDraft.inputStoryForm || '');
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';
@@ -201,6 +202,10 @@ export async function createStoryEntityFromSetup(
         concept: conceptToUse,
         author_note: capturedAuthorNote,
         ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
+        // The story keeps its own copy of the form, so a later change to the bank does not reshape it.
+        ...(capturedForm && capturedForm.id !== DEFAULT_STORY_FORM_ID
+            ? { form: structuredClone(capturedForm) }
+            : {}),
         lore: rawUploadChunks,
         threads: [
             {

@@ -81,7 +81,10 @@ export function ReaderDialog({
             const outside =
                 target && target !== document.body && !rootRef.current?.contains(target);
             if (outside || e.defaultPrevented) return;
-            if (e.key !== 'Tab' && (isTyping(target) || onKeyFirst?.(e.key))) return;
+            // Escape still closes from a menu; a text field keeps it for itself.
+            const escapeFromMenu = e.key === 'Escape' && target?.tagName === 'SELECT';
+            if (e.key !== 'Tab' && !escapeFromMenu && (isTyping(target) || onKeyFirst?.(e.key)))
+                return;
             // Tab stays inside the dialog: the page behind it is not reachable while it is open.
             if (e.key === 'Tab' && rootRef.current) {
                 const stops = Array.from(

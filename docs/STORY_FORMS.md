@@ -2,14 +2,15 @@
 
 A story form is the shape of a story: its acts, and the sequences inside each act. Until now that shape was fixed in code at 3 acts and 8 sequences split 2-4-2. The form makes it data, so a story can follow another shape.
 
-A story with no form uses the default form, which is the old shape. The writer cannot pick another form yet; the planners already follow whichever form a story carries.
+A story with no form uses the default form, which is the old shape. The writer picks another on the New Story page, from the bank of forms; the planners follow whichever form a story carries.
 
 ## The model
 
 `src/types/storyForm.ts`
 
 ```ts
-StoryForm    { id, name, version: 1, chosen_by: 'writer' | 'model' | 'default', reason?, acts }
+StoryForm    { id, name, version: 1, chosen_by: 'writer' | 'model' | 'default', reason?,
+               description?, planner_note?, craft?: 'plain', acts }
 FormAct      { number, title, function, sequences }
 FormSequence { number, title, function, guidance?, role?, weight, pinned?, locked? }
 ```
@@ -17,7 +18,9 @@ FormSequence { number, title, function, guidance?, role?, weight, pinned?, locke
 - Sequence numbers run 1..N across the whole story, not per act.
 - `function` is the short name of what the sequence does. `guidance` is one line on how to deliver it.
 - `weight` is the sequence's share of the story's length. Weights sum to 1.
-- `role` marks a turning point: `status_quo`, `inciting`, `midpoint`, `low_point`, `climax`, `resolution`. Code that used to say "sequence 4" or "sequence 8" asks for a role instead.
+- `role` marks a turning point: `status_quo`, `inciting`, `lock_in`, `midpoint`, `low_point`, `climax`, `resolution`. A role names one sequence of a form, and roles come in that order. Code that used to say "sequence 4" or "sequence 8" asks for a role instead.
+- `description` is what the picker shows under the form's name. `planner_note` is what the planners must know that the beats do not say; it is printed in `<story_form>` as `<form_note>`.
+- `craft: 'plain'` marks a form that is not built on rising conflict: see "Forms without conflict" below.
 - The form is a copy stored on the story (`story.form`). Editing the bank later does not change a story already planned.
 
 ## Rules
@@ -69,7 +72,7 @@ The craft text was written for eight sequences. A form of any size borrows it th
 
 | Phase | Ends on | Act function |
 | --- | --- | --- |
-| setup | the `inciting` sequence | `ACT_1` |
+| setup | the `lock_in` sequence, else the `inciting` one | `ACT_1` |
 | rising | the `midpoint` sequence | `ACT_2A` |
 | falling | the `low_point` sequence | `ACT_2B` |
 | closing | the last sequence | `ACT_3` |
@@ -90,6 +93,30 @@ The default form and every form of eight sequences or fewer are planned in one c
 ### Repair of cut-off replies
 
 `ensureActOutputCompleteness` and `ensureSequenceOutputCompleteness` (`src/domain/validation/completenessNormalizers.ts`) fill what a cut-off reply left out. Both read the form from the story they are given: acts are filled by position (opening, middle, last) and sequences by craft slot, with the number, act, title and function of the form.
+
+### Forms without conflict
+
+The craft guides teach escalation, opposition and a lowest point. A form marked `craft: 'plain'` (Kishōtenketsu) gets none of that: `formatActFunctionGuideXml` and `formatSequenceCraftGuideXml` return nothing, and a scene is given `<active_sequence_function>` with the beat's own function, its guidance and the form's note in place of `<active_act_function>` and `<active_sequence_craft>`.
+
+## The bank
+
+`STORY_FORM_BANK` in `src/config/storyFormBank.ts` holds every form a new story can start from, in three groups. `bankStoryForm(id)` returns one.
+
+| Group | Forms (sequences) |
+| --- | --- |
+| Classic | Eight Sequences (8, the default), Three-Act Structure (8), The Hero's Journey (12), Story Circle (8, four acts), Seven-Point Structure (7), Screenplay Beat Sheet (15), Freytag's Pyramid (5), Fichtean Curve (6), Kishōtenketsu (4, four acts) |
+| Genre | Romance Arc (12), Mystery (10), Thriller (9), Tragedy (7) |
+| Short Forms | Short Story (5), Serial Episode (6) |
+
+To add a form, add an entry to the file. A beat is `[title, guidance, role?]`; one beat is one sequence, and beats share the length evenly. `tests/unit/story-form-bank.test.ts` checks every entry: inside the limits, one sequence per role, roles in story order, the last sequence is the `resolution`, and the phases, Bookends fixed points and secret slots all land inside the form.
+
+Roles are how the rest of the app finds its way in a form it has never seen, so give a new form the ones it has. A form that opens in trouble (Fichtean Curve, Mystery, Short Story) has no `status_quo`: its first sequence is the `inciting` one, and Bookends then skips the ordinary-life directive.
+
+### Picking a form
+
+New Story has one field, `Story Form: <name>` (`StoryFormField` in `src/views/setup/StoryFormPicker.tsx`). It opens a dialog: the bank on the left, the acts and beats of the form in hand on the right, and one button that uses it. On a phone the list is a menu above the form. Closing the dialog changes nothing.
+
+The picked id is kept in the setup draft (`inputStoryForm`, `''` for the default) and `createStoryEntityFromSetup` copies the form onto the new story. A story on the default form stores none.
 
 ## What else follows the form
 
