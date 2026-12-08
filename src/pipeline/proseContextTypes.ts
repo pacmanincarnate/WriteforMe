@@ -1,0 +1,121 @@
+/**
+ * @module pipeline/proseContextTypes
+ * Shared input/output types for the prose context compiler and its cast blocks.
+ */
+
+import type { ContinuityStoryState } from '@/domain/continuity';
+import type { Act, CastMember, Relationship, SceneBlueprint, Sequence } from '@/types';
+export interface ProseContextCastMember extends Partial<CastMember>, Record<string, unknown> {
+    name?: string;
+    interview_psychology?: string;
+    deep_profile?: string;
+    corner_role?: string;
+    why_it_makes_sense?: string;
+    what_it_costs_them?: string;
+    way_of_living?: string;
+    why_it_is_appealing?: string;
+    shared_outlook?: string;
+    why_they_are_tempting?: string;
+    the_hidden_trap?: string;
+    how_they_ended_up?: string;
+    human_sympathy?: string;
+    the_wake_up_call?: string;
+    details?: {
+        appearance?: string;
+        history?: string;
+        goals?: string;
+        deep_profile?: string;
+        personality?: string;
+        [key: string]: unknown;
+    };
+}
+
+export interface ProseContextStoryInput
+    extends Omit<ContinuityStoryState, 'relationships' | 'style'>,
+        Record<string, unknown> {
+    writing_mode?: string;
+    world_primer?: string;
+    story_so_far?: string;
+    author_note?: string;
+    synthesized_authorial_persona?: string;
+    genre_pacing_and_dialogue_rules?: string;
+    strict_anti_patterns?: string;
+    acts?: Act[];
+    sequences?: Sequence[];
+    scenes?: Record<string, Array<SceneBlueprint & Record<string, unknown>>>;
+    relationships?: Record<string, Record<string, unknown>> | Relationship[];
+    style?: {
+        genre?: string;
+        mood?: string;
+        writing_guide?: string;
+        synthesized_authorial_persona?: string;
+        genre_pacing_and_dialogue_rules?: string;
+        strict_anti_patterns?: string;
+        [key: string]: unknown;
+    };
+    secret_vault?: Array<{
+        status?: string;
+        truth?: string;
+        title?: string;
+        reveal_anchor?: {
+            act_number?: number;
+            sequence_number?: number;
+        };
+        cover_story?: {
+            character_masks?: Record<
+                string,
+                {
+                    history_mask?: string;
+                    trait_mask?: string;
+                    apparent_flaw?: string;
+                    public_interview_voice?: string;
+                }
+            >;
+        };
+    }>;
+}
+
+export interface ProseContextNarrativeMode {
+    id?: string;
+    name?: string;
+    category?: string;
+    context?: string;
+    prompt?: string;
+    [key: string]: unknown;
+}
+
+export interface RollingDialogueStat {
+    wordCount?: number;
+    dialogueWords?: number;
+}
+
+export interface BuildProseContextParams {
+    storyToUse?: ProseContextStoryInput;
+    scene?: SceneBlueprint & Record<string, unknown>;
+    sequenceData?: (Sequence & Record<string, unknown>) | null;
+    s?: number;
+    seq?: number;
+    actData?: (Act & Record<string, unknown>) | null;
+    activeCast?: ProseContextCastMember[];
+    loreContext?: string | Array<{ text?: string; detail?: string }>;
+    previousScene?: (SceneBlueprint & Record<string, unknown>) | null;
+    previousSceneProseText?: string | null;
+    enableNarrativeLenses?: boolean;
+    activeModeId?: string;
+    narrativeModeObj?: ProseContextNarrativeMode | null;
+    injectionPrompt?: string;
+    dInst?: string;
+    rollingDialogueStats?: RollingDialogueStat[];
+    existingProseText?: string;
+    existingCritique?: string;
+    forceFullRewrite?: boolean;
+    /** What the characters said they would say in this scene (pipeline/characterLinesPipeline), or ''. */
+    characterLinesBlock?: string;
+}
+
+/** Which optional blocks buildCanonicalInterviewsBlock should include. */
+export interface CanonicalInterviewsBlockOptions {
+    includeSheets?: boolean;
+    includeMandate?: boolean;
+    includeVocalCadence?: boolean;
+}

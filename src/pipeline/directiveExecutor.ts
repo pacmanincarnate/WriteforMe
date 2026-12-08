@@ -62,9 +62,9 @@ import {
     reviewDirectiveConsistency,
     verifyAndArchiveDirectiveScene,
     type DirectiveActionExecutionResult,
-    type DirectiveActionItem,
     type DirectiveLogFn
-} from './directivePlanner';
+} from './directiveConsistencyReview';
+import { type DirectiveActionItem } from './directivePlanner';
 import { ingestLore } from './lorePipeline';
 import { writeSceneProse } from './prosePipeline';
 import { applySurgicalProsePatch } from './surgicalPatch';
