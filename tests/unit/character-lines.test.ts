@@ -8,7 +8,7 @@ import {
     wantsCharacterLines
 } from '@/domain/cast';
 import { cacheOrderProblems, takeCachePoint } from '@/domain/prompt/cacheLayout';
-import { gatherCharacterLines } from '@/pipeline/characterLines';
+import { gatherCharacterLines } from '@/pipeline/characterLinesPipeline';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { buildProseContext } from '@/pipeline/proseContext';
 import { ModelStopError } from '@/services/llm';

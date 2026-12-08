@@ -8,7 +8,7 @@ import { DEFAULT_LLM_MODELS } from '@/config';
 import { isCloudModelName } from './koboldcpp';
 import { getKoboldLoadedModelName } from './koboldRuntime';
 import { getOpenRouterModelLimits } from './openrouter';
-import type { LlmThinkingConfig } from './types';
+import type { LlmThinkingConfig } from './llmTypes';
 
 export type ModelRole = 'dev' | 'prose' | 'review' | string;
 

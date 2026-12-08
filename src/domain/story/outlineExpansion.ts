@@ -3,7 +3,7 @@
  * Expand / collapse state for sequences in the outline, and removal of a lore item.
  */
 
-import { actForSequence, parseActNumber } from './structure';
+import { actForSequence, parseActNumber } from './storySequenceReindex';
 
 export type ExpandedSequences = Record<string, boolean>;
 
@@ -40,8 +40,8 @@ export function setSequencesExpanded(
     return next;
 }
 
-export function toggleSequenceExpanded(expanded: ExpandedSequences, seqIdx: number | string): ExpandedSequences {
-    return { ...expanded, [seqIdx]: !expanded[seqIdx] };
+export function toggleSequenceExpanded(expanded: ExpandedSequences, sequenceIndex: number | string): ExpandedSequences {
+    return { ...expanded, [sequenceIndex]: !expanded[sequenceIndex] };
 }
 
 /** Removes the lore item at `index` from world memory. */

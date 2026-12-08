@@ -57,8 +57,8 @@ sequence planner is held to the anchors that were made.
 | Part | File |
 | --- | --- |
 | Types, reply readers, the blocks each planner is sent | `src/domain/story/bookends.ts` |
-| The destination call and the anchor rounds | `src/pipeline/bookends.ts` |
+| The destination call and the anchor rounds | `src/pipeline/bookendPipeline.ts` |
 | Where the planners read them | `src/pipeline/arcAndActs.ts`, `src/pipeline/sceneBlueprints.ts` |
-| Prompts (editable under Settings, Prompts) | `src/prompts/tiers/bookends.ts` |
+| Prompts (editable under Settings, Prompts) | `src/prompts/tiers/bookendPrompts.ts` |
 | The switch | `src/stores/useFeatureOptionsStore.ts`, `src/views/settings/SettingsFeatureOptions.tsx` |
 | Tests | `tests/unit/bookends.test.ts` |

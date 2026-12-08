@@ -16,7 +16,7 @@ import {
     type PerformanceSheet
 } from '@/domain/audio';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
-import { tagScenePerformance } from '@/pipeline/performanceSheet';
+import { tagScenePerformance } from '@/pipeline/performanceSheetPipeline';
 
 const CAST = [
     { name: 'Mara Voss', gender: 'female' },

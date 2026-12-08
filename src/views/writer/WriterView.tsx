@@ -51,7 +51,7 @@ import type {
     WriterSceneRecord,
     WriterTargetEpistemicDelta,
     WriterViewProps
-} from './types';
+} from './writerTypes';
 import { cleanCharacterNames } from '@/domain/continuity/characterNames';
 
 function extractCleanNames(raw: unknown): string[] {

@@ -20,7 +20,7 @@ import { useLocalEmbeddingAvailable } from '@/hooks';
 import { getKoboldLoadedModelName } from '@/services/llm';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider } from '@/types';
 import { SettingsLocalEmbedding } from './SettingsLocalEmbedding';
-import type { SettingsModelsTabProps } from './types';
+import type { SettingsModelsTabProps } from './settingsTypes';
 import { ComfyConnection } from './ComfyConnection';
 import { OpenAiImageModel } from './OpenAiImageModel';
 import { ProviderSelect } from './ProviderSelect';

@@ -1,4 +1,4 @@
-import type { NameBanks } from './types';
+import type { NameBanks } from './nameTypes';
 
 /**
  * Names that read as invented by a language model (Elara, Voss, Vaeryn Duskmere).

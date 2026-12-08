@@ -58,7 +58,7 @@ shown, at today's prices. An entry with a cost on record is never repriced.
 
 ## Where a price comes from
 
-`estimateCallCost` in `src/services/llm/callCost.ts` tries these in order:
+`estimateCallCost` in `src/services/llm/llmCallCost.ts` tries these in order:
 
 1. **The provider's own charge.** OpenRouter returns `usage.cost` with every response. With a
    bring-your-own-key route the upstream provider's charge is added to OpenRouter's fee.

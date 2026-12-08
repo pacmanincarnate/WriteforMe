@@ -1,4 +1,4 @@
-import type { DrawnName, NameBanks, NamePronouns } from './types';
+import type { DrawnName, NameBanks, NamePronouns } from './nameTypes';
 import { drawName } from './draw';
 import { isCoinedFamilyWord, isInventedName } from './invented';
 import { readNamePlace, type NamePlace } from './place';

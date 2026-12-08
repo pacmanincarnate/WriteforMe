@@ -16,7 +16,7 @@ import {
     passageDiff,
     type PassageDiffPart
 } from '@/domain/editing';
-import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewrite';
+import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewritePipeline';
 import { landedChange, landedRanges, setPassageMark, spanRanges, type LandedChange } from './passageMarks';
 
 export interface PassageSelectionPopoverProps {

@@ -45,9 +45,9 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookends';
+import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookendPipeline';
 import { runAgentWithEscalation } from './escalation';
-import { applySeriesAfterArc, auditTextAgainstContract } from './series';
+import { applySeriesAfterArc, auditTextAgainstContract } from './seriesPipeline';
 
 /** The last two `<sequence>` blocks of a sequence plan: the part an ending contract governs. */
 function finalSequenceBlocks(genOutput: string): string {

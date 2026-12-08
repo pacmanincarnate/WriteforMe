@@ -1,4 +1,4 @@
-import type { NameBanks } from './types';
+import type { NameBanks } from './nameTypes';
 
 /**
  * Reads when and where a story is set from free text (a concept, a setting line), so names

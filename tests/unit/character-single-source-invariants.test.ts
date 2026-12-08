@@ -13,12 +13,13 @@ const SRC_ROOT = path.join(REPO_ROOT, 'src');
  * normalizer, and XML tag fallback parsers).
  */
 const STATIC_SCAN_ALLOWLIST = new Set<string>([
-    'src/domain/cast/canonicalCast.ts',
-    'src/domain/lifecycle/migration.ts',
-    'src/domain/story/structure.ts',
+    'src/domain/cast/castConsolidation.ts',
+    'src/domain/lifecycle/migrationCastAndLinks.ts',
+    'src/domain/lifecycle/sequenceMigration.ts',
+    'src/domain/story/sceneBlueprintNormalizer.ts',
     'src/domain/imports/cards.ts',
     'src/domain/imports/sheets.ts',
-    'src/domain/continuity/epistemicGraph.ts',
+    'src/domain/continuity/epistemicGraphUtils.ts',
     'src/pipeline/sceneBlueprints.ts',
     'src/pipeline/directivePlanning.ts',
     'src/pipeline/directiveExecutor.ts'

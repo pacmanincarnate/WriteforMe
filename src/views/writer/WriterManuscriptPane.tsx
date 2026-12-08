@@ -40,7 +40,7 @@ import type {
     WriterBeatRecord,
     WriterManuscriptPaneProps,
     WriterProseRecord
-} from './types';
+} from './writerTypes';
 
 /** The full editor's text box; SelectionEcho lies under it with the same box so their lines agree. */
 const INLINE_PROSE_BOX_CLASS =

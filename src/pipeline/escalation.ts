@@ -8,8 +8,8 @@ import { RETRY_LIMITS } from '@/config';
 import {
     cleanCharacterNameFromVoiceProfile,
     isAudioDramaScriptText,
-    isValidQwenVoiceProfile,
-    synthesizeQwenVoiceDesignProfile,
+    isValidVoiceDesignProfile,
+    synthesizeVoiceDesignProfile,
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
@@ -223,9 +223,9 @@ async function runEscalation<TParsed = Record<string, unknown>>(
             const rawBriefCadence = cleanCharacterNameFromVoiceProfile(brief.vocal_cadence || '', [
                 briefName
             ]);
-            const validBriefCadence = isValidQwenVoiceProfile(rawBriefCadence)
+            const validBriefCadence = isValidVoiceDesignProfile(rawBriefCadence)
                 ? rawBriefCadence
-                : synthesizeQwenVoiceDesignProfile(
+                : synthesizeVoiceDesignProfile(
                       {
                           id: brief.id,
                           name: briefName,

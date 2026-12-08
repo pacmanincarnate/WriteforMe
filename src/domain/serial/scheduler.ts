@@ -4,8 +4,8 @@
  * on the page and how it ends. Pure and deterministic; the model still invents what happens.
  */
 
-import { overdueRoster, threadlessOnStage, underUsedRoster } from './cast';
-import { applyEpisodeResult, isLive, isOpen, onStageNames } from './threads';
+import { overdueRoster, threadlessOnStage, underUsedRoster } from './serialCast';
+import { applyEpisodeResult, isLive, isOpen, onStageNames } from './serialThreads';
 import type {
     ArcPhase,
     ArcWindow,
@@ -17,7 +17,7 @@ import type {
     SerialState,
     SerialThread,
     ThreadPolicy
-} from './types';
+} from './serialTypes';
 
 export function phaseOf(episode: number, arc: ArcWindow, p: ThreadPolicy): ArcPhase {
     if (episode >= arc.endsAt) return 'finale';

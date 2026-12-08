@@ -22,7 +22,7 @@ import { loadAtkinson, loadOpenDyslexic } from '@/services/fonts';
 import { useSettingsStore } from '@/stores';
 import { ColorSchemePicker } from './ColorSchemePicker';
 import { SettingsRestorePoints } from './SettingsRestorePoints';
-import type { SettingsAppearanceTabProps, SettingsDangerTabProps } from './types';
+import type { SettingsAppearanceTabProps, SettingsDangerTabProps } from './settingsTypes';
 
 export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
     story,

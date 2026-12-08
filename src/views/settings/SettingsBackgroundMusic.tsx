@@ -6,7 +6,7 @@
 import React from 'react';
 import { Switch } from '@/components';
 import { DEFAULT_AUDIO_DRAMA_SETTINGS } from '@/config';
-import type { SettingsAudioDramaTabProps } from './types';
+import type { SettingsAudioDramaTabProps } from './settingsTypes';
 
 type Props = Pick<SettingsAudioDramaTabProps, 'audioDramaSettings' | 'updateAudioDramaSetting'>;
 

@@ -24,7 +24,7 @@ import {
     Volume2,
     X
 } from '@/components/icons';
-import { KOKORO_VOICE_GROUPS } from '@/config';
+import { KOKORO_VOICE_GROUPS, type ReaderSettings } from '@/config';
 import {
     getHumanReadableTtsError,
     nextTtsSpeed,
@@ -40,10 +40,9 @@ import type {
     ReaderResolvedAudioSource,
     ReaderSceneAudioStatusResult,
     ReaderSceneEntry,
-    ReaderSettings,
     ReaderTtsErrorObject,
     ReaderTtsQueueChunk
-} from './types';
+} from './readerTypes';
 
 export interface ReaderAudioPlayerProps {
     isReaderHudVisible: boolean;

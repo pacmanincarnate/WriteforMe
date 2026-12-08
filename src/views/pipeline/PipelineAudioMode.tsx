@@ -31,7 +31,7 @@ import {
     XCircle
 } from '@/components';
 import { formatAudioDuration, formatBytesCompact } from '@/domain/story';
-import type { PipelineAudioModeProps } from './types';
+import type { PipelineAudioModeProps } from './pipelineTypes';
 
 function audioStageBadgeInfo(stageState: string): { text: string; cls: string } {
     if (stageState === 'active') return { text: 'Running', cls: 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse' };

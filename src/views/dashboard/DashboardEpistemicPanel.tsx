@@ -40,7 +40,7 @@ import type {
     DashboardEpistemicBeliefEdge,
     DashboardEpistemicProposition,
     DashboardStory
-} from './types';
+} from './dashboardTypes';
 
 export interface DashboardEpistemicPanelProps {
     story: DashboardStory;

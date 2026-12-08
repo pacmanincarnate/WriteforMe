@@ -5,7 +5,7 @@
  * not this module's; this only checks that an arc's place in time is consistent.
  */
 
-import type { ArcTime } from './types';
+import type { ArcTime } from './serialTypes';
 
 /**
  * Returns problems with where an arc sits in story time:

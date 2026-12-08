@@ -11,15 +11,15 @@
  */
 
 import { PROMPTS } from './index';
-import { BOOKENDS_PROMPTS } from './tiers/bookends';
+import { BOOKENDS_PROMPTS } from './tiers/bookendPrompts';
 import { CONCEPT_PROMPTS } from './tiers/concept';
 import { CONTINUITY_PROMPTS } from './tiers/continuity';
 import { EDITORIAL_PROMPTS } from './tiers/editorial';
-import { PROSE_PROMPTS } from './tiers/prose';
+import { PROSE_PROMPTS } from './tiers/prosePrompts';
 import { SAFEGUARD_PROMPTS } from './tiers/safeguards';
-import { SERIAL_PROMPTS } from './tiers/serial';
-import { SERIES_PROMPTS } from './tiers/series';
-import { STRUCTURE_PROMPTS } from './tiers/structure';
+import { SERIAL_PROMPTS } from './tiers/serialPrompts';
+import { SERIES_PROMPTS } from './tiers/seriesPrompts';
+import { STRUCTURE_PROMPTS } from './tiers/structurePrompts';
 
 export interface PromptOverride {
     text: string;

@@ -12,7 +12,7 @@ import { SettingsAudioDramaTab } from './SettingsAudioDramaTab';
 import { SettingsModelsTab } from './SettingsModelsTab';
 import { SettingsPipelineTab } from './SettingsPipelineTab';
 import { SettingsPromptsTab } from './SettingsPromptsTab';
-import type { SettingsViewProps } from './types';
+import type { SettingsViewProps } from './settingsTypes';
 
 export const SettingsView: React.FC<SettingsViewProps> = (props) => {
     const { view, settingsTab, setSettingsTab } = props;

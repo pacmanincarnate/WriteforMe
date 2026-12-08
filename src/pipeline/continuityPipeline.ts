@@ -10,9 +10,9 @@ import {
     getDeterministicVoiceSeed,
     spokenSample,
     isAudioDramaScriptText,
-    isValidQwenVoiceProfile,
+    isValidVoiceDesignProfile,
     normalizeAudioDramaScript,
-    synthesizeQwenVoiceDesignProfile,
+    synthesizeVoiceDesignProfile,
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
@@ -607,15 +607,15 @@ export async function repairBannedEntitiesWithAI(
 export async function runArchivistForScene(
     ctx: PipelineRuntimeContext,
     storyState: PipelineStory,
-    seqIdx: number,
+    sequenceIndex: number,
     sceneIdx: number
 ): Promise<PipelineStory> {
     try {
         const scenesMap = asRecord(storyState.scenes);
         const scenesRaw =
-            scenesMap[`${seqIdx}`] ||
-            scenesMap[`${seqIdx}-0`] ||
-            scenesMap[`0-${seqIdx}`] ||
+            scenesMap[`${sequenceIndex}`] ||
+            scenesMap[`${sequenceIndex}-0`] ||
+            scenesMap[`0-${sequenceIndex}`] ||
             scenesMap['0-0'] ||
             [];
         const scenes = asArray<Record<string, unknown>>(scenesRaw);
@@ -624,10 +624,10 @@ export async function runArchivistForScene(
         );
         const sequences = asArray<Record<string, unknown>>(storyState.sequences);
         const sequenceData = asRecord(
-            sequences[seqIdx] || { number: seqIdx + 1, parent_act: actForSequence(seqIdx + 1) }
+            sequences[sequenceIndex] || { number: sequenceIndex + 1, parent_act: actForSequence(sequenceIndex + 1) }
         );
         const proseMap = asRecord(storyState.prose);
-        const finalProseText = asString(asOptionalRecord(proseMap[`${seqIdx}-${sceneIdx}`])?.final);
+        const finalProseText = asString(asOptionalRecord(proseMap[`${sequenceIndex}-${sceneIdx}`])?.final);
         const castList = asArray<ActiveCastMember>(storyState.cast);
         const activeCast = getSceneActiveCast(scene as SceneBlueprint & Record<string, unknown>, castList);
         const currentLoreList = asArray<Record<string, unknown>>(storyState.lore)
@@ -844,7 +844,7 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                                 renameMap,
                                 replaceFn
                             ) as ArchivistUpdatesPayload;
-                            const sId = `${seqIdx}-${sceneIdx}`;
+                            const sId = `${sequenceIndex}-${sceneIdx}`;
                             const repairedProse = replaceFn(finalProseText, renameMap);
                             if (
                                 repairedProse &&
@@ -890,13 +890,13 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 const seriesResult = applyLongformSceneReport(
                     mergedStory as Partial<Story>,
                     effectiveUpdates,
-                    asString(scene.number) || `${seqIdx + 1}.${sceneIdx + 1}`,
+                    asString(scene.number) || `${sequenceIndex + 1}.${sceneIdx + 1}`,
                     {
-                        seqNum: asNumber(sequenceData.number, seqIdx + 1),
+                        seqNum: asNumber(sequenceData.number, sequenceIndex + 1),
                         sceneIdx,
-                        sceneCount: asArray(asRecord(mergedStory.scenes)[`${seqIdx}`]).length || sceneIdx + 1,
+                        sceneCount: asArray(asRecord(mergedStory.scenes)[`${sequenceIndex}`]).length || sceneIdx + 1,
                         sequenceCount: asArray(mergedStory.sequences).length || 8,
-                        sceneKey: `${seqIdx}-${sceneIdx}`,
+                        sceneKey: `${sequenceIndex}-${sceneIdx}`,
                         charactersPresent: (Array.isArray(sceneCast) ? sceneCast : asStringArray(sceneCast))
                             .map((c) => (typeof c === 'string' ? c : asString(asRecord(c).name)))
                             .filter(Boolean),
@@ -914,16 +914,16 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
             const effectiveSynopsis =
                 rawSynopsis.length >= 15
                     ? rawSynopsis
-                    : buildFallbackSceneDelta(scene, seqIdx, sceneIdx, finalProseText);
+                    : buildFallbackSceneDelta(scene, sequenceIndex, sceneIdx, finalProseText);
             const nextMemory = upsertSceneMemoryDelta(resultStory.story_memory, {
-                key: `${seqIdx}-${sceneIdx}`,
-                seqIdx,
+                key: `${sequenceIndex}-${sceneIdx}`,
+                seqIdx: sequenceIndex,
                 sceneIdx,
                 sceneNumber:
-                    asString(scene.number) || `${Number(sequenceData.number || seqIdx + 1)}.${sceneIdx + 1}`,
-                title: asString(scene.title) || `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
+                    asString(scene.number) || `${Number(sequenceData.number || sequenceIndex + 1)}.${sceneIdx + 1}`,
+                title: asString(scene.title) || `Scene ${sequenceIndex + 1}.${sceneIdx + 1}`,
                 synopsis: effectiveSynopsis,
-                parentAct: resolveSequenceParentAct(sequenceData, seqIdx),
+                parentAct: resolveSequenceParentAct(sequenceData, sequenceIndex),
                 totalScenesInSeq: scenes.length
             });
             const nextSoFar = renderStorySoFar(nextMemory, resultStory);
@@ -934,16 +934,16 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
             };
         }
         console.warn('Archivist returned no usable updates.');
-        const fallbackSynopsis = buildFallbackSceneDelta(scene, seqIdx, sceneIdx, finalProseText);
+        const fallbackSynopsis = buildFallbackSceneDelta(scene, sequenceIndex, sceneIdx, finalProseText);
         const fallbackMemory = upsertSceneMemoryDelta(storyState.story_memory, {
-            key: `${seqIdx}-${sceneIdx}`,
-            seqIdx,
+            key: `${sequenceIndex}-${sceneIdx}`,
+            seqIdx: sequenceIndex,
             sceneIdx,
             sceneNumber:
-                asString(scene.number) || `${Number(sequenceData.number || seqIdx + 1)}.${sceneIdx + 1}`,
-            title: asString(scene.title) || `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
+                asString(scene.number) || `${Number(sequenceData.number || sequenceIndex + 1)}.${sceneIdx + 1}`,
+            title: asString(scene.title) || `Scene ${sequenceIndex + 1}.${sceneIdx + 1}`,
             synopsis: fallbackSynopsis,
-            parentAct: resolveSequenceParentAct(sequenceData, seqIdx),
+            parentAct: resolveSequenceParentAct(sequenceData, sequenceIndex),
             totalScenesInSeq: scenes.length
         });
         return {
@@ -1136,10 +1136,10 @@ export async function getCharacterDetails(
     }
     const cleanedInterviewCadence = cleanCharacterNameFromVoiceProfile(parsedCadence, [char.name]);
     if (!isCastFieldLocked(currentStory, target, 'vocal_cadence')) {
-        if (isValidQwenVoiceProfile(cleanedInterviewCadence)) {
+        if (isValidVoiceDesignProfile(cleanedInterviewCadence)) {
             target.vocal_cadence = cleanedInterviewCadence;
-        } else if (!isValidQwenVoiceProfile(asString(target.vocal_cadence))) {
-            target.vocal_cadence = synthesizeQwenVoiceDesignProfile(
+        } else if (!isValidVoiceDesignProfile(asString(target.vocal_cadence))) {
+            target.vocal_cadence = synthesizeVoiceDesignProfile(
                 target as VoiceCastMember,
                 char.name,
                 { ...currentStory, cast: mutableCastList } as AudioStoryLike

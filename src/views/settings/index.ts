@@ -1,4 +1,4 @@
-export * from './types';
+export * from './settingsTypes';
 export * from './SettingsModelsTab';
 export * from './SettingsPipelineTab';
 export * from './SettingsAudioDramaTab';

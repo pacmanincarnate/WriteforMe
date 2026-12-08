@@ -5,15 +5,15 @@
  */
 
 import { BookOpen, Check, Headphones, Pause, Play, Search, X } from '@/components/icons';
+import type { ReaderSettings } from '@/config';
 import type {
     ReaderChapterEntry,
     ReaderPlaySceneAudioFn,
     ReaderPlayStoredOrLiveFn,
     ReaderProgressState,
     ReaderSceneAudioStatusResult,
-    ReaderSceneEntry,
-    ReaderSettings
-} from './types';
+    ReaderSceneEntry
+} from './readerTypes';
 
 export interface ReaderTocDrawerProps {
     isOpen: boolean;

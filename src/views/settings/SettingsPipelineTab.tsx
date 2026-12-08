@@ -23,7 +23,7 @@ import { DEFAULT_SLOP_CONFIG, buildEffectiveSlopData } from '@/domain/slop';
 import { SettingsAutopilotLimits } from './SettingsAutopilotLimits';
 import { SettingsFeatureOptions } from './SettingsFeatureOptions';
 import type { SlopSeverity } from '@/types';
-import type { SettingsPipelineTabProps } from './types';
+import type { SettingsPipelineTabProps } from './settingsTypes';
 
 interface SlopManagerEntry {
     id: string;

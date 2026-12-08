@@ -43,7 +43,7 @@ import { fetchWithTimeout } from '@/services/http';
 import { studioCacheStore } from '@/services/storage';
 import { Switch } from '@/components/common';
 import { SettingsBackgroundMusic } from './SettingsBackgroundMusic';
-import type { SettingsAudioDramaTabProps, SettingsCastMember } from './types';
+import type { SettingsAudioDramaTabProps, SettingsCastMember } from './settingsTypes';
 
 function formatBackendBadge(
     backend: string,

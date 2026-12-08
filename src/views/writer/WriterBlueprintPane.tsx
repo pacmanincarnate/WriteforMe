@@ -26,7 +26,7 @@ import type {
     WriterCharacterStateFields,
     WriterRelationshipChange,
     WriterSceneRecord
-} from './types';
+} from './writerTypes';
 
 function toCleanStringArray(value: string[] | string | undefined): string[] {
     if (Array.isArray(value)) return value.map((item) => String(item || '').trim()).filter(Boolean);

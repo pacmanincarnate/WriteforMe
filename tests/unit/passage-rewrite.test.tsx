@@ -14,7 +14,7 @@ import {
     passageSurroundings,
     withPassageReplaced
 } from '@/domain/editing';
-import { rewritePassage, type PassageRewriteRequest, type PassageRewriteResult } from '@/pipeline/passageRewrite';
+import { rewritePassage, type PassageRewriteRequest, type PassageRewriteResult } from '@/pipeline/passageRewritePipeline';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { withSceneProseEdited } from '@/domain/story';

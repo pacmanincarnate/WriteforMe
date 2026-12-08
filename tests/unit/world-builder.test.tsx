@@ -14,7 +14,7 @@ import {
 } from '@/domain/lore';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import * as lorePipeline from '@/pipeline/lorePipeline';
-import { buildWorldFromPitch } from '@/pipeline/worldBuilder';
+import { buildWorldFromPitch } from '@/pipeline/worldBuilderPipeline';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { ModelStopError } from '@/services/llm';
 import { GeneratedWorldModal } from '@/views/dashboard/GeneratedWorldModal';

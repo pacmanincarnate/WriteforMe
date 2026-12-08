@@ -33,7 +33,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { handleTagScenePerformance } from './performanceSheet';
+import { handleTagScenePerformance } from './performanceSheetPipeline';
 
 export interface VoiceDirectorPassParams {
     proseText?: string;
@@ -237,13 +237,13 @@ CRITICAL FIX FOR RETRY: Quote <original> / <search> verbatim from <original_text
 /** Manual trigger for Voice Director expressiveness upgrade on an existing audio drama scene. */
 export async function handleDirectSceneVoices(
     ctx: PipelineRuntimeContext,
-    seqIdx?: number | null,
+    sequenceIndex?: number | null,
     sceneIdx?: number | null
 ): Promise<void> {
     if (ctx.getIsDirectingVoices?.() || ctx.getLoading?.()) return;
     const selectedSeq = ctx.getSelectedSequence?.() ?? 0;
     const selectedSc = ctx.getSelectedScene?.() ?? 0;
-    const seq = seqIdx !== undefined && seqIdx !== null ? Number(seqIdx) : Number(selectedSeq || 0);
+    const seq = sequenceIndex !== undefined && sequenceIndex !== null ? Number(sequenceIndex) : Number(selectedSeq || 0);
     const s =
         sceneIdx !== undefined && sceneIdx !== null ? Number(sceneIdx) : Number(selectedSc || 0);
     const liveStory = ctx.getStory();

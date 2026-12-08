@@ -133,7 +133,7 @@ describe('pipeline prose, voice director, and surgical patch orchestrators (Phas
 
         const patched = await applySurgicalProsePatch(ctx, {
             story: storyDoc,
-            seqIdx: 0,
+            sequenceIndex: 0,
             sceneIdx: 0,
             instructions: 'Make the stove fight the seawall draft.'
         });

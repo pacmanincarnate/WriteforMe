@@ -142,7 +142,7 @@ export interface BuildProseContextParams {
     existingProseText?: string;
     existingCritique?: string;
     forceFullRewrite?: boolean;
-    /** What the characters said they would say in this scene (pipeline/characterLines), or ''. */
+    /** What the characters said they would say in this scene (pipeline/characterLinesPipeline), or ''. */
     characterLinesBlock?: string;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    _parseSurgicalEditXmlBlocks,
+    parseSurgicalEditXmlBlocks,
     applyParsedEdits,
     applyStructuralEdits,
     applySurgicalEditsDetailed,
@@ -103,7 +103,7 @@ describe('Editing Domain: surgicalEdits', () => {
   </edit>
 </surgical_edits>`;
 
-        const parsed = _parseSurgicalEditXmlBlocks(xml);
+        const parsed = parseSurgicalEditXmlBlocks(xml);
         expect(parsed).toHaveLength(2);
         const parsedReport = applyParsedEdits(prose, parsed);
         expect(parsedReport.applied).toHaveLength(2);

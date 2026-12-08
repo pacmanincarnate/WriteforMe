@@ -5,10 +5,10 @@
  * without a `series` header.
  */
 
-export * from './threads';
+export * from './seriesThreads';
 export * from './secrets';
 export * from './plan';
 export * from './contract';
 export * from './sequel';
-export * from './prompts';
+export * from './seriesPromptBlocks';
 export * from './sceneReport';

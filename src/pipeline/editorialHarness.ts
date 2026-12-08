@@ -39,6 +39,7 @@ import {
 } from '@/domain/editorial';
 import { locateNeedle } from '@/domain/editing';
 import { normalizeIntentionalOverrides } from '@/domain/story';
+import { extractProseEntryText as proseEntryText } from '@/utils';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
 import {
@@ -413,13 +414,6 @@ function recordOutcome(
     tx.gateResults = outcome.gateResults;
     if (outcome.reason) tx.skipReason = outcome.reason;
     else delete tx.skipReason;
-}
-
-/** Reads the text of a prose entry, whether it is stored as a string or as { final, draft }. */
-function proseEntryText(entry: unknown): string {
-    if (typeof entry === 'string') return entry;
-    const rec = asOptionalRecord(entry);
-    return asString(rec?.final || rec?.draft || rec?.prose);
 }
 
 /** Writes patched prose into a prose map, keeping the entry's other fields. */

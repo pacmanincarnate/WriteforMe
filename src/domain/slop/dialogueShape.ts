@@ -11,7 +11,7 @@
  * Prose only. Audio drama scripts are all turns by design, and they ask for
  * echoes on purpose so a listener keeps hold of plot facts.
  */
-import { STOP_WORDS_SLOP } from './registry';
+import { STOP_WORDS_SLOP } from './slopDefaultConfig';
 
 export interface DialogueParagraph {
     start: number;

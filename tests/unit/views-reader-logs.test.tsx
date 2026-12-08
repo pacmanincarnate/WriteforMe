@@ -82,6 +82,8 @@ function buildReaderProps(overrides: Partial<ReaderViewProps> = {}): ReaderViewP
             textAlign: 'left',
             paragraphStyle: 'indented',
             ttsSpeed: 1.0,
+            ttsDevice: 'wasm',
+            ttsDtype: 'q8',
             ttsAutoFollow: true,
             ttsVoice: 'af_heart'
         },

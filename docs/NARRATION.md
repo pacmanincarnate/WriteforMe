@@ -41,7 +41,7 @@ then on use the new pick.
 
 | Part | File |
 | --- | --- |
-| Choices and what each means | `src/config/narration.ts` |
+| Choices and what each means | `src/config/narrationPresets.ts` |
 | Reading a story's pick, prompt lines, remembered pick | `src/domain/story/narration.ts` |
 | Pickers | `src/views/dashboard/NarrationPicker.tsx` |
 | Tests | `tests/unit/narration.test.tsx` |

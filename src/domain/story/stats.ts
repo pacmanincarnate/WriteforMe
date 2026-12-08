@@ -4,7 +4,7 @@
  */
 
 import type { CastMember, ProseEntry, SceneBlueprint, Sequence } from '@/types';
-import { actForSequence } from './structure';
+import { actForSequence } from './storySequenceReindex';
 
 export interface SequenceStatusItem {
     index: number;

@@ -1,5 +1,6 @@
 export * from './textNormalization';
-export * from './vocalEvents';
+export * from './vocalEventSynonyms';
+export * from './vocalEventVectorStore';
 export * from './dramaChunker';
 export * from './scriptParser';
 export * from './voiceProfiles';

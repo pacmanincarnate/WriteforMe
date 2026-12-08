@@ -81,14 +81,14 @@ function valueShiftText(shift: SceneBlueprint['value_shift']): string {
  */
 export function musicCueForScene(
     story: AudioStoryLike | null | undefined,
-    seqIdx: number,
+    sequenceIndex: number,
     sceneIdx?: number
 ): MusicCue | null {
     if (!story) return null;
     const genre = oneLine(story.genre || story.style?.genre, 80);
     const mood = oneLine(story.tone || story.style?.mood, 80);
-    const scene = sceneIdx === undefined ? null : sceneBlueprint(story, seqIdx, sceneIdx);
-    const seq = (story.sequences || [])[seqIdx] as { title?: string; summary?: string } | undefined;
+    const scene = sceneIdx === undefined ? null : sceneBlueprint(story, sequenceIndex, sceneIdx);
+    const seq = (story.sequences || [])[sequenceIndex] as { title?: string; summary?: string } | undefined;
 
     const place = oneLine(scene?.location || scene?.setting, 80);
     const kind = oneLine(scene?.scene_type || scene?.type, 40);
@@ -108,7 +108,7 @@ export function musicCueForScene(
         about ? `Scene: ${about}.` : ''
     ].filter(Boolean);
     const prompt = parts.join(' ');
-    const seed = fnv1a(`${story.id || story.title || ''}|${seqIdx}|${sceneIdx ?? 'seq'}`) % 2147483647;
+    const seed = fnv1a(`${story.id || story.title || ''}|${sequenceIndex}|${sceneIdx ?? 'seq'}`) % 2147483647;
     return { prompt, seed, key: `${fnv1a(prompt).toString(16)}-${seed}` };
 }
 

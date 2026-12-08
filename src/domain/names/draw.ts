@@ -1,4 +1,4 @@
-import type { DrawnName, NameBanks, NameGroup, NamePronouns } from './types';
+import type { DrawnName, NameBanks, NameGroup, NamePronouns } from './nameTypes';
 import type { NamePlace } from './place';
 import { pick, rankWeights, unit } from './seeded';
 

@@ -23,7 +23,7 @@ import {
     Feather
 } from '@/components';
 import { LatestCastCard } from './LatestCastCard';
-import type { ExtendedCastArtifact, PipelineNextUp, PipelineNovelModeProps } from './types';
+import type { ExtendedCastArtifact, PipelineNextUp, PipelineNovelModeProps } from './pipelineTypes';
 
 export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
     story,

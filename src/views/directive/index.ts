@@ -1,3 +1,3 @@
-export * from './types';
+export * from './directiveTypes';
 export * from './DirectiveActionCard';
 export * from './DirectiveView';
