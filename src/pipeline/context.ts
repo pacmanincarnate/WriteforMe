@@ -280,45 +280,45 @@ export interface PipelineRuntimeContext {
     }) => void | Promise<unknown>;
 }
 
-export function asRecord(val: unknown): PipelineRecord {
-    return val && typeof val === 'object' && !Array.isArray(val)
-        ? (val as PipelineRecord)
+export function asRecord(value: unknown): PipelineRecord {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as PipelineRecord)
         : {};
 }
 
-export function asOptionalRecord(val: unknown): PipelineRecord | null {
-    return val && typeof val === 'object' && !Array.isArray(val)
-        ? (val as PipelineRecord)
+export function asOptionalRecord(value: unknown): PipelineRecord | null {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as PipelineRecord)
         : null;
 }
 
-export function asArray<T = unknown>(val: unknown): T[] {
-    return Array.isArray(val) ? (val as T[]) : [];
+export function asArray<T = unknown>(value: unknown): T[] {
+    return Array.isArray(value) ? (value as T[]) : [];
 }
 
-export function asString(val: unknown, fallback = ''): string {
-    if (typeof val === 'string') return val;
-    if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+export function asString(value: unknown, fallback = ''): string {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
     return fallback;
 }
 
-export function asNumber(val: unknown, fallback = 0): number {
-    if (typeof val === 'number' && !Number.isNaN(val)) return val;
-    if (typeof val === 'string') {
-        const parsed = Number(val);
+export function asNumber(value: unknown, fallback = 0): number {
+    if (typeof value === 'number' && !Number.isNaN(value)) return value;
+    if (typeof value === 'string') {
+        const parsed = Number(value);
         if (!Number.isNaN(parsed)) return parsed;
     }
     return fallback;
 }
 
-export function asStringArray(val: unknown): string[] {
-    if (Array.isArray(val)) {
-        return val
+export function asStringArray(value: unknown): string[] {
+    if (Array.isArray(value)) {
+        return value
             .map((item) => (typeof item === 'string' ? item.trim() : asString(item).trim()))
             .filter(Boolean);
     }
-    if (typeof val === 'string') {
-        return val
+    if (typeof value === 'string') {
+        return value
             .split(/[,;\n]+/)
             .map((s) => s.trim())
             .filter(Boolean);

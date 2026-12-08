@@ -13,7 +13,7 @@ import type {
     GeminiPart,
     LlmCallOptions,
     LlmToolDefinition
-} from './types';
+} from './llmTypes';
 import { modelStopSignal } from './stop';
 
 interface GeminiApiResponse {

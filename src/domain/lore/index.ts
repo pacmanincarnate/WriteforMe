@@ -1,5 +1,6 @@
 export * from './queryExpansion';
-export * from './chunking';
+export * from './loreTitleUtils';
+export * from './loreBoundaryChunker';
 export * from './vectorMath';
 export * from './graphManager';
 export * from './importedFiles';

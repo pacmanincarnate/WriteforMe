@@ -27,7 +27,7 @@ import { useUiStore } from '@/stores';
 import { storyStore } from '@/services/storage';
 import { ExportMenu } from './ExportMenu';
 import { GeneratedWorldModal } from './GeneratedWorldModal';
-import type { DashboardAudioSummary, DashboardStory } from './types';
+import type { DashboardAudioSummary, DashboardStory } from './dashboardTypes';
 
 export interface DashboardFolioSidebarProps {
     story: DashboardStory;

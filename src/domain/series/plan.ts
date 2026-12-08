@@ -16,7 +16,7 @@ import type {
 } from '@/types';
 import { extractAllTags, extractTag, listText } from '@/utils';
 import { normalizeSeriesSecrets, validateSecretPlan } from './secrets';
-import { nextSeriesThreadId, normalizeOpenThreads, parseThreadIntent } from './threads';
+import { nextSeriesThreadId, normalizeOpenThreads, parseThreadIntent } from './seriesThreads';
 
 const BOOK_ROLES: BookRole[] = ['opener', 'escalation', 'reversal', 'low_point', 'finale', 'middle'];
 

@@ -6,7 +6,7 @@ Browser app that drafts a novel through a pipeline of LLM steps. React, TypeScri
 
 Every screen is opened by three people: the writer using it, the developer changing it, and the agent editing it next. A change that helps one by costing another is not done.
 
-- **Writer:** each place has one name. The sidebar item, the page title and any link to it read the same. Names come from `VIEW_LABELS` in `src/config/models.ts`; render the constant, do not retype it.
+- **Writer:** each place has one name. The sidebar item, the page title and any link to it read the same. Names come from `VIEW_LABELS` in `src/config/modelPresets.ts`; render the constant, do not retype it.
 - **Writer:** no caption that only explains the layout. Section headings over a self-evident group, eyebrows that restate the heading under them, and subtitles that describe the page are removed, not reworded. If a screen needs a caption, fix the screen.
 - **Developer and agent:** a file you cannot read in one sitting is a cost to both. Do not grow `src/App.tsx` or any view past its current size; move logic into `src/hooks`, `src/domain` or `src/pipeline` and test it there.
 

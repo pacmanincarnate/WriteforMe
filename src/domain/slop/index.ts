@@ -3,7 +3,7 @@ export {
     DEFAULT_SLOP_CONFIG,
     FALLBACK_GROUNDED_NAMES,
     FALLBACK_GROUNDED_PLACES
-} from './registry';
+} from './slopDefaultConfig';
 export {
     normalizeSlopConfig,
     validateImportedSlopJson,
@@ -14,7 +14,7 @@ export {
 export {
     scanTextForSlop,
     formatSlopAuditForPrompt
-} from './scanner';
+} from './slopPatternScanner';
 export {
     extractCandidatePlaceNames,
     auditEntityNamesAndPlaces,

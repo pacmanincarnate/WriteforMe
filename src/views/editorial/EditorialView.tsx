@@ -37,7 +37,7 @@ import type {
     EditorialSceneTelemetry,
     EditorialStory,
     EditorialViewProps
-} from './types';
+} from './editorialTypes';
 
 interface ToolMetadataItem {
     id: string;

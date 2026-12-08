@@ -56,7 +56,7 @@ editable under Settings, Prompts.
 ## Where the code is
 
 - `src/domain/editing/passageRewrite.ts`: selection, surroundings, checks, replacement.
-- `src/pipeline/passageRewrite.ts`: the call.
+- `src/pipeline/passageRewritePipeline.ts`: the call.
 - `src/domain/editing/passageLocate.ts`: finds a selection made in the rendered scene in the
   stored text (the rendered text has no markdown marks and different white space).
 - `src/domain/editing/passageDiff.ts`: the redline (`passageDiff`) and what to mark after saving

@@ -15,7 +15,7 @@ import {
     parseActNumber,
     resolveDirectiveTargetLabel
 } from '@/domain/story';
-import type { DirectiveActionItem, DirectiveLineEditItem, DirectiveStory } from './types';
+import type { DirectiveActionItem, DirectiveLineEditItem, DirectiveStory } from './directiveTypes';
 
 export interface EntityPickerOption {
     value: string;

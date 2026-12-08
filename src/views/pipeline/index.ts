@@ -1,4 +1,4 @@
-export * from './types';
+export * from './pipelineTypes';
 export * from './PipelineNovelMode';
 export * from './PipelineAudioMode';
 export * from './PipelineGraphMode';

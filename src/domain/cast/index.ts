@@ -4,7 +4,9 @@
  */
 
 export * from './board';
-export * from './canonicalCast';
+export * from './castFieldLocks';
+export * from './castTimeline';
+export * from './castConsolidation';
 export * from './characterLines';
 export * from './checks';
 export * from './role';

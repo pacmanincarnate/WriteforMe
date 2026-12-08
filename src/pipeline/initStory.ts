@@ -11,8 +11,7 @@ import {
     extractPersonalizedReferenceTextFromInterview,
     getDeterministicVoiceSeed,
     spokenSample,
-    isValidQwenVoiceProfile,
-    synthesizeQwenVoiceDesignProfile,
+    isValidVoiceDesignProfile,
     synthesizeVoiceDesignProfile,
     type AudioStoryLike,
     type VoiceCastMember
@@ -80,7 +79,7 @@ import { buildStoryArcGeneratorPrompt, buildStoryArcReviewerPrompt } from './arc
 import { buildConceptNameBankBlock } from './nameBank';
 import { runAgentWithEscalation } from './escalation';
 import { distillLore, ingestLore, ingestLoreBatch } from './lorePipeline';
-import { applySeriesAfterArc, runSeriesArchitect } from './series';
+import { applySeriesAfterArc, runSeriesArchitect } from './seriesPipeline';
 
 /** True for Book 2 onward of a series: a story seeded from a finished book. */
 function isSequelStory(story: PipelineStory | null | undefined): boolean {
@@ -636,7 +635,7 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
         const rawNarratorCadence = decodeXmlEntities(
             extractTag(conceptOutput, 'narrator_vocal_cadence') || ''
         ).trim();
-        const narratorCadence = isValidQwenVoiceProfile(rawNarratorCadence)
+        const narratorCadence = isValidVoiceDesignProfile(rawNarratorCadence)
             ? cleanCharacterNameFromVoiceProfile(rawNarratorCadence, ['Narrator'])
             : synthesizeVoiceDesignProfile({ name: 'Narrator' }, 'Narrator', {
                   genre,
@@ -748,9 +747,9 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                             summary: decodeXmlEntities(extractTag(b, 'summary') || ''),
                             core_flaw: decodedFlaw,
                             core_desire: decodedDesire,
-                            vocal_cadence: isValidQwenVoiceProfile(cleanedCadence)
+                            vocal_cadence: isValidVoiceDesignProfile(cleanedCadence)
                                 ? cleanedCadence
-                                : synthesizeQwenVoiceDesignProfile(
+                                : synthesizeVoiceDesignProfile(
                                       {
                                           id,
                                           name: decodedName,
@@ -872,7 +871,7 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
                         : startingCast.length === 1
                           ? 'Secondary Foil & Confidante'
                           : 'Primary Antagonist / Rival');
-                const synthesized = synthesizeQwenVoiceDesignProfile(
+                const synthesized = synthesizeVoiceDesignProfile(
                     {
                         id: newId,
                         name: charName,
@@ -1354,10 +1353,10 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
             );
             if (char.returning_from_book && asString(char.vocal_cadence).trim()) {
                 // Returning characters keep the voice the series already gave them.
-            } else if (isValidQwenVoiceProfile(extractedTier02Cadence)) {
+            } else if (isValidVoiceDesignProfile(extractedTier02Cadence)) {
                 char.vocal_cadence = extractedTier02Cadence;
-            } else if (!isValidQwenVoiceProfile(asString(char.vocal_cadence))) {
-                char.vocal_cadence = synthesizeQwenVoiceDesignProfile(
+            } else if (!isValidVoiceDesignProfile(asString(char.vocal_cadence))) {
+                char.vocal_cadence = synthesizeVoiceDesignProfile(
                     char as VoiceCastMember,
                     char.name,
                     { genre, tone: toneAtmosphere, concept: conceptToUse, cast: startingCast } as AudioStoryLike

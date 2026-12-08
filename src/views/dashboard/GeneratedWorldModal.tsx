@@ -5,7 +5,7 @@
 
 import React, { useEffect } from 'react';
 import { Globe, X } from '@/components/icons';
-import type { DashboardStory } from './types';
+import type { DashboardStory } from './dashboardTypes';
 
 export interface GeneratedWorldModalProps {
     isOpen: boolean;

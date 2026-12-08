@@ -192,6 +192,10 @@ export interface Story {
     story_so_far?: string;
     story_memory?: StoryMemory;
     author_note?: string;
+    /** Central thematic thesis of the story (set by the Story Architect / Concept step). */
+    core_thematic_argument?: string;
+    /** The established setting, rules, and opening equilibrium (set by the Concept step). */
+    status_quo?: string;
     style?: {
         genre?: string;
         mood?: string;

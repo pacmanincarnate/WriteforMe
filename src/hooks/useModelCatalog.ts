@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import {
     ANTHROPIC_DEFAULT_MODELS,
+    DEFAULT_API_TIMEOUT_SEC,
     DEFAULT_LLM_MODELS,
     DEFAULT_SAVED_MODELS,
     DEFAULT_SERVICE_URLS,
@@ -50,6 +51,7 @@ import {
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider, type ModelDescriptor } from '@/types';
 import { safeLocalStorageSet, safeSessionStorageSet } from '@/utils';
 import { useDebounce } from './useDebounce';
+import { useLocalStorageState } from './useLocalStorageState';
 
 export type SearchModelResult =
     | OpenRouterCatalogModel
@@ -382,82 +384,80 @@ export function useModelCatalog({
         },
         []
     );
-    const [enableReview, setEnableReview] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.enableReview);
-        return val !== null ? val === 'true' : true;
-    });
-    const [enableStylePolish, setEnableStylePolish] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.enableStylePolish);
-        return val !== null ? val === 'true' : true;
-    });
-    const [enableAudioDramaDirectionPass, setEnableAudioDramaDirectionPass] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.enableAudioDramaDirection);
-        return val !== null ? val === 'true' : true;
-    });
-    const [apiProvider, setApiProvider] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.apiProvider) || 'gemini'
+    const [enableReview, setEnableReview] = useLocalStorageState(STORAGE_KEYS.enableReview, true);
+    const [enableStylePolish, setEnableStylePolish] = useLocalStorageState(STORAGE_KEYS.enableStylePolish, true);
+    const [enableAudioDramaDirectionPass, setEnableAudioDramaDirectionPass] = useLocalStorageState(
+        STORAGE_KEYS.enableAudioDramaDirection,
+        true
     );
-    const [embeddingProvider, setEmbeddingProvider] = useState(
-        () =>
-            localStorage.getItem(STORAGE_KEYS.embeddingProvider) ||
-            (isCliBridgeProvider(apiProvider) || apiProvider === 'anthropic'
-                ? 'gemini'
-                : apiProvider)
+    const [apiProvider, setApiProvider] = useLocalStorageState(STORAGE_KEYS.apiProvider, 'gemini');
+    const [embeddingProvider, setEmbeddingProvider] = useLocalStorageState(
+        STORAGE_KEYS.embeddingProvider,
+        () => (isCliBridgeProvider(apiProvider) || apiProvider === 'anthropic' ? 'gemini' : apiProvider)
     );
-    const [apiKey, setApiKey] = useState(() => localStorage.getItem(STORAGE_KEYS.geminiApiKey) || '');
-    const [apiTimeout, setApiTimeout] = useState(() => {
-        const raw = localStorage.getItem(STORAGE_KEYS.apiTimeout);
-        const migratedFlag = localStorage.getItem(STORAGE_KEYS.apiTimeoutMigratedV2);
-        const { value, didMigrate } = resolveStoredApiTimeout(raw, migratedFlag);
-        if (didMigrate) {
-            safeLocalStorageSet(STORAGE_KEYS.apiTimeout, value);
+    const [apiKey, setApiKey] = useLocalStorageState(STORAGE_KEYS.geminiApiKey, '');
+    const [apiTimeout, setApiTimeout] = useLocalStorageState(
+        STORAGE_KEYS.apiTimeout,
+        DEFAULT_API_TIMEOUT_SEC,
+        {
+            parse: (raw) => {
+                const migratedFlag = localStorage.getItem(STORAGE_KEYS.apiTimeoutMigratedV2);
+                const { value, didMigrate } = resolveStoredApiTimeout(raw, migratedFlag);
+                if (didMigrate) {
+                    safeLocalStorageSet(STORAGE_KEYS.apiTimeout, value);
+                }
+                // Mirrors the old persistence effect, which stamped the migration
+                // flag on every mount so a deliberate 120s is never re-migrated.
+                safeLocalStorageSet(STORAGE_KEYS.apiTimeoutMigratedV2, 'true');
+                return value;
+            }
         }
-        if (didMigrate || (raw !== null && migratedFlag !== 'true')) {
-            safeLocalStorageSet(STORAGE_KEYS.apiTimeoutMigratedV2, 'true');
-        }
-        return value;
-    });
-    const [geminiModel, setGeminiModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.geminiModel) || DEFAULT_LLM_MODELS.gemini
+    );
+    const [geminiModel, setGeminiModel] = useLocalStorageState<string>(
+        STORAGE_KEYS.geminiModel,
+        DEFAULT_LLM_MODELS.gemini
     );
     const [geminiModelsList, setGeminiModelsList] = useState<string[]>([]);
-    const [openRouterKey, setOpenRouterKey] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.openRouterKey) || ''
+    const [openRouterKey, setOpenRouterKey] = useLocalStorageState(STORAGE_KEYS.openRouterKey, '');
+    const [openRouterModel, setOpenRouterModel] = useLocalStorageState<string>(
+        STORAGE_KEYS.openRouterModel,
+        DEFAULT_LLM_MODELS.openrouter
     );
-    const [openRouterModel, setOpenRouterModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.openRouterModel) || DEFAULT_LLM_MODELS.openrouter
+    const [openRouterMaxTokens, setOpenRouterMaxTokens] = useLocalStorageState(
+        STORAGE_KEYS.openRouterMaxTokens,
+        DEFAULT_TOKEN_LIMITS.openRouterMaxTokens,
+        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_TOKEN_LIMITS.openRouterMaxTokens) }
     );
-    const [openRouterMaxTokens, setOpenRouterMaxTokens] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.openRouterMaxTokens);
-        return val !== null ? parseInt(val, 10) : DEFAULT_TOKEN_LIMITS.openRouterMaxTokens;
-    });
-    const [nanoGptKey, setNanoGptKey] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.nanoGptKey) || ''
+    const [nanoGptKey, setNanoGptKey] = useLocalStorageState(STORAGE_KEYS.nanoGptKey, '');
+    const [nanoGptModel, setNanoGptModel] = useLocalStorageState<string>(
+        STORAGE_KEYS.nanoGptModel,
+        DEFAULT_LLM_MODELS.nanogpt
     );
-    const [nanoGptModel, setNanoGptModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.nanoGptModel) || DEFAULT_LLM_MODELS.nanogpt
-    );
-    const [anthropicKey, setAnthropicKey] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.anthropicKey) || ''
-    );
-    const [anthropicModel, setAnthropicModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.anthropicModel) || DEFAULT_LLM_MODELS.anthropic
+    const [anthropicKey, setAnthropicKey] = useLocalStorageState(STORAGE_KEYS.anthropicKey, '');
+    const [anthropicModel, setAnthropicModel] = useLocalStorageState<string>(
+        STORAGE_KEYS.anthropicModel,
+        DEFAULT_LLM_MODELS.anthropic
     );
     const [anthropicModelsList, setAnthropicModelsList] = useState<ModelDescriptor[]>(() => [
         ...ANTHROPIC_DEFAULT_MODELS
     ]);
     const anthropicRefreshId = useRef(0);
-    const [koboldUrl, setKoboldUrl] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.koboldUrl) || DEFAULT_SERVICE_URLS.koboldcpp
+    const [koboldUrl, setKoboldUrl] = useLocalStorageState<string>(
+        STORAGE_KEYS.koboldUrl,
+        DEFAULT_SERVICE_URLS.koboldcpp
     );
-    const [koboldModel, setKoboldModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.koboldModel) || DEFAULT_LLM_MODELS.koboldcpp
+    const [koboldModel, setKoboldModel] = useLocalStorageState<string>(
+        STORAGE_KEYS.koboldModel,
+        DEFAULT_LLM_MODELS.koboldcpp
     );
-    const [codexUrl, setCodexUrl] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.codexUrl) || CLI_BRIDGE_DEFAULT_URLS.codex
+    const [codexUrl, setCodexUrl] = useLocalStorageState<string>(
+        STORAGE_KEYS.codexUrl,
+        CLI_BRIDGE_DEFAULT_URLS.codex
     );
-    const [codexModel, setCodexModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.codexModel) ?? DEFAULT_LLM_MODELS.codex
+    const [codexModel, setCodexModel] = useLocalStorageState(
+        STORAGE_KEYS.codexModel,
+        DEFAULT_LLM_MODELS.codex,
+        { parse: (raw) => raw ?? DEFAULT_LLM_MODELS.codex }
     );
     const [codexModelsList, setCodexModelsList] = useState<CodexModelInfo[]>([]);
     const [codexStatus, setCodexStatus] = useState<KoboldStatusResult>({
@@ -470,11 +470,14 @@ export function useModelCatalog({
         unknown
     > | null>(null);
     const codexRefreshId = useRef(0);
-    const [claudeUrl, setClaudeUrl] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.claudeUrl) || CLI_BRIDGE_DEFAULT_URLS.claude
+    const [claudeUrl, setClaudeUrl] = useLocalStorageState<string>(
+        STORAGE_KEYS.claudeUrl,
+        CLI_BRIDGE_DEFAULT_URLS.claude
     );
-    const [claudeModel, setClaudeModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.claudeModel) ?? DEFAULT_LLM_MODELS.claude
+    const [claudeModel, setClaudeModel] = useLocalStorageState(
+        STORAGE_KEYS.claudeModel,
+        DEFAULT_LLM_MODELS.claude,
+        { parse: (raw) => raw ?? DEFAULT_LLM_MODELS.claude }
     );
     const [claudeModelsList, setClaudeModelsList] = useState<CodexModelInfo[]>([]);
     const [claudeStatus, setClaudeStatus] = useState<KoboldStatusResult>({
@@ -483,10 +486,10 @@ export function useModelCatalog({
         error: null
     });
     const claudeRefreshId = useRef(0);
-    const [savedModels, setSavedModels] = useState<string[]>(() => {
-        const saved = localStorage.getItem(STORAGE_KEYS.savedModels);
-        return saved ? (JSON.parse(saved) as string[]) : [...DEFAULT_SAVED_MODELS];
-    });
+    const [savedModels, setSavedModels] = useLocalStorageState<string[]>(
+        STORAGE_KEYS.savedModels,
+        () => [...DEFAULT_SAVED_MODELS]
+    );
 
     const [openRouterModelsList, setOpenRouterModelsList] = useState<OpenRouterCatalogModel[]>(() => {
         const cached = localStorage.getItem(STORAGE_KEYS.openRouterModelsCache);
@@ -504,172 +507,64 @@ export function useModelCatalog({
     );
     const [koboldError, setKoboldError] = useState<string | null>(null);
 
-    const [devProvider, setDevProvider] = useState(
-        () =>
-            localStorage.getItem(STORAGE_KEYS.devProvider) ||
-            localStorage.getItem(STORAGE_KEYS.apiProvider) ||
-            'gemini'
+    const [devProvider, setDevProvider] = useLocalStorageState(
+        STORAGE_KEYS.devProvider,
+        () => localStorage.getItem(STORAGE_KEYS.apiProvider) || 'gemini'
     );
-    const [devModel, setDevModel] = useState(
-        () =>
-            localStorage.getItem(STORAGE_KEYS.devModel) ||
-            localStorage.getItem(STORAGE_KEYS.geminiModel) ||
-            DEFAULT_LLM_MODELS.gemini
+    const [devModel, setDevModel] = useLocalStorageState(
+        STORAGE_KEYS.devModel,
+        () => localStorage.getItem(STORAGE_KEYS.geminiModel) || DEFAULT_LLM_MODELS.gemini
     );
-    const [reviewProvider, setReviewProvider] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.reviewProvider) || ''
+    const [reviewProvider, setReviewProvider] = useLocalStorageState(STORAGE_KEYS.reviewProvider, '');
+    const [reviewModel, setReviewModel] = useLocalStorageState(STORAGE_KEYS.reviewModel, '');
+    const [proseProvider, setProseProvider] = useLocalStorageState(STORAGE_KEYS.proseProvider, '');
+    const [proseModel, setProseModel] = useLocalStorageState(STORAGE_KEYS.proseModel, '');
+
+    const [useProseModel, setUseProseModel] = useLocalStorageState(STORAGE_KEYS.useProseModel, false);
+    const [geminiProseModel, setGeminiProseModel] = useLocalStorageState(STORAGE_KEYS.geminiProseModel, '');
+    const [openRouterProseModel, setOpenRouterProseModel] = useLocalStorageState(
+        STORAGE_KEYS.openRouterProseModel,
+        ''
     );
-    const [reviewModel, setReviewModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.reviewModel) || ''
+    const [nanoGptProseModel, setNanoGptProseModel] = useLocalStorageState(STORAGE_KEYS.nanoGptProseModel, '');
+    const [koboldProseModel, setKoboldProseModel] = useLocalStorageState(STORAGE_KEYS.koboldProseModel, '');
+    const [codexProseModel, setCodexProseModel] = useLocalStorageState(STORAGE_KEYS.codexProseModel, '');
+
+    const [enableThinkingAct, setEnableThinkingAct] = useLocalStorageState(
+        STORAGE_KEYS.enableThinkingAct,
+        true
     );
-    const [proseProvider, setProseProvider] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.proseProvider) || ''
+    const [enableThinkingScene, setEnableThinkingScene] = useLocalStorageState(
+        STORAGE_KEYS.enableThinkingScene,
+        true
     );
-    const [proseModel, setProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.proseModel) || ''
+    const [enableThinkingWriting, setEnableThinkingWriting] = useLocalStorageState(
+        STORAGE_KEYS.enableThinkingWriting,
+        true
     );
 
-    const [useProseModel, setUseProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.useProseModel) === 'true'
+    const [thinkingBudgetStoryArc, setThinkingBudgetStoryArc] = useLocalStorageState(
+        STORAGE_KEYS.thinkingBudgetStoryArc,
+        DEFAULT_THINKING_BUDGETS.storyArc,
+        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.storyArc) }
     );
-    const [geminiProseModel, setGeminiProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.geminiProseModel) || ''
+    const [thinkingBudgetAct, setThinkingBudgetAct] = useLocalStorageState(
+        STORAGE_KEYS.thinkingBudgetAct,
+        DEFAULT_THINKING_BUDGETS.act,
+        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.act) }
     );
-    const [openRouterProseModel, setOpenRouterProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.openRouterProseModel) || ''
+    const [thinkingBudgetScene, setThinkingBudgetScene] = useLocalStorageState(
+        STORAGE_KEYS.thinkingBudgetScene,
+        DEFAULT_THINKING_BUDGETS.scene,
+        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.scene) }
     );
-    const [nanoGptProseModel, setNanoGptProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.nanoGptProseModel) || ''
-    );
-    const [koboldProseModel, setKoboldProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.koboldProseModel) || ''
-    );
-    const [codexProseModel, setCodexProseModel] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.codexProseModel) || ''
+    const [thinkingBudgetWriting, setThinkingBudgetWriting] = useLocalStorageState(
+        STORAGE_KEYS.thinkingBudgetWriting,
+        DEFAULT_THINKING_BUDGETS.writing,
+        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.writing) }
     );
 
-    const [enableThinkingAct, setEnableThinkingAct] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.enableThinkingAct);
-        return val !== null ? val === 'true' : true;
-    });
-    const [enableThinkingScene, setEnableThinkingScene] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.enableThinkingScene);
-        return val !== null ? val === 'true' : true;
-    });
-    const [enableThinkingWriting, setEnableThinkingWriting] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.enableThinkingWriting);
-        return val !== null ? val === 'true' : true;
-    });
-
-    const [thinkingBudgetStoryArc, setThinkingBudgetStoryArc] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.thinkingBudgetStoryArc);
-        return val !== null ? parseInt(val, 10) : DEFAULT_THINKING_BUDGETS.storyArc;
-    });
-    const [thinkingBudgetAct, setThinkingBudgetAct] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.thinkingBudgetAct);
-        return val !== null ? parseInt(val, 10) : DEFAULT_THINKING_BUDGETS.act;
-    });
-    const [thinkingBudgetScene, setThinkingBudgetScene] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.thinkingBudgetScene);
-        return val !== null ? parseInt(val, 10) : DEFAULT_THINKING_BUDGETS.scene;
-    });
-    const [thinkingBudgetWriting, setThinkingBudgetWriting] = useState(() => {
-        const val = localStorage.getItem(STORAGE_KEYS.thinkingBudgetWriting);
-        return val !== null ? parseInt(val, 10) : DEFAULT_THINKING_BUDGETS.writing;
-    });
-
-    // Persist Model & Thinking Settings
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.enableReview, enableReview);
-    }, [enableReview]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.enableStylePolish, enableStylePolish);
-    }, [enableStylePolish]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.enableAudioDramaDirection, enableAudioDramaDirectionPass);
-    }, [enableAudioDramaDirectionPass]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.devProvider, devProvider);
-    }, [devProvider]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.devModel, devModel);
-    }, [devModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.reviewProvider, reviewProvider);
-    }, [reviewProvider]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.reviewModel, reviewModel);
-    }, [reviewModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.proseProvider, proseProvider);
-    }, [proseProvider]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.proseModel, proseModel);
-    }, [proseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.apiProvider, apiProvider);
-    }, [apiProvider]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.embeddingProvider, embeddingProvider);
-    }, [embeddingProvider]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.geminiApiKey, apiKey);
-    }, [apiKey]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.apiTimeout, apiTimeout);
-        safeLocalStorageSet(STORAGE_KEYS.apiTimeoutMigratedV2, 'true');
-    }, [apiTimeout]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.geminiModel, geminiModel);
-    }, [geminiModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.openRouterKey, openRouterKey);
-    }, [openRouterKey]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.openRouterModel, openRouterModel);
-    }, [openRouterModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.openRouterMaxTokens, openRouterMaxTokens);
-    }, [openRouterMaxTokens]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.nanoGptKey, nanoGptKey);
-    }, [nanoGptKey]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.nanoGptModel, nanoGptModel);
-    }, [nanoGptModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.anthropicKey, anthropicKey);
-    }, [anthropicKey]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.anthropicModel, anthropicModel);
-    }, [anthropicModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.nanoGptProseModel, nanoGptProseModel);
-    }, [nanoGptProseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.koboldUrl, koboldUrl);
-    }, [koboldUrl]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.koboldModel, koboldModel);
-    }, [koboldModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.codexUrl, codexUrl);
-    }, [codexUrl]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.codexModel, codexModel);
-    }, [codexModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.codexProseModel, codexProseModel);
-    }, [codexProseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.claudeUrl, claudeUrl);
-    }, [claudeUrl]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.claudeModel, claudeModel);
-    }, [claudeModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.savedModels, savedModels);
-    }, [savedModels]);
+    // Persist session-cached model lists
     useEffect(() => {
         if (openRouterModelsList.length > 0) {
             safeSessionStorageSet(STORAGE_KEYS.openRouterModelsCache, openRouterModelsList);
@@ -680,39 +575,6 @@ export function useModelCatalog({
             safeSessionStorageSet(STORAGE_KEYS.nanoGptModelsCache, nanoGptModelsList);
         }
     }, [nanoGptModelsList]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.useProseModel, useProseModel);
-    }, [useProseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.geminiProseModel, geminiProseModel);
-    }, [geminiProseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.openRouterProseModel, openRouterProseModel);
-    }, [openRouterProseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.koboldProseModel, koboldProseModel);
-    }, [koboldProseModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.enableThinkingAct, enableThinkingAct);
-    }, [enableThinkingAct]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.enableThinkingScene, enableThinkingScene);
-    }, [enableThinkingScene]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.enableThinkingWriting, enableThinkingWriting);
-    }, [enableThinkingWriting]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.thinkingBudgetStoryArc, thinkingBudgetStoryArc);
-    }, [thinkingBudgetStoryArc]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.thinkingBudgetAct, thinkingBudgetAct);
-    }, [thinkingBudgetAct]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.thinkingBudgetScene, thinkingBudgetScene);
-    }, [thinkingBudgetScene]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.thinkingBudgetWriting, thinkingBudgetWriting);
-    }, [thinkingBudgetWriting]);
 
     const getModelSettingsSnapshot = useCallback(
         (): ProviderModelSettings => ({

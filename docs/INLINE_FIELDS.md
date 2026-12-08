@@ -19,7 +19,7 @@ On a character card (`CharacterCard`, through `onEditInline`):
 
 - **Name**: plain text.
 - **Voice seed**: a number; the card checks it is a positive integer before saving.
-- **Role**: free text with the suggestions in `STORY_ROLE_PRESETS` (`src/config/cast.ts`). Existing roles such as "Student" stay as they are.
+- **Role**: free text with the suggestions in `STORY_ROLE_PRESETS` (`src/config/castPresets.ts`). Existing roles such as "Student" stay as they are.
 - **Four-Corner role**: closed list, `CORNER_ROLE_OPTIONS`. The pipeline reads the stored values (`MAIN_CHARACTER`, `THE_CHALLENGER`, ...), so the card shows a label and saves the value.
 
 On a scene:

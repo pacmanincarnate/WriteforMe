@@ -12,8 +12,8 @@ import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
     getDeterministicVoiceSeed,
-    isValidQwenVoiceProfile,
-    synthesizeQwenVoiceDesignProfile,
+    isValidVoiceDesignProfile,
+    synthesizeVoiceDesignProfile,
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
@@ -339,9 +339,9 @@ export async function executeDirectivePlan(
                             : {}),
                         core_flaw: asString(auditedDetails.core_flaw) || 'Unspecified flaw',
                         core_desire: asString(auditedDetails.core_desire) || 'Unspecified desire',
-                        vocal_cadence: isValidQwenVoiceProfile(rawAddedCadence)
+                        vocal_cadence: isValidVoiceDesignProfile(rawAddedCadence)
                             ? rawAddedCadence
-                            : synthesizeQwenVoiceDesignProfile(
+                            : synthesizeVoiceDesignProfile(
                                   auditedDetails as VoiceCastMember,
                                   charNameToAdd,
                                   currentStory as AudioStoryLike
@@ -441,9 +441,9 @@ export async function executeDirectivePlan(
                                 asString(details.vocal_cadence),
                                 [charName]
                             );
-                            charRec.vocal_cadence = isValidQwenVoiceProfile(cleanedModCadence)
+                            charRec.vocal_cadence = isValidVoiceDesignProfile(cleanedModCadence)
                                 ? cleanedModCadence
-                                : synthesizeQwenVoiceDesignProfile(
+                                : synthesizeVoiceDesignProfile(
                                       {
                                           ...charRec,
                                           vocal_cadence: cleanedModCadence
@@ -1596,7 +1596,7 @@ export async function executeDirectivePlan(
                     } else {
                         const patched = await applySurgicalProsePatch(ctx, {
                             story: currentStory,
-                            seqIdx,
+                            sequenceIndex: seqIdx,
                             sceneIdx,
                             instructions:
                                 asString(details.instructions) ||
@@ -1857,7 +1857,7 @@ export async function executeDirectivePlan(
                         try {
                             const patched = await applySurgicalProsePatch(ctx, {
                                 story: currentStory,
-                                seqIdx,
+                                sequenceIndex: seqIdx,
                                 sceneIdx,
                                 instructions: `The scene's blueprint has changed. Apply the following change to the written prose with minimal edits.\n${cascadeInstructions}`,
                                 allowLargeChange: action.allow_large_change,

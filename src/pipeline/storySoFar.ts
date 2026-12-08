@@ -122,20 +122,20 @@ export function backfillDraftedSceneDeltas(
 export async function compressCompletedSequence(
     ctx: PipelineRuntimeContext,
     currentStory: PipelineStory,
-    seqIdx: number,
+    sequenceIndex: number,
     isAutopilot = false
 ): Promise<string | null> {
     const sequences = asArray<Record<string, unknown>>(currentStory?.sequences);
-    const seqObj = sequences[seqIdx] || { number: seqIdx + 1 };
-    const seqNumber = Number(seqObj.number) || seqIdx + 1;
+    const seqObj = sequences[sequenceIndex] || { number: sequenceIndex + 1 };
+    const seqNumber = Number(seqObj.number) || sequenceIndex + 1;
     const seqTitle = asString(seqObj.title) || `Sequence ${seqNumber}`;
-    const parentAct = resolveSequenceParentAct(seqObj, seqIdx);
+    const parentAct = resolveSequenceParentAct(seqObj, sequenceIndex);
 
     const memory = backfillDraftedSceneDeltas(currentStory, currentStory.story_memory);
-    const seqScenes = getScenesListForSeq(currentStory, seqIdx);
+    const seqScenes = getScenesListForSeq(currentStory, sequenceIndex);
     const sceneEventLines = seqScenes
         .map((sc, sIdx) => {
-            const key = `${seqIdx}-${sIdx}`;
+            const key = `${sequenceIndex}-${sIdx}`;
             const entry = memory.scenes[key];
             if (!entry?.synopsis) return null;
             return `- Scene ${entry.sceneNumber || `${seqNumber}.${sIdx + 1}`} (${entry.title || asString(sc.title)}): ${entry.synopsis}`;
@@ -344,7 +344,7 @@ Output Schema:
 export async function syncStorySoFarAfterScene(
     ctx: PipelineRuntimeContext,
     currentStory: PipelineStory,
-    seqIdx: number,
+    sequenceIndex: number,
     sceneIdx: number,
     options: { isAutopilot?: boolean; sceneSynopsis?: string } = {}
 ): Promise<PipelineStory> {
@@ -353,12 +353,12 @@ export async function syncStorySoFarAfterScene(
     let memory = ensureStoryMemory(workingStory.story_memory);
 
     const sequences = asArray<Record<string, unknown>>(workingStory.sequences);
-    const seqObj = sequences[seqIdx];
-    const seqScenes = getScenesListForSeq(workingStory, seqIdx);
+    const seqObj = sequences[sequenceIndex];
+    const seqScenes = getScenesListForSeq(workingStory, sequenceIndex);
     const sceneObj = asRecord(seqScenes[sceneIdx] || {});
     const proseMap = asRecord(workingStory.prose);
-    const key = `${seqIdx}-${sceneIdx}`;
-    const proseText = extractProseText(proseMap[key] || proseMap[`${seqIdx}-0-${sceneIdx}`]);
+    const key = `${sequenceIndex}-${sceneIdx}`;
+    const proseText = extractProseText(proseMap[key] || proseMap[`${sequenceIndex}-0-${sceneIdx}`]);
 
     if (proseText) {
         const providedSynopsis = sanitizeScenePlotDelta(asString(options.sceneSynopsis));
@@ -366,18 +366,18 @@ export async function syncStorySoFarAfterScene(
         const effectiveSynopsis =
             providedSynopsis.length >= 15
                 ? providedSynopsis
-                : existingSynopsis || buildFallbackSceneDelta(sceneObj, seqIdx, sceneIdx, proseText);
+                : existingSynopsis || buildFallbackSceneDelta(sceneObj, sequenceIndex, sceneIdx, proseText);
 
         memory = upsertSceneMemoryDelta(memory, {
             key,
-            seqIdx,
+            seqIdx: sequenceIndex,
             sceneIdx,
             sceneNumber:
                 asString(sceneObj.number) ||
-                `${Number(seqObj?.number || seqIdx + 1)}.${sceneIdx + 1}`,
-            title: asString(sceneObj.title) || `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
+                `${Number(seqObj?.number || sequenceIndex + 1)}.${sceneIdx + 1}`,
+            title: asString(sceneObj.title) || `Scene ${sequenceIndex + 1}.${sceneIdx + 1}`,
             synopsis: effectiveSynopsis,
-            parentAct: resolveSequenceParentAct(seqObj, seqIdx),
+            parentAct: resolveSequenceParentAct(seqObj, sequenceIndex),
             totalScenesInSeq: seqScenes.length
         });
     }

@@ -104,7 +104,7 @@ import {
 import { getCharacterDetails, runArchivistForScene } from './continuityPipeline';
 import { DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA } from './directiveReview';
 import { runAgentWithEscalation } from './escalation';
-import { gatherCharacterLines } from './characterLines';
+import { gatherCharacterLines } from './characterLinesPipeline';
 import { checkSceneForTheDead } from './deadCheck';
 import {
     buildCanonicalInterviewsBlock,
@@ -116,11 +116,11 @@ import {
 } from './proseContext';
 import { markRestorePoint } from './restorePoint';
 import { generateScenes } from './sceneBlueprints';
-import { auditTextAgainstContract } from './series';
+import { auditTextAgainstContract } from './seriesPipeline';
 import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
-import { tagScenePerformance } from './performanceSheet';
+import { tagScenePerformance } from './performanceSheetPipeline';
 import { runAudioDramaVoiceDirectorPass } from './voiceDirector';
 
 export interface CascadeSceneOptions {
@@ -254,13 +254,13 @@ function parseWriteSceneArgs(
 /** Cascades manual scene blueprint changes surgically into existing written prose. */
 export async function handleCascadeSceneToProse(
     ctx: PipelineRuntimeContext,
-    seqIdx?: number | null,
+    sequenceIndex?: number | null,
     sceneIdx?: number | null,
     options: CascadeSceneOptions = {}
 ): Promise<void> {
     const selSeq = ctx.getSelectedSequence?.() ?? 0;
     const selSc = ctx.getSelectedScene?.() ?? 0;
-    const sIdx = typeof seqIdx === 'number' ? seqIdx : selSeq !== null ? selSeq : 0;
+    const sIdx = typeof sequenceIndex === 'number' ? sequenceIndex : selSeq !== null ? selSeq : 0;
     const scIdx = typeof sceneIdx === 'number' ? sceneIdx : selSc !== null ? selSc : 0;
     const liveStory = ctx.getStory();
     const sId = `${sIdx}-${scIdx}`;
@@ -304,7 +304,7 @@ export async function handleCascadeSceneToProse(
     try {
         const patched = await applySurgicalProsePatch(ctx, {
             story: liveStory,
-            seqIdx: sIdx,
+            sequenceIndex: sIdx,
             sceneIdx: scIdx,
             instructions,
             allowLargeChange: Boolean(options.allowLargeChange),
@@ -2648,11 +2648,11 @@ ${auditLines}
 /** Ensures target scene blueprint exists (planning sequence scenes if missing) and drafts its prose. */
 export async function handleAutoGenerateScene(
     ctx: PipelineRuntimeContext,
-    seqIdx?: number | null,
+    sequenceIndex?: number | null,
     sceneIdx?: number | null,
     options: AutoGenerateSceneOptions | boolean = {}
 ): Promise<void> {
-    let seq = seqIdx;
+    let seq = sequenceIndex;
     let s = sceneIdx;
     const selSeq = ctx.getSelectedSequence?.() ?? 0;
     const selSc = ctx.getSelectedScene?.() ?? 0;

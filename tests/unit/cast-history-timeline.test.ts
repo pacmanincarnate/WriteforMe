@@ -8,13 +8,13 @@ import {
     renderCastTimelineText,
     rollbackCastTimelineToCoord,
     upsertCastTimelineEntry
-} from '@/domain/cast/canonicalCast';
+} from '@/domain/cast';
 import {
     applyWorldUpdates,
     rollbackCastHistoryForScene,
     type WorldUpdateStoryState
 } from '@/domain/continuity/worldUpdates';
-import { cleanPreservedCastMember } from '@/domain/lifecycle/rollback';
+import { cleanPreservedCastMember } from '@/domain/lifecycle';
 import { PROMPTS } from '@/prompts';
 import { executeLocalTool } from '@/services/llm/tools';
 import { applyCastNestedFieldUpdate } from '@/views/cast/CastView';

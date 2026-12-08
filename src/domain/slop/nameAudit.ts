@@ -15,9 +15,9 @@ import {
     escapeRx,
     isAsciiAlnum,
     isAsciiLetter
-} from './registry';
+} from './slopDefaultConfig';
 import { buildEffectiveSlopData, buildStoryGrandfatherSet } from './config';
-import { findBoundaryMatches, isAtSentenceStart } from './scanner';
+import { findBoundaryMatches, isAtSentenceStart } from './slopTextSpans';
 import { getNameBanks, inventedWordsOf } from '@/domain/names';
 
 export function extractCandidatePlaceNames(

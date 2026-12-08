@@ -29,7 +29,7 @@ import {
 import type { GeminiImageModelInfo, OpenRouterImageModelInfo } from '@/services/llm';
 import { ImageStore } from '@/services/storage';
 import type { CastMember, SceneBlueprint } from '@/types';
-import { safeLocalStorageSet } from '@/utils';
+import { useLocalStorageState } from './useLocalStorageState';
 import { generateLoggedImage } from '@/pipeline';
 import { useImageApiKeys } from './useImageApiKeys';
 
@@ -188,14 +188,17 @@ export function useStoryImages({
         [notifyAlert, showToast]
     );
 
-    const [imageProvider, setImageProvider] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.imageProvider) || 'gemini'
+    const [imageProvider, setImageProvider] = useLocalStorageState(
+        STORAGE_KEYS.imageProvider,
+        'gemini'
     );
-    const [imageModel, setImageModel] = useState(() => {
-        const saved = localStorage.getItem(STORAGE_KEYS.imageModel);
-        if (saved && saved !== 'imagen-3.0-generate-002') return saved;
-        return DEFAULT_IMAGE_MODELS.gemini;
-    });
+    const [imageModel, setImageModel] = useLocalStorageState(
+        STORAGE_KEYS.imageModel,
+        DEFAULT_IMAGE_MODELS.gemini,
+        {
+            parse: (raw) => (raw && raw !== 'imagen-3.0-generate-002' ? raw : DEFAULT_IMAGE_MODELS.gemini)
+        }
+    );
     const [geminiImageModelsList, setGeminiImageModelsList] = useState<GeminiImageModelInfo[]>(() => {
         try {
             const cached = sessionStorage.getItem(STORAGE_KEYS.geminiImageModelsCache);
@@ -216,38 +219,34 @@ export function useStoryImages({
     });
     const [isFetchingImageModels, setIsFetchingImageModels] = useState(false);
     const { imageApiKey, setImageApiKey } = useImageApiKeys(imageProvider);
-    const [comfyUrl, setComfyUrl] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfyUrl) || DEFAULT_SERVICE_URLS.comfyui
+    const [comfyUrl, setComfyUrl] = useLocalStorageState<string>(
+        STORAGE_KEYS.comfyUrl,
+        DEFAULT_SERVICE_URLS.comfyui
     );
-    const [comfyUnet, setComfyUnet] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfyUnet) || ''
+    const [comfyUnet, setComfyUnet] = useLocalStorageState(STORAGE_KEYS.comfyUnet, '');
+    const [comfyClip, setComfyClip] = useLocalStorageState(STORAGE_KEYS.comfyClip, '');
+    const [comfyVae, setComfyVae] = useLocalStorageState(STORAGE_KEYS.comfyVae, '');
+    const [comfyLora, setComfyLora] = useLocalStorageState(STORAGE_KEYS.comfyLora, '');
+    const [comfyLoraStrength, setComfyLoraStrength] = useLocalStorageState<number>(
+        STORAGE_KEYS.comfyLoraStrength,
+        DEFAULT_COMFY_CONFIG.loraStrength
     );
-    const [comfyClip, setComfyClip] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfyClip) || ''
+    const [comfySteps, setComfySteps] = useLocalStorageState<number>(
+        STORAGE_KEYS.comfySteps,
+        DEFAULT_COMFY_CONFIG.steps
     );
-    const [comfyVae, setComfyVae] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfyVae) || ''
+    const [comfyCfg, setComfyCfg] = useLocalStorageState<number>(STORAGE_KEYS.comfyCfg, DEFAULT_COMFY_CONFIG.cfg);
+    const [comfySampler, setComfySampler] = useLocalStorageState<string>(
+        STORAGE_KEYS.comfySampler,
+        DEFAULT_COMFY_CONFIG.sampler
     );
-    const [comfyLora, setComfyLora] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfyLora) || ''
+    const [comfyScheduler, setComfyScheduler] = useLocalStorageState<string>(
+        STORAGE_KEYS.comfyScheduler,
+        DEFAULT_COMFY_CONFIG.scheduler
     );
-    const [comfyLoraStrength, setComfyLoraStrength] = useState(() =>
-        Number(localStorage.getItem(STORAGE_KEYS.comfyLoraStrength) ?? DEFAULT_COMFY_CONFIG.loraStrength)
-    );
-    const [comfySteps, setComfySteps] = useState(() =>
-        Number(localStorage.getItem(STORAGE_KEYS.comfySteps) ?? DEFAULT_COMFY_CONFIG.steps)
-    );
-    const [comfyCfg, setComfyCfg] = useState(() =>
-        Number(localStorage.getItem(STORAGE_KEYS.comfyCfg) ?? DEFAULT_COMFY_CONFIG.cfg)
-    );
-    const [comfySampler, setComfySampler] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfySampler) || DEFAULT_COMFY_CONFIG.sampler
-    );
-    const [comfyScheduler, setComfyScheduler] = useState(
-        () => localStorage.getItem(STORAGE_KEYS.comfyScheduler) || DEFAULT_COMFY_CONFIG.scheduler
-    );
-    const [comfyTimeoutSec, setComfyTimeoutSec] = useState(() =>
-        Number(localStorage.getItem(STORAGE_KEYS.comfyTimeoutSec) ?? DEFAULT_COMFY_CONFIG.timeoutSec)
+    const [comfyTimeoutSec, setComfyTimeoutSec] = useLocalStorageState<number>(
+        STORAGE_KEYS.comfyTimeoutSec,
+        DEFAULT_COMFY_CONFIG.timeoutSec
     );
     const [comfyStatus, setComfyStatus] = useState<ComfyStatusInfo>({
         online: false,
@@ -264,10 +263,10 @@ export function useStoryImages({
         scheduler: []
     });
     const comfyRefreshId = useRef(0);
-    const [customImageStyles, setCustomImageStyles] = useState<ImageStylePreset[]>(() => {
-        const saved = localStorage.getItem(STORAGE_KEYS.customImageStyles);
-        return saved ? (JSON.parse(saved) as ImageStylePreset[]) : [];
-    });
+    const [customImageStyles, setCustomImageStyles] = useLocalStorageState<ImageStylePreset[]>(
+        STORAGE_KEYS.customImageStyles,
+        []
+    );
 
     const storyId = typeof story?.id === 'string' ? story.id : undefined;
     const storyRef = useRef(story);
@@ -286,49 +285,7 @@ export function useStoryImages({
     const [newStyleName, setNewStyleName] = useState('');
     const [newStyleDesc, setNewStyleDesc] = useState('');
 
-    // Persist Image Settings
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.imageProvider, imageProvider);
-    }, [imageProvider]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.imageModel, imageModel);
-    }, [imageModel]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyUrl, comfyUrl);
-    }, [comfyUrl]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyUnet, comfyUnet);
-    }, [comfyUnet]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyClip, comfyClip);
-    }, [comfyClip]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyVae, comfyVae);
-    }, [comfyVae]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyLora, comfyLora);
-    }, [comfyLora]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyLoraStrength, comfyLoraStrength);
-    }, [comfyLoraStrength]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfySteps, comfySteps);
-    }, [comfySteps]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyCfg, comfyCfg);
-    }, [comfyCfg]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfySampler, comfySampler);
-    }, [comfySampler]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyScheduler, comfyScheduler);
-    }, [comfyScheduler]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.comfyTimeoutSec, comfyTimeoutSec);
-    }, [comfyTimeoutSec]);
-    useEffect(() => {
-        safeLocalStorageSet(STORAGE_KEYS.customImageStyles, customImageStyles);
-    }, [customImageStyles]);
+    // Image settings persistence is handled by useLocalStorageState above.
 
     // Load Cover Image from IndexedDB
     useEffect(() => {

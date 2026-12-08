@@ -56,7 +56,7 @@ import { PronunciationList } from './PronunciationList';
 import { DashboardFolioSidebar } from './DashboardFolioSidebar';
 import { DashboardSerialPanel } from './DashboardSerialPanel';
 import { DashboardSeriesPanel } from './DashboardSeriesPanel';
-import type { DashboardViewProps } from './types';
+import type { DashboardViewProps } from './dashboardTypes';
 
 export function DashboardView({
     view,

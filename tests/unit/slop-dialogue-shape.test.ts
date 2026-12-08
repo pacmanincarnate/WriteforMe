@@ -6,7 +6,7 @@ import {
     dialogueShapeAdvisories,
     scanTextForSlop
 } from '@/domain/slop';
-import { validateStructuralOutput } from '@/domain/validation/structuralValidator';
+import { validateStructuralOutput } from '@/domain/validation';
 
 const VOLLEY = [
     'Marta set the crate on the dock and wiped her hands on her coat.',

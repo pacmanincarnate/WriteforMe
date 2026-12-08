@@ -9,7 +9,7 @@ import {
     storyBookends,
     type StoryBookends
 } from '@/domain/story';
-import { clearBookends, planDestination, planSpine } from '@/pipeline/bookends';
+import { clearBookends, planDestination, planSpine } from '@/pipeline/bookendPipeline';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { listEditablePrompts } from '@/prompts/overrides';
 import { ModelStopError } from '@/services/llm';

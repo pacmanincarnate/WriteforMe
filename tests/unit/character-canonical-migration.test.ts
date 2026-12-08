@@ -5,8 +5,8 @@ import {
     isCastFieldLocked,
     lockCastField,
     sanitizeInterviewTranscript
-} from '@/domain/cast/canonicalCast';
-import { migrateStoryToSequences } from '@/domain/lifecycle/migration';
+} from '@/domain/cast';
+import { migrateStoryToSequences } from '@/domain/lifecycle';
 
 describe('Canonical Cast: sanitizeInterviewTranscript', () => {
     it('extracts inner <first_person_interview> content even when closing tag is truncated', () => {

@@ -33,7 +33,7 @@ import { loadOpenDyslexic } from '@/services/fonts';
 import { ReaderAppearanceDrawer } from './ReaderAppearanceDrawer';
 import { ReaderAudioPlayer } from './ReaderAudioPlayer';
 import { ReaderTocDrawer } from './ReaderTocDrawer';
-import type { ReaderViewProps } from './types';
+import type { ReaderViewProps } from './readerTypes';
 
 interface HighlightRegistryLike {
     set: (name: string, highlight: unknown) => void;

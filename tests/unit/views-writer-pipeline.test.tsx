@@ -8,12 +8,11 @@ import {
     WriterView,
     type PipelineAudioProgress,
     type PipelinePromptLogEntry,
-    type PipelineStory,
     type SceneBlueprintDraft,
     type WriterStory
 } from '@/views';
 import type { NovelProgressEstimate } from '@/domain/story';
-import type { SlopAuditReport } from '@/types';
+import type { SlopAuditReport, Story } from '@/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -465,7 +464,7 @@ describe('Phase 5F: WriterView and PipelineView', () => {
         const setInspectedStepId = vi.fn();
         const openLogDetailModal = vi.fn();
 
-        const pipelineStory: PipelineStory = {
+        const pipelineStory: Story = {
             ...buildSampleWriterStory(),
             core_thematic_argument: 'Memory survives only when spoken aloud.'
         };

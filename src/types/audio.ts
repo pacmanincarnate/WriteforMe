@@ -1,14 +1,3 @@
-export type AudioDramaBackend =
-    | 'breeze'
-    | 'drama3'
-    | 'drama3_lines'
-    | 'hybrid'
-    | 'kokoro'
-    | 'gemini'
-    | 'elevenlabs'
-    | 'system'
-    | string;
-
 export interface TtsPipelineTier {
     id: string;
     label: string;
@@ -24,17 +13,6 @@ export interface VoiceOption {
     gender?: string;
     accent?: string;
     description?: string;
-    [key: string]: unknown;
-}
-
-export interface AudioDramaSettings {
-    backend: AudioDramaBackend;
-    studioBridgeUrl?: string;
-    audioCppUrl?: string;
-    kokoroVoice?: string;
-    kokoroDtype?: string;
-    speed?: number;
-    dramaOffloadProfile?: string;
     [key: string]: unknown;
 }
 

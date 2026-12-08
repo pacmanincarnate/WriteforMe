@@ -12,7 +12,7 @@ import {
     type DirectivePlan
 } from '@/domain/story';
 import type { Story } from '@/types';
-import { locateNeedle, type AppliedSurgicalEdit } from './surgicalEdits';
+import { locateNeedle, type AppliedSurgicalEdit } from './surgicalEditParser';
 
 type PlanStory = Partial<Story> & Record<string, unknown>;
 

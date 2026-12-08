@@ -8,7 +8,7 @@ import type { ContractViolation, EndingContract, OpenThread, SecretEntry, Series
 import { promptList } from '@/utils';
 import { getCurrentBookPlan, isSeriesStory } from './plan';
 import { isRevealDueThisBook } from './secrets';
-import { isThreadOpen } from './threads';
+import { isThreadOpen } from './seriesThreads';
 
 type VaultSecret = SecretEntry & SeriesSecretFields;
 

@@ -7,7 +7,7 @@ import { Users } from '@/components';
 import { cornerRoleLabel, VIEW_LABELS } from '@/config';
 import { isLegacyInterviewSample, spokenSample } from '@/domain/audio';
 import { withShortRole } from '@/domain/cast';
-import type { ExtendedCastArtifact } from './types';
+import type { ExtendedCastArtifact } from './pipelineTypes';
 
 export interface LatestCastCardProps {
     character: ExtendedCastArtifact;

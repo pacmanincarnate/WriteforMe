@@ -12,7 +12,7 @@ import {
     DEFAULT_SLOP_CONFIG,
     cloneJsonSafe,
     getAllDefaultItemLowerSet
-} from './registry';
+} from './slopDefaultConfig';
 
 export interface StoryGrandfatherSet {
     exactLower: Set<string>;

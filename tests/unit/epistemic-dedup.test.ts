@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ensureEpistemicGraph } from '@/domain/continuity/epistemicGraph';
 import { repairEntityIds } from '@/domain/continuity/entityIds';
 import { applyWorldUpdates } from '@/domain/continuity/worldUpdates';
-import { lockCastField } from '@/domain/cast/canonicalCast';
+import { lockCastField } from '@/domain/cast';
 import { executeLocalTool } from '@/services/llm/tools';
 
 describe('epistemic_graph deduplication & shadow store retirement', () => {

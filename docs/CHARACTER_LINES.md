@@ -64,6 +64,6 @@ hear each other's lines. They also do not remember earlier scenes beyond what th
 ## Where the code is
 
 - `src/domain/cast/characterLines.ts`: who is asked, what they are told, how an answer is read.
-- `src/pipeline/characterLines.ts`: the calls.
+- `src/pipeline/characterLinesPipeline.ts`: the calls.
 - `src/prompts/tiers/safeguards.ts`: the `characterLines` prompt.
 - `tests/unit/character-lines.test.ts`

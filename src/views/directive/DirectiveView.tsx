@@ -19,7 +19,7 @@ import {
 import { VIEW_LABELS } from '@/config';
 import { clearDirectivePlanResults, computeDirectiveStoryStats } from '@/domain/story';
 import { DirectiveActionCard } from './DirectiveActionCard';
-import type { DirectiveViewProps } from './types';
+import type { DirectiveViewProps } from './directiveTypes';
 
 export function DirectiveView({
     view,

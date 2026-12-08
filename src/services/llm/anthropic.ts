@@ -17,7 +17,7 @@ import {
     type LlmChatMessage,
     type OpenAICompatibleFullResult,
     type OpenAIToolCall
-} from './types';
+} from './llmTypes';
 import { ModelStopError, modelStopSignal, throwIfModelStopped } from './stop';
 
 type BetaMessage = Anthropic.Beta.BetaMessage;

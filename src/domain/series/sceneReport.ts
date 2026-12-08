@@ -9,7 +9,7 @@ import type { ContractViolation, OpenThread, OpenThreadUpdate, SecretEvent, Seri
 import { checkEndingContract } from './contract';
 import { isSeriesStory } from './plan';
 import { applySecretEvents } from './secrets';
-import { acceptThreadCandidates, applyOpenThreadUpdates, seriesThreadLimits, type SeriesThreadLimits } from './threads';
+import { acceptThreadCandidates, applyOpenThreadUpdates, seriesThreadLimits, type SeriesThreadLimits } from './seriesThreads';
 
 export interface SeriesSceneReport {
     open_thread_updates?: OpenThreadUpdate[];
