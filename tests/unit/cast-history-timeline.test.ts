@@ -486,14 +486,14 @@ describe('Cast Timeline: CastView manual edit clears stale entries', () => {
 });
 
 describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped Tool Reads', () => {
-    it('restricts append_history to pre-story backstory only in continuity.ts and continuityPipeline.ts', () => {
+    it('restricts append_history to pre-story backstory only in continuity.ts and continuityArchivist.ts', () => {
         const expectedRule =
             'Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).';
 
         expect(PROMPTS.archivist).toContain(`"append_history": "${expectedRule}"`);
 
         const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts'),
+            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
             'utf8'
         );
         expect(pipelineSrc).toContain(`"append_history": "${expectedRule}"`);
