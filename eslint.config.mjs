@@ -98,7 +98,6 @@ export default tseslint.config(
             'src/hooks/useTtsPlayback.ts',
             'src/hooks/useVoiceManagement.ts',
             'src/pipeline/directiveExecutor.ts',
-            'src/pipeline/editorialHarness.ts',
             'src/pipeline/escalation.ts',
             'src/pipeline/initStory.ts',
             'src/pipeline/prosePipeline.ts',
