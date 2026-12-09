@@ -104,7 +104,6 @@ export default tseslint.config(
             'src/pipeline/escalation.ts',
             'src/pipeline/initStory.ts',
             'src/pipeline/prosePipeline.ts',
-            'src/pipeline/sceneBlueprints.ts',
             'src/stores/useSettingsStore.ts',
             'src/stores/useUiStore.ts',
             'src/views/dashboard/DashboardEpistemicPanel.tsx',
