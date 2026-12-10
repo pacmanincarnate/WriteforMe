@@ -94,8 +94,6 @@ export default tseslint.config(
             'src/views/dashboard/DashboardEpistemicPanel.tsx',
             'src/views/dashboard/DashboardFolioSidebar.tsx',
             'src/views/dashboard/DashboardView.tsx',
-            'src/views/directive/DirectiveActionCard.tsx',
-            'src/views/directive/DirectiveView.tsx',
             'src/views/editorial/EditorialView.tsx',
             'src/views/logs/LogsView.tsx',
             'src/views/pipeline/PipelineAudioMode.tsx',

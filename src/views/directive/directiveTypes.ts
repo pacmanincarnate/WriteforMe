@@ -159,3 +159,23 @@ export interface DirectiveViewProps {
     handleFixDirectiveReview: (actIdx: number) => void | Promise<void>;
     showToast: (msg: string, type?: string) => void;
 }
+
+/**
+ * Prop surface shared by the exact-field editor components
+ * (DirectiveModificationDetails and its six DirectiveFields* groups).
+ * Each component destructures only the subset of fields it renders.
+ */
+export interface DirectiveFieldEditorProps {
+    act: DirectiveActionItem;
+    actIdx: number;
+    story: DirectiveStory;
+    allNarrativeModes: Record<string, unknown>;
+    isExecutingDirective: boolean;
+    onUpdateField: (actIdx: number, field: string, value: unknown) => void;
+    onUpdateDetail: (actIdx: number, field: string, value: unknown) => void;
+    castNames: string[];
+    seqList: NonNullable<DirectiveStory['sequences']>;
+    activeSeqIdx: number;
+    activeSeqScenes: NonNullable<DirectiveStory['scenes']>[string];
+    lineEditsList: DirectiveLineEditItem[];
+}
