@@ -97,7 +97,6 @@ export default tseslint.config(
             'src/hooks/useStoryImages.ts',
             'src/hooks/useTtsPlayback.ts',
             'src/hooks/useVoiceManagement.ts',
-            'src/pipeline/directiveExecutor.ts',
             'src/pipeline/prosePipeline.ts',
             'src/stores/useSettingsStore.ts',
             'src/stores/useUiStore.ts',
