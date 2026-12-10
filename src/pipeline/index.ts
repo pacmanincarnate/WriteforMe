@@ -15,6 +15,7 @@ export * from './sceneFill';
 export * from './initStory';
 export * from './prosePipeline';
 export * from './directivePlanner';
+export * from './directiveConsistencyReview';
 export * from './directiveExecutor';
 export * from './editorialHarness';
 export * from './autopilot';

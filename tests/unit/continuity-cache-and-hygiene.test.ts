@@ -15,7 +15,7 @@ import { PROMPTS } from '@/prompts';
 describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
     it('#1: Writing Reviewer places getProseContext() before DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA for shared-prefix caching', () => {
         const src = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/prosePipeline.ts'),
+            path.resolve(process.cwd(), 'src/pipeline/proseDraftingStep.ts'),
             'utf8'
         );
         const reviewReturnMatch = src.match(
@@ -26,7 +26,7 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
 
     it('#3: Archivist lore_updates schema restricts topics to worldbuilding and excludes Character Appearance/Object', () => {
         const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts'),
+            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
             'utf8'
         );
         expect(pipelineSrc).toContain('Worldbuilding Category ONLY');
@@ -276,7 +276,7 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
         expect(formatKnownCharacterBackstoryForArchivist([{ name: 'Empty', details: {} }])).toBe('');
 
         const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts'),
+            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
             'utf8'
         );
         expect(pipelineSrc).toContain('formatKnownCharacterBackstoryForArchivist');

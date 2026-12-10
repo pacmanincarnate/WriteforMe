@@ -20,9 +20,10 @@ const STATIC_SCAN_ALLOWLIST = new Set<string>([
     'src/domain/imports/cards.ts',
     'src/domain/imports/sheets.ts',
     'src/domain/continuity/epistemicGraphUtils.ts',
-    'src/pipeline/sceneBlueprints.ts',
+    'src/pipeline/sceneBlueprintPromptBuilder.ts',
     'src/pipeline/directivePlanning.ts',
-    'src/pipeline/directiveExecutor.ts'
+    'src/pipeline/directiveScale3SceneEdit.ts',
+    'src/pipeline/directiveScale3SceneLayout.ts'
 ]);
 
 const RETIRED_PROPERTY_ACCESS_PATTERNS: Array<{ label: string; regex: RegExp }> = [

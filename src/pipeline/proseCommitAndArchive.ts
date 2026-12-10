@@ -1,0 +1,391 @@
+/**
+ * @module pipeline/proseCommitAndArchive
+ * Commits drafted scene prose, character states, secret-vault updates, and performance
+ * sheets; runs Tier 6.4 Archivist, registers audio voices, merges cast/lore safely with
+ * user-edit locks, syncs Story So Far, and saves to storyStore.
+ */
+
+import {
+    getDeterministicVoiceSeed,
+    isFullCastStory,
+    parseAudioDramaScript,
+    sceneAudioText,
+    type AudioStoryLike,
+    type PerformanceSheet
+} from '@/domain/audio';
+import { isCastFieldLocked } from '@/domain/cast';
+import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
+import { isRevealDueThisBook } from '@/domain/series';
+import { formOf, isSecretRevealScene, type SceneWordTarget } from '@/domain/story';
+import type { ProseQualityAnalysis } from '@/domain/validation';
+import { ensureAudioDramaVoicesRegistered } from '@/services/audio';
+import { throwIfModelStopped } from '@/services/llm';
+import { storyStore } from '@/services/storage';
+import type { CastMember } from '@/types';
+import {
+    asArray,
+    asNumber,
+    asOptionalRecord,
+    asRecord,
+    asString,
+    type PipelineRuntimeContext,
+    type PipelineStory
+} from './context';
+import { runArchivistForScene } from './continuityPipeline';
+import { syncStorySoFarAfterScene } from './storySoFar';
+
+export async function commitAndArchiveSceneProse(args: {
+    ctx: PipelineRuntimeContext;
+    scene: Record<string, unknown>;
+    scenesList: Array<Record<string, unknown>>;
+    sequenceData: Record<string, unknown>;
+    seq: number;
+    s: number;
+    sId: string;
+    autoP: boolean;
+    beats: unknown[];
+    finalProseText: string;
+    rawDraft: string;
+    targetSceneWords: number;
+    sceneTarget: SceneWordTarget;
+    proseMetrics: ProseQualityAnalysis;
+    characterStateUpdates: Array<Record<string, unknown>>;
+    sceneExitHook: string;
+    performanceSheet: PerformanceSheet | null;
+}): Promise<PipelineStory> {
+    const {
+        ctx,
+        scene,
+        scenesList,
+        sequenceData,
+        seq,
+        s,
+        sId,
+        autoP,
+        beats,
+        finalProseText,
+        rawDraft,
+        targetSceneWords,
+        sceneTarget,
+        proseMetrics,
+        characterStateUpdates,
+        sceneExitHook,
+        performanceSheet
+    } = args;
+
+    // Checks above fail open, so a scene stopped part-way must not be archived as finished.
+    throwIfModelStopped();
+    ctx.setLoadingStep('Final Agent: Archiving scene updates (Tier 6.4)...');
+    const proseEntry: Record<string, unknown> = {
+        final: finalProseText,
+        target_words: targetSceneWords,
+        pacing_register: sceneTarget?.register?.name || 'BALANCED',
+        metrics: proseMetrics,
+        failed: false,
+        critique: ''
+    };
+    if (rawDraft && rawDraft !== finalProseText) {
+        proseEntry.draft = rawDraft;
+    }
+
+    const currentSeqNumForVault = Number(sequenceData?.number || seq + 1 || 1);
+    const currentSceneNumForVault = s + 1;
+
+    const preArchivistStory = ctx.setStory((prev) => {
+        const nextCharStates = { ...asRecord(prev.character_states) };
+        if (Array.isArray(characterStateUpdates)) {
+            characterStateUpdates.forEach((u) => {
+                const charName = resolveStateName(
+                    asString(u?.character_name || u?.character || u?.name),
+                    asArray<StateCastLike>(prev.cast)
+                );
+                if (charName) {
+                    nextCharStates[charName] = {
+                        ...asRecord(nextCharStates[charName]),
+                        ...u,
+                        name: charName,
+                        last_updated_scene: sId
+                    };
+                }
+            });
+        }
+
+        const nextSecretVault = Array.isArray(prev.secret_vault)
+            ? asArray<Record<string, unknown>>(prev.secret_vault).map((sec) => {
+                  const sCopy = { ...sec };
+                  if (
+                      isRevealDueThisBook(
+                          sCopy as Parameters<typeof isRevealDueThisBook>[0],
+                          asNumber(asRecord(prev.series).book_number, 0)
+                      ) &&
+                      isSecretRevealScene(
+                          sCopy,
+                          currentSeqNumForVault,
+                          currentSceneNumForVault,
+                          scene,
+                          scenesList.length,
+                          formOf(prev)
+                      )
+                  ) {
+                      sCopy.status = 'revealed';
+                  }
+                  if (Array.isArray(sCopy.clue_schedule)) {
+                      const updatedSchedule = asArray<Record<string, unknown>>(
+                          sCopy.clue_schedule
+                      ).map((clue) => {
+                          if (
+                              Number(clue.sequence_number) === currentSeqNumForVault &&
+                              (Number(clue.scene_number || 1) === currentSceneNumForVault ||
+                                  !clue.scene_number)
+                          ) {
+                              return { ...clue, seeded_in_prose: true };
+                          }
+                          return clue;
+                      });
+                      sCopy.clue_schedule = updatedSchedule;
+                      if (
+                          updatedSchedule.some((c) => Boolean(c.seeded_in_prose)) &&
+                          sCopy.status === 'dormant'
+                      ) {
+                          sCopy.status = 'seeded';
+                      }
+                  }
+                  return sCopy;
+              })
+            : [];
+
+        const prevScenesMap = asRecord(prev.scenes);
+        const prevSeqScenesRaw = asArray<Record<string, unknown>>(prevScenesMap[`${seq}`]);
+        const prevSeqScenes = [...(prevSeqScenesRaw.length > 0 ? prevSeqScenesRaw : scenesList)];
+        if (sceneExitHook && prevSeqScenes[s]) {
+            prevSeqScenes[s] = {
+                ...prevSeqScenes[s],
+                exit_hook: sceneExitHook
+            };
+        }
+
+        const nextBeats = { ...asRecord(prev.beats) };
+        if (!nextBeats[sId] && beats && beats.length > 0) {
+            nextBeats[sId] = beats;
+        }
+
+        return {
+            ...prev,
+            secret_vault: nextSecretVault,
+            scenes: {
+                ...prevScenesMap,
+                [`${seq}`]: prevSeqScenes
+            },
+            beats: nextBeats,
+            prose: {
+                ...asRecord(prev.prose),
+                [sId]: proseEntry
+            },
+            ...(performanceSheet
+                ? {
+                      performance_sheets: {
+                          ...asRecord(prev.performance_sheets),
+                          [sId]: performanceSheet
+                      }
+                  }
+                : {}),
+            character_states: nextCharStates
+        };
+    });
+
+    let archivedStory = await runArchivistForScene(ctx, preArchivistStory, seq, s);
+
+    if (isFullCastStory(archivedStory) && finalProseText) {
+        archivedStory = ensureAudioDramaVoicesRegistered(
+            parseAudioDramaScript(sceneAudioText(archivedStory, seq, s, finalProseText)),
+            archivedStory as AudioStoryLike
+        ) as unknown as PipelineStory;
+    }
+
+    if (asString(archivedStory.writing_mode) === 'audio_drama' && finalProseText) {
+        const draftedScriptChunks = parseAudioDramaScript(finalProseText);
+        archivedStory = ensureAudioDramaVoicesRegistered(
+            draftedScriptChunks,
+            archivedStory as AudioStoryLike
+        ) as unknown as PipelineStory;
+    }
+
+    const finalMergedProseStory = ctx.setStory((prev) => {
+        const prevCast = asArray<Record<string, unknown>>(prev.cast);
+        const archCast = asArray<Record<string, unknown>>(archivedStory.cast);
+        const baseCast = archCast.length > 0 ? archCast : prevCast;
+
+        const mergedCast: Record<string, unknown>[] = baseCast.map(
+            (c, cIdx): Record<string, unknown> => {
+            const cName = asString(c.name);
+            const prevChar =
+                prevCast.find((pc) => asString(pc.name) === cName) || prevCast[cIdx];
+            const resolvedSeed =
+                prevChar?.voice_seed ||
+                c.voice_seed ||
+                getDeterministicVoiceSeed({ name: cName }, prev as AudioStoryLike);
+            const prevCastMember = prevChar as CastMember | undefined;
+            const isRefTextEdited = prevCastMember
+                ? isCastFieldLocked(prev, prevCastMember, 'reference_text', cIdx)
+                : false;
+            const resolvedRefText = isRefTextEdited
+                ? asString(prevChar?.reference_text) || asString(c.reference_text)
+                : asString(c.reference_text) || asString(prevChar?.reference_text);
+            const roleLocked = prevCastMember
+                ? isCastFieldLocked(prev, prevCastMember, 'role', cIdx)
+                : false;
+            const desireLocked = prevCastMember
+                ? isCastFieldLocked(prev, prevCastMember, 'core_desire', cIdx)
+                : false;
+            const flawLocked = prevCastMember
+                ? isCastFieldLocked(prev, prevCastMember, 'core_flaw', cIdx)
+                : false;
+            const cadenceLocked = prevCastMember
+                ? isCastFieldLocked(prev, prevCastMember, 'vocal_cadence', cIdx)
+                : false;
+            const isCharEdited = Boolean(
+                prevCastMember &&
+                    (isCastFieldLocked(prev, prevCastMember, 'all', cIdx) ||
+                        roleLocked ||
+                        desireLocked ||
+                        flawLocked ||
+                        cadenceLocked ||
+                        isRefTextEdited)
+            );
+
+            if (isCharEdited && prevChar) {
+                const prevDetails = asRecord(prevChar.details);
+                const archDetails = asRecord(c.details);
+                const historyEntries = Array.isArray(archDetails.history_entries)
+                    ? archDetails.history_entries
+                    : Array.isArray(prevDetails.history_entries)
+                      ? prevDetails.history_entries
+                      : undefined;
+                const storyEventEntries = Array.isArray(archDetails.story_event_entries)
+                    ? archDetails.story_event_entries
+                    : Array.isArray(prevDetails.story_event_entries)
+                      ? prevDetails.story_event_entries
+                      : undefined;
+                return {
+                    ...prevChar,
+                    ...c,
+                    role: roleLocked ? prevChar.role : c.role || prevChar.role,
+                    core_desire: desireLocked
+                        ? prevChar.core_desire
+                        : c.core_desire || prevChar.core_desire,
+                    core_flaw: flawLocked
+                        ? prevChar.core_flaw
+                        : c.core_flaw || prevChar.core_flaw,
+                    vocal_cadence: cadenceLocked
+                        ? prevChar.vocal_cadence
+                        : c.vocal_cadence || prevChar.vocal_cadence,
+                    voice_seed: resolvedSeed,
+                    ...(resolvedRefText ? { reference_text: resolvedRefText } : {}),
+                    details: {
+                        ...archDetails,
+                        ...prevDetails,
+                        history: asString(archDetails.history) || asString(prevDetails.history),
+                        story_events:
+                            asString(archDetails.story_events) ||
+                            asString(prevDetails.story_events),
+                        ...(historyEntries ? { history_entries: historyEntries } : {}),
+                        ...(storyEventEntries ? { story_event_entries: storyEventEntries } : {})
+                    }
+                };
+            }
+            return {
+                ...(prevChar || {}),
+                ...c,
+                voice_seed: resolvedSeed,
+                ...(resolvedRefText ? { reference_text: resolvedRefText } : {})
+            };
+        });
+
+        prevCast.forEach((pc) => {
+            const pcName = asString(pc.name);
+            if (pc && pcName && !mergedCast.some((mc) => asString(mc.name) === pcName)) {
+                mergedCast.push(pc);
+            }
+        });
+
+        const prevLore = Array.isArray(prev.lore) ? [...asArray<Record<string, unknown>>(prev.lore)] : [];
+        asArray<Record<string, unknown>>(archivedStory.lore).forEach((al) => {
+            if (!al || !al.topic) return;
+            const existingIdx = prevLore.findIndex(
+                (pl) =>
+                    pl &&
+                    (pl.topic === al.topic ||
+                        (al.merged_from_topic && pl.topic === al.merged_from_topic))
+            );
+            if (existingIdx !== -1) {
+                if (al.is_merged) {
+                    prevLore[existingIdx] = { ...prevLore[existingIdx], ...al };
+                }
+            } else {
+                prevLore.push(al);
+            }
+        });
+
+        const archProseKey = `${seq}-${s}`;
+        const archProseEntry = asOptionalRecord(asRecord(archivedStory.prose)[archProseKey]);
+        const prevProseMap = asRecord(prev.prose);
+        const mergedProse =
+            archProseEntry?.final && prevProseMap[archProseKey]
+                ? {
+                      ...prevProseMap,
+                      [archProseKey]: {
+                          ...asRecord(prevProseMap[archProseKey]),
+                          final: archProseEntry.final,
+                          draft: archProseEntry.draft || archProseEntry.final
+                      }
+                  }
+                : prevProseMap;
+
+        return {
+            ...prev,
+            cast: mergedCast,
+            prose: mergedProse,
+            lore: prevLore,
+            narrator_vocal_cadence:
+                prev.narrator_vocal_cadence || archivedStory.narrator_vocal_cadence || '',
+            narrator_voice_seed:
+                prev.narrator_voice_seed ||
+                archivedStory.narrator_voice_seed ||
+                getDeterministicVoiceSeed('Narrator', prev as AudioStoryLike),
+            narrator_reference_text:
+                prev.narrator_reference_text || archivedStory.narrator_reference_text || '',
+            character_states: {
+                ...asRecord(prev.character_states),
+                ...asRecord(archivedStory.character_states)
+            },
+            relationships: {
+                ...asRecord(prev.relationships),
+                ...asRecord(archivedStory.relationships)
+            },
+            continuity_ledger: archivedStory.continuity_ledger || prev.continuity_ledger || [],
+            epistemic_graph: archivedStory.epistemic_graph || prev.epistemic_graph,
+            secret_vault: archivedStory.secret_vault || prev.secret_vault || [],
+            story_memory: archivedStory.story_memory || prev.story_memory,
+            story_so_far:
+                archivedStory.story_so_far !== undefined
+                    ? archivedStory.story_so_far
+                    : prev.story_so_far
+        };
+    });
+
+    const syncedProseStory = await syncStorySoFarAfterScene(ctx, finalMergedProseStory, seq, s, {
+        isAutopilot: autoP
+    });
+
+    const mergedId = asString(syncedProseStory.id);
+    if (mergedId) {
+        try {
+            await storyStore.saveStory(mergedId, syncedProseStory);
+        } catch (saveErr) {
+            console.warn('Failed saving written prose to store:', saveErr);
+        }
+    }
+
+    ctx.showToast('Full scene prose generated successfully!', 'success');
+    return syncedProseStory;
+}

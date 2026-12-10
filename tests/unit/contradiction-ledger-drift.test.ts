@@ -332,8 +332,8 @@ describe('Task 3: continuity_ledger persistence, auto-expiry, & canonical drift 
             expect(formatted).toContain('damp linen shirt');
         });
 
-        it('includes persistence, is_intentional_change, resolved_facts, and canonical fact blocks in continuityPipeline.ts', () => {
-            const pipelinePath = path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts');
+        it('includes persistence, is_intentional_change, resolved_facts, and canonical fact blocks in continuityArchivist.ts', () => {
+            const pipelinePath = path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts');
             const src = fs.readFileSync(pipelinePath, 'utf8');
 
             expect(src).toContain('formatCanonicalWorldFactsForArchivist');
