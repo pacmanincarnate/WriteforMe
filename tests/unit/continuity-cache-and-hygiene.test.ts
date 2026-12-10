@@ -15,7 +15,7 @@ import { PROMPTS } from '@/prompts';
 describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
     it('#1: Writing Reviewer places getProseContext() before DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA for shared-prefix caching', () => {
         const src = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/prosePipeline.ts'),
+            path.resolve(process.cwd(), 'src/pipeline/proseDraftingStep.ts'),
             'utf8'
         );
         const reviewReturnMatch = src.match(
