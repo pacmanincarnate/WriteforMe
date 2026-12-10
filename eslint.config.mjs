@@ -93,7 +93,6 @@ export default tseslint.config(
             'src/components/layout/StudioSidebar.tsx',
             'src/hooks/useAudioProduction.ts',
             'src/hooks/useTtsPlayback.ts',
-            'src/hooks/useVoiceManagement.ts',
             'src/views/dashboard/DashboardEpistemicPanel.tsx',
             'src/views/dashboard/DashboardFolioSidebar.tsx',
             'src/views/dashboard/DashboardView.tsx',
