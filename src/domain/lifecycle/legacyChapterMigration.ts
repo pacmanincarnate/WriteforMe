@@ -1,10 +1,10 @@
 /**
  * @module domain/lifecycle/legacyChapterMigration
- * Converts legacy chaptered story payloads into 8-sequence structures and backfills scene memory from event logs.
+ * Converts legacy chaptered story payloads into sequence structures and backfills scene memory from event logs.
  */
 
 import type { Sequence, StoryMemorySceneEntry } from '@/types';
-import { SEQUENCE_DEFAULT_FUNCTIONS, normalizeSceneBlueprint } from '@/domain/story';
+import { defaultSequenceFunction, formOf, formSequenceCount, normalizeSceneBlueprint } from '@/domain/story';
 import type { LegacyChapterInput, MigratedStory } from './migrationCastAndLinks';
 
 export function migrateLegacyChaptersToSequences(story: MigratedStory): void {
@@ -36,7 +36,8 @@ export function migrateLegacyChaptersToSequences(story: MigratedStory): void {
             chaptersInAct.forEach((chap, chapIdx) => {
                 const seqIdx = newSequences.length;
                 const seqNumber = seqCounter++;
-                const defaultFunc = SEQUENCE_DEFAULT_FUNCTIONS[seqIdx % 8] || `Sequence ${seqNumber}`;
+                const legacyForm = formOf(story);
+                const defaultFunc = defaultSequenceFunction((seqIdx % formSequenceCount(legacyForm)) + 1, legacyForm);
 
                 newSequences.push({
                     number: seqNumber,

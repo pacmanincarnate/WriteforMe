@@ -21,6 +21,8 @@ import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandi
 
 import {
     actForSequence,
+    formOf,
+    storySequenceCount,
     computeAudioProductionEstimate,
     computeNovelProgressEstimate,
     normalizeSequences,
@@ -61,6 +63,7 @@ import {
     generateActsAndSequences as orchestrateGenerateActsAndSequences,
     generateSequences as orchestrateGenerateSequences,
     generateScenes as orchestrateGenerateScenes,
+    fillEmptyScenes as orchestrateFillEmptyScenes,
     handleRunManualSlopClean as orchestrateHandleRunManualSlopClean,
     rewritePassage as orchestrateRewritePassage,
     buildWorldFromPitch as orchestrateBuildWorldFromPitch,
@@ -110,7 +113,7 @@ import {
     RelationshipsView,
     SettingsView,
     SetupView,
-    StructureView,
+    OutlineViews,
     WriterView
 } from '@/views';
 
@@ -592,7 +595,7 @@ import {
                 inputSeriesOpener, setInputSeriesOpener,
                 inputSeriesTitle, setInputSeriesTitle,
                 inputSerial, setInputSerial,
-                inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset,
+                inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset, inputStoryForm, setInputStoryForm,
                 resetSetupDraftFields
             } = useSetupDraft();
             // World-building document import: Setup drafts and post-generation lore (Phase 6E-3).
@@ -917,7 +920,7 @@ import {
                     const actNum = parseActNumber(a.number, aIdx + 1);
                     const list: SceneBlueprint[] = [];
                     sequences.forEach((seq, sIdx) => {
-                        if (parseActNumber(seq.parent_act, actForSequence(sIdx + 1)) === actNum) {
+                        if (parseActNumber(seq.parent_act, actForSequence(sIdx + 1, formOf(story))) === actNum) {
                             const seqScenes = story?.scenes?.[`${sIdx}`] || [];
                             seqScenes.forEach(sc => list.push(sc));
                         }
@@ -1113,7 +1116,7 @@ import {
                     inputSeriesOpener,
                     inputSeriesTitle,
                     inputSerial,
-                    inputSerialRotation, inputContentPreset,
+                    inputSerialRotation, inputContentPreset, inputStoryForm,
                     importedLoreText
                 }),
                 clearSetupDraft,
@@ -1331,6 +1334,7 @@ import {
             // ============================================================================
             const generateStoryArc = (currentStory: CtxArgs<typeof orchestrateGenerateStoryArc>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateStoryArc>[1] = false) => orchestrateGenerateStoryArc(getPipelineCtx(), currentStory, isAutopilot);
 
+            const fillEmptyScenes = () => orchestrateFillEmptyScenes(getPipelineCtx());
             const generateActsAndSequences = (currentStory: CtxArgs<typeof orchestrateGenerateActsAndSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateActsAndSequences>[1] = false) => orchestrateGenerateActsAndSequences(getPipelineCtx(), currentStory, isAutopilot);
 
 
@@ -1536,12 +1540,9 @@ import {
                     generateActsAndSequences();
                     return;
                 }
-                if (story.sequences && story.sequences.length > 0 && story.sequences.length < 8) {
-                    const padded = normalizeSequences(story.sequences);
-                    const updated = {
-                        ...story,
-                        sequences: padded
-                    };
+                if (story.sequences && story.sequences.length > 0 && story.sequences.length < storySequenceCount(story)) {
+                    const padded = normalizeSequences(story.sequences, formOf(story));
+                    const updated = { ...story, sequences: padded };
                     setStory(updated);
                     storyRef.current = updated;
                     if (updated.id) {
@@ -1550,7 +1551,7 @@ import {
                     showToast("Restored all sequences without overwriting existing scenes!", "success");
                     return;
                 }
-                if (story.sequences && story.sequences.length >= 8) {
+                if (story.sequences && story.sequences.length >= storySequenceCount(story)) {
                     requestConfirm({
                         title: "Rerun Sequence Weaver?",
                         message: "Rerunning the Sequence Weaver will overwrite ALL sequences and subsequent scenes/beats. This cannot be undone.",
@@ -1968,7 +1969,7 @@ import {
                                     setInputSerial={setInputSerial}
                                     inputSerialRotation={inputSerialRotation}
                                     setInputSerialRotation={setInputSerialRotation}
-                                    inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset}
+                                    inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset} inputStoryForm={inputStoryForm} setInputStoryForm={setInputStoryForm}
                                     inputWritingMode={inputWritingMode}
                                     setInputWritingMode={handOff(setInputWritingMode)}
                                     archetypeOptions={archetypeOptions}
@@ -2226,8 +2227,8 @@ import {
                                 />
                             )}
 
-                            {(view === 'structure' || view === 'sequence_dashboard' || view === 'chapter_dashboard') && (
-                                <StructureView
+                            {(view === 'structure' || view === 'board' || view === 'sequence_dashboard' || view === 'chapter_dashboard') && (
+                                <OutlineViews
                                     view={view}
                                     setView={setView}
                                     story={storyFor(story)}
@@ -2256,6 +2257,7 @@ import {
                                     isExportingStoryAudio={isExportingStoryAudio}
                                     enterReaderMode={enterReaderMode}
                                     generateActsAndSequences={handOff(generateActsAndSequences)}
+                                    fillEmptyScenes={fillEmptyScenes}
                                     handleResetStoryStage={handleResetStoryStage}
                                     handleAddScene={handleAddScene}
                                     handleDeleteScene={handleDeleteScene}

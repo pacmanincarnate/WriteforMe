@@ -5,6 +5,7 @@
  */
 
 import {
+    eventsDigestAt,
     extractBaselineText,
     filterCastEntriesUpToCoord,
     renderCastTimelineText
@@ -102,7 +103,8 @@ export function runInspectCharacterState(
             scopedTimelinePayload.story_events = renderCastTimelineText(
                 baselineEvents,
                 filteredEvents,
-                'story_events'
+                'story_events',
+                eventsDigestAt(details, resolvedCoord)
             );
         } else if (
             typeof details.story_events === 'string' &&

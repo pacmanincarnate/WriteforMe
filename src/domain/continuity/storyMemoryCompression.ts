@@ -4,6 +4,7 @@
  * `story_memory`.
  */
 
+import { formOf } from '@/domain/story';
 import {
     ensureStoryMemory,
     resolveSequenceParentAct
@@ -49,7 +50,7 @@ export function findCompletedUnsummarizedActs(
 
     const seqsByAct = new Map<number, number[]>();
     sequences.forEach((seq, seqIdx) => {
-        const actNum = resolveSequenceParentAct(seq, seqIdx);
+        const actNum = resolveSequenceParentAct(seq, seqIdx, formOf(story));
         const list = seqsByAct.get(actNum) || [];
         list.push(seqIdx);
         seqsByAct.set(actNum, list);

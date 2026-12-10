@@ -4,7 +4,7 @@
  */
 
 import { isModelStop } from '@/services/llm';
-import { formatLoreForPrompt, parseStoryArcXml } from '@/domain/story';
+import { formOf, formatLoreForPrompt, parseStoryArcXml } from '@/domain/story';
 import { isSeriesStory, keepSeriesVaultEntries } from '@/domain/series';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
@@ -96,7 +96,8 @@ export async function generateStoryArc(
                     castList,
                     genOutput
                 }),
-            parserFn: (text) => parseStoryArcXml(text) as unknown as Record<string, unknown>,
+            parserFn: (text) =>
+                parseStoryArcXml(text, formOf(ctx.getStory())) as unknown as Record<string, unknown>,
             modelSize: 'dev',
             spawningContext: 'Story Arc planning'
         });

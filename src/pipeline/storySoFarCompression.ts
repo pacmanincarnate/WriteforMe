@@ -12,7 +12,7 @@ import {
     sanitizeScenePlotDelta
 } from '@/domain/continuity';
 import { formatSeriesThreadStatus } from '@/domain/series';
-import { parseActNumber } from '@/domain/story';
+import { formOf, parseActNumber } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import type { Story, StoryMemory } from '@/types';
 import { countWords, decodeXmlEntities, extractTag } from '@/utils';
@@ -65,7 +65,7 @@ export function backfillDraftedSceneDeltas(
 
     for (const seqIdx of Array.from(seqIndices).sort((a, b) => a - b)) {
         const seqObj = sequences[seqIdx];
-        const parentAct = resolveSequenceParentAct(seqObj, seqIdx);
+        const parentAct = resolveSequenceParentAct(seqObj, seqIdx, formOf(story));
         const seqScenes = getScenesListForSeq(story, seqIdx);
 
         seqScenes.forEach((sc, sceneIdx) => {
@@ -119,7 +119,7 @@ export async function compressCompletedSequence(
     const seqObj = sequences[sequenceIndex] || { number: sequenceIndex + 1 };
     const seqNumber = Number(seqObj.number) || sequenceIndex + 1;
     const seqTitle = asString(seqObj.title) || `Sequence ${seqNumber}`;
-    const parentAct = resolveSequenceParentAct(seqObj, sequenceIndex);
+    const parentAct = resolveSequenceParentAct(seqObj, sequenceIndex, formOf(currentStory));
 
     const memory = backfillDraftedSceneDeltas(currentStory, currentStory.story_memory);
     const seqScenes = getScenesListForSeq(currentStory, sequenceIndex);
@@ -238,7 +238,7 @@ export async function compressCompletedAct(
     const actSeqSummaries: string[] = [];
 
     sequences.forEach((seq, seqIdx) => {
-        if (resolveSequenceParentAct(seq, seqIdx) !== actNumber) return;
+        if (resolveSequenceParentAct(seq, seqIdx, formOf(currentStory)) !== actNumber) return;
         const seqSummary = memory.sequences[String(seqIdx)];
         if (seqSummary?.summary) {
             const seqNum = Number(seq?.number) || seqSummary.seqNumber || seqIdx + 1;

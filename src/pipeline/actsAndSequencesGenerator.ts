@@ -1,6 +1,6 @@
 /**
  * @module pipeline/actsAndSequencesGenerator
- * TIER 2.1–3.2: Act Architect + 8-Sequence Weaver orchestrator.
+ * TIER 2.1–3.2: Act Architect + Sequence Weaver orchestrator.
  */
 
 import { isModelStop } from '@/services/llm';
@@ -11,13 +11,12 @@ import {
 } from '@/domain/continuity';
 import {
     computePacingRanges,
+    formActCount,
+    formOf,
     normalizeSequences,
-    parseSequencesXML,
-    sequencePlannerBookendsBlock,
-    type NormalizedSequence
+    storySequenceCount
 } from '@/domain/story';
 import { formatSeriesSequenceHints } from '@/domain/series';
-import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
 import type { CastMember, LoreItem, Story } from '@/types';
 import {
@@ -31,9 +30,8 @@ import {
 } from './context';
 import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookendPipeline';
 import { runActPlannerTier } from './actPlannerTier';
-import { runAgentWithEscalation } from './escalation';
-import { buildSequenceGeneratorPrompt, finalSequenceBlocks } from './sequenceWeaver';
-import { auditTextAgainstContract } from './seriesPipeline';
+import { planFormSequences } from './sequencePlanning';
+import { chooseStoryForm } from './storyFormChoice';
 
 interface RelationshipHistoryEntry {
     chapter: string;
@@ -46,17 +44,20 @@ interface RelationshipMapEntry {
     [key: string]: unknown;
 }
 
-/** TIER 2.1–3.2: Act Architect + 8-Sequence Weaver orchestrator. */
+/** TIER 2.1–3.2: Act Architect + Sequence Weaver orchestrator. */
 export async function generateActsAndSequences(
     ctx: PipelineRuntimeContext,
     currentStory?: PipelineStory | null,
     isAutopilot = false
 ): Promise<PipelineStory> {
-    const storyToUse = currentStory || ctx.getStory();
+    let storyToUse = currentStory || ctx.getStory();
     ctx.setLoading(true);
     ctx.setLoadingStep('Structuring Acts & Sequences (Tier 2.1, 2.2, 3.1, 3.2)...');
 
     try {
+        // A story that left its form to the outline gets one before anything reads its shape.
+        if (await chooseStoryForm(ctx)) storyToUse = ctx.getStory();
+        const form = formOf(storyToUse);
         // Bookends: the ends of the story are fixed before the acts are planned.
         if (bookendsWanted()) await planDestination(ctx);
         else await clearBookends(ctx);
@@ -66,7 +67,7 @@ export async function generateActsAndSequences(
             mode: 'novel',
             phase: 3,
             elementType: 'act',
-            title: '3-Act Narrative Structure',
+            title: `${formActCount(form)}-Act Narrative Structure`,
             subStep: 'Act Planner (Tier 2.1)',
             startedAt: Date.now()
         });
@@ -182,7 +183,7 @@ export async function generateActsAndSequences(
             mode: 'novel',
             phase: 3,
             elementType: 'sequence',
-            title: '8-Sequence Framework',
+            title: `${storySequenceCount(ctx.getStory())}-Sequence Framework`,
             subStep: 'Weaving Sequences (Tier 3.1)',
             startedAt: Date.now()
         });
@@ -212,49 +213,10 @@ export async function generateActsAndSequences(
             )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
         };
 
-        const seqResult = await runAgentWithEscalation<{ sequences: NormalizedSequence[] }>(ctx, {
-            tierName: 'Sequence Agent',
-            isAutopilot,
+        const plannedSequences = await planFormSequences(ctx, {
             context: intermediateStoryWithActs,
-            generatorPromptFn: () =>
-                buildSequenceGeneratorPrompt(getSequenceContext(), sequencePlannerBookendsBlock(ctx.getStory())),
-            systemPrompt: PROMPTS.sequenceAgent,
-            reviewerSystemPrompt: PROMPTS.sequenceReview,
-            reviewerPromptFn: (genOutput) => `\n${getSequenceContext()}\n
-${sequencePlannerBookendsBlock(ctx.getStory())}<output_format_description>
-FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
-
-Output Schema:
-<response>
-  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY 8 sequences (Sequences 1 through 8) are present.</critique_analysis>
-  <status>PASS</status> <!-- or FAIL -->
-  <deviation_reasons>
-    <reason>Explain the exact issue and how to fix it. If fewer than 8 sequences are generated, FAIL and explicitly demand all 8 sequences.</reason>
-  </deviation_reasons>
-</response>
-</output_format_description>
-
-MANDATORY CRITERION: Count the <sequence> tags. If fewer than 8 sequences are present (e.g. only 1 or 2 sequences generated), status MUST be FAIL with deviation reason "Incomplete structure: exactly 8 sequences across Acts 1, 2, and 3 are required."
-
-<generated_sequences>
-${genOutput}
-</generated_sequences>
-
-BEGIN SEQUENCE CRITIQUE REVIEW
-`,
-            parserFn: (text) => ({ sequences: parseSequencesXML(text) }),
-            // Series only: the plan for the last sequences must respect the ending contract.
-            gateFn: (genOutput) =>
-                auditTextAgainstContract(ctx, ctx.getStory(), finalSequenceBlocks(genOutput), 'plan'),
-            modelSize: 'dev',
-            spawningContext: 'Novel Sequence Architecture',
-            parentTierFailFn: async (reasons) => {
-                ctx.setFeedbackLedger((prev) => ({
-                    ...prev,
-                    'Act Agent': reasons
-                }));
-            }
+            isAutopilot,
+            getSequenceContext
         });
 
         console.log('[generateActsAndSequences] Tier 2.2 Sequence Agent complete.');
@@ -317,7 +279,7 @@ BEGIN SEQUENCE CRITIQUE REVIEW
         const parsedPacing = computePacingRanges(
             Number(currentForPacing.target_word_count || 80000)
         );
-        const normalizedSequences = normalizeSequences(seqResult.parsedData.sequences);
+        const normalizedSequences = normalizeSequences(plannedSequences, formOf(ctx.getStory()));
 
         const finalStory = ctx.setStory((prev) => {
             const hasDraftedProseInStory = Object.values(asRecord(prev.prose)).some((p) => {

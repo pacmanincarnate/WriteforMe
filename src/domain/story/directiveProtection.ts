@@ -5,6 +5,7 @@
 
 import type { Story } from '@/types';
 import { actForSequence } from './storySequenceReindex';
+import { formOf } from './form';
 import {
     DIRECTIVE_PROSE_SAFE_ACTIONS,
     DIRECTIVE_STRUCTURAL_ACTIONS,
@@ -42,7 +43,7 @@ export function isActionBlockedByProtection(
         const parentAct = Number(action.target_act_idx ?? 0) + 1;
         const sequences = story.sequences || [];
         const nextActIdx = sequences.findIndex(
-            (seq, idx) => (seq.parent_act || actForSequence(idx + 1)) > parentAct
+            (seq, idx) => (seq.parent_act || actForSequence(idx + 1, formOf(story))) > parentAct
         );
         const insertIdx = action.details?.insert_at_idx;
         const targetIdx =

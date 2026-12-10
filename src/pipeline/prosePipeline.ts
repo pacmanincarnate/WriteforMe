@@ -9,11 +9,8 @@
 import {
     DEFAULT_SERVICE_URLS,
     DEFAULT_TOKEN_LIMITS,
-    formatActiveActAndSequenceXml,
     NARRATIVE_MODES,
-    resolveNarrativeActForSequence,
     resolveNarrativeModeId,
-    resolveNarrativeSequenceForIndex,
     STRUCTURAL_MODALITIES,
     type NarrativeModeDefinition
 } from '@/config';
@@ -33,6 +30,7 @@ import { isCastFieldLocked } from '@/domain/cast';
 import {
     buildUpcomingBoundaryGuardInfo,
     compileActiveState,
+    sceneThreadIds,
     ensureStoryMemory,
     formatContinuityLedgerForPrompt,
     getSequenceScenesList,
@@ -40,9 +38,9 @@ import {
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { isRevealDueThisBook, isSeriesStory } from '@/domain/series';
-import { formatSlopAuditForPrompt, scanTextForSlop } from '@/domain/slop';
+import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildLengthMandateBlock,
     computeSceneWordTarget,
     contentDialXml,
@@ -53,7 +51,8 @@ import {
     normalizeSceneBlueprint,
     parseActNumber,
     parseValueShiftInput,
-    type ActiveCastMember
+    type ActiveCastMember,
+    formatSceneCraftXml
 } from '@/domain/story';
 import {
     analyzeProseQuality,
@@ -109,17 +108,20 @@ import { checkSceneForTheDead } from './deadCheck';
 import {
     buildCanonicalInterviewsBlock,
     buildProseContext,
+    phraseHabitInputs,
     sanitizeActiveCast,
     unrevealedSecretsAt,
     type ProseContextCastMember,
     type ProseContextStoryInput
 } from './proseContext';
 import { markRestorePoint } from './restorePoint';
+import { getFeatureOptions } from '@/stores';
 import { generateScenes } from './sceneBlueprints';
 import { auditTextAgainstContract } from './seriesPipeline';
 import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { applySurgicalEditsWithRetry, applySurgicalProsePatch } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
+import { recallEarlierScenes } from './sceneRecall';
 import { tagScenePerformance } from './performanceSheetPipeline';
 import { runAudioDramaVoiceDirectorPass } from './voiceDirector';
 
@@ -387,7 +389,7 @@ export async function writeSceneProse(
     const sequencesArr = asArray<Record<string, unknown>>(storyToUse.sequences);
     const sequenceData = sequencesArr[seq] || {
         number: seq + 1,
-        parent_act: actForSequence(seq + 1)
+        parent_act: actForSequence(seq + 1, formOf(storyToUse))
     };
     const actsArr = asArray<Record<string, unknown>>(storyToUse.acts);
     const actData =
@@ -403,7 +405,7 @@ export async function writeSceneProse(
         mode: 'novel',
         phase: 4,
         elementType: 'scene',
-        actNumber: parseActNumber(sequenceData?.parent_act, actForSequence(seq + 1)),
+        actNumber: parseActNumber(sequenceData?.parent_act, actForSequence(seq + 1, formOf(storyToUse))),
         seqIdx: seq,
         seqNumber: initSeqNum,
         seqTitle: asString(sequenceData?.title) || `Sequence ${seq + 1}`,
@@ -696,9 +698,12 @@ Exit Hook: ${asString(scene.exit_hook)}
             const prevSceneLens = asString(previousScene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
             const upcomingSceneLens = asString(scene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
             const bridgeAllSeqs = asArray<Record<string, unknown>>(storyToUse.sequences);
-            const bridgeActDef = resolveNarrativeActForSequence(seq, bridgeAllSeqs, sequenceData);
-            const bridgeSeqDef = resolveNarrativeSequenceForIndex(seq, bridgeAllSeqs, sequenceData);
-            const bridgeActAndSeqXml = formatActiveActAndSequenceXml(bridgeActDef, bridgeSeqDef);
+            const bridgeActAndSeqXml = formatSceneCraftXml(
+                formOf(storyToUse),
+                seq,
+                bridgeAllSeqs,
+                sequenceData
+            );
 
             const bridgePrompt = `
 <story_so_far>
@@ -1331,6 +1336,14 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                       .join('\n\n')
                 : 'No specific relevant world lore found for this moment.';
 
+        const recalledScenes = await recallEarlierScenes(ctx, {
+            story: storyToUse as unknown as PipelineStory,
+            seqIdx: seq,
+            query: sceneQuery,
+            cast: activeCast.map((c) => asString(c.name)).filter(Boolean),
+            threads: sceneThreadIds(scene)
+        });
+
         const dynamicExclusions = [
             ...activeCast.map((c) => c.name),
             ...asArray<Record<string, unknown>>(storyToUse.lore)
@@ -1443,6 +1456,7 @@ ${PROMPTS.bridgeSceneGeneratorAgent}
                         ? liveActiveCast
                         : activeCast) as unknown as ProseContextCastMember[],
                     loreContext,
+                    recalledScenes,
                     previousScene: previousScene as (SceneBlueprint & Record<string, unknown>) | null,
                     previousSceneProseText,
                     enableNarrativeLenses,
@@ -1821,19 +1835,11 @@ BEGIN PROSE CRITIQUE REVIEW`;
                     storyToUse as Record<string, unknown>,
                     seq
                 );
-                const polishActDef = resolveNarrativeActForSequence(
+                const polishActAndSeqXml = formatSceneCraftXml(
+                    formOf(storyToUse),
                     seq,
                     polishSequences,
-                    sequenceData
-                );
-                const polishSeqDef = resolveNarrativeSequenceForIndex(
-                    seq,
-                    polishSequences,
-                    sequenceData
-                );
-                const polishActAndSeqXml = formatActiveActAndSequenceXml(
-                    polishActDef,
-                    polishSeqDef,
+                    sequenceData,
                     polishSeqScenes.length > 0
                         ? { sceneIndex: s, totalScenes: polishSeqScenes.length }
                         : undefined
@@ -1925,6 +1931,24 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
             }
         }
 
+        // REPEATED PHRASE WATCH, set to Flag: name the habits in the log; the writer was not told.
+        if (finalProseText && getFeatureOptions().phraseHabitWatch === 'flag') {
+            const habits = phraseHabitsFound(...phraseHabitInputs(storyToUse as ProseContextStoryInput, seq, s));
+            if (habits) {
+                ctx.logPipelineValidation(
+                    `Repeated Phrase Watch (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    false,
+                    [`Wording the recent scenes keep reusing: ${habits}`],
+                    null,
+                    {
+                        tierName: 'Repeated Phrase Watch',
+                        type: 'phrase_habits',
+                        actionTaken: 'Flag only: the writer was not told to avoid them.'
+                    }
+                );
+            }
+        }
+
         // SECRET LEAK CHECK: a second reader looks for an unrevealed secret told in other words.
         if (finalProseText) {
             const leakCheck = await checkSceneForSecretLeaks(ctx, {
@@ -1946,7 +1970,9 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                         type: 'secret_leak',
                         actionTaken: leakCheck.fixed
                             ? 'Rewrote the passages that gave a secret away.'
-                            : 'Could not rewrite them; the scene is kept as written.'
+                            : leakCheck.flagOnly
+                              ? 'Flag only: the scene is kept as written.'
+                              : 'Could not rewrite them; the scene is kept as written.'
                     }
                 );
                 if (!leakCheck.fixed) {
@@ -1973,7 +1999,7 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                 const fixedAll = deadCheck.rewritten > 0;
                 ctx.logPipelineValidation(
                     deadLabel,
-                    true,
+                    !deadCheck.flagOnly,
                     [`Named in ${deadCheck.flagged} paragraph(s): ${deadCheck.named.join(', ')}`],
                     null,
                     {
@@ -1981,9 +2007,18 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
                         type: 'dead_character',
                         actionTaken: fixedAll
                             ? `Rewrote ${deadCheck.rewritten} paragraph(s) that had the dead alive.`
-                            : 'The paragraphs agree with the record, or could not be rewritten; the scene is kept as written.'
+                            : deadCheck.flagOnly
+                              ? 'Flag only: the scene is kept as written.'
+                              : 'The paragraphs agree with the record, or could not be rewritten; the scene is kept as written.'
                     }
                 );
+                if (deadCheck.flagOnly) {
+                    ctx.showToast(
+                        `Sequence ${seq + 1}, Scene ${s + 1} names ${deadCheck.named.join(', ')}, who the story holds dead.`,
+                        'warning',
+                        { goTo: 'logs' }
+                    );
+                }
             }
         }
 
@@ -2005,11 +2040,14 @@ Refine and elevate this scene draft according to your editorial mandates. Preser
             story: storyToUse as Partial<Story>,
             isAudioDrama: isAudioDramaScene
         });
-        const shouldTriggerSlopSurgical = Boolean(
+        const slopGateTripped = Boolean(
             enableReview &&
                 slopConfig?.enableSlopAudit !== false &&
                 slopAudit?.summary?.shouldTriggerSurgicalGate
         );
+        // Review set to Flag: the audit is logged and the Surgical Editor is not called.
+        const reviewFlagOnly = getFeatureOptions().reviewFlagOnly;
+        const shouldTriggerSlopSurgical = slopGateTripped && !reviewFlagOnly;
 
         if (shouldTriggerSlopSurgical && slopAudit) {
             const triggerSummary =
@@ -2101,6 +2139,18 @@ ${auditLines}
                     }
                 );
             }
+        } else if (slopGateTripped && slopAudit) {
+            ctx.logPipelineValidation(
+                `Writing Agent AI Slop Gate (Sequence ${seq + 1}, Scene ${s + 1})`,
+                false,
+                formatSlopAuditForPrompt(slopAudit, { maxItems: 18, includeSentences: true }).split('\n').filter(Boolean),
+                null,
+                {
+                    tierName: 'Writing Agent',
+                    type: 'banned_words_gate',
+                    actionTaken: 'Flag only: the scene is kept as written.'
+                }
+            );
         } else {
             ctx.logPipelineValidation(
                 `Writing Agent AI Slop Gate (Sequence ${seq + 1}, Scene ${s + 1})`,
@@ -2154,7 +2204,19 @@ ${auditLines}
                     isAutopilot: autoP,
                     isAudioDrama: isAudioDramaStory
                 });
-                if (auditResult && auditResult.status === 'PATCHED' && auditResult.prose) {
+                if (auditResult && auditResult.status === 'PATCHED' && auditResult.prose && reviewFlagOnly) {
+                    ctx.logPipelineValidation(
+                        `Continuity Auditor Gate (Sequence ${seq + 1}, Scene ${s + 1})`,
+                        false,
+                        `Found ${auditResult.patchesApplied} contradiction(s) against <active_state>.`,
+                        null,
+                        {
+                            tierName: 'Continuity Auditor',
+                            type: 'continuity_audit_flag',
+                            actionTaken: 'Flag only: the scene is kept as written.'
+                        }
+                    );
+                } else if (auditResult && auditResult.status === 'PATCHED' && auditResult.prose) {
                     finalProseText = auditResult.prose;
                     ctx.logPipelineValidation(
                         `Continuity Auditor Surgical Patch (Sequence ${seq + 1}, Scene ${s + 1})`,
@@ -2363,7 +2425,8 @@ ${auditLines}
                               currentSeqNumForVault,
                               currentSceneNumForVault,
                               scene,
-                              scenesList.length
+                              scenesList.length,
+                              formOf(prev)
                           )
                       ) {
                           sCopy.status = 'revealed';

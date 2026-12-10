@@ -4,6 +4,7 @@
  */
 
 import type { CastMember, ProseEntry, SceneBlueprint, Sequence } from '@/types';
+import { formOf, formSequenceCount } from './form';
 import { actForSequence } from './storySequenceReindex';
 
 export interface SequenceStatusItem {
@@ -75,11 +76,11 @@ export function calculateStoryStats(story: StoryStatsInput | null | undefined): 
     const sequencesStatus: SequenceStatusItem[] = [];
     const sequencesList = Array.isArray(story.sequences) ? story.sequences : [];
 
-    for (let sq = 0; sq < (sequencesList.length || 8); sq++) {
+    for (let sq = 0; sq < (sequencesList.length || formSequenceCount(formOf(story))); sq++) {
         const seqInfo = sequencesList[sq] || {
             number: sq + 1,
             title: `Sequence ${sq + 1}`,
-            parent_act: actForSequence(sq + 1)
+            parent_act: actForSequence(sq + 1, formOf(story))
         };
         const sceneList = story.scenes?.[`${sq}`] || [];
         const seqTotal = Array.isArray(sceneList) ? sceneList.length : 0;
@@ -114,7 +115,7 @@ export function calculateStoryStats(story: StoryStatsInput | null | undefined): 
             index: sq,
             number: sq + 1,
             title: seqInfo.title || `Seq ${sq + 1}`,
-            act: Number(seqInfo.parent_act) || actForSequence(sq + 1),
+            act: Number(seqInfo.parent_act) || actForSequence(sq + 1, formOf(story)),
             total: seqTotal,
             completed: seqCompleted,
             drafted: seqDrafted,

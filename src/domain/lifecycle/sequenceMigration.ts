@@ -1,6 +1,6 @@
 /**
  * @module domain/lifecycle/sequenceMigration
- * Load-time story migration into canonical 8-sequence schema, voice profiles, and epistemic graph.
+ * Load-time story migration into canonical sequence schema, voice profiles, and epistemic graph.
  */
 
 import type { Sequence } from '@/types';
@@ -30,6 +30,7 @@ import { migrateLoreTitles } from '@/domain/lore';
 import { normalizeSerialFields } from '@/domain/serial';
 import { normalizeSeriesFields } from '@/domain/series/plan';
 import {
+    formOf,
     normalizeIntentionalOverrides,
     normalizeSceneBlueprint,
     normalizeSequences,
@@ -121,7 +122,7 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     migrateLegacyChaptersToSequences(story);
 
     if (Array.isArray(story.sequences) && story.sequences.length > 0) {
-        story.sequences = normalizeSequences(story.sequences) as Sequence[];
+        story.sequences = normalizeSequences(story.sequences, formOf(story)) as Sequence[];
         story.sequences.forEach((seq, seqIdx) => {
             if (Array.isArray(seq.scenes)) {
                 seq.scenes = seq.scenes.map((sc, scIdx) =>

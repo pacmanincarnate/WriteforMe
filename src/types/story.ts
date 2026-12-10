@@ -51,6 +51,15 @@ export interface CastTimelineEntry {
     source?: 'user' | 'init' | 'archivist';
 }
 
+/** A short standing summary of a character's older story events. See docs/CHARACTER_HISTORY.md. */
+export interface CastEventsDigest {
+    text: string;
+    /** Coordinate of the last story event folded into `text`; later events are listed after it. */
+    through: string;
+    /** How many events `text` stands for. */
+    count: number;
+}
+
 export interface CastDetails {
     deep_profile?: string;
     appearance?: string;
@@ -58,6 +67,7 @@ export interface CastDetails {
     story_events?: string;
     history_entries?: CastTimelineEntry[];
     story_event_entries?: CastTimelineEntry[];
+    story_events_digest?: CastEventsDigest;
     aliases?: unknown[];
     [key: string]: unknown;
 }
@@ -169,6 +179,12 @@ export interface StoryMemorySceneEntry {
     title: string;
     synopsis: string;
     updatedAt: number;
+    /** How much the scene matters to the whole story, 1 to 10, as the Archivist rated it. */
+    importance?: number;
+    /** Who was in the scene, from its blueprint. */
+    characters?: string[];
+    /** Where it happened, from its blueprint. */
+    place?: string;
 }
 
 export interface StoryMemory {
@@ -230,6 +246,13 @@ export interface Story {
     secret_vault?: SecretEntry[];
     epistemic_graph?: Record<string, unknown> | null;
     length_control?: Record<string, unknown>;
+    /**
+     * The story's shape. Absent on stories made before story forms: read it with `formOf(story)`,
+     * which answers the default form for them.
+     */
+    form?: import('./storyForm').StoryForm;
+    /** `auto` when the writer left the form to the outline: it is picked before the acts are planned. */
+    form_choice?: 'auto';
     timestamp?: number;
     /** Present only on books that belong to a series. */
     series?: import('./series').SeriesInfo;

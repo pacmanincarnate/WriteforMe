@@ -4,7 +4,7 @@
  * saves it as a PDF), and the relationship web as a Mermaid diagram.
  */
 
-import { actForSequence, parseActNumber, relationshipMermaid, type RelationshipGraphStory } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber, relationshipMermaid, type RelationshipGraphStory } from '@/domain/story';
 import { escapeXml, parseMarkdown } from '@/utils';
 import { buildStoryExportFilename, buildStoryExportStem, type ExportNameStoryLike } from './exportFilename';
 
@@ -75,7 +75,7 @@ export function manuscriptChapters(story: ManuscriptStory): ManuscriptChapter[] 
         }
         if (scenes.length === 0) return;
         const number = Number(sequence?.number) || seqIdx + 1;
-        const act = parseActNumber(sequence?.parent_act, actForSequence(number));
+        const act = parseActNumber(sequence?.parent_act, actForSequence(number, formOf(story)));
         const actRecord = acts.find((entry, index) => parseActNumber(entry?.number, index + 1) === act);
         chapters.push({ act, actTitle: str(actRecord?.title), title: str(sequence?.title) || `Sequence ${number}`, scenes });
     });

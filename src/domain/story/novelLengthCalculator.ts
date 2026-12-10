@@ -7,10 +7,12 @@ import type { Story } from '@/types';
 import {
     LENGTH_CONTROL,
     measureNovelLength,
+    scaledSceneFloor,
     type PacingRegister,
     type SequenceLengthPlan,
     type StoryProgressMetrics
 } from './bookLengthSpecs';
+import { formOf, formSequenceCount, formSequenceWeights, formSequenceWithRole, isFinalActSequence } from './form';
 
 /**
  * Outer loop: runs before planning each sequence and computes target scene count,
@@ -20,14 +22,16 @@ export function computeSequenceLengthPlan(
     story: (Partial<Story> & Record<string, unknown>) | null | undefined,
     sequenceIndex: number | string = 0
 ): SequenceLengthPlan {
-    const safeSeq = Math.max(0, Math.min(7, parseInt(String(sequenceIndex), 10) || 0));
+    const form = formOf(story);
+    const seqCount = formSequenceCount(form);
+    const safeSeq = Math.max(0, Math.min(seqCount - 1, parseInt(String(sequenceIndex), 10) || 0));
     const targetWords = Math.max(
         10000,
         parseInt(String(story?.target_word_count || ''), 10) || LENGTH_CONTROL.DEFAULT_TARGET_WORDS
     );
     const bookTypeKey = story?.book_type || 'popular';
     const bookTypeConfig = LENGTH_CONTROL.BOOK_TYPES[bookTypeKey] || LENGTH_CONTROL.BOOK_TYPES.popular;
-    const weights = LENGTH_CONTROL.SEQUENCE_WEIGHTS;
+    const weights = formSequenceWeights(form);
 
     const measure = measureNovelLength(story);
     const r = measure.biasRatio;
@@ -53,7 +57,7 @@ export function computeSequenceLengthPlan(
     }
 
     let remainingWeight = 0;
-    for (let i = safeSeq; i < 8; i++) {
+    for (let i = safeSeq; i < seqCount; i++) {
         remainingWeight += weights[i];
     }
     const currentWeight = weights[safeSeq];
@@ -66,7 +70,7 @@ export function computeSequenceLengthPlan(
         m = 1.0 - (LENGTH_CONTROL.KP * filteredDrift * horizonShare) / sequenceBudgetIdeal;
     }
 
-    if (safeSeq >= 6) {
+    if (isFinalActSequence(form, safeSeq + 1)) {
         m = Math.max(m, LENGTH_CONTROL.ACT_III_MIN_MULTIPLIER);
     }
 
@@ -99,9 +103,12 @@ export function computeSequenceLengthPlan(
     const idealScenesRaw = adjustedSeqBudget / Math.max(500, sceneWordTarget * r);
     const idealScenes = Math.max(1, Math.round(idealScenesRaw));
 
-    let baseFloor = bookTypeConfig.sceneFloor || 3;
-    if (safeSeq === 6) baseFloor = Math.max(baseFloor, LENGTH_CONTROL.CLIMAX_MIN_SCENES);
-    else if (safeSeq === 7) baseFloor = Math.max(baseFloor, LENGTH_CONTROL.RESOLUTION_MIN_SCENES);
+    let baseFloor = scaledSceneFloor(bookTypeConfig.sceneFloor || 3, form);
+    if (safeSeq + 1 === formSequenceWithRole(form, 'climax')) {
+        baseFloor = Math.max(baseFloor, LENGTH_CONTROL.CLIMAX_MIN_SCENES);
+    } else if (safeSeq + 1 === formSequenceWithRole(form, 'resolution')) {
+        baseFloor = Math.max(baseFloor, LENGTH_CONTROL.RESOLUTION_MIN_SCENES);
+    }
 
     const floor = Math.max(baseFloor, idealScenes - 2);
     const rangeMin = Math.max(floor, idealScenes - 1);

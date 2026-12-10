@@ -74,13 +74,14 @@ function openFirstSequence() {
  */
 const SCREENS = [
     { view: 'library' },
-    { view: 'setup' },
+    { view: 'setup', open: '[data-testid="story-form-trigger"]' },
     { view: 'dashboard', open: '[data-testid="export-menu-trigger"]' },
     { view: 'cast' },
     { view: 'relationships' },
     { view: 'lore' },
     { view: 'inspector' },
     { view: 'structure', each: '.act-node-btn' },
+    { view: 'board' },
     { view: 'sequence_dashboard', before: openFirstSequence },
     { view: 'writer', before: openFirstScene },
     { view: 'directive' },

@@ -1,8 +1,8 @@
 /**
  * @module config/narrativeStructurePrompts
- * Macro 4-Act Function (NARRATIVE_ACTS) and Meso 8-Sequence Craft Elevation
- * (NARRATIVE_SEQUENCES) specifications, automatic 3-Act-to-4-Act routing,
- * and XML formatting helpers for layered prompt injection.
+ * Macro act functions (NARRATIVE_ACTS) and sequence craft elevation (NARRATIVE_SEQUENCES)
+ * specifications, routing of a sequence to its act function, and the XML block for the scene
+ * in hand. The guides for a whole story form are in `src/domain/story/formPrompt.ts`.
  */
 
 export type NarrativeActId = 'ACT_1' | 'ACT_2A' | 'ACT_2B' | 'ACT_3';
@@ -264,8 +264,8 @@ export function resolveNarrativeActForSequence(
 }
 
 /**
- * Resolves the 8-Sequence Craft Elevation definition (`SEQUENCE_1`..`SEQUENCE_8`) for a
- * sequence at `seqIdx`, handling both canonical 8-sequence novels and custom sequence counts.
+ * Resolves the Craft Elevation definition (`SEQUENCE_1`..`SEQUENCE_8`) for a
+ * sequence at `seqIdx`, handling both stories with one sequence per craft slot and stories of any other length.
  */
 export function resolveNarrativeSequenceForIndex(
     seqIdx: number,
@@ -346,41 +346,4 @@ ${actDef.prompt}
 - Sequence Craft Directives${posScopeNote}:
 ${seqDef.prompt}
 </active_sequence_craft>`;
-}
-
-/** Formats the complete 4-Act Function catalog for Act Architect & Act Reviewer prompts. */
-export function formatActFunctionGuideXml(): string {
-    const body = (Object.values(NARRATIVE_ACTS) as NarrativeActDefinition[])
-        .map(
-            (act) => `  <act_function id="${act.id}" act_number="${act.actNumber}" scope="${act.sequenceScope}" title="${act.title}">
-    <primary_job>${act.primaryJob}</primary_job>
-    <pacing_stakes_rule>${act.pacingStakesRule}</pacing_stakes_rule>
-    <short_description>${act.context}</short_description>
-    <craft_directives>${act.prompt}</craft_directives>
-  </act_function>`
-        )
-        .join('\n');
-
-    return `<act_function_craft_guide>
-  <!-- 3-Act Schema Mapping: Act 1 = ACT_1 (Seq 1–2); Act 2 = ACT_2A pre-Midpoint (Seq 3–4) + ACT_2B post-Midpoint (Seq 5–6); Act 3 = ACT_3 (Seq 7–8) -->
-${body}
-</act_function_craft_guide>`;
-}
-
-/** Formats the complete 8-Sequence Craft Elevation catalog for Sequence Planner & Reviewer prompts. */
-export function formatSequenceCraftGuideXml(): string {
-    const body = (Object.values(NARRATIVE_SEQUENCES) as NarrativeSequenceDefinition[])
-        .map(
-            (seq) => `  <sequence_craft id="${seq.id}" number="${seq.sequenceNumber}" parent_act="${seq.parentActId}" title="${seq.title}">
-    <ai_pitfall_addressed>${seq.aiPitfallAddressed}</ai_pitfall_addressed>
-    <key_craft_elevation>${seq.keyCraftElevation}</key_craft_elevation>
-    <short_description>${seq.context}</short_description>
-    <craft_directives>${seq.prompt}</craft_directives>
-  </sequence_craft>`
-        )
-        .join('\n');
-
-    return `<sequence_craft_elevation_guide>
-${body}
-</sequence_craft_elevation_guide>`;
 }

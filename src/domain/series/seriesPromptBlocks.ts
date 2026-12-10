@@ -10,6 +10,7 @@ import { buildEndingContract, formatEndingContract } from './contract';
 import { getCurrentBookPlan, getNextBookPlan, isSeriesStory } from './plan';
 import { fairPlayLedgerForVaultSecret, isRevealDueThisBook } from './secrets';
 import { formatThreadLedgerForPrompt, getSeriesThreadDirectivesForSequence, isThreadOpen } from './seriesThreads';
+import { storySequenceCount } from '@/domain/story/form';
 
 type AnyRecord = Record<string, unknown>;
 
@@ -159,7 +160,10 @@ export function formatSeriesPlanningBlock(story: Partial<Story> | null | undefin
 }
 
 /** Sequence planning: which series threads sit in which sequence, plus the contract. */
-export function formatSeriesSequenceHints(story: Partial<Story> | null | undefined, sequenceCount = 8): string {
+export function formatSeriesSequenceHints(
+    story: Partial<Story> | null | undefined,
+    sequenceCount = storySequenceCount(story)
+): string {
     if (!isSeriesStory(story)) return '';
     const lines: string[] = [];
     for (let seq = 1; seq <= sequenceCount; seq++) {
@@ -186,7 +190,7 @@ export function formatSeriesSceneDirectives(
     story: Partial<Story> | null | undefined,
     seqNum: number | string,
     audience: 'planner' | 'prose' = 'planner',
-    sequenceCount = 8
+    sequenceCount = storySequenceCount(story)
 ): string {
     if (!isSeriesStory(story)) return '';
     const seq = Number(seqNum);

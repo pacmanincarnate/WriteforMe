@@ -22,7 +22,8 @@ It is used in two places:
 - **Across scenes.** Before a scene is written, the last six written scenes are checked for
   wording used in three or more of them, and the writer prompt gets a `<phrase_habits>` block
   naming up to five such phrases with an instruction not to use them. Settings, Pipeline,
-  "Repeated Phrase Watch" turns this off.
+  "Repeated Phrase Watch" set to Flag logs the phrases without telling the writer; Off skips the
+  check (`docs/CHECK_MODES.md`).
 
 ## 2. Wikipedia's "Signs of AI writing"
 

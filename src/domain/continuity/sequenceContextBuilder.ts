@@ -3,7 +3,6 @@
  * Sanitized, ledger-grounded prompt context for Sequence and Act generation steps.
  */
 
-import { formatSequenceCraftGuideXml } from '@/config';
 import type { CastMember, Story } from '@/types';
 import { safeEscapeRegex } from '@/utils';
 import {
@@ -11,7 +10,11 @@ import {
     buildGenreToneBlocks,
     buildRelationshipFrictionBlock,
     buildStoryInfoBlock,
+    formActForSequence,
+    formOf,
     formatLoreForPrompt,
+    formatSequenceCraftGuideXml,
+    formatStoryFormXml,
     getAuthorNoteXml,
     sanitizeStoryContextForPosition
 } from '@/domain/story';
@@ -29,9 +32,10 @@ export function buildSequencePromptContext(
     const rels =
         nextRels || (storyToUse.relationships as Record<string, Record<string, unknown>> | undefined) || {};
     const acts = (actsData || storyToUse.acts || []) as Array<Record<string, unknown>>;
+    const form = formOf(storyToUse);
     const sanitizedStory = sanitizeStoryContextForPosition(
         storyToUse,
-        Math.ceil(Number(currentSeqNum || 1) / 2.5),
+        formActForSequence(form, Number(currentSeqNum || 1)),
         Number(currentSeqNum || 1)
     );
     const loreBlocks = formatLoreForPrompt(sanitizedStory.world_primer, relevantLore);
@@ -116,5 +120,7 @@ ${acts
 </act_descriptions>
 ${getAuthorNoteXml(sanitizedStory)}
 
-${formatSequenceCraftGuideXml()}`;
+${formatStoryFormXml(form)}
+
+${formatSequenceCraftGuideXml(form)}`;
 }

@@ -4,10 +4,7 @@
  */
 
 import {
-    formatActiveActAndSequenceXml,
     formatModalityHand,
-    resolveNarrativeActForSequence,
-    resolveNarrativeSequenceForIndex
 } from '@/config';
 import { normalizeCastBoard } from '@/domain/cast';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
@@ -24,7 +21,11 @@ import {
     formatSceneSummary,
     getAuthorNoteXml,
     parseActNumber,
-    parseValueShiftInput
+    parseValueShiftInput,
+    formOf,
+    formatSceneCraftXml,
+    sceneCraftFor,
+    storySequenceCount
 } from '@/domain/story';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { phraseHabitsLine, recentScenePassages } from '@/domain/slop';
@@ -33,11 +34,24 @@ import type { Act, CastMember, SceneBlueprint, Sequence, Story } from '@/types';
 import { buildActiveCharacterProfilesBlock, buildCanonicalInterviewsBlock } from './proseCastBlocks';
 import { buildDialogueTargetBlock } from './proseDialoguePacing';
 import { sanitizeActiveCast, unrevealedSecretsAt } from './proseCastSanitization';
-import type { BuildProseContextParams } from './proseContextTypes';
+import type { BuildProseContextParams, ProseContextStoryInput } from './proseContextTypes';
 
 export * from './proseContextTypes';
 export * from './proseCastSanitization';
 export * from './proseCastBlocks';
+
+/** What the repeated phrase helpers read for scene `seq`-`s`; cast and place names are not habits. */
+export function phraseHabitInputs(
+    story: ProseContextStoryInput,
+    seq: number,
+    s: number
+): [ReturnType<typeof recentScenePassages>, { ignoreWords: string[] }] {
+    return [
+        recentScenePassages(story.prose, seq, s),
+        { ignoreWords: (Array.isArray(story.cast) ? story.cast : []).map((c) => String(c?.name || '')) }
+    ];
+}
+
 /**
  * Compiles the 4-tier cache-friendly XML context string consumed by prose drafting,
  * rewrite, and Audio Drama Writing Agent prompts.
@@ -51,6 +65,7 @@ export function buildProseContext({
     actData = null,
     activeCast = [],
     loreContext = '',
+    recalledScenes = '',
     previousScene = null,
     previousSceneProseText = null,
     enableNarrativeLenses = false,
@@ -109,12 +124,10 @@ export function buildProseContext({
         rollingDialogueStats
     });
 
-    // Wording the last few scenes keep reusing; cast and place names are not habits.
+    // Wording the last few scenes keep reusing. Only Auto-Fix tells the writer; Flag is logged by the caller.
     let phraseHabitsBlock = '';
-    if (getFeatureOptions().phraseHabitWatch) {
-        const habits = phraseHabitsLine(recentScenePassages(storyToUse.prose, seq, s), {
-            ignoreWords: (Array.isArray(storyToUse.cast) ? storyToUse.cast : []).map((c) => String(c?.name || ''))
-        });
+    if (getFeatureOptions().phraseHabitWatch === 'fix') {
+        const habits = phraseHabitsLine(...phraseHabitInputs(storyToUse, seq, s));
         if (habits) phraseHabitsBlock = `\n<phrase_habits>\n${habits}\n</phrase_habits>`;
     }
 
@@ -177,12 +190,13 @@ ${formatModalityHand(modalityHand)}
         ? (storyToUse.sequences as Array<Record<string, unknown>>)
         : [];
     const seqScenesForPos = getSequenceScenesList(storyToUse as Record<string, unknown>, seq);
-    const activeActDef = resolveNarrativeActForSequence(seq, allSequences, seqObj);
-    const activeSeqDef = resolveNarrativeSequenceForIndex(seq, allSequences, seqObj);
+    const activeSeqDef = sceneCraftFor(formOf(storyToUse), seq, allSequences, seqObj).sequence;
     const activeActAndSequenceBlock = `
-${formatActiveActAndSequenceXml(
-    activeActDef,
-    activeSeqDef,
+${formatSceneCraftXml(
+    formOf(storyToUse),
+    seq,
+    allSequences,
+    seqObj,
     seqScenesForPos.length > 0 ? { sceneIndex: s, totalScenes: seqScenesForPos.length } : undefined
 )}
 `;
@@ -300,8 +314,8 @@ ${staticWorldPrimerBlock}${canonicalInterviewsBlock}<active_characters_profiles>
 <story_so_far>
 ${storyToUse.story_so_far || 'The story is just beginning (no prose has been written yet).'}
 </story_so_far>
-
-${formatLongformSceneDirectives(storyToUse as unknown as Partial<Story>, currentSeqNum, 'prose', storyToUse.sequences?.length || 8, { index: s, count: serialSceneCount })}
+${recalledScenes.trim() ? `\n<earlier_scenes_this_one_builds_on>\nScenes from earlier in the book that bear on this one. Stay consistent with them; do not retell them.\n${recalledScenes.trim()}\n</earlier_scenes_this_one_builds_on>\n` : ''}
+${formatLongformSceneDirectives(storyToUse as unknown as Partial<Story>, currentSeqNum, 'prose', storyToUse.sequences?.length || storySequenceCount(storyToUse), { index: s, count: serialSceneCount })}
 ${activeStateBlock}
 
 ${dynamicLoreBlock}<previous_context>

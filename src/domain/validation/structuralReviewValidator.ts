@@ -5,7 +5,14 @@
 
 import type { CastMember, Story } from '@/types';
 import type { SlopConfig } from '@/types/slop';
-import { ensureCharacter, resolveCharacter } from '@/domain/story';
+import {
+    ensureCharacter,
+    formActCount,
+    formOf,
+    formSequenceCount,
+    resolveCharacter,
+    sequenceBatchOf
+} from '@/domain/story';
 import { validateWritingAgentOutput } from './writingOutputValidator';
 
 export interface StructuralValidationResult {
@@ -118,9 +125,10 @@ export function validateStructuralOutput(
         const acts = (
             Array.isArray(dataObj.acts) ? dataObj.acts : Array.isArray(parsedData) ? parsedData : []
         ) as Array<Record<string, unknown>>;
-        if (!Array.isArray(acts) || acts.length < 3) {
+        const actsWanted = formActCount(formOf(context.story || context));
+        if (!Array.isArray(acts) || acts.length < actsWanted) {
             errors.push(
-                `Act Agent: Must generate at least 3 acts (got ${Array.isArray(acts) ? acts.length : 0})`
+                `Act Agent: Must generate at least ${actsWanted} acts (got ${Array.isArray(acts) ? acts.length : 0})`
             );
         }
         for (const act of acts) {
@@ -139,9 +147,15 @@ export function validateStructuralOutput(
                   ? parsedData
                   : []
         ) as unknown[];
-        if (!Array.isArray(seqs) || seqs.length !== 8) {
+        const form = formOf(context.story || context);
+        const batch = sequenceBatchOf(context.story || context);
+        const seqsWanted = batch ? batch.to - batch.from + 1 : formSequenceCount(form);
+        if (!Array.isArray(seqs) || seqs.length !== seqsWanted) {
+            const scope = batch
+                ? `for Sequences ${batch.from} to ${batch.to}`
+                : `across ${formActCount(form)} acts`;
             errors.push(
-                `Sequence Agent: Exactly 8 sequences required across 3 acts (got ${seqs.length || 0})`
+                `Sequence Agent: Exactly ${seqsWanted} sequences required ${scope} (got ${seqs.length || 0})`
             );
         }
     } else if (tierName === 'Scene Agent' || tierName === 'Scene Roster Agent') {

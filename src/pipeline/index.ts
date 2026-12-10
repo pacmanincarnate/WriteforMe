@@ -11,6 +11,7 @@ export * from './escalation';
 export * from './storySoFar';
 export * from './arcAndActs';
 export * from './sceneBlueprints';
+export * from './sceneFill';
 export * from './initStory';
 export * from './prosePipeline';
 export * from './directivePlanner';

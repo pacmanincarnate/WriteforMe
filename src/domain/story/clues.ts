@@ -3,7 +3,9 @@
  * Secret Vault normalization, per-scene behavioral clue directives, and secret reveal triggers.
  */
 
-import type { SecretEntry, SeriesSecretFields, Story } from '@/types';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import type { SecretEntry, SeriesSecretFields, Story, StoryForm } from '@/types';
+import { formActForSequence, formOf, formSecretDefaults, formSequenceCount } from './form';
 import { fairPlayLedgerForVaultSecret, isRevealDueThisBook } from '@/domain/series/secrets';
 
 export interface ClueScheduleItem {
@@ -41,6 +43,8 @@ export interface NormalizeSecretVaultOptions {
     majorSurprisesAndTwists?: string;
     characterArcs?: Array<{ char_id?: string }>;
     incitingIncident?: string;
+    /** The story's form: where a reveal and its clues fall when the plan does not say. */
+    form?: StoryForm;
 }
 
 export interface ActiveClueDirective {
@@ -85,8 +89,17 @@ function pickSeriesSecretFields(s: Record<string, unknown>): SeriesSecretFields 
  */
 export function normalizeSecretVault(
     rawVault: unknown,
-    { majorSurprisesAndTwists = '', characterArcs = [] }: NormalizeSecretVaultOptions = {}
+    {
+        majorSurprisesAndTwists = '',
+        characterArcs = [],
+        form = DEFAULT_STORY_FORM
+    }: NormalizeSecretVaultOptions = {}
 ): NormalizedSecretEntry[] {
+    const defaults = formSecretDefaults(form);
+    const lastSequence = formSequenceCount(form);
+    /** A sequence number inside the form. */
+    const inForm = (value: unknown, fallback: number): number =>
+        Math.min(lastSequence, Math.max(1, Math.trunc(Number(value)) || fallback));
     let secrets: NormalizedSecretEntry[] = [];
     if (Array.isArray(rawVault) && rawVault.length > 0) {
         secrets = rawVault.map((rawItem, idx) => {
@@ -125,9 +138,13 @@ export function normalizeSecretVault(
                     ? (s.reveal_anchor as Record<string, unknown>)
                     : {};
             const explicitSceneNum = Number(rawAnchor.scene_number || s.reveal_target_scene || 0);
+            const revealSequence = inForm(
+                rawAnchor.sequence_number || s.reveal_target_sequence,
+                defaults.revealSequence
+            );
             const revealAnchor: NormalizedSecretEntry['reveal_anchor'] = {
-                act_number: Number(rawAnchor.act_number || s.reveal_target_act || 3),
-                sequence_number: Number(rawAnchor.sequence_number || s.reveal_target_sequence || 7),
+                act_number: formActForSequence(form, revealSequence),
+                sequence_number: revealSequence,
                 ...(explicitSceneNum > 0 ? { scene_number: explicitSceneNum } : {}),
                 scene_hint:
                     (typeof rawAnchor.scene_hint === 'string' && rawAnchor.scene_hint) ||
@@ -147,7 +164,10 @@ export function normalizeSecretVault(
                 const clue = (rawClue && typeof rawClue === 'object' ? rawClue : {}) as Record<string, unknown>;
                 const clueSceneNum = Number(clue.scene_number || 0);
                 return {
-                    sequence_number: Number(clue.sequence_number || (cIdx === 0 ? 2 : 5)),
+                    sequence_number: inForm(
+                        clue.sequence_number,
+                        defaults.clueSequences[cIdx === 0 ? 0 : 1]
+                    ),
                     ...(clueSceneNum > 0 ? { scene_number: clueSceneNum } : {}),
                     behavioral_directive:
                         (typeof clue.behavioral_directive === 'string' && clue.behavioral_directive) ||
@@ -164,13 +184,13 @@ export function normalizeSecretVault(
             if (clueSchedule.length === 0) {
                 clueSchedule.push(
                     {
-                        sequence_number: 2,
+                        sequence_number: defaults.clueSequences[0],
                         behavioral_directive: `Notice subtle physical hesitation or protective positioning regarding: ${title}`,
                         benign_reason: 'Character is cautious and meticulous.',
                         seeded_in_prose: false
                     },
                     {
-                        sequence_number: 5,
+                        sequence_number: defaults.clueSequences[1],
                         behavioral_directive: `Subtle behavioral anomaly or guarded reaction under pressure regarding: ${title}`,
                         benign_reason: 'Character is under situational stress.',
                         seeded_in_prose: false
@@ -230,20 +250,23 @@ export function normalizeSecretVault(
                 concealed_from_characters: [primaryChar],
                 reader_status: 'blind',
                 reveal_anchor: {
-                    act_number: 3,
-                    sequence_number: i === 0 ? 7 : 6,
+                    act_number: formActForSequence(
+                        form,
+                        Math.max(1, defaults.revealSequence - i)
+                    ),
+                    sequence_number: Math.max(1, defaults.revealSequence - i),
                     scene_hint: 'Climactic turning point'
                 },
                 status: 'dormant',
                 clue_schedule: [
                     {
-                        sequence_number: 2,
+                        sequence_number: defaults.clueSequences[0],
                         behavioral_directive: `Demonstrate subtle physical caution or an unexplained check of surroundings without disclosing ${title}.`,
                         benign_reason: 'Heightened alertness to immediate mission requirements.',
                         seeded_in_prose: false
                     },
                     {
-                        sequence_number: 5,
+                        sequence_number: defaults.clueSequences[1],
                         behavioral_directive:
                             'A brief slip of composure or anomalous physical detail hinting at tension under pressure.',
                         benign_reason: 'Fatigue and escalating external conflict.',
@@ -273,13 +296,18 @@ export function isSecretRevealScene(
     seqNum: number | string = 1,
     sceneNum: number | string = 1,
     sceneObj: Record<string, unknown> = {},
-    totalScenesInSeq = 0
+    totalScenesInSeq = 0,
+    form: StoryForm = DEFAULT_STORY_FORM
 ): boolean {
     if (!sec || sec.status === 'revealed') return false;
     const anchor = (
         sec.reveal_anchor && typeof sec.reveal_anchor === 'object' ? sec.reveal_anchor : {}
     ) as Record<string, unknown>;
-    const targetSeq = Number(anchor.sequence_number || sec.reveal_target_sequence || 7);
+    const targetSeq = Number(
+        anchor.sequence_number ||
+            sec.reveal_target_sequence ||
+            formSecretDefaults(form).revealSequence
+    );
     if (targetSeq !== Number(seqNum)) return false;
 
     const explicitSceneNum = Number(anchor.scene_number || sec.reveal_target_scene || 0);
@@ -300,7 +328,7 @@ export function isSecretRevealScene(
     if (totalScenesInSeq > 0) {
         return Number(sceneNum) >= totalScenesInSeq;
     }
-    return Number(sceneNum) >= 2 || Number(seqNum) === 8;
+    return Number(sceneNum) >= 2 || Number(seqNum) === formSequenceCount(form);
 }
 
 /** Retrieves active, lean behavioral clue directives for a specific sequence/scene. */
@@ -358,7 +386,14 @@ export function getSecretRevealDirectiveForScene(
         // A series secret held for a later book is never revealed here.
         if (!isRevealDueThisBook(sec, story.series?.book_number)) continue;
         const secRec = sec as Partial<NormalizedSecretEntry> & Record<string, unknown>;
-        if (isSecretRevealScene(secRec, seqNum, sceneNum, sceneObj, resolvedTotalScenes)) {
+        if (isSecretRevealScene(
+                secRec,
+                seqNum,
+                sceneNum,
+                sceneObj,
+                resolvedTotalScenes,
+                formOf(story)
+            )) {
             const anchor = (sec.reveal_anchor || {}) as Record<string, unknown>;
             return {
                 secret_id: sec.id,

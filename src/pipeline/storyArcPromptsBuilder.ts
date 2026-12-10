@@ -4,7 +4,14 @@
  * initStory and generateStoryArc.
  */
 
-import { buildGenreToneStyleBlocks, getAuthorNoteXml } from '@/domain/story';
+import {
+    buildGenreToneStyleBlocks,
+    formActCount,
+    formOf,
+    formSequenceCount,
+    formSequenceWithRole,
+    getAuthorNoteXml
+} from '@/domain/story';
 import { formatSeriesPlanningBlock } from '@/domain/series';
 import type { CastMember, Story } from '@/types';
 import { asString } from './context';
@@ -32,6 +39,7 @@ export function buildStoryArcGeneratorPrompt({
     authorNoteStory
 }: StoryArcPromptParams): string {
     const authorNoteXml = authorNoteStory ? getAuthorNoteXml(authorNoteStory) : '';
+    const arcForm = formOf(authorNoteStory);
     const seriesPlanningBlock = authorNoteStory ? formatSeriesPlanningBlock(authorNoteStory) : '';
     return `
 <user_concept>
@@ -103,8 +111,8 @@ Output Schema:
       <public_cover_story>The false or baseline narrative that characters and reader believe prior to reveal.</public_cover_story>
       <known_by>Character Name(s) who know in-universe</known_by>
       <concealed_from>Character Name(s) who are deceived</concealed_from>
-      <reveal_target_act>3</reveal_target_act>
-      <reveal_target_sequence>7</reveal_target_sequence>
+      <reveal_target_act>${formActCount(arcForm)}</reveal_target_act>
+      <reveal_target_sequence>${formSequenceWithRole(arcForm, 'climax') ?? formSequenceCount(arcForm)}</reveal_target_sequence>
       <clue_schedule>
         <!-- Lean clue density: STRICTLY 2 clues prior to reveal -->
         <clue sequence="2">

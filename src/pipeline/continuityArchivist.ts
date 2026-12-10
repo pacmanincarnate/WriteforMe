@@ -25,7 +25,13 @@ import {
 } from '@/domain/serial';
 import { describeViolation, type SeriesSceneReport } from '@/domain/series';
 import { applyCascadingNameReplacements as domainApplyCascadingNameReplacements } from '@/domain/slop';
-import { actForSequence, getSceneActiveCast, type ActiveCastMember } from '@/domain/story';
+import {
+    actForSequence,
+    formOf,
+    getSceneActiveCast,
+    storySequenceCount,
+    type ActiveCastMember
+} from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import type { CastMember, SceneBlueprint, Story } from '@/types';
 import { extractTag } from '@/utils';
@@ -39,36 +45,28 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { getAuditFn, repairBannedEntitiesWithAI } from './continuityBannedEntityRepair';
+import {
+    cascadeStringFields,
+    getAuditFn,
+    repairBannedEntitiesWithAI
+} from './continuityBannedEntityRepair';
 import { handleWorldUpdates } from './lorePipeline';
 
 function getCascadeReplaceFn(ctx: PipelineRuntimeContext) {
     return ctx.applyCascadingNameReplacements || domainApplyCascadingNameReplacements;
 }
 
-function cascadeStringFields(
-    obj: unknown,
-    renameMap: Record<string, string>,
-    replaceFn: (text: string, map: Record<string, string>) => string
-): unknown {
-    if (!obj || typeof obj !== 'object' || !renameMap || Object.keys(renameMap).length === 0) {
-        return obj;
-    }
-    if (Array.isArray(obj)) {
-        return obj.map((item) => cascadeStringFields(item, renameMap, replaceFn));
-    }
-    const copy: Record<string, unknown> = {};
-    const record = obj as Record<string, unknown>;
-    Object.keys(record).forEach((k) => {
-        const val = record[k];
-        if (typeof val === 'string') copy[k] = replaceFn(val, renameMap);
-        else if (val && typeof val === 'object') {
-            copy[k] = cascadeStringFields(val, renameMap, replaceFn);
-        } else {
-            copy[k] = val;
-        }
-    });
-    return copy;
+/** Who was in a scene and where, from its blueprint: what scene recall ranks and labels by. */
+function sceneRecallContext(scene: Record<string, unknown>): { characters?: string[]; place?: string } {
+    const rawCast = scene.characters_present;
+    const characters = (Array.isArray(rawCast) ? rawCast : asStringArray(rawCast))
+        .map((c) => (typeof c === 'string' ? c : asString(asRecord(c).name)).trim())
+        .filter(Boolean);
+    const place = asString(scene.location || scene.setting).trim();
+    return {
+        ...(characters.length > 0 ? { characters } : {}),
+        ...(place ? { place: place.length > 80 ? `${place.slice(0, 77)}...` : place } : {})
+    };
 }
 
 /** TIER 6.4: Shared scene archivist executed after writing and directive verification. */
@@ -92,7 +90,10 @@ export async function runArchivistForScene(
         );
         const sequences = asArray<Record<string, unknown>>(storyState.sequences);
         const sequenceData = asRecord(
-            sequences[sequenceIndex] || { number: sequenceIndex + 1, parent_act: actForSequence(sequenceIndex + 1) }
+            sequences[sequenceIndex] || {
+                number: sequenceIndex + 1,
+                parent_act: actForSequence(sequenceIndex + 1, formOf(storyState))
+            }
         );
         const proseMap = asRecord(storyState.prose);
         const finalProseText = asString(asOptionalRecord(proseMap[`${sequenceIndex}-${sceneIdx}`])?.final);
@@ -132,6 +133,7 @@ FORMATTING DIRECTIVE: Output format must be strictly valid JSON. Do not write ma
 Output Schema:
 {
   "scene_synopsis": "2-3 concise narrative sentences (35-65 words) summarizing ONLY the key plot actions, causal turns, and irreversible character or relationship shifts dramatized in this scene. Name characters explicitly; omit room-by-room blocking and atmospheric description.",
+  "scene_importance": "A whole number from 1 to 10: how much this scene matters to the story as a whole. 1-3 routine, 4-6 a real step forward, 7-8 a turning point, 9-10 changes everything.",
   "cast_updates": [
     {
       "name": "Character Name",
@@ -363,7 +365,9 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                         seqNum: asNumber(sequenceData.number, sequenceIndex + 1),
                         sceneIdx,
                         sceneCount: asArray(asRecord(mergedStory.scenes)[`${sequenceIndex}`]).length || sceneIdx + 1,
-                        sequenceCount: asArray(mergedStory.sequences).length || 8,
+                        sequenceCount:
+                            asArray(mergedStory.sequences).length ||
+                            storySequenceCount(mergedStory),
                         sceneKey: `${sequenceIndex}-${sceneIdx}`,
                         charactersPresent: (Array.isArray(sceneCast) ? sceneCast : asStringArray(sceneCast))
                             .map((c) => (typeof c === 'string' ? c : asString(asRecord(c).name)))
@@ -391,7 +395,9 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                     asString(scene.number) || `${Number(sequenceData.number || sequenceIndex + 1)}.${sceneIdx + 1}`,
                 title: asString(scene.title) || `Scene ${sequenceIndex + 1}.${sceneIdx + 1}`,
                 synopsis: effectiveSynopsis,
-                parentAct: resolveSequenceParentAct(sequenceData, sequenceIndex),
+                importance: asNumber(effectiveUpdates.scene_importance, 0) || undefined,
+                ...sceneRecallContext(scene),
+                parentAct: resolveSequenceParentAct(sequenceData, sequenceIndex, formOf(storyState)),
                 totalScenesInSeq: scenes.length
             });
             const nextSoFar = renderStorySoFar(nextMemory, resultStory);
@@ -411,7 +417,8 @@ BEGIN EXTRACTING SCENE ARCHIVE FACTS
                 asString(scene.number) || `${Number(sequenceData.number || sequenceIndex + 1)}.${sceneIdx + 1}`,
             title: asString(scene.title) || `Scene ${sequenceIndex + 1}.${sceneIdx + 1}`,
             synopsis: fallbackSynopsis,
-            parentAct: resolveSequenceParentAct(sequenceData, sequenceIndex),
+            ...sceneRecallContext(scene),
+            parentAct: resolveSequenceParentAct(sequenceData, sequenceIndex, formOf(storyState)),
             totalScenesInSeq: scenes.length
         });
         return {

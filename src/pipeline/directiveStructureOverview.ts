@@ -4,7 +4,7 @@
  * Directive Scoper/Planner prompts (acts, sequences, scenes, cast, secrets, lore).
  */
 
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import { countWords } from '@/utils';
 import {
     asArray,
@@ -124,7 +124,7 @@ export function buildDirectiveStructureOverview(
                         typeof sq.parent_act === 'string' || typeof sq.parent_act === 'number'
                             ? sq.parent_act
                             : undefined,
-                        actForSequence(sIdx + 1)
+                        actForSequence(sIdx + 1, formOf(story))
                     ) === actNum
             );
             return {

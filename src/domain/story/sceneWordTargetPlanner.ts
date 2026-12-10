@@ -12,6 +12,7 @@ import {
     type SequenceLengthPlan
 } from './bookLengthSpecs';
 import { computeSequenceLengthPlan } from './novelLengthCalculator';
+import { formOf, formSequenceCount, formSequenceWeights } from './form';
 
 /**
  * Inner loop: computes target word count and authorial pacing register for a single scene.
@@ -21,7 +22,8 @@ export function computeSceneWordTarget(
     sequenceIndex: number | string = 0,
     sceneIdx: number | string = 0
 ): SceneWordTarget {
-    const safeSeq = Math.max(0, Math.min(7, parseInt(String(sequenceIndex), 10) || 0));
+    const form = formOf(story);
+    const safeSeq = Math.max(0, Math.min(formSequenceCount(form) - 1, parseInt(String(sequenceIndex), 10) || 0));
     const safeSc = Math.max(0, parseInt(String(sceneIdx), 10) || 0);
 
     const lcSeqs = (story?.length_control as { sequences?: SequenceLengthPlan[] } | undefined)?.sequences;
@@ -34,7 +36,7 @@ export function computeSceneWordTarget(
     const r = seqPlan.biasRatio || measure.biasRatio || 1.15;
     const seqBudget =
         seqPlan.sequenceBudget ||
-        LENGTH_CONTROL.DEFAULT_TARGET_WORDS * (LENGTH_CONTROL.SEQUENCE_WEIGHTS[safeSeq] || 0.125);
+        LENGTH_CONTROL.DEFAULT_TARGET_WORDS * (formSequenceWeights(form)[safeSeq] || 1 / formSequenceCount(form));
     const wordsWrittenInSeq = measure.perSequenceWords[safeSeq] || 0;
     const remainingBudget = Math.max(1000, seqBudget - wordsWrittenInSeq);
 

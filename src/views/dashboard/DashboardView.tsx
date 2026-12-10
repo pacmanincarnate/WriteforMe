@@ -39,6 +39,7 @@ import {
     calculateStoryStats,
     computeSceneWordTarget,
     computeSequenceLengthPlan,
+    storySequenceCount,
     isLegacyValenceEntry,
     parseStructuredGenre,
     parseStructuredStyle,
@@ -1236,7 +1237,7 @@ export function DashboardView({
                                 const bookTypeLabel = bookTypeConfig.label;
 
                                 let activeSeqIdx = 0;
-                                for (let i = 0; i < 8; i++) {
+                                for (let i = 0; i < storySequenceCount(story); i++) {
                                     const sScenes = story?.scenes?.[String(i)] || [];
                                     const hasUnwritten = sScenes.some((sc, scIdx) => {
                                         const e1 = story?.prose?.[`${i}-${scIdx}`];

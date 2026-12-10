@@ -1,6 +1,6 @@
 /**
  * @module pipeline/arcAndActs
- * Tier 1.1 Story Arc Planner, Tier 2.1/2.2 Act Architect, and Tier 3.1/3.2 8-Sequence Weaver.
+ * Tier 1.1 Story Arc Planner, Tier 2.1/2.2 Act Architect, and Tier 3.1/3.2 Sequence Weaver.
  *
  * Thin aggregator: implementations live in the sibling modules below.
  */

@@ -5,6 +5,7 @@
 
 import { applySeriesSceneReport } from '@/domain/series/sceneReport';
 import { isThreadOpen } from '@/domain/series/seriesThreads';
+import { storySequenceCount } from '@/domain/story/form';
 import type {
     ArcCastPlan,
     CastRotation,
@@ -174,7 +175,10 @@ function pickMeta(t: SerialThread): SerialThreadMeta {
  */
 export function carrySerialToNextArc(source: Partial<Story> | null | undefined, sequenceCount?: number): SerialInfo | undefined {
     if (!isSerialStory(source)) return undefined;
-    const count = sequenceCount || (Array.isArray(source.sequences) ? source.sequences.length : 0) || 8;
+    const count =
+        sequenceCount ||
+        (Array.isArray(source.sequences) ? source.sequences.length : 0) ||
+        storySequenceCount(source);
     const lastWritten = source.serial.episodes.reduce((max, e) => Math.max(max, e.number), 0);
     const nextFirst = Math.max(lastWritten, arcWindowOf(source, count).endsAt) + 1;
     const state = serialStateOf(source, nextFirst);
@@ -219,7 +223,7 @@ export interface SerialSummary {
 /** A read-only overview of where the serial stands, for the dashboard card. */
 export function summarizeSerial(story: Partial<Story> | null | undefined): SerialSummary | null {
     if (!isSerialStory(story)) return null;
-    const count = (Array.isArray(story.sequences) ? story.sequences.length : 0) || 8;
+    const count = (Array.isArray(story.sequences) ? story.sequences.length : 0) || storySequenceCount(story);
     const window = arcWindowOf(story, count);
     const inArc = story.serial.episodes.filter((e) => e.number >= window.startsAt && e.number <= window.endsAt);
     const nextEpisode = inArc.reduce((max, e) => Math.max(max, e.number), window.startsAt - 1) + 1;

@@ -10,6 +10,7 @@ import {
     FALLBACK_GROUNDED_PLACES
 } from '@/domain/slop';
 import { createStoryNameRoll } from './nameBank';
+import { nameAuditMode } from '@/domain/checks/checkMode';
 import { PROMPTS } from '@/prompts';
 import type { CastMember, EntityNameViolation } from '@/types';
 import { decodeXmlEntities } from '@/utils';
@@ -32,6 +33,31 @@ export function getAuditFn(ctx: PipelineRuntimeContext) {
     return ctx.auditEntityNamesAndPlaces || domainAuditEntityNamesAndPlaces;
 }
 
+export function cascadeStringFields(
+    obj: unknown,
+    renameMap: Record<string, string>,
+    replaceFn: (text: string, map: Record<string, string>) => string
+): unknown {
+    if (!obj || typeof obj !== 'object' || !renameMap || Object.keys(renameMap).length === 0) {
+        return obj;
+    }
+    if (Array.isArray(obj)) {
+        return obj.map((item) => cascadeStringFields(item, renameMap, replaceFn));
+    }
+    const copy: Record<string, unknown> = {};
+    const record = obj as Record<string, unknown>;
+    Object.keys(record).forEach((k) => {
+        const val = record[k];
+        if (typeof val === 'string') copy[k] = replaceFn(val, renameMap);
+        else if (val && typeof val === 'object') {
+            copy[k] = cascadeStringFields(val, renameMap, replaceFn);
+        } else {
+            copy[k] = val;
+        }
+    });
+    return copy;
+}
+
 /** Repairs flagged banned entity/place names using AI with deterministic grounded fallback. */
 export async function repairBannedEntitiesWithAI(
     ctx: PipelineRuntimeContext,
@@ -44,6 +70,17 @@ export async function repairBannedEntitiesWithAI(
 ): Promise<RepairBannedEntitiesResult> {
     if (!Array.isArray(violations) || violations.length === 0) {
         return { renameMap: {}, usedFallback: false, remainingViolations: [] };
+    }
+    // Set to Flag: name them in the log and rename nothing. Every caller treats an empty map as "no change".
+    if (nameAuditMode(ctx.getSlopConfig()) === 'flag') {
+        const names = [...new Set(violations.map((v) => String(v.name || '').trim()).filter(Boolean))];
+        ctx.logPipelineValidation('Stock Names', false, violations.map((v) => `${v.name}: ${v.reason}`), null, {
+            tierName: 'Stock Names',
+            type: 'name_audit',
+            actionTaken: 'Flag only: the names are kept as written.'
+        });
+        ctx.showToast(`Stock names kept as written: ${names.join(', ')}`, 'warning', { goTo: 'logs' });
+        return { renameMap: {}, usedFallback: false, remainingViolations: violations.slice() };
     }
     const renameMap: Record<string, string> = {};
     const usedNamesLower = new Set(

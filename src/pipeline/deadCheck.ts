@@ -3,7 +3,8 @@
  * After a scene is written: if it names someone the story's record holds dead, and the scene's
  * plan did not ask for them, one call reads only the paragraphs that name them and rewrites the
  * sentences that have them alive. A scene that names no one dead costs no call. It fails open:
- * a failed call or an unusable answer leaves the scene as written.
+ * a failed call or an unusable answer leaves the scene as written. Set to Flag, it stops after
+ * finding the paragraphs: no call, no rewrite.
  */
 
 import {
@@ -36,6 +37,8 @@ export interface DeadCheckResult {
     flagged: number;
     rewritten: number;
     checked: boolean;
+    /** True when the check is set to Flag: the paragraphs are counted and no call is made. */
+    flagOnly: boolean;
 }
 
 /** Everything the scene's plan says, as one text: a dead character named here is meant to appear. */
@@ -68,8 +71,10 @@ function parseRewrites(answer: string): Map<number, string> {
 }
 
 export async function checkSceneForTheDead(ctx: PipelineRuntimeContext, params: DeadCheckParams): Promise<DeadCheckResult> {
-    const unchanged: DeadCheckResult = { prose: params.prose, named: [], flagged: 0, rewritten: 0, checked: false };
-    if (!getFeatureOptions().deadCharacterCheck || !params.prose.trim()) return unchanged;
+    const mode = getFeatureOptions().deadCharacterCheck;
+    const flagOnly = mode === 'flag';
+    const unchanged: DeadCheckResult = { prose: params.prose, named: [], flagged: 0, rewritten: 0, checked: false, flagOnly };
+    if (mode === 'off' || !params.prose.trim()) return unchanged;
 
     const dead = deadCharacters(params.story).map((d) => d.name);
     if (dead.length === 0) return unchanged;
@@ -84,7 +89,8 @@ export async function checkSceneForTheDead(ctx: PipelineRuntimeContext, params: 
     if (flagged.length === 0) return { ...unchanged, checked: true };
 
     const named = [...new Set(flagged.flatMap((paragraph) => paragraph.names))];
-    const result: DeadCheckResult = { prose: params.prose, named, flagged: flagged.length, rewritten: 0, checked: true };
+    const result: DeadCheckResult = { prose: params.prose, named, flagged: flagged.length, rewritten: 0, checked: true, flagOnly };
+    if (flagOnly) return result;
     const prompt =
         `<dead>\n${named.join('\n')}\n</dead>\n\n` +
         flagged.map((paragraph, i) => `<passage n="${i + 1}">\n${paragraph.text}\n</passage>`).join('\n\n');

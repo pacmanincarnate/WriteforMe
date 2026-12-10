@@ -7,7 +7,7 @@
 import { isModelStop } from '@/services/llm';
 import { markRestorePoint } from './restorePoint';
 import { NARRATIVE_MODES, type NarrativeModeDefinition } from '@/config';
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import {
     pruneStoryMemoryForSequence,
     renderStorySoFar,
@@ -80,7 +80,7 @@ export async function generateScenes(
             mode: 'novel',
             phase: 3,
             elementType: 'sequence',
-            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1)),
+            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1, formOf(storyToUse))),
             seqIdx,
             seqNumber: currentSeqNum,
             seqTitle: asString(currentSequence.title) || `Sequence ${seqIdx + 1}`,
@@ -206,7 +206,7 @@ export async function generateScenes(
             const nextMemory = pruneStoryMemoryForSequence(
                 prev.story_memory,
                 seqIdx,
-                resolveSequenceParentAct(currentSequence, seqIdx)
+                resolveSequenceParentAct(currentSequence, seqIdx, formOf(prev))
             );
             const nextSoFar = renderStorySoFar(nextMemory, {
                 ...prev,

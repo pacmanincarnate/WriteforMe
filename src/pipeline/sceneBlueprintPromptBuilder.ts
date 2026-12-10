@@ -6,9 +6,6 @@
  */
 
 import {
-    formatActiveActAndSequenceXml,
-    resolveNarrativeActForSequence,
-    resolveNarrativeSequenceForIndex,
     type NarrativeModeDefinition
 } from '@/config';
 import {
@@ -27,11 +24,14 @@ import {
     actForSequence,
     buildSceneCountTargetBlock,
     computeSequenceLengthPlan,
+    formOf,
     formatLoreForPrompt,
+    formatSceneCraftXml,
     getAuthorNoteXml,
     resolveCharacter,
     sanitizeStoryContextForPosition,
     scenePlannerBookendsBlock,
+    storySequenceCount,
     type SequenceLengthPlan
 } from '@/domain/story';
 import type { CastMember, LoreItem, Story } from '@/types';
@@ -213,7 +213,7 @@ export function buildScenePlannerAttemptPrompt(input: ScenePlannerAttemptPromptI
     const liveSeqNum = Number(liveSequence.number || currentSeqNum);
     const sanitizedRosterStory = sanitizeStoryContextForPosition(
         liveStoryForScenes as Partial<Story> & Record<string, unknown>,
-        Number(liveSequence.parent_act || actForSequence(liveSeqNum)),
+        Number(liveSequence.parent_act || actForSequence(liveSeqNum, formOf(liveStoryForScenes))),
         liveSeqNum
     );
     const rosterCastList = asArray<CastMember & Record<string, unknown>>(sanitizedRosterStory.cast);
@@ -245,9 +245,12 @@ export function buildScenePlannerAttemptPrompt(input: ScenePlannerAttemptPromptI
             return `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}${extrasSuffix}`;
         })
         .join('\n')}\n</cast_roster>`;
-    const activeActDef = resolveNarrativeActForSequence(seqIdx, liveSeqs, liveSequence);
-    const activeSeqDef = resolveNarrativeSequenceForIndex(seqIdx, liveSeqs, liveSequence);
-    const activeActAndSeqXml = formatActiveActAndSequenceXml(activeActDef, activeSeqDef);
+    const activeActAndSeqXml = formatSceneCraftXml(
+        formOf(ctx.getStory()),
+        seqIdx,
+        liveSeqs,
+        liveSequence
+    );
     const sceneContinuityBlock = buildScenePlannerContinuityBlock(
         liveStoryForScenes as ContinuityStoryState,
         seqIdx,
@@ -281,7 +284,7 @@ ${sceneContinuityBlock}
 
 ${activeActAndSeqXml}
 
-${sequenceLoreBlock ? `${sequenceLoreBlock}\n\n` : ''}${epistemicPromptBlock}${formatLongformSceneDirectives(liveStoryForScenes, liveSeqNum, 'planner', liveSeqs.length || 8, undefined, serialPlan?.plans)}
+${sequenceLoreBlock ? `${sequenceLoreBlock}\n\n` : ''}${epistemicPromptBlock}${formatLongformSceneDirectives(liveStoryForScenes, liveSeqNum, 'planner', liveSeqs.length || storySequenceCount(liveStoryForScenes), undefined, serialPlan?.plans)}
 
 MANDATORY LORE, CAST & BOUNDARY CONTINUITY DIRECTIVES:
 1. Lore Grounding: Ground all scene settings, environments, factions, and institutional rules in the established world lore provided in <world_primer> and <relevant_lore>. Prioritize established locations and organizations from the world lore before inventing new ones.

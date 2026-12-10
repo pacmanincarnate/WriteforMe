@@ -46,6 +46,8 @@ export interface SlopConfig {
     schemaVersion: number;
     enableSlopAudit: boolean;
     enableUpstreamNameAudit: boolean;
+    /** Report stock names and places and leave them as they are. Missing means rename them. */
+    upstreamNameAuditFlagOnly?: boolean;
     /** Offer real names from the name banks and flag names that read as made up. Missing means on. */
     enableNameBank?: boolean;
     emDashMode: 'density' | 'strict' | 'off';

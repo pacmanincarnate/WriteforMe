@@ -21,7 +21,7 @@ import {
     sanitizeVoiceReferenceText,
     type AudioStoryLike
 } from '@/domain/audio';
-import { isCastFieldLocked, lockCastField, splitCharacterRole, withShortRole } from '@/domain/cast';
+import { EVENTS_DIGEST_PREFIX, isCastFieldLocked, lockCastField, splitCharacterRole, withShortRole } from '@/domain/cast';
 import { CAST_FILE_ACCEPT, useCastImport } from '@/hooks';
 import { CastBoardPanel } from './CastBoardPanel';
 import { CastCards } from './CastCards';
@@ -40,11 +40,11 @@ export const applyCastNestedFieldUpdate = <T extends Record<string, unknown>>(
     newValue: string
 ): T => ({
     ...parentObj,
-    [child]: newValue,
+    [child]: field === 'details.story_events' ? newValue.split(EVENTS_DIGEST_PREFIX).join('') : newValue,
     ...(field === 'details.history'
         ? { history_entries: [] }
         : field === 'details.story_events'
-          ? { story_event_entries: [] }
+          ? { story_event_entries: [], story_events_digest: undefined }
           : {})
 });
 

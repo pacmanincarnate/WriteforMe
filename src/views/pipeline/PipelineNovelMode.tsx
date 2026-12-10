@@ -1,7 +1,7 @@
 /**
  * @module views/pipeline/PipelineNovelMode
  * Mode 1 of PipelineView: Novel Creation Control Center with hero completion card,
- * 3-Act / 8-Sequence production map, 5 creative phases, recent telemetry, and artifact feed.
+ * Act and sequence production map, 5 creative phases, recent telemetry, and artifact feed.
  */
 
 import React from 'react';
@@ -153,10 +153,10 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                 Story Sequences
                             </div>
                             <div className="text-sm font-serif font-bold text-ink-900 mt-0.5 tabular-nums">
-                                {novelProgress.wovenSeqCount} / 8 woven
+                                {novelProgress.wovenSeqCount} / {novelProgress.formSeqCount} woven
                             </div>
                             <div className="text-[0.6875rem] text-ink-500 font-mono">
-                                {novelProgress.actsCount} Acts · {novelProgress.seqCount}/8 mapped
+                                {novelProgress.actsCount} Acts · {novelProgress.seqCount}/{novelProgress.formSeqCount} mapped
                             </div>
                         </div>
                         <div className="p-3 rounded-xl bg-inset border border-edge">
@@ -328,13 +328,13 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                 </div>
             </div>
 
-            {/* 3-Act / 8-Sequence Production Map */}
+            {/* Act and sequence production map */}
             <div className="p-5 rounded-2xl bg-surface border border-edge shadow-sm space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <Compass size={15} className="text-gold-ink" />
                         <span className="text-xs font-bold font-mono uppercase tracking-wider text-ink-700">
-                            Novel Structure Map · 3 Acts · 8 Sequences
+                            Novel Structure Map · {novelProgress.formActCount} Acts · {novelProgress.formSeqCount} Sequences
                         </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-[0.6875rem] font-mono text-ink-500">
@@ -607,8 +607,8 @@ export const PipelineNovelMode: React.FC<PipelineNovelModeProps> = ({
                                 </div>
                                 <p className="text-xs text-ink-600 mb-2.5">
                                     {novelProgress.actsCount > 0 || novelProgress.seqCount > 0
-                                        ? `${novelProgress.actsCount} acts, ${novelProgress.seqCount}/8 sequences mapped, and ${novelProgress.wovenSeqCount}/8 sequences woven (${novelProgress.plannedTotalScenes} scene blueprints).`
-                                        : 'Act milestones, 8 chapter sequences, and rich scene-by-scene blueprints.'}
+                                        ? `${novelProgress.actsCount} acts, ${novelProgress.seqCount}/${novelProgress.formSeqCount} sequences mapped, and ${novelProgress.wovenSeqCount}/${novelProgress.formSeqCount} sequences woven (${novelProgress.plannedTotalScenes} scene blueprints).`
+                                        : `Act milestones, ${novelProgress.formSeqCount} chapter sequences, and rich scene-by-scene blueprints.`}
                                 </p>
                                 <div className="w-full h-1 bg-mist-200 rounded-full overflow-hidden mb-2.5">
                                     <div

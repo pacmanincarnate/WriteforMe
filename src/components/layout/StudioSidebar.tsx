@@ -23,7 +23,7 @@ import {
     X
 } from '@/components/icons';
 import { APP_VERSION } from '@/config';
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import type { Act, ProseEntry, SceneBlueprint, Sequence, Story } from '@/types';
 
 export interface SidebarAudioSummary {
@@ -248,6 +248,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                             className={`nav-btn ${
                                 [
                                     'structure',
+                                    'board',
                                     'sequence_dashboard',
                                     'chapter_dashboard',
                                     'writer',
@@ -327,8 +328,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                         const parentAct = parseActNumber(
                                             seq.parent_act != null
                                                 ? seq.parent_act
-                                                : actForSequence(seq.number != null ? seq.number : seq.origIdx + 1),
-                                            actForSequence(seq.origIdx + 1)
+                                                : actForSequence(seq.number != null ? seq.number : seq.origIdx + 1, formOf(story)),
+                                            actForSequence(seq.origIdx + 1, formOf(story))
                                         );
                                         return parentAct === actNum;
                                     });

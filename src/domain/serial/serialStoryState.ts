@@ -4,6 +4,7 @@
  */
 
 import { isSeriesStory } from '@/domain/series/plan';
+import { storySequenceCount } from '@/domain/story/form';
 import type {
     ArcWindow,
     CastRotation,
@@ -143,9 +144,12 @@ function leavingNames(serial: SerialInfo): string[] {
     return serial.roster.filter((r) => r.status === 'active' && !staying.has(lower(r.name))).map((r) => r.name);
 }
 
-export function arcWindowOf(story: SerialStory, sequenceCount = 8): ArcWindow {
+export function arcWindowOf(
+    story: SerialStory,
+    sequenceCount = storySequenceCount(story)
+): ArcWindow {
     const first = story.serial.arc_first_episode;
-    const count = Math.max(1, Math.floor(sequenceCount) || 8) * perSequence(story.serial);
+    const count = Math.max(1, Math.floor(sequenceCount) || storySequenceCount(story)) * perSequence(story.serial);
     return { startsAt: first, endsAt: first + count - 1, leaving: leavingNames(story.serial) };
 }
 

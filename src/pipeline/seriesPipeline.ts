@@ -33,6 +33,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { storySequenceCount } from '@/domain/story/form';
 
 const ARCHITECT_OUTPUT_FORMAT = `<output_format_description>
 FORMATTING DIRECTIVE: Return the series plan strictly as XML tags.
@@ -173,7 +174,7 @@ ${ARCHITECT_OUTPUT_FORMAT}`;
     });
     const bookPlan = parsed.plan.books.find((b) => b.book_number === book) || null;
     const capped = capOpenThreads(parsed.threads, limits.maxOpen, book);
-    const sequenceCount = asArray(story.sequences).length || 8;
+    const sequenceCount = asArray(story.sequences).length || storySequenceCount(story);
     const threads = allocateThreadBeats(planThreadsForBook(capped, bookPlan, book, cast, limits), sequenceCount);
     const vault = materializeSeriesSecrets(story.secret_vault, parsed.plan, book);
 
@@ -204,7 +205,7 @@ export function applySeriesAfterArc(story: PipelineStory): PipelineStory {
     if (!isSeriesStory(story as Partial<Story>)) return story;
     const s = story as Partial<Story> & { series: SeriesInfo };
     const book = s.series.book_number;
-    const sequenceCount = asArray(s.sequences).length || 8;
+    const sequenceCount = asArray(s.sequences).length || storySequenceCount(s);
     const bound = bindSeriesThreads(normalizeOpenThreads(s.open_threads, book), asArray(s.threads));
     return {
         ...story,

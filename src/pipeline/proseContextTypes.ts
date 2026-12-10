@@ -98,6 +98,8 @@ export interface BuildProseContextParams {
     actData?: (Act & Record<string, unknown>) | null;
     activeCast?: ProseContextCastMember[];
     loreContext?: string | Array<{ text?: string; detail?: string }>;
+    /** Earlier scenes that bear on this one, already formatted (pipeline/sceneRecall). */
+    recalledScenes?: string;
     previousScene?: (SceneBlueprint & Record<string, unknown>) | null;
     previousSceneProseText?: string | null;
     enableNarrativeLenses?: boolean;
