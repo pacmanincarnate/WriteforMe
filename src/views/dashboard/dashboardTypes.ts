@@ -324,3 +324,31 @@ export interface DashboardViewProps {
     requestConfirm: (opts: DashboardRequestConfirmOptions) => unknown;
     showToast: (msg: string, type?: string) => void;
 }
+
+/**
+ * Props for DashboardEpistemicPanel. Lives here (not in the panel module) so the
+ * panel's split products can Pick<> from it without an import-x cycle.
+ */
+export interface DashboardEpistemicPanelProps {
+    story: DashboardStory;
+    setStory: (updaterOrValue: DashboardStory | ((prev: DashboardStory) => DashboardStory)) => void;
+    isInspectorMode: boolean;
+    epistemicViewTab: string;
+    setEpistemicViewTab: (tab: string) => void;
+    epistemicScrubberCoord: string;
+    setEpistemicScrubberCoord: (coord: string) => void;
+    epistemicFilterChar: string;
+    setEpistemicFilterChar: (charId: string) => void;
+    epistemicSearchQuery: string;
+    setEpistemicSearchQuery: (query: string) => void;
+    setEditingPropModal: (modalState: Record<string, unknown>) => void;
+    setEditingBeliefModal: (modalState: Record<string, unknown>) => void;
+    handleDeleteProposition: (propId: string) => void;
+    handleInvalidateBelief: (belief: DashboardEpistemicBeliefEdge, coord: string) => void;
+    retroactivelyInjectClue: (
+        secretId: string | undefined,
+        clueIdx: number,
+        currentStory: DashboardStory
+    ) => void | Promise<void>;
+    openEditModal: (title: string, initialVal: string, onSave: (val: string) => void) => void;
+}
