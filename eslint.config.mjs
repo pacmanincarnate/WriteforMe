@@ -94,7 +94,6 @@ export default tseslint.config(
             'src/hooks/useAudioProduction.ts',
             'src/hooks/useModelCatalog.ts',
             'src/hooks/useReaderController.ts',
-            'src/hooks/useStoryImages.ts',
             'src/hooks/useTtsPlayback.ts',
             'src/hooks/useVoiceManagement.ts',
             'src/views/dashboard/DashboardEpistemicPanel.tsx',
