@@ -91,7 +91,6 @@ export default tseslint.config(
             'src/components/cards/SceneRow.tsx',
             'src/components/cover/StylizedBlankCover.tsx',
             'src/components/layout/StudioSidebar.tsx',
-            'src/hooks/useTtsPlayback.ts',
             'src/views/dashboard/DashboardEpistemicPanel.tsx',
             'src/views/dashboard/DashboardFolioSidebar.tsx',
             'src/views/dashboard/DashboardView.tsx',
