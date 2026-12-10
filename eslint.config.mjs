@@ -92,7 +92,6 @@ export default tseslint.config(
             'src/components/cover/StylizedBlankCover.tsx',
             'src/components/layout/StudioSidebar.tsx',
             'src/hooks/useAudioProduction.ts',
-            'src/hooks/useModelCatalog.ts',
             'src/hooks/useReaderController.ts',
             'src/hooks/useTtsPlayback.ts',
             'src/hooks/useVoiceManagement.ts',
