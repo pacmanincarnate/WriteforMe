@@ -4,7 +4,7 @@
  * scene illustrations, and EPUB 3.0 scene audio drama MP3 embedding.
  */
 
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import type { SceneAudioRecord } from '@/services/storage';
 import type { Sequence } from '@/types';
 import { escapeXml, parseMarkdown } from '@/utils';
@@ -50,7 +50,7 @@ export function buildActChapters(
             (seq) =>
                 parseActNumber(
                     seq.parent_act,
-                    actForSequence(Number(seq.number) || seq.origIdx + 1)
+                    actForSequence(Number(seq.number) || seq.origIdx + 1, formOf(story))
                 ) === actNum
         );
         if (actSequences.length === 0) return;

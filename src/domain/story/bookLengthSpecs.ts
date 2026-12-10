@@ -3,7 +3,9 @@
  * Novel length control constants, book-type specs, length interfaces, and pure word measurement.
  */
 
-import type { ProseEntry, SceneBlueprint, Story } from '@/types';
+import type { ProseEntry, SceneBlueprint, Story, StoryForm } from '@/types';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import { formOf, formSequenceCount } from './form';
 
 export interface BookTypeSpec {
     label: string;
@@ -21,7 +23,6 @@ export const LENGTH_CONTROL = {
         full_length: { label: 'Full Length', words: 100000, sceneFloor: 3 },
         epic: { label: 'Epic', words: 200000, sceneFloor: 4 }
     } as Record<string, BookTypeSpec>,
-    SEQUENCE_WEIGHTS: [0.1, 0.11, 0.13, 0.15, 0.13, 0.14, 0.15, 0.09],
     DEADBAND: 0.03,
     KP: 0.7,
     MAX_HORIZON_SHARE: 0.4,
@@ -102,6 +103,16 @@ export interface StoryProgressMetrics {
 }
 
 /**
+ * A book type's scene floor is set per sequence of the default form. A form with more sequences
+ * gets a lower floor per sequence and one with fewer gets a higher one, so the floor for the
+ * whole story stays the same. Never under 1.
+ */
+export function scaledSceneFloor(sceneFloor: number, form: StoryForm): number {
+    const scale = formSequenceCount(DEFAULT_STORY_FORM) / formSequenceCount(form);
+    return Math.max(1, Math.round(sceneFloor * scale));
+}
+
+/**
  * Pure measurement function: scans story prose without mutating state.
  */
 export function measureNovelLength(
@@ -111,15 +122,16 @@ export function measureNovelLength(
     const excludeId = options.excludeSceneId || null;
     let wordsWritten = 0;
     let scenesWritten = 0;
-    const perSequenceWords = [0, 0, 0, 0, 0, 0, 0, 0];
-    const perSequenceScenes = [0, 0, 0, 0, 0, 0, 0, 0];
-    const perSequenceUnwritten = [0, 0, 0, 0, 0, 0, 0, 0];
+    const seqCount = formSequenceCount(formOf(story));
+    const perSequenceWords: number[] = new Array(seqCount).fill(0);
+    const perSequenceScenes: number[] = new Array(seqCount).fill(0);
+    const perSequenceUnwritten: number[] = new Array(seqCount).fill(0);
     let biasRatio = LENGTH_CONTROL.BIAS_SEED;
 
     const scenesMap = (story?.scenes || {}) as Record<string, SceneBlueprint[]>;
     const proseMap = (story?.prose || {}) as Record<string, ProseEntry | string>;
 
-    for (let sq = 0; sq < 8; sq++) {
+    for (let sq = 0; sq < seqCount; sq++) {
         const seqScenes = scenesMap[`${sq}`] || scenesMap[sq] || [];
         if (Array.isArray(seqScenes)) {
             seqScenes.forEach((sc, scIdx) => {

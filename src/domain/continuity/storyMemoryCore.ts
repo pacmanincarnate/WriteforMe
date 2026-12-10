@@ -4,13 +4,9 @@
  * deterministic zero-LLM fallback scene deltas.
  */
 
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import { actForSequence, parseActNumber } from '@/domain/story';
-import type {
-    StoryMemory,
-    StoryMemoryActEntry,
-    StoryMemorySceneEntry,
-    StoryMemorySequenceEntry
-} from '@/types';
+import type { StoryForm, StoryMemory, StoryMemoryActEntry, StoryMemorySceneEntry, StoryMemorySequenceEntry } from '@/types';
 
 /** Word-count threshold above which an unstructured `story_so_far` is flagged as needing compression. */
 export const STORY_SO_FAR_BLOATED_WORD_THRESHOLD = 1200;
@@ -24,8 +20,32 @@ export function createEmptyStoryMemory(): StoryMemory {
     };
 }
 
-/** Normalizes and shallow-clones any partial or legacy `story_memory` object safely. */
-export function ensureStoryMemory(raw: unknown): StoryMemory {
+/** The optional fields scene recall ranks by, cleaned; absent ones are left off the entry. */
+export function sceneRecallFields(
+    entry: Record<string, unknown>
+): Pick<StoryMemorySceneEntry, 'importance' | 'characters' | 'place'> {
+    const out: Pick<StoryMemorySceneEntry, 'importance' | 'characters' | 'place'> = {};
+    const importance = Number(entry.importance);
+    if (Number.isFinite(importance) && importance >= 1) {
+        out.importance = Math.min(10, Math.round(importance));
+    }
+    if (Array.isArray(entry.characters)) {
+        const names = entry.characters
+            .filter((c): c is string => typeof c === 'string')
+            .map((c) => c.trim())
+            .filter(Boolean);
+        if (names.length > 0) out.characters = names;
+    }
+    if (typeof entry.place === 'string' && entry.place.trim()) out.place = entry.place.trim();
+    return out;
+}
+
+/**
+ * Normalizes and shallow-clones any partial or legacy `story_memory` object safely. `form` is
+ * only read for a stored sequence entry that has lost its act; callers that hold the story
+ * pass `formOf(story)`.
+ */
+export function ensureStoryMemory(raw: unknown, form: StoryForm = DEFAULT_STORY_FORM): StoryMemory {
     if (!raw || typeof raw !== 'object') {
         return createEmptyStoryMemory();
     }
@@ -63,7 +83,7 @@ export function ensureStoryMemory(raw: unknown): StoryMemory {
         sequences[k] = {
             seqIdx,
             seqNumber,
-            parentAct: Number(entry.parentAct) || actForSequence(seqNumber),
+            parentAct: Number(entry.parentAct) || actForSequence(seqNumber, form),
             title: typeof entry.title === 'string' ? entry.title : '',
             summary,
             sceneCount: Number(entry.sceneCount) || 0,
@@ -94,7 +114,8 @@ export function ensureStoryMemory(raw: unknown): StoryMemory {
                     : `${seqIdx + 1}.${sceneIdx + 1}`,
             title: typeof entry.title === 'string' ? entry.title : `Scene ${seqIdx + 1}.${sceneIdx + 1}`,
             synopsis,
-            updatedAt: Number(entry.updatedAt) || 0
+            updatedAt: Number(entry.updatedAt) || 0,
+            ...sceneRecallFields(entry)
         };
     });
 
@@ -140,13 +161,14 @@ export function extractProseText(entry: unknown): string {
     return '';
 }
 
-/** Resolves a sequence's parent Act number consistently with the 8-sequence model. */
+/** Resolves a sequence's parent Act number, falling back to the act the story's form puts it in. */
 export function resolveSequenceParentAct(
     seq: Record<string, unknown> | undefined,
-    sequenceIndex: number
+    sequenceIndex: number,
+    form: StoryForm
 ): number {
     const seqNumber = Number(seq?.number) || sequenceIndex + 1;
-    const fallback = actForSequence(seqNumber);
+    const fallback = actForSequence(seqNumber, form);
     return parseActNumber(seq?.parent_act != null ? seq.parent_act : fallback, fallback);
 }
 

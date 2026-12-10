@@ -5,7 +5,7 @@
 
 import type { CastMember } from '@/types';
 import { escapeRegExp, extractTag } from '@/utils';
-import { parseActNumber } from '@/domain/story';
+import { actSequenceRange, formOf, parseActNumber } from '@/domain/story';
 
 export interface CompletenessContext {
     core_thematic_argument?: string;
@@ -24,7 +24,7 @@ export interface CompletenessReport {
     repairs: string[];
 }
 
-/** Ensures all 3 acts include the 5 required mandate headings and `<thread_statuses_at_end>` coverage. */
+/** Ensures every act includes the 5 required mandate headings and `<thread_statuses_at_end>` coverage. */
 export function ensureActOutputCompleteness(
     rawOutput: unknown,
     storyContext: CompletenessContext = {}
@@ -35,11 +35,19 @@ export function ensureActOutputCompleteness(
 
     let updatedOutput = rawOutput;
     const repairs: string[] = [];
+    const form = formOf(storyContext);
+    /** The form's act with this number; a number past the end is the last act. */
+    const formAct = (num: number) =>
+        form.acts[Math.min(form.acts.length, Math.max(1, num)) - 1];
+    /** 1 for the opening act, 3 for the last act, 2 for every act between. */
+    const actSlot = (num: number): number =>
+        num >= form.acts.length ? 3 : num <= 1 ? 1 : 2;
     const requiredHeadings = [
         {
             key: 'THEMATIC & STRUCTURAL FUNCTION',
-            regex: /\*\*THEMATIC\s*(?:&|AND)\s*STRUCTURAL\s*FUNCTION:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*THEMATIC\s*(?:&amp;|&|AND)\s*STRUCTURAL\s*FUNCTION:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 const theme = storyContext.core_thematic_argument || 'the central thematic argument';
                 if (actNum === 1)
                     return `- **THEMATIC & STRUCTURAL FUNCTION:** Establish Todorov equilibrium and initial status quo, introducing the central thematic argument: "${theme}". Act I maps the disruptions that shatter the opening balance and commit the characters to the core conflict.`;
@@ -50,19 +58,23 @@ export function ensureActOutputCompleteness(
         },
         {
             key: 'DRAMATIC ARC & PACING CURVES',
-            regex: /\*\*DRAMATIC\s*ARC\s*(?:&|AND)\s*PACING\s*CURVES:\*\*/i,
-            synthesize: (actNum: number) => {
-                if (actNum === 1)
-                    return `- **DRAMATIC ARC & PACING CURVES:** Pacing opens with atmospheric orientation (Sequence 1) before the inciting incident forces irreversible lock-in (Sequence 2) at the Act I break.`;
-                if (actNum === 2)
-                    return `- **DRAMATIC ARC & PACING CURVES:** Pacing moves through the New World (Sequence 3), crests at the major Midpoint shift (Sequence 4), navigates the fallout (Sequence 5), and plunges into the Dark Night (Sequence 6).`;
-                return `- **DRAMATIC ARC & PACING CURVES:** Pacing accelerates through the climactic confrontation (Sequence 7) toward the resonant denouement and transformed resolution (Sequence 8).`;
+            regex: /\*\*DRAMATIC\s*ARC\s*(?:&amp;|&|AND)\s*PACING\s*CURVES:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
+                const act = formAct(num);
+                const path = act.sequences
+                    .map((seq) => `${seq.function} (Sequence ${seq.number})`)
+                    .join(', then ');
+                if (actNum === 3)
+                    return `- **DRAMATIC ARC & PACING CURVES:** Pacing accelerates through ${path} toward the resonant denouement and transformed resolution.`;
+                return `- **DRAMATIC ARC & PACING CURVES:** Pacing moves through ${path}, to an irreversible turn at the act break.`;
             }
         },
         {
             key: 'THREAD PROGRESSION & CONVERGENCE',
-            regex: /\*\*THREAD\s*PROGRESSION\s*(?:&|AND)\s*CONVERGENCE:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*THREAD\s*PROGRESSION\s*(?:&amp;|&|AND)\s*CONVERGENCE:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 const threadNames =
                     (storyContext.threads || []).map((t) => `${t.id} (${t.name})`).join(', ') ||
                     'primary and secondary threads';
@@ -75,8 +87,9 @@ export function ensureActOutputCompleteness(
         },
         {
             key: 'CHARACTER & PSYCHOLOGICAL JOURNEY',
-            regex: /\*\*CHARACTER\s*(?:&|AND)\s*PSYCHOLOGICAL\s*JOURNEY:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*CHARACTER\s*(?:&amp;|&|AND)\s*PSYCHOLOGICAL\s*JOURNEY:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 const leadChar =
                     storyContext.cast && storyContext.cast[0]
                         ? storyContext.cast[0].name
@@ -96,10 +109,11 @@ export function ensureActOutputCompleteness(
         },
         {
             key: 'ANTICIPATED ISSUES & CRITICAL CONSTRAINTS',
-            regex: /\*\*ANTICIPATED\s*ISSUES\s*(?:&|AND)\s*CRITICAL\s*CONSTRAINTS:\*\*/i,
-            synthesize: (actNum: number) => {
+            regex: /\*\*ANTICIPATED\s*ISSUES\s*(?:&amp;|&|AND)\s*CRITICAL\s*CONSTRAINTS:\*\*/i,
+            synthesize: (num: number) => {
+                const actNum = actSlot(num);
                 if (actNum === 1)
-                    return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against exposition heavy pacing; ensure Sequence 1 and 2 establish immediate active stakes without informational stagnation.`;
+                    return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against exposition heavy pacing; ensure ${actSequenceRange(formAct(num))} establish immediate active stakes without informational stagnation.`;
                 if (actNum === 2)
                     return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against the saggy middle; ensure the Midpoint shift fundamentally alters the nature of the protagonist's struggle and raises irreversible stakes.`;
                 return `- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Guard against anti-climactic resolution; ensure the climactic climax demands genuine sacrifice and every active thread earns its payoff.`;

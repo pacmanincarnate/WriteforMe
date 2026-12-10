@@ -5,7 +5,7 @@
  */
 
 import { isModelStop } from '@/services/llm';
-import { STORAGE_KEYS } from '@/config';
+import { DEFAULT_STORY_FORM_ID, STORAGE_KEYS } from '@/config';
 import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
@@ -38,7 +38,9 @@ import {
     parseStructuredGenre,
     parseStructuredStyle,
     parseStructuredTone,
-    readRememberedNarration
+    readRememberedNarration,
+    formOf,
+    STORY_FORM_AUTO
 } from '@/domain/story';
 import {
     createSeriesOpener,
@@ -55,7 +57,7 @@ import {
 } from '@/domain/series';
 import { createSerialInfo, formatSerialCastBlock } from '@/domain/serial';
 import { PROMPTS } from '@/prompts';
-import { logStore, storyStore } from '@/services/storage';
+import { logStore, storyFormById, storyStore } from '@/services/storage';
 import { isLocalProvider, type CastMember, type LoreItem, type Story } from '@/types';
 import {
     decodeXmlEntities,
@@ -163,6 +165,7 @@ export async function createStoryEntityFromSetup(
         setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
             ? (setupDraft.inputContentPreset as ContentPreset)
             : null;
+    const capturedForm = storyFormById(setupDraft.inputStoryForm || '');
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';
@@ -199,6 +202,11 @@ export async function createStoryEntityFromSetup(
         concept: conceptToUse,
         author_note: capturedAuthorNote,
         ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
+        // The story keeps its own copy of the form, so a later change to the bank does not reshape it.
+        ...(capturedForm && capturedForm.id !== DEFAULT_STORY_FORM_ID
+            ? { form: structuredClone(capturedForm) }
+            : {}),
+        ...(setupDraft.inputStoryForm === STORY_FORM_AUTO ? { form_choice: STORY_FORM_AUTO } : {}),
         lore: rawUploadChunks,
         threads: [
             {
@@ -1487,7 +1495,11 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
                         castList: initCastList,
                         genOutput
                     }),
-                parserFn: (text) => parseStoryArcXml(text) as unknown as Record<string, unknown>,
+                parserFn: (text) =>
+                    parseStoryArcXml(text, formOf(ctx.getStory())) as unknown as Record<
+                        string,
+                        unknown
+                    >,
                 modelSize: 'dev',
                 spawningContext: 'Story Arc planning'
             });

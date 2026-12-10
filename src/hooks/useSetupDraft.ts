@@ -22,7 +22,8 @@ export const SETUP_DRAFT_STORAGE_KEYS = {
     seriesTitle: STORAGE_KEYS.draftSeriesTitle,
     serial: STORAGE_KEYS.draftSerial,
     serialRotation: STORAGE_KEYS.draftSerialRotation,
-    contentPreset: STORAGE_KEYS.draftContentPreset
+    contentPreset: STORAGE_KEYS.draftContentPreset,
+    storyForm: STORAGE_KEYS.draftStoryForm
 } as const;
 
 export type SetupWritingMode = WritingModeId;
@@ -62,6 +63,9 @@ export interface UseSetupDraftResult {
     setInputSerialRotation: Dispatch<SetStateAction<SetupSerialRotation>>;
     inputContentPreset: SetupContentPreset;
     setInputContentPreset: (preset: string) => void;
+    /** The id of the story form picked from the bank; '' is the default form. */
+    inputStoryForm: string;
+    setInputStoryForm: Dispatch<SetStateAction<string>>;
     /** Puts every field back to its default and removes the stored draft. */
     resetSetupDraftFields: () => void;
 }
@@ -124,6 +128,13 @@ export function useSetupDraft(): UseSetupDraftResult {
         persistDraftText(SETUP_DRAFT_STORAGE_KEYS.contentPreset, inputContentPreset);
     }, [inputContentPreset]);
 
+    const [inputStoryForm, setInputStoryForm] = useState(() =>
+        readDraftString(SETUP_DRAFT_STORAGE_KEYS.storyForm)
+    );
+    useEffect(() => {
+        persistDraftText(SETUP_DRAFT_STORAGE_KEYS.storyForm, inputStoryForm);
+    }, [inputStoryForm]);
+
     useEffect(() => {
         persistDraftText(SETUP_DRAFT_STORAGE_KEYS.title, inputTitle);
     }, [inputTitle]);
@@ -167,6 +178,7 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputSerial(false);
         setInputSerialRotation('anchored');
         setContentPreset('');
+        setInputStoryForm('');
         try {
             for (const key of Object.values(SETUP_DRAFT_STORAGE_KEYS)) localStorage.removeItem(key);
         } catch {
@@ -197,6 +209,8 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputSerialRotation,
         inputContentPreset,
         setInputContentPreset,
+        inputStoryForm,
+        setInputStoryForm,
         resetSetupDraftFields
     };
 }

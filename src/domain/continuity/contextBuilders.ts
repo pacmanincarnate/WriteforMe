@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @module domain/continuity/contextBuilders
  * Scene/sequence context formatters, boundary guards, and Archivist blueprint context.
  */

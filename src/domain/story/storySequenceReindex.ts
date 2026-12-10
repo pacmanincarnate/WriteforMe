@@ -3,27 +3,21 @@
  * Sequence-to-act defaults, act number parsing, and immutable sequence insert/delete reindexing.
  */
 
-import type { Story } from '@/types';
-
-export const SEQUENCE_DEFAULT_FUNCTIONS: readonly string[] = [
-    'Status Quo & Inciting Disruption',
-    'Predicament, Resistance & Lock-In',
-    'First Attempt & Early Friction',
-    'Escalating Tests & Midpoint Shift',
-    'Proactive Push & Counter-Pressure',
-    'Compounding Fallout & Lowest Point',
-    'Regroup, Renewed Resolve & Climax Threshold',
-    'Climax & Resonant Resolution'
-];
-
-export const SEQUENCE_ACT_MAP: readonly number[] = [1, 1, 2, 2, 2, 2, 3, 3];
+import type { Story, StoryForm } from '@/types';
+import { formActForSequence, formOf, formSequence } from './form';
 
 /**
- * Single source of truth for inferring a sequence's act when `parent_act` is absent.
- * Takes the 1-based sequence number; sequences beyond the 8-sequence model default to Act 3.
+ * Single source of truth for inferring a sequence's act when `parent_act` is absent. Takes the
+ * 1-based sequence number and the story's form (`formOf(story)`); a number past the end of the
+ * form belongs to its last act.
  */
-export function actForSequence(seqNumber: number): number {
-    return SEQUENCE_ACT_MAP[seqNumber - 1] || 3;
+export function actForSequence(seqNumber: number, form: StoryForm): number {
+    return formActForSequence(form, seqNumber);
+}
+
+/** What the form says a sequence is for, or a plain "Sequence N" past the end of the form. */
+export function defaultSequenceFunction(seqNumber: number, form: StoryForm): string {
+    return formSequence(form, seqNumber)?.function || `Sequence ${seqNumber}`;
 }
 
 /** Parses and normalizes act numbers from integers, strings, or Roman numerals. */
@@ -62,15 +56,17 @@ export function reindexStoryForSequenceInsert<T extends Partial<Story> & Record<
     const sequences: Array<Record<string, unknown> & { parent_act: number }> = original.map((seq, idx) => ({
         ...seq,
         parent_act: parseActNumber(
-            seq.parent_act != null ? seq.parent_act : actForSequence(idx + 1),
-            actForSequence(idx + 1)
+            seq.parent_act != null ? seq.parent_act : actForSequence(idx + 1, formOf(story)),
+            actForSequence(idx + 1, formOf(story))
         )
     }));
     sequences.splice(insertIdx, 0, {
         ...newSequence,
         parent_act: parseActNumber(
-            newSequence.parent_act != null ? newSequence.parent_act : actForSequence(insertIdx + 1),
-            actForSequence(insertIdx + 1)
+            newSequence.parent_act != null
+                ? newSequence.parent_act
+                : actForSequence(insertIdx + 1, formOf(story)),
+            actForSequence(insertIdx + 1, formOf(story))
         )
     });
 
@@ -133,7 +129,7 @@ export function reindexStoryForSequenceDelete<T extends Partial<Story> & Record<
     }
     const sequences = original.map((seq, idx) => ({
         ...seq,
-        parent_act: parseActNumber(seq.parent_act, actForSequence(idx + 1))
+        parent_act: parseActNumber(seq.parent_act, actForSequence(idx + 1, formOf(story)))
     }));
     sequences.splice(deleteIdx, 1);
 

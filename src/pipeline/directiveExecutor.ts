@@ -34,7 +34,7 @@ import {
     type AppliedSurgicalEdit
 } from '@/domain/editing';
 import {
-    actForSequence,
+    actForSequence, formOf,
     appendPersistedMandate,
     canonicalizeModalityHand,
     isActionBlockedByProtection,
@@ -1025,10 +1025,10 @@ export async function executeDirectivePlan(
                     const parentAct = actIdx + 1;
                     const sequences = asArray<Record<string, unknown>>(currentStory.sequences);
                     const firstIdx = sequences.findIndex(
-                        (seq, idx) => Number(seq.parent_act || actForSequence(idx + 1)) >= parentAct
+                        (seq, idx) => Number(seq.parent_act || actForSequence(idx + 1, formOf(currentStory))) >= parentAct
                     );
                     const nextActIdx = sequences.findIndex(
-                        (seq, idx) => Number(seq.parent_act || actForSequence(idx + 1)) > parentAct
+                        (seq, idx) => Number(seq.parent_act || actForSequence(idx + 1, formOf(currentStory))) > parentAct
                     );
                     const startIdx = firstIdx === -1 ? sequences.length : firstIdx;
                     const endIdx = nextActIdx === -1 ? sequences.length : nextActIdx;

@@ -3,7 +3,7 @@
  * Coordinate-scoped character history and story-event timeline parsing, rendering, and rollback.
  */
 
-import type { CastDetails, CastMember, CastTimelineEntry } from '@/types';
+import type { CastDetails, CastEventsDigest, CastMember, CastTimelineEntry } from '@/types';
 
 export type CastTimelineField = 'history' | 'story_events';
 
@@ -12,7 +12,7 @@ export interface CastTimelineStoryState {
     [key: string]: unknown;
 }
 
-function isBaselineOrUserCoord(coord: unknown): boolean {
+export function isBaselineOrUserCoord(coord: unknown): boolean {
     if (coord === 0 || coord === '0' || coord === '0.0' || coord === '0.0.0' || coord === '0-0') {
         return true;
     }
@@ -77,7 +77,7 @@ function parseCastTimelineCoord(coord: unknown): { sequence: number; scene: numb
     return { sequence: 1, scene: 1 };
 }
 
-function compareCastTimelineCoords(
+export function compareCastTimelineCoords(
     coordA: unknown,
     coordB: unknown,
     storyState?: CastTimelineStoryState
@@ -88,6 +88,18 @@ function compareCastTimelineCoords(
     if (a.sequence !== b.sequence) return a.sequence < b.sequence ? -1 : 1;
     if (a.scene !== b.scene) return a.scene < b.scene ? -1 : 1;
     return 0;
+}
+
+/** Marks the line that stands for a character's older, condensed story events. */
+export const EVENTS_DIGEST_PREFIX = '[So far]: ';
+const EVENTS_DIGEST_LINE = /^\s*\[So far\]:/i;
+
+/** The digest on `details`, when it is well formed. */
+export function eventsDigestOf(details: CastDetails | undefined | null): CastEventsDigest | undefined {
+    const d = details?.story_events_digest;
+    if (!d || typeof d !== 'object') return undefined;
+    if (typeof d.text !== 'string' || !d.text.trim() || typeof d.through !== 'string') return undefined;
+    return d;
 }
 
 export function parseLegacyTimelineLines(
@@ -103,6 +115,8 @@ export function parseLegacyTimelineLines(
     const legacyEntries: string[] = [];
 
     for (const line of raw.split(/\r?\n/)) {
+        // The digest line is rendered from `story_events_digest`, so it is neither baseline nor an entry.
+        if (field === 'story_events' && EVENTS_DIGEST_LINE.test(line)) continue;
         const match = markerRegex.exec(line);
         if (match) {
             const entryText = match[1].trim();
@@ -157,15 +171,25 @@ export const extractBaselineText = (
 export const renderCastTimelineText = (
     baseline: string,
     entries: ReadonlyArray<CastTimelineEntry>,
-    field: CastTimelineField
+    field: CastTimelineField,
+    digest?: CastEventsDigest
 ): string => {
     const cleanBase = typeof baseline === 'string' ? baseline.trim() : '';
     const prefix = field === 'history' ? '[New]: ' : '- ';
+    const useDigest = field === 'story_events' ? digest : undefined;
     const sorted = [...entries]
         .filter((e) => typeof e.text === 'string' && e.text.trim().length > 0)
+        // Events the digest already stands for are kept in the entries but not listed again.
+        .filter(
+            (e) =>
+                !useDigest ||
+                isBaselineOrUserCoord(e.coord) ||
+                compareCastTimelineCoords(e.coord, useDigest.through) > 0
+        )
         .sort((a, b) => compareCastTimelineCoords(a.coord, b.coord));
 
     const lines = sorted.map((e) => `${prefix}${e.text.trim()}`);
+    if (useDigest) lines.unshift(`${EVENTS_DIGEST_PREFIX}${useDigest.text.trim()}`);
     if (cleanBase && lines.length > 0) return `${cleanBase}\n${lines.join('\n')}`;
     if (cleanBase) return cleanBase;
     return lines.join('\n');
@@ -223,8 +247,19 @@ export const upsertCastTimelineEntry = (
 
     entries.sort((a, b) => compareCastTimelineCoords(a.coord, b.coord));
 
+    // An event written inside the span the digest covers (a rewritten scene) makes the digest stale.
+    const digest = eventsDigestOf(nextDetails);
+    if (
+        field === 'story_events' &&
+        digest &&
+        !isTargetBaselineOrUser &&
+        compareCastTimelineCoords(trimmedCoord, digest.through) <= 0
+    ) {
+        delete nextDetails.story_events_digest;
+    }
+
     nextDetails[entriesKey] = entries;
-    nextDetails[field] = renderCastTimelineText(baseline, entries, field);
+    nextDetails[field] = renderCastTimelineText(baseline, entries, field, eventsDigestOf(nextDetails));
     return nextDetails;
 };
 
@@ -279,7 +314,17 @@ export const rollbackCastTimelineToCoord = (
             storyState
         );
         nextDetails.story_event_entries = filteredEvents;
-        nextDetails.story_events = renderCastTimelineText(baselineEvents, filteredEvents, 'story_events');
+        // Rolling back to before the digest's last event drops it; the events it stood for return.
+        const digest = eventsDigestOf(nextDetails);
+        if (digest && compareCastTimelineCoords(digest.through, targetCoord, storyState) > 0) {
+            delete nextDetails.story_events_digest;
+        }
+        nextDetails.story_events = renderCastTimelineText(
+            baselineEvents,
+            filteredEvents,
+            'story_events',
+            eventsDigestOf(nextDetails)
+        );
     }
 
     return {

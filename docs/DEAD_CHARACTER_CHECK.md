@@ -27,7 +27,7 @@ The result is written to the pipeline log as "Dead Character Check".
 
 ## Turning it off
 
-Settings, Feature Options, "Dead Character Check". It is on by default, because a story where no one has died never makes the call.
+Settings, Pipeline, "Dead Character Check": Off, Flag (logged, no call, no rewrite) or Auto-Fix (`docs/CHECK_MODES.md`). It is Auto-Fix by default, because a story where no one has died never makes the call.
 
 ## Limits
 

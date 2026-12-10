@@ -222,7 +222,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
             title: "Assistant and service-desk voice",
             severity: "hard",
             match: "phrase",
-            note: "Hard ban in fiction narration. Conversational items ignore quoted character dialogue.",
+            note: "In fiction narration. Conversational items ignore quoted character dialogue.",
             items: [
                 "Great question", "I hope this helps", "Feel free to", "Certainly!",
                 "Absolutely!", "Of course!", "As an AI", "I'd be happy to",
@@ -305,7 +305,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
             title: "Custom User Rules",
             severity: "flag",
             match: "phrase",
-            note: "User-defined words and phrases (defaults to flag; switch to Hard if you want every hit rewritten).",
+            note: "User-defined words and phrases (Flag by default; Auto-Fix rewrites every hit).",
             items: []
         }
 ];

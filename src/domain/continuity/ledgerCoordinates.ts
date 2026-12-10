@@ -5,7 +5,7 @@
  */
 
 import { parseNum } from '@/utils';
-import { actForSequence } from '@/domain/story';
+import { actForSequence, formOf } from '@/domain/story';
 import type { BeliefEdgeLike, ContinuityStoryState, SceneCoordinates } from './ledgerTypes';
 
 /** Parses heterogeneous scene coordinate inputs into `{ act, sequence, scene }`. */
@@ -51,7 +51,7 @@ export function parseSceneCoordinates(
             const finalSeq = seq !== null ? seq : 1;
             const seqObj = (storyState.sequences || []).find((s) => s.number === finalSeq);
             const finalAct =
-                act !== null ? act : seqObj?.parent_act || actForSequence(finalSeq);
+                act !== null ? act : seqObj?.parent_act || actForSequence(finalSeq, formOf(storyState));
             return {
                 act: finalAct || 1,
                 sequence: finalSeq,
@@ -87,7 +87,7 @@ export function parseSceneCoordinates(
             return { act: 0, sequence: 0, scene: 0 };
         }
         const seqObj = (storyState.sequences || []).find((s) => s.number === seq);
-        const act = seqObj?.parent_act || actForSequence(seq);
+        const act = seqObj?.parent_act || actForSequence(seq, formOf(storyState));
         return { act: act || 1, sequence: seq, scene: scn };
     }
     const seqAndSceneMatch = str.match(/(?:Seq|Sequence)\s*(\d+)[,\s]+Scene\s*(\d+)/i);
@@ -95,7 +95,7 @@ export function parseSceneCoordinates(
         const seq = parseInt(seqAndSceneMatch[1], 10) || 1;
         const scn = parseInt(seqAndSceneMatch[2], 10) || 1;
         const seqObj = (storyState.sequences || []).find((s) => s.number === seq);
-        const act = seqObj?.parent_act || actForSequence(seq);
+        const act = seqObj?.parent_act || actForSequence(seq, formOf(storyState));
         return { act: act || 1, sequence: seq, scene: scn };
     }
     const actSceneMatch = str.match(/Act\s*(\d+)[,\s]+Scene\s*(\d+)/i);
@@ -108,7 +108,7 @@ export function parseSceneCoordinates(
     if (seqOnlyMatch) {
         const seq = parseInt(seqOnlyMatch[1], 10) || 1;
         const seqObj = (storyState.sequences || []).find((s) => s.number === seq);
-        const act = seqObj?.parent_act || actForSequence(seq);
+        const act = seqObj?.parent_act || actForSequence(seq, formOf(storyState));
         return { act: act || 1, sequence: seq, scene: 1 };
     }
     const actOnlyMatch = str.match(/^Act\s*(\d+)$/i);
@@ -125,7 +125,7 @@ export function parseSceneCoordinates(
             scn += 1;
         }
         const seqObj = (storyState.sequences || []).find((s) => s.number === seq);
-        const act = seqObj?.parent_act || actForSequence(seq);
+        const act = seqObj?.parent_act || actForSequence(seq, formOf(storyState));
         return { act: act || 1, sequence: seq, scene: scn };
     }
     const sceneMatch = str.match(/^(?:Scene\s*)?(\d+)$/i);

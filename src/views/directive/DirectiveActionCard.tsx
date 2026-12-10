@@ -8,7 +8,7 @@ import { Eye, EyeOff, SlidersHorizontal, Trash2 } from '@/components';
 import { groupNarrativeModesForSelect, resolveNarrativeModeId } from '@/config';
 import { locateNeedle } from '@/domain/editing';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildDirectiveActionPreview,
     getDirectiveActionScopeMeta,
     isActionBlockedByProtection,
@@ -554,7 +554,7 @@ export function DirectiveActionCard({
                                                         .map((seq, sIdx) =>
                                                             parseActNumber(
                                                                 seq.parent_act,
-                                                                actForSequence(sIdx + 1)
+                                                                actForSequence(sIdx + 1, formOf(story))
                                                             ) ===
                                                             parseInt(
                                                                 String(act.target_act_idx ?? 0),

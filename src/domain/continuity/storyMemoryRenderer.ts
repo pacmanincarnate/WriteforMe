@@ -3,7 +3,7 @@
  * Deterministic `story.story_so_far` rendering from the Telescoping Pyramid StoryMemory.
  */
 
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import {
     ensureStoryMemory,
     extractProseText,
@@ -51,7 +51,7 @@ export function renderStorySoFar(memoryInput: unknown, story: Record<string, unk
     // Collect all act numbers referenced by sequences, acts memory, or scene memory.
     const actSeqMap = new Map<number, number[]>();
     sequencesArr.forEach((seq, seqIdx) => {
-        const actNum = resolveSequenceParentAct(seq, seqIdx);
+        const actNum = resolveSequenceParentAct(seq, seqIdx, formOf(story));
         const arr = actSeqMap.get(actNum) || [];
         arr.push(seqIdx);
         actSeqMap.set(actNum, arr);
@@ -65,7 +65,7 @@ export function renderStorySoFar(memoryInput: unknown, story: Record<string, unk
         }
     });
     orphanSeqIndices.forEach((seqIdx) => {
-        const actNum = actForSequence(seqIdx + 1);
+        const actNum = actForSequence(seqIdx + 1, formOf(story));
         const arr = actSeqMap.get(actNum) || [];
         if (!arr.includes(seqIdx)) {
             arr.push(seqIdx);

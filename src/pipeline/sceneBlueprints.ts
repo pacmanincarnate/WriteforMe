@@ -4,15 +4,13 @@
  * Cross-Sequence Boundary Continuity Auditor, and Upstream Place Name Repair.
  */
 
+import { getFeatureOptions } from '@/stores';
 import { isModelStop } from '@/services/llm';
 import { markRestorePoint } from './restorePoint';
 import {
-    formatActiveActAndSequenceXml,
     inferNarrativeModeForScene,
     NARRATIVE_MODES,
-    resolveNarrativeActForSequence,
     resolveNarrativeModeId,
-    resolveNarrativeSequenceForIndex,
     STRUCTURAL_MODALITIES,
     type NarrativeModeDefinition
 } from '@/config';
@@ -33,7 +31,7 @@ import {
     extractCandidatePlaceNames as domainExtractCandidatePlaceNames
 } from '@/domain/slop';
 import {
-    actForSequence,
+    actForSequence, formOf,
     buildSceneCountTargetBlock,
     computeSequenceLengthPlan,
     formatLoreForPrompt,
@@ -43,7 +41,9 @@ import {
     parseValueShiftInput,
     resolveCharacter,
     sanitizeStoryContextForPosition,
-    scenePlannerBookendsBlock
+    scenePlannerBookendsBlock,
+    formatSceneCraftXml,
+    storySequenceCount
 } from '@/domain/story';
 import { applySerialSequencePlan, formatLongformSceneDirectives, planSerialSequence } from '@/domain/serial';
 import { isHiddenThisBook } from '@/domain/series';
@@ -110,7 +110,7 @@ export async function generateScenes(
             mode: 'novel',
             phase: 3,
             elementType: 'sequence',
-            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1)),
+            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1, formOf(storyToUse))),
             seqIdx,
             seqNumber: currentSeqNum,
             seqTitle: asString(currentSequence.title) || `Sequence ${seqIdx + 1}`,
@@ -689,7 +689,7 @@ export async function generateScenes(
             const liveSeqNum = Number(liveSequence.number || currentSeqNum);
             const sanitizedRosterStory = sanitizeStoryContextForPosition(
                 liveStoryForScenes as Partial<Story> & Record<string, unknown>,
-                Number(liveSequence.parent_act || actForSequence(liveSeqNum)),
+                Number(liveSequence.parent_act || actForSequence(liveSeqNum, formOf(liveStoryForScenes))),
                 liveSeqNum
             );
             const rosterCastList = asArray<CastMember & Record<string, unknown>>(sanitizedRosterStory.cast);
@@ -721,9 +721,12 @@ export async function generateScenes(
                     return `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}${extrasSuffix}`;
                 })
                 .join('\n')}\n</cast_roster>`;
-            const activeActDef = resolveNarrativeActForSequence(seqIdx, liveSeqs, liveSequence);
-            const activeSeqDef = resolveNarrativeSequenceForIndex(seqIdx, liveSeqs, liveSequence);
-            const activeActAndSeqXml = formatActiveActAndSequenceXml(activeActDef, activeSeqDef);
+            const activeActAndSeqXml = formatSceneCraftXml(
+                formOf(ctx.getStory()),
+                seqIdx,
+                liveSeqs,
+                liveSequence
+            );
             const sceneContinuityBlock = buildScenePlannerContinuityBlock(
                 liveStoryForScenes as ContinuityStoryState,
                 seqIdx,
@@ -757,7 +760,7 @@ ${sceneContinuityBlock}
 
 ${activeActAndSeqXml}
 
-${sequenceLoreBlock ? `${sequenceLoreBlock}\n\n` : ''}${epistemicPromptBlock}${formatLongformSceneDirectives(liveStoryForScenes, liveSeqNum, 'planner', liveSeqs.length || 8, undefined, serialPlan?.plans)}
+${sequenceLoreBlock ? `${sequenceLoreBlock}\n\n` : ''}${epistemicPromptBlock}${formatLongformSceneDirectives(liveStoryForScenes, liveSeqNum, 'planner', liveSeqs.length || storySequenceCount(liveStoryForScenes), undefined, serialPlan?.plans)}
 
 MANDATORY LORE, CAST & BOUNDARY CONTINUITY DIRECTIVES:
 1. Lore Grounding: Ground all scene settings, environments, factions, and institutional rules in the established world lore provided in <world_primer> and <relevant_lore>. Prioritize established locations and organizations from the world lore before inventing new ones.
@@ -878,11 +881,23 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
                     'review'
                 );
 
-                if (
-                    boundaryAuditRes &&
-                    /<continuity_status>\s*FAIL\s*<\/continuity_status>/i.test(boundaryAuditRes) &&
-                    /<corrected_scenes>/i.test(boundaryAuditRes)
-                ) {
+                const boundaryFailed =
+                    Boolean(boundaryAuditRes) &&
+                    /<continuity_status>\s*FAIL\s*<\/continuity_status>/i.test(boundaryAuditRes);
+                if (boundaryFailed && getFeatureOptions().reviewFlagOnly) {
+                    // Review set to Flag: the auditor's summary is logged and the plan is left as it is.
+                    ctx.logPipelineValidation(
+                        `Scene Boundary Continuity Audit (Sequence ${currentSeqNum})`,
+                        false,
+                        extractTag(boundaryAuditRes, 'audit_summary') || 'The auditor found a boundary continuity problem.',
+                        null,
+                        {
+                            tierName: 'Scene Planner',
+                            type: 'scene_boundary_flag',
+                            actionTaken: 'Flag only: the planned scenes are kept as written.'
+                        }
+                    );
+                } else if (boundaryFailed && /<corrected_scenes>/i.test(boundaryAuditRes)) {
                     const correctedSection =
                         extractTag(boundaryAuditRes, 'corrected_scenes') || boundaryAuditRes;
                     const correctedParsed = parseSceneBlueprints(correctedSection);
@@ -1115,7 +1130,7 @@ If ANY spatial contradiction, redundant first-meeting re-introduction, or next-s
             const nextMemory = pruneStoryMemoryForSequence(
                 prev.story_memory,
                 seqIdx,
-                resolveSequenceParentAct(currentSequence, seqIdx)
+                resolveSequenceParentAct(currentSequence, seqIdx, formOf(prev))
             );
             const nextSoFar = renderStorySoFar(nextMemory, {
                 ...prev,

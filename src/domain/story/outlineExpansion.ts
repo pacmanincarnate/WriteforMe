@@ -4,6 +4,7 @@
  */
 
 import { actForSequence, parseActNumber } from './storySequenceReindex';
+import { formOf } from './form';
 
 export type ExpandedSequences = Record<string, boolean>;
 
@@ -19,7 +20,7 @@ export function sequenceIndicesForAct(story: OutlineStory, actIdx: number): numb
     const indices: number[] = [];
     (story.sequences || []).forEach((seq, sIdx) => {
         const seqNum = Number(seq.number != null ? seq.number : sIdx + 1);
-        const fallbackAct = actForSequence(seqNum);
+        const fallbackAct = actForSequence(seqNum, formOf(story));
         if (parseActNumber(seq.parent_act != null ? seq.parent_act : fallbackAct, fallbackAct) === actNumber) {
             indices.push(sIdx);
         }

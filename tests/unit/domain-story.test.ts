@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import {
     actForSequence,
     buildCharacterArcsBlock,
@@ -240,9 +241,9 @@ describe('Story Domain: length', () => {
 
 describe('Story Domain: structure', () => {
     it('handles sequence act mapping, insert/delete reindexing, arcs, styles, sequences, and scenes', () => {
-        expect(actForSequence(1)).toBe(1);
-        expect(actForSequence(4)).toBe(2);
-        expect(actForSequence(8)).toBe(3);
+        expect(actForSequence(1, DEFAULT_STORY_FORM)).toBe(1);
+        expect(actForSequence(4, DEFAULT_STORY_FORM)).toBe(2);
+        expect(actForSequence(8, DEFAULT_STORY_FORM)).toBe(3);
 
         expect(parseActNumber(2)).toBe(2);
         expect(parseActNumber('Act III')).toBe(3);
@@ -281,11 +282,11 @@ describe('Story Domain: structure', () => {
         expect(loreText).toContain('Gate');
         expect(getAuthorNoteXml({ author_note: 'Keep scenes taut.' })).toContain('<author_note>');
 
-        const seqs = normalizeSequences([{ title: 'Opening', dramatic_question: 'Will she board?' }]);
+        const seqs = normalizeSequences([{ title: 'Opening', dramatic_question: 'Will she board?' }], DEFAULT_STORY_FORM);
         expect(seqs).toHaveLength(8);
         expect(seqs[0].number).toBe(1);
 
-        const xmlSeqs = parseSequencesXML('<sequences><sequence number="1"><title>Arrival</title><dramatic_question>Who waits?</dramatic_question></sequence></sequences>');
+        const xmlSeqs = parseSequencesXML('<sequences><sequence number="1"><title>Arrival</title><dramatic_question>Who waits?</dramatic_question></sequence></sequences>', DEFAULT_STORY_FORM);
         expect(xmlSeqs).toHaveLength(8);
         expect(xmlSeqs[0].title).toBe('Arrival');
 

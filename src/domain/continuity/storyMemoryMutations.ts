@@ -8,7 +8,8 @@ import type { StoryMemory, StoryMemorySceneEntry } from '@/types';
 import {
     ensureStoryMemory,
     extractProseText,
-    sanitizeScenePlotDelta
+    sanitizeScenePlotDelta,
+    sceneRecallFields
 } from './storyMemoryCore';
 
 /**
@@ -35,7 +36,10 @@ export function upsertSceneMemoryDelta(
             sceneNumber: entry.sceneNumber,
             title: entry.title,
             synopsis: cleanSynopsis,
-            updatedAt: Date.now()
+            updatedAt: Date.now(),
+            // A later upsert of the same scene (the Story So Far sync) keeps what the Archivist recorded.
+            ...sceneRecallFields((memory.scenes[entry.key] ?? {}) as unknown as Record<string, unknown>),
+            ...sceneRecallFields(entry as unknown as Record<string, unknown>)
         }
     };
 

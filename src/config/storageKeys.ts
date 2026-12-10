@@ -49,6 +49,7 @@ export const STORAGE_KEYS = {
     draftSerial: 'ellipsisprose_draft_serial',
     draftSerialRotation: 'ellipsisprose_draft_serial_rotation',
     draftContentPreset: 'ellipsisprose_draft_content_preset',
+    draftStoryForm: 'ellipsisprose_draft_story_form',
     draftSeriesOpener: 'ellipsisprose_draft_series_opener',
     draftSeriesTitle: 'ellipsisprose_draft_series_title',
     draftTitle: 'ellipsisprose_draft_title',
@@ -116,6 +117,7 @@ export const STORAGE_KEYS = {
     sidebarCollapsed: 'ellipsisprose_sidebar_collapsed',
     skippedUpdateKey: 'ellipsisprose_skipped_update_key',
     slopConfigV1: 'ellipsisprose_slop_config_v1',
+    savedStoryForms: 'ellipsisprose_saved_story_forms',
     story: 'ellipsisprose_story',
     theme: 'ellipsisprose_theme',
     uiScale: 'ellipsisprose_ui_scale',
@@ -161,6 +163,12 @@ export const IDB_DATABASES = {
     },
     vector: {
         name: 'EllipsisVectorStore',
+        version: 1,
+        stores: { vectors: 'vectors' }
+    },
+    /** Embeddings of scene notes, for scene recall. Same shape as `vector`; never cleared with lore. */
+    sceneVector: {
+        name: 'EllipsisSceneVectorStore',
         version: 1,
         stores: { vectors: 'vectors' }
     },

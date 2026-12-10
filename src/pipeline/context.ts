@@ -106,11 +106,14 @@ export interface PipelineRuntimeContext {
     setSelectedSequence?: (seqIdx: number | null) => void;
     setSelectedScene?: (sceneIdx: number | null) => void;
 
-    /** `options.goTo` names the view where the author acts on the message; see docs/TOASTS.md. */
+    /**
+     * `options.goTo` names the view where the author acts on the message; see docs/TOASTS.md.
+     * `actionLabel` with `onAction` puts one button on the toast, e.g. Undo.
+     */
     showToast: (
         message: string,
         variant?: 'success' | 'error' | 'info' | 'warning',
-        options?: { goTo?: string; durationMs?: number }
+        options?: { goTo?: string; durationMs?: number; actionLabel?: string; onAction?: () => void }
     ) => void;
     logPipelineValidation: (
         stageName: string,
@@ -185,6 +188,8 @@ export interface PipelineRuntimeContext {
         inputSerialRotation?: string;
         /** Content dial preset for the new story: 'restrained', 'mature', 'unflinching' or ''. */
         inputContentPreset?: string;
+        /** Id of the story form picked from the bank; '' or absent is the default form. */
+        inputStoryForm?: string;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;

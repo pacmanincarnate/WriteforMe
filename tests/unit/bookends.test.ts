@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    BOOKEND_ROUNDS,
     actPlannerBookendsBlock,
+    bookendsShape,
+    normalizeStoryForm,
     parseDestination,
     parseSpineEntries,
     scenePlannerBookendsBlock,
@@ -9,6 +10,7 @@ import {
     storyBookends,
     type StoryBookends
 } from '@/domain/story';
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import { clearBookends, planDestination, planSpine } from '@/pipeline/bookendPipeline';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { listEditablePrompts } from '@/prompts/overrides';
@@ -81,8 +83,72 @@ describe('reading the fixed points', () => {
     });
 
     it('anchors sequences 2 to 8 exactly once, ends first, and leaves sequence 1 alone', () => {
-        expect(BOOKEND_ROUNDS[0]).toEqual([8, 2]);
-        expect(BOOKEND_ROUNDS.flat().sort()).toEqual([2, 3, 4, 5, 6, 7, 8]);
+        const shape = bookendsShape(DEFAULT_STORY_FORM);
+        expect(shape).toMatchObject({ count: 8, first: 2, midpoint: 4 });
+        expect(shape.rounds).toEqual([[8, 2], [4], [7, 3], [6, 5]]);
+    });
+
+    it('takes the fixed points of another form from its roles', () => {
+        const form = normalizeStoryForm({
+            id: 'test',
+            name: 'Test',
+            version: 1,
+            chosen_by: 'writer',
+            acts: [3, 6, 3].map((size, act) => ({
+                number: act + 1,
+                title: `Part ${act + 1}`,
+                function: '',
+                sequences: Array.from({ length: size }, (_, i) => ({
+                    number: 0,
+                    title: `Beat ${act}-${i}`,
+                    function: `Beat ${act}-${i}`,
+                    weight: 1,
+                    ...(act === 0 && i === 0 ? { role: 'status_quo' as const } : {}),
+                    ...(act === 0 && i === 2 ? { role: 'inciting' as const } : {}),
+                    ...(act === 1 && i === 3 ? { role: 'midpoint' as const } : {})
+                }))
+            }))
+        });
+        const shape = bookendsShape(form);
+        expect(shape).toMatchObject({ count: 12, first: 3, midpoint: 7 });
+        expect(shape.rounds[0]).toEqual([12, 3]);
+        expect(shape.rounds[1]).toEqual([7]);
+        expect(shape.rounds.flat().sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+
+        const story = { form, bookends: bookends() };
+        expect(sequencePlannerBookendsBlock(story)).toContain('Sequences 1–2 are not anchored');
+        expect(sequencePlannerBookendsBlock(story)).toContain('Sequence 7 ends on <midpoint>');
+        expect(scenePlannerBookendsBlock(story, 1)).toContain('STATUS QUO DIRECTIVE');
+        expect(scenePlannerBookendsBlock(story, 7)).toContain('This sequence ends on the midpoint');
+    });
+
+    it('anchors every sequence of a form that opens on its first turn', () => {
+        const form = normalizeStoryForm({
+            id: 'test',
+            name: 'Test',
+            version: 1,
+            chosen_by: 'writer',
+            acts: [
+                {
+                    number: 1,
+                    title: 'All',
+                    function: '',
+                    sequences: ['a', 'b', 'c'].map((t, i) => ({
+                        number: 0,
+                        title: t,
+                        function: t,
+                        weight: 1,
+                        ...(i === 0 ? { role: 'inciting' as const } : {})
+                    }))
+                }
+            ]
+        });
+        const shape = bookendsShape(form);
+        expect(shape.first).toBe(1);
+        expect(shape.rounds.flat().sort()).toEqual([1, 2, 3]);
+        expect(sequencePlannerBookendsBlock({ form, bookends: bookends() })).not.toContain(
+            'STATUS QUO DIRECTIVE'
+        );
     });
 
     it('still reads the first version of the reply', () => {
@@ -154,7 +220,7 @@ describe('planning the bookends', () => {
     beforeEach(() => vi.clearAllMocks());
 
     it('fixes the destination, then anchors the sequences from the ends inward', async () => {
-        const { ctx, prompts, story } = context([DESTINATION_REPLY, ...BOOKEND_ROUNDS.map(spineReply)]);
+        const { ctx, prompts, story } = context([DESTINATION_REPLY, ...bookendsShape(DEFAULT_STORY_FORM).rounds.map(spineReply)]);
         expect(await planDestination(ctx)).not.toBeNull();
         expect(storyBookends(story())?.spine).toEqual([]);
 

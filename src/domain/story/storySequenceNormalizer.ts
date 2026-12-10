@@ -1,15 +1,16 @@
 /**
  * @module domain/story/storySequenceNormalizer
- * 8-sequence Frank Daniel normalization, XML sequence parser, and intentional override normalization.
+ * Form-driven sequence normalization, XML sequence parser, and intentional override normalization.
  */
 
-import type { Sequence } from '@/types';
+import type { Sequence, StoryForm } from '@/types';
 import { extractTag, extractTagList } from '@/utils';
 import {
-    SEQUENCE_DEFAULT_FUNCTIONS,
     actForSequence,
+    defaultSequenceFunction,
     parseActNumber
 } from './storySequenceReindex';
+import { formSequenceCount, type SequenceBatch } from './form';
 
 export interface ThreadStorylineEntry {
     thread_id: string;
@@ -38,16 +39,20 @@ export interface NormalizedSequence extends Sequence {
     next_sequence_boundary_guard: string;
 }
 
-/** Normalizes raw sequence array into a complete 8-sequence Frank Daniel structure. */
-export function normalizeSequences(rawSequences: unknown): NormalizedSequence[] {
+/**
+ * Normalizes a raw sequence array into the complete set of sequences the story's form calls for,
+ * filling any the array lacks from the form.
+ */
+export function normalizeSequences(rawSequences: unknown, form: StoryForm): NormalizedSequence[] {
     if (!rawSequences || !Array.isArray(rawSequences) || rawSequences.length === 0) {
         return [];
     }
     const result: NormalizedSequence[] = [];
-    for (let idx = 0; idx < 8; idx++) {
+    const count = formSequenceCount(form);
+    for (let idx = 0; idx < count; idx++) {
         const seqNum = idx + 1;
-        const defaultAct = actForSequence(seqNum);
-        const defaultFn = SEQUENCE_DEFAULT_FUNCTIONS[idx % 8] || `Sequence ${seqNum}`;
+        const defaultAct = actForSequence(seqNum, form);
+        const defaultFn = defaultSequenceFunction(seqNum, form);
 
         let seq = rawSequences.find(
             (s) =>
@@ -138,8 +143,14 @@ export function normalizeSequences(rawSequences: unknown): NormalizedSequence[] 
     return result;
 }
 
-/** Parses Sequence Agent XML output and normalizes it to 8 sequences. */
-export function parseSequencesXML(text: string): NormalizedSequence[] {
+/** Parses Sequence Agent XML output and normalizes it to the sequences of the story's form. */
+export function parseSequencesXML(
+    text: string,
+    form: StoryForm,
+    batch?: SequenceBatch | null
+): NormalizedSequence[] {
+    // A reply for one batch numbers from the batch's first sequence, not from 1.
+    const firstNumber = batch?.from ?? 1;
     if (!text || typeof text !== 'string') return [];
     const sequencesMatch = /<sequences(?:\s+[^>]*)?>([\s\S]*?)<\/sequences>/i.exec(text);
     const sequencesXML = sequencesMatch ? sequencesMatch[1] : text;
@@ -171,9 +182,9 @@ export function parseSequencesXML(text: string): NormalizedSequence[] {
         }
 
         const parsedNum = parseInt(extractTag(seqData, 'number'), 10) || seqNumHint;
-        const defaultAct = actForSequence(parsedNum);
+        const defaultAct = actForSequence(parsedNum, form);
         const parsedAct = parseActNumber(extractTag(seqData, 'parent_act'), defaultAct);
-        const defaultFn = SEQUENCE_DEFAULT_FUNCTIONS[(parsedNum - 1) % 8] || `Sequence ${parsedNum}`;
+        const defaultFn = defaultSequenceFunction(parsedNum, form);
 
         return {
             id: String(parsedNum),
@@ -203,20 +214,21 @@ export function parseSequencesXML(text: string): NormalizedSequence[] {
     };
 
     while ((match = seqRegex.exec(sequencesXML)) !== null) {
-        parsedSequences.push(parseSingleSeq(match[1], idx + 1));
+        parsedSequences.push(parseSingleSeq(match[1], firstNumber + idx));
         idx++;
     }
 
     if (parsedSequences.length === 0) {
         const numberedRegex = /<(?:sequence|seq)_?(\d+)(?:\s+[^>]*)?>([\s\S]*?)<\/(?:sequence|seq)_?\1>/gi;
         while ((match = numberedRegex.exec(sequencesXML)) !== null) {
-            const numHint = parseInt(match[1], 10) || idx + 1;
+            const numHint = parseInt(match[1], 10) || firstNumber + idx;
             parsedSequences.push(parseSingleSeq(match[2], numHint));
             idx++;
         }
     }
 
-    return normalizeSequences(parsedSequences);
+    const all = normalizeSequences(parsedSequences, form);
+    return batch ? all.filter((seq) => seq.number >= batch.from && seq.number <= batch.to) : all;
 }
 
 /** Normalizes intentional style/override rules from array, wrapper object, or JSON string. */

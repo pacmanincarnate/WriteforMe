@@ -1,13 +1,19 @@
 /**
  * @module domain/validation/sequenceCompletenessNormalizer
- * Output completeness normalizer for Sequence Agent XML tags, 8-sequence completeness, and headings.
+ * Output completeness normalizer for Sequence Agent XML tags, form-sequence completeness, and headings.
  */
 
 import { escapeRegExp, extractTag, extractTagList } from '@/utils';
-import { parseSequencesXML } from '@/domain/story';
+import {
+    formCraftSlot,
+    formOf,
+    formSequenceCount,
+    parseSequencesXML,
+    sequenceBatchOf
+} from '@/domain/story';
 import type { CompletenessContext, CompletenessReport } from './actCompletenessNormalizer';
 
-/** Heals truncated sequence XML tags, guarantees all 8 sequences exist, and backfills required headings. */
+/** Heals truncated sequence XML tags, guarantees every sequence of the form exists, and backfills required headings. */
 export function ensureSequenceOutputCompleteness(
     rawOutput: unknown,
     storyContext: CompletenessContext = {}
@@ -18,6 +24,10 @@ export function ensureSequenceOutputCompleteness(
 
     let updatedOutput = rawOutput.trim();
     const repairs: string[] = [];
+    const form = formOf(storyContext);
+    // One batch of a long form: only its own sequences are expected, parsed and filled in.
+    const batch = sequenceBatchOf(storyContext);
+    const firstNumber = batch?.from ?? 1;
 
     const descOpens = (updatedOutput.match(/<description(?:\s+[^>]*)?>/gi) || []).length;
     const descCloses = (updatedOutput.match(/<\/description>/gi) || []).length;
@@ -80,7 +90,7 @@ export function ensureSequenceOutputCompleteness(
 
     const existingNumbers = new Set<number>();
     try {
-        const parsed = parseSequencesXML(updatedOutput) || [];
+        const parsed = parseSequencesXML(updatedOutput, form, batch) || [];
         parsed.forEach((s) => {
             const num = parseInt(String(s.number), 10);
             if (!isNaN(num)) existingNumbers.add(num);
@@ -92,7 +102,7 @@ export function ensureSequenceOutputCompleteness(
         const seqBlocks = extractTagList(updatedOutput, 'sequence') || [];
         seqBlocks.forEach((block, idx) => {
             const rawNum = extractTag(block, 'number');
-            const num = parseInt(rawNum, 10) || idx + 1;
+            const num = parseInt(rawNum, 10) || firstNumber + idx;
             if (!isNaN(num)) existingNumbers.add(num);
         });
     }
@@ -118,7 +128,8 @@ export function ensureSequenceOutputCompleteness(
               ];
     const threadIds = threads.map((t) => t.id);
 
-    const sequenceBlueprints = [
+    /** One fallback per craft slot. A sequence of the form takes the one for its slot. */
+    const slotBlueprints = [
         {
             number: 1,
             act: 1,
@@ -225,6 +236,17 @@ export function ensureSequenceOutputCompleteness(
         }
     ];
 
+    const sequenceBlueprints = form.acts.flatMap((act) =>
+        act.sequences.map((seq) => ({
+            ...slotBlueprints[formCraftSlot(form, seq.number) - 1],
+            number: seq.number,
+            act: act.number,
+            fn: seq.function,
+            title: seq.title
+        }))
+    );
+    const sequenceCount = formSequenceCount(form);
+
     const requiredHeadings = [
         'THEMATIC & STRUCTURAL FUNCTION',
         'DRAMATIC ARC & PACING CURVES',
@@ -272,11 +294,11 @@ ${charFocus}
       </characters_in_focus>
       <sequence_climax>Moments before the sequence closes, the central tension reaches a temporary inflection point, answering the dramatic question and setting the next stage.</sequence_climax>
       <ending_hook>An unexpected turn or pressing demand propels the characters directly into the following sequence.</ending_hook>
-      <next_sequence_boundary_guard>${bp.number < 8 ? `Deliver characters to the threshold of Sequence ${bp.number + 1} without preempting Sequence ${bp.number + 1}'s core events or new character introductions.` : `Final sequence of the novel; resolve all active narrative threads.`}</next_sequence_boundary_guard>
+      <next_sequence_boundary_guard>${bp.number < sequenceCount ? `Deliver characters to the threshold of Sequence ${bp.number + 1} without preempting Sequence ${bp.number + 1}'s core events or new character introductions.` : `Final sequence of the novel; resolve all active narrative threads.`}</next_sequence_boundary_guard>
     </sequence>`;
     };
 
-    for (let i = 1; i <= 8; i++) {
+    for (let i = firstNumber; i <= (batch?.to ?? sequenceCount); i++) {
         if (!existingNumbers.has(i)) {
             const bp = sequenceBlueprints[i - 1];
             const seqXml = formatSeqBlock(bp);
@@ -291,14 +313,17 @@ ${charFocus}
         const fullSeqTag = match[0];
         const seqInner = match[1];
         const num = parseInt(extractTag(seqInner, 'number'), 10) || 1;
-        const bp = sequenceBlueprints[(num - 1) % 8] || sequenceBlueprints[0];
+        const bp = sequenceBlueprints[(num - 1) % sequenceCount] || sequenceBlueprints[0];
 
         const descMatch = /<description(?:\s+[^>]*)?>([\s\S]*?)<\/description>/i.exec(seqInner);
         if (descMatch) {
             let descText = descMatch[1];
             let descModified = false;
             for (const reqH of requiredHeadings) {
-                const hRegex = new RegExp(`\\*\\*${escapeRegExp(reqH)}:\\*\\*`, 'i');
+                const hRegex = new RegExp(
+                    `\\*\\*${escapeRegExp(reqH).replace('&', '(?:&amp;|&)')}:\\*\\*`,
+                    'i'
+                );
                 if (!hRegex.test(descText)) {
                     let synthText: string;
                     if (reqH === 'THEMATIC & STRUCTURAL FUNCTION') synthText = bp.thematicFunc;

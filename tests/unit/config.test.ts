@@ -33,10 +33,8 @@ import {
     TTS_PIPELINE_TIERS,
     VIEW_LABELS,
     appendImageStylePrompt,
-    formatActFunctionGuideXml,
     formatActiveActAndSequenceXml,
     formatModalityHand,
-    formatSequenceCraftGuideXml,
     generateRandomArchetypes,
     getPipelineStepInfo,
     groupNarrativeModesForSelect,
@@ -321,8 +319,6 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(layeredXml).toContain('ACT_2A');
         expect(layeredXml).toContain('<active_sequence_craft>');
         expect(layeredXml).toContain('Scene 2 of 5');
-        expect(formatActFunctionGuideXml()).toContain('<act_function_craft_guide>');
-        expect(formatSequenceCraftGuideXml()).toContain('<sequence_craft_elevation_guide>');
     });
 
     it('provides the 14 curated image style presets across 4 categories and joins prompts cleanly', () => {

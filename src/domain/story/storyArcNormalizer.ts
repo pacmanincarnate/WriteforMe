@@ -3,6 +3,8 @@
  * Story arc entry interfaces and raw-object normalization with canonical thread synthesis.
  */
 
+import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import type { StoryForm } from '@/types';
 import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
 
 export interface CharacterArcEntry {
@@ -35,7 +37,8 @@ export interface NormalizedStoryArc {
 /** Normalizes a raw Story Arc object or parsed JSON payload into canonical fields and repairs missing threads. */
 export function normalizeStoryArcObject(
     storyArc: Record<string, unknown>,
-    _rawText = ''
+    _rawText = '',
+    form: StoryForm = DEFAULT_STORY_FORM
 ): NormalizedStoryArc {
     void _rawText;
     const global = ((storyArc.global_arc || storyArc.globalArc || storyArc) as Record<string, unknown>) || {};
@@ -158,7 +161,8 @@ export function normalizeStoryArcObject(
         secret_vault: normalizeSecretVault(storyArc.secret_vault || storyArc.secrets || [], {
             majorSurprisesAndTwists: typeof twists === 'string' ? twists : '',
             characterArcs: charArcs,
-            incitingIncident: typeof inciting === 'string' ? inciting : ''
+            incitingIncident: typeof inciting === 'string' ? inciting : '',
+            form
         }),
         character_arcs: charArcs,
         threads

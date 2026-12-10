@@ -151,7 +151,7 @@ describe('leak judge', () => {
         const callAI = vi.fn(async () => '<leaks></leaks>');
         const none = await checkSceneForSecretLeaks(makeCtx(callAI), { story: {}, sequenceNumber: 1, prose: PROSE });
         expect(none.checked).toBe(false);
-        useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS, secretLeakCheck: false } });
+        useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS, secretLeakCheck: 'off' } });
         const off = await checkSceneForSecretLeaks(makeCtx(callAI), { story, sequenceNumber: 1, prose: PROSE });
         expect(off.checked).toBe(false);
         expect(callAI).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ describe('leak judge', () => {
         const prompt = String((callAI.mock.calls as unknown as string[][])[0][0]);
         expect(prompt).toContain(TRUTH);
         expect(prompt).toContain('cooked the books');
-        expect(result).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true });
+        expect(result).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true, flagOnly: false });
     });
 
     it('rewrites only the leaking passage', async () => {
@@ -187,7 +187,7 @@ describe('leak judge', () => {
             throw new Error('model down');
         });
         const failed = await checkSceneForSecretLeaks(makeCtx(failing), { story, sequenceNumber: 1, prose: PROSE });
-        expect(failed).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true });
+        expect(failed).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true, flagOnly: false });
 
         const quote = 'She cooked the books so nobody would look for that cargo';
         const noFix = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>

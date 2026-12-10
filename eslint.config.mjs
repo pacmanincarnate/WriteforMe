@@ -144,6 +144,7 @@ export default tseslint.config(
             'tests/unit/pipeline-core-orchestrators.test.ts',
             'tests/unit/pipeline-directive-editorial.test.ts',
             'tests/unit/pipeline-dispatch-context-world.test.ts',
+            'tests/unit/pipeline-story-structure.test.ts',
             'tests/unit/prompt-single-injection.test.ts',
             'tests/unit/services-audio.test.ts',
             'tests/unit/services-images-export-retrieval.test.ts',

@@ -12,7 +12,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
             title: "Feminine given names",
             severity: "hard",
             match: "name",
-            note: "Hard ban. Matches the name and obvious derivatives (prefix match).",
+            note: "Matches the name and obvious derivatives (prefix match).",
             items: [
                 "Elara", "Lyra", "Seraphina", "Aria", "Elowen", "Isolde", "Aurelia",
                 "Liora", "Lirael", "Seren", "Thalia", "Selene", "Celeste", "Astra",
@@ -26,7 +26,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
             title: "Masculine given names",
             severity: "hard",
             match: "name",
-            note: "Hard ban. Prefix match covers Kaelen, Kaelith, Dravenor.",
+            note: "Prefix match covers Kaelen, Kaelith, Dravenor.",
             items: [
                 "Kael", "Cael", "Caspian", "Lysander", "Cassian", "Evander", "Alaric",
                 "Soren", "Dorian", "Orion", "Zephyr", "Corvin", "Torin", "Riven",
@@ -64,7 +64,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
             title: "Ordinary words used as names",
             severity: "hard",
             match: "name",
-            note: "Hard ban as names. Matched only when capitalized mid-sentence, so ordinary use of the word passes.",
+            note: "As names: matched only when capitalized mid-sentence, so ordinary use of the word passes.",
             items: [
                 "Ash", "Storm", "Shadow", "Rain", "Sky", "Ever", "Haven", "Indigo",
                 "Zen", "Arden", "Echo", "Sage", "Phoenix", "Rook", "Raven", "Willow",

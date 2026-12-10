@@ -6,6 +6,7 @@
 import { buildEndingContract, formatEndingContract } from '@/domain/series/contract';
 import { formatSeriesContinuityAddendum, formatSeriesSceneDirectives } from '@/domain/series/seriesPromptBlocks';
 import { isThreadOpen } from '@/domain/series/seriesThreads';
+import { storySequenceCount } from '@/domain/story/form';
 import { SERIAL_PROMPTS } from '@/prompts/tiers/serialPrompts';
 import type { EpisodePlan, OpenThread, SerialInfo, Story } from '@/types';
 import { planArcCast } from './serialCast';
@@ -33,7 +34,11 @@ export interface SerialSequencePlan {
  * wrap-up on it also picks the next arc's cast, so this arc can settle the business of whoever
  * is about to leave.
  */
-export function planSerialSequence(story: Partial<Story> | null | undefined, seqNum: number, sequenceCount = 8): SerialSequencePlan | null {
+export function planSerialSequence(
+    story: Partial<Story> | null | undefined,
+    seqNum: number,
+    sequenceCount = storySequenceCount(story)
+): SerialSequencePlan | null {
     if (!isSerialStory(story)) return null;
     const eps = episodesOfSequence(story, seqNum);
     let serial = syncSerial(story, eps[0]);
@@ -71,7 +76,11 @@ export function applySerialSequencePlan(story: Partial<Story> | null | undefined
 }
 
 /** The plan for one episode: the one the scene planner saw, or a fresh one when none was stored. */
-export function episodePlanFor(story: SerialStory, episode: number, sequenceCount = 8): EpisodePlan {
+export function episodePlanFor(
+    story: SerialStory,
+    episode: number,
+    sequenceCount = storySequenceCount(story)
+): EpisodePlan {
     const stored = story.serial.plans[String(episode)];
     if (stored) return stored;
     return scheduleEpisode(serialStateOf(story, episode), 'main', arcWindowOf(story, sequenceCount));
@@ -93,7 +102,7 @@ export function formatLongformSceneDirectives(
     story: Partial<Story> | null | undefined,
     seqNum: number | string,
     audience: 'planner' | 'prose' = 'planner',
-    sequenceCount = 8,
+    sequenceCount = storySequenceCount(story),
     scene?: { index: number; count: number },
     plans?: EpisodePlan[]
 ): string {
