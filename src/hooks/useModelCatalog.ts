@@ -1,356 +1,27 @@
 /**
  * @module hooks/useModelCatalog
- * Debounced per-role model search (`useModelSearch`), provider/model/thinking state
- * & localStorage persistence, live OpenRouter / NanoGPT / Gemini / Codex / ComfyUI
- * catalog fetchers, and the centralized `callAI` dispatcher wrapper.
+ * Debounced per-role model search, provider/model/thinking state, live catalog
+ * fetchers, and the centralized `callAI` dispatcher. Composes useModelSettingsState,
+ * useProviderCatalogFetchers, and useModelCallAIDispatcher; owns the window
+ * publications and the settings-view auto-fetch effect.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import {
-    ANTHROPIC_DEFAULT_MODELS,
-    DEFAULT_API_TIMEOUT_SEC,
-    DEFAULT_LLM_MODELS,
-    DEFAULT_SAVED_MODELS,
-    DEFAULT_SERVICE_URLS,
-    DEFAULT_THINKING_BUDGETS,
-    DEFAULT_TOKEN_LIMITS,
-    NANO_GPT_DEFAULT_MODELS,
-    STORAGE_KEYS,
-    UI_DELAYS_MS,
-    resolveStoredApiTimeout
-} from '@/config';
-import { dispatchAI, type PromptLogEntry } from '@/pipeline';
-import type { ComfyOptionsCatalog, ComfyStatusInfo } from '@/services/images';
-import { fetchComfyInfoCatalog } from '@/services/images';
-import {
-    checkKoboldCPPStatus,
-    fetchAnthropicModels,
-    fetchClaudeCatalog,
-    fetchCodexCatalog,
-    fetchGeminiCatalog,
-    fetchGeminiImageModelsCatalog,
-    fetchNanoGPTModels,
-    fetchOpenRouterImageModelsCatalog,
-    fetchOpenRouterModels,
-    filterModelsClientSide,
-    getDefaultModelForProvider as resolveDefaultModelForProvider,
-    getEffectiveModelConfig as resolveEffectiveModelConfig,
-    sanitizeLocalKoboldModel as resolveSanitizedKoboldModel,
-    searchNanoGPTModels,
-    setKoboldLoadedModelName,
-    type CodexModelInfo,
-    type EffectiveModelConfig,
-    type GeminiImageModelInfo,
-    type KoboldStatusResult,
-    type OpenRouterCatalogModel,
-    type OpenRouterImageModelInfo,
-    type ParsedModelMetadata,
-    type ProviderModelSettings
-} from '@/services/llm';
-import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider, type ModelDescriptor } from '@/types';
-import { safeLocalStorageSet, safeSessionStorageSet } from '@/utils';
-import { useDebounce } from './useDebounce';
-import { useLocalStorageState } from './useLocalStorageState';
+import { useCallback, useEffect } from 'react';
+import type { EffectiveModelConfig } from '@/services/llm';
+import { useModelCallAIDispatcher } from './useModelCallAIDispatcher';
+import { type UseModelCatalogParams, type UseModelCatalogResult } from './useModelCatalogTypes';
+import { useModelSearch, type UseModelSearchDependencies } from './useModelSearch';
+import { useModelSettingsState } from './useModelSettingsState';
+import { useProviderCatalogFetchers } from './useProviderCatalogFetchers';
 
-export type SearchModelResult =
-    | OpenRouterCatalogModel
-    | ParsedModelMetadata
-    | ModelDescriptor
-    | string;
-
-export type NanoGptCatalogEntry = ParsedModelMetadata | ModelDescriptor | string;
-
-export interface UseModelSearchDependencies {
-    devProvider: string;
-    apiKey: string;
-    openRouterKey: string;
-    nanoGptKey: string;
-    geminiModelsList: string[];
-    openRouterModelsList: OpenRouterCatalogModel[];
-    nanoGptModelsList: NanoGptCatalogEntry[];
-    anthropicModelsList: ModelDescriptor[];
-    fetchGeminiModels: () => Promise<void>;
-}
-
-export interface UseModelSearchResult {
-    query: string;
-    setQuery: Dispatch<SetStateAction<string>>;
-    isSearching: boolean;
-    results: SearchModelResult[];
-    setResults: Dispatch<SetStateAction<SearchModelResult[]>>;
-    isDropdownOpen: boolean;
-    setIsDropdownOpen: Dispatch<SetStateAction<boolean>>;
-}
-
-/** Debounced live catalog search hook shared by Development, Review, and Prose model pickers. */
-export function useModelSearch(
-    label: string,
-    targetProvider: string,
-    {
-        devProvider,
-        apiKey,
-        openRouterKey,
-        nanoGptKey,
-        geminiModelsList,
-        openRouterModelsList,
-        nanoGptModelsList,
-        anthropicModelsList,
-        fetchGeminiModels
-    }: UseModelSearchDependencies
-): UseModelSearchResult {
-    const [query, setQuery] = useState('');
-    const debouncedQuery = useDebounce(query, UI_DELAYS_MS.searchDebounce);
-    const [isSearching, setIsSearching] = useState(false);
-    const [results, setResults] = useState<SearchModelResult[]>([]);
-    const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-    const fetchGeminiModelsRef = useRef(fetchGeminiModels);
-    fetchGeminiModelsRef.current = fetchGeminiModels;
-
-    useEffect(() => {
-        let active = true;
-
-        const runSearch = async (): Promise<void> => {
-            const providerToUse = targetProvider || devProvider || 'gemini';
-            if (isLocalProvider(providerToUse)) {
-                setResults([]);
-                setIsSearching(false);
-                return;
-            }
-
-            setIsSearching(true);
-            const q = debouncedQuery.trim();
-
-            try {
-                if (providerToUse === 'gemini') {
-                    let catalog = geminiModelsList;
-                    if (catalog.length === 0 && apiKey) {
-                        await fetchGeminiModelsRef.current();
-                        catalog = geminiModelsList;
-                    }
-                    const formattedCatalog: Array<{ id: string; name: string }> = catalog.map((m) =>
-                        typeof m === 'string' ? { id: m, name: m } : m
-                    );
-                    if (active) setResults(filterModelsClientSide(formattedCatalog, q));
-                } else if (providerToUse === 'openrouter') {
-                    let catalog = openRouterModelsList;
-                    if (catalog.length === 0) {
-                        catalog = await fetchOpenRouterModels(openRouterKey).catch(() => []);
-                    }
-                    if (active) setResults(filterModelsClientSide(catalog, q));
-                } else if (providerToUse === 'nanogpt') {
-                    const { results: found } = await searchNanoGPTModels(
-                        q,
-                        nanoGptKey,
-                        nanoGptModelsList
-                    );
-                    if (active) setResults(found);
-                } else if (providerToUse === 'anthropic') {
-                    if (active) setResults(filterModelsClientSide(anthropicModelsList, q));
-                }
-            } catch (e) {
-                console.error(`${label} model search error:`, e);
-                if (active) setResults([]);
-            } finally {
-                if (active) setIsSearching(false);
-            }
-        };
-
-        void runSearch();
-        return () => {
-            active = false;
-        };
-    }, [
-        debouncedQuery,
-        targetProvider,
-        devProvider,
-        apiKey,
-        openRouterKey,
-        nanoGptKey,
-        geminiModelsList,
-        openRouterModelsList,
-        nanoGptModelsList,
-        anthropicModelsList,
-        label
-    ]);
-
-    return {
-        query,
-        setQuery,
-        isSearching,
-        results,
-        setResults,
-        isDropdownOpen,
-        setIsDropdownOpen
-    };
-}
-
-export interface UseModelCatalogParams {
-    view: string;
-    story: Record<string, unknown> | null | undefined;
-    storyRef: MutableRefObject<Record<string, unknown>>;
-    setCurrentPipelineStep: (stepId: number) => void;
-    setPromptLog: Dispatch<SetStateAction<PromptLogEntry[]>>;
-    showToast: (message: string, variant?: 'success' | 'error' | 'info' | 'warning') => void;
-    logPipelineDelay: (stageName: string, durationMs: number, reason: string) => void;
-    // Image catalog hook-ins owned by useStoryImages
-    imageProvider: string;
-    imageApiKey: string;
-    geminiImageModelsList: GeminiImageModelInfo[];
-    setGeminiImageModelsList: Dispatch<SetStateAction<GeminiImageModelInfo[]>>;
-    openRouterImageModelsList: OpenRouterImageModelInfo[];
-    setOpenRouterImageModelsList: Dispatch<SetStateAction<OpenRouterImageModelInfo[]>>;
-    setIsFetchingImageModels: Dispatch<SetStateAction<boolean>>;
-    comfyUrl: string;
-    setComfyStatus: Dispatch<SetStateAction<ComfyStatusInfo>>;
-    setComfyOptions: Dispatch<SetStateAction<ComfyOptionsCatalog>>;
-    setComfyUnet: Dispatch<SetStateAction<string>>;
-    setComfyClip: Dispatch<SetStateAction<string>>;
-    setComfyVae: Dispatch<SetStateAction<string>>;
-    comfyRefreshId: MutableRefObject<number>;
-}
-
-export interface UseModelCatalogResult {
-    enableReview: boolean;
-    setEnableReview: Dispatch<SetStateAction<boolean>>;
-    enableStylePolish: boolean;
-    setEnableStylePolish: Dispatch<SetStateAction<boolean>>;
-    enableAudioDramaDirectionPass: boolean;
-    setEnableAudioDramaDirectionPass: Dispatch<SetStateAction<boolean>>;
-    apiProvider: string;
-    setApiProvider: Dispatch<SetStateAction<string>>;
-    embeddingProvider: string;
-    setEmbeddingProvider: Dispatch<SetStateAction<string>>;
-    apiKey: string;
-    setApiKey: Dispatch<SetStateAction<string>>;
-    apiTimeout: number;
-    setApiTimeout: Dispatch<SetStateAction<number>>;
-    geminiModel: string;
-    setGeminiModel: Dispatch<SetStateAction<string>>;
-    geminiModelsList: string[];
-    openRouterKey: string;
-    setOpenRouterKey: Dispatch<SetStateAction<string>>;
-    openRouterModel: string;
-    setOpenRouterModel: Dispatch<SetStateAction<string>>;
-    openRouterMaxTokens: number;
-    setOpenRouterMaxTokens: Dispatch<SetStateAction<number>>;
-    nanoGptKey: string;
-    setNanoGptKey: Dispatch<SetStateAction<string>>;
-    nanoGptModel: string;
-    setNanoGptModel: Dispatch<SetStateAction<string>>;
-    anthropicKey: string;
-    setAnthropicKey: Dispatch<SetStateAction<string>>;
-    anthropicModel: string;
-    setAnthropicModel: Dispatch<SetStateAction<string>>;
-    anthropicModelsList: ModelDescriptor[];
-    koboldUrl: string;
-    setKoboldUrl: Dispatch<SetStateAction<string>>;
-    koboldModel: string;
-    setKoboldModel: Dispatch<SetStateAction<string>>;
-    codexUrl: string;
-    setCodexUrl: Dispatch<SetStateAction<string>>;
-    codexModel: string;
-    setCodexModel: Dispatch<SetStateAction<string>>;
-    codexModelsList: CodexModelInfo[];
-    codexStatus: KoboldStatusResult;
-    codexEmbeddingStatus: Record<string, unknown> | null;
-    claudeUrl: string;
-    setClaudeUrl: Dispatch<SetStateAction<string>>;
-    claudeModel: string;
-    setClaudeModel: Dispatch<SetStateAction<string>>;
-    claudeModelsList: CodexModelInfo[];
-    claudeStatus: KoboldStatusResult;
-    savedModels: string[];
-    setSavedModels: Dispatch<SetStateAction<string[]>>;
-    openRouterModelsList: OpenRouterCatalogModel[];
-    nanoGptModelsList: NanoGptCatalogEntry[];
-    koboldStatus: string;
-    koboldLoadedModel: string;
-    koboldError: string | null;
-    devProvider: string;
-    setDevProvider: Dispatch<SetStateAction<string>>;
-    devModel: string;
-    setDevModel: Dispatch<SetStateAction<string>>;
-    reviewProvider: string;
-    setReviewProvider: Dispatch<SetStateAction<string>>;
-    reviewModel: string;
-    setReviewModel: Dispatch<SetStateAction<string>>;
-    proseProvider: string;
-    setProseProvider: Dispatch<SetStateAction<string>>;
-    proseModel: string;
-    setProseModel: Dispatch<SetStateAction<string>>;
-    modelSearchQuery: string;
-    setModelSearchQuery: Dispatch<SetStateAction<string>>;
-    isSearchingModels: boolean;
-    searchResults: SearchModelResult[];
-    setSearchResults: Dispatch<SetStateAction<SearchModelResult[]>>;
-    isModelDropdownOpen: boolean;
-    setIsModelDropdownOpen: Dispatch<SetStateAction<boolean>>;
-    reviewModelSearchQuery: string;
-    setReviewModelSearchQuery: Dispatch<SetStateAction<string>>;
-    isSearchingReviewModels: boolean;
-    reviewSearchResults: SearchModelResult[];
-    setReviewSearchResults: Dispatch<SetStateAction<SearchModelResult[]>>;
-    isReviewModelDropdownOpen: boolean;
-    setIsReviewModelDropdownOpen: Dispatch<SetStateAction<boolean>>;
-    proseModelSearchQuery: string;
-    setProseModelSearchQuery: Dispatch<SetStateAction<string>>;
-    isSearchingProseModels: boolean;
-    proseSearchResults: SearchModelResult[];
-    setProseSearchResults: Dispatch<SetStateAction<SearchModelResult[]>>;
-    isProseModelDropdownOpen: boolean;
-    setIsProseModelDropdownOpen: Dispatch<SetStateAction<boolean>>;
-    useProseModel: boolean;
-    setUseProseModel: Dispatch<SetStateAction<boolean>>;
-    geminiProseModel: string;
-    setGeminiProseModel: Dispatch<SetStateAction<string>>;
-    openRouterProseModel: string;
-    setOpenRouterProseModel: Dispatch<SetStateAction<string>>;
-    nanoGptProseModel: string;
-    setNanoGptProseModel: Dispatch<SetStateAction<string>>;
-    koboldProseModel: string;
-    setKoboldProseModel: Dispatch<SetStateAction<string>>;
-    codexProseModel: string;
-    setCodexProseModel: Dispatch<SetStateAction<string>>;
-    enableThinkingAct: boolean;
-    setEnableThinkingAct: Dispatch<SetStateAction<boolean>>;
-    enableThinkingScene: boolean;
-    setEnableThinkingScene: Dispatch<SetStateAction<boolean>>;
-    enableThinkingWriting: boolean;
-    setEnableThinkingWriting: Dispatch<SetStateAction<boolean>>;
-    thinkingBudgetStoryArc: number;
-    setThinkingBudgetStoryArc: Dispatch<SetStateAction<number>>;
-    thinkingBudgetAct: number;
-    setThinkingBudgetAct: Dispatch<SetStateAction<number>>;
-    thinkingBudgetScene: number;
-    setThinkingBudgetScene: Dispatch<SetStateAction<number>>;
-    thinkingBudgetWriting: number;
-    setThinkingBudgetWriting: Dispatch<SetStateAction<number>>;
-    getModelSettingsSnapshot: () => ProviderModelSettings;
-    getDefaultModelForProvider: (prov: string) => string;
-    sanitizeLocalKoboldModel: (candidate: string) => string;
-    getEffectiveModelConfig: (role?: string) => EffectiveModelConfig;
-    saveModel: (modelToSave?: unknown) => void;
-    deleteModel: (modelToDelete: string) => void;
-    fetchGeminiModels: () => Promise<void>;
-    fetchGeminiImageModels: (showFeedback?: boolean) => Promise<GeminiImageModelInfo[]>;
-    fetchOpenRouterImageModels: (showFeedback?: boolean) => Promise<OpenRouterImageModelInfo[]>;
-    refreshOpenRouterModels: (force?: boolean) => Promise<void>;
-    refreshNanoGptModels: (force?: boolean) => Promise<void>;
-    refreshAnthropicModels: () => Promise<void>;
-    checkKoboldStatus: () => Promise<void>;
-    refreshCodexModels: () => Promise<void>;
-    refreshClaudeModels: () => Promise<void>;
-    refreshComfyInfo: (opts?: { startIfNeeded?: boolean }) => Promise<void>;
-    handleCatalogRefresh: (targetProvider?: string | null) => Promise<void>;
-    callAI: (
-        prompt: string,
-        systemPrompt: string,
-        isJson?: boolean,
-        logName?: string,
-        modelRoleOrSize?: string
-    ) => Promise<string>;
-}
+export { useModelSearch } from './useModelSearch';
+export type {
+    NanoGptCatalogEntry,
+    SearchModelResult,
+    UseModelSearchDependencies,
+    UseModelSearchResult
+} from './useModelSearch';
+export type { UseModelCatalogParams, UseModelCatalogResult } from './useModelCatalogTypes';
 
 /** Manages LLM providers, three-role model configuration, catalogs, thinking budgets, and `callAI`. */
 export function useModelCatalog({
@@ -376,259 +47,38 @@ export function useModelCatalog({
     setComfyVae,
     comfyRefreshId
 }: UseModelCatalogParams): UseModelCatalogResult {
-    const showToastRef = useRef(showToast);
-    showToastRef.current = showToast;
-    const stableShowToast = useCallback(
-        (message: string, variant?: 'success' | 'error' | 'info' | 'warning') => {
-            showToastRef.current(message, variant);
-        },
-        []
-    );
-    const [enableReview, setEnableReview] = useLocalStorageState(STORAGE_KEYS.enableReview, true);
-    const [enableStylePolish, setEnableStylePolish] = useLocalStorageState(STORAGE_KEYS.enableStylePolish, true);
-    const [enableAudioDramaDirectionPass, setEnableAudioDramaDirectionPass] = useLocalStorageState(
-        STORAGE_KEYS.enableAudioDramaDirection,
-        true
-    );
-    const [apiProvider, setApiProvider] = useLocalStorageState(STORAGE_KEYS.apiProvider, 'gemini');
-    const [embeddingProvider, setEmbeddingProvider] = useLocalStorageState(
-        STORAGE_KEYS.embeddingProvider,
-        () => (isCliBridgeProvider(apiProvider) || apiProvider === 'anthropic' ? 'gemini' : apiProvider)
-    );
-    const [apiKey, setApiKey] = useLocalStorageState(STORAGE_KEYS.geminiApiKey, '');
-    const [apiTimeout, setApiTimeout] = useLocalStorageState(
-        STORAGE_KEYS.apiTimeout,
-        DEFAULT_API_TIMEOUT_SEC,
-        {
-            parse: (raw) => {
-                const migratedFlag = localStorage.getItem(STORAGE_KEYS.apiTimeoutMigratedV2);
-                const { value, didMigrate } = resolveStoredApiTimeout(raw, migratedFlag);
-                if (didMigrate) {
-                    safeLocalStorageSet(STORAGE_KEYS.apiTimeout, value);
-                }
-                // Mirrors the old persistence effect, which stamped the migration
-                // flag on every mount so a deliberate 120s is never re-migrated.
-                safeLocalStorageSet(STORAGE_KEYS.apiTimeoutMigratedV2, 'true');
-                return value;
-            }
-        }
-    );
-    const [geminiModel, setGeminiModel] = useLocalStorageState<string>(
-        STORAGE_KEYS.geminiModel,
-        DEFAULT_LLM_MODELS.gemini
-    );
-    const [geminiModelsList, setGeminiModelsList] = useState<string[]>([]);
-    const [openRouterKey, setOpenRouterKey] = useLocalStorageState(STORAGE_KEYS.openRouterKey, '');
-    const [openRouterModel, setOpenRouterModel] = useLocalStorageState<string>(
-        STORAGE_KEYS.openRouterModel,
-        DEFAULT_LLM_MODELS.openrouter
-    );
-    const [openRouterMaxTokens, setOpenRouterMaxTokens] = useLocalStorageState(
-        STORAGE_KEYS.openRouterMaxTokens,
-        DEFAULT_TOKEN_LIMITS.openRouterMaxTokens,
-        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_TOKEN_LIMITS.openRouterMaxTokens) }
-    );
-    const [nanoGptKey, setNanoGptKey] = useLocalStorageState(STORAGE_KEYS.nanoGptKey, '');
-    const [nanoGptModel, setNanoGptModel] = useLocalStorageState<string>(
-        STORAGE_KEYS.nanoGptModel,
-        DEFAULT_LLM_MODELS.nanogpt
-    );
-    const [anthropicKey, setAnthropicKey] = useLocalStorageState(STORAGE_KEYS.anthropicKey, '');
-    const [anthropicModel, setAnthropicModel] = useLocalStorageState<string>(
-        STORAGE_KEYS.anthropicModel,
-        DEFAULT_LLM_MODELS.anthropic
-    );
-    const [anthropicModelsList, setAnthropicModelsList] = useState<ModelDescriptor[]>(() => [
-        ...ANTHROPIC_DEFAULT_MODELS
-    ]);
-    const anthropicRefreshId = useRef(0);
-    const [koboldUrl, setKoboldUrl] = useLocalStorageState<string>(
-        STORAGE_KEYS.koboldUrl,
-        DEFAULT_SERVICE_URLS.koboldcpp
-    );
-    const [koboldModel, setKoboldModel] = useLocalStorageState<string>(
-        STORAGE_KEYS.koboldModel,
-        DEFAULT_LLM_MODELS.koboldcpp
-    );
-    const [codexUrl, setCodexUrl] = useLocalStorageState<string>(
-        STORAGE_KEYS.codexUrl,
-        CLI_BRIDGE_DEFAULT_URLS.codex
-    );
-    const [codexModel, setCodexModel] = useLocalStorageState(
-        STORAGE_KEYS.codexModel,
-        DEFAULT_LLM_MODELS.codex,
-        { parse: (raw) => raw ?? DEFAULT_LLM_MODELS.codex }
-    );
-    const [codexModelsList, setCodexModelsList] = useState<CodexModelInfo[]>([]);
-    const [codexStatus, setCodexStatus] = useState<KoboldStatusResult>({
-        online: false,
-        model: null,
-        error: null
-    });
-    const [codexEmbeddingStatus, setCodexEmbeddingStatus] = useState<Record<
-        string,
-        unknown
-    > | null>(null);
-    const codexRefreshId = useRef(0);
-    const [claudeUrl, setClaudeUrl] = useLocalStorageState<string>(
-        STORAGE_KEYS.claudeUrl,
-        CLI_BRIDGE_DEFAULT_URLS.claude
-    );
-    const [claudeModel, setClaudeModel] = useLocalStorageState(
-        STORAGE_KEYS.claudeModel,
-        DEFAULT_LLM_MODELS.claude,
-        { parse: (raw) => raw ?? DEFAULT_LLM_MODELS.claude }
-    );
-    const [claudeModelsList, setClaudeModelsList] = useState<CodexModelInfo[]>([]);
-    const [claudeStatus, setClaudeStatus] = useState<KoboldStatusResult>({
-        online: false,
-        model: null,
-        error: null
-    });
-    const claudeRefreshId = useRef(0);
-    const [savedModels, setSavedModels] = useLocalStorageState<string[]>(
-        STORAGE_KEYS.savedModels,
-        () => [...DEFAULT_SAVED_MODELS]
-    );
-
-    const [openRouterModelsList, setOpenRouterModelsList] = useState<OpenRouterCatalogModel[]>(() => {
-        const cached = localStorage.getItem(STORAGE_KEYS.openRouterModelsCache);
-        return cached ? (JSON.parse(cached) as OpenRouterCatalogModel[]) : [];
-    });
-    const [nanoGptModelsList, setNanoGptModelsList] = useState<NanoGptCatalogEntry[]>(() => {
-        const cached = localStorage.getItem(STORAGE_KEYS.nanoGptModelsCache);
-        return cached
-            ? (JSON.parse(cached) as NanoGptCatalogEntry[])
-            : [...NANO_GPT_DEFAULT_MODELS];
-    });
-    const [koboldStatus, setKoboldStatus] = useState('idle');
-    const [koboldLoadedModel, setKoboldLoadedModel] = useState(
-        koboldModel || DEFAULT_LLM_MODELS.koboldcpp
-    );
-    const [koboldError, setKoboldError] = useState<string | null>(null);
-
-    const [devProvider, setDevProvider] = useLocalStorageState(
-        STORAGE_KEYS.devProvider,
-        () => localStorage.getItem(STORAGE_KEYS.apiProvider) || 'gemini'
-    );
-    const [devModel, setDevModel] = useLocalStorageState(
-        STORAGE_KEYS.devModel,
-        () => localStorage.getItem(STORAGE_KEYS.geminiModel) || DEFAULT_LLM_MODELS.gemini
-    );
-    const [reviewProvider, setReviewProvider] = useLocalStorageState(STORAGE_KEYS.reviewProvider, '');
-    const [reviewModel, setReviewModel] = useLocalStorageState(STORAGE_KEYS.reviewModel, '');
-    const [proseProvider, setProseProvider] = useLocalStorageState(STORAGE_KEYS.proseProvider, '');
-    const [proseModel, setProseModel] = useLocalStorageState(STORAGE_KEYS.proseModel, '');
-
-    const [useProseModel, setUseProseModel] = useLocalStorageState(STORAGE_KEYS.useProseModel, false);
-    const [geminiProseModel, setGeminiProseModel] = useLocalStorageState(STORAGE_KEYS.geminiProseModel, '');
-    const [openRouterProseModel, setOpenRouterProseModel] = useLocalStorageState(
-        STORAGE_KEYS.openRouterProseModel,
-        ''
-    );
-    const [nanoGptProseModel, setNanoGptProseModel] = useLocalStorageState(STORAGE_KEYS.nanoGptProseModel, '');
-    const [koboldProseModel, setKoboldProseModel] = useLocalStorageState(STORAGE_KEYS.koboldProseModel, '');
-    const [codexProseModel, setCodexProseModel] = useLocalStorageState(STORAGE_KEYS.codexProseModel, '');
-
-    const [enableThinkingAct, setEnableThinkingAct] = useLocalStorageState(
-        STORAGE_KEYS.enableThinkingAct,
-        true
-    );
-    const [enableThinkingScene, setEnableThinkingScene] = useLocalStorageState(
-        STORAGE_KEYS.enableThinkingScene,
-        true
-    );
-    const [enableThinkingWriting, setEnableThinkingWriting] = useLocalStorageState(
-        STORAGE_KEYS.enableThinkingWriting,
-        true
-    );
-
-    const [thinkingBudgetStoryArc, setThinkingBudgetStoryArc] = useLocalStorageState(
-        STORAGE_KEYS.thinkingBudgetStoryArc,
-        DEFAULT_THINKING_BUDGETS.storyArc,
-        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.storyArc) }
-    );
-    const [thinkingBudgetAct, setThinkingBudgetAct] = useLocalStorageState(
-        STORAGE_KEYS.thinkingBudgetAct,
-        DEFAULT_THINKING_BUDGETS.act,
-        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.act) }
-    );
-    const [thinkingBudgetScene, setThinkingBudgetScene] = useLocalStorageState(
-        STORAGE_KEYS.thinkingBudgetScene,
-        DEFAULT_THINKING_BUDGETS.scene,
-        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.scene) }
-    );
-    const [thinkingBudgetWriting, setThinkingBudgetWriting] = useLocalStorageState(
-        STORAGE_KEYS.thinkingBudgetWriting,
-        DEFAULT_THINKING_BUDGETS.writing,
-        { parse: (raw) => (raw !== null ? parseInt(raw, 10) : DEFAULT_THINKING_BUDGETS.writing) }
-    );
-
-    // Persist session-cached model lists
-    useEffect(() => {
-        if (openRouterModelsList.length > 0) {
-            safeSessionStorageSet(STORAGE_KEYS.openRouterModelsCache, openRouterModelsList);
-        }
-    }, [openRouterModelsList]);
-    useEffect(() => {
-        if (nanoGptModelsList.length > 0) {
-            safeSessionStorageSet(STORAGE_KEYS.nanoGptModelsCache, nanoGptModelsList);
-        }
-    }, [nanoGptModelsList]);
-
-    const getModelSettingsSnapshot = useCallback(
-        (): ProviderModelSettings => ({
-            apiProvider,
-            devProvider,
-            devModel,
-            reviewProvider,
-            reviewModel,
-            proseProvider,
-            proseModel,
-            geminiModel,
-            openRouterModel,
-            nanoGptModel,
-            anthropicModel,
-            codexModel,
-            claudeModel,
-            koboldModel,
-            koboldLoadedModel
-        }),
-        [
-            anthropicModel,
-            apiProvider,
-            claudeModel,
-            codexModel,
-            devModel,
-            devProvider,
-            geminiModel,
-            koboldLoadedModel,
-            koboldModel,
-            nanoGptModel,
-            openRouterModel,
-            proseModel,
-            proseProvider,
-            reviewModel,
-            reviewProvider
-        ]
-    );
-
-    const getDefaultModelForProvider = useCallback(
-        (prov: string): string => resolveDefaultModelForProvider(prov, getModelSettingsSnapshot()),
-        [getModelSettingsSnapshot]
-    );
-
-    const sanitizeLocalKoboldModel = useCallback(
-        (candidate: string): string =>
-            resolveSanitizedKoboldModel(candidate, getModelSettingsSnapshot()),
-        [getModelSettingsSnapshot]
-    );
-
-    const getEffectiveModelConfig = useCallback(
-        (role = 'dev'): EffectiveModelConfig =>
-            resolveEffectiveModelConfig(role, getModelSettingsSnapshot()),
-        [getModelSettingsSnapshot]
-    );
+    const catalogState = useModelSettingsState(showToast);
+    const {
+        publicState,
+        getEffectiveModelConfig,
+        getModelSettingsSnapshot,
+        getDefaultModelForProvider,
+        sanitizeLocalKoboldModel
+    } = catalogState;
+    const {
+        apiKey,
+        openRouterKey,
+        nanoGptKey,
+        koboldUrl,
+        codexUrl,
+        claudeUrl,
+        anthropicKey,
+        geminiModelsList,
+        openRouterModelsList,
+        nanoGptModelsList,
+        anthropicModelsList,
+        devProvider,
+        apiProvider,
+        reviewProvider,
+        proseProvider,
+        embeddingProvider,
+        openRouterModel,
+        geminiModel,
+        nanoGptModel,
+        savedModels,
+        setSavedModels,
+    } = publicState;
+    const { codexRefreshId, claudeRefreshId } = catalogState.internalState;
 
     if (typeof window !== 'undefined') {
         (
@@ -638,204 +88,31 @@ export function useModelCatalog({
         ).getEffectiveModelConfig = getEffectiveModelConfig;
     }
 
-    const fetchGeminiModels = useCallback(async (): Promise<void> => {
-        if (!apiKey) return;
-        try {
-            const { models, imageModels } = await fetchGeminiCatalog(apiKey);
-            setGeminiModelsList(models);
-            if (imageModels.length > 0) {
-                setGeminiImageModelsList(imageModels);
-                safeSessionStorageSet(STORAGE_KEYS.geminiImageModelsCache, imageModels);
-            }
-        } catch (e) {
-            console.error('Error fetching Gemini models:', e);
-        }
-    }, [apiKey, setGeminiImageModelsList]);
-
-    const fetchGeminiImageModels = useCallback(
-        async (showFeedback = false): Promise<GeminiImageModelInfo[]> => {
-            const keyToUse = (imageApiKey || apiKey || '').trim();
-            if (!keyToUse) {
-                if (showFeedback) {
-                    stableShowToast('Please configure your Gemini API Key first.', 'info');
-                }
-                return [];
-            }
-            setIsFetchingImageModels(true);
-            try {
-                const imgModels = await fetchGeminiImageModelsCatalog(keyToUse);
-                if (imgModels.length > 0) {
-                    setGeminiImageModelsList(imgModels);
-                    safeSessionStorageSet(STORAGE_KEYS.geminiImageModelsCache, imgModels);
-                    if (showFeedback) {
-                        stableShowToast(
-                            `Loaded ${imgModels.length} Gemini image models on the fly!`,
-                            'success'
-                        );
-                    }
-                    return imgModels;
-                }
-                if (showFeedback) {
-                    stableShowToast('No dedicated image models found for this API key.', 'info');
-                }
-            } catch (err) {
-                console.error('Error fetching Gemini image models:', err);
-                const msg = err instanceof Error ? err.message : String(err);
-                if (showFeedback) stableShowToast(`Failed to fetch image models: ${msg}`, 'error');
-            } finally {
-                setIsFetchingImageModels(false);
-            }
-            return [];
-        },
-        [apiKey, imageApiKey, setGeminiImageModelsList, setIsFetchingImageModels, stableShowToast]
-    );
-
-    const fetchOpenRouterImageModels = useCallback(
-        async (showFeedback = false): Promise<OpenRouterImageModelInfo[]> => {
-            const keyToUse = (imageApiKey || openRouterKey || '').trim();
-            setIsFetchingImageModels(true);
-            try {
-                const imgModels = await fetchOpenRouterImageModelsCatalog(keyToUse);
-                if (imgModels.length > 0) {
-                    setOpenRouterImageModelsList(imgModels);
-                    safeSessionStorageSet(STORAGE_KEYS.openRouterImageModelsCache, imgModels);
-                    if (showFeedback) {
-                        stableShowToast(
-                            `Loaded ${imgModels.length} OpenRouter image models!`,
-                            'success'
-                        );
-                    }
-                    return imgModels;
-                }
-                if (showFeedback) {
-                    stableShowToast('No OpenRouter text-to-image models found.', 'info');
-                }
-            } catch (err) {
-                console.error('Error fetching OpenRouter image models:', err);
-                const msg = err instanceof Error ? err.message : String(err);
-                if (showFeedback) {
-                    stableShowToast(`Failed to fetch OpenRouter image models: ${msg}`, 'error');
-                }
-            } finally {
-                setIsFetchingImageModels(false);
-            }
-            return [];
-        },
-        [imageApiKey, openRouterKey, setIsFetchingImageModels, setOpenRouterImageModelsList, stableShowToast]
-    );
-
-    const refreshOpenRouterModels = useCallback(async (): Promise<void> => {
-        try {
-            const models = await fetchOpenRouterModels(openRouterKey);
-            if (models && models.length > 0) {
-                setOpenRouterModelsList(models);
-                safeSessionStorageSet(STORAGE_KEYS.openRouterModelsCache, models);
-                try {
-                    localStorage.removeItem(STORAGE_KEYS.openRouterModelsCache);
-                } catch {
-                    // Ignore storage quota / privacy errors
-                }
-            }
-        } catch (e) {
-            console.warn('Failed to fetch OpenRouter model catalog:', e);
-        }
-    }, [openRouterKey]);
-
-    const refreshNanoGptModels = useCallback(async (): Promise<void> => {
-        try {
-            const models = await fetchNanoGPTModels(nanoGptKey);
-            if (models && models.length > 0) {
-                setNanoGptModelsList([...models]);
-                safeSessionStorageSet(STORAGE_KEYS.nanoGptModelsCache, models);
-                try {
-                    localStorage.removeItem(STORAGE_KEYS.nanoGptModelsCache);
-                } catch {
-                    // Ignore storage quota / privacy errors
-                }
-            }
-        } catch (e) {
-            console.warn('Failed to fetch nano-GPT model catalog:', e);
-        }
-    }, [nanoGptKey]);
-
-    const checkKoboldStatus = useCallback(async (): Promise<void> => {
-        setKoboldStatus('checking');
-        setKoboldError(null);
-        try {
-            const res = await checkKoboldCPPStatus(koboldUrl);
-            if (res.online) {
-                setKoboldStatus('connected');
-                const mName = res.model || 'KoboldCPP Loaded Model';
-                setKoboldLoadedModel(mName);
-                setKoboldModel(mName);
-                setKoboldLoadedModelName(mName);
-            } else {
-                setKoboldStatus('offline');
-                setKoboldError(res.error || 'Connection Refused / Server Offline');
-            }
-        } catch (err) {
-            setKoboldStatus('offline');
-            const msg = err instanceof Error ? err.message : String(err);
-            setKoboldError(msg || 'Failed to connect to KoboldCPP');
-        }
-    }, [koboldUrl]);
-
-    const refreshAnthropicModels = useCallback(async (): Promise<void> => {
-        const refreshId = ++anthropicRefreshId.current;
-        const models = await fetchAnthropicModels(anthropicKey);
-        if (refreshId !== anthropicRefreshId.current) return;
-        setAnthropicModelsList(models);
-    }, [anthropicKey]);
-
-    const refreshCodexModels = useCallback(async (): Promise<void> => {
-        const refreshId = ++codexRefreshId.current;
-        setCodexStatus({ online: false, model: null, error: null });
-        setCodexEmbeddingStatus(null);
-        setCodexModelsList([]);
-        const result = await fetchCodexCatalog(codexUrl);
-        if (refreshId !== codexRefreshId.current) return;
-        setCodexEmbeddingStatus(result.embeddingStatus);
-        setCodexModelsList(result.models);
-        setCodexStatus(result.status);
-    }, [codexUrl]);
-
-    const refreshClaudeModels = useCallback(async (): Promise<void> => {
-        const refreshId = ++claudeRefreshId.current;
-        setClaudeStatus({ online: false, model: null, error: null });
-        setClaudeModelsList([]);
-        const result = await fetchClaudeCatalog(claudeUrl);
-        if (refreshId !== claudeRefreshId.current) return;
-        setClaudeModelsList(result.models);
-        setClaudeStatus(result.status);
-    }, [claudeUrl]);
-
-    const refreshComfyInfo = useCallback(async (opts?: { startIfNeeded?: boolean }): Promise<void> => {
-        const refreshId = ++comfyRefreshId.current;
-        setComfyStatus({
-            online: false,
-            version: '',
-            device: '',
-            error: 'Checking ComfyUI...'
-        });
-        setComfyOptions({ unet: [], clip: [], vae: [], lora: [], sampler: [], scheduler: [] });
-        const result = await fetchComfyInfoCatalog(comfyUrl, opts);
-        if (refreshId !== comfyRefreshId.current) return;
-        if (result.status.online) {
-            setComfyOptions(result.options);
-            if (result.defaults.unet) setComfyUnet((value) => value || result.defaults.unet);
-            if (result.defaults.clip) setComfyClip((value) => value || result.defaults.clip);
-            if (result.defaults.vae) setComfyVae((value) => value || result.defaults.vae);
-        }
-        setComfyStatus(result.status);
-    }, [
-        comfyRefreshId,
+    const {
+        fetchGeminiModels,
+        fetchGeminiImageModels,
+        fetchOpenRouterImageModels,
+        refreshOpenRouterModels,
+        refreshNanoGptModels,
+        checkKoboldStatus,
+        refreshAnthropicModels,
+        refreshCodexModels,
+        refreshClaudeModels,
+        refreshComfyInfo
+    } = useProviderCatalogFetchers({
+        imageApiKey,
+        setGeminiImageModelsList,
+        setOpenRouterImageModelsList,
+        setIsFetchingImageModels,
         comfyUrl,
-        setComfyClip,
-        setComfyOptions,
         setComfyStatus,
+        setComfyOptions,
         setComfyUnet,
-        setComfyVae
-    ]);
+        setComfyClip,
+        setComfyVae,
+        comfyRefreshId,
+        catalogState
+    });
 
     const handleCatalogRefresh = useCallback(
         async (targetProvider: string | null = null): Promise<void> => {
@@ -991,196 +268,21 @@ export function useModelCatalog({
         [savedModels]
     );
 
-    const callAI = useCallback(
-        async (
-            prompt: string,
-            systemPrompt: string,
-            isJson = true,
-            logName = 'AI Task',
-            modelRoleOrSize = 'dev'
-        ): Promise<string> => {
-            const win =
-                typeof window !== 'undefined'
-                    ? (window as unknown as {
-                          callAI?: (
-                              p: string,
-                              s: string,
-                              j: boolean,
-                              l: string,
-                              r: string
-                          ) => Promise<unknown>;
-                      })
-                    : null;
-            if (win && typeof win.callAI === 'function' && win.callAI !== callAI) {
-                return String(await win.callAI(prompt, systemPrompt, isJson, logName, modelRoleOrSize));
-            }
-            const activeStory = storyRef?.current ? storyRef.current : story;
-            const res = await dispatchAI(
-                { prompt, systemPrompt, isJson, logName, modelRoleOrSize },
-                {
-                    modelSettings: {
-                        apiProvider,
-                        devProvider,
-                        devModel,
-                        reviewProvider,
-                        reviewModel,
-                        proseProvider,
-                        proseModel,
-                        geminiModel,
-                        openRouterModel,
-                        nanoGptModel,
-                        anthropicModel,
-                        codexModel,
-                        claudeModel,
-                        koboldModel,
-                        koboldLoadedModel
-                    },
-                    thinkingSettings: {
-                        enableThinkingAct,
-                        enableThinkingScene,
-                        enableThinkingWriting,
-                        thinkingBudgetAct,
-                        thinkingBudgetStoryArc,
-                        thinkingBudgetScene,
-                        thinkingBudgetWriting
-                    },
-                    apiKey,
-                    openRouterKey,
-                    nanoGptKey,
-                    anthropicKey,
-                    koboldUrl,
-                    codexUrl,
-                    claudeUrl,
-                    openRouterMaxTokens,
-                    apiTimeout,
-                    activeStory: (activeStory || null) as {
-                        id?: string;
-                        writing_mode?: string;
-                    } | null
-                },
-                {
-                    setCurrentPipelineStep,
-                    setPromptLog,
-                    showToast: stableShowToast,
-                    logPipelineDelay
-                }
-            );
-            return typeof res === 'string' ? res : JSON.stringify(res ?? '');
-        },
-        [
-            anthropicKey,
-            anthropicModel,
-            apiKey,
-            apiProvider,
-            apiTimeout,
-            claudeModel,
-            claudeUrl,
-            codexModel,
-            codexUrl,
-            devModel,
-            devProvider,
-            enableThinkingAct,
-            enableThinkingScene,
-            enableThinkingWriting,
-            geminiModel,
-            koboldLoadedModel,
-            koboldModel,
-            koboldUrl,
-            logPipelineDelay,
-            nanoGptKey,
-            nanoGptModel,
-            openRouterKey,
-            openRouterMaxTokens,
-            openRouterModel,
-            proseModel,
-            proseProvider,
-            reviewModel,
-            reviewProvider,
-            setCurrentPipelineStep,
-            setPromptLog,
-            stableShowToast,
-            story,
-            storyRef,
-            thinkingBudgetAct,
-            thinkingBudgetScene,
-            thinkingBudgetStoryArc,
-            thinkingBudgetWriting
-        ]
-    );
+    const callAI = useModelCallAIDispatcher({
+        story,
+        storyRef,
+        setCurrentPipelineStep,
+        setPromptLog,
+        logPipelineDelay,
+        catalogState
+    });
 
     if (typeof window !== 'undefined') {
         (window as unknown as { callAI?: typeof callAI }).callAI = callAI;
     }
 
     return {
-        enableReview,
-        setEnableReview,
-        enableStylePolish,
-        setEnableStylePolish,
-        enableAudioDramaDirectionPass,
-        setEnableAudioDramaDirectionPass,
-        apiProvider,
-        setApiProvider,
-        embeddingProvider,
-        setEmbeddingProvider,
-        apiKey,
-        setApiKey,
-        apiTimeout,
-        setApiTimeout,
-        geminiModel,
-        setGeminiModel,
-        geminiModelsList,
-        openRouterKey,
-        setOpenRouterKey,
-        openRouterModel,
-        setOpenRouterModel,
-        openRouterMaxTokens,
-        setOpenRouterMaxTokens,
-        nanoGptKey,
-        setNanoGptKey,
-        nanoGptModel,
-        setNanoGptModel,
-        anthropicKey,
-        setAnthropicKey,
-        anthropicModel,
-        setAnthropicModel,
-        anthropicModelsList,
-        koboldUrl,
-        setKoboldUrl,
-        koboldModel,
-        setKoboldModel,
-        codexUrl,
-        setCodexUrl,
-        codexModel,
-        setCodexModel,
-        codexModelsList,
-        codexStatus,
-        codexEmbeddingStatus,
-        claudeUrl,
-        setClaudeUrl,
-        claudeModel,
-        setClaudeModel,
-        claudeModelsList,
-        claudeStatus,
-        savedModels,
-        setSavedModels,
-        openRouterModelsList,
-        nanoGptModelsList,
-        koboldStatus,
-        koboldLoadedModel,
-        koboldError,
-        devProvider,
-        setDevProvider,
-        devModel,
-        setDevModel,
-        reviewProvider,
-        setReviewProvider,
-        reviewModel,
-        setReviewModel,
-        proseProvider,
-        setProseProvider,
-        proseModel,
-        setProseModel,
+        ...publicState,
         modelSearchQuery: devSearch.query,
         setModelSearchQuery: devSearch.setQuery,
         isSearchingModels: devSearch.isSearching,
@@ -1202,32 +304,6 @@ export function useModelCatalog({
         setProseSearchResults: proseSearch.setResults,
         isProseModelDropdownOpen: proseSearch.isDropdownOpen,
         setIsProseModelDropdownOpen: proseSearch.setIsDropdownOpen,
-        useProseModel,
-        setUseProseModel,
-        geminiProseModel,
-        setGeminiProseModel,
-        openRouterProseModel,
-        setOpenRouterProseModel,
-        nanoGptProseModel,
-        setNanoGptProseModel,
-        koboldProseModel,
-        setKoboldProseModel,
-        codexProseModel,
-        setCodexProseModel,
-        enableThinkingAct,
-        setEnableThinkingAct,
-        enableThinkingScene,
-        setEnableThinkingScene,
-        enableThinkingWriting,
-        setEnableThinkingWriting,
-        thinkingBudgetStoryArc,
-        setThinkingBudgetStoryArc,
-        thinkingBudgetAct,
-        setThinkingBudgetAct,
-        thinkingBudgetScene,
-        setThinkingBudgetScene,
-        thinkingBudgetWriting,
-        setThinkingBudgetWriting,
         getModelSettingsSnapshot,
         getDefaultModelForProvider,
         sanitizeLocalKoboldModel,
