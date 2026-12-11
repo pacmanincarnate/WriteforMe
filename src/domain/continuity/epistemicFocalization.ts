@@ -120,7 +120,8 @@ export function compileEpistemicAsymmetryAndIrony(
     projection: FocalizedSubgraphProjection | null | undefined,
     scene: Record<string, unknown> = {},
     storyState: ContinuityStoryState = {},
-    sceneCoord = '1.1'
+    sceneCoord = '1.1',
+    options: { proseMode?: boolean; povMode?: 'first' | 'close_third' | 'omniscient' } = {}
 ): CompiledEpistemicResult {
     if (!projection || !Array.isArray(projection.propositions)) {
         return { tension_vectors: [], directives_block: '', active_state_snippet: '' };
@@ -279,8 +280,27 @@ export function compileEpistemicAsymmetryAndIrony(
     const povDisplayName = resolveEntityDisplayName(cleanPov, storyState);
     const handledSecretIds = new Set<string>();
 
+    const { proseMode = false, povMode = 'close_third' } = options;
+
     const describeProseModality = (stance: string, conf: number): string => {
         const pct = Math.round((conf || 0) * 100);
+        if (proseMode) {
+            if (stance === 'BELIEVES_TRUE' && conf >= 0.8) {
+                return povMode === 'omniscient'
+                    ? `Accepted as settled fact by ${povDisplayName}`
+                    : `Settled certainty (frame as accepted reality for ${povDisplayName})`;
+            }
+            if (stance === 'BELIEVES_TRUE' || stance === 'SUSPECTS_TRUE') {
+                return 'Emerging suspicion (express through attentive observation and measured questioning)';
+            }
+            if (stance === 'DOUBTS') {
+                return 'Active skepticism (frame with guarded reservation)';
+            }
+            if (stance === 'BELIEVES_FALSE') {
+                return 'Contrary assumption (acts naturally on the premise that this is untrue)';
+            }
+            return `Current stance: ${stance.toLowerCase().replace(/_/g, ' ')}`;
+        }
         if (stance === 'BELIEVES_TRUE' && conf >= 0.8) {
             return `Firm Conviction (${pct}% confidence — frame as accepted reality within ${povDisplayName}'s perspective)`;
         }
@@ -305,7 +325,9 @@ export function compileEpistemicAsymmetryAndIrony(
 
         if (item.povStance !== 'UNAWARE') {
             activeStateBeliefLines.push(
-                `- [${povDisplayName}'s Epistemic Stance]: "${p.claim_text}" | Modality: ${describeProseModality(item.povStance, item.povConf)}`
+                proseMode
+                    ? `- ${povDisplayName}: "${p.claim_text}" (${describeProseModality(item.povStance, item.povConf)})`
+                    : `- [${povDisplayName}'s Epistemic Stance]: "${p.claim_text}" | Modality: ${describeProseModality(item.povStance, item.povConf)}`
             );
         }
 
@@ -321,7 +343,9 @@ export function compileEpistemicAsymmetryAndIrony(
                     .trim()
                     .replace(/\.+$/, '');
                 directiveLines.push(
-                    `- OBSERVABLE SURFACE BEHAVIOR: When interaction touches on this subject, portray ${partnerDisplayName} exhibiting concrete outward behavior: "${cleanTell}." Anchor ${povDisplayName}'s immediate interpretation in the everyday explanation: "${cleanCover}."`
+                    proseMode
+                        ? `- Observable behavior: When this topic surfaces, ${partnerDisplayName} shows a small outward tell ("${cleanTell}"), which reads on the surface as "${cleanCover}."`
+                        : `- OBSERVABLE SURFACE BEHAVIOR: When interaction touches on this subject, portray ${partnerDisplayName} exhibiting concrete outward behavior: "${cleanTell}." Anchor ${povDisplayName}'s immediate interpretation in the everyday explanation: "${cleanCover}."`
                 );
                 if (p.secret_id) handledSecretIds.add(p.secret_id);
                 if (!p.tell_seeded_scenes) p.tell_seeded_scenes = [];
@@ -329,11 +353,15 @@ export function compileEpistemicAsymmetryAndIrony(
             }
         } else if (item.tensionVector === 'DRAMATIC_IRONY') {
             directiveLines.push(
-                `- DRAMATIC IRONY FOCUS: Ground the interaction in concrete physical and environmental details whose weight the audience recognizes, while keeping ${povDisplayName}'s internal narration authentically anchored in their immediate, unalarmed perspective.`
+                proseMode
+                    ? `- Dramatic irony: Ground the moment in concrete details the reader recognizes, while keeping ${povDisplayName}'s perspective unalarmed.`
+                    : `- DRAMATIC IRONY FOCUS: Ground the interaction in concrete physical and environmental details whose weight the audience recognizes, while keeping ${povDisplayName}'s internal narration authentically anchored in their immediate, unalarmed perspective.`
             );
         } else if (item.tensionVector === 'COLLISION_OF_DELUSIONS') {
             directiveLines.push(
-                `- SUBTEXTUAL MISALIGNMENT: Dramatize ${povDisplayName} and ${partnerDisplayName} speaking from incompatible unspoken premises, allowing the friction of their mismatched assumptions to play out naturally in dialogue.`
+                proseMode
+                    ? `- Crossed assumptions: ${povDisplayName} and ${partnerDisplayName} speak from incompatible premises without resolving the gap.`
+                    : `- SUBTEXTUAL MISALIGNMENT: Dramatize ${povDisplayName} and ${partnerDisplayName} speaking from incompatible unspoken premises, allowing the friction of their mismatched assumptions to play out naturally in dialogue.`
             );
         }
     });
@@ -375,9 +403,13 @@ export function compileEpistemicAsymmetryAndIrony(
                 .replace(/\.+$/, '');
             const targetModality = isFullReveal
                 ? 'Dramatize a decisive, on-page realization supported by direct evidence.'
-                : `Advance ${holderDisplay} to tentative suspicion (${targetPct}% confidence) grounded strictly in the observable trigger without naming or deducing the unrevealed secret.`;
+                : proseMode
+                  ? `Advance ${holderDisplay} to tentative suspicion grounded strictly in the observable trigger without naming the unrevealed secret.`
+                  : `Advance ${holderDisplay} to tentative suspicion (${targetPct}% confidence) grounded strictly in the observable trigger without naming or deducing the unrevealed secret.`;
             directiveLines.push(
-                `- SCHEDULED EPISTEMIC SHIFT: Transition ${holderDisplay}'s stance regarding ${propDescription} toward ${d.to_stance || 'SUSPECTS_TRUE'} (${targetPct}% confidence) via trigger: "${trig}." ${targetModality}`
+                proseMode
+                    ? `- Shifting awareness: ${holderDisplay} begins questioning ${propDescription} because of "${trig}." ${targetModality}`
+                    : `- SCHEDULED EPISTEMIC SHIFT: Transition ${holderDisplay}'s stance regarding ${propDescription} toward ${d.to_stance || 'SUSPECTS_TRUE'} (${targetPct}% confidence) via trigger: "${trig}." ${targetModality}`
             );
         });
     }
@@ -390,24 +422,32 @@ export function compileEpistemicAsymmetryAndIrony(
         if (cl.secret_id && handledSecretIds.has(cl.secret_id)) return;
         if (cl.secret_id) handledSecretIds.add(cl.secret_id);
         directiveLines.push(
-            `- OBSERVABLE CLUE DIRECTIVE: Weave the following physical or conversational detail organically into the scene: "${cl.directive}" (Contextual grounding: ${cl.reason || 'Natural situational moment'}).`
+            proseMode
+                ? `- Subtle detail to weave in: "${cl.directive}" (context: ${cl.reason || 'natural moment in the scene'}).`
+                : `- OBSERVABLE CLUE DIRECTIVE: Weave the following physical or conversational detail organically into the scene: "${cl.directive}" (Contextual grounding: ${cl.reason || 'Natural situational moment'}).`
         );
     });
     const revDir = getSecretRevealDirectiveForScene(storyState, curSeqNum, curScnNum, scene);
     if (revDir && (!revDir.secret_id || !handledSecretIds.has(revDir.secret_id))) {
         directiveLines.push(
-            `- MANDATORY REVELATION EVENT: Dramatize the on-page revelation of "${revDir.title || 'Core Truth'}": ${revDir.truth} (Trigger condition: ${revDir.trigger_condition}). Portray the immediate emotional and interpersonal reckoning across participating characters.`
+            proseMode
+                ? `- Key revelation for this scene ("${revDir.title || 'Core Truth'}"): ${revDir.truth} (triggered by: ${revDir.trigger_condition}). Dramatize the immediate human reaction across the people present.`
+                : `- MANDATORY REVELATION EVENT: Dramatize the on-page revelation of "${revDir.title || 'Core Truth'}": ${revDir.truth} (Trigger condition: ${revDir.trigger_condition}). Portray the immediate emotional and interpersonal reckoning across participating characters.`
         );
     }
 
     const directivesBlock =
         directiveLines.length > 0
-            ? `<epistemic_tension_and_behavioral_directives>\n${directiveLines.join('\n')}\n</epistemic_tension_and_behavioral_directives>`
+            ? proseMode
+                ? `<subtext_and_clues>\n${directiveLines.join('\n')}\n</subtext_and_clues>`
+                : `<epistemic_tension_and_behavioral_directives>\n${directiveLines.join('\n')}\n</epistemic_tension_and_behavioral_directives>`
             : '';
 
     const activeStateSnippet =
         activeStateBeliefLines.length > 0
-            ? `<focalized_epistemic_projection>\n${activeStateBeliefLines.join('\n')}\n</focalized_epistemic_projection>`
+            ? proseMode
+                ? `<pov_knowledge>\n${activeStateBeliefLines.join('\n')}\n</pov_knowledge>`
+                : `<focalized_epistemic_projection>\n${activeStateBeliefLines.join('\n')}\n</focalized_epistemic_projection>`
             : '';
 
     return {

@@ -52,8 +52,7 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         category: 'Baseline & Pacing',
         context:
             "Default balanced mode. Steady pacing across action, dialogue, and grounded interiority that defers cleanly to your novel's core genre and tone.",
-        prompt:
-            "Set a clear, grounded, steady rhythm that lets your novel's core genre and voice take center stage. Maintain a consistent psychic distance—staying close to the POV character's immediate perspective—so the reader experiences the room through their goals and mood rather than a detached summary. Blend light free indirect discourse directly into the narration (for instance, letting the character's private opinion tint a description of a crowded room or a delayed reply) so their interiority flows seamlessly alongside action and dialogue. Choose concrete, everyday sensory details across sight, sound, and touch that anchor the moment naturally, and let physical beats and spoken lines unfold at an unhurried, conversational cadence so the prose feels transparent and effortless."
+        prompt: ''
     },
     MONTAGE_SUMMARY: {
         id: 'MONTAGE_SUMMARY',

@@ -8,7 +8,9 @@ import { LOG_AND_PROMPT_LIMITS } from '@/config';
 import { isMetaCommentaryText } from '@/domain/audio';
 import type { LocalToolContext } from './tools';
 import type { LlmCallOptions, LlmSuccessMetadata } from './llmTypes';
+
 export const DEFAULT_PROMPT_LOG_CAP = LOG_AND_PROMPT_LIMITS.promptLogCap;
+
 export interface AgenticLoopParams {
     provider?: string;
     model?: string;
@@ -24,11 +26,11 @@ export interface AgenticLoopParams {
 
 export interface AgenticLoopResult {
     prose: string;
-    characterStateUpdates: unknown[];
-    sceneExitHook: string;
     turnsCompleted: number;
 }
+
 export { isMetaCommentaryText };
+
 export function parseToolArgs(raw: unknown): Record<string, unknown> {
     if (typeof raw === 'object' && raw !== null) return raw as Record<string, unknown>;
     let s = String(raw || '').trim();
@@ -47,16 +49,14 @@ export function parseToolArgs(raw: unknown): Record<string, unknown> {
 
 export function getToolProgressLabel(toolName: string, args: Record<string, unknown>): string {
     const labels: Record<string, string> = {
-        inspect_character_state: `Inspecting ${String(args.character_id || 'Character')} State`,
-        query_story_lore: `Querying Lore: "${String(args.topic || '').slice(0, 25)}"`,
-        inspect_previous_scene_exit: 'Checking Scene Transition Hook',
-        inspect_current_scene_draft: 'Inspecting Current Scene Prior Draft',
-        evaluate_draft: 'Critiquing Draft Quality & Trope Balance',
-        commit_scene_prose: 'Committing Final Scene Prose',
-        query_archivist: `Archivist Memory: "${String(args.query || '').slice(0, 25)}"`,
-        roll_narrative_oracle: `Rolling Narrative Oracle (${String(
-            args.category || 'micro-friction'
-        )})`
+        lookup_world_bible: `Looking up World Bible: "${String(args.query || '').slice(0, 25)}"`,
+        read_earlier_scene: args.scene_coord
+            ? `Reading Earlier Scene ${String(args.scene_coord)}`
+            : `Reading Earlier Scene: "${String(args.query || 'recent').slice(0, 25)}"`,
+        lookup_character_dossier: `Checking Dossier: ${String(args.character_name || 'Character')}`,
+        search_story_record: `Searching Story Record: "${String(args.query || '').slice(0, 25)}"`,
+        check_upcoming_scene: 'Checking Upcoming Scene Boundary',
+        draw_scene_complication: `Drawing Complication (${String(args.kind || 'any')})`
     };
     return labels[toolName] || `Tool [${toolName}]`;
 }
@@ -65,9 +65,8 @@ export function getToolProgressLabel(toolName: string, args: Record<string, unkn
 export interface AgenticLoopMutableState {
     currentTurn: number;
     finalProseResult: string | null;
-    characterStateUpdates: unknown[];
-    sceneExitHook: string;
     latestDraftProse: string;
+    draftCount: number;
 }
 
 /** Everything the provider turn-runners and post-processing need from a started session. */

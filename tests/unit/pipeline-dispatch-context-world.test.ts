@@ -502,10 +502,10 @@ describe('Phase 5B: role config, catalogs, dispatchAI, directive helpers, world 
             forceFullRewrite: true
         });
 
-        expect(ctx).toContain('<synthesized_authorial_persona>');
-        expect(ctx).toContain('[Crucial Turning Point Withheld]');
+        expect(ctx).toContain('<author_voice>');
+        expect(ctx).not.toContain('Secret truth revealed');
         expect(ctx).not.toContain('Harbor Betrayal');
-        expect(ctx).toContain('<mandatory_full_rewrite_mandate>');
-        expect(ctx).toContain('MULTI-CHARACTER SCENE (2 characters present: Maren Vance, Tamsin Grey)');
+        expect(ctx).toContain('<fresh_rewrite_mandate>');
+        expect(ctx).toContain('Balanced Scene (Maren Vance, Tamsin Grey)');
     });
 });

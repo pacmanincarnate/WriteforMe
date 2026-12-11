@@ -198,10 +198,13 @@ export async function writeSceneProse(
             enableNarrativeLenses,
             isAudioDramaStory: draftCtx.isAudioDramaStory,
             sceneTarget: draftCtx.sceneTarget,
-            lengthMandateBlock: draftCtx.lengthMandateBlock,
             finalWritingSystemPrompt: draftCtx.finalWritingSystemPrompt,
             rollingDialogueStats: draftCtx.rollingDialogueStats,
-            targetPacingMode: draftCtx.targetPacingMode,
+            nextScene: draftCtx.nextScene,
+            recentSceneTexts: draftCtx.recentSceneTexts,
+            customBannedPhrases: draftCtx.customBannedPhrases,
+            ignoreWords: draftCtx.ignoreWords,
+            dialogueProfile: draftCtx.dialogueProfile,
             getProseContext: draftCtx.getProseContext
         });
 
@@ -275,8 +278,6 @@ export async function writeSceneProse(
             targetSceneWords: draftCtx.targetSceneWords,
             sceneTarget: draftCtx.sceneTarget,
             proseMetrics: audioMetricsRes.proseMetrics,
-            characterStateUpdates: draftRes.characterStateUpdates,
-            sceneExitHook: draftRes.sceneExitHook,
             performanceSheet: audioMetricsRes.performanceSheet
         });
     } catch (e) {

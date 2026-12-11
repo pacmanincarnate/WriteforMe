@@ -143,12 +143,17 @@ export function compileActiveState(
         }
     });
 
+    const proseMode = scopeOpts?.proseMode === true;
+    const povMode = (scopeOpts?.povMode as 'first' | 'close_third' | 'omniscient' | undefined) || 'close_third';
+    const povName = typeof scopeOpts?.povName === 'string' ? scopeOpts.povName : '';
+
     const relationshipsMap = Array.isArray(storyState.relationships)
         ? {}
         : ((storyState.relationships || {}) as Record<string, Record<string, unknown>>);
     const relationalGroundTruthBody = buildRelationshipFrictionBlock(
         resolvedActiveCast,
-        relationshipsMap
+        relationshipsMap,
+        { proseMode, povMode, povName }
     );
 
     const includeRecentEvents = scopeOpts?.includeRecentEvents === true;
@@ -268,7 +273,8 @@ export function compileActiveState(
             projection,
             scene,
             storyState,
-            sceneCoord
+            sceneCoord,
+            { proseMode, povMode }
         );
         if (compiledEpistemic.activeStateSnippet) {
             epistemicProjectionSnippet = compiledEpistemic.activeStateSnippet + '\n';
@@ -278,6 +284,30 @@ export function compileActiveState(
         }
     } catch (epistemicErr) {
         console.warn('[compileActiveState] GESM projection bypassed:', epistemicErr);
+    }
+
+    if (proseMode) {
+        const blocks: string[] = [];
+        const hasLedger =
+            continuityLedgerText &&
+            continuityLedgerText !== 'No active continuity items.' &&
+            continuityLedgerText !== 'No active world-state facts recorded yet.';
+        if (hasLedger) {
+            blocks.push(`<continuity_facts>\n${continuityLedgerText}\n</continuity_facts>`);
+        }
+        if (relationalGroundTruthBody.trim()) {
+            blocks.push(`<character_dynamics>\n${relationalGroundTruthBody.trim()}\n</character_dynamics>`);
+        }
+        if (stateLines.length > 0) {
+            blocks.push(`<character_locations>\n${stateLines.join('\n')}\n</character_locations>`);
+        }
+        if (epistemicProjectionSnippet.trim()) {
+            blocks.push(epistemicProjectionSnippet.trim());
+        }
+        if (epistemicDirectivesSnippet.trim()) {
+            blocks.push(epistemicDirectivesSnippet.trim());
+        }
+        return blocks.length > 0 ? `<story_state>\n${blocks.join('\n')}\n</story_state>` : '';
     }
 
     return `<active_state>

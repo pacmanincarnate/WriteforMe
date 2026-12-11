@@ -10,7 +10,6 @@ import {
     buildRelationshipFrictionBlock,
     buildSceneCountTargetBlock,
     buildStoryInfoBlock,
-    calculateTargetWordCount,
     computeAudioProductionEstimate,
     computeDirectiveStoryStats,
     computeNovelProgressEstimate,
@@ -31,7 +30,6 @@ import {
     getDirectiveActionScopeMeta,
     getRecentStoryArtifacts,
     getSecretRevealDirectiveForScene,
-    insertTargetWordCount,
     isActionBlockedByProtection,
     LENGTH_CONTROL,
     mapAudioStageToCanonical,
@@ -228,9 +226,6 @@ describe('Story Domain: length', () => {
         expect(buildLengthMandateBlock(target, { isAudioDrama: false })).toContain(target.targetWords.toLocaleString());
         expect(computePacingRanges('popular', 80000, 0)).toHaveProperty('scenes_per_sequence');
 
-        const calculated = calculateTargetWordCount({ pacing: 'fast', targetWords: 1600 });
-        expect(calculated).toBeGreaterThan(0);
-        expect(insertTargetWordCount('Write ~1,200 words (around 120–200 words per beat).', null, 1800)).toContain('1,800');
         expect(extractStoryProseText({ final: 'Hello world' })).toBe('Hello world');
 
         const metrics = computeStoryProgressMetrics(story);

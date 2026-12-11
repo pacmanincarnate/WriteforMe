@@ -347,3 +347,28 @@ ${actDef.prompt}
 ${seqDef.prompt}
 </active_sequence_craft>`;
 }
+
+/**
+ * Concise 3-4 line `<story_position>` condensation for the Writer and Style Polish passes
+ * (<= 750 chars), keeping full act/sequence essays reserved for upstream Planners.
+ */
+export function formatWriterStoryPositionXml(
+    actDef: NarrativeActDefinition,
+    seqDef: NarrativeSequenceDefinition,
+    scenePos?: { sceneIndex: number; totalScenes: number; totalSequences?: number; formLabel?: string }
+): string {
+    const hasPos = Boolean(scenePos && scenePos.totalScenes > 0);
+    const sceneLabel = hasPos
+        ? ` — Scene ${scenePos!.sceneIndex + 1} of ${scenePos!.totalScenes}`
+        : '';
+    const seqTotalLabel = scenePos?.totalSequences ? ` of ${scenePos.totalSequences}` : '';
+    const formPrefix = scenePos?.formLabel ? `${scenePos.formLabel} · ` : '';
+
+    const lines = [
+        `${formPrefix}Act ${actDef.actNumber} (${actDef.title}) · Sequence ${seqDef.sequenceNumber}${seqTotalLabel} (${seqDef.title})${sceneLabel}`,
+        `Act Purpose: ${actDef.primaryJob}`,
+        `Sequence Focus: ${seqDef.context}`,
+        `Pacing Cue: ${actDef.pacingStakesRule}`
+    ];
+    return `<story_position>\n${lines.join('\n')}\n</story_position>`;
+}

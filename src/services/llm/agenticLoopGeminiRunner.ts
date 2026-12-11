@@ -1,18 +1,21 @@
 /**
  * @module services/llm/agenticLoopGeminiRunner
  * Gemini turn loop for the Writing Agent: native function calls plus XML tool-call
- * fallback, terminal commit handling, and draft capture.
+ * fallback, Author's-Desk lookups, and Two-Stage XML self-revision.
  */
 
-import { isMetaCommentaryText } from '@/domain/audio';
 import { callGemini } from './gemini';
+import {
+    extractDraftIfPresent,
+    handleDraftOrFinalText
+} from './agenticLoopDraftHandler';
 import {
     getToolProgressLabel,
     parseToolArgs,
     type AgenticLoopSession
 } from './agenticLoopTypes';
 import type { GeminiContentItem, GeminiFullResult } from './llmTypes';
-import { WRITING_AGENT_TOOLS, executeLocalTool } from './tools';
+import { WRITING_AGENT_TOOLS, executeLocalTool, runDraftDiagnostics } from './tools';
 
 export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise<void> {
     const {
@@ -29,6 +32,7 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
         runLoggedAgenticTurn
     } = session;
     const contents: GeminiContentItem[] = [{ parts: [{ text: prompt }] }];
+
     while (state.currentTurn <= maxTurns) {
         if (onProgress) onProgress(`Agentic Loop (Gemini): Turn ${state.currentTurn}/${maxTurns}...`);
         const turnPromptDisplay =
@@ -42,6 +46,7 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                                   .join('\n')}`
                       )
                       .join('\n\n');
+
         const response = (await runLoggedAgenticTurn(
             state.currentTurn,
             turnPromptDisplay,
@@ -59,23 +64,16 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
         const functionCalls = response.functionCalls || [];
         const text = response.text || '';
 
-        if (text && text.includes('<prose_text>')) {
-            const pMatch = /<prose_text>([\s\S]*?)<\/prose_text>/i.exec(text);
-            if (pMatch && pMatch[1].trim()) {
-                state.latestDraftProse = pMatch[1].trim();
-            }
-        } else if (
-            functionCalls.length === 0 &&
-            text &&
-            text.length > 200 &&
-            !text.includes('<tool_call>') &&
-            !isMetaCommentaryText(text)
-        ) {
-            state.latestDraftProse = text.trim();
+        const inlineDraft = extractDraftIfPresent(text);
+        if (inlineDraft) {
+            state.latestDraftProse = inlineDraft;
         }
 
         if (functionCalls.length > 0) {
-            let hasTerminalCommit = false;
+            const functionResponseParts: Array<{
+                functionResponse: { name: string; response: { output: Record<string, unknown> } };
+            }> = [];
+
             for (const fc of functionCalls) {
                 const name = fc.name;
                 const args = parseToolArgs(fc.args);
@@ -86,125 +84,86 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                         `Agentic Loop (Gemini) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
                     );
                 }
-                console.log(
-                    `[Pipeline - Writing Agent] Gemini executing tool [${name}] with args:`,
-                    args
-                );
                 await waitForToolStep();
 
-                const toolRes = executeLocalTool(name, args, context);
-                console.log(
-                    `[Pipeline - Writing Agent] Gemini tool [${name}] result:`,
-                    toolRes
-                );
-
-                if (name === 'commit_scene_prose') {
-                    state.finalProseResult = String(args.final_prose || '').trim();
-                    state.characterStateUpdates = Array.isArray(args.character_state_updates)
-                        ? args.character_state_updates
-                        : [];
-                    state.sceneExitHook = String(args.scene_exit_hook || '');
-                    hasTerminalCommit = true;
-                    break;
-                }
-
-                if (name === 'evaluate_draft' && args.draft_text) {
-                    state.latestDraftProse = String(args.draft_text).trim();
-                }
-
-                const toolPayload =
+                const toolRes = await executeLocalTool(name, args, context);
+                const turnNotice =
                     state.currentTurn >= maxTurns - 1
-                        ? {
-                              ...toolRes,
-                              _turn_notice: `Turn ${state.currentTurn} of ${maxTurns}. You must now write the final scene prose and either call commit_scene_prose or enclose in <prose_text> tags.`
-                          }
-                        : toolRes;
+                        ? `Turn ${state.currentTurn} of ${maxTurns}. Please finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
+                        : undefined;
+                const toolPayload: Record<string, unknown> = {
+                    ...toolRes,
+                    ...(turnNotice ? { _turn_notice: turnNotice } : {}),
+                    ...(inlineDraft
+                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context) }
+                        : {})
+                };
 
-                contents.push({
-                    role: 'model',
-                    parts:
-                        response.candidateParts && response.candidateParts.length > 0
-                            ? response.candidateParts
-                            : [{ functionCall: fc }]
-                });
-                contents.push({
-                    role: 'function',
-                    parts: [
-                        {
-                            functionResponse: {
-                                name,
-                                response: { output: toolPayload }
-                            }
-                        }
-                    ]
+                functionResponseParts.push({
+                    functionResponse: {
+                        name,
+                        response: { output: toolPayload }
+                    }
                 });
             }
-            if (hasTerminalCommit) break;
-        } else {
-            const tcMatch = /<tool_call\s+name=["']?([^"'>]+)["']?\s*>([\s\S]*?)<\/tool_call>/i.exec(
-                text
-            );
-            if (tcMatch) {
-                const toolName = tcMatch[1].trim();
-                const parsedArgs = parseToolArgs(tcMatch[2]);
-                const toolLabel = getToolProgressLabel(toolName, parsedArgs);
 
-                if (onProgress) {
-                    onProgress(
-                        `Agentic Loop (Gemini) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
+            contents.push({
+                role: 'model',
+                parts:
+                    response.candidateParts && response.candidateParts.length > 0
+                        ? response.candidateParts
+                        : functionCalls.map((fc) => ({ functionCall: fc }))
+            });
+            contents.push({
+                role: 'function',
+                parts: functionResponseParts
+            });
+        } else {
+            const xmlToolMatches = Array.from(
+                text.matchAll(/<tool_call\s+name=["']?([^"'>]+)["']?\s*>([\s\S]*?)<\/tool_call>/gi)
+            );
+            if (xmlToolMatches.length > 0) {
+                const resultBlocks: string[] = [];
+                for (const tcMatch of xmlToolMatches) {
+                    const toolName = tcMatch[1].trim();
+                    const parsedArgs = parseToolArgs(tcMatch[2]);
+                    const toolLabel = getToolProgressLabel(toolName, parsedArgs);
+
+                    if (onProgress) {
+                        onProgress(
+                            `Agentic Loop (Gemini) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
+                        );
+                    }
+                    await waitForToolStep();
+
+                    const res = await executeLocalTool(toolName, parsedArgs, context);
+                    resultBlocks.push(
+                        `Tool result for ${toolName}:\n${JSON.stringify(res, null, 2)}`
                     );
                 }
-                console.log(
-                    `[Pipeline - Writing Agent] Gemini executing XML tool [${toolName}] with args:`,
-                    parsedArgs
-                );
-                await waitForToolStep();
-
-                if (toolName === 'commit_scene_prose') {
-                    state.finalProseResult = String(parsedArgs.final_prose || '').trim();
-                    state.characterStateUpdates = Array.isArray(parsedArgs.character_state_updates)
-                        ? parsedArgs.character_state_updates
-                        : [];
-                    state.sceneExitHook = String(parsedArgs.scene_exit_hook || '');
-                    break;
-                }
-
-                if (toolName === 'evaluate_draft' && parsedArgs.draft_text) {
-                    state.latestDraftProse = String(parsedArgs.draft_text).trim();
-                }
-
-                const res = executeLocalTool(toolName, parsedArgs, context);
-                console.log(
-                    `[Pipeline - Writing Agent] Gemini XML tool [${toolName}] result:`,
-                    res
-                );
 
                 const turnNotice =
                     state.currentTurn >= maxTurns - 1
-                        ? `\n(Turn ${state.currentTurn} of ${maxTurns}. You must now write the final scene prose and either call commit_scene_prose or enclose in <prose_text> tags.)`
+                        ? `\n(Turn ${state.currentTurn} of ${maxTurns}. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
                         : '';
+                const diagBlock = inlineDraft ? `\n\n${runDraftDiagnostics(inlineDraft, context)}` : '';
 
                 contents.push({ role: 'model', parts: [{ text }] });
                 contents.push({
                     role: 'user',
                     parts: [
                         {
-                            text: `Tool result for ${toolName}:\n${JSON.stringify(
-                                res,
-                                null,
-                                2
-                            )}${turnNotice}\nPlease continue or commit final prose.`
+                            text: `${resultBlocks.join('\n\n')}${diagBlock}${turnNotice}\nPlease continue.`
                         }
                     ]
                 });
             } else {
-                if (text.includes('<prose_text>')) {
-                    const m = /<prose_text>([\s\S]*?)<\/prose_text>/i.exec(text);
-                    state.finalProseResult = m ? m[1].trim() : text.trim();
-                } else if (!isMetaCommentaryText(text) || !state.latestDraftProse) {
-                    state.finalProseResult = text.trim();
+                const outcome = handleDraftOrFinalText(text, session);
+                if (outcome.done || !outcome.followUpMessage) {
+                    break;
                 }
-                break;
+                contents.push({ role: 'model', parts: [{ text }] });
+                contents.push({ role: 'user', parts: [{ text: outcome.followUpMessage }] });
             }
         }
         state.currentTurn++;

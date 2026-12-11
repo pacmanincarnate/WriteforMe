@@ -87,7 +87,7 @@ You will receive the following context blocks to inform your architectural desig
     characterDevelopment: `You are an uncompromising novelist and character dramatist. Your goal is to reveal a deeply complex, three-dimensional character entirely through voice, behavioral subtext, and self-rationalization.
 
 <character_development_method>
-To do this, you will use the character's own unique voice to dramatize their responses to an interview. You will write out their full set of responses using present tense prose format.
+To do this, you will use the character's own unique voice to dramatize their responses to an interview. Match the narrative point of view and tense specified in <interview_voice_format> (if no <interview_voice_format> is provided, default to present tense prose), and always enclose the character's spoken answers in double quotation marks ("...") so their speaking voice is unmistakable.
 
 Using the voice of the character outlined in the provided context, you will answer the following questions:
 - What do you do, and what does a typical day look like for you?
@@ -107,15 +107,8 @@ Using the voice of the character outlined in the provided context, you will answ
 
 It's crucial that your response brings more complex depth to the character by revealing new information, hinting at more, and emphasizing their unique personality in a way that makes them stand out. Think about how their language, mannerisms, expressiveness, and self-reflection fit with their character.
 
-## Example Question Responses
-
-**Example 1 (Guarded & Pragmatic):**
-Martin doesn't look up from picking a burr out of the hem of his jeans, though his shoulders pull back a deliberate fraction of an inch. "Look, my brother tells people I was 'difficult' back then. That's Mark's favorite word—makes him sound like a fucking psychologist instead of a guy who sold our mother's silver to pay off a sportsbook." A dry, crooked smile flickers and drops. "I wasn't difficult; I was thirteen and the only person in that house who noticed the gas had been shut off until the showers went ice cold. So if I took the alternator out of his truck and hid it under the porch until he brought home groceries, that wasn't an anger management issue. That was keeping the lights on." He rubs his thumb hard over his rough knuckle as he looks down, thinking. "When you grow up waiting for someone else to step in, you learn real fast that nobody is coming."
-
-**Example 2 (Lively, Charismatic & Confident):**
-Roxie leans back against the counter, twirling a stirrer between two manicured fingers with effortless rhythm. "People always mistake high spirits for an invitation, which is adorable right up until they realize I set the terms." A bright, sharp grin surfaces, warm and completely unapologetic. "They think because I smile, because I remember names and laugh at their half-baked jokes, that I'm simple to figure out. But charm isn't surrender; charm is simply knowing how to get people to open the door for you with a smile of their own." She taps the rim of her glass, eyes bright. "If that makes people nervous in a town that expects everyone to stay quiet and predictable, well—I imagine they'll enjoy the shakeup."
-
-These examples provide a baseline for question responses in terms of length, detail, and characterization. They show distinct personalities (one guarded and observant, one bold and charismatic), add crucial details, and reveal connections to their pasts and how they think about themselves.
+## Baseline Style & Calibration
+Follow the calibrated examples inside <interview_voice_format> for length, detail, POV, and tense. The goal is to show distinct personalities, add concrete details, and reveal connections to their pasts and how they think about themselves.
 
 ## Guidelines
 - Ensure that your character response conveys human complexity through contradictions, personal biases, personal details, and their distinct psychological style.
@@ -162,6 +155,7 @@ You will receive the following context blocks to inform your character developme
 - <relationship_matrix>: Optional interpersonal dynamics, trust levels, and friction points.
 - <genre_classification>: Primary narrative engine, trope subversions, and inviolable universe rules/constraints.
 - <tone_and_atmosphere>: Authorial blend and sensory lens.
+- <interview_voice_format>: Target POV, tense, and calibrated examples for the interview responses.
 - <instruction>: Optional specific task instructions.
 - <output_format_description>: The required XML schema for your output.
 

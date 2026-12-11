@@ -7,6 +7,8 @@ import type { Story } from '@/types';
 import type { SlopConfig } from '@/types/slop';
 import { analyzeAudioDramaScriptFormatting, isAudioDramaScriptText } from '@/domain/audio';
 import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, isDialogueShapeHit, scanTextForSlop } from '@/domain/slop';
+import { resolveSceneDialogueProfile } from '@/pipeline/proseDialoguePacing';
+import type { SceneBlueprint } from '@/types';
 import type { ValidationContext } from './structuralReviewValidator';
 
 export function validateWritingAgentOutput(
@@ -87,71 +89,36 @@ export function validateWritingAgentOutput(
                     }
                 }
 
-                const rawPresent: unknown[] = [
-                    ...(Array.isArray(context?.characters_present)
-                        ? context.characters_present
-                        : context?.characters_present
-                          ? [context.characters_present]
-                          : []),
-                    ...(Array.isArray(context?.activeCast)
-                        ? context.activeCast
-                        : context?.activeCast
-                          ? [context.activeCast]
-                          : [])
-                ];
-                const presentChars: string[] = [];
-                rawPresent.forEach((c) => {
-                    if (!c) return;
-                    if (typeof c === 'string') {
-                        c.split(/[,;\n]+|(?:\band\b)/i)
-                            .map((s) => s.trim().replace(/^-\s*/, ''))
-                            .filter(Boolean)
-                            .forEach((x) => {
-                                if (!presentChars.some((cn) => cn.toLowerCase() === x.toLowerCase())) {
-                                    presentChars.push(x);
-                                }
-                            });
-                    } else if (typeof c === 'object' && typeof (c as { name?: unknown }).name === 'string') {
-                        const cn = String((c as { name: string }).name).trim();
-                        if (cn && !presentChars.some((existing) => existing.toLowerCase() === cn.toLowerCase())) {
-                            presentChars.push(cn);
-                        }
-                    }
+                const dialogueProfile = resolveSceneDialogueProfile({
+                    storyToUse: (context?.story || {}) as never,
+                    scene: (context || {}) as SceneBlueprint & Record<string, unknown>,
+                    activeCast: (Array.isArray(context?.activeCast) ? context.activeCast : []) as never,
+                    rollingDialogueStats: Array.isArray(context?.rollingDialogueStats)
+                        ? (context.rollingDialogueStats as Array<{ wordCount?: number; dialogueWords?: number }>)
+                        : []
                 });
-                const isSoloScene = presentChars.length <= 1;
+                const currentDialogueDensity = words > 0 ? quoteWords / words : 0;
 
-                if (isSoloScene) {
-                    if (words > 100 && quoteWords === 0) {
+                if (dialogueProfile.kind !== 'SOLO' && dialogueProfile.presentCount >= 2) {
+                    if (words > 100 && quoteWords === 0 && dialogueProfile.kind !== 'SPARSE') {
                         warnings.push(
-                            'Writing Agent: Solo scene has zero spoken vocalization. Even when alone, characters benefit from muttering under their breath, cursing, whispering calculations, or vocalizing to externalize interiority.'
+                            'Writing Agent: Multi-character scene has zero spoken dialogue. In scenes with multiple characters, spoken interaction is usually a key engine of interpersonal tension. Consider expanding spoken dialogue.'
                         );
-                    }
-                } else {
-                    if (words > 100 && quoteWords === 0) {
+                    } else if (
+                        words > 150 &&
+                        dialogueProfile.minRatio > 0 &&
+                        currentDialogueDensity < dialogueProfile.minRatio
+                    ) {
                         warnings.push(
-                            'Writing Agent: Multi-character scene has zero spoken dialogue. In scenes with multiple characters, spoken interaction is the primary engine of interpersonal tension. Consider expanding spoken dialogue.'
+                            `Writing Agent: Spoken dialogue is light (${(currentDialogueDensity * 100).toFixed(1)}%) for this ${dialogueProfile.kind.toLowerCase()} scene.`
                         );
-                    }
-
-                    const currentDialogueDensity = words > 0 ? quoteWords / words : 0;
-                    if (context && context.targetPacingMode) {
-                        if (
-                            context.targetPacingMode === 'PHYSICAL_IMMEDIACY' &&
-                            currentDialogueDensity < 0.05
-                        ) {
-                            warnings.push(
-                                `Writing Agent (Advisory - Physical Immediacy Target): Dialogue density is ${(currentDialogueDensity * 100).toFixed(1)}% (minimum baseline is 5% due to high prior dialogue average). Spoken dialogue is mandatory; 0% dialogue is strictly forbidden.`
-                            );
-                        } else if (
-                            context.targetPacingMode === 'CONVERSATIONAL_COLLISION' &&
-                            currentDialogueDensity < 0.35
-                        ) {
-                            warnings.push(
-                                `Writing Agent (Advisory - Conversational Collision Target): Dialogue density is ${(currentDialogueDensity * 100).toFixed(1)}% (minimum baseline is 35% due to low prior dialogue average). Spoken dialogue must meet the minimum collision threshold.`
-                            );
-                        }
                     }
                 }
+
+                const styleHint = `${String((context?.story as { style?: { writing_guide?: string; synthesized_authorial_persona?: string } } | undefined)?.style?.writing_guide || '')} ${String((context?.story as { synthesized_authorial_persona?: string } | undefined)?.synthesized_authorial_persona || '')}`.toLowerCase();
+                const isMinimalistVoice = /\b(?:minimalist|sparse|terse|staccato|hemingway|clipped|telegraphic)\b/.test(
+                    styleHint
+                );
 
                 const proseWithoutDialogue = prose.replace(/[\u0022\u201C][^\u0022\u201D]*[\u0022\u201D]/g, ' ');
                 const maskedProse = proseWithoutDialogue
@@ -178,9 +145,9 @@ export function validateWritingAgentOutput(
                 }
                 const shortRatio =
                     totalSentencesCount > 0 ? shortSentencesCount / totalSentencesCount : 0;
-                if (totalSentencesCount >= 10 && shortRatio > 0.2) {
+                if (!isMinimalistVoice && totalSentencesCount >= 10 && shortRatio > 0.2) {
                     warnings.push(
-                        `Writing Agent: Excessive staccato cadence detected (${(shortRatio * 100).toFixed(1)}% of narrative sentences are under 4 words, threshold is 20.0%). Vary sentence lengths organically and combine short action fragments into compound, rhythmic sentences.`
+                        `Writing Agent: Excessive staccato cadence detected (${(shortRatio * 100).toFixed(1)}% of narrative sentences are under 4 words, threshold is 20.0%). Vary sentence lengths organically and combine short action fragments into natural sentences.`
                     );
                 }
 

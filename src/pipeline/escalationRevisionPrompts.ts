@@ -42,6 +42,7 @@ export function buildAttemptUserPrompt(args: {
             asString(context?.writing_mode) === 'audio_drama' ||
             asString(currentStory.writing_mode) === 'audio_drama';
         if (attempt > 1 && lastGenOutput) {
+            userPrompt = userPrompt.replace(/\n?<prior_draft_context>[\s\S]*?<\/prior_draft_context>\s*/gi, '\n');
             const cleanedLastOutput = extractReasoningAndContent(lastGenOutput).text;
             const previousDraft =
                 extractTag(cleanedLastOutput, 'prose_text') ||

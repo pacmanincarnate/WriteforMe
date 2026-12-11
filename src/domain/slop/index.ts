@@ -46,6 +46,13 @@ export {
     phraseHabitsFound,
     phraseHabitsLine,
     recentScenePassages,
+    detectOverusedSingleWords,
     type PhrasePassage,
-    type RepeatedPhrase
+    type RepeatedPhrase,
+    type OverusedSingleWord,
+    type DetectOverusedSingleWordsOptions
 } from './phrases';
+export {
+    buildOverusedWordingBlock,
+    type BuildOverusedWordingOptions
+} from './overusedWording';

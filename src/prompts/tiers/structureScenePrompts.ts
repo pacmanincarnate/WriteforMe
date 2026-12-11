@@ -46,6 +46,7 @@ export const STRUCTURE_SCENE_PROMPTS = {
 6B. Macro Act Function & Sequence Craft Elevation (<active_act_function>, <active_sequence_craft>):
    - Shape the entire sequence's scene arc around the always-active <active_act_function> (macro stakes ceiling, world grounding vs. thread convergence, and resolution boundaries) and <active_sequence_craft> (meso craft elevation and AI pitfall counter-mandates) provided above <available_narrative_styles>.
    - Specifically in Sequence 1 (Status Quo & Inciting Disruption), dedicate the opening scene(s) to an in-motion status-quo micro-arc with demonstrated equilibrium and a subtle hairline crack BEFORE staging the oblique disruption in the designated catalyst scene, so the ordinary world has real breathing room.
+   - When <optional_story_sparks> is provided (Sequence 2+), treat those 2 sparks as purely optional creative fuel—weave one into a beat if it genuinely sharpens the sequence, or ignore them completely if your outline is already tight.
 
 7. Canonical World Bible Locations & Faction Grounding Mandate:
    For each scene's <setting>, <atmospheric_overview>, and narrative interactions:

@@ -21,7 +21,11 @@ import {
     auditEntityNamesAndPlaces as domainAuditEntityNamesAndPlaces,
     extractCandidatePlaceNames as domainExtractCandidatePlaceNames
 } from '@/domain/slop';
-import { buildGenreToneBlocks, formatLoreForPrompt } from '@/domain/story';
+import {
+    buildGenreToneBlocks,
+    buildInterviewNarrationGuidance,
+    formatLoreForPrompt
+} from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import { isLocalProvider, type CastMember, type LoreItem, type SlopConfig, type Story } from '@/types';
 import { decodeXmlEntities, extractTag } from '@/utils';
@@ -107,6 +111,7 @@ export async function runTier02Interviews(args: {
         );
         const charLoreBlocks = formatLoreForPrompt(primer, charLoreDocs);
 
+        const interviewGuidance = buildInterviewNarrationGuidance(initialStoryState.style || baselineStory.style);
         const interviewPrompt = `<user_concept>${conceptToUse}</user_concept>
 ${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n` : ''}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuo}</status_quo>
 <cast_list>
@@ -122,8 +127,9 @@ ${char.why_it_makes_sense ? `<why_it_makes_sense>${asString(char.why_it_makes_se
 <vocal_cadence>${asString(char.vocal_cadence)}</vocal_cadence>
 </character_briefs>
 ${buildGenreToneBlocks({ genre_raw: genre, tone_raw: toneAtmosphere })}
+${interviewGuidance.xmlBlock}
 
-${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}<instruction>Conduct the dramatized character interview for ${char.name}. Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. Using their unique voice, write out their full responses to every interview question in present tense prose format.</instruction>
+${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}<instruction>Conduct the dramatized character interview for ${char.name}. Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. ${interviewGuidance.instructionLine}</instruction>
 
 <output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -134,7 +140,7 @@ Output Schema:
   <character_registry>
     <id>C1</id>
     <name>Character Name</name>
-    <first_person_interview>The complete dramatized interview: present tense prose responses to all interview questions, written in the character's unmistakable voice with behavioral subtext and self-rationalization throughout.</first_person_interview>
+    <first_person_interview>${interviewGuidance.schemaLine}</first_person_interview>
     <vocal_cadence>Bespoke 7-Component Voice Design profile specific to this character (Gender: male/female/neutral + Age: child/teenager/young adult/middle-aged/elderly with specific age or sub-range + Pitch: high/medium/low/high-pitched with resonance/deep baritone + Pace: fast/moderate/slow/deliberate with pauses/rapid-fire + Emotion: cheerful/calm/serious/gentle/lively/soothing/intense + Characteristics: magnetic/crisp/hoarse/raspy/breathy/mellow/sweet/rich/gravelly + Use case: narration/news broadcast/ad voice-over/audiobook). 15-40 words in 2-3 natural sentences (e.g., "A young female voice, mid-twenties, warm and smooth with a slight breathiness. Moderate pace, calm and reassuring delivery. Suitable for guided meditation or audiobook narration."). Must reflect this specific character and differ from the rest of the cast; NEVER include character or celebrity names.</vocal_cadence>
     <core_yearning>A rich, poetic 1-2 sentence distillation of what truly drives this character: blending their outward striving with their tender internal longing and the emotional stakes that make them human.</core_yearning>
   </character_registry>

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+    WRITING_AGENT_TOOLS,
     callAgenticLoop,
     executeLocalTool,
     isMetaCommentaryText,
-    WRITING_AGENT_TOOLS,
+    runDraftDiagnostics,
     type LocalToolContext
 } from '@/services/llm';
 
@@ -23,7 +24,20 @@ const jsonResponse = (body: unknown, status = 200): Response =>
 describe('services/llm executeLocalTool', () => {
     const baseContext: LocalToolContext = {
         sequenceData: { number: 2 },
-        currentScene: { number: '2.1', title: 'Cellar Audit', pov_character: 'Maren Vance' },
+        sceneNumber: 1,
+        currentCoord: '2.1',
+        currentScene: {
+            number: '2.1',
+            title: 'Cellar Audit',
+            pov_character: 'Maren Vance',
+            exit_hook: 'Wait at the harbor gate.'
+        },
+        nextScene: {
+            number: '2.2',
+            title: 'Drydock Inspection',
+            setting: 'Drydock Vault',
+            entrance_conditions: 'Lantern lit'
+        },
         previousScene: {
             title: 'Harbor Arrival',
             setting: 'North Pier',
@@ -31,8 +45,6 @@ describe('services/llm executeLocalTool', () => {
             exit_hook: 'Wet footprints leading down to the Tide Registry'
         },
         previousSceneProseText: 'Maren locked the grate and descended into the dark corridor.',
-        currentSceneProseText: 'Old draft prose awaiting revision.',
-        currentSceneCritique: 'Needs sharper dialogue.',
         activeCast: [
             { name: 'Maren Vance', id: 'maren' },
             { name: 'Tomas Kell', id: 'tomas' }
@@ -65,6 +77,10 @@ describe('services/llm executeLocalTool', () => {
                 {
                     topic: 'Brass Cipher',
                     detail: 'Maren secretly hid the brass cipher inside the cathedral bell.'
+                },
+                {
+                    topic: 'Tide Registry',
+                    detail: 'Oakhaven customs registry built into the sea wall.'
                 }
             ],
             continuity_ledger: [
@@ -75,6 +91,12 @@ describe('services/llm executeLocalTool', () => {
                     source_scene: '1.2'
                 }
             ],
+            prose: {
+                '0-0': { final: 'Maren checked the brass lantern on the wet slate.' }
+            },
+            scenes: {
+                '0': [{ number: '1.1', title: 'North Pier', pov_character: 'Maren Vance' }]
+            },
             secret_vault: [
                 {
                     status: 'hidden',
@@ -93,107 +115,94 @@ describe('services/llm executeLocalTool', () => {
         }
     };
 
-    it('masks unrevealed secrets in character state and lore queries prior to reveal anchor', () => {
-        expect(WRITING_AGENT_TOOLS.length).toBe(8);
+    it('masks unrevealed secrets in character dossier and world bible queries prior to reveal anchor', async () => {
+        expect(WRITING_AGENT_TOOLS.length).toBe(6);
 
-        const charRes = executeLocalTool(
-            'inspect_character_state',
-            { character_id: 'Maren' },
+        const charRes = (await executeLocalTool(
+            'lookup_character_dossier',
+            { character_name: 'Maren' },
             { ...baseContext, activeCast: [] }
-        ) as {
-            found: boolean;
-            state: { emotional_state: string; canonical_interview_voice: string };
+        )) as {
+            ok: boolean;
+            current_state: { emotional_state: string };
         };
-        expect(charRes.found).toBe(true);
-        expect(charRes.state.emotional_state).toBe('Overworked archivist');
-        expect(charRes.state.canonical_interview_voice).toContain('[Private Personal Motivation]');
-        expect(charRes.state.canonical_interview_voice).not.toContain('cathedral bell');
+        expect(charRes.ok).toBe(true);
+        expect(charRes.current_state.emotional_state).toBe('Overworked archivist');
+        expect(JSON.stringify(charRes)).not.toContain('cathedral bell');
 
-        const loreRes = executeLocalTool('query_story_lore', { topic: 'Cipher' }, baseContext) as {
-            matches_found: number;
-            results: Array<{ topic: string; detail: string }>;
+        const loreRes = (await executeLocalTool(
+            'lookup_world_bible',
+            { query: 'Brass Cipher Tide Registry' },
+            baseContext
+        )) as {
+            ok: boolean;
+            entries: Array<{ title: string; content: string }>;
         };
-        expect(loreRes.matches_found).toBeGreaterThan(0);
-        expect(loreRes.results[0].topic).toBe('[Redacted Topic]');
-        expect(loreRes.results[0].detail).toContain('[Redacted lore - pending narrative development]');
+        expect(loreRes.ok).toBe(true);
+        expect(loreRes.entries.length).toBeGreaterThan(0);
+        expect(JSON.stringify(loreRes)).not.toContain('cathedral bell');
     });
 
-    it('inspects previous scene exit, current draft overrides, archivist, oracle, and commit', () => {
-        const prev = executeLocalTool('inspect_previous_scene_exit', {}, baseContext);
-        expect(prev.has_previous_scene).toBe(true);
-        expect(prev.exit_hook).toContain('Tide Registry');
-
-        const normalDraft = executeLocalTool('inspect_current_scene_draft', {}, baseContext);
-        expect(normalDraft.has_draft).toBe(true);
-
-        const forcedRewrite = executeLocalTool(
-            'inspect_current_scene_draft',
-            {},
-            { ...baseContext, forceFullRewrite: true }
-        );
-        expect(forcedRewrite.has_draft).toBe(false);
-
-        const archivist = executeLocalTool(
-            'query_archivist',
-            { query: 'Lantern', focus_entity: 'Lantern' },
-            baseContext
-        ) as { historical_ground_truth: { continuity_facts: Array<{ key: string }> } };
-        expect(archivist.historical_ground_truth.continuity_facts[0].key).toBe('Lantern Oil');
-
-        const oracle = executeLocalTool(
-            'roll_narrative_oracle',
-            { category: 'status_shift', dramatic_context: 'Vault interrogation' },
-            baseContext
-        ) as { oracle_roll: { category: string; micro_friction_constraint: string } };
-        expect(oracle.oracle_roll.category).toBe('status_shift');
-        expect(oracle.oracle_roll.micro_friction_constraint.length).toBeGreaterThan(10);
-
-        const commit = executeLocalTool(
-            'commit_scene_prose',
-            { final_prose: 'One two three four.', scene_exit_hook: 'Fog rises.' },
+    it('reads earlier scenes, searches story record, checks upcoming scene, and draws complications', async () => {
+        const earlier = await executeLocalTool(
+            'read_earlier_scene',
+            { scene_coord: '1.1', excerpt_focus: 'ending' },
             baseContext
         );
-        expect(commit.status).toBe('COMMITTED');
-        expect(commit.word_count).toBe(4);
+        expect(earlier.ok).toBe(true);
+        expect(String(earlier.prose_excerpt)).toContain('brass lantern');
 
-        const unknown = executeLocalTool('nonexistent_tool', {}, baseContext);
-        expect(unknown.error).toContain('Unknown tool');
+        const record = (await executeLocalTool(
+            'search_story_record',
+            { query: 'Lantern', entity: 'Lantern' },
+            baseContext
+        )) as { ok: boolean; continuity_facts: Array<{ key: string }> };
+        expect(record.ok).toBe(true);
+        expect(record.continuity_facts[0].key).toBe('Lantern Oil');
+
+        const upcoming = await executeLocalTool(
+            'check_upcoming_scene',
+            { aspect: 'both' },
+            baseContext
+        );
+        expect(upcoming.ok).toBe(true);
+        expect(String(upcoming.stop_before)).toContain('2.2');
+
+        const comp = await executeLocalTool(
+            'draw_scene_complication',
+            { kind: 'status_flip', context_hint: 'Vault interrogation' },
+            baseContext
+        );
+        expect(comp.ok).toBe(true);
+        expect(comp.kind).toBe('status_flip');
+        expect(String(comp.complication).length).toBeGreaterThan(10);
+
+        const unknown = await executeLocalTool('nonexistent_tool', {}, baseContext);
+        expect(unknown.ok).toBe(false);
     });
 
-    it('evaluates drafts for novel anti-patterns and audio drama formatting rules', () => {
-        const clinicalNovel = executeLocalTool(
-            'evaluate_draft',
-            {
-                draft_text:
-                    'His cortisol spiked sharply as he stood three steps ahead in the dim limestone hallway beside the iron gate, counting silent shadows along the flagstones while rain drummed steadily overhead across the slate tiles and lantern light flickered down the wet steps without a single word spoken.'
-            },
+    it('runs deterministic draft diagnostics for novel anti-patterns and audio drama formatting rules', () => {
+        const clinicalNovel = runDraftDiagnostics(
+            'His cortisol spiked sharply as he stood three steps ahead in the dim limestone hallway.',
             baseContext
-        ) as { ready_to_commit: boolean; anti_pattern_flags: string[]; dialogue_word_count: number };
-        expect(clinicalNovel.ready_to_commit).toBe(false);
-        expect(clinicalNovel.dialogue_word_count).toBe(0);
-        expect(clinicalNovel.anti_pattern_flags.some((f) => f.includes('0% spoken dialogue'))).toBe(
-            true
         );
+        expect(clinicalNovel).toContain('<author_self_check>');
+        expect(clinicalNovel).toContain('cortisol');
 
-        const audioDrama = executeLocalTool(
-            'evaluate_draft',
-            {
-                draft_text:
-                    'Narrator: Fog wraps the brass lantern.\nNarrator: Rain hits the pier.\nMaren Vance: [whispered, tense] <whisper>Keep your voice down.</whisper>'
-            },
+        const audioDrama = runDraftDiagnostics(
+            'Maren Vance: (whispering) [steps to the door] <angry>Keep your voice down.</angry>',
             {
                 ...baseContext,
                 writing_mode: 'audio_drama',
                 story: { ...baseContext.story, writing_mode: 'audio_drama' }
             }
-        ) as { format: string; consecutive_narrator_runs: number };
-        expect(audioDrama.format).toBe('audio_drama_script');
-        expect(audioDrama.consecutive_narrator_runs).toBeGreaterThan(0);
+        );
+        expect(audioDrama).toContain('Audio Drama Format:');
     });
 });
 
 describe('services/llm callAgenticLoop', () => {
-    it('executes Gemini multi-turn function calls through commit_scene_prose and logs turns', async () => {
+    it('executes Gemini multi-turn function calls through Two-Stage XML and logs turns', async () => {
         let turnCount = 0;
         globalThis.fetch = vi.fn<typeof fetch>(async () => {
             turnCount++;
@@ -205,9 +214,24 @@ describe('services/llm callAgenticLoop', () => {
                                 parts: [
                                     {
                                         functionCall: {
-                                            name: 'inspect_previous_scene_exit',
-                                            args: {}
+                                            name: 'check_upcoming_scene',
+                                            args: { aspect: 'boundary' }
                                         }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                });
+            }
+            if (turnCount === 2) {
+                return jsonResponse({
+                    candidates: [
+                        {
+                            content: {
+                                parts: [
+                                    {
+                                        text: '<draft_prose>Maren set the lamp on the wet slate and opened the ledger.</draft_prose>'
                                     }
                                 ]
                             }
@@ -219,24 +243,7 @@ describe('services/llm callAgenticLoop', () => {
                 candidates: [
                     {
                         content: {
-                            parts: [
-                                {
-                                    functionCall: {
-                                        name: 'commit_scene_prose',
-                                        args: {
-                                            final_prose:
-                                                'Maren set the lamp on the wet slate and opened the ledger.',
-                                            character_state_updates: [
-                                                {
-                                                    character_name: 'Maren Vance',
-                                                    emotional_state: 'Resolute'
-                                                }
-                                            ],
-                                            scene_exit_hook: 'Steps echo outside.'
-                                        }
-                                    }
-                                }
-                            ]
+                            parts: [{ text: '<publish_draft/>' }]
                         }
                     }
                 ]
@@ -259,9 +266,8 @@ describe('services/llm callAgenticLoop', () => {
         });
 
         expect(result.prose).toBe('Maren set the lamp on the wet slate and opened the ledger.');
-        expect(result.sceneExitHook).toBe('Steps echo outside.');
-        expect(result.turnsCompleted).toBe(2);
-        expect(loggedEntries).toHaveLength(2);
+        expect(result.turnsCompleted).toBe(3);
+        expect(loggedEntries).toHaveLength(3);
         expect(loggedEntries[0].status).toBe('success');
     });
 
@@ -287,9 +293,9 @@ describe('services/llm callAgenticLoop', () => {
                     choices: [
                         {
                             message: {
-                                content: `<tool_call name="evaluate_draft">${JSON.stringify({
-                                    draft_text: draftedText
-                                })}</tool_call>`
+                                content: `<tool_call name="draw_scene_complication">${JSON.stringify({
+                                    kind: 'interruption'
+                                })}</tool_call>\n<draft_prose>${draftedText}</draft_prose>`
                             }
                         }
                     ]
@@ -299,7 +305,7 @@ describe('services/llm callAgenticLoop', () => {
                 choices: [
                     {
                         message: {
-                            content: 'Let me check evaluate_draft dialogue percentage now.'
+                            content: 'Let me check author_self_check dialogue percentage now.'
                         }
                     }
                 ]
@@ -316,11 +322,10 @@ describe('services/llm callAgenticLoop', () => {
             options: { toolDelayMs: 0 }
         });
 
-        // Meta-commentary final message was rejected in favor of latestDraftProse from evaluate_draft!
         expect(res.prose).toBe(draftedText);
     });
 
-    it('runs OpenRouter native tool_calls with story-scoped sessionId and commit_scene_prose', async () => {
+    it('runs OpenRouter native tool_calls with story-scoped sessionId and <prose_text>', async () => {
         const bodies: Array<Record<string, unknown>> = [];
         let turn = 0;
         globalThis.fetch = vi.fn<typeof fetch>(async (url, init) => {
@@ -341,10 +346,8 @@ describe('services/llm callAgenticLoop', () => {
                                         id: 'call_1',
                                         type: 'function',
                                         function: {
-                                            name: 'evaluate_draft',
-                                            arguments: JSON.stringify({
-                                                draft_text: '"Where is the ledger?" Maren asked.'
-                                            })
+                                            name: 'lookup_world_bible',
+                                            arguments: JSON.stringify({ query: 'Tide Registry' })
                                         }
                                     }
                                 ]
@@ -358,19 +361,8 @@ describe('services/llm callAgenticLoop', () => {
                     {
                         message: {
                             role: 'assistant',
-                            content: null,
-                            tool_calls: [
-                                {
-                                    id: 'call_2',
-                                    type: 'function',
-                                    function: {
-                                        name: 'commit_scene_prose',
-                                        arguments: JSON.stringify({
-                                            final_prose: '"Where is the ledger?" Maren asked beside the damp stone gate.'
-                                        })
-                                    }
-                                }
-                            ]
+                            content:
+                                '<prose_text>"Where is the ledger?" Maren asked beside the damp stone gate.</prose_text>'
                         }
                     }
                 ]

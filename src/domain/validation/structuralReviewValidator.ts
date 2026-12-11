@@ -31,7 +31,6 @@ export interface ValidationContext {
     writing_mode?: string;
     characters_present?: unknown;
     activeCast?: unknown;
-    targetPacingMode?: string;
     slopConfig?: Partial<SlopConfig> & { enableSlopAudit?: boolean };
     bannedPhrases?: string[];
     story?: Partial<Story> | null;

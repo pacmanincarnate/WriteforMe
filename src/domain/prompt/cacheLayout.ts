@@ -91,24 +91,31 @@ const CHANGES: Record<CacheTier, string> = {
 
 /** The sections of the scene-writing prompt, by their opening tag, and how often each changes. */
 export const PROSE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
-    synthesized_authorial_persona: 'story',
-    genre_pacing_and_dialogue_rules: 'story',
-    strict_anti_patterns: 'story',
+    author_voice: 'story',
+    genre_and_pacing: 'story',
+    story_boundaries: 'story',
     world_primer: 'story',
-    content_limits: 'story',
-    canonical_character_interview_voice: 'cast',
-    active_characters_profiles: 'cast',
+    character_sheets: 'cast',
+    character_interviews: 'cast',
+    scene_cast: 'cast',
     story_so_far: 'scene',
-    relationship_friction_matrix: 'scene',
-    lore_context: 'scene',
-    previous_context: 'scene',
-    scene_blueprint: 'scene',
-    dialogue_pacing_target: 'scene',
-    phrase_habits: 'scene',
-    character_lines: 'scene',
-    current_scene_prior_draft_context: 'call',
-    mandatory_full_rewrite_mandate: 'call',
-    directive_requirement: 'call'
+    serial_context: 'scene',
+    series_threads_in_play: 'scene',
+    ending_contract: 'scene',
+    relevant_lore: 'scene',
+    story_state: 'scene',
+    earlier_scene_index: 'scene',
+    previous_scene_ending: 'scene',
+    scene_brief: 'scene',
+    story_position: 'scene',
+    scene_style: 'scene',
+    dialogue_guidance: 'scene',
+    overused_wording: 'scene',
+    writing_anchor: 'scene',
+    recent_review_notes: 'call',
+    prior_draft_context: 'call',
+    fresh_rewrite_mandate: 'call',
+    user_directive: 'call'
 };
 
 /**
@@ -120,7 +127,11 @@ export function cacheOrderProblems(
     tiers: Readonly<Record<string, CacheTier>> = PROSE_SECTION_TIERS
 ): string[] {
     const found = Object.entries(tiers)
-        .map(([tag, tier]) => ({ tag, tier, at: prompt.indexOf(`<${tag}>`) }))
+        .map(([tag, tier]) => ({
+            tag,
+            tier,
+            at: new RegExp(`<${tag}(?=[\\s>])`).exec(prompt)?.index ?? -1
+        }))
         .filter((section) => section.at >= 0)
         .sort((a, b) => a.at - b.at);
     const problems: string[] = [];
