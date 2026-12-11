@@ -212,3 +212,56 @@ export interface ReaderViewProps {
     isAnyAudioPlaying?: boolean;
     stopAllAudioPlayback?: () => void;
 }
+
+export interface ReaderAudioPlayerProps {
+    isReaderHudVisible: boolean;
+    story?: { writing_mode?: string } | null;
+    activeChapterIdx: number;
+    selectedScene: number | null;
+    currentReaderSceneItem?: ReaderSceneEntry | null;
+    flatStoryScenes?: ReaderSceneEntry[];
+    readerSettings: ReaderSettings;
+    updateReaderSetting: (key: string, val: unknown) => void;
+    playbackSpeed: number;
+    ttsStatus: string;
+    ttsProgress: number;
+    ttsStatusMessage?: string;
+    ttsError?: string | ReaderTtsErrorObject | null;
+    setTtsError?: (err: string | ReaderTtsErrorObject | null) => void;
+    ttsQueue: ReaderTtsQueueChunk[];
+    ttsCurrentChunkIndex: number;
+    ttsCurrentTime: number;
+    ttsDuration: number;
+    setTtsCurrentTime?: (t: number) => void;
+    ttsGeneratingElapsedSec?: number;
+    toggleTtsPlayPause: (proseOverride?: string | null) => void;
+    stopTtsPlayback: () => void;
+    skipTtsChunk: (delta: number) => void;
+    showToast?: (message: string, type?: string) => void;
+    changeTtsVoice?: (voiceId: string) => void;
+    audioDramaSettings?: {
+        pipelineTier?: number;
+        backend?: string;
+        [key: string]: unknown;
+    } | null;
+    updateAudioDramaSetting?: (key: string, val: unknown) => void;
+    audioDramaActiveSpeaker?: string | null;
+    requestChunkAudio?: (chunkIdx: number, directQueue?: null, forceAutoPlay?: boolean) => void;
+    setView: (view: string) => void;
+    setSettingsTab?: (tab: string) => void;
+    availableSceneAudioMap?: Record<string, unknown>;
+    playStoredOrLiveSceneAudio?: ReaderPlayStoredOrLiveFn;
+    playSceneAudio?: ReaderPlaySceneAudioFn;
+    jumpToReaderScene?: (seqIdx: number, sceneIdx: number) => void;
+    ttsPlayingScene?: ReaderPlayingSceneRef | null;
+    ttsResolvedSource?: ReaderResolvedAudioSource | null;
+    isFollowingAudio?: boolean;
+    returnToActiveAudio?: () => void;
+    skipAudioScene?: (delta: number) => void;
+    getSceneAudioStatus?: (seqIdx: number, sceneIdx: number) => ReaderSceneAudioStatusResult;
+    isPlayingMasterSceneMp3?: boolean;
+    ttsAudioRef?: React.RefObject<HTMLAudioElement>;
+    isAuditioningVoice?: boolean;
+    stopAllAudioPlayback?: () => void;
+    onClearanceChange?: (px: number | null) => void;
+}
