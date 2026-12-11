@@ -45,6 +45,16 @@ export interface SettingsCodexStatus {
     error?: string | null;
 }
 
+/** One CLI-backed bridge (Codex CLI / Claude Code) as surfaced by the Models tab. */
+export interface SettingsCliBridge {
+    name: string;
+    cli: string;
+    model: string;
+    setModel: (model: string) => void;
+    models: CodexModelInfo[];
+    status: SettingsCodexStatus;
+}
+
 export interface SettingsCodexEmbeddingStatus {
     available?: boolean;
     model?: string;
