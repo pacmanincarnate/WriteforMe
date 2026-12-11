@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
  * budgets are the counts at the time the shell became type-checked: lower them as shared types
  * are reconciled, never raise them.
  */
-const HAND_OFF_BUDGET = 85;
-const STORY_SLICE_BUDGET = 18;
+const HAND_OFF_BUDGET = 8;
+const STORY_SLICE_BUDGET = 3;
 
 const shell = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
 const count = (pattern: RegExp): number => (shell.match(pattern) || []).length;
