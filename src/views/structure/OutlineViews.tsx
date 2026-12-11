@@ -5,7 +5,8 @@
  */
 
 import { StoryBoardView, type StoryBoardViewProps } from '../board';
-import { StructureView, type StructureViewProps } from './StructureView';
+import { StructureView } from './StructureView';
+import type { StructureViewProps } from './structureViewTypes';
 
 export interface OutlineViewsProps extends StructureViewProps {
     /** Plans the scenes that have a title and nothing else. */
