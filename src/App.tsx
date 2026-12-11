@@ -5,9 +5,7 @@ import { hydrateAllStoresFromStorage, useUiStore } from '@/stores';
 import { STORAGE_KEYS } from '@/config';
 import type { PipelineRuntimeContext } from '@/pipeline';
 import { applyWorldUpdates } from '@/domain/continuity';
-import { clearDirectivePlanResults } from '@/domain/story';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
-import { retrieveLoreContext } from '@/services/rag';
 import { PROMPTS } from '@/prompts';
 import type { Story } from '@/types';
 import { publishAppGlobal } from '@/compat/windowBridge';
@@ -32,9 +30,8 @@ import {
     storyStore,
     updateStoryRecordById
 } from '@/services/storage';
-import { EmbeddingService } from '@/services/rag';
 
-import { findCastIndexForChar, useAutopilotLoop, useLocalEmbeddingReindex, useGenerationStatus, usePipelineDomain, useReaderDomain, useAudioDomain, useDirectivePlanEditors, useMcpBridge, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, } from '@/hooks';
+import { findCastIndexForChar, useAutopilotLoop, useLocalEmbeddingReindex, useGenerationStatus, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, } from '@/hooks';
 import {
     distillLore as orchestrateDistillLore,
     ingestLore as orchestrateIngestLore,
@@ -105,7 +102,7 @@ import {
     WriterView
 } from '@/views';
 
-        const { useEffect, useRef } = React;
+        const { useRef } = React;
 
 
         // --- 1. API CONFIGURATION ---
@@ -119,7 +116,6 @@ import {
         type CtxArgs<F> = F extends (ctx: PipelineRuntimeContext, ...rest: infer R) => unknown ? R : never;
 
         type ResetStory = Parameters<typeof useStoryReset>[0]['story'];
-        type RetrieveArgs = Parameters<typeof retrieveLoreContext>;
 
         function EllipsisProsef() {
             // Busy flag, autopilot switch and review feedback (Phase 7).
@@ -253,7 +249,7 @@ import {
             // Pipeline-domain composer (Phase 7a): model catalog, relationship matrix,
             // Directive workspace, Editorial Harness, local embedding model and RAG/graph state.
             const pipelineDomain = usePipelineDomain({
-                story, storyRef,
+                story, storyRef, setStory,
                 imageState: {
                     imageProvider, imageApiKey, geminiImageModelsList, setGeminiImageModelsList,
                     openRouterImageModelsList, setOpenRouterImageModelsList, setIsFetchingImageModels,
@@ -359,11 +355,13 @@ import {
                 ragStatus, setRagStatus,
                 isRebuildingRag, setIsRebuildingRag,
                 ragTestQuery, setRagTestQuery,
-                ragTestResults, setRagTestResults,
-                ragTestLoading, setRagTestLoading,
-                localEmbeddingModel,
+                ragTestResults,
+                ragTestLoading,
                 vectorStore, graphManager, embeddingService, ragIndexRevision,
-                ragStatusRef, isRebuildingRagRef
+                ragStatusRef, isRebuildingRagRef,
+                retrieveContext, handleRagTest, restorePreviousDirectivePlan,
+                handleUpdateActionField, handleUpdateActionDetail, handleUpdateAppliedEdit,
+                handleToggleDirectiveActionSkip, handleRemoveDirectiveAction, handleAddManualDirectiveAction, handleUndoSurgicalEdit
             } = pipelineDomain;
             callAIRef.current = callAI;
             llmKeysRef.current = { apiKey, openRouterKey };
@@ -752,20 +750,6 @@ import {
             const handleFixDirectiveReview = (actionIdx: CtxArgs<typeof orchestrateHandleFixDirectiveReview>[0]) => orchestrateHandleFixDirectiveReview(getPipelineCtx(), actionIdx);
 
 
-            const restorePreviousDirectivePlan = () => {
-                if (isPlanningDirective || isExecutingDirective || !directivePlanHistory.length) return;
-                const restored = clearDirectivePlanResults(directivePlanHistory[directivePlanHistory.length - 1]);
-                setDirectivePlan(restored);
-                setExpandedDirectiveActions(restored?.actions?.length === 1 ? { 0: true } : {});
-                setDirectivePlanHistory(prev => prev.slice(0, -1));
-                setDirectiveRefinement('');
-                setDirectiveExecutionLogs([]);
-                setDirectiveProgress(0);
-                setDirectiveUndoSnapshot(null);
-            };
-
-
-
             const handleRunManualSlopClean = (seqIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[0], sceneIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[1]) => orchestrateHandleRunManualSlopClean(getPipelineCtx(), seqIdx, sceneIdx);
 
             const handleRewritePassage = (request: CtxArgs<typeof orchestrateRewritePassage>[0]) => orchestrateRewritePassage(getPipelineCtx(), request);
@@ -779,21 +763,6 @@ import {
             // Associated Prompt: PROMPTS.directivePlanner
             // ============================================================================
             const runDirectivePlanner = (refinementRequest: CtxArgs<typeof orchestrateRunDirectivePlanner>[0] = '') => orchestrateRunDirectivePlanner(getPipelineCtx(), refinementRequest);
-
-            // Manual edits to the directive plan (Phase 6E-3).
-            const {
-                handleUpdateActionField,
-                handleUpdateActionDetail,
-                handleUpdateAppliedEdit,
-                handleToggleDirectiveActionSkip,
-                handleRemoveDirectiveAction,
-                handleAddManualDirectiveAction,
-                handleUndoSurgicalEdit
-            } = useDirectivePlanEditors({
-                story, setStory, directivePlan, setDirectivePlan, setExpandedDirectiveActions,
-                isPlanningDirective, isExecutingDirective
-            });
-
 
 
             // ============================================================================
@@ -863,15 +832,6 @@ import {
             const rebuildRagIndex = () => orchestrateRebuildRagIndex(getPipelineCtx());
             useLocalEmbeddingReindex(rebuildRagIndex, embeddingProvider === 'llamacpp');
 
-            // Build Graph on Load/Change
-            useEffect(() => {
-                if (story.lore) {
-                    graphManager.current?.buildGraph(story.lore);
-                }
-            }, [story.lore]);
-
-
-
 
             const toggleAct = (idx: number | string) => {
                 setCollapsedActs(prev => ({ ...prev, [idx]: !prev[idx] }));
@@ -890,19 +850,6 @@ import {
 
             // Autosave the open story once it has been loaded from storage (Phase 6E-3).
             useStoryAutosave({ story, activeStoryId, hasHydratedStoryRef: hasHydratedStory });
-
-            // Instantiate/Update Embedding Service
-            useEffect(() => {
-                let key = "";
-                if (embeddingProvider === 'gemini') key = apiKey;
-                else if (embeddingProvider === 'openrouter') key = openRouterKey;
-                else if (embeddingProvider === 'nanogpt') key = nanoGptKey;
-                else if (embeddingProvider === 'koboldcpp' || embeddingProvider === 'codex') key = "";
-
-                embeddingService.current = new EmbeddingService(key, embeddingProvider, koboldUrl, codexUrl, localEmbeddingModel);
-            }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, codexUrl, embeddingProvider, localEmbeddingModel]);
-
-
 
 
             // A story without an id gets one and becomes the active story.
@@ -943,38 +890,6 @@ import {
                 enterReaderMode, playSceneAudio
             });
             publishAppGlobal('handleImport', handleImport);
-
-            // RAG Retrieval Engine with BM25 Lexical Fallback & Knowledge Graph Traversal (delegated to src/services/rag)
-            const retrieveContext = (query: RetrieveArgs[0], threshold: RetrieveArgs[2] = 0.5, filterFn: RetrieveArgs[3] = null, loreList: RetrieveArgs[4] = null) =>
-                retrieveLoreContext(
-                    query,
-                    {
-                        embeddingService: embeddingService.current,
-                        vectorStore: vectorStore.current,
-                        graphManager: graphManager.current,
-                        fallbackLoreList: (story && story.lore) || []
-                    },
-                    threshold,
-                    filterFn,
-                    loreList
-                );
-            publishAppGlobal('retrieveContext', retrieveContext);
-
-            // RAG Inspector Handler
-            const handleRagTest = async () => {
-                if (!ragTestQuery.trim()) return;
-                setRagTestLoading(true);
-                try {
-                    // Test retrieval NO FILTER
-                    const results = await retrieveContext(ragTestQuery, 0.0); // 0.0 threshold to see everything
-                    setRagTestResults(results);
-                } catch (e) {
-                    alert("RAG Test Failed: " + (e as Error).message);
-                } finally {
-                    setRagTestLoading(false);
-                }
-            };
-
 
 
             // ============================================================================
