@@ -39,6 +39,14 @@ export interface PipelineNextUp {
     [key: string]: unknown;
 }
 
+export interface PipelineLatestSequence {
+    title?: string;
+    number?: number | string;
+    plannedScenesCount?: number;
+    summary?: string;
+    dramatic_question?: string;
+}
+
 export interface PipelinePromptLogEntry extends VerboseLogEntry {
     id: string | number;
     isAudio?: boolean;
