@@ -39,6 +39,7 @@ export * from './usePipelineDomain';
 export * from './useShellDomain';
 export * from './useReaderDomain';
 export * from './useAudioDomain';
+export * from './useOrchestrationDomain';
 export * from './useGenerationStatus';
 export * from './useRelationshipMatrix';
 export * from './useShellViewState';
