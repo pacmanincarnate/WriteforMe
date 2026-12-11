@@ -19,22 +19,8 @@ import {
 } from '@/services/storage';
 
 import { findCastIndexForChar, useGenerationStatus, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryHydration } from '@/hooks';
-import {
-    EditModal,
-    StudioConfirmModal,
-    StudioFormModal,
-    InterventionModal,
-    CritiqueModal,
-    LogDetailModal,
-    BackToTop,
-    ToastNotification,
-    StudioSidebar,
-    StudioHeader,
-    GesmPropositionModal,
-    GesmBeliefModal,
-    IconPickerModal,
-    UpdateModal
-} from '@/components';
+import { BackToTop, ToastNotification, StudioSidebar, StudioHeader } from '@/components';
+import { AppModalsHost } from '@/components/modals/AppModalsHost';
 import {
     CastView,
     DashboardView,
@@ -140,8 +126,8 @@ import {
                 newModeId, setNewModeId,
                 newModeContext, setNewModeContext,
                 newModePrompt, setNewModePrompt,
-                newModeIcon, setNewModeIcon,
-                isIconPickerOpen, setIsIconPickerOpen,
+                newModeIcon,
+                setIsIconPickerOpen,
                 handleStartEditCustomMode,
                 handleCancelEditCustomMode,
                 handleSaveCustomMode,
@@ -168,11 +154,9 @@ import {
                 epistemicScrubberCoord, setEpistemicScrubberCoord,
                 epistemicFilterChar, setEpistemicFilterChar,
                 epistemicSearchQuery, setEpistemicSearchQuery,
-                editingPropModal, setEditingPropModal,
-                editingBeliefModal, setEditingBeliefModal,
-                handleSaveProposition,
+                setEditingPropModal,
+                setEditingBeliefModal,
                 handleDeleteProposition,
-                handleSaveBelief,
                 handleInvalidateBelief,
                 callAIRef, llmKeysRef, getLlmKeys,
                 handleBeatChange, handleAddBeat, handleDeleteBeat, handleDeleteScene,
@@ -320,22 +304,13 @@ import {
             });
             const {
                 isInspectorMode,
-                confirmModalState, requestConfirm, formModalState, openFormModal,
+                requestConfirm, openFormModal,
                 toast, actionToasts, showToast, dismissToast,
                 updateInfo,
-                isModalOpen: isUpdateModalOpen,
                 openModal: openUpdateModal,
-                closeModal: closeUpdateModal,
                 isChecking: isCheckingUpdates,
-                isApplying: isApplyingUpdate,
-                desktopState: desktopUpdaterState,
-                error: updateError,
                 hasAvailableUpdate,
                 checkForUpdates,
-                confirmUpdate,
-                cancelDownload: cancelUpdateDownload,
-                skipCurrentUpdate,
-                openReleaseNotes,
                 selectedSequence, setSelectedSequence, selectedScene, setSelectedScene,
                 promptLog, setPromptLog, currentPipelineStep,
                 view, setView, viewRef,
@@ -399,11 +374,8 @@ import {
                 isFollowingAudio, setIsFollowingAudio, isFollowingAudioRef,
                 returnToAudioNonce, setReturnToAudioNonce,
                 openEditModalStable,
-                editingState, setEditingState,
-                interventionState, setInterventionState,
-                critiqueState, setCritiqueState,
                 openEditModal, openCritiqueModal,
-                logModalState, setLogModalState, openLogDetailModal
+                openLogDetailModal
             } = shellDomain;
 
             const loreInputRef = useRef<HTMLInputElement>(null);
@@ -520,6 +492,10 @@ import {
             // @/pipeline delegate, harness entry points, reset/transfer, weaving
             // requests and the continuous-autopilot loop.
             // ============================================================================
+            const orchestrationDomain = useOrchestrationDomain({
+                storyDomain, pipelineDomain, shellDomain, readerDomain, audioDomain, generation,
+                clearSetupDraft
+            });
             const {
                 retroactivelyInjectClue, handleFixDirectiveReview, handleRunManualSlopClean,
                 handleRewritePassage, handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
@@ -534,10 +510,7 @@ import {
                 generateScenes, writeSceneProse,
                 handleAutopilot, runContinuousAutopilotStep,
                 handleAutoGenerateScene, handleDirectSceneVoices
-            } = useOrchestrationDomain({
-                storyDomain, pipelineDomain, shellDomain, readerDomain, audioDomain, generation,
-                clearSetupDraft
-            });
+            } = orchestrationDomain;
 
 
             const handleRunHarnessInspectorTool = () => {
@@ -1583,101 +1556,10 @@ import {
                         {/* TOAST NOTIFICATION */}
                         <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? [] : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
                     </div >
-                    {/* GLOBAL EDIT MODAL */}
-                    <EditModal
-                        isOpen={editingState.isOpen}
-                        title={editingState.title}
-                        value={editingState.value}
-                        onConfirm={handOff(editingState.onConfirm)}
-                        onCancel={() => setEditingState(prev => ({ ...prev, isOpen: false }))}
-                    />
-                    {/* INTERVENTION MODAL */}
-                    <InterventionModal
-                        isOpen={interventionState.isOpen}
-                        tierName={interventionState.tierName}
-                        deviationReasons={handOff(interventionState.deviationReasons)}
-                        rawOutput={interventionState.rawOutput}
-                        onResolve={handOff(interventionState.onResolve)}
-                        onCancel={() => {
-                            if (interventionState.onResolve) interventionState.onResolve('abort');
-                            setInterventionState(prev => ({ ...prev, isOpen: false }));
-                        }}
-                    />
-                    {/* CRITIQUE MODAL */}
-                    <CritiqueModal
-                        isOpen={critiqueState.isOpen}
-                        beatNumber={critiqueState.beatNumber}
-                        critique={critiqueState.critique}
-                        onClose={() => setCritiqueState(prev => ({ ...prev, isOpen: false }))}
-                    />
-                    {/* PROMPT LOG DETAIL MODAL (THINKING & RESPONSE POP-UP WINDOW) */}
-                    <LogDetailModal
-                        isOpen={logModalState.isOpen}
-                        type={logModalState.type}
-                        title={logModalState.title}
-                        functionName={logModalState.functionName}
-                        timestamp={logModalState.timestamp}
-                        model={logModalState.model}
-                        tokens={logModalState.tokens}
-                        content={logModalState.content}
-                        entry={logModalState.entry}
-                        onClose={() => setLogModalState(prev => ({ ...prev, isOpen: false }))}
-                        showToast={showToast}
-                    />
-                    {/* CUSTOM EDITORIAL CONFIRM MODAL */}
-                    <StudioConfirmModal
-                        isOpen={confirmModalState.isOpen}
-                        title={confirmModalState.title}
-                        message={confirmModalState.message}
-                        confirmLabel={confirmModalState.confirmLabel}
-                        cancelLabel={confirmModalState.cancelLabel}
-                        secondaryLabel={confirmModalState.secondaryLabel}
-                        danger={confirmModalState.danger}
-                        warning={confirmModalState.warning}
-                        onConfirm={handOff(confirmModalState.onConfirm)}
-                        onSecondary={handOff(confirmModalState.onSecondary)}
-                        onCancel={handOff(confirmModalState.onCancel)}
-                    />
-                    {/* CUSTOM EDITORIAL FORM MODAL */}
-                    <StudioFormModal
-                        isOpen={formModalState.isOpen}
-                        title={formModalState.title}
-                        subtitle={formModalState.subtitle}
-                        fields={handOff(formModalState.fields)}
-                        submitLabel={formModalState.submitLabel}
-                        cancelLabel={formModalState.cancelLabel}
-                        onSubmit={handOff(formModalState.onSubmit)}
-                        onCancel={handOff(formModalState.onCancel)}
-                    />
-                    <GesmPropositionModal
-                        editingPropModal={handOff(editingPropModal)}
-                        setEditingPropModal={handOff(setEditingPropModal)}
-                        handleSaveProposition={handleSaveProposition}
-                    />
-                    <GesmBeliefModal
-                        editingBeliefModal={handOff(editingBeliefModal)}
-                        setEditingBeliefModal={handOff(setEditingBeliefModal)}
-                        handleSaveBelief={handleSaveBelief}
-                        story={story}
-                    />
-                    <IconPickerModal
-                        isIconPickerOpen={isIconPickerOpen}
-                        setIsIconPickerOpen={setIsIconPickerOpen}
-                        newModeIcon={newModeIcon}
-                        setNewModeIcon={setNewModeIcon}
-                    />
-                    <UpdateModal
-                        isOpen={isUpdateModalOpen}
-                        updateInfo={updateInfo}
-                        desktopState={desktopUpdaterState}
-                        isApplying={isApplyingUpdate}
-                        error={updateError}
-                        isBusyGenerating={loading || continuousAutopilot}
-                        onConfirm={() => { void confirmUpdate(); }}
-                        onCancelDownload={() => { void cancelUpdateDownload(); }}
-                        onSkip={() => { void skipCurrentUpdate(); }}
-                        onClose={closeUpdateModal}
-                        onOpenReleaseNotes={openReleaseNotes}
+                    <AppModalsHost
+                        shellDomain={shellDomain}
+                        storyDomain={storyDomain}
+                        generation={generation}
                     />
                 </div>
             );
