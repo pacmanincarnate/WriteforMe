@@ -8,16 +8,11 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2 } from '@/components';
-import {
-    PASSAGE_INSTRUCTION_MAX_CHARS,
-    PASSAGE_MIN_CHARS,
-    locatePassage,
-    passageDiff,
-    type PassageDiffPart
-} from '@/domain/editing';
+import { PASSAGE_MIN_CHARS, locatePassage, passageDiff } from '@/domain/editing';
 import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewritePipeline';
 import { landedChange, landedRanges, setPassageMark, spanRanges, type LandedChange } from './passageMarks';
+import { PassageRewriteForm, quietButton } from './PassageRewriteForm';
+import type { Stage } from './writerTypes';
 
 export interface PassageSelectionPopoverProps {
     seqIdx: number;
@@ -50,16 +45,6 @@ interface Target {
     range: Range;
 }
 
-type Stage =
-    | { kind: 'menu' }
-    | { kind: 'edit'; draft: string }
-    | { kind: 'ask'; instruction: string; problem?: string }
-    | { kind: 'busy'; instruction: string }
-    /** `redline` is the rewrite against the original, or null when they share too little to read that way. */
-    | { kind: 'result'; instruction: string; rewrite: string; redline: PassageDiffPart[] | null }
-    /** A change was saved: its new words are marked in the scene and `before` puts the old ones back. */
-    | { kind: 'kept'; before: string; added: Range[] };
-
 const SETTLE_MS = 200;
 /** Half the menu's width plus a margin, so it never leaves the column. */
 const MENU_HALF_PX = 84;
@@ -69,9 +54,6 @@ const PROSE_CLASS =
 /** Buttons are finger-sized where the pointer is a finger. */
 const SIZE = { fine: 'px-3 py-1.5 text-xs', coarse: 'min-h-11 px-4 text-sm' };
 const menuButton = 'font-semibold text-ink-800 hover:bg-wash cursor-pointer disabled:opacity-40 disabled:cursor-default';
-const quietButton = 'rounded-lg font-semibold border border-edge-strong text-ink-700 hover:bg-wash cursor-pointer';
-const mainButton =
-    'rounded-lg font-bold border border-transparent bg-btn hover:bg-btn-hover text-btn-ink cursor-pointer disabled:bg-transparent disabled:border-edge disabled:text-ink-400 disabled:cursor-default';
 /** Room left between the selected paragraph, the panel under it, and the next paragraph. */
 const PANEL_GAP_PX = 12;
 
@@ -384,129 +366,16 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
                     className="absolute z-30 scroll-my-24 rounded-xl border border-edge-strong bg-inset p-3 space-y-2.5"
                     onKeyDown={onPanelKey}
                 >
-                    {stage.kind === 'edit' && (
-                        <>
-                            <textarea
-                                autoFocus
-                                value={stage.draft}
-                                onChange={(e) => setStage({ kind: 'edit', draft: e.target.value })}
-                                onKeyDown={(e) => {
-                                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                        e.preventDefault();
-                                        save(stage.draft);
-                                    }
-                                }}
-                                rows={Math.min(14, Math.max(2, Math.ceil(stage.draft.length / 70) + stage.draft.split('\n').length - 1))}
-                                aria-label="Selected passage"
-                                className="w-full resize-y rounded-lg border border-edge-strong bg-surface px-3 py-2 font-serif text-[1.125rem] leading-[1.85] text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
-                            />
-                            <div className="flex items-center justify-between gap-2">
-                                <button type="button" className={`${quietButton} ${size}`} onClick={close}>
-                                    Cancel
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`${mainButton} ${size}`}
-                                    disabled={stage.draft === passage}
-                                    onClick={() => save(stage.draft)}
-                                >
-                                    Save
-                                </button>
-                            </div>
-                        </>
-                    )}
-
-                    {(stage.kind === 'ask' || stage.kind === 'busy') && (
-                        <>
-                            <div className="flex items-center gap-2">
-                                <input
-                                    autoFocus
-                                    type="text"
-                                    value={stage.instruction}
-                                    disabled={stage.kind === 'busy'}
-                                    onChange={(e) => setStage({ kind: 'ask', instruction: e.target.value })}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            void rewrite(stage.instruction);
-                                        }
-                                    }}
-                                    maxLength={PASSAGE_INSTRUCTION_MAX_CHARS}
-                                    placeholder="Tenser, shorter"
-                                    aria-label="How to rewrite the selected passage"
-                                    className="min-w-0 flex-1 rounded-lg border border-edge-strong bg-surface px-3 py-1.5 text-base sm:text-sm text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge disabled:opacity-60"
-                                />
-                                {stage.kind === 'busy' ? (
-                                    <>
-                                        <Loader2 size={14} className="shrink-0 animate-spin text-ink-500" />
-                                        <button
-                                            type="button"
-                                            className={`${quietButton} ${size} shrink-0`}
-                                            onClick={() => {
-                                                run.current++;
-                                                setStage({ kind: 'ask', instruction: stage.instruction });
-                                            }}
-                                        >
-                                            Cancel
-                                        </button>
-                                    </>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        className={`${mainButton} ${size} shrink-0`}
-                                        onClick={() => void rewrite(stage.instruction)}
-                                    >
-                                        Rewrite
-                                    </button>
-                                )}
-                            </div>
-                            {stage.kind === 'ask' && stage.problem && (
-                                <p role="status" className="text-xs text-rose-700">
-                                    {stage.problem}
-                                </p>
-                            )}
-                        </>
-                    )}
-
-                    {stage.kind === 'result' && (
-                        <>
-                            <p
-                                data-testid="passage-result"
-                                className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap px-1 font-serif text-[1.125rem] leading-[1.85] text-ink-900"
-                            >
-                                {stage.redline
-                                    ? stage.redline.map((part, at) =>
-                                          part.kind === 'cut' ? (
-                                              <del key={at} className="passage-cut">
-                                                  {part.text}
-                                              </del>
-                                          ) : part.kind === 'added' ? (
-                                              <ins key={at} className="passage-added">
-                                                  {part.text}
-                                              </ins>
-                                          ) : (
-                                              part.text
-                                          )
-                                      )
-                                    : <ins className="passage-added">{stage.rewrite}</ins>}
-                            </p>
-                            <div className="flex items-center gap-3">
-                                <button type="button" className={`${quietButton} ${size}`} onClick={close}>
-                                    Discard
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`${quietButton} ${size} ml-auto`}
-                                    onClick={() => setStage({ kind: 'ask', instruction: stage.instruction })}
-                                >
-                                    Try again
-                                </button>
-                                <button type="button" className={`${mainButton} ${size}`} onClick={() => save(stage.rewrite)}>
-                                    Keep
-                                </button>
-                            </div>
-                        </>
-                    )}
+                    <PassageRewriteForm
+                        stage={stage}
+                        setStage={setStage}
+                        save={save}
+                        rewrite={rewrite}
+                        close={close}
+                        passage={passage}
+                        run={run}
+                        size={size}
+                    />
                 </div>
             )}
         </div>

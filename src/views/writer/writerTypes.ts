@@ -12,6 +12,7 @@ import type {
     Story
 } from '@/types';
 import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewritePipeline';
+import type { PassageDiffPart } from '@/domain/editing';
 
 export interface WriterTargetEpistemicDelta {
     holder: string;
@@ -357,3 +358,13 @@ export interface WriterManuscriptPaneProps {
     openCritiqueModal: (title: string, critique: string) => void;
     showToast: WriterShowToastFn;
 }
+
+export type Stage =
+    | { kind: 'menu' }
+    | { kind: 'edit'; draft: string }
+    | { kind: 'ask'; instruction: string; problem?: string }
+    | { kind: 'busy'; instruction: string }
+    /** `redline` is the rewrite against the original, or null when they share too little to read that way. */
+    | { kind: 'result'; instruction: string; rewrite: string; redline: PassageDiffPart[] | null }
+    /** A change was saved: its new words are marked in the scene and `before` puts the old ones back. */
+    | { kind: 'kept'; before: string; added: Range[] };
