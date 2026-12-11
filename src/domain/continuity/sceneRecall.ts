@@ -145,3 +145,80 @@ export function formatRecalledScenes(
         })
         .join('\n');
 }
+
+/**
+ * Compact 1-line index of earlier drafted scenes for `<earlier_scene_index>` so the Writing Agent
+ * knows which coordinates exist to inspect via `read_earlier_scene`. Returns '' when none exist.
+ */
+export function formatRecalledSceneIndex(
+    memoryInput: unknown,
+    seqIdx: number,
+    sceneIdx: number,
+    limit = 12
+): string {
+    const memory: StoryMemory = ensureStoryMemory(memoryInput);
+    const earlier = Object.values(memory.scenes)
+        .filter((sc) => sc.seqIdx < seqIdx || (sc.seqIdx === seqIdx && sc.sceneIdx < sceneIdx))
+        .sort((a, b) => a.seqIdx - b.seqIdx || a.sceneIdx - b.sceneIdx)
+        .slice(-limit);
+    if (earlier.length === 0) return '';
+    return earlier
+        .map((sc) => {
+            const where = sc.place ? ` (${sc.place})` : '';
+            return `- Scene ${sc.sceneNumber}: "${sc.title || 'Untitled'}"${where}`;
+        })
+        .join('\n');
+}
+
+function trimCallbackLine(line: string, maxChars = 220): string {
+    const clean = line.trim();
+    if (clean.length <= maxChars) return clean;
+    const cut = clean.slice(0, maxChars);
+    const lastSpace = cut.lastIndexOf(' ');
+    return `${(lastSpace > maxChars * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
+}
+
+/**
+ * Hybrid `<earlier_scene_index>` content: combines up to 3 high-signal recalled callback synopses
+ * with the compact 1-line coordinate index of other earlier drafted scenes (deduplicated by coordinate).
+ */
+export function buildEarlierSceneIndexContent(
+    memoryInput: unknown,
+    seqIdx: number,
+    sceneIdx: number,
+    recalledCallbacks = '',
+    limit = 12
+): string {
+    const callbacks = String(recalledCallbacks || '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .slice(0, 3)
+        .map((l) => trimCallbackLine(l));
+
+    const recalledCoords = new Set<string>();
+    for (const line of callbacks) {
+        const m = /\bScene\s+(\d+\.\d+)\b/i.exec(line);
+        if (m) recalledCoords.add(m[1]);
+    }
+
+    const indexLines = formatRecalledSceneIndex(memoryInput, seqIdx, sceneIdx, limit)
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => {
+            if (!l) return false;
+            const m = /\bScene\s+(\d+\.\d+)\b/i.exec(l);
+            return !m || !recalledCoords.has(m[1]);
+        });
+
+    if (callbacks.length > 0 && indexLines.length > 0) {
+        return `Key earlier callbacks relevant to this scene:\n${callbacks.join('\n')}\n\nOther earlier drafted scenes available via read_earlier_scene:\n${indexLines.join('\n')}`;
+    }
+    if (callbacks.length > 0) {
+        return `Key earlier callbacks relevant to this scene (use read_earlier_scene for full prose):\n${callbacks.join('\n')}`;
+    }
+    if (indexLines.length > 0) {
+        return `Earlier drafted scenes available via read_earlier_scene:\n${indexLines.join('\n')}`;
+    }
+    return '';
+}

@@ -438,13 +438,13 @@ describe('prompt single-injection deduplication (Task 4)', () => {
 
         expect(countOccurrences(prompt, 'FLAW_NORA_HOARDS_RECEIPTS')).toBe(1);
         expect(countOccurrences(prompt, 'DESIRE_NORA_SAVE_HOMESTEAD')).toBe(1);
-        expect(countOccurrences(prompt, 'CADENCE_NORA_CLIPPED_ACCOUNTANT')).toBe(1);
+        expect(countOccurrences(prompt, 'CADENCE_NORA_CLIPPED_ACCOUNTANT')).toBe(0);
         expect(countOccurrences(prompt, 'INTERVIEW_NORA_I_COUNT_EVERY_NAIL_TWICE_BEFORE_SLEEP')).toBe(1);
         expect(countOccurrences(prompt, 'REL_DYNAMIC_NORA_CALEB_GUARDED_TRUCE')).toBe(1);
         expect(countOccurrences(prompt, 'HIDDEN_TENSION_NORA_CALEB_UNPAID_BOND')).toBe(1);
 
         expect(prompt).not.toContain('<relationship_friction_matrix>');
-        expect(prompt).toContain('<relational_ground_truth>');
+        expect(prompt).toContain('<character_dynamics>');
         expect(prompt).not.toContain('<recent_event_chronology>');
         expect(prompt).not.toContain('Lingering Exit Hook from Prior Scene:');
 
@@ -460,28 +460,27 @@ describe('prompt single-injection deduplication (Task 4)', () => {
         );
     });
 
-    it('6. inspect_character_state omits canonical_interview_voice for activeCast and includes it for off-scene cast', () => {
+    it('6. lookup_character_dossier retrieves dossiers for both activeCast and off-scene cast without vocal_cadence', async () => {
         const story = makeFixtureStory();
         const activeCast = (story.cast || []).slice(0, 2);
 
-        const onScene = executeLocalTool(
-            'inspect_character_state',
-            { character_id: 'Nora Halstead' },
-            { story, activeCast, sequenceData: { number: 2 }, sceneNumber: 1 }
-        ) as { state?: Record<string, unknown> };
-        expect(onScene.state?.canonical_interview_voice).toBeUndefined();
-        expect(String(onScene.state?.canonical_interview_voice_note || '')).toContain(
-            'canonical_character_interview_voice'
-        );
+        const onScene = (await executeLocalTool(
+            'lookup_character_dossier',
+            { character_name: 'Nora Halstead' },
+            { story: story as never, activeCast, sequenceData: { number: 2 }, sceneNumber: 1 }
+        )) as { ok?: boolean; dossier?: Record<string, unknown> };
+        expect(onScene.ok).toBe(true);
+        expect(onScene.dossier?.name).toBe('Nora Halstead');
+        expect(JSON.stringify(onScene)).not.toContain('vocal_cadence');
 
-        const offScene = executeLocalTool(
-            'inspect_character_state',
-            { character_id: 'Mira Solis' },
-            { story, activeCast, sequenceData: { number: 2 }, sceneNumber: 1 }
-        ) as { state?: Record<string, unknown> };
-        expect(offScene.state?.canonical_interview_voice).toBe(
-            'INTERVIEW_MIRA_THE_ATTIC_BOXES_WERE_NEVER_HERS'
-        );
+        const offScene = (await executeLocalTool(
+            'lookup_character_dossier',
+            { character_name: 'Mira Solis' },
+            { story: story as never, activeCast, sequenceData: { number: 2 }, sceneNumber: 1 }
+        )) as { ok?: boolean; dossier?: Record<string, unknown> };
+        expect(offScene.ok).toBe(true);
+        expect(offScene.dossier?.name).toBe('Mira Solis');
+        expect(JSON.stringify(offScene)).not.toContain('vocal_cadence');
     });
 
     it('7. Phase 4B Style Polish masks secret-vault phrases via sanitizeActiveCast + buildCanonicalInterviewsBlock', async () => {

@@ -67,65 +67,6 @@ export interface PromptCacheOrderValidation {
     reason?: string;
 }
 
-/** Identifies overused 2–4 word n-grams in recent prose outside stopwords and character exclusions. */
-export function getDynamicBannedPhrases(
-    recentProse: string | null | undefined,
-    exclusions: unknown[] = []
-): string[] {
-    if (!recentProse) return [];
-
-    const cleanText = recentProse
-        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<[^>]+>/g, ' ');
-
-    const stopWords = new Set([
-        'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'it', 'for', 'not', 'on', 'with', 'he', 'as',
-        'you', 'do', 'at', 'this', 'but', 'his', 'by', 'from', 'they', 'we', 'say', 'her', 'she', 'or', 'an', 'will',
-        'my', 'one', 'all', 'would', 'there', 'their', 'what', 'so', 'up', 'out', 'if', 'about', 'who', 'get', 'which',
-        'go', 'me', 'when', 'make', 'can', 'like', 'time', 'no', 'just', 'him', 'know', 'take', 'people', 'into', 'year',
-        'your', 'good', 'some', 'could', 'them', 'see', 'other', 'than', 'then', 'now', 'look', 'only', 'come', 'its',
-        'over', 'think', 'also', 'back', 'after', 'use', 'two', 'how', 'our', 'work', 'first', 'well', 'way', 'even',
-        'new', 'want', 'because', 'any', 'these', 'give', 'day', 'most', 'us', 'said', 'asked', 'replied', 'nodded',
-        'looked', 'turned', 'eyes', 'face', 'head', 'hand', 'hands', 'voice', 'door', 'room', 'man', 'woman', 'felt',
-        'knew', 'saw', 'heard', 'stood', 'sat', 'walked', 'went', 'came', 'told', 'left', 'right', 'down', 'around',
-        'away', 'off', 'through', 'something', 'anything', 'nothing', 'everything', 'someone', 'anyone', 'everyone',
-        'was', 'were', 'had', 'been', 'are', 'is', 'am', 'has', 'did', 'doing', 'does', 'got', 'gotten',
-        'going', 'gone', 'very', 'really', 'too', 'quite', 'rather', 'somewhat', 'almost', 'always', 'never',
-        'sometimes', 'often', 'usually', 'suddenly', 'finally', 'quickly', 'slowly', 'carefully', 'sudden', 'moment',
-        'second', 'minute', 'hour', 'while', 'during', 'before', 'until', 'again', 'once', 'twice',
-        'against', 'between', 'under', 'below', 'above', 'behind', 'across', 'along', 'without', 'within', 'toward',
-        'towards', 'inside', 'outside', 'onto', 'upon', 'near', 'past', 'throughout', 'among', 'where', 'why', 'here'
-    ]);
-
-    const ex = new Set(exclusions.map((e) => String(e).toLowerCase().trim()));
-    const words = cleanText
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, '')
-        .split(/\s+/)
-        .filter(Boolean);
-
-    const ngrams: Record<string, number> = {};
-    const addNgram = (phrase: string): void => {
-        if (!phrase) return;
-        const parts = phrase.split(' ');
-        if (parts.every((p) => stopWords.has(p) || ex.has(p))) return;
-        if (parts.some((p) => ex.has(p))) return;
-        ngrams[phrase] = (ngrams[phrase] || 0) + 1;
-    };
-
-    for (let i = 0; i < words.length; i++) {
-        if (i < words.length - 1) addNgram(`${words[i]} ${words[i + 1]}`);
-        if (i < words.length - 2) addNgram(`${words[i]} ${words[i + 1]} ${words[i + 2]}`);
-        if (i < words.length - 3) addNgram(`${words[i]} ${words[i + 1]} ${words[i + 2]} ${words[i + 3]}`);
-    }
-
-    return Object.entries(ngrams)
-        .filter(([, count]) => count >= 3)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 15)
-        .map((entry) => entry[0]);
-}
-
 /** Computes single-scene and rolling multi-scene dialogue density ratio. */
 export function computeRollingDialogueStatus(
     currentProse: string | null | undefined,
@@ -313,7 +254,7 @@ export function parseWritingOutput(text: unknown): { prose: string } {
                 .trim();
 
             const thinkingSplitMatch = cleaned.match(
-                /^(?:(?:The dialogue percentage|Let me check|Ah, I see|evaluate_draft|pacing target|Let me rewrite|I need to expand|CONVERSATIONAL_COLLISION)[\s\S]*?\n\n+)([\s\S]+)$/i
+                /^(?:(?:The dialogue percentage|Let me check|Ah, I see|author_self_check|pacing target|Let me rewrite|I need to expand|CONVERSATIONAL_COLLISION)[\s\S]*?\n\n+)([\s\S]+)$/i
             );
             if (thinkingSplitMatch && thinkingSplitMatch[1].trim()) {
                 cleaned = thinkingSplitMatch[1].trim();
@@ -351,8 +292,12 @@ export function validatePromptCacheOrder(promptText: unknown): PromptCacheOrderV
     }
 
     const staticMarkers = [
+        '<author_voice>',
+        '<genre_and_pacing>',
+        '<story_boundaries>',
+        '<character_interviews>',
+        '<scene_cast>',
         '<active_characters_profiles>',
-        '<relationship_friction_matrix>',
         '<lore_subtext_context>',
         '<reference_style>',
         '<story_details>',
@@ -361,12 +306,18 @@ export function validatePromptCacheOrder(promptText: unknown): PromptCacheOrderV
         '<tone_and_atmosphere>',
         '<writing_style_description>',
         '<scene_blueprint>',
+        '<scene_brief>',
         '<narrative_world_context>',
         '<world_primer>',
         '<lore_context>',
+        '<relevant_lore>',
         '<continuity_ledger>'
     ];
     const dynamicMarkers = [
+        '<recent_review_notes>',
+        '<prior_draft_context>',
+        '<fresh_rewrite_mandate>',
+        '<user_directive>',
         '<unresolved_continuity_mandates>',
         '<directive_rewrite_mandate>',
         '<directive_requirement>',

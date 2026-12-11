@@ -39,6 +39,8 @@ export async function callAgenticLoop(params: AgenticLoopParams): Promise<Agenti
         .replace(/<\|.*?\|>/g, '')
         .replace(/<tool_call[\s\S]*?<\/tool_call>/gi, '')
         .replace(/<tool_response[\s\S]*?<\/tool_response>/gi, '')
+        .replace(/<publish_draft\b[^>]*\/?>(?:\s*<\/publish_draft>)?/gi, '')
+        .replace(/<draft_prose>([\s\S]*?)<\/draft_prose>/gi, '$1')
         .replace(/<prose_text>([\s\S]*?)<\/prose_text>/gi, '$1')
         .trim();
 
@@ -67,8 +69,6 @@ export async function callAgenticLoop(params: AgenticLoopParams): Promise<Agenti
 
     return {
         prose: cleanProse,
-        characterStateUpdates: state.characterStateUpdates,
-        sceneExitHook: state.sceneExitHook,
         turnsCompleted: state.currentTurn
     };
 }

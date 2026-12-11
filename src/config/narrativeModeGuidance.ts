@@ -13,13 +13,6 @@ import {
     type SceneModeInferenceInput
 } from './narrativeModeRegistry';
 
-export const NARRATIVE_MODE_SHARED_GUARDRAILS = `Apply the selected Narrative Mode strictly as a modulation of camera distance, pacing, sensory emphasis, and emotional focus on top of the novel's global genre, voice, and heat/content rating.
-  1. **Honor the Cast List:** Never introduce, summon, or walk additional characters into a scene unless they are specified in the scene outline. Treat all dialogue or interpersonal cues in a lens as conditional on who is actually present.
-  2. **Protect Canon & Continuity:** Distinguish between major canon and environmental texture: draw plot clues, world rules, key props, and shared character history strictly from the provided story bible, prior chapters, and scene outline (never inventing unauthorized lore, mystery anomalies, or fake backstory to satisfy a stylistic cue), while freely enriching scenes with minor, setting-authentic sensory and everyday details so the world feels lived-in.
-  3. **Specificity Over Stock Phrasing:** Ground descriptions and emotions in concrete, character-specific sensory details and physical behavior rather than abstract emotional labels or generic genre stock phrases.
-  4. **Preserve Global Voice & Rating:** Defer to the novel's core tone (e.g., noir, cozy, grimdark, lyrical, pragmatic) and content/heat boundaries whenever a lens leaves register or explicitness open.
-  5. **Organic Information Delivery:** Deliver plot context, recaps, and operational plans through active character interaction, clarifying questions, and shifting stakes rather than authorial info-dumps.`;
-
 /**
  * Resolves a stored or LLM-emitted narrative mode ID, redirecting retired built-in IDs
  * (`CATHARTIC_INTIMACY`, `ORGANIC_EXPOSITION`, `REVELATION`) to their modern counterparts.
@@ -298,10 +291,14 @@ export function inferNarrativeModeForScene(
 }
 
 /** Formats a scene's structural modality hand into prompt instructions. */
-export function formatModalityHand(modalityHand: string[] = []): string {
+export function formatModalityHand(
+    modalityHand: string[] = [],
+    options: { proseMode?: boolean } = {}
+): string {
     if (!Array.isArray(modalityHand) || modalityHand.length === 0) {
         return 'No specific modality hand assigned.';
     }
+    const proseMode = options.proseMode === true;
     return modalityHand
         .map((modKey) => {
             const cleanKey = String(modKey).trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -311,7 +308,13 @@ export function formatModalityHand(modalityHand: string[] = []): string {
                     (sm) => sm.name.toLowerCase() === String(modKey).toLowerCase()
                 );
             if (m) {
-                return `- [${m.category}: ${m.name}]: ${m.instruction}`;
+                return proseMode
+                    ? `- ${m.name}: ${m.instruction}`
+                    : `- [${m.category}: ${m.name}]: ${m.instruction}`;
+            }
+            if (proseMode) {
+                const label = String(modKey).trim().replace(/_/g, ' ').toLowerCase();
+                return `- ${label}: Weave this dynamic organically into the scene’s tension.`;
             }
             return `- [Structural Movement: ${modKey}]: Weave this distinct structural mode to drive dynamic narrative friction.`;
         })

@@ -378,14 +378,14 @@ describe('Task 3: details.appearance Utilization & Scrubbing', () => {
         });
 
         const profilesMatch = prosePrompt.match(
-            /<active_characters_profiles>[\s\S]*?<\/active_characters_profiles>/
+            /<scene_cast>[\s\S]*?<\/scene_cast>/
         );
         expect(profilesMatch).not.toBeNull();
         const profilesXml = profilesMatch![0];
         expect(profilesXml).toContain(
-            '<appearance>Salt-bleached braid, crooked left collarbone, oilskin coat.</appearance>'
+            'Appearance: Salt-bleached braid, crooked left collarbone, oilskin coat.'
         );
-        const appearanceMatches = profilesXml.match(/<appearance>/g) || [];
+        const appearanceMatches = profilesXml.match(/Appearance:/g) || [];
         expect(appearanceMatches).toHaveLength(1);
     });
 

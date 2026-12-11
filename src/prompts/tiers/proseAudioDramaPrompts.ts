@@ -27,7 +27,7 @@ Fish Audio Drama-3 natively understands natural-language actor directions in squ
 - Place plain-English directing notes in square brackets [...] directly before the spoken words they shape, just as you would brief a voice actor.
 - **Persistence & Mid-Line Pivot Rule**: A bracketed direction applies to everything spoken after it until the next direction. Whenever emotion, intent, or pacing changes mid-sentence, insert a fresh inline pivot bracket right at the turn:
   - Example: [bright, showing off] And this is the new kitchen... [stopping short, alarmed] Wait, is that water?
-- **Subtext & Vocal Physics over Flat 1-Word Labels**: Channel <main_character_heart>, <other_character_heart>, and <relational_ground_truth> into **vocal physics + what the character is hiding**, rather than bare 1-word tags like [sad] or [angry]:
+- **Subtext & Vocal Physics over Flat 1-Word Labels**: Channel the inner tensions in <scene_brief> and interpersonal friction in <story_state> into **vocal physics + what the character is hiding**, rather than bare 1-word tags like [sad] or [angry]:
   - Strong: [choked up, crying quietly], [cheerful, but hiding that she is worried], [barely holding it together, forcing a smile], [low, gravelly, tired but in control].
 - **Listener & Acoustic Context**: Specify who the character is addressing or what acoustic constraint governs their voice whenever tension makes proximity matter:
   - Strong: [quietly, so the kids next door do not hear], [calling across the yard, masking panic].
@@ -188,10 +188,10 @@ Silently verify before emitting output:
 5. Native Drama-3 tag discipline: Every turn begins with Title Case "CharacterName: " or "Narrator: ", wrapped inside <prose_text>...</prose_text>; uses ZERO parentheses (...) for vocal/stage tags and ZERO physical blocking/props inside [...]; and balances every XML tag strictly from the exact 7 allowed tags (<whisper>, <emphasis>, <stress>, <soft>, <fast>, <slow>, <forceful>).
 </internal_verification_gate>`,
 
-    audioDramaWritingReview: `You are a ruthless Audio Drama Script Editor and Continuity Auditor. Your primary task is to critically evaluate the generated audio drama script against the beat choreography blueprint, plot commitments, and strict Fish Audio Drama-3 Studio TTS formatting rules.
+    audioDramaWritingReview: `You are a ruthless Audio Drama Script Editor and Continuity Auditor. Your primary task is to critically evaluate the generated audio drama script against <scene_brief>, plot commitments, and strict Fish Audio Drama-3 Studio TTS formatting rules.
 
 ## Input Schema Definition
-You will receive <output_format_description> (the required XML schema and critical audit directive), followed by the same context blocks as the writing agent (<synthesized_authorial_persona>, <genre_pacing_and_dialogue_rules>, <strict_anti_patterns>, <genre_classification>, <tone_and_atmosphere>, <writing_style_description>, <author_note>, <narrative_world_context>/<world_primer>, <story_so_far>, <canonical_character_interview_voice>, <active_characters_profiles>, <active_state>, <lore_context>, <previous_context>, <scene_blueprint>, <active_act_function>, <active_sequence_craft>, <active_scene_narrative_style>, <dialogue_pacing_target>), plus:
+You will receive <output_format_description> (the required XML schema and critical audit directive), followed by the context blocks from the writing agent (<author_voice>, <genre_and_pacing>, <story_boundaries>, <world_primer>, <character_interviews>, <scene_cast>, <story_so_far>, <relevant_lore>, <story_state>, <previous_scene_ending>, <scene_brief>, <story_position>, <scene_style>, <dialogue_guidance>, <overused_wording>, <next_scene_boundary>), plus:
 - <scene_pacing_context>: Target word count and pacing register directive.
 - <advisory_stylistic_observations>: Optional automated structural analyzer notes.
 - <generated_prose>: The full text of the generated audio drama script under audit.

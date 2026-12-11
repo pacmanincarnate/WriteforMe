@@ -24,7 +24,6 @@ import {
     NARRATIVE_MODES,
     NARRATIVE_MODE_CATEGORIES,
     NARRATIVE_MODE_ICONS,
-    NARRATIVE_MODE_SHARED_GUARDRAILS,
     NARRATIVE_SEQUENCES,
     PIPELINE_STEPS_META,
     PIPELINE_STEP_SPEC,
@@ -141,7 +140,11 @@ describe('Config Banks & Audio Settings Migration', () => {
             const def = NARRATIVE_MODES[id];
             expect(NARRATIVE_MODE_CATEGORIES).toContain(def.category);
             expect(def.context.trim().length).toBeGreaterThan(20);
-            expect(def.prompt.trim().length).toBeGreaterThan(80);
+            if (id === 'BASELINE_NEUTRAL') {
+                expect(def.prompt).toBe('');
+            } else {
+                expect(def.prompt.trim().length).toBeGreaterThan(80);
+            }
             expect(NARRATIVE_MODE_ICONS[id]).toBeTruthy();
         }
         for (const boundaryId of [
@@ -184,6 +187,11 @@ describe('Config Banks & Audio Settings Migration', () => {
         const hand = formatModalityHand(['SUBTEXTUAL_EVASION', 'CUSTOM_MODE']);
         expect(hand).toContain('[Interpersonal Dynamics: Subtextual Evasion]');
         expect(hand).toContain('[Structural Movement: CUSTOM_MODE]');
+
+        const proseHand = formatModalityHand(['SUBTEXTUAL_EVASION', 'CUSTOM_MODE'], { proseMode: true });
+        expect(proseHand).toContain('- Subtextual Evasion:');
+        expect(proseHand).not.toContain('[Interpersonal Dynamics:');
+        expect(proseHand).not.toContain('[Structural Movement:');
     });
 
     it('maps pipeline step names, archetypes, banned defaults, and view labels', () => {
@@ -238,7 +246,7 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(resolveStoredApiTimeout('2', null)).toEqual({ value: 300, didMigrate: false });
     });
 
-    it('defines 4 Act Functions, 8 Sequence Craft lenses, refined Canon Guardrail #2, and dynamic Act 2A/2B routing', () => {
+    it('defines 4 Act Functions, 8 Sequence Craft lenses, and dynamic Act 2A/2B routing', () => {
         expect(Object.keys(NARRATIVE_ACTS)).toEqual(['ACT_1', 'ACT_2A', 'ACT_2B', 'ACT_3']);
         expect(Object.keys(NARRATIVE_SEQUENCES)).toEqual([
             'SEQUENCE_1',
@@ -260,8 +268,6 @@ describe('Config Banks & Audio Settings Migration', () => {
             expect(seq.context.trim().length).toBeGreaterThan(30);
             expect(seq.prompt.trim().length).toBeGreaterThan(100);
         }
-        expect(NARRATIVE_MODE_SHARED_GUARDRAILS).toContain('minor, setting-authentic sensory and everyday details');
-
         const eightSeqs = [1, 1, 2, 2, 2, 2, 3, 3].map((parent_act, i) => ({
             number: i + 1,
             parent_act

@@ -4,10 +4,10 @@
  * (flag mode), Secret Leak Check, and Dead Character Check.
  */
 
-import { type NarrativeModeDefinition } from '@/config';
+import { formatWriterStoryPositionXml, type NarrativeModeDefinition } from '@/config';
 import { getSequenceScenesList } from '@/domain/continuity';
 import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
-import { contentDialXml, formatSceneCraftXml, formOf } from '@/domain/story';
+import { formOf, sceneCraftFor, storySequenceCount } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
 import type { SlopConfig, Story } from '@/types';
@@ -16,6 +16,7 @@ import { asArray, asOptionalRecord, asString, type PipelineRuntimeContext, type 
 import { checkSceneForTheDead } from './deadCheck';
 import {
     buildCanonicalInterviewsBlock,
+    buildStoryVoiceBlocks,
     phraseHabitInputs,
     sanitizeActiveCast,
     unrevealedSecretsAt,
@@ -94,68 +95,75 @@ export async function runProseQualityPasses(args: {
                     polishSeqNum
                 )
             );
+            const storyVoice = buildStoryVoiceBlocks(storyToUse as unknown as ProseContextStoryInput);
             const canonicalInterviews = buildCanonicalInterviewsBlock(sanitizedPolishCast, {
                 includeSheets: false,
                 includeMandate: false,
-                includeVocalCadence: true
+                povName: asString(scene.pov_character),
+                povMode: storyVoice.povMode
             });
 
             const modeRec = narrativeModeObj as unknown as Record<string, unknown>;
             const modeName = asString(modeRec?.name);
-            const modeCategory = asString(modeRec?.category);
             const vsObj = asOptionalRecord(scene.value_shift);
             const polishSequences = asArray<Record<string, unknown>>(storyToUse.sequences);
             const polishSeqScenes = getSequenceScenesList(
                 storyToUse as Record<string, unknown>,
                 seq
             );
-            const polishActAndSeqXml = formatSceneCraftXml(
-                formOf(storyToUse),
-                seq,
-                polishSequences,
-                sequenceData,
-                polishSeqScenes.length > 0
-                    ? { sceneIndex: s, totalScenes: polishSeqScenes.length }
-                    : undefined
+            const polishForm = formOf(storyToUse);
+            const polishCraft = sceneCraftFor(polishForm, seq, polishSequences, sequenceData);
+            const polishStoryPositionXml = formatWriterStoryPositionXml(
+                polishCraft.act,
+                polishCraft.sequence,
+                {
+                    sceneIndex: s,
+                    totalScenes: polishSeqScenes.length,
+                    totalSequences: polishSequences.length || storySequenceCount(storyToUse),
+                    formLabel: polishForm.name
+                }
             );
+            const polishLensPrompt = (injectionPrompt || narrativeModeObj?.prompt || '').trim();
+            const polishSceneStyleXml =
+                enableNarrativeLenses &&
+                activeModeId !== 'BASELINE_NEUTRAL' &&
+                narrativeModeObj &&
+                polishLensPrompt
+                    ? `<scene_style name="${modeName || activeModeId}">\n${polishLensPrompt}\n</scene_style>\n\n`
+                    : '';
 
-            // The voices are the same scene after scene, so they open the prompt and stay cached.
+            // Voice & story blocks open the prompt so providers can share prefixes cleanly.
             const polishPrompt = `
+${storyVoice.authorVoiceXml}
+
+${storyVoice.genreAndPacingXml}
+${storyVoice.storyBoundariesXml ? `\n${storyVoice.storyBoundariesXml}\n` : ''}
 ${canonicalInterviews}
-${polishActAndSeqXml}
+${polishStoryPositionXml}
 
-${
-    enableNarrativeLenses && narrativeModeObj
-        ? `<active_scene_narrative_style>
-- Style Identifier: ${activeModeId}${modeCategory ? `\n- Category: ${modeCategory}` : ''}
-- Style Overview: ${narrativeModeObj.context || 'Dynamic stylistic lens'}
-- Stylistic Cadence & Pacing Directives:
-${injectionPrompt || narrativeModeObj.prompt || 'Balance pacing and interiority.'}
-</active_scene_narrative_style>\n\n`
-        : ''
-}<scene_blueprint>
+${polishSceneStyleXml}<scene_brief>
 Setting: ${asString(scene.setting || scene.setting_anchor) || 'Established in scene'}
-${enableNarrativeLenses ? `Dominant Narrative Style: ${activeModeId}${modeName ? ` (${modeName})` : ''}\n` : ''}${scene.atmospheric_overview ? `Atmospheric Overview (World-Building Reservoir): ${asString(scene.atmospheric_overview)}\n` : `Sensory Palette (3 Tangible Anchors): ${asString(scene.sensory_palette) || 'Tangible acoustic, physical, and lighting textures'}\n`}${scene.scene_events ? `Scene Events & Plot Points (MUST be dramatized):\n${asString(scene.scene_events)}\n` : ''}Micro-Conflict & Tactic: ${asString(scene.micro_conflict_and_tactic) || 'Immediate obstacle and character tactic'}
-Character Voice Directives: ${asString(scene.character_voice_directives) || 'Distinct speech rhythm and psychological defenses'}
-Scene Pacing Tempo: ${asString(scene.scene_pacing_tempo) || 'Melodic sentence rhythm alternating short clauses with rich complex sentences'}
-Value Shift: ${asString(scene.start_valence || vsObj?.start_state) || 'Start'} -> ${asString(scene.end_valence || vsObj?.end_state) || 'End'}
-</scene_blueprint>
+${scene.atmospheric_overview ? `Atmosphere: ${asString(scene.atmospheric_overview)}\n` : `Sensory Anchors: ${asString(scene.sensory_palette) || 'Tangible acoustic, physical, and lighting textures'}\n`}${scene.scene_events ? `Key Events:\n${asString(scene.scene_events)}\n` : ''}Immediate Friction: ${asString(scene.micro_conflict_and_tactic) || 'Immediate obstacle and character tactic'}
+Voice Notes: ${asString(scene.character_voice_directives) || 'Distinct speech rhythm and psychological defenses'}
+Scene Tempo: ${asString(scene.scene_pacing_tempo) || 'Natural rhythm matching the scene'}
+Emotional Shift: ${asString(scene.start_valence || vsObj?.start_state) || 'Start'} -> ${asString(scene.end_valence || vsObj?.end_state) || 'End'}
+</scene_brief>
 
-${contentDialXml(storyToUse.content_dial)}${prePolishSlopBlock}<draft_prose>
+${prePolishSlopBlock}<draft_prose>
 ${finalProseText}
 </draft_prose>
 ${
     dInst
         ? `
-<directive_requirement>
-CRITICAL: The draft above was generated to satisfy this specific directive instruction:
+<user_directive>
+CRITICAL: The draft above was generated to satisfy this specific instruction:
 "${dInst}"
-You MUST strictly preserve all story decisions, character actions, tone adjustments, and additions made to fulfill this directive. DO NOT revert or smooth away these changes during your polish pass.
-</directive_requirement>
+Preserve all story decisions, character actions, tone adjustments, and additions made to fulfill this directive.
+</user_directive>
 `
         : ''
 }
-Refine and elevate this scene draft according to your editorial mandates. Preserve ALL plot events and maintain pacing discipline. The polished scene MUST remain close to the draft length (target envelope: ${minAllowedWords.toLocaleString()} to ${maxAllowedWords.toLocaleString()} words; baseline: ~${draftWordCount.toLocaleString()} words). DO NOT inflate the text with speculative philosophizing, unprompted backstory, or redundant padding. Return ONLY the polished prose enclosed within <polished_prose> and </polished_prose> tags.
+Refine and elevate this scene draft while honoring <author_voice> and preserving ALL plot events. The polished scene MUST remain close to the draft length (target envelope: ${minAllowedWords.toLocaleString()} to ${maxAllowedWords.toLocaleString()} words; baseline: ~${draftWordCount.toLocaleString()} words). Return ONLY the polished prose enclosed within <polished_prose> and </polished_prose> tags.
 `;
             const polishOutput = await ctx.callAI(
                 polishPrompt,

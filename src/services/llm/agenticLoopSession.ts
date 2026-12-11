@@ -30,7 +30,7 @@ export function createAgenticLoopSession(params: AgenticLoopParams): AgenticLoop
         prompt: rawPrompt = '',
         systemPrompt = '',
         context = {},
-        maxTurns = 5,
+        maxTurns = 6,
         options = {},
         onProgress = null
     } = params;
@@ -49,22 +49,23 @@ export function createAgenticLoopSession(params: AgenticLoopParams): AgenticLoop
     console.log(`[Pipeline - Writing Agent] Starting session with ${effectiveProvider} (${model})...`);
     if (onProgress) onProgress(`Agentic Loop: Initializing ${effectiveProvider} session...`);
 
-    const toolXmlDocumentation = `\n\nAVAILABLE RUNTIME TOOLS:
-You have access to interactive agentic tools to ground your narrative in canon, state, and literary quality:
-1. inspect_character_state(character_id: string): Retrieve real-time psychological, physical, and relational state for a character.
-2. query_story_lore(topic: string): Search world lore, rules, and status quo facts.
-3. inspect_previous_scene_exit(): Retrieve ending tone, lingering momentum, and exit hook from preceding scene.
-4. inspect_current_scene_draft(include_full_draft?: boolean): Retrieve the current scene's prior draft and review feedback when revising.
-5. evaluate_draft(draft_text: string, focus_areas?: string[]): Critique your draft against genre rules, dialogue ratio / audio drama character dialogue, and clinical tropes.
-6. commit_scene_prose(final_prose: string, character_state_updates?: object[], scene_exit_hook?: string): TERMINAL ACTION: Commit finalized prose to story record.
-7. query_archivist(query: string, focus_entity?: string): Query the Multi-Tiered Memory Engine (Graph & Event Log) for verified historical context.
-8. roll_narrative_oracle(category?: string, dramatic_context?: string): Roll an improv-style lateral dice tool for organic micro-frictions (Yes but/No and, status shifts, subtext eruptions, sensorial intrusions, oblique strategies).
+    const toolXmlDocumentation = `\n\nAUTHOR'S-DESK TOOLS (OPTIONAL):
+You may call these short-argument tools if you need to check a detail or draw a dramatic spark:
+1. lookup_world_bible(query: string, max_results?: number): Look up world-bible entries, factions, geography, or rules.
+2. read_earlier_scene(scene_coord?: string, query?: string, excerpt_focus?: "opening"|"ending"|"full"|"matching_passage"): Read actual prose from an earlier scene.
+3. lookup_character_dossier(character_name: string, focus?: "overview"|"relationships"|"recent_events"|"all"): Inspect a character's dossier, state, and relationships.
+4. search_story_record(query: string, entity?: string): Search prior scene events, continuity facts, and character knowledge.
+5. check_upcoming_scene(aspect?: "boundary"|"handoff"|"both"): Check where to stop before the next scene.
+6. draw_scene_complication(kind?: "interruption"|"slip_of_tongue"|"status_flip"|"awkward_cost"|"unexpected_grace", context_hint?: string): Draw a grounded micro-complication for a flat beat.
 
 To call a tool, output:
 <tool_call name="tool_name">
 { "parameter_name": "value" }
 </tool_call>
-When done, call commit_scene_prose, or enclose your completed narrative inside <prose_text>...</prose_text>.`;
+
+OUTPUT PROTOCOL:
+- Two-stage self-revision: write your scene inside <draft_prose>...</draft_prose> to receive <author_self_check>, then finalize with <publish_draft/>, surgical <edits><edit><search>...</search><replace>...</replace></edit></edits>, or revised <prose_text>...</prose_text>.
+- Or publish directly in one turn inside <prose_text>...</prose_text>.`;
 
     const isAudioDramaMode = Boolean(
         (context && context.story && context.story.writing_mode === 'audio_drama') ||
@@ -105,7 +106,10 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
         isAudioDrama: isAudioDramaMode,
         writing_mode: isAudioDramaMode
             ? 'audio_drama'
-            : context?.writing_mode || context?.story?.writing_mode || options?.writing_mode || 'novel',
+            : context?.writing_mode ||
+              (typeof context?.story?.writing_mode === 'string' ? context.story.writing_mode : '') ||
+              options?.writing_mode ||
+              'novel',
         logName: baseLogName,
         max_tokens: resolvedMaxTokens,
         temperature: resolvedTemp
@@ -353,9 +357,8 @@ When done, call commit_scene_prose, or enclose your completed narrative inside <
         state: {
             currentTurn: 1,
             finalProseResult: null,
-            characterStateUpdates: [],
-            sceneExitHook: '',
-            latestDraftProse: ''
+            latestDraftProse: '',
+            draftCount: 0
         },
         waitForToolStep,
         runLoggedAgenticTurn

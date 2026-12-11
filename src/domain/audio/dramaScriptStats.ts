@@ -139,7 +139,7 @@ export function isMetaCommentaryText(rawText: unknown): boolean {
     if (!rawText || typeof rawText !== 'string') return true;
     const s = rawText.trim();
     if (s.length < 15) return true;
-    return /\b(evaluate_draft|commit_scene_prose|dialogue percentage|pacing target|let me check|let me rewrite|ah, I see|my draft is at|target is ~|as required by the|CONVERSATIONAL_COLLISION|PHYSICAL_IMMEDIACY)\b/i.test(
+    return /\b(author_self_check|dialogue percentage|pacing target|let me check|let me rewrite|ah, I see|my draft is at|target is ~|as required by the|CONVERSATIONAL_COLLISION|PHYSICAL_IMMEDIACY)\b/i.test(
         s
     );
 }

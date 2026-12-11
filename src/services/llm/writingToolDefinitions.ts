@@ -1,12 +1,15 @@
 /**
  * @module services/llm/writingToolDefinitions
- * Writing Agent function-tool schemas (`WRITING_AGENT_TOOLS`) and the local-execution
- * context types shared with the tool runners.
+ * Author's-Desk function-tool schemas (`WRITING_AGENT_TOOLS`) and local-execution
+ * context types shared with the tool runners. All tool arguments are short scalars/enums
+ * (zero prose serialized inside JSON).
  */
 
 import type { ContinuityStoryState } from '@/domain/continuity';
+import type { SceneDialogueProfile } from '@/pipeline/proseDialoguePacing';
 import type { SlopConfig } from '@/types';
 import type { LlmToolDefinition } from './llmTypes';
+
 export interface LocalToolSecretEntry {
     status?: string;
     title?: string;
@@ -25,16 +28,7 @@ export interface LocalToolSecretEntry {
     };
 }
 
-export interface LocalToolStoryContext extends ContinuityStoryState {
-    character_states?: Record<string, Record<string, unknown> & { location?: string }>;
-    status_quo?: string;
-    continuity_ledger?: Array<{
-        key?: string;
-        value?: string;
-        category?: string;
-        source_scene?: string;
-    }>;
-}
+export type LocalToolStoryContext = ContinuityStoryState;
 
 export interface LocalToolSceneContext {
     number?: string | number;
@@ -45,14 +39,25 @@ export interface LocalToolSceneContext {
     cast_names?: string[];
     exit_hook?: string;
     exit_conditions?: string;
+    entrance_conditions?: string;
+    transition_jump?: string;
     objective?: string;
     goal?: string;
+    scene_events?: string;
     pov_character?: string;
+}
+
+export interface SemanticLoreHit {
+    title: string;
+    content: string;
+    category?: string;
+    score?: number;
 }
 
 export interface LocalToolContext {
     story?: LocalToolStoryContext;
     currentScene?: LocalToolSceneContext;
+    nextScene?: LocalToolSceneContext | null;
     previousScene?: LocalToolSceneContext | null;
     previousSceneProseText?: string;
     currentSceneProseText?: string;
@@ -63,173 +68,136 @@ export interface LocalToolContext {
     currentCoord?: string;
     forceFullRewrite?: boolean;
     writing_mode?: string;
+    povMode?: 'first' | 'close_third' | 'omniscient';
+    povName?: string;
+    recentSceneTexts?: string[];
+    targetWordCount?: number;
+    dialogueProfile?: SceneDialogueProfile;
     slopConfig?: (SlopConfig & { enableSlopAudit?: boolean }) | null;
     bannedPhrases?: string[];
+    customBannedPhrases?: string[];
+    ignoreWords?: string[];
+    semanticLoreSearch?: (query: string, topK?: number) => Promise<SemanticLoreHit[]>;
 }
 
 export const WRITING_AGENT_TOOLS: LlmToolDefinition[] = [
     {
-        name: 'inspect_character_state',
+        name: 'lookup_world_bible',
         description:
-            'Retrieve real-time psychological, physical, emotional, and relational state for a character to maintain continuity and authentic voice.',
-        parameters: {
-            type: 'object',
-            properties: {
-                character_id: {
-                    type: 'string',
-                    description:
-                        "The name or ID of the character to inspect (e.g. 'Jane Eyre', 'Mr. Rochester')"
-                }
-            },
-            required: ['character_id']
-        }
-    },
-    {
-        name: 'query_story_lore',
-        description:
-            'Search world-building rules, cultural background, institutional structures, or setting lore to ensure accurate physical and contextual logic.',
-        parameters: {
-            type: 'object',
-            properties: {
-                topic: {
-                    type: 'string',
-                    description: 'The lore topic, faction, rule, or setting to look up'
-                }
-            },
-            required: ['topic']
-        }
-    },
-    {
-        name: 'inspect_previous_scene_exit',
-        description:
-            'Inspect the final emotional tone, physical momentum, and unresolved hook of the previous scene to ensure seamless continuity across scene boundaries.',
-        parameters: {
-            type: 'object',
-            properties: {
-                scene_index: {
-                    type: 'number',
-                    description: 'Optional sequence or scene index to inspect'
-                }
-            }
-        }
-    },
-    {
-        name: 'evaluate_draft',
-        description:
-            'Self-critique an initial scene draft against genre pacing rules, dialogue anti-patterns, and clinical/neurochemical clichés before finalization. For audio drama scripts, evaluates speaker formatting, absence of SFX tags, and character dialogue propulsion (all non-Narrator character lines are treated as dialogue).',
-        parameters: {
-            type: 'object',
-            properties: {
-                draft_text: {
-                    type: 'string',
-                    description: 'The initial scene draft text to critique'
-                },
-                focus_areas: {
-                    type: 'array',
-                    items: { type: 'string' },
-                    description:
-                        "Specific aspects to scrutinize (e.g. ['dialogue subtext', 'sensory specificity', 'avoiding clinical jargon'])"
-                }
-            },
-            required: ['draft_text']
-        }
-    },
-    {
-        name: 'commit_scene_prose',
-        description:
-            'Terminal action: Commit the finalized scene prose after self-evaluation, along with updated character emotional/physical states and exit hook for next scenes.',
-        parameters: {
-            type: 'object',
-            properties: {
-                final_prose: {
-                    type: 'string',
-                    description: 'The complete, polished prose text of the scene.'
-                },
-                character_state_updates: {
-                    type: 'array',
-                    description:
-                        'Updated physical, emotional, and relational states for characters present in this scene.',
-                    items: {
-                        type: 'object',
-                        properties: {
-                            character_name: { type: 'string' },
-                            physical_state: { type: 'string' },
-                            emotional_state: { type: 'string' },
-                            relational_shift: { type: 'string' },
-                            unresolved_tension: { type: 'string' }
-                        },
-                        required: ['character_name', 'emotional_state']
-                    }
-                },
-                scene_exit_hook: {
-                    type: 'string',
-                    description:
-                        'Sensory or narrative hook lingering at the end of the scene to anchor the opening of the next scene.'
-                }
-            },
-            required: ['final_prose']
-        }
-    },
-    {
-        name: 'query_archivist',
-        description:
-            "Query the Multi-Tiered Memory Engine (Relational Knowledge Graph, Semantic Event Log, and World Lore) mid-draft to verify specific historical events, past conversations, item locations, or character revelations without hallucinations.",
+            'Look up world-bible entries, factions, geography, magic/tech rules, or cultural details relevant to this scene.',
         parameters: {
             type: 'object',
             properties: {
                 query: {
                     type: 'string',
-                    description:
-                        "The historical question or continuity detail to check (e.g. 'Did Sloane mention the silver key in Act 1?', 'Who currently possesses the cipher?')"
+                    description: 'Topic, faction, place, item, or rule to search for.'
                 },
-                focus_entity: {
-                    type: 'string',
-                    description:
-                        'Optional specific character, item, or location name to narrow the query.'
+                max_results: {
+                    type: 'number',
+                    description: 'Maximum entries to return (1-6, default 3).'
                 }
             },
             required: ['query']
         }
     },
     {
-        name: 'roll_narrative_oracle',
+        name: 'read_earlier_scene',
         description:
-            'Roll an improv-style lateral narrative dice tool to introduce organic micro-frictions, unpredictable behavioral complications, or status shifts that elevate the scene without altering the macro-plot value shift.',
+            'Read actual drafted prose from an earlier scene in this story (by coordinate like "1.2" or keyword query) to verify exact wording, props, or continuity.',
         parameters: {
             type: 'object',
             properties: {
-                category: {
+                scene_coord: {
                     type: 'string',
-                    enum: [
-                        'any',
-                        'improv_pivot',
-                        'status_shift',
-                        'subtext_eruption',
-                        'sensorial_intrusion',
-                        'oblique_strategy'
-                    ],
-                    description:
-                        "The category of lateral friction: 'improv_pivot' (Yes, but / No, and), 'status_shift', 'subtext_eruption', 'sensorial_intrusion', 'oblique_strategy', or 'any'."
+                    description: 'Optional scene coordinate such as "1.2" or "2.1".'
                 },
-                dramatic_context: {
+                query: {
                     type: 'string',
-                    description:
-                        'Brief phrase describing what is happening right now in the scene to contextually tailor the lateral constraint.'
+                    description: 'Optional keyword or detail to locate in earlier drafted scenes.'
+                },
+                excerpt_focus: {
+                    type: 'string',
+                    enum: ['opening', 'ending', 'full', 'matching_passage'],
+                    description: 'Which portion of the earlier scene prose to return.'
                 }
             }
         }
     },
     {
-        name: 'inspect_current_scene_draft',
+        name: 'lookup_character_dossier',
         description:
-            'Inspect the existing draft text and any prior review critique for this scene when performing a revision, second pass, or rewrite.',
+            'Inspect a character dossier (including off-screen cast): background, physical state, location, relationships, and recent events.',
         parameters: {
             type: 'object',
             properties: {
-                include_full_draft: {
-                    type: 'boolean',
-                    description:
-                        'Whether to return the entire draft text (true) or an excerpt summary (false).'
+                character_name: {
+                    type: 'string',
+                    description: 'Name or ID of the character to look up.'
+                },
+                focus: {
+                    type: 'string',
+                    enum: ['overview', 'relationships', 'recent_events', 'all'],
+                    description: 'Which facet of the character dossier to emphasize.'
+                }
+            },
+            required: ['character_name']
+        }
+    },
+    {
+        name: 'search_story_record',
+        description:
+            'Search recorded story memory (prior scene events, continuity facts, and character knowledge) up to the current scene.',
+        parameters: {
+            type: 'object',
+            properties: {
+                query: {
+                    type: 'string',
+                    description: 'Continuity question, prop, event, or clue to check.'
+                },
+                entity: {
+                    type: 'string',
+                    description: 'Optional character, place, or item name to filter results.'
+                }
+            },
+            required: ['query']
+        }
+    },
+    {
+        name: 'check_upcoming_scene',
+        description:
+            'Check the safe handoff boundary for the immediately following scene so you know where to stop without writing ahead into it.',
+        parameters: {
+            type: 'object',
+            properties: {
+                aspect: {
+                    type: 'string',
+                    enum: ['boundary', 'handoff', 'both'],
+                    description: 'Whether to check where to stop, the handoff state, or both.'
+                }
+            }
+        }
+    },
+    {
+        name: 'draw_scene_complication',
+        description:
+            'Draw an optional grounded dramatic micro-complication (interruption, slip of the tongue, status flip, awkward cost, or unexpected grace) to sharpen a flat beat.',
+        parameters: {
+            type: 'object',
+            properties: {
+                kind: {
+                    type: 'string',
+                    enum: [
+                        'interruption',
+                        'slip_of_tongue',
+                        'status_flip',
+                        'awkward_cost',
+                        'unexpected_grace'
+                    ],
+                    description: 'Optional type of dramatic complication to draw.'
+                },
+                context_hint: {
+                    type: 'string',
+                    description: 'Brief note on the current beat or character dynamic.'
                 }
             }
         }

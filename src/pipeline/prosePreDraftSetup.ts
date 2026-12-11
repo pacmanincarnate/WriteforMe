@@ -4,7 +4,7 @@
  * extracts existing prose/beats, and pre-fetches active cast profiles (Step 1).
  */
 
-import { getDeterministicVoiceSeed, getVoiceDescriptionForCharacter, type AudioStoryLike } from '@/domain/audio';
+import { getDeterministicVoiceSeed, type AudioStoryLike } from '@/domain/audio';
 import { isCastFieldLocked } from '@/domain/cast';
 import { getSceneActiveCast, type ActiveCastMember } from '@/domain/story';
 import type { CastMember, SceneBlueprint } from '@/types';
@@ -221,16 +221,12 @@ export async function prepareSceneDraftInputs(args: {
     ) as Array<ActiveCastMember & Record<string, unknown>>;
 
     if (asString(storyToUse.writing_mode) === 'audio_drama') {
-        const narratorProfile = getVoiceDescriptionForCharacter(
-            'Narrator',
-            storyToUse as AudioStoryLike
-        );
         activeCast.push({
             name: 'Narrator',
-            vocal_cadence: narratorProfile,
             voice_seed: getDeterministicVoiceSeed('Narrator', storyToUse as AudioStoryLike),
             details: {
-                deep_profile: `The omnipresent Narrator of this audio drama. Voice Profile (Breeze 2 Instruct): "${narratorProfile}". Responsible for setting the scene, bridging dialogue, describing physical actions, and establishing atmosphere aloud.`
+                deep_profile:
+                    'The omnipresent Narrator of this audio drama. Responsible for setting the scene, bridging dialogue, describing physical actions, and establishing atmosphere aloud.'
             }
         });
     }

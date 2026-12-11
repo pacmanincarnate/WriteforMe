@@ -1,14 +1,16 @@
 /**
  * @module services/llm/agenticLoopOpenAiRunner
  * OpenAI-compatible turn loop (OpenRouter / nano-GPT / Anthropic / KoboldCPP / CLI bridges)
- * for the Writing Agent: native tool calls with XML fallback, terminal commit handling,
- * and draft capture.
+ * for the Writing Agent: native tool calls with XML fallback and Two-Stage XML self-revision.
  */
 
 import { DEFAULT_SERVICE_URLS } from '@/config';
-import { isMetaCommentaryText } from '@/domain/audio';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider } from '@/types';
 import { callAnthropic } from './anthropic';
+import {
+    extractDraftIfPresent,
+    handleDraftOrFinalText
+} from './agenticLoopDraftHandler';
 import {
     getToolProgressLabel,
     parseToolArgs,
@@ -18,7 +20,7 @@ import { callKoboldCPP } from './koboldcpp';
 import type { LlmCallOptions, LlmChatMessage, OpenAICompatibleFullResult } from './llmTypes';
 import { callNanoGPT } from './nanogpt';
 import { callOpenRouter } from './openrouter';
-import { WRITING_AGENT_TOOLS, executeLocalTool } from './tools';
+import { WRITING_AGENT_TOOLS, executeLocalTool, runDraftDiagnostics } from './tools';
 
 export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): Promise<void> {
     const {
@@ -44,11 +46,11 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
               ? 'Codex'
               : effectiveProvider === 'claude'
                 ? 'Claude Code'
-              : effectiveProvider === 'nanogpt'
-                ? 'nano-GPT'
-              : effectiveProvider === 'anthropic'
-                ? 'Anthropic'
-                : 'OpenRouter';
+                : effectiveProvider === 'nanogpt'
+                  ? 'nano-GPT'
+                  : effectiveProvider === 'anthropic'
+                    ? 'Anthropic'
+                    : 'OpenRouter';
 
     const messages: LlmChatMessage[] = [
         { role: 'system', content: systemPrompt },
@@ -58,9 +60,6 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
     let fallbackXmlPrompt = `${prompt}\n${toolXmlDocumentation}`;
 
     while (state.currentTurn <= maxTurns) {
-        console.log(
-            `[Pipeline - Writing Agent] ${providerLabel} Turn ${state.currentTurn}/${maxTurns}...`
-        );
         if (onProgress) {
             onProgress(`Agentic Loop (${providerLabel}): Turn ${state.currentTurn}/${maxTurns}...`);
         }
@@ -202,23 +201,12 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                       JSON.stringify(fallbackResponse);
         }
 
-        if (turnResponseText && turnResponseText.includes('<prose_text>')) {
-            const pMatch = /<prose_text>([\s\S]*?)<\/prose_text>/i.exec(turnResponseText);
-            if (pMatch && pMatch[1].trim()) {
-                state.latestDraftProse = pMatch[1].trim();
-            }
-        } else if (
-            toolCalls.length === 0 &&
-            turnResponseText &&
-            turnResponseText.length > 200 &&
-            !turnResponseText.includes('<tool_call>') &&
-            !isMetaCommentaryText(turnResponseText)
-        ) {
-            state.latestDraftProse = turnResponseText.trim();
+        const inlineDraft = extractDraftIfPresent(turnResponseText);
+        if (inlineDraft) {
+            state.latestDraftProse = inlineDraft;
         }
 
         if (toolCalls.length > 0) {
-            let hasTerminalCommit = false;
             messages.push(
                 response?.message || {
                     role: 'assistant',
@@ -237,39 +225,20 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                         `Agentic Loop (${providerLabel}) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
                     );
                 }
-                console.log(
-                    `[Pipeline - Writing Agent] ${providerLabel} executing tool [${name}] with args:`,
-                    args
-                );
                 await waitForToolStep();
 
-                const toolRes = executeLocalTool(name, args, context);
-                console.log(
-                    `[Pipeline - Writing Agent] ${providerLabel} tool [${name}] result:`,
-                    toolRes
-                );
-
-                if (name === 'commit_scene_prose') {
-                    state.finalProseResult = String(args.final_prose || '').trim();
-                    state.characterStateUpdates = Array.isArray(args.character_state_updates)
-                        ? args.character_state_updates
-                        : [];
-                    state.sceneExitHook = String(args.scene_exit_hook || '');
-                    hasTerminalCommit = true;
-                    break;
-                }
-
-                if (name === 'evaluate_draft' && args.draft_text) {
-                    state.latestDraftProse = String(args.draft_text).trim();
-                }
-
-                const toolPayload =
+                const toolRes = await executeLocalTool(name, args, context);
+                const turnNotice =
                     state.currentTurn >= maxTurns - 1
-                        ? {
-                              ...toolRes,
-                              _turn_notice: `Turn ${state.currentTurn} of ${maxTurns}. You must now write the final scene prose and either call commit_scene_prose or output inside <prose_text> tags.`
-                          }
-                        : toolRes;
+                        ? `Turn ${state.currentTurn} of ${maxTurns}. Please finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
+                        : undefined;
+                const toolPayload: Record<string, unknown> = {
+                    ...toolRes,
+                    ...(turnNotice ? { _turn_notice: turnNotice } : {}),
+                    ...(inlineDraft
+                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context) }
+                        : {})
+                };
 
                 messages.push({
                     role: 'tool',
@@ -278,76 +247,60 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                     content: JSON.stringify(toolPayload)
                 });
             }
-            if (hasTerminalCommit) break;
         } else {
-            const tcMatch = /<tool_call\s+name=["']?([^"'>]+)["']?\s*>([\s\S]*?)<\/tool_call>/i.exec(
-                turnResponseText
+            const xmlToolMatches = Array.from(
+                turnResponseText.matchAll(
+                    /<tool_call\s+name=["']?([^"'>]+)["']?\s*>([\s\S]*?)<\/tool_call>/gi
+                )
             );
-            if (tcMatch) {
-                const toolName = tcMatch[1].trim();
-                const parsedArgs = parseToolArgs(tcMatch[2]);
-                const toolLabel = getToolProgressLabel(toolName, parsedArgs);
+            if (xmlToolMatches.length > 0) {
+                const resultBlocks: string[] = [];
+                const toolNamesCalled: string[] = [];
+                for (const tcMatch of xmlToolMatches) {
+                    const toolName = tcMatch[1].trim();
+                    const parsedArgs = parseToolArgs(tcMatch[2]);
+                    const toolLabel = getToolProgressLabel(toolName, parsedArgs);
 
-                if (onProgress) {
-                    onProgress(
-                        `Agentic Loop (${providerLabel}) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
+                    if (onProgress) {
+                        onProgress(
+                            `Agentic Loop (${providerLabel}) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
+                        );
+                    }
+                    await waitForToolStep();
+
+                    const res = await executeLocalTool(toolName, parsedArgs, context);
+                    toolNamesCalled.push(toolName);
+                    resultBlocks.push(
+                        `Tool result for ${toolName}:\n${JSON.stringify(res, null, 2)}`
                     );
                 }
-                console.log(
-                    `[Pipeline - Writing Agent] ${providerLabel} executing XML tool [${toolName}] with args:`,
-                    parsedArgs
-                );
-                await waitForToolStep();
-
-                if (toolName === 'commit_scene_prose') {
-                    state.finalProseResult = String(parsedArgs.final_prose || '').trim();
-                    state.characterStateUpdates = Array.isArray(parsedArgs.character_state_updates)
-                        ? parsedArgs.character_state_updates
-                        : [];
-                    state.sceneExitHook = String(parsedArgs.scene_exit_hook || '');
-                    break;
-                }
-
-                if (toolName === 'evaluate_draft' && parsedArgs.draft_text) {
-                    state.latestDraftProse = String(parsedArgs.draft_text).trim();
-                }
-
-                const res = executeLocalTool(toolName, parsedArgs, context);
-                console.log(
-                    `[Pipeline - Writing Agent] ${providerLabel} XML tool [${toolName}] result:`,
-                    res
-                );
 
                 const turnNotice =
                     state.currentTurn >= maxTurns - 1
-                        ? `\n(Turn ${state.currentTurn} of ${maxTurns}. You must now write the final scene prose and either call commit_scene_prose or enclose in <prose_text> tags.)`
+                        ? `\n(Turn ${state.currentTurn} of ${maxTurns}. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
                         : '';
+                const diagBlock = inlineDraft ? `\n\n${runDraftDiagnostics(inlineDraft, context)}` : '';
 
                 if (useNativeTools) {
                     messages.push({ role: 'assistant', content: turnResponseText });
                     messages.push({
                         role: 'user',
-                        content: `Tool result for ${toolName}:\n${JSON.stringify(
-                            res,
-                            null,
-                            2
-                        )}${turnNotice}\nPlease proceed or call commit_scene_prose.`
+                        content: `${resultBlocks.join('\n\n')}${diagBlock}${turnNotice}\nPlease continue.`
                     });
                 } else {
-                    fallbackXmlPrompt += `\n\n${turnResponseText}\n\n<tool_response name="${toolName}">\n${JSON.stringify(
-                        res,
-                        null,
-                        2
-                    )}${turnNotice}\n</tool_response>\n\nProceed to refine or commit final scene prose.`;
+                    fallbackXmlPrompt += `\n\n${turnResponseText}\n\n<tool_response name="${toolNamesCalled.join(',')}">\n${resultBlocks.join('\n\n')}${diagBlock}${turnNotice}\n</tool_response>\n\nPlease continue.`;
                 }
             } else {
-                if (turnResponseText.includes('<prose_text>')) {
-                    const m = /<prose_text>([\s\S]*?)<\/prose_text>/i.exec(turnResponseText);
-                    state.finalProseResult = m ? m[1].trim() : turnResponseText.trim();
-                } else if (!isMetaCommentaryText(turnResponseText) || !state.latestDraftProse) {
-                    state.finalProseResult = turnResponseText.trim();
+                const outcome = handleDraftOrFinalText(turnResponseText, session);
+                if (outcome.done || !outcome.followUpMessage) {
+                    break;
                 }
-                break;
+                if (useNativeTools) {
+                    messages.push({ role: 'assistant', content: turnResponseText });
+                    messages.push({ role: 'user', content: outcome.followUpMessage });
+                } else {
+                    fallbackXmlPrompt += `\n\n${turnResponseText}\n\n${outcome.followUpMessage}`;
+                }
             }
         }
         state.currentTurn++;

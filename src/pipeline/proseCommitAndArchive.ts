@@ -14,7 +14,6 @@ import {
     type PerformanceSheet
 } from '@/domain/audio';
 import { isCastFieldLocked } from '@/domain/cast';
-import { resolveStateName, type StateCastLike } from '@/domain/continuity/characterStates';
 import { isRevealDueThisBook } from '@/domain/series';
 import { formOf, isSecretRevealScene, type SceneWordTarget } from '@/domain/story';
 import type { ProseQualityAnalysis } from '@/domain/validation';
@@ -49,8 +48,6 @@ export async function commitAndArchiveSceneProse(args: {
     targetSceneWords: number;
     sceneTarget: SceneWordTarget;
     proseMetrics: ProseQualityAnalysis;
-    characterStateUpdates: Array<Record<string, unknown>>;
-    sceneExitHook: string;
     performanceSheet: PerformanceSheet | null;
 }): Promise<PipelineStory> {
     const {
@@ -68,8 +65,6 @@ export async function commitAndArchiveSceneProse(args: {
         targetSceneWords,
         sceneTarget,
         proseMetrics,
-        characterStateUpdates,
-        sceneExitHook,
         performanceSheet
     } = args;
 
@@ -93,22 +88,6 @@ export async function commitAndArchiveSceneProse(args: {
 
     const preArchivistStory = ctx.setStory((prev) => {
         const nextCharStates = { ...asRecord(prev.character_states) };
-        if (Array.isArray(characterStateUpdates)) {
-            characterStateUpdates.forEach((u) => {
-                const charName = resolveStateName(
-                    asString(u?.character_name || u?.character || u?.name),
-                    asArray<StateCastLike>(prev.cast)
-                );
-                if (charName) {
-                    nextCharStates[charName] = {
-                        ...asRecord(nextCharStates[charName]),
-                        ...u,
-                        name: charName,
-                        last_updated_scene: sId
-                    };
-                }
-            });
-        }
 
         const nextSecretVault = Array.isArray(prev.secret_vault)
             ? asArray<Record<string, unknown>>(prev.secret_vault).map((sec) => {
@@ -157,12 +136,6 @@ export async function commitAndArchiveSceneProse(args: {
         const prevScenesMap = asRecord(prev.scenes);
         const prevSeqScenesRaw = asArray<Record<string, unknown>>(prevScenesMap[`${seq}`]);
         const prevSeqScenes = [...(prevSeqScenesRaw.length > 0 ? prevSeqScenesRaw : scenesList)];
-        if (sceneExitHook && prevSeqScenes[s]) {
-            prevSeqScenes[s] = {
-                ...prevSeqScenes[s],
-                exit_hook: sceneExitHook
-            };
-        }
 
         const nextBeats = { ...asRecord(prev.beats) };
         if (!nextBeats[sId] && beats && beats.length > 0) {

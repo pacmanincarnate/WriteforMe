@@ -18,6 +18,7 @@ import { isCastFieldLocked, sanitizeInterviewTranscript } from '@/domain/cast';
 import { characterSheetBlock } from '@/domain/imports';
 import {
     buildGenreToneBlocks,
+    buildInterviewNarrationGuidance,
     buildRelationshipFrictionBlock,
     formatLoreForPrompt
 } from '@/domain/story';
@@ -124,6 +125,7 @@ export async function generateCharacterProfile(
         asString(storyCtx.world_bible) ||
         asString(storyCtx.concept);
     const relationshipsText = asString(storyCtx.relationships) || 'None defined.';
+    const interviewGuidance = buildInterviewNarrationGuidance(storyCtx.style || currentStory.style);
     const contextBlock = `<user_concept>${asString(storyCtx.concept)}</user_concept>
 ${storyCtx.heart_of_the_dilemma ? `<heart_of_the_dilemma>\n${asString(storyCtx.heart_of_the_dilemma)}\n</heart_of_the_dilemma>\n` : ''}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuoText}</status_quo>
 ${castListBlock}<character_briefs>
@@ -136,9 +138,10 @@ ${charObj?.why_it_makes_sense ? `<why_it_makes_sense>${asString(charObj.why_it_m
 </character_briefs>
 ${characterSheetBlock(charObj)}
 <relationship_matrix>${relationshipsText}</relationship_matrix>
-${buildGenreToneBlocks(asRecord(storyCtx.style))}`;
+${buildGenreToneBlocks(asRecord(storyCtx.style))}
+${interviewGuidance.xmlBlock}`;
 
-    const prompt = `${contextBlock}\n\n<instruction>Conduct the dramatized character interview for ${charName}. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. Using their unique voice, write out their full responses to every interview question in present tense prose format.</instruction>\n\n<output_format_description>
+    const prompt = `${contextBlock}\n\n<instruction>Conduct the dramatized character interview for ${charName}. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -147,7 +150,7 @@ Output Schema:
   <character_registry>
     <id>C1</id>
     <name>Character Name</name>
-    <first_person_interview>The complete dramatized interview: present tense prose responses to all interview questions, written in the character's unmistakable voice with behavioral subtext and self-rationalization throughout.</first_person_interview>
+    <first_person_interview>${interviewGuidance.schemaLine}</first_person_interview>
     <vocal_cadence>Bespoke 7-Component Voice Design profile specific to this character (Gender: male/female/neutral + Age: child/teenager/young adult/middle-aged/elderly with specific age or sub-range + Pitch: high/medium/low/high-pitched with resonance/deep baritone + Pace: fast/moderate/slow/deliberate with pauses/rapid-fire + Emotion: cheerful/calm/serious/gentle/lively/soothing/intense + Characteristics: magnetic/crisp/hoarse/raspy/breathy/mellow/sweet/rich/gravelly + Use case: narration/news broadcast/ad voice-over/audiobook). 15-40 words in 2-3 natural sentences (e.g., "A young female voice, mid-twenties, warm and smooth with a slight breathiness. Moderate pace, calm and reassuring delivery. Suitable for guided meditation or audiobook narration."). Must reflect this specific character and differ from the rest of the cast; NEVER include character or celebrity names.</vocal_cadence>
     <core_yearning>A rich, poetic 1-2 sentence distillation of what truly drives this character: blending their outward striving with their tender internal longing and the emotional stakes that make them human.</core_yearning>
   </character_registry>

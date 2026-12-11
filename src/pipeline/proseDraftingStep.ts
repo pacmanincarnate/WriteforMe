@@ -6,8 +6,9 @@
 
 import { DEFAULT_SERVICE_URLS, DEFAULT_TOKEN_LIMITS } from '@/config';
 import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audio';
+import { buildUpcomingBoundaryGuardInfo } from '@/domain/continuity';
 import { isSeriesStory } from '@/domain/series';
-import { type SceneWordTarget } from '@/domain/story';
+import { storyNarration, type SceneWordTarget } from '@/domain/story';
 import { parseWritingOutput, validateStructuralOutput } from '@/domain/validation';
 import { AUDIO_DRAMA_SYNTAX_CONTRACT_CARD, PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import { callAgenticLoop, resolveRole } from '@/services/llm';
@@ -37,16 +38,20 @@ export async function runSceneDraftingStep(args: {
     enableNarrativeLenses: boolean;
     isAudioDramaStory: boolean;
     sceneTarget: SceneWordTarget;
-    lengthMandateBlock: string;
     finalWritingSystemPrompt: string;
     rollingDialogueStats: Array<{ id: string; wordCount: number; dialogueWords: number; density: number }>;
-    targetPacingMode: string | null;
-    getProseContext: () => string;
+    nextScene?: Record<string, unknown> | null;
+    recentSceneTexts?: string[];
+    customBannedPhrases?: string[];
+    ignoreWords?: string[];
+    dialogueProfile?: import('./proseDialoguePacing').SceneDialogueProfile;
+    getProseContext: (overrides?: {
+        suppressPriorDraftContext?: boolean;
+        recentReviewNotes?: string;
+    }) => string;
 }): Promise<{
     finalProseText: string;
     rawDraft: string;
-    characterStateUpdates: Array<Record<string, unknown>>;
-    sceneExitHook: string;
 }> {
     const {
         ctx,
@@ -67,10 +72,13 @@ export async function runSceneDraftingStep(args: {
         enableNarrativeLenses,
         isAudioDramaStory,
         sceneTarget,
-        lengthMandateBlock,
         finalWritingSystemPrompt,
         rollingDialogueStats,
-        targetPacingMode,
+        nextScene = null,
+        recentSceneTexts = [],
+        customBannedPhrases = [],
+        ignoreWords = [],
+        dialogueProfile,
         getProseContext
     } = args;
     const activeRole = resolveRole('prose', 'Writing Agent');
@@ -93,10 +101,19 @@ export async function runSceneDraftingStep(args: {
         effectiveBaseUrl = creds.claudeUrl || CLI_BRIDGE_DEFAULT_URLS.claude;
     }
 
+    const { pov } = storyNarration(storyToUse.style);
+    const povMode: 'first' | 'close_third' | 'omniscient' = /\bfirst\b/i.test(pov)
+        ? 'first'
+        : /omniscient/i.test(pov)
+          ? 'omniscient'
+          : 'close_third';
+    const povName = asString(scene.pov_character) || asString(activeCast[0]?.name);
+
     const toolContext = {
         story: storyToUse as Partial<Story> & Record<string, unknown>,
         writing_mode: asString(storyToUse.writing_mode),
         currentScene: scene,
+        nextScene: nextScene || undefined,
         previousScene: previousScene || undefined,
         previousSceneProseText: previousSceneProseText || undefined,
         activeCast,
@@ -106,13 +123,33 @@ export async function runSceneDraftingStep(args: {
         sceneNumber: s + 1,
         currentCoord: `${Number(sequenceData?.number || seq + 1)}.${s + 1}`,
         forceFullRewrite,
+        povMode,
+        povName,
+        recentSceneTexts,
+        targetWordCount: sceneTarget.targetWords,
+        dialogueProfile,
         slopConfig,
-        bannedPhrases
+        bannedPhrases,
+        customBannedPhrases,
+        ignoreWords,
+        semanticLoreSearch: async (query: string, topK = 4) => {
+            const hits = await ctx.retrieveContext(
+                query,
+                0.55,
+                (meta) =>
+                    !meta.valid_from_act ||
+                    Number(meta.valid_from_act) <= Number(sequenceData.parent_act || 1),
+                asArray(storyToUse.lore)
+            );
+            return hits.slice(0, topK).map((h) => ({
+                title: asString(h.metadata?.topic) || 'World Note',
+                content: h.text,
+                category: asString(h.metadata?.category) || undefined
+            }));
+        }
     };
 
     let initialAgenticOutput = '';
-    let characterStateUpdates: Array<Record<string, unknown>> = [];
-    let sceneExitHook = '';
     let finalProseText: string;
     let rawDraft = '';
 
@@ -124,22 +161,14 @@ export async function runSceneDraftingStep(args: {
             apiKey: effectiveApiKey,
             baseUrl: effectiveBaseUrl,
             prompt: `${getProseContext()}
-
-<output_format_description>
 ${
     isAudioDramaStory
-        ? `ACOUSTIC SCRIPT CADENCE RULE: Write spoken clauses in breath-unit syntax (8–15 words per clause, with 1–4+ sentences per character turn as dramatic stakes require) to fulfill the full TARGET LENGTH following the formatting contract below.\n${AUDIO_DRAMA_SYNTAX_CONTRACT_CARD}`
-        : 'SYNTACTIC CADENCE RULE: Write in flowing, varied, and musical sentences. Blend actions, sensory observations, and dialogue into rhythmic compound sentences, avoiding staccato fragment chains.'
-}
-${lengthMandateBlock}
-AGENTIC TOOLS: Inspect character states, query world lore, query the historical archivist (query_archivist), roll the narrative oracle for lateral micro-frictions (roll_narrative_oracle), or verify previous scene exit state as needed. When satisfied with the scene draft, evaluate it against anti-patterns and call commit_scene_prose with final_prose, character_state_updates, and scene_exit_hook (or enclose output inside <prose_text>...</prose_text>).
-</output_format_description>
-
-${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin writing current scene prose.'}
-`,
+        ? `${AUDIO_DRAMA_SYNTAX_CONTRACT_CARD}\n\nWrite the audio drama script now inside <draft_prose>...</draft_prose> (for an automatic craft check) or directly inside <prose_text>...</prose_text>.`
+        : 'Write the scene now inside <draft_prose>...</draft_prose> (for an automatic craft check) or directly inside <prose_text>...</prose_text>.'
+}`,
             systemPrompt: finalWritingSystemPrompt,
             context: toolContext,
-            maxTurns: 5,
+            maxTurns: 6,
             options: {
                 isWritingAgent: true,
                 agentType: 'writing',
@@ -165,10 +194,6 @@ ${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin
         if (agenticResult && agenticResult.prose && agenticResult.prose.length > 100) {
             rawDraft = agenticResult.prose;
             initialAgenticOutput = `<prose_text>\n${agenticResult.prose}\n</prose_text>`;
-            characterStateUpdates = (agenticResult.characterStateUpdates || []) as Array<
-                Record<string, unknown>
-            >;
-            sceneExitHook = agenticResult.sceneExitHook || '';
         }
     } catch (agenticErr) {
         console.warn(
@@ -196,7 +221,6 @@ ${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin
         context: {
             ...scene,
             rollingDialogueStats,
-            targetPacingMode,
             writing_mode: storyToUse.writing_mode,
             existingProseText: forceFullRewrite ? '' : existingProseText,
             existingCritique: forceFullRewrite ? '' : existingCritique,
@@ -206,20 +230,11 @@ ${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin
             bannedPhrases
         },
         generatorPromptFn: () => `${getProseContext()}
-
-<output_format_description>
 ${
     isAudioDramaStory
-        ? `ACOUSTIC SCRIPT CADENCE RULE: Write spoken clauses in breath-unit syntax (8–15 words per clause, with 1–4+ sentences per character turn as dramatic stakes require) to fulfill the full TARGET LENGTH following the formatting contract below.\n${AUDIO_DRAMA_SYNTAX_CONTRACT_CARD}`
-        : 'SYNTACTIC CADENCE RULE: Write in flowing, varied, and musical sentences. Blend actions, sensory observations, and dialogue into rhythmic compound sentences, avoiding staccato fragment chains.'
-}
-${lengthMandateBlock}
-
-FORMATTING DIRECTIVE: Output the final ${isAudioDramaStory ? 'formatted audio drama script' : 'narrative prose'} enclosed strictly within <prose_text> and </prose_text> tags. Output only the ${isAudioDramaStory ? 'script lines' : 'story paragraphs'} within the tags. End your response immediately after the final </prose_text> tag.
-</output_format_description>
-
-${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin writing current scene prose.'}
-`,
+        ? `${AUDIO_DRAMA_SYNTAX_CONTRACT_CARD}\n\nOutput the final audio drama script strictly inside <prose_text> and </prose_text> tags and end immediately after </prose_text>.`
+        : 'Output the final scene prose strictly inside <prose_text> and </prose_text> tags and end immediately after </prose_text>.'
+}`,
         systemPrompt: finalWritingSystemPrompt,
         reviewerSystemPrompt: isAudioDramaStory
             ? PROMPTS.audioDramaWritingReview
@@ -231,7 +246,6 @@ ${isAudioDramaStory ? 'Begin writing current scene audio drama script.' : 'Begin
             const structuralVal = validateStructuralOutput('Writing Agent', parsedOutput, {
                 ...scene,
                 rollingDialogueStats,
-                targetPacingMode: targetPacingMode || undefined,
                 writing_mode: asString(storyToUse.writing_mode),
                 story: storyToUse as Partial<Story>,
                 slopConfig,
@@ -254,7 +268,20 @@ Pacing Register: ${sceneTarget.register.name} — ${sceneTarget.register.directi
 Reviewer Directive: Evaluate narrative pacing relative to this target and register. Do NOT penalize a scene for being concise if the register is TIGHT or LEAN, nor for being expansive if the register is RICH or EXPANSIVE.
 </scene_pacing_context>`;
 
+            const boundaryInfo = buildUpcomingBoundaryGuardInfo({
+                storyToUse: storyToUse as Record<string, unknown>,
+                seq,
+                s,
+                scene,
+                sequenceData
+            });
+            const nextSceneBoundaryBlock = boundaryInfo.auditSummary
+                ? `<next_scene_boundary>\n${boundaryInfo.auditSummary}\n</next_scene_boundary>`
+                : '';
+
             return `${getProseContext()}
+
+${nextSceneBoundaryBlock}
 
 ${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
 
@@ -380,5 +407,5 @@ BEGIN PROSE CRITIQUE REVIEW`;
             rawDraft = normalizeAudioDramaScript(rawDraft);
         }
     }
-    return { finalProseText, rawDraft, characterStateUpdates, sceneExitHook };
+    return { finalProseText, rawDraft };
 }

@@ -499,7 +499,7 @@ describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped To
         expect(pipelineSrc).toContain(`"append_history": "${expectedRule}"`);
     });
 
-    it('inspect_character_state excludes > currentCoord history_entries and story_event_entries while preserving <= currentCoord and baseline', () => {
+    it('lookup_character_dossier excludes > currentCoord history_entries and story_event_entries while preserving <= currentCoord and baseline', async () => {
         const story = {
             cast: [
                 {
@@ -535,39 +535,39 @@ describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped To
         };
 
         // Rewriting scene 1.2: should include baseline, user, 1.1, 1.2; must NOT leak 2.3
-        const resWithState = executeLocalTool(
-            'inspect_character_state',
-            { character_id: 'Clara Vance' },
-            { story, sequenceData: { number: 1 }, sceneNumber: 2 }
-        ) as { found: boolean; state: Record<string, unknown> };
+        const resWithState = (await executeLocalTool(
+            'lookup_character_dossier',
+            { character_name: 'Clara Vance' },
+            { story: story as never, sequenceData: { number: 1 }, sceneNumber: 2 }
+        )) as { ok: boolean; dossier: Record<string, unknown>; recent_events?: string };
 
-        expect(resWithState.found).toBe(true);
-        expect(resWithState.state.history).toBe(
+        expect(resWithState.ok).toBe(true);
+        expect(resWithState.dossier.history).toBe(
             'Raised at the lighthouse.\n[New]: Author note.\n[New]: Found the brass key.'
         );
-        expect(resWithState.state.history).not.toContain('Burned the harbor ledger.');
-        expect(resWithState.state.story_events).toBe('Arrived at the pier.\n- Unlocked the boathouse.');
-        expect(resWithState.state.story_events).not.toContain('Escaped on the cutter.');
+        expect(resWithState.dossier.history).not.toContain('Burned the harbor ledger.');
+        expect(resWithState.recent_events).toBe('Arrived at the pier.\n- Unlocked the boathouse.');
+        expect(resWithState.recent_events).not.toContain('Escaped on the cutter.');
 
         // Fallback branch when character_states has no entry for the character
         const storyWithoutCharState = {
             ...story,
             character_states: {}
         };
-        const resFallback = executeLocalTool(
-            'inspect_character_state',
-            { character_id: 'Clara Vance' },
-            { story: storyWithoutCharState, currentCoord: '1.2' }
-        ) as { found: boolean; state: Record<string, unknown> };
+        const resFallback = (await executeLocalTool(
+            'lookup_character_dossier',
+            { character_name: 'Clara Vance' },
+            { story: storyWithoutCharState as never, currentCoord: '1.2' }
+        )) as { ok: boolean; dossier: Record<string, unknown>; recent_events?: string };
 
-        expect(resFallback.found).toBe(true);
-        expect(resFallback.state.history).toBe(
+        expect(resFallback.ok).toBe(true);
+        expect(resFallback.dossier.history).toBe(
             'Raised at the lighthouse.\n[New]: Author note.\n[New]: Found the brass key.'
         );
-        expect(resFallback.state.story_events).toBe('Arrived at the pier.\n- Unlocked the boathouse.');
+        expect(resFallback.recent_events).toBe('Arrived at the pier.\n- Unlocked the boathouse.');
     });
 
-    it('inspect_character_state preserves secret_vault mask.history_mask over coordinate-scoped history', () => {
+    it('lookup_character_dossier redacts unrevealed secret_vault truths from coordinate-scoped history', async () => {
         const story = {
             cast: [
                 {
@@ -604,14 +604,13 @@ describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped To
             ]
         };
 
-        const res = executeLocalTool(
-            'inspect_character_state',
-            { character_id: 'Clara Vance' },
-            { story, sequenceData: { number: 1 }, sceneNumber: 2 }
-        ) as { found: boolean; state: Record<string, unknown> };
+        const res = (await executeLocalTool(
+            'lookup_character_dossier',
+            { character_name: 'Clara Vance' },
+            { story: story as never, sequenceData: { number: 1 }, sceneNumber: 2 }
+        )) as { ok: boolean; dossier: Record<string, unknown> };
 
-        expect(res.found).toBe(true);
-        expect(res.state.history).toBe('Raised at the lighthouse; has never touched a cipher.');
-        expect(res.state.history).not.toContain('Secretly stole the cipher.');
+        expect(res.ok).toBe(true);
+        expect(String(res.dossier.history)).not.toContain('stole the cipher');
     });
 });

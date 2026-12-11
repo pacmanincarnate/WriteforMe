@@ -1,6 +1,7 @@
 export * from './audioVoices';
 export * from './narrativeModeRegistry';
 export * from './narrativeModeGuidance';
+export * from './narrativeComplications';
 export * from './narrativeStructurePrompts';
 export * from './archetypes';
 export * from './modelPresets';

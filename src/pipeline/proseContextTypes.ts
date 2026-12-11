@@ -113,11 +113,20 @@ export interface BuildProseContextParams {
     forceFullRewrite?: boolean;
     /** What the characters said they would say in this scene (pipeline/characterLinesPipeline), or ''. */
     characterLinesBlock?: string;
+    /** Dynamic review notes from prior failed attempts (placed in Tier 4 call block). */
+    recentReviewNotes?: string;
+    /** Suppresses `<prior_draft_context>` during escalation revisions where `<draft_to_revise>` is supplied. */
+    suppressPriorDraftContext?: boolean;
+    /** Precomputed `<overused_wording>` block (optional; computed from story.prose if omitted). */
+    overusedWordingXml?: string;
+    /** Scene target length & pacing register (placed in Tier 3 `<writing_anchor>` before `CACHE_POINT`). */
+    lengthMandateBlock?: string;
 }
 
 /** Which optional blocks buildCanonicalInterviewsBlock should include. */
 export interface CanonicalInterviewsBlockOptions {
     includeSheets?: boolean;
     includeMandate?: boolean;
-    includeVocalCadence?: boolean;
+    povName?: string;
+    povMode?: 'first' | 'close_third' | 'omniscient';
 }

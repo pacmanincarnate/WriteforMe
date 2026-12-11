@@ -9,10 +9,10 @@ machine is most of the wait. So the rule is: **what changes least goes first.**
 
 | Tier | Changes | In the scene-writing prompt |
 | --- | --- | --- |
-| story | only when the story settings change | authorial persona, genre rules, anti-patterns, style, author note, world primer |
-| cast | only when the people in the scene change | character voices, character profiles |
-| scene | with every scene | story so far, relationship matrix, active state, lore, previous scene, blueprint, pacing targets |
-| call | with every call | the draft being revised, the critique, a rewrite or directive instruction |
+| story | only when the story settings change | `<author_voice>`, `<genre_and_pacing>`, `<story_boundaries>`, `<world_primer>` |
+| cast | only when the people in the scene change | `<character_sheets>`, `<character_interviews>`, `<scene_cast>` |
+| scene | with every scene | `<story_so_far>`, serial/series blocks, `<relevant_lore>`, `<story_state>`, `<earlier_scene_index>`, `<previous_scene_ending>`, `<scene_brief>`, `<story_position>`, `<scene_style>`, `<dialogue_guidance>`, `<overused_wording>`, `<writing_anchor>` |
+| call | with every call | `<recent_review_notes>`, `<prior_draft_context>`, `<fresh_rewrite_mandate>`, `<user_directive>` |
 
 The scene-writing prompt was already close to this order. One thing moved: the character voices and
 profiles now come **before** the story so far, because consecutive scenes often share a cast while

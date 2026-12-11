@@ -19,7 +19,7 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
             'utf8'
         );
         const reviewReturnMatch = src.match(
-            /return `\$\{getProseContext\(\)\}\s+\$\{DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA\}/
+            /return `\$\{getProseContext\(\)\}[\s\S]*?\$\{DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA\}/
         );
         expect(reviewReturnMatch).not.toBeNull();
     });

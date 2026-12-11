@@ -8,21 +8,22 @@
 import { resolveNarrativeModeId, type NarrativeModeDefinition } from '@/config';
 import { extractDialogueStats } from '@/domain/audio';
 import { sceneThreadIds } from '@/domain/continuity';
+import { buildOverusedWordingBlock, recentScenePassages } from '@/domain/slop';
 import {
     buildLengthMandateBlock,
     computeSceneWordTarget,
     getSceneActiveCast,
-    insertTargetWordCount,
     parseActNumber,
     type ActiveCastMember
 } from '@/domain/story';
-import { getDynamicBannedPhrases } from '@/domain/validation';
 import { PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import type { Act, LoreItem, SceneBlueprint, Sequence, Story } from '@/types';
 import { asArray, asOptionalRecord, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { gatherCharacterLines } from './characterLinesPipeline';
 import { buildProseContext, type ProseContextCastMember } from './proseContext';
+import { resolveSceneDialogueProfile } from './proseDialoguePacing';
 import { recallEarlierScenes } from './sceneRecall';
+import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 
 export async function prepareWritingDraftContext(args: {
     ctx: PipelineRuntimeContext;
@@ -81,11 +82,12 @@ export async function prepareWritingDraftContext(args: {
         basePrompt = stripNarrativeLensSchemaLine(basePrompt);
     }
     const failedReviewCritiques = ctx.getFailedReviewCritiques?.() || [];
-    const dynamicStyleText =
+    const recentReviewNotes =
         failedReviewCritiques.length > 0
-            ? `=== DYNAMIC STYLE WARNINGS FROM PREVIOUS BEAT FAILURES ===\nAvoid these specific issues highlighted in recent reviews:\n${failedReviewCritiques.map((crit) => `- ${crit}`).join('\n')}\n`
+            ? `Avoid repeating these issues flagged in recent reviews:\n${failedReviewCritiques
+                  .map((crit) => `- ${crit}`)
+                  .join('\n')}`
             : '';
-    basePrompt = basePrompt.replace('[DYNAMIC_STYLE_WARNINGS]', () => dynamicStyleText);
     const sceneTarget = computeSceneWordTarget(
         storyToUse as unknown as Partial<Story> & Record<string, unknown>,
         seq,
@@ -95,25 +97,26 @@ export async function prepareWritingDraftContext(args: {
     const lengthMandateBlock = buildLengthMandateBlock(sceneTarget, {
         isAudioDrama: isAudioDramaStory
     });
-    basePrompt = insertTargetWordCount(basePrompt, 1, targetSceneWords);
     const finalWritingSystemPrompt = basePrompt;
 
     const sceneQuery =
         `Scene Action: ${asString(scene.title)} — ${asString(scene.objective || scene.goal)} ${asString(scene.scene_events)} ${asString(scene.setting)}`.trim();
-    const ragLoreDocs = await ctx.retrieveContext(
-        sceneQuery,
-        0.65,
-        (meta) =>
-            !meta.valid_from_act ||
-            Number(meta.valid_from_act) <= Number(sequenceData.parent_act || 1),
-        asArray<LoreItem>(storyToUse.lore)
-    );
+    const ragLoreDocs = (
+        await ctx.retrieveContext(
+            sceneQuery,
+            0.68,
+            (meta) =>
+                !meta.valid_from_act ||
+                Number(meta.valid_from_act) <= Number(sequenceData.parent_act || 1),
+            asArray<LoreItem>(storyToUse.lore)
+        )
+    ).slice(0, 4);
     const loreContext =
         ragLoreDocs.length > 0
             ? ragLoreDocs
                   .map((d) => `### ${asString(asRecord(d.metadata).topic)}\n${d.text}`)
                   .join('\n\n')
-            : 'No specific relevant world lore found for this moment.';
+            : '';
 
     const recalledScenes = await recallEarlierScenes(ctx, {
         story: storyToUse as unknown as PipelineStory,
@@ -129,7 +132,6 @@ export async function prepareWritingDraftContext(args: {
             .map((l) => asString(l.topic || l.keyword))
             .filter(Boolean)
     ];
-    let recentProseCombined = '';
     let scenesFound = 0;
     const rollingDialogueStats: Array<{
         id: string;
@@ -149,7 +151,6 @@ export async function prepareWritingDraftContext(args: {
                     typeof scProse === 'string'
                         ? scProse
                         : asString(scRec?.final || scRec?.prose || scRec?.draft);
-                recentProseCombined += ` ${proseText}`;
                 if (rollingDialogueStats.length < 3) {
                     const dStats = extractDialogueStats(proseText, {
                         isAudioDrama: isAudioDramaStory
@@ -168,23 +169,26 @@ export async function prepareWritingDraftContext(args: {
         if (scenesFound >= 3) break;
     }
 
-    let priorWords = 0;
-    let priorDialogue = 0;
-    rollingDialogueStats.forEach((ps) => {
-        priorWords += ps.wordCount || 0;
-        priorDialogue += ps.dialogueWords || 0;
+    const recentPassages = recentScenePassages(storyToUse.prose, seq, s, 6);
+    const recentSceneTexts = recentPassages.map((p) => p.text);
+    const customBannedPhrases = Array.isArray(asRecord(storyToUse.slop_config).custom_banned_phrases)
+        ? (asRecord(storyToUse.slop_config).custom_banned_phrases as string[])
+        : [];
+    const ignoreWords = [...dynamicExclusions, asString(storyToUse.title)].filter(Boolean);
+    const watchHabit = getFeatureOptions().phraseHabitWatch !== 'off';
+    const overusedWordingXml = buildOverusedWordingBlock({
+        recentSceneTexts: watchHabit ? recentSceneTexts : [],
+        customBannedPhrases,
+        ignoreWords
     });
-    const priorDensity = priorWords > 0 ? priorDialogue / priorWords : 0.25;
-    let targetPacingMode: string | null = 'BALANCED';
-    if (isAudioDramaStory) {
-        targetPacingMode = null;
-    } else if (priorDensity > 0.4) {
-        targetPacingMode = 'PHYSICAL_IMMEDIACY';
-    } else if (priorDensity < 0.15 && priorWords > 0) {
-        targetPacingMode = 'CONVERSATIONAL_COLLISION';
-    }
-
-    const dynamicBannedList = getDynamicBannedPhrases(recentProseCombined, dynamicExclusions);
+    const dialogueProfile = resolveSceneDialogueProfile({
+        storyToUse: storyToUse as never,
+        scene: scene as SceneBlueprint & Record<string, unknown>,
+        activeCast: activeCast as unknown as ProseContextCastMember[],
+        rollingDialogueStats
+    });
+    const nextScene =
+        s + 1 < scenesList.length ? (scenesList[s + 1] as Record<string, unknown>) : null;
 
     // Characters write their own lines (opt-in): asked once, for a fresh draft only. A revision
     // keeps the dialogue it already has.
@@ -201,7 +205,10 @@ export async function prepareWritingDraftContext(args: {
         });
     }
 
-    const getProseContext = () => {
+    const getProseContext = (overrides?: {
+        suppressPriorDraftContext?: boolean;
+        recentReviewNotes?: string;
+    }) => {
         const liveStory = ctx.getStory() || storyToUse;
         const liveScenesMap = asRecord(liveStory.scenes);
         const liveSeqScenes = asArray<Record<string, unknown>>(
@@ -223,41 +230,35 @@ export async function prepareWritingDraftContext(args: {
             liveScene as SceneBlueprint & Record<string, unknown>,
             asArray<ActiveCastMember>(liveStory.cast || mutableCast)
         );
-        return (
-            buildProseContext({
-                storyToUse: liveStory,
-                scene: liveScene as SceneBlueprint & Record<string, unknown>,
-                sequenceData: liveSequenceData as Sequence & Record<string, unknown>,
-                s,
-                seq,
-                actData: liveActData as (Act & Record<string, unknown>) | null,
-                activeCast: (liveActiveCast.length > 0
-                    ? liveActiveCast
-                    : activeCast) as unknown as ProseContextCastMember[],
-                loreContext,
-                recalledScenes,
-                previousScene: previousScene as (SceneBlueprint & Record<string, unknown>) | null,
-                previousSceneProseText,
-                enableNarrativeLenses,
-                activeModeId,
-                narrativeModeObj: narrativeModeObj as unknown as Record<string, unknown>,
-                injectionPrompt,
-                dInst,
-                rollingDialogueStats,
-                existingProseText: forceFullRewrite ? '' : existingProseText,
-                existingCritique: forceFullRewrite ? '' : existingCritique,
-                forceFullRewrite,
-                characterLinesBlock
-            }) +
-            (dynamicBannedList.length > 0
-                ? `
-<dynamic_banned_phrases>
-CRITICAL DIRECTIVE: The following phrases have been heavily overused in the previous recent scenes. You are STRICTLY FORBIDDEN from using any of these exact phrases in this scene:
-${dynamicBannedList.map((p) => `- ${p}`).join('\n')}
-</dynamic_banned_phrases>
-`
-                : '')
-        );
+        return buildProseContext({
+            storyToUse: liveStory,
+            scene: liveScene as SceneBlueprint & Record<string, unknown>,
+            sequenceData: liveSequenceData as Sequence & Record<string, unknown>,
+            s,
+            seq,
+            actData: liveActData as (Act & Record<string, unknown>) | null,
+            activeCast: (liveActiveCast.length > 0
+                ? liveActiveCast
+                : activeCast) as unknown as ProseContextCastMember[],
+            loreContext,
+            recalledScenes,
+            previousScene: previousScene as (SceneBlueprint & Record<string, unknown>) | null,
+            previousSceneProseText,
+            enableNarrativeLenses,
+            activeModeId,
+            narrativeModeObj: narrativeModeObj as unknown as Record<string, unknown>,
+            injectionPrompt,
+            dInst,
+            rollingDialogueStats,
+            existingProseText: forceFullRewrite ? '' : existingProseText,
+            existingCritique: forceFullRewrite ? '' : existingCritique,
+            forceFullRewrite,
+            characterLinesBlock,
+            recentReviewNotes: overrides?.recentReviewNotes ?? recentReviewNotes,
+            suppressPriorDraftContext: overrides?.suppressPriorDraftContext ?? false,
+            overusedWordingXml,
+            lengthMandateBlock
+        });
     };
     return {
         activeModeId,
@@ -266,10 +267,13 @@ ${dynamicBannedList.map((p) => `- ${p}`).join('\n')}
         isAudioDramaStory,
         sceneTarget,
         targetSceneWords,
-        lengthMandateBlock,
         finalWritingSystemPrompt,
         rollingDialogueStats,
-        targetPacingMode,
+        nextScene,
+        recentSceneTexts,
+        customBannedPhrases,
+        ignoreWords,
+        dialogueProfile,
         getProseContext
     };
 }

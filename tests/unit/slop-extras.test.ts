@@ -3,6 +3,8 @@ import {
     AI_SLOP_REGISTRY,
     DEFAULT_SLOP_CONFIG,
     buildEffectiveSlopData,
+    buildOverusedWordingBlock,
+    detectOverusedSingleWords,
     detectRepeatedPhrases,
     exportSlopConfigAsJson,
     formatSlopAuditForPrompt,
@@ -10,6 +12,11 @@ import {
     recentScenePassages,
     scanTextForSlop
 } from '@/domain/slop';
+import {
+    NARRATIVE_MODES,
+    drawProseComplication,
+    sampleSequencePlanningSparks
+} from '@/config';
 import { buildProseContext } from '@/pipeline/proseContext';
 import { useFeatureOptionsStore } from '@/stores';
 
@@ -168,15 +175,55 @@ describe('the writer prompt', () => {
     it('names the phrases recent scenes keep reusing, and not the cast', () => {
         useFeatureOptionsStore.getState().setOption('phraseHabitWatch', 'fix');
         const prompt = buildProseContext({ storyToUse: story as never, seq: 0, s: 3 });
-        expect(prompt).toContain('<phrase_habits>');
-        expect(prompt).toContain('"something like relief" (3 of the last 3 scenes)');
+        expect(prompt).toContain('<overused_wording>');
+        expect(prompt).toContain('"something like relief"');
         expect(prompt).not.toContain('"mara voss said so"');
     });
 
     it('says nothing when the option is off or nothing repeats', () => {
         useFeatureOptionsStore.getState().setOption('phraseHabitWatch', 'off');
-        expect(buildProseContext({ storyToUse: story as never, seq: 0, s: 3 })).not.toContain('<phrase_habits>');
+        expect(buildProseContext({ storyToUse: story as never, seq: 0, s: 3 })).not.toContain('<overused_wording>');
         useFeatureOptionsStore.getState().setOption('phraseHabitWatch', 'fix');
-        expect(buildProseContext({ storyToUse: story as never, seq: 0, s: 1 })).not.toContain('<phrase_habits>');
+        expect(buildProseContext({ storyToUse: story as never, seq: 0, s: 1 })).not.toContain('<overused_wording>');
+    });
+});
+
+describe('overused single-word guard, complications bank, and neutral lens', () => {
+    it('flags recurring crutch words like sternum across recent scenes while ignoring cast and common prose words', () => {
+        const scenes = [
+            'Marcus rubbed his sternum. She turned her hand and looked away.',
+            'Pain flared behind his sternum as the door shut. Marcus said nothing.',
+            'A cold knot sat under his sternum. His eyes stayed on the table.',
+            'He pressed a hand to his sternum and breathed through the dark.'
+        ];
+        const flagged = detectOverusedSingleWords(scenes, { ignoreWords: ['Marcus'] });
+        const words = flagged.map((w) => w.word);
+        expect(words).toContain('sternum');
+        expect(words).not.toContain('marcus');
+        expect(words).not.toContain('hand');
+        expect(words).not.toContain('said');
+        expect(words).not.toContain('eyes');
+
+        const block = buildOverusedWordingBlock({
+            recentSceneTexts: scenes,
+            customBannedPhrases: ['velvet silence'],
+            ignoreWords: ['Marcus']
+        });
+        expect(block).toContain('<overused_wording>');
+        expect(block).toContain('sternum');
+        expect(block).toContain('velvet silence');
+        expect(buildOverusedWordingBlock({ recentSceneTexts: ['She walked into the room.'] })).toBe('');
+    });
+
+    it('samples deterministic story sparks and micro-complications without improv jargon, and clears BASELINE_NEUTRAL prompt', () => {
+        const sparks = sampleSequencePlanningSparks('story-1:seq2', 2);
+        expect(sparks).toContain('<optional_story_sparks>');
+        expect(sampleSequencePlanningSparks('story-1:seq2', 2)).toBe(sparks);
+        expect(sparks).not.toMatch(/oblique|yes,\s*but|no,\s*and/i);
+
+        const comp = drawProseComplication('slip_of_tongue', 'seed-1');
+        expect(comp.kind).toBe('slip_of_tongue');
+        expect(comp.prompt.length).toBeGreaterThan(20);
+        expect(NARRATIVE_MODES.BASELINE_NEUTRAL.prompt).toBe('');
     });
 });

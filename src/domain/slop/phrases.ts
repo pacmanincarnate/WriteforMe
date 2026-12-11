@@ -204,3 +204,136 @@ export function recentScenePassages(
         .slice(-limit)
         .map((f) => ({ id: `${f.seq}-${f.scene}`, text: f.text }));
 }
+
+export interface OverusedSingleWord {
+    word: string;
+    count: number;
+    scenes: number;
+}
+
+export interface DetectOverusedSingleWordsOptions {
+    ignoreWords?: Iterable<string>;
+    minWordLength?: number;
+    minScenes?: number;
+    recentWindow?: number;
+    burstWindow?: number;
+    burstHits?: number;
+}
+
+const SINGLE_WORD_STOPWORDS = new Set(
+    (
+        'about above across after again against almost alone along already also always among another any ' +
+        'anyone anything anyway anywhere around asked asking away back became because become becomes becoming ' +
+        'been before began begin beginning behind being below beneath beside besides between beyond both ' +
+        'brought brother called calling came cannot catch caught chair child children closed closing cold ' +
+        'come comes coming could couldn dark darkness day days didn different does doesn doing done door ' +
+        'doors down during each earlier early either else enough even every everyone everything everywhere ' +
+        'eyes face faced facing father feel feeling feels felt figure filled finally find finding fine ' +
+        'finger fingers first floor followed following forward found four friend friends front full gave ' +
+        'getting give given gives giving glanced glancing goes going gone good gotten great ground group ' +
+        'hand hands happened happening happens hard head heard hearing heart held help helped here herself ' +
+        'high himself hold holding home hours house however human idea inside instead into itself just ' +
+        'keep keeping kept knew know knowing known knows large last late later laughed laughing leaned leaning ' +
+        'least leave leaving left less life light like likely line lines little live lived lives living ' +
+        'long longer look looked looking looks lost loud made make makes making many matter maybe mean ' +
+        'meant might mind minute minutes moment moments months more morning most mother mouth move moved ' +
+        'moves moving much must myself name named names near nearly need needed needs neither never next ' +
+        'night nights nodded nodding none normal nothing notice noticed noticing number numbers often once ' +
+        'only onto open opened opening other others otherwise ought ours ourselves outside over own ' +
+        'part passed passing past people perhaps person place placed places plain plan point possible ' +
+        'pressed pressing pulled pulling pushed pushing put putting question questions quickly quiet ' +
+        'quite rather reached reaching read ready real really reason remembered room rooms round said ' +
+        'same saying says second seconds see seeing seem seemed seems seen sense several shook short ' +
+        'should shouldn show showed showing shown side sides sighed sighing silence silent simple simply ' +
+        'since sister sisters sitting sleep slowly small smiled smiling some someone something sometimes ' +
+        'somewhere soon sort sound sounded sounds spoke spoken stand standing start started starting ' +
+        'state stayed staying step stepped stepping still stood stop stopped stopping story straight ' +
+        'street strong subtle sudden suddenly supposed sure table take taken takes taking talk talked ' +
+        'talking tell telling tells than that their theirs them themselves then there these they thing ' +
+        'things think thinking third this those though thought thoughts three through throughout time ' +
+        'times today together told tomorrow tonight took toward towards tried tries true truly try trying ' +
+        'turn turned turning twice under understand understood until upon used uses using usually very ' +
+        'voice voices wait waited waiting walk walked walking wall walls want wanted wanting warm wasn ' +
+        'watch watched watching water ways week weeks well went were weren what whatever when whenever ' +
+        'where wherever whether which while white whole whom whose why wide will wind window windows ' +
+        'with within without woman women wonder wondered wondering word words work worked working world ' +
+        'would wouldn write writing written wrong wrote year years yesterday your yours yourself yourselves'
+    ).split(' ')
+);
+
+function buildIgnoreSet(ignoreWords?: Iterable<string>): Set<string> {
+    const skip = new Set<string>();
+    for (const entry of ignoreWords || []) {
+        for (const part of String(entry || '')
+            .toLowerCase()
+            .replace(/’/g, "'")
+            .replace(/'s\b/g, '')
+            .split(/[^a-z]+/)) {
+            if (part.length >= 2) skip.add(part);
+        }
+    }
+    return skip;
+}
+
+/**
+ * Catches distinctive single-word crutches (e.g. "sternum", "ozone") recurring across
+ * recent scenes or bursting heavily in the most recent scenes, while ignoring common prose
+ * words, cast names, and story/lore proper nouns.
+ */
+export function detectOverusedSingleWords(
+    recentSceneTexts: readonly string[],
+    options: DetectOverusedSingleWordsOptions = {}
+): OverusedSingleWord[] {
+    const recentWindow = Math.max(1, options.recentWindow ?? 6);
+    const burstWindow = Math.max(1, options.burstWindow ?? 3);
+    const minWordLength = Math.max(3, options.minWordLength ?? 4);
+    const minScenes = Math.max(2, options.minScenes ?? 3);
+    const burstHits = Math.max(2, options.burstHits ?? 4);
+
+    const windowTexts = recentSceneTexts
+        .map((t) => String(t || '').trim())
+        .filter(Boolean)
+        .slice(-recentWindow);
+    if (windowTexts.length === 0) return [];
+
+    const skip = buildIgnoreSet(options.ignoreWords);
+    const totalCounts = new Map<string, number>();
+    const scenePresence = new Map<string, number>();
+    const burstCounts = new Map<string, number>();
+    const burstStartIdx = Math.max(0, windowTexts.length - burstWindow);
+
+    windowTexts.forEach((text, idx) => {
+        const seenInScene = new Set<string>();
+        const cleaned = text
+            .replace(/<[^>]+>/g, ' ')
+            .toLowerCase()
+            .replace(/’/g, "'")
+            .replace(/'s\b/g, '');
+        for (const match of cleaned.matchAll(/\b[a-z]{3,}\b/g)) {
+            const word = match[0];
+            if (word.length < minWordLength) continue;
+            if (COMMON.has(word) || SINGLE_WORD_STOPWORDS.has(word) || skip.has(word)) continue;
+            totalCounts.set(word, (totalCounts.get(word) || 0) + 1);
+            if (!seenInScene.has(word)) {
+                seenInScene.add(word);
+                scenePresence.set(word, (scenePresence.get(word) || 0) + 1);
+            }
+            if (idx >= burstStartIdx) {
+                burstCounts.set(word, (burstCounts.get(word) || 0) + 1);
+            }
+        }
+    });
+
+    const flagged: OverusedSingleWord[] = [];
+    for (const [word, count] of totalCounts.entries()) {
+        const scenes = scenePresence.get(word) || 0;
+        const burst = burstCounts.get(word) || 0;
+        if (scenes >= minScenes || burst >= burstHits) {
+            flagged.push({ word, count, scenes });
+        }
+    }
+
+    return flagged
+        .sort((a, b) => b.scenes - a.scenes || b.count - a.count || a.word.localeCompare(b.word))
+        .slice(0, 12);
+}

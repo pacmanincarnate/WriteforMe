@@ -388,14 +388,11 @@ describe('pipeline prose, voice director, and surgical patch orchestrators (Phas
             narrativeModeObj: activeLens as unknown as Record<string, unknown>
         });
 
-        const actIdx = seq3Layered.indexOf('<active_act_function');
-        const seqIdx = seq3Layered.indexOf('<active_sequence_craft');
-        const lensIdx = seq3Layered.indexOf('<active_scene_narrative_style');
-        expect(actIdx).toBeGreaterThan(-1);
-        expect(seqIdx).toBeGreaterThan(actIdx);
-        expect(lensIdx).toBeGreaterThan(seqIdx);
-        expect(seq3Layered).toContain('ACT_2A');
-        expect(seq3Layered).toContain('SEQUENCE_3');
+        const posIdx = seq3Layered.indexOf('<story_position');
+        const lensIdx = seq3Layered.indexOf('<scene_style');
+        expect(posIdx).toBeGreaterThan(-1);
+        expect(lensIdx).toBeGreaterThan(posIdx);
+        expect(seq3Layered).toContain('Sequence 3');
 
         const seq3NoLens = buildProseContext({
             storyToUse: story,
@@ -408,9 +405,8 @@ describe('pipeline prose, voice director, and surgical patch orchestrators (Phas
             activeModeId: activeLens.id,
             narrativeModeObj: activeLens as unknown as Record<string, unknown>
         });
-        expect(seq3NoLens).toContain('<active_act_function');
-        expect(seq3NoLens).toContain('<active_sequence_craft');
-        expect(seq3NoLens).not.toContain('<active_scene_narrative_style');
+        expect(seq3NoLens).toContain('<story_position');
+        expect(seq3NoLens).not.toContain('<scene_style');
 
         const seq1PreCatalyst = buildProseContext({
             storyToUse: story,
@@ -423,11 +419,10 @@ describe('pipeline prose, voice director, and surgical patch orchestrators (Phas
             activeModeId: activeLens.id,
             narrativeModeObj: activeLens as unknown as Record<string, unknown>
         });
-        expect(seq1PreCatalyst).toContain('<active_act_function');
-        expect(seq1PreCatalyst).toContain('ACT_1');
-        expect(seq1PreCatalyst).toContain('SEQUENCE_1');
-        expect(seq1PreCatalyst).toContain('Early Sequence 1 Status-Quo Gate');
-        expect(seq1PreCatalyst).toContain('Status-Quo Micro-Arc Phase');
+        expect(seq1PreCatalyst).toContain('<story_position');
+        expect(seq1PreCatalyst).toContain('Act 1');
+        expect(seq1PreCatalyst).toContain('Sequence 1');
+        expect(seq1PreCatalyst).toContain('Sequence 1 Opening Phase');
         expect(seq1PreCatalyst).not.toContain('Establish status quo and inciting disruption');
         expect(seq1PreCatalyst).not.toContain('Routine breaks when a burned manifest surfaces.');
     });

@@ -199,8 +199,8 @@ describe('writing prompt', () => {
 
     it('carries recalled scenes after Story So Far, and no block without them', () => {
         const withRecall = buildProseContext({ ...base, recalledScenes: '- Scene 1.2 (The Loan): Kai borrowed forty crowns.' } as never);
-        expect(withRecall).toContain('<earlier_scenes_this_one_builds_on>');
+        expect(withRecall).toContain('<earlier_scene_index>');
         expect(withRecall.indexOf('</story_so_far>')).toBeLessThan(withRecall.indexOf('Kai borrowed forty crowns'));
-        expect(buildProseContext(base as never)).not.toContain('earlier_scenes_this_one_builds_on');
+        expect(buildProseContext(base as never)).not.toContain('<earlier_scene_index>');
     });
 });

@@ -221,54 +221,6 @@ export function computePacingRanges(
     };
 }
 
-/** Backward-compatible wrapper for `calculateTargetWordCount`. */
-export function calculateTargetWordCount(arg1: unknown, arg2?: unknown): string | number {
-    if (typeof arg1 === 'string') {
-        return insertTargetWordCount(arg1, arg2, LENGTH_CONTROL.NOMINAL_SCENE_WORDS);
-    }
-    return LENGTH_CONTROL.NOMINAL_SCENE_WORDS;
-}
-
-/** Replaces legacy target word count placeholders inside a prompt string. */
-export function insertTargetWordCount(
-    prompt: string,
-    _beatsOrCount?: unknown,
-    precalculatedWords?: number
-): string;
-export function insertTargetWordCount<T>(
-    prompt: T,
-    _beatsOrCount?: unknown,
-    precalculatedWords?: number
-): T;
-export function insertTargetWordCount(
-    prompt: unknown,
-    _beatsOrCount?: unknown,
-    precalculatedWords?: number
-): unknown {
-    void _beatsOrCount;
-    if (typeof prompt !== 'string') return prompt;
-    const words = precalculatedWords || LENGTH_CONTROL.NOMINAL_SCENE_WORDS;
-    const formattedWords = words.toLocaleString();
-
-    let result = prompt;
-    result = result.replace(/\[TARGET_WORD_COUNT\]/g, formattedWords);
-    result = result.replace(/1,500[–-]3,000 words/g, `${formattedWords} words`);
-    result = result.replace(/1500[–-]3000 words/g, `${formattedWords} words`);
-    result = result.replace(
-        /\(aim for approximately 120[–-]200 words per beat\)/g,
-        `(target: approximately ${formattedWords} words total)`
-    );
-    result = result.replace(
-        /aim for approximately 120[–-]200 words per beat/g,
-        `target: approximately ${formattedWords} words total`
-    );
-    result = result.replace(
-        /120[–-]200 words per beat/g,
-        `approximately ${formattedWords} words total`
-    );
-    return result;
-}
-
 /** Extracts text string from a string or structured `ProseEntry` object. */
 export function extractStoryProseText(entry: unknown): string {
     if (!entry) return '';

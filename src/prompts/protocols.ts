@@ -141,7 +141,7 @@ export function stripNarrativeLensSchemaLine<T>(promptText: T): T;
 export function stripNarrativeLensSchemaLine(promptText: unknown): unknown {
     return typeof promptText === 'string'
         ? promptText.replace(
-              /\n\s*-\s*<(?:active_scene_narrative_style|writing_lens)(?:\s*\/\s*<writing_lens>)?>:.*?\n(?=\s*-|\n|$)/gs,
+              /\n\s*-\s*<(?:scene_style|active_scene_narrative_style|writing_lens)(?:\s*\/\s*<writing_lens>)?>:.*?\n(?=\s*-|\n|$)/gs,
               '\n'
           )
         : promptText;

@@ -244,7 +244,7 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
         expect((next as Record<string, unknown>).event_log).toBeUndefined();
     });
 
-    it('query_archivist resolves cast, relationships, lore, ledger facts, and story_memory scenes without knowledge_graph or event_log', () => {
+    it('search_story_record resolves events, ledger facts, and epistemic notes without knowledge_graph or event_log', async () => {
         const story = {
             cast: [
                 {
@@ -273,7 +273,7 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
                     key: 'Elena Vance injury',
                     value: 'Sprained left wrist at the Harbor Signal Tower',
                     category: 'Injury',
-                    source_scene: 'Scene 1.1',
+                    source_scene: '1.1',
                     status: 'active'
                 }
             ],
@@ -296,33 +296,22 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
             secret_vault: []
         };
 
-        const result = executeLocalTool(
-            'query_archivist',
-            { query: 'Harbor Signal Tower', focus_entity: 'Elena Vance' },
-            { story, activeCast: story.cast }
-        );
+        const result = (await executeLocalTool(
+            'search_story_record',
+            { query: 'Harbor Signal Tower', entity: 'Elena Vance' },
+            { story: story as never, activeCast: story.cast, currentCoord: '2.1' }
+        )) as {
+            ok: boolean;
+            events: Array<{ scene_id: string; summary: string }>;
+            continuity_facts: Array<{ key: string }>;
+        };
 
-        const groundTruth = result.historical_ground_truth as Record<string, unknown>;
-        expect(groundTruth).toBeDefined();
-        expect(Array.isArray(groundTruth.entities)).toBe(true);
-        expect((groundTruth.entities as Array<{ name: string }>).some((e) => e.name === 'Elena Vance')).toBe(
-            true
-        );
-        expect(Array.isArray(groundTruth.relationships)).toBe(true);
+        expect(result.ok).toBe(true);
         expect(
-            (groundTruth.relationships as Array<{ from: string; to: string }>).some(
-                (r) => r.from === 'Elena Vance' && r.to === 'Marcus Cole'
+            result.events.some(
+                (ev) => ev.scene_id === '1.1' && ev.summary.includes('Harbor Signal Tower')
             )
         ).toBe(true);
-        expect(Array.isArray(groundTruth.recent_events)).toBe(true);
-        expect(
-            (groundTruth.recent_events as Array<{ scene: string; summary: string }>).some(
-                (ev) => ev.scene === '1.1' && ev.summary.includes('Harbor Signal Tower')
-            )
-        ).toBe(true);
-        expect(Array.isArray(groundTruth.continuity_facts)).toBe(true);
-        expect((groundTruth.continuity_facts as Array<unknown>).length).toBeGreaterThan(0);
-        expect(Array.isArray(groundTruth.world_lore)).toBe(true);
-        expect((groundTruth.world_lore as Array<unknown>).length).toBeGreaterThan(0);
+        expect(result.continuity_facts.length).toBeGreaterThan(0);
     });
 });
