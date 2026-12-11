@@ -4,7 +4,7 @@ import * as ReactDOMClient from 'react-dom/client';
 import { hydrateAllStoresFromStorage, usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
 import { STORAGE_KEYS, layoutWidthPx } from '@/config';
 import { PROMPT_LOG_CAP } from '@/pipeline';
-import type { CallAiFn, PipelineRuntimeContext } from '@/pipeline';
+import type { PipelineRuntimeContext } from '@/pipeline';
 import { applyWorldUpdates } from '@/domain/continuity';
 import { clearDirectivePlanResults } from '@/domain/story';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
@@ -28,7 +28,7 @@ import {
     normalizeSequences,
     parseActNumber
 } from '@/domain/story';
-import { setLiveStoryProviderForAudio, isAudioDramaScriptText } from '@/domain/audio';
+import { isAudioDramaScriptText } from '@/domain/audio';
 
 import { GraphManager } from '@/domain/lore';
 
@@ -46,7 +46,7 @@ import {
 } from '@/services/storage';
 import { EmbeddingService, VectorStore } from '@/services/rag';
 
-import { findCastIndexForChar, useActiveStory, useAppUpdates, useAutopilotControl, useAutopilotLoop, useDesktopBackends, useLocalEmbeddingModel, useLocalEmbeddingReindex, useArchetypeOptions, useAudioFollowState, useGenerationStatus, useNarrativeLensesToggle, useRelationshipMatrix, useSettingsDisclosures, useAudioProduction, useCustomNarrativeModes, useDirectivePlanEditors, useDirectiveWorkspaceState, useEditorialHarnessState, useEpistemicEditors, useLogDetailModal, useLoreBrowser, useLoreImport, useMcpBridge, useModelCatalog, useNovelIgnoreRules, useOutlineCollapseState, useOutlineExpansion, usePipelineViewState, useRagPanelState, useReaderController, useSceneWorkspaceState, useSetupDraft, useShellModals, useSlopConfig, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryImages, useStoryLibrary, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
+import { findCastIndexForChar, useAppUpdates, useAutopilotControl, useAutopilotLoop, useDesktopBackends, useLocalEmbeddingModel, useLocalEmbeddingReindex, useArchetypeOptions, useAudioFollowState, useGenerationStatus, useNarrativeLensesToggle, useRelationshipMatrix, useSettingsDisclosures, useAudioProduction, useDirectivePlanEditors, useDirectiveWorkspaceState, useEditorialHarnessState, useLogDetailModal, useMcpBridge, useModelCatalog, useOutlineCollapseState, usePipelineViewState, useRagPanelState, useReaderController, useSceneWorkspaceState, useSetupDraft, useShellModals, useSlopConfig, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
 import {
     distillLore as orchestrateDistillLore,
     ingestLore as orchestrateIngestLore,
@@ -134,16 +134,6 @@ import {
         type RetrieveArgs = Parameters<typeof retrieveLoreContext>;
 
         function EllipsisProsef() {
-            // The open story, its setter and the load / background-init bookkeeping (Phase 7).
-            const {
-                activeStoryId, setActiveStoryId,
-                story, setStory, storyRef,
-                hasHydratedStoryRef: hasHydratedStory,
-                isInitialMountRef: isInitialMount,
-                skipNextIdbHydrationIdRef,
-                initializingStoryId, setInitializingStoryId, initializingStoryIdRef,
-                storySnapshotsByIdRef, pendingSetupLoreRef, deletedStoryIdsRef
-            } = useActiveStory();
             // Busy flag, autopilot switch and review feedback (Phase 7).
             const {
                 loading, setLoading,
@@ -155,12 +145,112 @@ import {
                 worldPrimer, setWorldPrimer
             } = useGenerationStatus();
 
-            // ImageStore initialized inside useStoryImages below
-            publishAppGlobal('createDefaultStoryTemplate', createDefaultStoryTemplate);
-            publishAppGlobal('hasHydratedStory', hasHydratedStory);
-            publishAppGlobal('storyRef', storyRef);
-            setLiveStoryProviderForAudio(() => storyRef.current);
-            publishAppGlobal('setStory', setStory);
+            // Story-domain composer (Phase 7a): open story, images, library, narrative modes,
+            // ignore rules, lore import/browse, outline expansion and epistemic editors.
+            const storyDomain = useStoryDomain({
+                setLoading, setLoadingStep, setWorldPrimer,
+                // Declared further down; read when a lore import runs.
+                ingestLoreBatch: (lore, options) => ingestLoreBatch(handOff(lore), options)
+            });
+            const {
+                activeStoryId, setActiveStoryId,
+                story, setStory, storyRef,
+                hasHydratedStoryRef: hasHydratedStory,
+                isInitialMountRef: isInitialMount,
+                skipNextIdbHydrationIdRef,
+                initializingStoryId, setInitializingStoryId, initializingStoryIdRef,
+                storySnapshotsByIdRef, pendingSetupLoreRef, deletedStoryIdsRef,
+                imageProvider, setImageProvider,
+                imageModel, setImageModel,
+                geminiImageModelsList, setGeminiImageModelsList,
+                openRouterImageModelsList, setOpenRouterImageModelsList,
+                isFetchingImageModels, setIsFetchingImageModels,
+                imageApiKey, setImageApiKey,
+                comfyUrl, setComfyUrl,
+                comfyUnet, setComfyUnet,
+                comfyClip, setComfyClip,
+                comfyVae, setComfyVae,
+                comfyLora, setComfyLora,
+                comfyLoraStrength, setComfyLoraStrength,
+                comfySteps, setComfySteps,
+                comfyCfg, setComfyCfg,
+                comfySampler, setComfySampler,
+                comfyScheduler, setComfyScheduler,
+                comfyTimeoutSec, setComfyTimeoutSec,
+                comfyStatus, setComfyStatus,
+                comfyOptions, setComfyOptions,
+                comfyRefreshId,
+                customImageStyles, setCustomImageStyles,
+                loadedImages, setLoadedImages,
+                portraitLoading,
+                setPortraitReload,
+                loadingCover,
+                loadingImages,
+                newStyleName, setNewStyleName,
+                newStyleDesc, setNewStyleDesc,
+                generateCoverImage,
+                generateCharacterPortrait,
+                uploadCharacterPortrait,
+                removeCharacterPortrait,
+                deleteCoverImage,
+                handleCoverUpload,
+                generateBeatImage,
+                deleteBeatImage,
+                generateSceneImage,
+                deleteSceneImage,
+                libraryStories, setLibraryStories,
+                libraryCovers, setLibraryCovers,
+                libraryAudioCounts,
+                librarySearchQuery, setLibrarySearchQuery,
+                refreshLibrary,
+                handleUpdateStoryCoverStyle,
+                handleDuplicateStory,
+                handleDeleteLibraryStory,
+                customModes,
+                allNarrativeModes,
+                getModeIcon,
+                editingModeId,
+                newModeId, setNewModeId,
+                newModeContext, setNewModeContext,
+                newModePrompt, setNewModePrompt,
+                newModeIcon, setNewModeIcon,
+                isIconPickerOpen, setIsIconPickerOpen,
+                handleStartEditCustomMode,
+                handleCancelEditCustomMode,
+                handleSaveCustomMode,
+                handleDeleteCustomMode,
+                novelIgnoreDraftRule, setNovelIgnoreDraftRule,
+                handleAddNovelIgnoreRule,
+                handleRemoveNovelIgnoreRule,
+                importedLoreFiles,
+                importingLore,
+                importedLoreText,
+                loreImportVersionRef,
+                discardImportedLore,
+                handleUpdateLoreFile,
+                handleRemoveLoreFile,
+                handleLoreImport,
+                handlePostGenLoreImport,
+                handleLorebookImport,
+                loreSearch, setLoreSearch,
+                lorePage, setLorePage,
+                lorePageSize: LORE_PAGE_SIZE,
+                filteredLore, paginatedLore, totalLorePages,
+                isDraggingSetupLore, setIsDraggingSetupLore,
+                isDraggingLoreTab, setIsDraggingLoreTab,
+                expandedSequences, toggleSequence, toggleAllSequencesInAct,
+                epistemicViewTab, setEpistemicViewTab,
+                epistemicScrubberCoord, setEpistemicScrubberCoord,
+                epistemicFilterChar, setEpistemicFilterChar,
+                epistemicSearchQuery, setEpistemicSearchQuery,
+                editingPropModal, setEditingPropModal,
+                editingBeliefModal, setEditingBeliefModal,
+                handleSaveProposition,
+                handleDeleteProposition,
+                handleSaveBelief,
+                handleInvalidateBelief,
+                callAIRef, llmKeysRef, getLlmKeys
+            } = storyDomain;
 
             // Inspector Mode State (Toggled in Sidebar Footer)
             const isInspectorMode = useUiStore(s => s.isInspectorMode);
@@ -223,7 +313,6 @@ import {
             publishAppGlobal('logPipelineError', logPipelineError);
             publishAppGlobal('openFormModal', openFormModal);
 
-            // Declared before useStoryLibrary, which reads it.
             const view = useUiStore(s => s.view);
             const setView = useUiStore(s => s.setView);
             // Always the store's current view, including between a setView call and the next render.
@@ -236,21 +325,6 @@ import {
             const isAutopilotProtectedView = useUiStore(s => s.isAutopilotProtectedView);
             publishAppGlobal('isAutopilotProtectedView', isAutopilotProtectedView);
 
-            // Story Library (Phase 6E-3): list, covers, preferences and duplicate / delete / cover-style actions.
-            const {
-                libraryStories, setLibraryStories,
-                libraryCovers, setLibraryCovers,
-                libraryAudioCounts,
-                librarySearchQuery, setLibrarySearchQuery,
-                refreshLibrary,
-                handleUpdateStoryCoverStyle,
-                handleDuplicateStory,
-                handleDeleteLibraryStory
-            } = useStoryLibrary({
-                getActiveStory: () => storyRef.current || story,
-                setStory, activeStoryId, setActiveStoryId, view, deletedStoryIdsRef, showToast, requestConfirm
-            });
-
             // Load the active story at startup and on story switches; remember the active id (Phase 6E-3).
             useStoryHydration({
                 activeStoryId, setActiveStoryId, setStory: setStoryFor(setStory),
@@ -260,58 +334,6 @@ import {
                 // Declared further down; read when the load runs.
                 getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, ingestLoreBatch: handOff(ingestLoreBatch), refreshLibrary, setView, view })
             });
-            const callAIRef = useRef<CallAiFn>(async () => '');
-            const llmKeysRef = useRef({ apiKey: '', openRouterKey: '' });
-            const {
-                imageProvider, setImageProvider,
-                imageModel, setImageModel,
-                geminiImageModelsList, setGeminiImageModelsList,
-                openRouterImageModelsList, setOpenRouterImageModelsList,
-                isFetchingImageModels, setIsFetchingImageModels,
-                imageApiKey, setImageApiKey,
-                comfyUrl, setComfyUrl,
-                comfyUnet, setComfyUnet,
-                comfyClip, setComfyClip,
-                comfyVae, setComfyVae,
-                comfyLora, setComfyLora,
-                comfyLoraStrength, setComfyLoraStrength,
-                comfySteps, setComfySteps,
-                comfyCfg, setComfyCfg,
-                comfySampler, setComfySampler,
-                comfyScheduler, setComfyScheduler,
-                comfyTimeoutSec, setComfyTimeoutSec,
-                comfyStatus, setComfyStatus,
-                comfyOptions, setComfyOptions,
-                comfyRefreshId,
-                customImageStyles, setCustomImageStyles,
-                loadedImages, setLoadedImages,
-                portraitLoading,
-                setPortraitReload,
-                loadingCover,
-                loadingImages,
-                newStyleName, setNewStyleName,
-                newStyleDesc, setNewStyleDesc,
-                generateCoverImage,
-                generateCharacterPortrait,
-                uploadCharacterPortrait,
-                removeCharacterPortrait,
-                deleteCoverImage,
-                handleCoverUpload,
-                generateBeatImage,
-                deleteBeatImage,
-                generateSceneImage,
-                deleteSceneImage
-            } = useStoryImages({
-                story,
-                selectedSequence,
-                selectedScene,
-                getLlmKeys: () => llmKeysRef.current,
-                callAI: (...args) => callAIRef.current(...args),
-                showToast,
-                requestConfirm
-            });
-
-
 
             // Settings & Model Catalog Hook
 
@@ -409,23 +431,6 @@ import {
             callAIRef.current = callAI;
             llmKeysRef.current = { apiKey, openRouterKey };
 
-            // Custom narrative modes (Phase 6E-3): saved modes, Settings form state and handlers.
-            const {
-                customModes,
-                allNarrativeModes,
-                getModeIcon,
-                editingModeId,
-                newModeId, setNewModeId,
-                newModeContext, setNewModeContext,
-                newModePrompt, setNewModePrompt,
-                newModeIcon, setNewModeIcon,
-                isIconPickerOpen, setIsIconPickerOpen,
-                handleStartEditCustomMode,
-                handleCancelEditCustomMode,
-                handleSaveCustomMode,
-                handleDeleteCustomMode
-            } = useCustomNarrativeModes({ setStory, showToast, requestConfirm });
-
             // Master toggle for Narrative Lenses, persisted (Phase 7).
             const [enableNarrativeLenses, setEnableNarrativeLenses] = useNarrativeLensesToggle();
 
@@ -505,15 +510,6 @@ import {
                 editorialToolArgs, setEditorialToolArgs,
                 editorialToolOutput, setEditorialToolOutput
             } = useEditorialHarnessState();
-            // .novelignore rule form and handlers (Phase 6E-3).
-            const {
-                novelIgnoreDraftRule, setNovelIgnoreDraftRule,
-                handleAddNovelIgnoreRule,
-                handleRemoveNovelIgnoreRule
-            } = useNovelIgnoreRules({
-                setStory, showToast,
-                saveStory: storyStore?.saveStory ? (id, value) => storyStore.saveStory(id, value) : undefined
-            });
 
             // Setup archetype suggestions, drawn once per app start (Phase 7).
             const [archetypeOptions, setArchetypeOptions] = useArchetypeOptions();
@@ -598,31 +594,6 @@ import {
                 inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset, inputStoryForm, setInputStoryForm,
                 resetSetupDraftFields
             } = useSetupDraft();
-            // World-building document import: Setup drafts and post-generation lore (Phase 6E-3).
-            const {
-                importedLoreFiles,
-                importingLore,
-                importedLoreText,
-                loreImportVersionRef,
-                discardImportedLore,
-                handleUpdateLoreFile,
-                handleRemoveLoreFile,
-                handleLoreImport,
-                handlePostGenLoreImport,
-                handleLorebookImport
-            } = useLoreImport({
-                story, setStory, setWorldPrimer, showToast, setLoading, setLoadingStep,
-                ingestLoreBatch: (loreList, options) => ingestLoreBatch(handOff(loreList), options)
-            });
-            // Lore tab search, paging and drop-zone flags (Phase 7).
-            const {
-                loreSearch, setLoreSearch,
-                lorePage, setLorePage,
-                lorePageSize: LORE_PAGE_SIZE,
-                filteredLore, paginatedLore, totalLorePages,
-                isDraggingSetupLore, setIsDraggingSetupLore,
-                isDraggingLoreTab, setIsDraggingLoreTab
-            } = useLoreBrowser(story?.lore);
 
             const loreInputRef = useRef<HTMLInputElement>(null);
             const coverUploadInputRef = useRef<HTMLInputElement>(null);
@@ -727,7 +698,6 @@ import {
             const setAvailableSceneAudioMapRef = useRef<React.Dispatch<React.SetStateAction<Record<string, SceneAudioMeta>>>>(() => {});
             const setAvailableSequenceAudioMapRef = useRef<React.Dispatch<React.SetStateAction<Record<string, SequenceAudioMeta>>>>(() => {});
             const refreshAvailableSceneAudioRef = useRef(async () => {});
-            const getLlmKeys = useCallback(() => llmKeysRef.current, []);
             const openEditModalStable = useCallback<UseShellModalsResult['openEditModal']>((title, value, onConfirm) => openEditModalRef.current(title, value, onConfirm), []);
 
             const {
@@ -985,9 +955,6 @@ import {
             initTtsEngineRef.current = initTtsEngine;
             isTtsBusyOrPlayingRef.current = isTtsBusyOrPlaying || isAuditioningVoice;
 
-            // Outline expand / collapse state (Phase 6E-3).
-            const { expandedSequences, toggleSequence, toggleAllSequencesInAct } = useOutlineExpansion({ story });
-
             useEffect(() => {
                 if (!loading) {
                     setGeneratingSceneKey(null);
@@ -1011,20 +978,6 @@ import {
                 ragTestResults, setRagTestResults,
                 ragTestLoading, setRagTestLoading
             } = useRagPanelState();
-
-            // GESM (Graph-Based Epistemic State Machine) tab state and manual editors (Phase 6E-3).
-            const {
-                epistemicViewTab, setEpistemicViewTab,
-                epistemicScrubberCoord, setEpistemicScrubberCoord,
-                epistemicFilterChar, setEpistemicFilterChar,
-                epistemicSearchQuery, setEpistemicSearchQuery,
-                editingPropModal, setEditingPropModal,
-                editingBeliefModal, setEditingBeliefModal,
-                handleSaveProposition,
-                handleDeleteProposition,
-                handleSaveBelief,
-                handleInvalidateBelief
-            } = useEpistemicEditors({ setStory, showToast, requestConfirm });
 
             // Edit, escalation-intervention and critique dialogs (Phase 7).
             const {
