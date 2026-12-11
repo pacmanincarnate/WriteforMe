@@ -31,13 +31,13 @@ import {
     LogsView,
     LoreView,
     PipelineView,
-    ReaderView,
     RelationshipsView,
     SettingsView,
     SetupView,
-    OutlineViews,
-    WriterView
+    OutlineViews
 } from '@/views';
+import { ReaderAreaView } from '@/views/areas/ReaderAreaView';
+import { WriterAreaView } from '@/views/areas/WriterAreaView';
 
         const { useRef } = React;
 
@@ -53,7 +53,6 @@ import {
                 loading, setLoading,
                 loadingStep, setLoadingStep,
                 continuousAutopilot, setContinuousAutopilot,
-                isDirectingVoices,
                 feedbackLedger,
                 worldPrimer, setWorldPrimer
             } = generation;
@@ -98,7 +97,6 @@ import {
                 loadedImages,
                 portraitLoading,
                 loadingCover,
-                loadingImages,
                 newStyleName, setNewStyleName,
                 newStyleDesc, setNewStyleDesc,
                 generateCoverImage,
@@ -107,10 +105,6 @@ import {
                 removeCharacterPortrait,
                 deleteCoverImage,
                 handleCoverUpload,
-                generateBeatImage,
-                deleteBeatImage,
-                generateSceneImage,
-                deleteSceneImage,
                 libraryStories,
                 libraryCovers,
                 libraryAudioCounts,
@@ -159,10 +153,10 @@ import {
                 handleDeleteProposition,
                 handleInvalidateBelief,
                 callAIRef, llmKeysRef, getLlmKeys,
-                handleBeatChange, handleAddBeat, handleDeleteBeat, handleDeleteScene,
-                updateSceneBlueprint, handleDismissStaleProse, handleAddScene, handleMoveScene,
-                handleAddStoryAllowlistItem, handleRemoveStoryAllowlistItem, handleDeleteLore,
-                updateCharacterStateForScene, copyFullScene, handleSelectLibraryStory,
+                handleDeleteScene,
+                updateSceneBlueprint, handleAddScene, handleMoveScene,
+                handleDeleteLore,
+                handleSelectLibraryStory,
             } = storyDomain;
 
             // Load the active story at startup and on story switches; remember the active id (Phase 6E-3).
@@ -329,30 +323,16 @@ import {
                 handleResetSlopConfig,
                 handleImportSlopJson,
                 handleExportSlopJson,
-                isEditingProseInline, setIsEditingProseInline,
-                inlineProseDraft, setInlineProseDraft,
-                blueprintActiveTab, setBlueprintActiveTab,
-                setIsBlueprintCollapsed,
-                isEditingSceneBlueprint, setIsEditingSceneBlueprint,
-                sceneBlueprintDraft, setSceneBlueprintDraft,
-                sceneWorkspaceTab, setSceneWorkspaceTab,
-                isSceneSplitView, setIsSceneSplitView,
-                activeSceneDropdown, setActiveSceneDropdown,
-                slopAuditDrawerOpen, setSlopAuditDrawerOpen,
-                slopAuditFilter, setSlopAuditFilter,
-                isRunningManualSlopClean,
-                slopAllowlistExpanded, setSlopAllowlistExpanded,
                 archetypeOptions, setArchetypeOptions,
                 theme, setTheme, toggleTheme,
                 settingsTab, setSettingsTab,
                 showAdvancedModelRouting, setShowAdvancedModelRouting,
                 showOtherApiKeys, setShowOtherApiKeys,
                 isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
-                collapsedActs, collapsedBeats, expandedBeatAnalysis,
-                toggleAct, toggleBeats, toggleBeatAnalysis,
+                collapsedActs,
+                toggleAct,
                 activeActTab, setActiveActTab,
                 toggleContinuousAutopilot,
-                writerSlopAudit,
                 inputTitle, setInputTitle,
                 inputConcept, setInputConcept,
                 inputAuthorNote, setInputAuthorNote,
@@ -371,10 +351,10 @@ import {
                 audioAutopilotProgress, setAudioAutopilotProgress,
                 logFilter, setLogFilter,
                 ttsStatusRef, ttsPlayingSceneRef,
-                isFollowingAudio, setIsFollowingAudio, isFollowingAudioRef,
-                returnToAudioNonce, setReturnToAudioNonce,
+                setIsFollowingAudio, isFollowingAudioRef,
+                setReturnToAudioNonce,
                 openEditModalStable,
-                openEditModal, openCritiqueModal,
+                openEditModal,
                 openLogDetailModal
             } = shellDomain;
 
@@ -391,23 +371,10 @@ import {
             const {
                 readerSettings, readerSettingsRef, updateReaderSetting,
                 readingProgress,
-                readerPageIndex, readerPageIndexRef, readerTotalPages,
-                isReaderHudVisible,
-                isTocOpen, setIsTocOpen,
-                isAppearanceOpen, setIsAppearanceOpen,
-                tocSearchQuery, setTocSearchQuery,
-                isFullscreen, pageSlideDirection, isSceneTransitioning, readerContainerWidth,
-                visibleScrollChapter, setVisibleScrollChapter,
-                readerScrollContainerRef, readerColumnsContainerRef, visibleScrollSceneRef,
-                isProgrammaticScrollRef, flatStoryScenesRef,
-                touchDragOffset, isTouchDragging, touchHasDraggedRef, justTappedRef,
-                storyChapters, currentChapterIndex, currentChapter, flatStoryScenes,
-                currentFlatSceneIndex, currentReaderSceneItem,
-                scrollReaderToElement, toggleReaderHud, resetReaderHudTimer, saveReadingProgress,
-                jumpToReaderChapter, goToNextReaderChapter, goToPrevReaderChapter,
-                jumpToReaderScene, goToNextReaderScene, turnReaderPage, returnToActiveAudio,
-                enterReaderMode, toggleFullscreen,
-                handleReaderTouchStart, handleReaderTouchMove, handleReaderTouchEnd,
+                visibleScrollSceneRef,
+                flatStoryScenesRef,
+                jumpToReaderScene,
+                enterReaderMode,
                 scenesByAct
             } = readerDomain;
 
@@ -446,24 +413,15 @@ import {
                 getSceneProseText,
                 getSceneAudioStatus, storyAudioSummary,
                 isExportingSceneAudio, isExportingSequenceAudio, isExportingStoryAudio,
-                isRegeneratingSceneAudio,
                 isAudioAutopilotRunning,
                 isAudioAutopilotQueued,
-                handleDownloadSceneAudio, handleRegenerateSceneAudio,
+                handleDownloadSceneAudio,
                 handleDownloadSequenceAudio, handleDownloadStoryAudio,
                 handleToggleAudioAutopilot,
-                ttsStatus, isAnyAudioPlaying,
-                ttsProgress, ttsStatusMessage, ttsActiveDevice, ttsError, setTtsError, setTtsCurrentTime, requestChunkAudio,
-                ttsIsMiniPlayerVisible, setTtsIsMiniPlayerVisible,
-                ttsQueue,
-                ttsCurrentChunkIndex, ttsCurrentTime, ttsDuration, ttsGeneratingElapsedSec,
-                audioDramaActiveSpeaker, audioDramaActiveEmotion, isAudioDramaModeActive,
-                isPlayingMasterSceneMp3,
-                ttsPlayingScene, ttsResolvedSource,
-                initTtsEngine, startTtsFromProse, toggleTtsPlayPause,
-                stopTtsPlayback, skipTtsChunk, changeTtsVoice,
-                playSceneAudio, skipAudioScene, playStoredOrLiveSceneAudio,
-                ttsAudioRef,
+                isAnyAudioPlaying,
+                ttsActiveDevice,
+                ttsIsMiniPlayerVisible,
+                playSceneAudio, playStoredOrLiveSceneAudio,
                 novelProgress, audioProgress
             } = audioDomain;
 
@@ -497,8 +455,8 @@ import {
                 clearSetupDraft
             });
             const {
-                retroactivelyInjectClue, handleFixDirectiveReview, handleRunManualSlopClean,
-                handleRewritePassage, handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
+                retroactivelyInjectClue, handleFixDirectiveReview,
+                handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
                 runAutonomousEditorialHarness, executeSingleHarnessTransaction,
                 revertHarnessTransaction, revertAllHarnessTransactions,
                 initStory, startNextBook, generateStoryArc,
@@ -506,10 +464,9 @@ import {
                 rebuildRagIndex, handleResetStoryStage, handleDeleteStory,
                 handleExport, handleExportAudioDramaTxt, handleExportEpub,
                 handleExportMarkdown, handleExportPdf, handleImport,
-                handleCascadeSceneToProse, rebuildStorySoFar, generateSequences,
+                rebuildStorySoFar, generateSequences,
                 generateScenes, writeSceneProse,
                 handleAutopilot, runContinuousAutopilotStep,
-                handleAutoGenerateScene, handleDirectSceneVoices
             } = orchestrationDomain;
 
 
@@ -732,111 +689,11 @@ import {
                         <main className={`flex-1 overflow-y-auto overflow-x-hidden ${view === 'reader' ? 'p-0 overflow-hidden' : 'p-4 md:p-8'}`}>
                             <BackToTop />
                             {view === 'reader' && (
-                                <ReaderView
-                                    story={story}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    currentReaderSceneItem={currentReaderSceneItem}
-                                    flatStoryScenes={flatStoryScenes}
-                                    currentFlatSceneIndex={currentFlatSceneIndex}
-                                    storyChapters={storyChapters}
-                                    currentChapterIndex={currentChapterIndex}
-                                    currentChapter={currentChapter}
-                                    visibleScrollChapter={visibleScrollChapter}
-                                    setVisibleScrollChapter={setVisibleScrollChapter}
-                                    jumpToReaderChapter={handOff(jumpToReaderChapter)}
-                                    goToNextReaderChapter={goToNextReaderChapter}
-                                    goToPrevReaderChapter={goToPrevReaderChapter}
-                                    readerSettings={handOff(readerSettings)}
-                                    updateReaderSetting={handOff(updateReaderSetting)}
-                                    readerPageIndex={readerPageIndex}
-                                    readerPageIndexRef={readerPageIndexRef}
-                                    readerTotalPages={readerTotalPages}
-                                    readerContainerWidth={readerContainerWidth}
-                                    readingProgress={handOff(readingProgress)}
-                                    saveReadingProgress={saveReadingProgress}
-                                    isReaderHudVisible={isReaderHudVisible}
-                                    toggleReaderHud={toggleReaderHud}
-                                    resetReaderHudTimer={resetReaderHudTimer}
-                                    isTocOpen={isTocOpen}
-                                    setIsTocOpen={setIsTocOpen}
-                                    isAppearanceOpen={isAppearanceOpen}
-                                    setIsAppearanceOpen={setIsAppearanceOpen}
-                                    tocSearchQuery={tocSearchQuery}
-                                    setTocSearchQuery={setTocSearchQuery}
-                                    isFullscreen={isFullscreen}
-                                    toggleFullscreen={toggleFullscreen}
-                                    pageSlideDirection={pageSlideDirection}
-                                    isSceneTransitioning={isSceneTransitioning}
-                                    readerColumnsContainerRef={readerColumnsContainerRef}
-                                    readerScrollContainerRef={readerScrollContainerRef}
-                                    handleReaderTouchStart={handleReaderTouchStart}
-                                    handleReaderTouchMove={handleReaderTouchMove}
-                                    handleReaderTouchEnd={handleReaderTouchEnd}
-                                    touchDragOffset={touchDragOffset}
-                                    isTouchDragging={isTouchDragging}
-                                    touchHasDraggedRef={touchHasDraggedRef}
-                                    justTappedRef={justTappedRef}
-                                    turnReaderPage={turnReaderPage}
-                                    jumpToReaderScene={handOff(jumpToReaderScene)}
-                                    goToNextReaderScene={goToNextReaderScene}
-                                    setView={setView}
-                                    ttsStatus={ttsStatus}
-                                    ttsProgress={ttsProgress}
-                                    ttsStatusMessage={ttsStatusMessage}
-                                    ttsActiveDevice={handOff(ttsActiveDevice)}
-                                    ttsError={ttsError}
-                                    setTtsError={handOff(setTtsError)}
-                                    startTtsFromProse={startTtsFromProse}
-                                    requestChunkAudio={requestChunkAudio}
-                                    setSettingsTab={setSettingsTab}
-                                    ttsIsMiniPlayerVisible={ttsIsMiniPlayerVisible}
-                                    setTtsIsMiniPlayerVisible={setTtsIsMiniPlayerVisible}
-                                    ttsQueue={ttsQueue}
-                                    ttsCurrentChunkIndex={ttsCurrentChunkIndex}
-                                    ttsCurrentTime={ttsCurrentTime}
-                                    ttsDuration={ttsDuration}
-                                    setTtsCurrentTime={setTtsCurrentTime}
-                                    toggleTtsPlayPause={toggleTtsPlayPause}
-                                    stopTtsPlayback={stopTtsPlayback}
-                                    skipTtsChunk={skipTtsChunk}
-                                    initTtsEngine={initTtsEngine}
-                                    showToast={showToast}
-                                    changeTtsVoice={changeTtsVoice}
-                                    scrollReaderToElement={scrollReaderToElement}
-                                    visibleScrollSceneRef={visibleScrollSceneRef}
-                                    isProgrammaticScrollRef={isProgrammaticScrollRef}
-                                    audioDramaSettings={audioDramaSettings}
-                                    updateAudioDramaSetting={updateAudioDramaSetting}
-                                    audioDramaActiveSpeaker={audioDramaActiveSpeaker}
-                                    audioDramaActiveEmotion={audioDramaActiveEmotion}
-                                    isAudioDramaModeActive={isAudioDramaModeActive}
-                                    handleDownloadSceneAudio={handleDownloadSceneAudio}
-                                    isExportingSceneAudio={isExportingSceneAudio}
-                                    handleDownloadSequenceAudio={handleDownloadSequenceAudio}
-                                    isExportingSequenceAudio={isExportingSequenceAudio}
-                                    ttsGeneratingElapsedSec={ttsGeneratingElapsedSec}
-                                    availableSceneAudioMap={availableSceneAudioMap}
-                                    playStoredOrLiveSceneAudio={handOff(playStoredOrLiveSceneAudio)}
-                                    playSceneAudio={playSceneAudio}
-                                    ttsPlayingScene={ttsPlayingScene}
-                                    ttsResolvedSource={handOff(ttsResolvedSource)}
-                                    isFollowingAudio={isFollowingAudio}
-                                    setIsFollowingAudio={setIsFollowingAudio}
-                                    returnToActiveAudio={returnToActiveAudio}
-                                    returnToAudioNonce={returnToAudioNonce}
-                                    skipAudioScene={skipAudioScene}
-                                    getSceneAudioStatus={getSceneAudioStatus}
-                                    storyAudioSummary={storyAudioSummary}
-                                    isPlayingMasterSceneMp3={isPlayingMasterSceneMp3}
-                                    ttsAudioRef={ttsAudioRef}
-                                    isAudioAutopilotRunning={isAudioAutopilotRunning}
-                                    isAudioAutopilotQueued={isAudioAutopilotQueued}
-                                    handleToggleAudioAutopilot={handleToggleAudioAutopilot}
-                                    setStory={setStory}
-                                    isAuditioningVoice={isAuditioningVoice}
-                                    isAnyAudioPlaying={isAnyAudioPlaying}
-                                    stopAllAudioPlayback={stopAllAudioPlayback}
+                                <ReaderAreaView
+                                    storyDomain={storyDomain}
+                                    shellDomain={shellDomain}
+                                    readerDomain={readerDomain}
+                                    audioDomain={audioDomain}
                                 />
                             )}
 
@@ -1167,85 +1024,14 @@ import {
                                 />
                             )}
 
-                            <WriterView
-                                view={view}
-                                setView={setView}
-                                story={story}
-                                storyRef={storyRef}
-                                setStory={setStory}
-                                isInspectorMode={isInspectorMode}
-                                selectedSequence={selectedSequence}
-                                selectedScene={selectedScene}
-                                setSelectedScene={setSelectedScene}
-                                activeSceneDropdown={activeSceneDropdown}
-                                setActiveSceneDropdown={setActiveSceneDropdown}
-                                sceneWorkspaceTab={sceneWorkspaceTab}
-                                setSceneWorkspaceTab={setSceneWorkspaceTab}
-                                isSceneSplitView={isSceneSplitView}
-                                setIsSceneSplitView={setIsSceneSplitView}
-                                setIsBlueprintCollapsed={setIsBlueprintCollapsed}
-                                blueprintActiveTab={blueprintActiveTab}
-                                setBlueprintActiveTab={setBlueprintActiveTab}
-                                isEditingSceneBlueprint={isEditingSceneBlueprint}
-                                setIsEditingSceneBlueprint={setIsEditingSceneBlueprint}
-                                sceneBlueprintDraft={handOff(sceneBlueprintDraft)}
-                                setSceneBlueprintDraft={handOff(setSceneBlueprintDraft)}
-                                isEditingProseInline={isEditingProseInline}
-                                setIsEditingProseInline={setIsEditingProseInline}
-                                inlineProseDraft={inlineProseDraft}
-                                setInlineProseDraft={setInlineProseDraft}
-                                allNarrativeModes={allNarrativeModes}
-                                enableNarrativeLenses={enableNarrativeLenses}
-                                setEnableNarrativeLenses={setEnableNarrativeLenses}
-                                collapsedBeats={collapsedBeats}
-                                toggleBeats={toggleBeats}
-                                expandedBeatAnalysis={expandedBeatAnalysis}
-                                toggleBeatAnalysis={toggleBeatAnalysis}
-                                loading={loading}
-                                loadingImages={loadingImages}
-                                loadedImages={handOff(loadedImages)}
-                                isExportingSceneAudio={isExportingSceneAudio}
-                                isRegeneratingSceneAudio={isRegeneratingSceneAudio}
-                                isDirectingVoices={isDirectingVoices}
-                                isAnyAudioPlaying={isAnyAudioPlaying}
-                                isRunningEditorialHarness={isRunningEditorialHarness}
-                                isRunningManualSlopClean={isRunningManualSlopClean}
-                                writerSlopAudit={writerSlopAudit}
-                                slopAuditDrawerOpen={slopAuditDrawerOpen}
-                                setSlopAuditDrawerOpen={setSlopAuditDrawerOpen}
-                                slopAuditFilter={slopAuditFilter}
-                                setSlopAuditFilter={setSlopAuditFilter}
-                                slopAllowlistExpanded={slopAllowlistExpanded}
-                                setSlopAllowlistExpanded={setSlopAllowlistExpanded}
-                                getSceneAudioStatus={handOff(getSceneAudioStatus)}
-                                updateSceneBlueprint={updateSceneBlueprint}
-                                updateCharacterStateForScene={updateCharacterStateForScene}
-                                handleAutoGenerateScene={handleAutoGenerateScene}
-                                handleCascadeSceneToProse={handleCascadeSceneToProse}
-                                handleDismissStaleProse={handleDismissStaleProse}
-                                handleDownloadSceneAudio={handleDownloadSceneAudio}
-                                handleRegenerateSceneAudio={handleRegenerateSceneAudio}
-                                handleDirectSceneVoices={handleDirectSceneVoices}
-                                handleAddBeat={handleAddBeat}
-                                handleBeatChange={handleBeatChange}
-                                handleDeleteBeat={handleDeleteBeat}
-                                generateSceneImage={generateSceneImage}
-                                generateBeatImage={generateBeatImage}
-                                deleteSceneImage={deleteSceneImage}
-                                deleteBeatImage={deleteBeatImage}
-                                copyFullScene={copyFullScene}
-                                enterReaderMode={enterReaderMode}
-                                playSceneAudio={playSceneAudio}
-                                stopAllAudioPlayback={stopAllAudioPlayback}
-                                runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
-                                setEditorialScopeSceneId={setEditorialScopeSceneId}
-                                handleRunManualSlopClean={handleRunManualSlopClean}
-                                handleRewritePassage={handleRewritePassage}
-                                handleAddStoryAllowlistItem={handleAddStoryAllowlistItem}
-                                handleRemoveStoryAllowlistItem={handleRemoveStoryAllowlistItem}
-                                openEditModal={openEditModal}
-                                openCritiqueModal={openCritiqueModal}
-                                showToast={showToast}
+                            <WriterAreaView
+                                storyDomain={storyDomain}
+                                pipelineDomain={pipelineDomain}
+                                shellDomain={shellDomain}
+                                readerDomain={readerDomain}
+                                audioDomain={audioDomain}
+                                orchestrationDomain={orchestrationDomain}
+                                generation={generation}
                             />
 
                             {view === 'logs' && (
