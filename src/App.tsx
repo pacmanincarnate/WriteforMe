@@ -10,9 +10,6 @@ import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { retrieveLoreContext } from '@/services/rag';
 import { PROMPTS } from '@/prompts';
 import type { Story } from '@/types';
-import type { SceneAudioMeta, SequenceAudioMeta } from '@/services/storage';
-import type { KokoroWorkerHandle } from '@/services/audio';
-import type { SharedTtsQueueItem } from '@/hooks';
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBoundary';
 import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandidatePlaceNames } from '@/domain/slop';
@@ -20,8 +17,6 @@ import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandi
 import {
     formOf,
     storySequenceCount,
-    computeAudioProductionEstimate,
-    computeNovelProgressEstimate,
     normalizeSequences,
 } from '@/domain/story';
 
@@ -39,7 +34,7 @@ import {
 } from '@/services/storage';
 import { EmbeddingService } from '@/services/rag';
 
-import { findCastIndexForChar, useAutopilotLoop, useLocalEmbeddingReindex, useGenerationStatus, usePipelineDomain, useReaderDomain, useAudioProduction, useDirectivePlanEditors, useMcpBridge, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
+import { findCastIndexForChar, useAutopilotLoop, useLocalEmbeddingReindex, useGenerationStatus, usePipelineDomain, useReaderDomain, useAudioDomain, useDirectivePlanEditors, useMcpBridge, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, } from '@/hooks';
 import {
     distillLore as orchestrateDistillLore,
     ingestLore as orchestrateIngestLore,
@@ -110,7 +105,7 @@ import {
     WriterView
 } from '@/views';
 
-        const { useEffect, useRef, useMemo } = React;
+        const { useEffect, useRef } = React;
 
 
         // --- 1. API CONFIGURATION ---
@@ -478,132 +473,6 @@ import {
             const coverUploadInputRef = useRef<HTMLInputElement>(null);
 
 
-            const ttsQueueRef = useRef([]);
-            const ttsWorkerRef = useRef(null);
-            const ttsAudioRef = useRef(null);
-            const availableSceneAudioMapRef = useRef({});
-
-            // Late-bound bridges so acyclic hooks can call into later-declared siblings
-            const setTtsQueueAndRefRef = useRef<(valOrFn: SharedTtsQueueItem[] | ((prev: SharedTtsQueueItem[]) => SharedTtsQueueItem[])) => void>(() => {});
-            const stopTtsPlaybackRef = useRef(() => {});
-            const getOrCreateTtsWorkerRef = useRef<() => KokoroWorkerHandle | null>(() => null);
-            const initTtsEngineRef = useRef(async () => false);
-            const isTtsBusyOrPlayingRef = useRef(false);
-            const setAvailableSceneAudioMapRef = useRef<React.Dispatch<React.SetStateAction<Record<string, SceneAudioMeta>>>>(() => {});
-            const setAvailableSequenceAudioMapRef = useRef<React.Dispatch<React.SetStateAction<Record<string, SequenceAudioMeta>>>>(() => {});
-            const refreshAvailableSceneAudioRef = useRef(async () => {});
-
-            const {
-                audioDramaSettings, audioDramaSettingsRef,
-                sessionTtsTierCapRef, ttsProbeCacheRef, updateAudioDramaSetting,
-                isAuditioningVoice,
-                commitVoiceEditUpdate,
-                stopAuditionPlayback, stopAllAudioPlayback, testAuditionCharacterVoice,
-                handleRerollCharacterSeed, handleRerollNarratorSeed,
-                handleEditNarratorVoiceProfile, handleEditNarratorSeed,
-                handleEditCharacterVoiceProfile, handleEditCharacterSeed,
-                handleEditNarratorReferenceText, handleResetNarratorReferenceText,
-                handleEditCharacterReferenceText, handleResetCharacterReferenceText,
-                handleResetAllVoiceAndAudioCaches
-            } = useVoiceManagement({
-                story,
-                storyRef,
-                setStory: setStoryFor(setStory),
-                getLlmKeys,
-                showToast,
-                requestConfirm,
-                openEditModal: openEditModalStable,
-                ttsQueueRef,
-                setTtsQueueAndRefRef,
-                ttsWorkerRef,
-                ttsStatusRef,
-                isTtsBusyOrPlayingRef,
-                stopTtsPlaybackRef,
-                getOrCreateTtsWorkerRef,
-                initTtsEngineRef,
-                availableSceneAudioMapRef,
-                setAvailableSceneAudioMapRef,
-                setAvailableSequenceAudioMapRef,
-                refreshAvailableSceneAudioRef
-            });
-
-            const {
-                availableSceneAudioMap, setAvailableSceneAudioMap,
-                availableSequenceAudioMap, setAvailableSequenceAudioMap,
-                refreshAvailableSceneAudio, getSceneProseText, isStoredSceneAudioFresh,
-                getSceneAudioStatus, storyAudioSummary,
-                isExportingSceneAudio, isExportingSequenceAudio, isExportingStoryAudio,
-                isRegeneratingSceneAudio,
-                isAudioAutopilotRunning, setIsAudioAutopilotRunning,
-                isAudioAutopilotQueued, setIsAudioAutopilotQueued, isAudioAutopilotQueuedRef,
-                handleDownloadSceneAudio, handleRegenerateSceneAudio,
-                handleDownloadSequenceAudio, handleDownloadStoryAudio,
-                clearStoryTtsArtifacts, handleToggleAudioAutopilot
-            } = useAudioProduction({
-                story,
-                storyRef,
-                setStory: setStoryFor(setStory),
-                selectedSequence,
-                selectedScene,
-                audioDramaSettings,
-                audioDramaSettingsRef,
-                getLlmKeys,
-                showToast,
-                requestConfirm,
-                setLoading,
-                setLoadingStep,
-                continuousAutopilot,
-                ttsWorkerRef,
-                ttsQueueRef,
-                stopTtsPlaybackRef,
-                availableSceneAudioMapRef,
-                audioAutopilotProgress,
-                setAudioAutopilotProgress
-            });
-            setAvailableSceneAudioMapRef.current = setAvailableSceneAudioMap;
-            setAvailableSequenceAudioMapRef.current = setAvailableSequenceAudioMap;
-            refreshAvailableSceneAudioRef.current = refreshAvailableSceneAudio;
-
-            // Live Progress Control Center state synchronization & memoized estimates
-            const prevAudioAutopilotRunningRef = useRef(false);
-            const prevContinuousAutopilotRunningRef = useRef(false);
-            useEffect(() => {
-                if (!prevAudioAutopilotRunningRef.current && isAudioAutopilotRunning) {
-                    setPipelineDisplayMode('audio');
-                }
-                prevAudioAutopilotRunningRef.current = isAudioAutopilotRunning;
-            }, [isAudioAutopilotRunning]);
-            useEffect(() => {
-                if (!prevContinuousAutopilotRunningRef.current && continuousAutopilot) {
-                    setPipelineDisplayMode(prev => prev === 'audio' ? 'stage' : prev);
-                }
-                prevContinuousAutopilotRunningRef.current = continuousAutopilot;
-            }, [continuousAutopilot]);
-            useEffect(() => {
-                if (!loading && !continuousAutopilot && !isAudioAutopilotRunning) {
-                    setActivePipelineWork(null);
-                }
-            }, [loading, continuousAutopilot, isAudioAutopilotRunning]);
-            useEffect(() => {
-                setActivePipelineWork(null);
-                setAudioAutopilotProgress(null);
-            }, [activeStoryId]);
-
-            const novelProgress = useMemo(() => computeNovelProgressEstimate(story, {
-                enableEditorialHarness: enableEditorialHarnessAutopilot,
-                isRunningEditorialHarness,
-                editorialHarnessProgress
-            }), [story, enableEditorialHarnessAutopilot, isRunningEditorialHarness, editorialHarnessProgress]);
-
-            const audioProgress = useMemo(() => computeAudioProductionEstimate(
-                story,
-                handOff(availableSceneAudioMap),
-                getSceneAudioStatus,
-                handOff(audioAutopilotProgress),
-                audioDramaSettings,
-                isAudioAutopilotRunning
-            ), [story, availableSceneAudioMap, getSceneAudioStatus, audioAutopilotProgress, audioDramaSettings, isAudioAutopilotRunning]);
-
             // Reader-domain composer (Phase 7a): useReaderController + scenesByAct lookup.
             const readerDomain = useReaderDomain({
                 story, activeStoryId, theme,
@@ -633,57 +502,62 @@ import {
                 scenesByAct
             } = readerDomain;
 
-            // --- LIVE TTS PLAYBACK & OFFLINE SCENE AUDIO PLAYER (extracted hook) ---
+            // Audio-domain composer (Phase 7a): voice management, offline audio production,
+            // live TTS playback, tts bridge refs, progress-sync effects and progress memos.
+            const audioDomain = useAudioDomain({
+                story, storyRef, setStory,
+                getLlmKeys,
+                setLoading, setLoadingStep,
+                continuousAutopilot, loading,
+                activeStoryId,
+                openEditModalStable, viewRef,
+                audioAutopilotProgress, setAudioAutopilotProgress,
+                setActivePipelineWork, setPipelineDisplayMode,
+                enableEditorialHarnessAutopilot, isRunningEditorialHarness, editorialHarnessProgress,
+                ttsStatusRef, ttsPlayingSceneRef,
+                setIsFollowingAudio, isFollowingAudioRef,
+                readerSettings, readerSettingsRef, updateReaderSetting,
+                flatStoryScenesRef, visibleScrollSceneRef,
+                jumpToReaderScene, enterReaderMode
+            });
             const {
-                ttsStatus, isTtsBusyOrPlaying, isAnyAudioPlaying,
+                audioDramaSettings,
+                updateAudioDramaSetting,
+                isAuditioningVoice,
+                commitVoiceEditUpdate,
+                stopAllAudioPlayback, testAuditionCharacterVoice,
+                handleRerollCharacterSeed, handleRerollNarratorSeed,
+                handleEditNarratorVoiceProfile, handleEditNarratorSeed,
+                handleEditCharacterVoiceProfile, handleEditCharacterSeed,
+                handleEditNarratorReferenceText, handleResetNarratorReferenceText,
+                handleEditCharacterReferenceText, handleResetCharacterReferenceText,
+                handleResetAllVoiceAndAudioCaches,
+                availableSceneAudioMap,
+                availableSequenceAudioMap,
+                refreshAvailableSceneAudio, getSceneProseText,
+                getSceneAudioStatus, storyAudioSummary,
+                isExportingSceneAudio, isExportingSequenceAudio, isExportingStoryAudio,
+                isRegeneratingSceneAudio,
+                isAudioAutopilotRunning, setIsAudioAutopilotRunning,
+                isAudioAutopilotQueued, setIsAudioAutopilotQueued, isAudioAutopilotQueuedRef,
+                handleDownloadSceneAudio, handleRegenerateSceneAudio,
+                handleDownloadSequenceAudio, handleDownloadStoryAudio,
+                clearStoryTtsArtifacts, handleToggleAudioAutopilot,
+                ttsStatus, isAnyAudioPlaying,
                 ttsProgress, ttsStatusMessage, ttsActiveDevice, ttsError, setTtsError, setTtsCurrentTime, requestChunkAudio,
                 ttsIsMiniPlayerVisible, setTtsIsMiniPlayerVisible,
-                ttsQueue, setTtsQueueAndRef,
+                ttsQueue,
                 ttsCurrentChunkIndex, ttsCurrentTime, ttsDuration, ttsGeneratingElapsedSec,
                 audioDramaActiveSpeaker, audioDramaActiveEmotion, isAudioDramaModeActive,
                 isPlayingMasterSceneMp3,
                 ttsPlayingScene, ttsResolvedSource,
-                getOrCreateTtsWorker, initTtsEngine, startTtsFromProse, toggleTtsPlayPause,
+                initTtsEngine, startTtsFromProse, toggleTtsPlayPause,
                 stopTtsPlayback, skipTtsChunk, changeTtsVoice,
-                playSceneAudio, skipAudioScene, playStoredOrLiveSceneAudio
-            } = useTtsPlayback({
-                story,
-                storyRef,
-                setStory: setStoryFor(setStory),
-                selectedSequence,
-                selectedScene,
-                viewRef,
-                getLlmKeys,
-                showToast,
-                readerSettings,
-                readerSettingsRef,
-                updateReaderSetting,
-                flatStoryScenesRef,
-                visibleScrollSceneRef,
-                jumpToReaderScene,
-                enterReaderMode,
-                audioDramaSettings,
-                audioDramaSettingsRef,
-                sessionTtsTierCapRef,
-                ttsProbeCacheRef,
-                isAuditioningVoice,
-                stopAuditionPlayback,
-                availableSceneAudioMapRef,
-                getSceneProseText,
-                isStoredSceneAudioFresh,
-                ttsStatusRef,
-                ttsPlayingSceneRef,
-                setIsFollowingAudio,
-                isFollowingAudioRef,
-                ttsQueueRef,
-                ttsWorkerRef,
-                ttsAudioRef
-            });
-            setTtsQueueAndRefRef.current = setTtsQueueAndRef;
-            stopTtsPlaybackRef.current = stopTtsPlayback;
-            getOrCreateTtsWorkerRef.current = getOrCreateTtsWorker;
-            initTtsEngineRef.current = initTtsEngine;
-            isTtsBusyOrPlayingRef.current = isTtsBusyOrPlaying || isAuditioningVoice;
+                playSceneAudio, skipAudioScene, playStoredOrLiveSceneAudio,
+                ttsAudioRef,
+                novelProgress, audioProgress
+            } = audioDomain;
+
 
 
             // ============================================================================
