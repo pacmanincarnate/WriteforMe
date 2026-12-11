@@ -4,24 +4,15 @@
  * Sequence Dashboard (`variant="dashboard"`).
  */
 
-import {
-    ChevronDown,
-    ChevronUp,
-    Download,
-    Edit3,
-    Icon,
-    Loader2,
-    Pause,
-    Play,
-    Plus,
-    Trash2
-} from '@/components/icons';
+import { Icon } from '@/components/icons';
 import { useRef, useState } from 'react';
 import { EditButton } from '../common/EditButton';
 import { InlineChoiceField } from '../common/InlineChoiceField';
 import { SceneLensSelect } from './SceneLensSelect';
 import { SceneReader } from './SceneReader';
 import { isProactiveScene, sceneCastNames, valueShiftLabel } from './sceneReaderParts';
+import { SceneRowActions } from './SceneRowActions';
+import { SceneRowStatusBadges } from './SceneRowStatusBadges';
 
 export interface SceneRowData {
     number?: string | number;
@@ -251,123 +242,17 @@ export function SceneRow({
                                 />
                             </h4>
 
-                            {proseStale && (
-                                <span
-                                    title={proseStale.reason}
-                                    className="text-xs font-bold px-2.5 py-0.5 rounded-full border bg-tangerine-tint text-tangerine-800 border-tangerine-edge"
-                                >
-                                    Prose out of date
-                                </span>
-                            )}
-                            {s.user_edited && (
-                                <span
-                                    className="text-[0.6875rem] font-bold font-mono uppercase px-2 py-0.5 rounded-full border bg-gold-tint/50 text-gold-ink border-gold-edge"
-                                    title="Manually edited by user — protected from Continuity Bridge overwrites"
-                                >
-                                    Edited
-                                </span>
-                            )}
-                            {s.is_bridge_scene && (
-                                <span className="text-[0.6875rem] font-bold font-mono uppercase px-2 py-0.5 rounded-full border bg-plum-tint/40 text-plum-800 border-plum-edge">
-                                    Bridge
-                                </span>
-                            )}
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    applyPatch(
-                                        { scene_type: isProactive ? 'REACTIVE' : 'PROACTIVE' },
-                                        `Scene type set to ${isProactive ? 'REACTIVE' : 'PROACTIVE'}`
-                                    )
-                                }
-                                className={`text-xs font-bold uppercase px-2.5 py-0.5 cursor-pointer transition-opacity hover:opacity-80 ${
-                                    isStructure
-                                        ? 'rounded-md border font-mono'
-                                        : 'rounded-full border'
-                                } ${
-                                    isProactive
-                                        ? 'bg-sage-tint border-sage-edge text-sage-800'
-                                        : 'bg-ember-tint border-ember-edge text-ember-800'
-                                }`}
-                                title="Click to toggle Proactive / Reactive scene type"
-                            >
-                                {isProactive
-                                    ? isStructure
-                                        ? 'Proactive Scene (Action)'
-                                        : 'Proactive Scene'
-                                    : isStructure
-                                      ? 'Reactive Sequel (Reflection)'
-                                      : 'Reactive Sequel'}
-                            </button>
-                            <span className="inline-flex items-center gap-1 max-w-full min-w-0 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono">
-                                <span className="shrink-0">POV:</span>
-                                {openEditModal ? (
-                                    <InlineChoiceField
-                                        label="POV character"
-                                        value={s.pov_character || ''}
-                                        placeholder="Unset"
-                                        allowEmpty
-                                        options={castList.map((name) => ({
-                                            value: name,
-                                            label: name
-                                        }))}
-                                        onCommit={(val) =>
-                                            applyPatch(
-                                                { pov_character: val },
-                                                'Updated POV Character'
-                                            )
-                                        }
-                                    />
-                                ) : (
-                                    <span>{s.pov_character || 'Unset'}</span>
-                                )}
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono max-w-[16.25rem]">
-                                <span>Setting:</span>
-                                {openEditModal ? (
-                                    <InlineChoiceField
-                                        label="Setting"
-                                        value={s.setting || ''}
-                                        placeholder="Unset"
-                                        allowEmpty
-                                        onCommit={(val) =>
-                                            applyPatch({ setting: val }, 'Updated Setting')
-                                        }
-                                        className="[&>span]:truncate"
-                                    />
-                                ) : (
-                                    <span className="truncate">{s.setting || 'Unset'}</span>
-                                )}
-                            </span>
-                            {vsLabel && (
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-700 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono">
-                                    <span>Shift: {vsLabel}</span>
-                                </span>
-                            )}
-                            {(s.transition_jump || openEditModal) && (
-                                <span
-                                    className={
-                                        isStructure
-                                            ? 'inline-flex items-center gap-1 text-xs font-medium text-ink-600 bg-mist-100 border border-edge-strong px-2 py-0.5 rounded-md font-mono'
-                                            : 'inline-flex items-center gap-1 text-xs font-medium text-ink-600 bg-mist-100 border border-edge-strong px-2.5 py-0.5 rounded-full font-mono'
-                                    }
-                                >
-                                    <span>Jump: {s.transition_jump || 'Unset'}</span>
-                                    {openEditModal && (
-                                        <EditButton
-                                            title="Transition Jump"
-                                            value={s.transition_jump}
-                                            onSave={() =>
-                                                openFieldEdit(
-                                                    'Transition Jump',
-                                                    s.transition_jump,
-                                                    (val) => ({ transition_jump: val })
-                                                )
-                                            }
-                                        />
-                                    )}
-                                </span>
-                            )}
+                            <SceneRowStatusBadges
+                                scene={s}
+                                proseStale={proseStale}
+                                openEditModal={openEditModal}
+                                isStructure={isStructure}
+                                isProactive={isProactive}
+                                vsLabel={vsLabel}
+                                castList={castList}
+                                applyPatch={applyPatch}
+                                openFieldEdit={openFieldEdit}
+                            />
                         </div>
 
                         {Object.keys(allNarrativeModes).length > 0 && (
@@ -499,171 +384,24 @@ export function SceneRow({
                     </div>
                 </div>
 
-                <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 self-end xl:self-auto shrink-0">
-                    {hasProse &&
-                        (() => {
-                            const rawAudioStatus =
-                                typeof getSceneAudioStatus === 'function'
-                                    ? getSceneAudioStatus(seqIdx, si)
-                                    : availableSceneAudioMap?.[`${seqIdx}-${si}`]
-                                      ? 'ready'
-                                      : 'none';
-                            const audioStatus =
-                                typeof rawAudioStatus === 'string'
-                                    ? rawAudioStatus
-                                    : rawAudioStatus?.status || 'none';
-                            const hasSaved = audioStatus !== 'none';
-                            const isStale = audioStatus === 'stale';
-                            return (
-                                <div className="flex items-center gap-1.5">
-                                    {playStoredOrLiveSceneAudio && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                isAnyAudioPlaying && stopAllAudioPlayback
-                                                    ? stopAllAudioPlayback()
-                                                    : playStoredOrLiveSceneAudio(seqIdx, si, {
-                                                          enterReader: true,
-                                                          syncView: true
-                                                      })
-                                            }
-                                            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs hover:shadow-xs transition-all cursor-pointer border ${
-                                                isAnyAudioPlaying
-                                                    ? 'bg-gold-tint hover:bg-gold-tint/80 border-gold-edge text-gold-ink'
-                                                    : isStale
-                                                      ? 'bg-amber-50/90 hover:bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-950/30 dark:border-amber-700/60 dark:text-amber-300'
-                                                      : hasSaved
-                                                        ? 'bg-sage-tint hover:bg-sage-tint-strong border-sage-edge text-sage-800'
-                                                        : 'bg-surface hover:bg-lift border-edge-strong text-ink-700 hover:text-ink-900'
-                                            }`}
-                                            title={
-                                                isAnyAudioPlaying
-                                                    ? 'Pause / Stop playing audio'
-                                                    : isStale
-                                                      ? 'Listen in Reader (saved audio is outdated — prose changed)'
-                                                      : hasSaved
-                                                        ? 'Listen in Reader (saved offline MP3 ready)'
-                                                        : 'Listen in Reader'
-                                            }
-                                        >
-                                            {isAnyAudioPlaying ? (
-                                                <Pause
-                                                    size={12}
-                                                    className="fill-current text-gold-ink"
-                                                />
-                                            ) : (
-                                                <Play
-                                                    size={12}
-                                                    className={`fill-current ${
-                                                        isStale
-                                                            ? 'text-amber-600'
-                                                            : hasSaved
-                                                              ? 'text-sage-700'
-                                                              : 'text-gold-ink'
-                                                    }`}
-                                                />
-                                            )}
-                                            <span className="hidden sm:inline text-[0.6875rem]">
-                                                {isAnyAudioPlaying ? 'Pause' : 'Listen'}
-                                            </span>
-                                        </button>
-                                    )}
-                                    {handleDownloadSceneAudio && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDownloadSceneAudio(seqIdx, si)}
-                                            disabled={isExportingSceneAudio}
-                                            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs hover:shadow-xs transition-all disabled:opacity-40 cursor-pointer border ${
-                                                isStale
-                                                    ? 'bg-amber-50/90 hover:bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-950/30 dark:border-amber-700/60 dark:text-amber-300'
-                                                    : hasSaved
-                                                      ? 'bg-sage-tint hover:bg-sage-tint-strong border-sage-edge text-sage-800'
-                                                      : 'bg-surface hover:bg-lift border-edge-strong text-ink-600 hover:text-ink-900'
-                                            }`}
-                                            title={
-                                                isStale
-                                                    ? 'Download saved MP3 (prose changed since generation — regenerate in Writer to update)'
-                                                    : hasSaved
-                                                      ? 'Download saved Scene MP3'
-                                                      : 'Generate & Download Scene MP3'
-                                            }
-                                        >
-                                            {isExportingSceneAudio ? (
-                                                <Loader2
-                                                    size={12}
-                                                    className="animate-spin text-gold-ink"
-                                                />
-                                            ) : (
-                                                <Download
-                                                    size={12}
-                                                    className={
-                                                        isStale
-                                                            ? 'text-amber-600'
-                                                            : hasSaved
-                                                              ? 'text-sage-700'
-                                                              : 'text-gold-ink'
-                                                    }
-                                                />
-                                            )}
-                                            <span className="text-[0.6875rem] font-mono">
-                                                {isStale ? 'MP3 ↻' : hasSaved ? 'MP3 ✓' : 'MP3'}
-                                            </span>
-                                        </button>
-                                    )}
-                                </div>
-                            );
-                        })()}
-                    {onMoveScene && (
-                        <div className="inline-flex items-center rounded-xl border border-edge-strong bg-surface overflow-hidden">
-                            <button
-                                type="button"
-                                onClick={() => onMoveScene(seqIdx, si, -1)}
-                                disabled={si === 0}
-                                className="p-1.5 text-ink-500 hover:text-ink-900 hover:bg-lift disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                                title="Move Scene Up"
-                            >
-                                <ChevronUp size={13} />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => onMoveScene(seqIdx, si, 1)}
-                                disabled={si >= totalScenes - 1}
-                                className="p-1.5 text-ink-500 hover:text-ink-900 hover:bg-lift disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-l border-edge cursor-pointer"
-                                title="Move Scene Down"
-                            >
-                                <ChevronDown size={13} />
-                            </button>
-                        </div>
-                    )}
-                    {onAddSceneAfter && (
-                        <button
-                            type="button"
-                            onClick={() => onAddSceneAfter(seqIdx, si + 1)}
-                            className="p-1.5 text-ink-600 hover:text-gold-ink bg-surface hover:bg-gold-tint/30 border border-edge-strong rounded-xl transition-colors cursor-pointer"
-                            title="Insert Scene Below"
-                        >
-                            <Plus size={14} />
-                        </button>
-                    )}
-                    <button
-                        onClick={() => openWriter(si)}
-                        className={
-                            isStructure
-                                ? 'text-ink-800 hover:text-ink-900 flex items-center gap-1.5 bg-surface border border-edge-strong hover:border-edge-300 px-3 py-1.5 rounded-xl text-xs font-bold shadow-2xs hover:shadow-xs transition-all cursor-pointer'
-                                : 'bg-surface hover:bg-lift border border-edge-strong text-ink-800 px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer'
-                        }
-                        title="Write Scene"
-                    >
-                        <Edit3 size={13} className="text-gold-ink" /> Write
-                    </button>
-                    <button
-                        onClick={() => handleDeleteScene(seqIdx, si)}
-                        className="text-ink-400 hover:text-blush-600 p-1.5 rounded-lg hover:bg-blush-tint transition-colors cursor-pointer"
-                        title="Delete Scene"
-                    >
-                        <Trash2 size={15} />
-                    </button>
-                </div>
+                <SceneRowActions
+                    sceneIdx={si}
+                    seqIdx={seqIdx}
+                    totalScenes={totalScenes}
+                    onMoveScene={onMoveScene}
+                    onAddSceneAfter={onAddSceneAfter}
+                    handleDeleteScene={handleDeleteScene}
+                    handleDownloadSceneAudio={handleDownloadSceneAudio}
+                    isExportingSceneAudio={isExportingSceneAudio}
+                    hasProse={hasProse}
+                    availableSceneAudioMap={availableSceneAudioMap}
+                    playStoredOrLiveSceneAudio={playStoredOrLiveSceneAudio}
+                    getSceneAudioStatus={getSceneAudioStatus}
+                    isAnyAudioPlaying={isAnyAudioPlaying}
+                    stopAllAudioPlayback={stopAllAudioPlayback}
+                    openWriter={openWriter}
+                    isStructure={isStructure}
+                />
             </div>
             {readIdx !== null && (
                 <SceneReader
