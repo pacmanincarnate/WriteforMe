@@ -32,10 +32,10 @@ import {
     LoreView,
     PipelineView,
     RelationshipsView,
-    SettingsView,
     SetupView,
     OutlineViews
 } from '@/views';
+import { SettingsAreaView } from '@/views/areas/SettingsAreaView';
 import { ReaderAreaView } from '@/views/areas/ReaderAreaView';
 import { WriterAreaView } from '@/views/areas/WriterAreaView';
 
@@ -73,32 +73,21 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 isInitialMountRef: isInitialMount,
                 skipNextIdbHydrationIdRef,
                 initializingStoryId,
-                imageProvider, setImageProvider,
-                imageModel, setImageModel,
+                imageProvider,
                 geminiImageModelsList, setGeminiImageModelsList,
                 openRouterImageModelsList, setOpenRouterImageModelsList,
-                isFetchingImageModels, setIsFetchingImageModels,
-                imageApiKey, setImageApiKey,
-                comfyUrl, setComfyUrl,
-                comfyUnet, setComfyUnet,
-                comfyClip, setComfyClip,
-                comfyVae, setComfyVae,
-                comfyLora, setComfyLora,
-                comfyLoraStrength, setComfyLoraStrength,
-                comfySteps, setComfySteps,
-                comfyCfg, setComfyCfg,
-                comfySampler, setComfySampler,
-                comfyScheduler, setComfyScheduler,
-                comfyTimeoutSec, setComfyTimeoutSec,
-                comfyStatus, setComfyStatus,
-                comfyOptions, setComfyOptions,
+                setIsFetchingImageModels,
+                imageApiKey,
+                comfyUrl,
+                setComfyUnet,
+                setComfyClip,
+                setComfyVae,
+                setComfyStatus,
+                setComfyOptions,
                 comfyRefreshId,
-                customImageStyles, setCustomImageStyles,
                 loadedImages,
                 portraitLoading,
                 loadingCover,
-                newStyleName, setNewStyleName,
-                newStyleDesc, setNewStyleDesc,
                 generateCoverImage,
                 generateCharacterPortrait,
                 uploadCharacterPortrait,
@@ -113,19 +102,8 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 handleUpdateStoryCoverStyle,
                 handleDuplicateStory,
                 handleDeleteLibraryStory,
-                customModes,
                 allNarrativeModes,
                 getModeIcon,
-                editingModeId,
-                newModeId, setNewModeId,
-                newModeContext, setNewModeContext,
-                newModePrompt, setNewModePrompt,
-                newModeIcon,
-                setIsIconPickerOpen,
-                handleStartEditCustomMode,
-                handleCancelEditCustomMode,
-                handleSaveCustomMode,
-                handleDeleteCustomMode,
                 novelIgnoreDraftRule, setNovelIgnoreDraftRule,
                 handleAddNovelIgnoreRule,
                 handleRemoveNovelIgnoreRule,
@@ -181,17 +159,11 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 }
             });
             const {
-                enableReview, setEnableReview,
-                enableStylePolish, setEnableStylePolish,
-                enableAudioDramaDirectionPass, setEnableAudioDramaDirectionPass,
                 apiProvider, setApiProvider,
-                embeddingProvider, setEmbeddingProvider,
                 apiKey, setApiKey,
-                apiTimeout, setApiTimeout,
                 geminiModel, setGeminiModel,
                 openRouterKey, setOpenRouterKey,
                 openRouterModel, setOpenRouterModel,
-                openRouterMaxTokens, setOpenRouterMaxTokens,
                 nanoGptKey, setNanoGptKey,
                 nanoGptModel, setNanoGptModel,
                 anthropicKey, setAnthropicKey,
@@ -200,52 +172,15 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 koboldModel, setKoboldModel,
                 codexUrl, setCodexUrl,
                 codexModel, setCodexModel,
-                codexModelsList,
-                codexStatus,
-                codexEmbeddingStatus,
                 claudeUrl, setClaudeUrl,
                 claudeModel, setClaudeModel,
-                claudeModelsList,
-                claudeStatus,
-                savedModels,
-                koboldStatus,
-                koboldLoadedModel,
-                koboldError,
                 devProvider, setDevProvider,
                 devModel, setDevModel,
                 reviewProvider, setReviewProvider,
                 reviewModel, setReviewModel,
                 proseProvider, setProseProvider,
                 proseModel, setProseModel,
-                modelSearchQuery, setModelSearchQuery,
-                isSearchingModels,
-                searchResults,
-                isModelDropdownOpen, setIsModelDropdownOpen,
-                reviewModelSearchQuery, setReviewModelSearchQuery,
-                isSearchingReviewModels,
-                reviewSearchResults,
-                isReviewModelDropdownOpen, setIsReviewModelDropdownOpen,
-                proseModelSearchQuery, setProseModelSearchQuery,
-                isSearchingProseModels,
-                proseSearchResults,
-                isProseModelDropdownOpen, setIsProseModelDropdownOpen,
-                setEnableThinkingAct,
-                setEnableThinkingScene,
-                setEnableThinkingWriting,
-                thinkingBudgetStoryArc, setThinkingBudgetStoryArc,
-                thinkingBudgetAct, setThinkingBudgetAct,
-                thinkingBudgetScene, setThinkingBudgetScene,
-                thinkingBudgetWriting, setThinkingBudgetWriting,
                 getDefaultModelForProvider,
-                getEffectiveModelConfig,
-                saveModel,
-                deleteModel,
-                fetchGeminiImageModels,
-                fetchOpenRouterImageModels,
-                refreshCodexModels,
-                refreshClaudeModels,
-                refreshComfyInfo,
-                handleCatalogRefresh,
                 callAI,
                 selectedRel, setSelectedRel,
                 matrixScroll, matrixScrollRef, measureMatrixScroll, selectMatrixRelationship,
@@ -308,26 +243,12 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 selectedSequence, setSelectedSequence, selectedScene, setSelectedScene,
                 promptLog, setPromptLog, currentPipelineStep,
                 view, setView, viewRef,
-                enableNarrativeLenses, setEnableNarrativeLenses,
+                enableNarrativeLenses,
                 bannedPhrases,
-                slopConfig, setSlopConfig,
-                newBannedPhraseInput, setNewBannedPhraseInput,
-                slopSearchQuery, setSlopSearchQuery,
-                expandedSlopGroups, setExpandedSlopGroups,
-                expandedSlopCategories, setExpandedSlopCategories,
-                newCategoryItemInputs, setNewCategoryItemInputs,
-                handleAddBannedPhrase,
-                handleSetSlopCategorySeverity,
-                handleAddSlopCategoryItem,
-                handleRemoveSlopCategoryItem,
-                handleResetSlopConfig,
-                handleImportSlopJson,
-                handleExportSlopJson,
+                slopConfig,
                 archetypeOptions, setArchetypeOptions,
-                theme, setTheme, toggleTheme,
-                settingsTab, setSettingsTab,
-                showAdvancedModelRouting, setShowAdvancedModelRouting,
-                showOtherApiKeys, setShowOtherApiKeys,
+                theme, toggleTheme,
+                setSettingsTab,
                 isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
                 collapsedActs,
                 toggleAct,
@@ -397,17 +318,11 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 jumpToReaderScene, enterReaderMode
             });
             const {
-                audioDramaSettings,
-                updateAudioDramaSetting,
                 isAuditioningVoice,
                 commitVoiceEditUpdate,
                 stopAllAudioPlayback, testAuditionCharacterVoice,
-                handleRerollCharacterSeed, handleRerollNarratorSeed,
-                handleEditNarratorVoiceProfile, handleEditNarratorSeed,
-                handleEditCharacterVoiceProfile, handleEditCharacterSeed,
-                handleEditNarratorReferenceText, handleResetNarratorReferenceText,
-                handleEditCharacterReferenceText, handleResetCharacterReferenceText,
-                handleResetAllVoiceAndAudioCaches,
+                handleRerollCharacterSeed,
+                handleResetCharacterReferenceText,
                 availableSceneAudioMap,
                 availableSequenceAudioMap,
                 getSceneProseText,
@@ -419,7 +334,6 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 handleDownloadSequenceAudio, handleDownloadStoryAudio,
                 handleToggleAudioAutopilot,
                 isAnyAudioPlaying,
-                ttsActiveDevice,
                 ttsIsMiniPlayerVisible,
                 playSceneAudio, playStoredOrLiveSceneAudio,
                 novelProgress, audioProgress
@@ -461,8 +375,8 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 revertHarnessTransaction, revertAllHarnessTransactions,
                 initStory, startNextBook, generateStoryArc,
                 fillEmptyScenes, generateActsAndSequences, ingestLore, ingestLoreBatch,
-                rebuildRagIndex, handleResetStoryStage, handleDeleteStory,
-                handleExport, handleExportAudioDramaTxt, handleExportEpub,
+                rebuildRagIndex, handleResetStoryStage,
+                handleExportAudioDramaTxt, handleExportEpub,
                 handleExportMarkdown, handleExportPdf, handleImport,
                 rebuildStorySoFar, generateSequences,
                 generateScenes, writeSceneProse,
@@ -545,12 +459,7 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
             // new story initialization, and pipeline control from Antigravity.
             // ─────────────────────────────────────────────────────────────────────────────
 
-            const {
-                isMcpConnected,
-                enableMcpBridge,
-                setEnableMcpBridge,
-                setMcpRetryTrigger
-            } = useMcpBridge({
+            const mcpBridge = useMcpBridge({
                 state: {
                     story: storyFor(story),
                     activeStoryId,
@@ -628,6 +537,9 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 },
                 storyStore: handOff(storyStore)
             });
+            const {
+                isMcpConnected,
+            } = mcpBridge;
 
 
             return (
@@ -1118,225 +1030,14 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                                 />
                             )}
 
-                            <SettingsView
-                                view={view}
-                                settingsTab={settingsTab}
-                                setSettingsTab={setSettingsTab}
-                                devProvider={devProvider}
-                                setDevProvider={setDevProvider}
-                                setApiProvider={setApiProvider}
-                                devModel={devModel}
-                                setDevModel={setDevModel}
-                                apiKey={apiKey}
-                                setApiKey={setApiKey}
-                                geminiModel={geminiModel}
-                                setGeminiModel={setGeminiModel}
-                                openRouterKey={openRouterKey}
-                                setOpenRouterKey={setOpenRouterKey}
-                                openRouterModel={openRouterModel}
-                                setOpenRouterModel={setOpenRouterModel}
-                                openRouterMaxTokens={openRouterMaxTokens}
-                                setOpenRouterMaxTokens={setOpenRouterMaxTokens}
-                                nanoGptKey={nanoGptKey}
-                                setNanoGptKey={setNanoGptKey}
-                                nanoGptModel={nanoGptModel}
-                                setNanoGptModel={setNanoGptModel}
-                                anthropicKey={anthropicKey}
-                                setAnthropicKey={setAnthropicKey}
-                                anthropicModel={anthropicModel}
-                                setAnthropicModel={setAnthropicModel}
-                                koboldUrl={koboldUrl}
-                                setKoboldUrl={setKoboldUrl}
-                                koboldModel={koboldModel}
-                                setKoboldModel={setKoboldModel}
-                                koboldStatus={koboldStatus}
-                                koboldError={koboldError}
-                                koboldLoadedModel={koboldLoadedModel}
-                                codexUrl={codexUrl}
-                                setCodexUrl={setCodexUrl}
-                                codexModel={codexModel}
-                                setCodexModel={setCodexModel}
-                                codexModelsList={codexModelsList}
-                                codexStatus={codexStatus}
-                                codexEmbeddingStatus={codexEmbeddingStatus}
-                                refreshCodexModels={refreshCodexModels}
-                                claudeUrl={claudeUrl}
-                                setClaudeUrl={setClaudeUrl}
-                                claudeModel={claudeModel}
-                                setClaudeModel={setClaudeModel}
-                                claudeModelsList={claudeModelsList}
-                                claudeStatus={claudeStatus}
-                                refreshClaudeModels={refreshClaudeModels}
-                                showOtherApiKeys={showOtherApiKeys}
-                                setShowOtherApiKeys={setShowOtherApiKeys}
-                                savedModels={savedModels}
-                                saveModel={saveModel}
-                                deleteModel={deleteModel}
-                                modelSearchQuery={modelSearchQuery}
-                                setModelSearchQuery={setModelSearchQuery}
-                                isSearchingModels={isSearchingModels}
-                                searchResults={handOff(searchResults)}
-                                isModelDropdownOpen={isModelDropdownOpen}
-                                setIsModelDropdownOpen={setIsModelDropdownOpen}
-                                showAdvancedModelRouting={showAdvancedModelRouting}
-                                setShowAdvancedModelRouting={setShowAdvancedModelRouting}
-                                getEffectiveModelConfig={getEffectiveModelConfig}
-                                reviewProvider={reviewProvider}
-                                setReviewProvider={setReviewProvider}
-                                reviewModel={reviewModel}
-                                setReviewModel={setReviewModel}
-                                reviewModelSearchQuery={reviewModelSearchQuery}
-                                setReviewModelSearchQuery={setReviewModelSearchQuery}
-                                isSearchingReviewModels={isSearchingReviewModels}
-                                reviewSearchResults={handOff(reviewSearchResults)}
-                                isReviewModelDropdownOpen={isReviewModelDropdownOpen}
-                                setIsReviewModelDropdownOpen={setIsReviewModelDropdownOpen}
-                                proseProvider={proseProvider}
-                                setProseProvider={setProseProvider}
-                                proseModel={proseModel}
-                                setProseModel={setProseModel}
-                                proseModelSearchQuery={proseModelSearchQuery}
-                                setProseModelSearchQuery={setProseModelSearchQuery}
-                                isSearchingProseModels={isSearchingProseModels}
-                                proseSearchResults={handOff(proseSearchResults)}
-                                isProseModelDropdownOpen={isProseModelDropdownOpen}
-                                setIsProseModelDropdownOpen={setIsProseModelDropdownOpen}
-                                handleCatalogRefresh={handleCatalogRefresh}
-                                embeddingProvider={embeddingProvider}
-                                setEmbeddingProvider={setEmbeddingProvider}
-                                apiTimeout={apiTimeout}
-                                setApiTimeout={setApiTimeout}
-                                imageProvider={imageProvider}
-                                setImageProvider={setImageProvider}
-                                imageModel={imageModel}
-                                setImageModel={setImageModel}
-                                imageApiKey={imageApiKey}
-                                setImageApiKey={setImageApiKey}
-                                geminiImageModelsList={geminiImageModelsList}
-                                fetchGeminiImageModels={handOff(fetchGeminiImageModels)}
-                                openRouterImageModelsList={openRouterImageModelsList}
-                                fetchOpenRouterImageModels={fetchOpenRouterImageModels}
-                                isFetchingImageModels={isFetchingImageModels}
-                                comfyUrl={comfyUrl}
-                                setComfyUrl={setComfyUrl}
-                                comfyRefreshId={comfyRefreshId}
-                                comfyStatus={comfyStatus}
-                                comfyOptions={comfyOptions}
-                                refreshComfyInfo={refreshComfyInfo}
-                                comfyUnet={comfyUnet}
-                                setComfyUnet={setComfyUnet}
-                                comfyClip={comfyClip}
-                                setComfyClip={setComfyClip}
-                                comfyVae={comfyVae}
-                                setComfyVae={setComfyVae}
-                                comfyLora={comfyLora}
-                                setComfyLora={setComfyLora}
-                                comfySampler={comfySampler}
-                                setComfySampler={setComfySampler}
-                                comfyScheduler={comfyScheduler}
-                                setComfyScheduler={setComfyScheduler}
-                                comfyLoraStrength={comfyLoraStrength}
-                                setComfyLoraStrength={setComfyLoraStrength}
-                                comfySteps={comfySteps}
-                                setComfySteps={setComfySteps}
-                                comfyCfg={comfyCfg}
-                                setComfyCfg={setComfyCfg}
-                                comfyTimeoutSec={comfyTimeoutSec}
-                                setComfyTimeoutSec={setComfyTimeoutSec}
-                                enableMcpBridge={enableMcpBridge}
-                                setEnableMcpBridge={setEnableMcpBridge}
-                                isMcpConnected={isMcpConnected}
-                                setMcpRetryTrigger={setMcpRetryTrigger}
-                                enableReview={enableReview}
-                                setEnableReview={setEnableReview}
-                                enableStylePolish={enableStylePolish}
-                                setEnableStylePolish={setEnableStylePolish}
-                                enableAudioDramaDirectionPass={enableAudioDramaDirectionPass}
-                                setEnableAudioDramaDirectionPass={setEnableAudioDramaDirectionPass}
-                                enableEditorialHarnessAutopilot={enableEditorialHarnessAutopilot}
-                                setEnableEditorialHarnessAutopilot={setEnableEditorialHarnessAutopilot}
-                                thinkingBudgetStoryArc={thinkingBudgetStoryArc}
-                                setThinkingBudgetStoryArc={setThinkingBudgetStoryArc}
-                                thinkingBudgetAct={thinkingBudgetAct}
-                                setThinkingBudgetAct={setThinkingBudgetAct}
-                                setEnableThinkingAct={setEnableThinkingAct}
-                                thinkingBudgetScene={thinkingBudgetScene}
-                                setThinkingBudgetScene={setThinkingBudgetScene}
-                                setEnableThinkingScene={setEnableThinkingScene}
-                                thinkingBudgetWriting={thinkingBudgetWriting}
-                                setThinkingBudgetWriting={setThinkingBudgetWriting}
-                                setEnableThinkingWriting={setEnableThinkingWriting}
-                                enableNarrativeLenses={enableNarrativeLenses}
-                                setEnableNarrativeLenses={setEnableNarrativeLenses}
-                                customModes={handOff(customModes)}
-                                editingModeId={editingModeId}
-                                newModeId={newModeId}
-                                setNewModeId={setNewModeId}
-                                newModeContext={newModeContext}
-                                setNewModeContext={setNewModeContext}
-                                newModeIcon={newModeIcon}
-                                newModePrompt={newModePrompt}
-                                setNewModePrompt={setNewModePrompt}
-                                setIsIconPickerOpen={setIsIconPickerOpen}
-                                handleStartEditCustomMode={handOff(handleStartEditCustomMode)}
-                                handleDeleteCustomMode={handleDeleteCustomMode}
-                                handleSaveCustomMode={handleSaveCustomMode}
-                                handleCancelEditCustomMode={handleCancelEditCustomMode}
-                                slopConfig={slopConfig}
-                                setSlopConfig={setSlopConfig}
-                                bannedPhrases={bannedPhrases}
-                                slopSearchQuery={slopSearchQuery}
-                                setSlopSearchQuery={setSlopSearchQuery}
-                                expandedSlopGroups={expandedSlopGroups}
-                                setExpandedSlopGroups={setExpandedSlopGroups}
-                                expandedSlopCategories={expandedSlopCategories}
-                                setExpandedSlopCategories={setExpandedSlopCategories}
-                                newBannedPhraseInput={newBannedPhraseInput}
-                                setNewBannedPhraseInput={setNewBannedPhraseInput}
-                                newCategoryItemInputs={newCategoryItemInputs}
-                                setNewCategoryItemInputs={setNewCategoryItemInputs}
-                                handleSetSlopCategorySeverity={handleSetSlopCategorySeverity}
-                                handleAddBannedPhrase={handleAddBannedPhrase}
-                                handleAddSlopCategoryItem={handleAddSlopCategoryItem}
-                                handleRemoveSlopCategoryItem={handleRemoveSlopCategoryItem}
-                                handleImportSlopJson={handleImportSlopJson}
-                                handleExportSlopJson={handleExportSlopJson}
-                                handleResetSlopConfig={handleResetSlopConfig}
-                                requestConfirm={requestConfirm}
-                                story={story}
-                                setStory={setStory}
-                                audioDramaSettings={audioDramaSettings}
-                                updateAudioDramaSetting={updateAudioDramaSetting}
-                                ttsActiveDevice={handOff(ttsActiveDevice)}
-                                isAuditioningVoice={isAuditioningVoice}
-                                isAnyAudioPlaying={isAnyAudioPlaying}
-                                stopAllAudioPlayback={stopAllAudioPlayback}
-                                testAuditionCharacterVoice={testAuditionCharacterVoice}
-                                handleResetAllVoiceAndAudioCaches={handleResetAllVoiceAndAudioCaches}
-                                handleEditNarratorSeed={handleEditNarratorSeed}
-                                handleRerollNarratorSeed={handleRerollNarratorSeed}
-                                handleEditNarratorVoiceProfile={handleEditNarratorVoiceProfile}
-                                handleEditNarratorReferenceText={handleEditNarratorReferenceText}
-                                handleResetNarratorReferenceText={handleResetNarratorReferenceText}
-                                handleEditCharacterSeed={handleEditCharacterSeed}
-                                handleRerollCharacterSeed={handleRerollCharacterSeed}
-                                handleEditCharacterVoiceProfile={handleEditCharacterVoiceProfile}
-                                handleEditCharacterReferenceText={handleEditCharacterReferenceText}
-                                handleResetCharacterReferenceText={handleResetCharacterReferenceText}
-                                theme={theme}
-                                setTheme={setTheme}
-                                customImageStyles={customImageStyles}
-                                setCustomImageStyles={setCustomImageStyles}
-                                newStyleName={newStyleName}
-                                setNewStyleName={setNewStyleName}
-                                newStyleDesc={newStyleDesc}
-                                setNewStyleDesc={setNewStyleDesc}
-                                availableSceneAudioMap={availableSceneAudioMap}
-                                loading={loading}
-                                handleExport={handleExport}
-                                handleResetStoryStage={handOff(handleResetStoryStage)}
-                                handleDeleteStory={handleDeleteStory}
-                                showToast={showToast}
+                            <SettingsAreaView
+                                storyDomain={storyDomain}
+                                pipelineDomain={pipelineDomain}
+                                shellDomain={shellDomain}
+                                audioDomain={audioDomain}
+                                orchestrationDomain={orchestrationDomain}
+                                generation={generation}
+                                mcpBridge={mcpBridge}
                             />
                         </main>
                         {/* TOAST NOTIFICATION */}
