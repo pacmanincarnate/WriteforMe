@@ -11,7 +11,6 @@ import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManusc
 
 
 
-import { copyVerboseLogToClipboard } from '@/services/browser';
 
 import {
     diskSettingsVault,
@@ -23,18 +22,18 @@ import { BackToTop, ToastNotification, StudioSidebar, StudioHeader } from '@/com
 import { AppModalsHost } from '@/components/modals/AppModalsHost';
 import {
     CastView,
-    DashboardView,
-    DirectiveView,
     EditorialView,
     InspectorView,
     LibraryView,
     LogsView,
     LoreView,
-    PipelineView,
     RelationshipsView,
-    SetupView,
-    OutlineViews
+    SetupView
 } from '@/views';
+import { DashboardAreaView } from '@/views/areas/DashboardAreaView';
+import { DirectiveAreaView } from '@/views/areas/DirectiveAreaView';
+import { PipelineAreaView } from '@/views/areas/PipelineAreaView';
+import { StructureAreaView } from '@/views/areas/StructureAreaView';
 import { SettingsAreaView } from '@/views/areas/SettingsAreaView';
 import { ReaderAreaView } from '@/views/areas/ReaderAreaView';
 import { WriterAreaView } from '@/views/areas/WriterAreaView';
@@ -87,13 +86,9 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 comfyRefreshId,
                 loadedImages,
                 portraitLoading,
-                loadingCover,
-                generateCoverImage,
                 generateCharacterPortrait,
                 uploadCharacterPortrait,
                 removeCharacterPortrait,
-                deleteCoverImage,
-                handleCoverUpload,
                 libraryStories,
                 libraryCovers,
                 libraryAudioCounts,
@@ -102,8 +97,6 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 handleUpdateStoryCoverStyle,
                 handleDuplicateStory,
                 handleDeleteLibraryStory,
-                allNarrativeModes,
-                getModeIcon,
                 novelIgnoreDraftRule, setNovelIgnoreDraftRule,
                 handleAddNovelIgnoreRule,
                 handleRemoveNovelIgnoreRule,
@@ -121,18 +114,7 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 filteredLore, paginatedLore, totalLorePages,
                 isDraggingSetupLore, setIsDraggingSetupLore,
                 isDraggingLoreTab, setIsDraggingLoreTab,
-                expandedSequences, toggleSequence, toggleAllSequencesInAct,
-                epistemicViewTab, setEpistemicViewTab,
-                epistemicScrubberCoord, setEpistemicScrubberCoord,
-                epistemicFilterChar, setEpistemicFilterChar,
-                epistemicSearchQuery, setEpistemicSearchQuery,
-                setEditingPropModal,
-                setEditingBeliefModal,
-                handleDeleteProposition,
-                handleInvalidateBelief,
                 callAIRef, llmKeysRef, getLlmKeys,
-                handleDeleteScene,
-                updateSceneBlueprint, handleAddScene, handleMoveScene,
                 handleDeleteLore,
                 handleSelectLibraryStory,
             } = storyDomain;
@@ -185,20 +167,6 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 selectedRel, setSelectedRel,
                 matrixScroll, matrixScrollRef, measureMatrixScroll, selectMatrixRelationship,
                 matrixView, setMatrixView,
-                directiveInput, setDirectiveInput,
-                directivePlan, setDirectivePlan,
-                isPlanningDirective,
-                directivePlanPhase,
-                directiveUndoSnapshot, setDirectiveUndoSnapshot,
-                isExecutingDirective,
-                directiveExecutionLogs, setDirectiveExecutionLogs,
-                directiveProgress,
-                protectWrittenProse, setProtectWrittenProse,
-                cascadeSceneChanges, setCascadeSceneChanges,
-                verifyDirectiveEdits, setVerifyDirectiveEdits,
-                directiveRefinement, setDirectiveRefinement,
-                directivePlanHistory, setDirectivePlanHistory,
-                expandedDirectiveActions, setExpandedDirectiveActions,
                 isRunningEditorialHarness,
                 editorialHarnessPhase,
                 editorialHarnessProgress,
@@ -215,9 +183,7 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 ragTestResults,
                 ragTestLoading,
                 vectorStore, embeddingService,
-                handleRagTest, restorePreviousDirectivePlan,
-                handleUpdateActionField, handleUpdateActionDetail, handleUpdateAppliedEdit,
-                handleToggleDirectiveActionSkip, handleRemoveDirectiveAction, handleAddManualDirectiveAction, handleUndoSurgicalEdit
+                handleRagTest,
             } = pipelineDomain;
             callAIRef.current = callAI;
             llmKeysRef.current = { apiKey, openRouterKey };
@@ -241,18 +207,15 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 hasAvailableUpdate,
                 checkForUpdates,
                 selectedSequence, setSelectedSequence, selectedScene, setSelectedScene,
-                promptLog, setPromptLog, currentPipelineStep,
+                promptLog, setPromptLog,
                 view, setView, viewRef,
-                enableNarrativeLenses,
                 bannedPhrases,
                 slopConfig,
                 archetypeOptions, setArchetypeOptions,
                 theme, toggleTheme,
-                setSettingsTab,
                 isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
                 collapsedActs,
                 toggleAct,
-                activeActTab, setActiveActTab,
                 toggleContinuousAutopilot,
                 inputTitle, setInputTitle,
                 inputConcept, setInputConcept,
@@ -265,9 +228,7 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 inputSerial, setInputSerial,
                 inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset, inputStoryForm, setInputStoryForm,
                 resetSetupDraftFields,
-                inspectedStepId, setInspectedStepId,
-                pipelineViewMode, setPipelineViewMode,
-                pipelineDisplayMode, setPipelineDisplayMode,
+                setPipelineDisplayMode,
                 activePipelineWork, setActivePipelineWork,
                 audioAutopilotProgress, setAudioAutopilotProgress,
                 logFilter, setLogFilter,
@@ -291,7 +252,6 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
             });
             const {
                 readerSettings, readerSettingsRef, updateReaderSetting,
-                readingProgress,
                 visibleScrollSceneRef,
                 flatStoryScenesRef,
                 jumpToReaderScene,
@@ -323,19 +283,13 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 stopAllAudioPlayback, testAuditionCharacterVoice,
                 handleRerollCharacterSeed,
                 handleResetCharacterReferenceText,
-                availableSceneAudioMap,
-                availableSequenceAudioMap,
                 getSceneProseText,
                 getSceneAudioStatus, storyAudioSummary,
-                isExportingSceneAudio, isExportingSequenceAudio, isExportingStoryAudio,
                 isAudioAutopilotRunning,
                 isAudioAutopilotQueued,
-                handleDownloadSceneAudio,
-                handleDownloadSequenceAudio, handleDownloadStoryAudio,
                 handleToggleAudioAutopilot,
                 isAnyAudioPlaying,
                 ttsIsMiniPlayerVisible,
-                playSceneAudio, playStoredOrLiveSceneAudio,
                 novelProgress, audioProgress
             } = audioDomain;
 
@@ -369,16 +323,14 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                 clearSetupDraft
             });
             const {
-                retroactivelyInjectClue, handleFixDirectiveReview,
-                handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
+                handleBuildWorld,
                 runAutonomousEditorialHarness, executeSingleHarnessTransaction,
                 revertHarnessTransaction, revertAllHarnessTransactions,
-                initStory, startNextBook, generateStoryArc,
-                fillEmptyScenes, generateActsAndSequences, ingestLore, ingestLoreBatch,
-                rebuildRagIndex, handleResetStoryStage,
-                handleExportAudioDramaTxt, handleExportEpub,
-                handleExportMarkdown, handleExportPdf, handleImport,
-                rebuildStorySoFar, generateSequences,
+                initStory, generateStoryArc,
+                generateActsAndSequences, ingestLore, ingestLoreBatch,
+                rebuildRagIndex,
+                handleImport,
+                generateSequences,
                 generateScenes, writeSceneProse,
                 handleAutopilot, runContinuousAutopilotStep,
             } = orchestrationDomain;
@@ -650,66 +602,16 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                                 />
                             )}
 
-                            {view === 'dashboard' && (
-                                <DashboardView
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    theme={theme}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    loadedImages={loadedImages}
-                                    loadingCover={loadingCover}
+{view === 'dashboard' && (
+                                <DashboardAreaView
+                                    storyDomain={storyDomain}
+                                    pipelineDomain={pipelineDomain}
+                                    shellDomain={shellDomain}
+                                    readerDomain={readerDomain}
+                                    audioDomain={audioDomain}
+                                    orchestrationDomain={orchestrationDomain}
+                                    generation={generation}
                                     coverUploadInputRef={coverUploadInputRef}
-                                    generateCoverImage={generateCoverImage}
-                                    handleCoverUpload={handleCoverUpload}
-                                    deleteCoverImage={deleteCoverImage}
-                                    storyAudioSummary={storyAudioSummary}
-                                    availableSceneAudioMap={availableSceneAudioMap}
-                                    readingProgress={handOff(readingProgress)}
-                                    enterReaderMode={enterReaderMode}
-                                    loading={loading}
-                                    loadingStep={loadingStep}
-                                    initializingStoryId={initializingStoryId}
-                                    continuousAutopilot={continuousAutopilot}
-                                    isRunningEditorialHarness={isRunningEditorialHarness}
-                                    setEditorialScopeSceneId={setEditorialScopeSceneId}
-                                    runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
-                                    handleExportEpub={handleExportEpub}
-                                    handleDownloadStoryAudio={handleDownloadStoryAudio}
-                                    handleExportAudioDramaTxt={handleExportAudioDramaTxt}
-                                    handleExportMarkdown={handleExportMarkdown}
-                                    handleExportPdf={handleExportPdf}
-                                    isExportingStoryAudio={isExportingStoryAudio}
-                                    isExportingSequenceAudio={isExportingSequenceAudio}
-                                    isExportingSceneAudio={isExportingSceneAudio}
-                                    isAudioAutopilotRunning={isAudioAutopilotRunning}
-                                    isAudioAutopilotQueued={isAudioAutopilotQueued}
-                                    handleToggleAudioAutopilot={handleToggleAudioAutopilot}
-                                    handleResetStoryStage={handleResetStoryStage}
-                                    initStory={handOff(initStory)}
-                                    generateStoryArc={handOff(generateStoryArc)}
-                                    rebuildStorySoFar={rebuildStorySoFar}
-                                    startNextBook={startNextBook}
-                                    epistemicViewTab={epistemicViewTab}
-                                    setEpistemicViewTab={setEpistemicViewTab}
-                                    epistemicScrubberCoord={epistemicScrubberCoord}
-                                    setEpistemicScrubberCoord={setEpistemicScrubberCoord}
-                                    epistemicFilterChar={epistemicFilterChar}
-                                    setEpistemicFilterChar={setEpistemicFilterChar}
-                                    epistemicSearchQuery={epistemicSearchQuery}
-                                    setEpistemicSearchQuery={setEpistemicSearchQuery}
-                                    setEditingPropModal={handOff(setEditingPropModal)}
-                                    setEditingBeliefModal={handOff(setEditingBeliefModal)}
-                                    handleDeleteProposition={handleDeleteProposition}
-                                    handleInvalidateBelief={handOff(handleInvalidateBelief)}
-                                    retroactivelyInjectClue={handOff(retroactivelyInjectClue)}
-                                    openEditModal={openEditModal}
-                                    openFormModal={handOff(openFormModal)}
-                                    requestConfirm={requestConfirm}
-                                    showToast={showToast}
                                 />
                             )}
 
@@ -800,52 +702,12 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                                 />
                             )}
 
-                            {view === 'directive' && (
-                                <DirectiveView
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    allNarrativeModes={allNarrativeModes}
-                                    directiveInput={directiveInput}
-                                    setDirectiveInput={setDirectiveInput}
-                                    protectWrittenProse={protectWrittenProse}
-                                    setProtectWrittenProse={setProtectWrittenProse}
-                                    cascadeSceneChanges={cascadeSceneChanges}
-                                    setCascadeSceneChanges={setCascadeSceneChanges}
-                                    verifyDirectiveEdits={verifyDirectiveEdits}
-                                    setVerifyDirectiveEdits={setVerifyDirectiveEdits}
-                                    isPlanningDirective={isPlanningDirective}
-                                    isExecutingDirective={isExecutingDirective}
-                                    directivePlanPhase={handOff(directivePlanPhase)}
-                                    directivePlan={handOff(directivePlan)}
-                                    setDirectivePlan={handOff(setDirectivePlan)}
-                                    directivePlanHistory={handOff(directivePlanHistory)}
-                                    setDirectivePlanHistory={handOff(setDirectivePlanHistory)}
-                                    directiveRefinement={directiveRefinement}
-                                    setDirectiveRefinement={setDirectiveRefinement}
-                                    expandedDirectiveActions={expandedDirectiveActions}
-                                    setExpandedDirectiveActions={setExpandedDirectiveActions}
-                                    directiveExecutionLogs={handOff(directiveExecutionLogs)}
-                                    setDirectiveExecutionLogs={handOff(setDirectiveExecutionLogs)}
-                                    directiveProgress={directiveProgress}
-                                    directiveUndoSnapshot={handOff(directiveUndoSnapshot)}
-                                    setDirectiveUndoSnapshot={setDirectiveUndoSnapshot}
-                                    runDirectivePlanner={runDirectivePlanner}
-                                    restorePreviousDirectivePlan={restorePreviousDirectivePlan}
-                                    executeDirectivePlan={handOff(executeDirectivePlan)}
-                                    handleAddManualDirectiveAction={handleAddManualDirectiveAction}
-                                    handleToggleDirectiveActionSkip={handleToggleDirectiveActionSkip}
-                                    handleRemoveDirectiveAction={handleRemoveDirectiveAction}
-                                    handleUpdateActionField={handleUpdateActionField}
-                                    handleUpdateActionDetail={handleUpdateActionDetail}
-                                    handleUpdateAppliedEdit={handleUpdateAppliedEdit}
-                                    handleUndoSurgicalEdit={handleUndoSurgicalEdit}
-                                    handleFixDirectiveReview={handleFixDirectiveReview}
-                                    showToast={showToast}
+{view === 'directive' && (
+                                <DirectiveAreaView
+                                    storyDomain={storyDomain}
+                                    pipelineDomain={pipelineDomain}
+                                    shellDomain={shellDomain}
+                                    orchestrationDomain={orchestrationDomain}
                                 />
                             )}
 
@@ -888,51 +750,15 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                             )}
 
                             {(view === 'structure' || view === 'board' || view === 'sequence_dashboard' || view === 'chapter_dashboard') && (
-                                <OutlineViews
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    setSelectedSequence={setSelectedSequence}
-                                    selectedScene={selectedScene}
-                                    setSelectedScene={setSelectedScene}
-                                    activeActTab={activeActTab}
-                                    setActiveActTab={setActiveActTab}
-                                    expandedSequences={expandedSequences}
-                                    toggleSequence={toggleSequence}
-                                    toggleAllSequencesInAct={toggleAllSequencesInAct}
-                                    loading={loading}
-                                    enableNarrativeLenses={enableNarrativeLenses}
-                                    allNarrativeModes={allNarrativeModes}
-                                    getModeIcon={getModeIcon}
-                                    getSceneProseText={handOff(getSceneProseText)}
-                                    getSceneAudioStatus={getSceneAudioStatus}
-                                    availableSceneAudioMap={availableSceneAudioMap}
-                                    availableSequenceAudioMap={availableSequenceAudioMap}
-                                    isAnyAudioPlaying={isAnyAudioPlaying}
-                                    isExportingSceneAudio={isExportingSceneAudio}
-                                    isExportingSequenceAudio={isExportingSequenceAudio}
-                                    isExportingStoryAudio={isExportingStoryAudio}
-                                    enterReaderMode={enterReaderMode}
-                                    generateActsAndSequences={handOff(generateActsAndSequences)}
-                                    fillEmptyScenes={fillEmptyScenes}
-                                    handleResetStoryStage={handleResetStoryStage}
-                                    handleAddScene={handleAddScene}
-                                    handleDeleteScene={handleDeleteScene}
-                                    handleMoveScene={handleMoveScene}
-                                    handleDownloadSceneAudio={handleDownloadSceneAudio}
-                                    handleDownloadSequenceAudio={handleDownloadSequenceAudio}
-                                    playSceneAudio={playSceneAudio}
-                                    playStoredOrLiveSceneAudio={playStoredOrLiveSceneAudio}
-                                    stopAllAudioPlayback={stopAllAudioPlayback}
-                                    requestConfirm={requestConfirm}
+                                <StructureAreaView
+                                    storyDomain={storyDomain}
+                                    shellDomain={shellDomain}
+                                    readerDomain={readerDomain}
+                                    audioDomain={audioDomain}
+                                    orchestrationDomain={orchestrationDomain}
+                                    generation={generation}
                                     requestSceneWeaving={requestSceneWeaving}
                                     requestSequenceWeaving={requestSequenceWeaving}
-                                    updateSceneBlueprint={updateSceneBlueprint}
-                                    openEditModal={openEditModal}
-                                    showToast={showToast}
                                 />
                             )}
 
@@ -958,40 +784,13 @@ import { WriterAreaView } from '@/views/areas/WriterAreaView';
                                 />
                             )}
 
-                            <PipelineView
-                                view={view}
-                                setView={setView}
-                                story={story}
-                                setSelectedSequence={setSelectedSequence}
-                                setSelectedScene={setSelectedScene}
-                                setSettingsTab={setSettingsTab}
-                                loading={loading}
-                                loadingStep={loadingStep}
-                                currentPipelineStep={currentPipelineStep}
-                                inspectedStepId={handOff(inspectedStepId)}
-                                setInspectedStepId={handOff(setInspectedStepId)}
-                                pipelineViewMode={pipelineViewMode}
-                                setPipelineViewMode={setPipelineViewMode}
-                                pipelineDisplayMode={pipelineDisplayMode}
-                                setPipelineDisplayMode={setPipelineDisplayMode}
-                                activePipelineWork={handOff(activePipelineWork)}
-                                promptLog={handOff(promptLog)}
-                                continuousAutopilot={continuousAutopilot}
-                                handleAutopilot={handleAutopilot}
-                                toggleContinuousAutopilot={toggleContinuousAutopilot}
-                                novelProgress={novelProgress}
-                                audioProgress={handOff(audioProgress)}
-                                isAudioAutopilotRunning={isAudioAutopilotRunning}
-                                isAudioAutopilotQueued={isAudioAutopilotQueued}
-                                audioAutopilotProgress={handOff(audioAutopilotProgress)}
-                                handleToggleAudioAutopilot={handleToggleAudioAutopilot}
-                                isAnyAudioPlaying={isAnyAudioPlaying}
-                                playSceneAudio={playSceneAudio}
-                                stopAllAudioPlayback={stopAllAudioPlayback}
-                                enterReaderMode={enterReaderMode}
-                                openLogDetailModal={openLogDetailModal}
-                                copyVerboseLogToClipboard={copyVerboseLogToClipboard}
-                                showToast={showToast}
+                            <PipelineAreaView
+                                storyDomain={storyDomain}
+                                shellDomain={shellDomain}
+                                readerDomain={readerDomain}
+                                audioDomain={audioDomain}
+                                orchestrationDomain={orchestrationDomain}
+                                generation={generation}
                             />
 
                             {view === 'inspector' && (
