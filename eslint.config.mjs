@@ -86,7 +86,6 @@ export default tseslint.config(
         // (rule off) until their modularization phase splits them. Shrink this list as
         // phases land; Phase 8 deletes it and flips max-lines to 'error'.
         files: [
-            'src/App.tsx',
             'tests/unit/bridge-mcp.test.tsx',
             'tests/unit/cast-history-timeline.test.ts',
             'tests/unit/character-canonical-migration.test.ts',

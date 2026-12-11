@@ -5,53 +5,20 @@ import { hydrateAllStoresFromStorage, useUiStore } from '@/stores';
 import { STORAGE_KEYS } from '@/config';
 import { PROMPTS } from '@/prompts';
 import { publishAppGlobal } from '@/compat/windowBridge';
-import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBoundary';
-import { formOf, normalizeSequences, storySequenceCount } from '@/domain/story';
-import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
+import { handOff, setStoryFor, storyFor } from '@/compat/shellBoundary';
 
 
 
-import { copyVerboseLogToClipboard } from '@/services/browser';
 
 import {
     diskSettingsVault,
     storyStore,
 } from '@/services/storage';
 
-import { findCastIndexForChar, useGenerationStatus, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryHydration } from '@/hooks';
-import {
-    EditModal,
-    StudioConfirmModal,
-    StudioFormModal,
-    InterventionModal,
-    CritiqueModal,
-    LogDetailModal,
-    BackToTop,
-    ToastNotification,
-    StudioSidebar,
-    StudioHeader,
-    GesmPropositionModal,
-    GesmBeliefModal,
-    IconPickerModal,
-    UpdateModal
-} from '@/components';
-import {
-    CastView,
-    DashboardView,
-    DirectiveView,
-    EditorialView,
-    InspectorView,
-    LibraryView,
-    LogsView,
-    LoreView,
-    PipelineView,
-    ReaderView,
-    RelationshipsView,
-    SettingsView,
-    SetupView,
-    OutlineViews,
-    WriterView
-} from '@/views';
+import { useGenerationStatus, useWeavingRequests, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryHydration } from '@/hooks';
+import { ToastNotification, StudioSidebar, StudioHeader } from '@/components';
+import { AppModalsHost } from '@/components/modals/AppModalsHost';
+import { AppViewRouter } from '@/views/AppViewRouter';
 
         const { useRef } = React;
 
@@ -67,9 +34,8 @@ import {
                 loading, setLoading,
                 loadingStep, setLoadingStep,
                 continuousAutopilot, setContinuousAutopilot,
-                isDirectingVoices,
                 feedbackLedger,
-                worldPrimer, setWorldPrimer
+                setWorldPrimer
             } = generation;
 
             // Story-domain composer (Phase 7a): open story, images, library, narrative modes,
@@ -87,98 +53,21 @@ import {
                 hasHydratedStoryRef: hasHydratedStory,
                 isInitialMountRef: isInitialMount,
                 skipNextIdbHydrationIdRef,
-                initializingStoryId,
-                imageProvider, setImageProvider,
-                imageModel, setImageModel,
+                imageProvider,
                 geminiImageModelsList, setGeminiImageModelsList,
                 openRouterImageModelsList, setOpenRouterImageModelsList,
-                isFetchingImageModels, setIsFetchingImageModels,
-                imageApiKey, setImageApiKey,
-                comfyUrl, setComfyUrl,
-                comfyUnet, setComfyUnet,
-                comfyClip, setComfyClip,
-                comfyVae, setComfyVae,
-                comfyLora, setComfyLora,
-                comfyLoraStrength, setComfyLoraStrength,
-                comfySteps, setComfySteps,
-                comfyCfg, setComfyCfg,
-                comfySampler, setComfySampler,
-                comfyScheduler, setComfyScheduler,
-                comfyTimeoutSec, setComfyTimeoutSec,
-                comfyStatus, setComfyStatus,
-                comfyOptions, setComfyOptions,
+                setIsFetchingImageModels,
+                imageApiKey,
+                comfyUrl,
+                setComfyUnet,
+                setComfyClip,
+                setComfyVae,
+                setComfyStatus,
+                setComfyOptions,
                 comfyRefreshId,
-                customImageStyles, setCustomImageStyles,
-                loadedImages,
-                portraitLoading,
-                loadingCover,
-                loadingImages,
-                newStyleName, setNewStyleName,
-                newStyleDesc, setNewStyleDesc,
-                generateCoverImage,
-                generateCharacterPortrait,
-                uploadCharacterPortrait,
-                removeCharacterPortrait,
-                deleteCoverImage,
-                handleCoverUpload,
-                generateBeatImage,
-                deleteBeatImage,
-                generateSceneImage,
-                deleteSceneImage,
-                libraryStories,
-                libraryCovers,
-                libraryAudioCounts,
-                librarySearchQuery, setLibrarySearchQuery,
                 refreshLibrary,
-                handleUpdateStoryCoverStyle,
-                handleDuplicateStory,
-                handleDeleteLibraryStory,
-                customModes,
-                allNarrativeModes,
-                getModeIcon,
-                editingModeId,
-                newModeId, setNewModeId,
-                newModeContext, setNewModeContext,
-                newModePrompt, setNewModePrompt,
-                newModeIcon, setNewModeIcon,
-                isIconPickerOpen, setIsIconPickerOpen,
-                handleStartEditCustomMode,
-                handleCancelEditCustomMode,
-                handleSaveCustomMode,
-                handleDeleteCustomMode,
-                novelIgnoreDraftRule, setNovelIgnoreDraftRule,
-                handleAddNovelIgnoreRule,
-                handleRemoveNovelIgnoreRule,
-                importedLoreFiles,
-                importingLore,
                 discardImportedLore,
-                handleUpdateLoreFile,
-                handleRemoveLoreFile,
-                handleLoreImport,
-                handlePostGenLoreImport,
-                handleLorebookImport,
-                loreSearch, setLoreSearch,
-                lorePage, setLorePage,
-                lorePageSize: LORE_PAGE_SIZE,
-                filteredLore, paginatedLore, totalLorePages,
-                isDraggingSetupLore, setIsDraggingSetupLore,
-                isDraggingLoreTab, setIsDraggingLoreTab,
-                expandedSequences, toggleSequence, toggleAllSequencesInAct,
-                epistemicViewTab, setEpistemicViewTab,
-                epistemicScrubberCoord, setEpistemicScrubberCoord,
-                epistemicFilterChar, setEpistemicFilterChar,
-                epistemicSearchQuery, setEpistemicSearchQuery,
-                editingPropModal, setEditingPropModal,
-                editingBeliefModal, setEditingBeliefModal,
-                handleSaveProposition,
-                handleDeleteProposition,
-                handleSaveBelief,
-                handleInvalidateBelief,
                 callAIRef, llmKeysRef, getLlmKeys,
-                handleBeatChange, handleAddBeat, handleDeleteBeat, handleDeleteScene,
-                updateSceneBlueprint, handleDismissStaleProse, handleAddScene, handleMoveScene,
-                handleAddStoryAllowlistItem, handleRemoveStoryAllowlistItem, handleDeleteLore,
-                updateCharacterStateForScene, copyFullScene, handleSelectLibraryStory,
             } = storyDomain;
 
             // Load the active story at startup and on story switches; remember the active id (Phase 6E-3).
@@ -203,17 +92,11 @@ import {
                 }
             });
             const {
-                enableReview, setEnableReview,
-                enableStylePolish, setEnableStylePolish,
-                enableAudioDramaDirectionPass, setEnableAudioDramaDirectionPass,
                 apiProvider, setApiProvider,
-                embeddingProvider, setEmbeddingProvider,
                 apiKey, setApiKey,
-                apiTimeout, setApiTimeout,
                 geminiModel, setGeminiModel,
                 openRouterKey, setOpenRouterKey,
                 openRouterModel, setOpenRouterModel,
-                openRouterMaxTokens, setOpenRouterMaxTokens,
                 nanoGptKey, setNanoGptKey,
                 nanoGptModel, setNanoGptModel,
                 anthropicKey, setAnthropicKey,
@@ -222,89 +105,20 @@ import {
                 koboldModel, setKoboldModel,
                 codexUrl, setCodexUrl,
                 codexModel, setCodexModel,
-                codexModelsList,
-                codexStatus,
-                codexEmbeddingStatus,
                 claudeUrl, setClaudeUrl,
                 claudeModel, setClaudeModel,
-                claudeModelsList,
-                claudeStatus,
-                savedModels,
-                koboldStatus,
-                koboldLoadedModel,
-                koboldError,
                 devProvider, setDevProvider,
                 devModel, setDevModel,
                 reviewProvider, setReviewProvider,
                 reviewModel, setReviewModel,
                 proseProvider, setProseProvider,
                 proseModel, setProseModel,
-                modelSearchQuery, setModelSearchQuery,
-                isSearchingModels,
-                searchResults,
-                isModelDropdownOpen, setIsModelDropdownOpen,
-                reviewModelSearchQuery, setReviewModelSearchQuery,
-                isSearchingReviewModels,
-                reviewSearchResults,
-                isReviewModelDropdownOpen, setIsReviewModelDropdownOpen,
-                proseModelSearchQuery, setProseModelSearchQuery,
-                isSearchingProseModels,
-                proseSearchResults,
-                isProseModelDropdownOpen, setIsProseModelDropdownOpen,
-                setEnableThinkingAct,
-                setEnableThinkingScene,
-                setEnableThinkingWriting,
-                thinkingBudgetStoryArc, setThinkingBudgetStoryArc,
-                thinkingBudgetAct, setThinkingBudgetAct,
-                thinkingBudgetScene, setThinkingBudgetScene,
-                thinkingBudgetWriting, setThinkingBudgetWriting,
                 getDefaultModelForProvider,
-                getEffectiveModelConfig,
-                saveModel,
-                deleteModel,
-                fetchGeminiImageModels,
-                fetchOpenRouterImageModels,
-                refreshCodexModels,
-                refreshClaudeModels,
-                refreshComfyInfo,
-                handleCatalogRefresh,
                 callAI,
-                selectedRel, setSelectedRel,
-                matrixScroll, matrixScrollRef, measureMatrixScroll, selectMatrixRelationship,
-                matrixView, setMatrixView,
-                directiveInput, setDirectiveInput,
-                directivePlan, setDirectivePlan,
-                isPlanningDirective,
-                directivePlanPhase,
-                directiveUndoSnapshot, setDirectiveUndoSnapshot,
-                isExecutingDirective,
-                directiveExecutionLogs, setDirectiveExecutionLogs,
-                directiveProgress,
-                protectWrittenProse, setProtectWrittenProse,
-                cascadeSceneChanges, setCascadeSceneChanges,
-                verifyDirectiveEdits, setVerifyDirectiveEdits,
-                directiveRefinement, setDirectiveRefinement,
-                directivePlanHistory, setDirectivePlanHistory,
-                expandedDirectiveActions, setExpandedDirectiveActions,
                 isRunningEditorialHarness,
-                editorialHarnessPhase,
                 editorialHarnessProgress,
-                editorialHarnessTab, setEditorialHarnessTab,
-                editorialScopeSceneId, setEditorialScopeSceneId,
-                editorialUseDeepLLM, setEditorialUseDeepLLM,
-                enableEditorialHarnessAutopilot, setEnableEditorialHarnessAutopilot,
-                editorialToolName, setEditorialToolName,
-                editorialToolArgs, setEditorialToolArgs,
-                editorialToolOutput, setEditorialToolOutput,
-                ragStatus,
-                isRebuildingRag,
-                ragTestQuery, setRagTestQuery,
-                ragTestResults,
-                ragTestLoading,
+                enableEditorialHarnessAutopilot,
                 vectorStore, embeddingService,
-                handleRagTest, restorePreviousDirectivePlan,
-                handleUpdateActionField, handleUpdateActionDetail, handleUpdateAppliedEdit,
-                handleToggleDirectiveActionSkip, handleRemoveDirectiveAction, handleAddManualDirectiveAction, handleUndoSurgicalEdit
             } = pipelineDomain;
             callAIRef.current = callAI;
             llmKeysRef.current = { apiKey, openRouterKey };
@@ -319,91 +133,32 @@ import {
                 generation: { loading, setLoading, continuousAutopilot, setContinuousAutopilot }
             });
             const {
-                isInspectorMode,
-                confirmModalState, requestConfirm, formModalState, openFormModal,
                 toast, actionToasts, showToast, dismissToast,
                 updateInfo,
-                isModalOpen: isUpdateModalOpen,
                 openModal: openUpdateModal,
-                closeModal: closeUpdateModal,
                 isChecking: isCheckingUpdates,
-                isApplying: isApplyingUpdate,
-                desktopState: desktopUpdaterState,
-                error: updateError,
                 hasAvailableUpdate,
                 checkForUpdates,
-                confirmUpdate,
-                cancelDownload: cancelUpdateDownload,
-                skipCurrentUpdate,
-                openReleaseNotes,
                 selectedSequence, setSelectedSequence, selectedScene, setSelectedScene,
-                promptLog, setPromptLog, currentPipelineStep,
+                promptLog,
                 view, setView, viewRef,
-                enableNarrativeLenses, setEnableNarrativeLenses,
-                bannedPhrases,
-                slopConfig, setSlopConfig,
-                newBannedPhraseInput, setNewBannedPhraseInput,
-                slopSearchQuery, setSlopSearchQuery,
-                expandedSlopGroups, setExpandedSlopGroups,
-                expandedSlopCategories, setExpandedSlopCategories,
-                newCategoryItemInputs, setNewCategoryItemInputs,
-                handleAddBannedPhrase,
-                handleSetSlopCategorySeverity,
-                handleAddSlopCategoryItem,
-                handleRemoveSlopCategoryItem,
-                handleResetSlopConfig,
-                handleImportSlopJson,
-                handleExportSlopJson,
-                isEditingProseInline, setIsEditingProseInline,
-                inlineProseDraft, setInlineProseDraft,
-                blueprintActiveTab, setBlueprintActiveTab,
-                setIsBlueprintCollapsed,
-                isEditingSceneBlueprint, setIsEditingSceneBlueprint,
-                sceneBlueprintDraft, setSceneBlueprintDraft,
-                sceneWorkspaceTab, setSceneWorkspaceTab,
-                isSceneSplitView, setIsSceneSplitView,
-                activeSceneDropdown, setActiveSceneDropdown,
-                slopAuditDrawerOpen, setSlopAuditDrawerOpen,
-                slopAuditFilter, setSlopAuditFilter,
-                isRunningManualSlopClean,
-                slopAllowlistExpanded, setSlopAllowlistExpanded,
-                archetypeOptions, setArchetypeOptions,
-                theme, setTheme, toggleTheme,
-                settingsTab, setSettingsTab,
-                showAdvancedModelRouting, setShowAdvancedModelRouting,
-                showOtherApiKeys, setShowOtherApiKeys,
+                theme, toggleTheme,
                 isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
-                collapsedActs, collapsedBeats, expandedBeatAnalysis,
-                toggleAct, toggleBeats, toggleBeatAnalysis,
-                activeActTab, setActiveActTab,
+                collapsedActs,
+                toggleAct,
                 toggleContinuousAutopilot,
-                writerSlopAudit,
                 inputTitle, setInputTitle,
                 inputConcept, setInputConcept,
-                inputAuthorNote, setInputAuthorNote,
+                setInputAuthorNote,
                 inputWritingMode, setInputWritingMode,
-                inputBookType, setInputBookType,
-                inputCustomWords, setInputCustomWords,
-                inputSeriesOpener, setInputSeriesOpener,
-                inputSeriesTitle, setInputSeriesTitle,
-                inputSerial, setInputSerial,
-                inputSerialRotation, setInputSerialRotation, inputContentPreset, setInputContentPreset, inputStoryForm, setInputStoryForm,
                 resetSetupDraftFields,
-                inspectedStepId, setInspectedStepId,
-                pipelineViewMode, setPipelineViewMode,
-                pipelineDisplayMode, setPipelineDisplayMode,
+                setPipelineDisplayMode,
                 activePipelineWork, setActivePipelineWork,
                 audioAutopilotProgress, setAudioAutopilotProgress,
-                logFilter, setLogFilter,
                 ttsStatusRef, ttsPlayingSceneRef,
-                isFollowingAudio, setIsFollowingAudio, isFollowingAudioRef,
-                returnToAudioNonce, setReturnToAudioNonce,
+                setIsFollowingAudio, isFollowingAudioRef,
+                setReturnToAudioNonce,
                 openEditModalStable,
-                editingState, setEditingState,
-                interventionState, setInterventionState,
-                critiqueState, setCritiqueState,
-                openEditModal, openCritiqueModal,
-                logModalState, setLogModalState, openLogDetailModal
             } = shellDomain;
 
             const loreInputRef = useRef<HTMLInputElement>(null);
@@ -418,25 +173,10 @@ import {
             });
             const {
                 readerSettings, readerSettingsRef, updateReaderSetting,
-                readingProgress,
-                readerPageIndex, readerPageIndexRef, readerTotalPages,
-                isReaderHudVisible,
-                isTocOpen, setIsTocOpen,
-                isAppearanceOpen, setIsAppearanceOpen,
-                tocSearchQuery, setTocSearchQuery,
-                isFullscreen, pageSlideDirection, isSceneTransitioning, readerContainerWidth,
-                visibleScrollChapter, setVisibleScrollChapter,
-                readerScrollContainerRef, readerColumnsContainerRef, visibleScrollSceneRef,
-                isProgrammaticScrollRef, flatStoryScenesRef,
-                touchDragOffset, isTouchDragging, touchHasDraggedRef, justTappedRef,
-                storyChapters, currentChapterIndex, currentChapter, flatStoryScenes,
-                currentFlatSceneIndex, currentReaderSceneItem,
-                scrollReaderToElement, toggleReaderHud, resetReaderHudTimer, saveReadingProgress,
-                jumpToReaderChapter, goToNextReaderChapter, goToPrevReaderChapter,
-                jumpToReaderScene, goToNextReaderScene, turnReaderPage, returnToActiveAudio,
-                enterReaderMode, toggleFullscreen,
-                handleReaderTouchStart, handleReaderTouchMove, handleReaderTouchEnd,
-                scenesByAct
+                visibleScrollSceneRef,
+                flatStoryScenesRef,
+                jumpToReaderScene,
+                enterReaderMode,
             } = readerDomain;
 
             // Audio-domain composer (Phase 7a): voice management, offline audio production,
@@ -458,40 +198,12 @@ import {
                 jumpToReaderScene, enterReaderMode
             });
             const {
-                audioDramaSettings,
-                updateAudioDramaSetting,
-                isAuditioningVoice,
-                commitVoiceEditUpdate,
-                stopAllAudioPlayback, testAuditionCharacterVoice,
-                handleRerollCharacterSeed, handleRerollNarratorSeed,
-                handleEditNarratorVoiceProfile, handleEditNarratorSeed,
-                handleEditCharacterVoiceProfile, handleEditCharacterSeed,
-                handleEditNarratorReferenceText, handleResetNarratorReferenceText,
-                handleEditCharacterReferenceText, handleResetCharacterReferenceText,
-                handleResetAllVoiceAndAudioCaches,
-                availableSceneAudioMap,
-                availableSequenceAudioMap,
                 getSceneProseText,
                 getSceneAudioStatus, storyAudioSummary,
-                isExportingSceneAudio, isExportingSequenceAudio, isExportingStoryAudio,
-                isRegeneratingSceneAudio,
                 isAudioAutopilotRunning,
                 isAudioAutopilotQueued,
-                handleDownloadSceneAudio, handleRegenerateSceneAudio,
-                handleDownloadSequenceAudio, handleDownloadStoryAudio,
                 handleToggleAudioAutopilot,
-                ttsStatus, isAnyAudioPlaying,
-                ttsProgress, ttsStatusMessage, ttsActiveDevice, ttsError, setTtsError, setTtsCurrentTime, requestChunkAudio,
-                ttsIsMiniPlayerVisible, setTtsIsMiniPlayerVisible,
-                ttsQueue,
-                ttsCurrentChunkIndex, ttsCurrentTime, ttsDuration, ttsGeneratingElapsedSec,
-                audioDramaActiveSpeaker, audioDramaActiveEmotion, isAudioDramaModeActive,
-                isPlayingMasterSceneMp3,
-                ttsPlayingScene, ttsResolvedSource,
-                initTtsEngine, startTtsFromProse, toggleTtsPlayPause,
-                stopTtsPlayback, skipTtsChunk, changeTtsVoice,
-                playSceneAudio, skipAudioScene, playStoredOrLiveSceneAudio,
-                ttsAudioRef,
+                ttsIsMiniPlayerVisible,
                 novelProgress, audioProgress
             } = audioDomain;
 
@@ -520,89 +232,24 @@ import {
             // @/pipeline delegate, harness entry points, reset/transfer, weaving
             // requests and the continuous-autopilot loop.
             // ============================================================================
-            const {
-                retroactivelyInjectClue, handleFixDirectiveReview, handleRunManualSlopClean,
-                handleRewritePassage, handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
-                runAutonomousEditorialHarness, executeSingleHarnessTransaction,
-                revertHarnessTransaction, revertAllHarnessTransactions,
-                initStory, startNextBook, generateStoryArc,
-                fillEmptyScenes, generateActsAndSequences, ingestLore, ingestLoreBatch,
-                rebuildRagIndex, handleResetStoryStage, handleDeleteStory,
-                handleExport, handleExportAudioDramaTxt, handleExportEpub,
-                handleExportMarkdown, handleExportPdf, handleImport,
-                handleCascadeSceneToProse, rebuildStorySoFar, generateSequences,
-                generateScenes, writeSceneProse,
-                handleAutopilot, runContinuousAutopilotStep,
-                handleAutoGenerateScene, handleDirectSceneVoices
-            } = useOrchestrationDomain({
+            const orchestrationDomain = useOrchestrationDomain({
                 storyDomain, pipelineDomain, shellDomain, readerDomain, audioDomain, generation,
                 clearSetupDraft
             });
+            const {
+                initStory, generateStoryArc,
+                generateActsAndSequences, ingestLoreBatch,
+                generateSequences,
+                generateScenes, writeSceneProse,
+                handleAutopilot, runContinuousAutopilotStep,
+            } = orchestrationDomain;
 
 
-            const handleRunHarnessInspectorTool = () => {
-                const currentStory = storyRef.current || story;
-                const harness = (currentStory.editorial_harness || {}) as Partial<{
-                    fullTelemetry: ReturnType<typeof runFullManuscriptNlpTelemetry>;
-                    nsg: ReturnType<typeof compileNarrativeStateGraph>;
-                    layer0Map: Parameters<typeof createHarnessInspectionTools>[3];
-                }>;
-                const fullTelemetry = harness.fullTelemetry || runFullManuscriptNlpTelemetry(storyFor(currentStory), bannedPhrases, slopConfig);
-                const nsg = harness.nsg || compileNarrativeStateGraph(storyFor(currentStory), fullTelemetry);
-                const layer0Map = harness.layer0Map || {};
-                const tools = createHarnessInspectionTools(storyFor(currentStory), nsg, fullTelemetry, layer0Map);
-                const fn = (tools as Record<string, ((args: unknown) => unknown) | undefined>)[editorialToolName];
-                if (typeof fn !== 'function') {
-                    setEditorialToolOutput({ error: `Unknown tool: ${editorialToolName}` });
-                    return;
-                }
-                const result = fn(editorialToolArgs);
-                setEditorialToolOutput(result);
-            };
-
-            const requestSequenceWeaving = () => {
-                if (!story.acts || story.acts.length === 0) {
-                    generateActsAndSequences();
-                    return;
-                }
-                if (story.sequences && story.sequences.length > 0 && story.sequences.length < storySequenceCount(story)) {
-                    const padded = normalizeSequences(story.sequences, formOf(story));
-                    const updated = { ...story, sequences: padded };
-                    setStory(updated);
-                    storyRef.current = updated;
-                    if (updated.id) {
-                        storyStore.saveStory(updated.id, updated).catch(err => console.warn("Failed saving padded sequences:", err));
-                    }
-                    showToast("Restored all sequences without overwriting existing scenes!", "success");
-                    return;
-                }
-                if (story.sequences && story.sequences.length >= storySequenceCount(story)) {
-                    requestConfirm({
-                        title: "Rerun Sequence Weaver?",
-                        message: "Rerunning the Sequence Weaver will overwrite ALL sequences and subsequent scenes/beats. This cannot be undone.",
-                        confirmLabel: "Rerun Weaver",
-                        danger: true,
-                        onConfirm: () => generateSequences()
-                    });
-                    return;
-                }
-                generateSequences();
-            };
-
-            const requestSceneWeaving = (seqIdx?: unknown) => {
-                const sIdx = typeof seqIdx === 'number' ? seqIdx : (selectedSequence !== null ? selectedSequence : 0);
-                if ((story.scenes?.[`${sIdx}`]?.length ?? 0) > 0) {
-                    requestConfirm({
-                        title: `Rerun Scene Weaver for Sequence ${sIdx + 1}?`,
-                        message: `Rerunning the Scene Weaver will overwrite ALL existing scenes, beats, and drafted prose for Sequence ${sIdx + 1}. This cannot be undone.`,
-                        confirmLabel: "Rerun Weaver",
-                        danger: true,
-                        onConfirm: () => generateScenes(sIdx)
-                    });
-                    return;
-                }
-                generateScenes(sIdx);
-            };
+            // Weaving + harness-inspector entry points (documented 7a residue):
+            // they bind story state to the weavers — see src/hooks/useWeavingRequests.
+            const { requestSequenceWeaving, requestSceneWeaving, handleRunHarnessInspectorTool } = useWeavingRequests({
+                storyDomain, pipelineDomain, shellDomain, orchestrationDomain
+            });
 
             publishAppGlobal('PROMPTS', PROMPTS);
             publishAppGlobal('callAI', callAI);
@@ -615,12 +262,7 @@ import {
             // new story initialization, and pipeline control from Antigravity.
             // ─────────────────────────────────────────────────────────────────────────────
 
-            const {
-                isMcpConnected,
-                enableMcpBridge,
-                setEnableMcpBridge,
-                setMcpRetryTrigger
-            } = useMcpBridge({
+            const mcpBridge = useMcpBridge({
                 state: {
                     story: storyFor(story),
                     activeStoryId,
@@ -698,6 +340,9 @@ import {
                 },
                 storyStore: handOff(storyStore)
             });
+            const {
+                isMcpConnected,
+            } = mcpBridge;
 
 
             return (
@@ -756,928 +401,29 @@ import {
                             setPipelineDisplayMode={setPipelineDisplayMode}
                         />
 
-                        <main className={`flex-1 overflow-y-auto overflow-x-hidden ${view === 'reader' ? 'p-0 overflow-hidden' : 'p-4 md:p-8'}`}>
-                            <BackToTop />
-                            {view === 'reader' && (
-                                <ReaderView
-                                    story={story}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    currentReaderSceneItem={currentReaderSceneItem}
-                                    flatStoryScenes={flatStoryScenes}
-                                    currentFlatSceneIndex={currentFlatSceneIndex}
-                                    storyChapters={storyChapters}
-                                    currentChapterIndex={currentChapterIndex}
-                                    currentChapter={currentChapter}
-                                    visibleScrollChapter={visibleScrollChapter}
-                                    setVisibleScrollChapter={setVisibleScrollChapter}
-                                    jumpToReaderChapter={handOff(jumpToReaderChapter)}
-                                    goToNextReaderChapter={goToNextReaderChapter}
-                                    goToPrevReaderChapter={goToPrevReaderChapter}
-                                    readerSettings={handOff(readerSettings)}
-                                    updateReaderSetting={handOff(updateReaderSetting)}
-                                    readerPageIndex={readerPageIndex}
-                                    readerPageIndexRef={readerPageIndexRef}
-                                    readerTotalPages={readerTotalPages}
-                                    readerContainerWidth={readerContainerWidth}
-                                    readingProgress={handOff(readingProgress)}
-                                    saveReadingProgress={saveReadingProgress}
-                                    isReaderHudVisible={isReaderHudVisible}
-                                    toggleReaderHud={toggleReaderHud}
-                                    resetReaderHudTimer={resetReaderHudTimer}
-                                    isTocOpen={isTocOpen}
-                                    setIsTocOpen={setIsTocOpen}
-                                    isAppearanceOpen={isAppearanceOpen}
-                                    setIsAppearanceOpen={setIsAppearanceOpen}
-                                    tocSearchQuery={tocSearchQuery}
-                                    setTocSearchQuery={setTocSearchQuery}
-                                    isFullscreen={isFullscreen}
-                                    toggleFullscreen={toggleFullscreen}
-                                    pageSlideDirection={pageSlideDirection}
-                                    isSceneTransitioning={isSceneTransitioning}
-                                    readerColumnsContainerRef={readerColumnsContainerRef}
-                                    readerScrollContainerRef={readerScrollContainerRef}
-                                    handleReaderTouchStart={handleReaderTouchStart}
-                                    handleReaderTouchMove={handleReaderTouchMove}
-                                    handleReaderTouchEnd={handleReaderTouchEnd}
-                                    touchDragOffset={touchDragOffset}
-                                    isTouchDragging={isTouchDragging}
-                                    touchHasDraggedRef={touchHasDraggedRef}
-                                    justTappedRef={justTappedRef}
-                                    turnReaderPage={turnReaderPage}
-                                    jumpToReaderScene={handOff(jumpToReaderScene)}
-                                    goToNextReaderScene={goToNextReaderScene}
-                                    setView={setView}
-                                    ttsStatus={ttsStatus}
-                                    ttsProgress={ttsProgress}
-                                    ttsStatusMessage={ttsStatusMessage}
-                                    ttsActiveDevice={handOff(ttsActiveDevice)}
-                                    ttsError={ttsError}
-                                    setTtsError={handOff(setTtsError)}
-                                    startTtsFromProse={startTtsFromProse}
-                                    requestChunkAudio={requestChunkAudio}
-                                    setSettingsTab={setSettingsTab}
-                                    ttsIsMiniPlayerVisible={ttsIsMiniPlayerVisible}
-                                    setTtsIsMiniPlayerVisible={setTtsIsMiniPlayerVisible}
-                                    ttsQueue={ttsQueue}
-                                    ttsCurrentChunkIndex={ttsCurrentChunkIndex}
-                                    ttsCurrentTime={ttsCurrentTime}
-                                    ttsDuration={ttsDuration}
-                                    setTtsCurrentTime={setTtsCurrentTime}
-                                    toggleTtsPlayPause={toggleTtsPlayPause}
-                                    stopTtsPlayback={stopTtsPlayback}
-                                    skipTtsChunk={skipTtsChunk}
-                                    initTtsEngine={initTtsEngine}
-                                    showToast={showToast}
-                                    changeTtsVoice={changeTtsVoice}
-                                    scrollReaderToElement={scrollReaderToElement}
-                                    visibleScrollSceneRef={visibleScrollSceneRef}
-                                    isProgrammaticScrollRef={isProgrammaticScrollRef}
-                                    audioDramaSettings={audioDramaSettings}
-                                    updateAudioDramaSetting={updateAudioDramaSetting}
-                                    audioDramaActiveSpeaker={audioDramaActiveSpeaker}
-                                    audioDramaActiveEmotion={audioDramaActiveEmotion}
-                                    isAudioDramaModeActive={isAudioDramaModeActive}
-                                    handleDownloadSceneAudio={handleDownloadSceneAudio}
-                                    isExportingSceneAudio={isExportingSceneAudio}
-                                    handleDownloadSequenceAudio={handleDownloadSequenceAudio}
-                                    isExportingSequenceAudio={isExportingSequenceAudio}
-                                    ttsGeneratingElapsedSec={ttsGeneratingElapsedSec}
-                                    availableSceneAudioMap={availableSceneAudioMap}
-                                    playStoredOrLiveSceneAudio={handOff(playStoredOrLiveSceneAudio)}
-                                    playSceneAudio={playSceneAudio}
-                                    ttsPlayingScene={ttsPlayingScene}
-                                    ttsResolvedSource={handOff(ttsResolvedSource)}
-                                    isFollowingAudio={isFollowingAudio}
-                                    setIsFollowingAudio={setIsFollowingAudio}
-                                    returnToActiveAudio={returnToActiveAudio}
-                                    returnToAudioNonce={returnToAudioNonce}
-                                    skipAudioScene={skipAudioScene}
-                                    getSceneAudioStatus={getSceneAudioStatus}
-                                    storyAudioSummary={storyAudioSummary}
-                                    isPlayingMasterSceneMp3={isPlayingMasterSceneMp3}
-                                    ttsAudioRef={ttsAudioRef}
-                                    isAudioAutopilotRunning={isAudioAutopilotRunning}
-                                    isAudioAutopilotQueued={isAudioAutopilotQueued}
-                                    handleToggleAudioAutopilot={handleToggleAudioAutopilot}
-                                    setStory={setStory}
-                                    isAuditioningVoice={isAuditioningVoice}
-                                    isAnyAudioPlaying={isAnyAudioPlaying}
-                                    stopAllAudioPlayback={stopAllAudioPlayback}
-                                />
-                            )}
-
-                            {view === 'setup' && (
-                                <SetupView
-                                    inputTitle={inputTitle}
-                                    setInputTitle={setInputTitle}
-                                    inputConcept={inputConcept}
-                                    setInputConcept={setInputConcept}
-                                    inputAuthorNote={inputAuthorNote}
-                                    setInputAuthorNote={setInputAuthorNote}
-                                    inputBookType={inputBookType}
-                                    setInputBookType={setInputBookType}
-                                    inputCustomWords={inputCustomWords}
-                                    setInputCustomWords={setInputCustomWords}
-                                    inputSeriesOpener={inputSeriesOpener}
-                                    setInputSeriesOpener={setInputSeriesOpener}
-                                    inputSeriesTitle={inputSeriesTitle}
-                                    setInputSeriesTitle={setInputSeriesTitle}
-                                    inputSerial={inputSerial}
-                                    setInputSerial={setInputSerial}
-                                    inputSerialRotation={inputSerialRotation}
-                                    setInputSerialRotation={setInputSerialRotation}
-                                    inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset} inputStoryForm={inputStoryForm} setInputStoryForm={setInputStoryForm}
-                                    inputWritingMode={inputWritingMode}
-                                    setInputWritingMode={handOff(setInputWritingMode)}
-                                    archetypeOptions={archetypeOptions}
-                                    setArchetypeOptions={setArchetypeOptions}
-                                    importedLoreFiles={importedLoreFiles}
-                                    importingLore={importingLore}
-                                    isDraggingSetupLore={isDraggingSetupLore}
-                                    setIsDraggingSetupLore={setIsDraggingSetupLore}
-                                    loreInputRef={loreInputRef}
-                                    handleLoreImport={handleLoreImport}
-                                    handleUpdateLoreFile={handleUpdateLoreFile}
-                                    handleRemoveLoreFile={handleRemoveLoreFile}
-                                    clearImportedLore={clearImportedLore}
-                                    loading={loading}
-                                    continuousAutopilot={continuousAutopilot}
-                                    initStory={handOff(initStory)}
-                                    handleAutopilot={handleAutopilot}
-                                />
-                            )}
-
-                            {view === 'dashboard' && (
-                                <DashboardView
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    theme={theme}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    loadedImages={loadedImages}
-                                    loadingCover={loadingCover}
-                                    coverUploadInputRef={coverUploadInputRef}
-                                    generateCoverImage={generateCoverImage}
-                                    handleCoverUpload={handleCoverUpload}
-                                    deleteCoverImage={deleteCoverImage}
-                                    storyAudioSummary={storyAudioSummary}
-                                    availableSceneAudioMap={availableSceneAudioMap}
-                                    readingProgress={handOff(readingProgress)}
-                                    enterReaderMode={enterReaderMode}
-                                    loading={loading}
-                                    loadingStep={loadingStep}
-                                    initializingStoryId={initializingStoryId}
-                                    continuousAutopilot={continuousAutopilot}
-                                    isRunningEditorialHarness={isRunningEditorialHarness}
-                                    setEditorialScopeSceneId={setEditorialScopeSceneId}
-                                    runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
-                                    handleExportEpub={handleExportEpub}
-                                    handleDownloadStoryAudio={handleDownloadStoryAudio}
-                                    handleExportAudioDramaTxt={handleExportAudioDramaTxt}
-                                    handleExportMarkdown={handleExportMarkdown}
-                                    handleExportPdf={handleExportPdf}
-                                    isExportingStoryAudio={isExportingStoryAudio}
-                                    isExportingSequenceAudio={isExportingSequenceAudio}
-                                    isExportingSceneAudio={isExportingSceneAudio}
-                                    isAudioAutopilotRunning={isAudioAutopilotRunning}
-                                    isAudioAutopilotQueued={isAudioAutopilotQueued}
-                                    handleToggleAudioAutopilot={handleToggleAudioAutopilot}
-                                    handleResetStoryStage={handleResetStoryStage}
-                                    initStory={handOff(initStory)}
-                                    generateStoryArc={handOff(generateStoryArc)}
-                                    rebuildStorySoFar={rebuildStorySoFar}
-                                    startNextBook={startNextBook}
-                                    epistemicViewTab={epistemicViewTab}
-                                    setEpistemicViewTab={setEpistemicViewTab}
-                                    epistemicScrubberCoord={epistemicScrubberCoord}
-                                    setEpistemicScrubberCoord={setEpistemicScrubberCoord}
-                                    epistemicFilterChar={epistemicFilterChar}
-                                    setEpistemicFilterChar={setEpistemicFilterChar}
-                                    epistemicSearchQuery={epistemicSearchQuery}
-                                    setEpistemicSearchQuery={setEpistemicSearchQuery}
-                                    setEditingPropModal={handOff(setEditingPropModal)}
-                                    setEditingBeliefModal={handOff(setEditingBeliefModal)}
-                                    handleDeleteProposition={handleDeleteProposition}
-                                    handleInvalidateBelief={handOff(handleInvalidateBelief)}
-                                    retroactivelyInjectClue={handOff(retroactivelyInjectClue)}
-                                    openEditModal={openEditModal}
-                                    openFormModal={handOff(openFormModal)}
-                                    requestConfirm={requestConfirm}
-                                    showToast={showToast}
-                                />
-                            )}
-
-                            {view === 'cast' && (
-                                <CastView
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    storyRef={storyRefFor(storyRef)}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    loadedImages={loadedImages}
-                                    portraitLoading={portraitLoading}
-                                    isAnyAudioPlaying={isAnyAudioPlaying}
-                                    isAuditioningVoice={isAuditioningVoice}
-                                    openEditModal={openEditModal}
-                                    openFormModal={handOff(openFormModal)}
-                                    showToast={showToast}
-                                    findCastIndexForChar={findCastIndexForChar}
-                                    commitVoiceEditUpdate={handOff(commitVoiceEditUpdate)}
-                                    generateCharacterPortrait={generateCharacterPortrait}
-                                    uploadCharacterPortrait={uploadCharacterPortrait}
-                                    removeCharacterPortrait={removeCharacterPortrait}
-                                    handleRerollCharacterSeed={handleRerollCharacterSeed}
-                                    handleResetCharacterReferenceText={handleResetCharacterReferenceText}
-                                    testAuditionCharacterVoice={testAuditionCharacterVoice}
-                                    stopAllAudioPlayback={stopAllAudioPlayback}
-                                />
-                            )}
-
-                            {view === 'lore' && (
-                                <LoreView
-                                    view={view}
-                                    setView={setView}
-                                    story={story}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    loreSearch={loreSearch}
-                                    setLoreSearch={setLoreSearch}
-                                    lorePage={lorePage}
-                                    setLorePage={setLorePage}
-                                    lorePageSize={LORE_PAGE_SIZE}
-                                    filteredLore={filteredLore}
-                                    paginatedLore={paginatedLore}
-                                    totalLorePages={totalLorePages}
-                                    scenesByAct={handOff(scenesByAct)}
-                                    isDraggingLoreTab={isDraggingLoreTab}
-                                    setIsDraggingLoreTab={setIsDraggingLoreTab}
-                                    ragStatus={ragStatus}
-                                    isRebuildingRag={isRebuildingRag}
-                                    rebuildRagIndex={rebuildRagIndex}
-                                    handlePostGenLoreImport={handlePostGenLoreImport}
-                                    handleLorebookImport={handleLorebookImport}
-                                    buildWorld={handleBuildWorld}
-                                    ingestLore={ingestLore}
-                                    handleDeleteLore={handleDeleteLore}
-                                    openEditModal={openEditModal}
-                                    openFormModal={handOff(openFormModal)}
-                                    showToast={showToast}
-                                />
-                            )}
-
-                            {view === 'relationships' && (
-                                <RelationshipsView
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    loadedImages={loadedImages}
-                                    matrixView={matrixView}
-                                    setMatrixView={handOff(setMatrixView)}
-                                    matrixScroll={matrixScroll}
-                                    matrixScrollRef={matrixScrollRef}
-                                    measureMatrixScroll={measureMatrixScroll}
-                                    selectedRel={selectedRel}
-                                    setSelectedRel={setSelectedRel}
-                                    selectMatrixRelationship={selectMatrixRelationship}
-                                    openFormModal={handOff(openFormModal)}
-                                    requestConfirm={requestConfirm}
-                                    showToast={showToast}
-                                />
-                            )}
-
-                            {view === 'directive' && (
-                                <DirectiveView
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    allNarrativeModes={allNarrativeModes}
-                                    directiveInput={directiveInput}
-                                    setDirectiveInput={setDirectiveInput}
-                                    protectWrittenProse={protectWrittenProse}
-                                    setProtectWrittenProse={setProtectWrittenProse}
-                                    cascadeSceneChanges={cascadeSceneChanges}
-                                    setCascadeSceneChanges={setCascadeSceneChanges}
-                                    verifyDirectiveEdits={verifyDirectiveEdits}
-                                    setVerifyDirectiveEdits={setVerifyDirectiveEdits}
-                                    isPlanningDirective={isPlanningDirective}
-                                    isExecutingDirective={isExecutingDirective}
-                                    directivePlanPhase={handOff(directivePlanPhase)}
-                                    directivePlan={handOff(directivePlan)}
-                                    setDirectivePlan={handOff(setDirectivePlan)}
-                                    directivePlanHistory={handOff(directivePlanHistory)}
-                                    setDirectivePlanHistory={handOff(setDirectivePlanHistory)}
-                                    directiveRefinement={directiveRefinement}
-                                    setDirectiveRefinement={setDirectiveRefinement}
-                                    expandedDirectiveActions={expandedDirectiveActions}
-                                    setExpandedDirectiveActions={setExpandedDirectiveActions}
-                                    directiveExecutionLogs={handOff(directiveExecutionLogs)}
-                                    setDirectiveExecutionLogs={handOff(setDirectiveExecutionLogs)}
-                                    directiveProgress={directiveProgress}
-                                    directiveUndoSnapshot={handOff(directiveUndoSnapshot)}
-                                    setDirectiveUndoSnapshot={setDirectiveUndoSnapshot}
-                                    runDirectivePlanner={runDirectivePlanner}
-                                    restorePreviousDirectivePlan={restorePreviousDirectivePlan}
-                                    executeDirectivePlan={handOff(executeDirectivePlan)}
-                                    handleAddManualDirectiveAction={handleAddManualDirectiveAction}
-                                    handleToggleDirectiveActionSkip={handleToggleDirectiveActionSkip}
-                                    handleRemoveDirectiveAction={handleRemoveDirectiveAction}
-                                    handleUpdateActionField={handleUpdateActionField}
-                                    handleUpdateActionDetail={handleUpdateActionDetail}
-                                    handleUpdateAppliedEdit={handleUpdateAppliedEdit}
-                                    handleUndoSurgicalEdit={handleUndoSurgicalEdit}
-                                    handleFixDirectiveReview={handleFixDirectiveReview}
-                                    showToast={showToast}
-                                />
-                            )}
-
-                            {view === 'editorial' && (
-                                <EditorialView
-                                    view={view}
-                                    setView={setView}
-                                    story={story}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    bannedPhrases={bannedPhrases}
-                                    slopConfig={slopConfig}
-                                    editorialHarnessTab={editorialHarnessTab}
-                                    setEditorialHarnessTab={setEditorialHarnessTab}
-                                    editorialScopeSceneId={editorialScopeSceneId}
-                                    setEditorialScopeSceneId={setEditorialScopeSceneId}
-                                    editorialUseDeepLLM={editorialUseDeepLLM}
-                                    setEditorialUseDeepLLM={setEditorialUseDeepLLM}
-                                    enableEditorialHarnessAutopilot={enableEditorialHarnessAutopilot}
-                                    setEnableEditorialHarnessAutopilot={setEnableEditorialHarnessAutopilot}
-                                    isRunningEditorialHarness={isRunningEditorialHarness}
-                                    editorialHarnessPhase={editorialHarnessPhase}
-                                    editorialHarnessProgress={editorialHarnessProgress}
-                                    runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
-                                    revertAllHarnessTransactions={revertAllHarnessTransactions}
-                                    executeSingleHarnessTransaction={executeSingleHarnessTransaction}
-                                    revertHarnessTransaction={revertHarnessTransaction}
-                                    novelIgnoreDraftRule={novelIgnoreDraftRule}
-                                    setNovelIgnoreDraftRule={handOff(setNovelIgnoreDraftRule)}
-                                    handleAddNovelIgnoreRule={handleAddNovelIgnoreRule}
-                                    handleRemoveNovelIgnoreRule={handleRemoveNovelIgnoreRule}
-                                    editorialToolName={editorialToolName}
-                                    setEditorialToolName={setEditorialToolName}
-                                    editorialToolArgs={editorialToolArgs}
-                                    setEditorialToolArgs={handOff(setEditorialToolArgs)}
-                                    editorialToolOutput={editorialToolOutput}
-                                    handleRunHarnessInspectorTool={handleRunHarnessInspectorTool}
-                                />
-                            )}
-
-                            {(view === 'structure' || view === 'board' || view === 'sequence_dashboard' || view === 'chapter_dashboard') && (
-                                <OutlineViews
-                                    view={view}
-                                    setView={setView}
-                                    story={storyFor(story)}
-                                    setStory={setStoryFor(setStory)}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    setSelectedSequence={setSelectedSequence}
-                                    selectedScene={selectedScene}
-                                    setSelectedScene={setSelectedScene}
-                                    activeActTab={activeActTab}
-                                    setActiveActTab={setActiveActTab}
-                                    expandedSequences={expandedSequences}
-                                    toggleSequence={toggleSequence}
-                                    toggleAllSequencesInAct={toggleAllSequencesInAct}
-                                    loading={loading}
-                                    enableNarrativeLenses={enableNarrativeLenses}
-                                    allNarrativeModes={allNarrativeModes}
-                                    getModeIcon={getModeIcon}
-                                    getSceneProseText={handOff(getSceneProseText)}
-                                    getSceneAudioStatus={getSceneAudioStatus}
-                                    availableSceneAudioMap={availableSceneAudioMap}
-                                    availableSequenceAudioMap={availableSequenceAudioMap}
-                                    isAnyAudioPlaying={isAnyAudioPlaying}
-                                    isExportingSceneAudio={isExportingSceneAudio}
-                                    isExportingSequenceAudio={isExportingSequenceAudio}
-                                    isExportingStoryAudio={isExportingStoryAudio}
-                                    enterReaderMode={enterReaderMode}
-                                    generateActsAndSequences={handOff(generateActsAndSequences)}
-                                    fillEmptyScenes={fillEmptyScenes}
-                                    handleResetStoryStage={handleResetStoryStage}
-                                    handleAddScene={handleAddScene}
-                                    handleDeleteScene={handleDeleteScene}
-                                    handleMoveScene={handleMoveScene}
-                                    handleDownloadSceneAudio={handleDownloadSceneAudio}
-                                    handleDownloadSequenceAudio={handleDownloadSequenceAudio}
-                                    playSceneAudio={playSceneAudio}
-                                    playStoredOrLiveSceneAudio={playStoredOrLiveSceneAudio}
-                                    stopAllAudioPlayback={stopAllAudioPlayback}
-                                    requestConfirm={requestConfirm}
-                                    requestSceneWeaving={requestSceneWeaving}
-                                    requestSequenceWeaving={requestSequenceWeaving}
-                                    updateSceneBlueprint={updateSceneBlueprint}
-                                    openEditModal={openEditModal}
-                                    showToast={showToast}
-                                />
-                            )}
-
-                            <WriterView
-                                view={view}
-                                setView={setView}
-                                story={story}
-                                storyRef={storyRef}
-                                setStory={setStory}
-                                isInspectorMode={isInspectorMode}
-                                selectedSequence={selectedSequence}
-                                selectedScene={selectedScene}
-                                setSelectedScene={setSelectedScene}
-                                activeSceneDropdown={activeSceneDropdown}
-                                setActiveSceneDropdown={setActiveSceneDropdown}
-                                sceneWorkspaceTab={sceneWorkspaceTab}
-                                setSceneWorkspaceTab={setSceneWorkspaceTab}
-                                isSceneSplitView={isSceneSplitView}
-                                setIsSceneSplitView={setIsSceneSplitView}
-                                setIsBlueprintCollapsed={setIsBlueprintCollapsed}
-                                blueprintActiveTab={blueprintActiveTab}
-                                setBlueprintActiveTab={setBlueprintActiveTab}
-                                isEditingSceneBlueprint={isEditingSceneBlueprint}
-                                setIsEditingSceneBlueprint={setIsEditingSceneBlueprint}
-                                sceneBlueprintDraft={handOff(sceneBlueprintDraft)}
-                                setSceneBlueprintDraft={handOff(setSceneBlueprintDraft)}
-                                isEditingProseInline={isEditingProseInline}
-                                setIsEditingProseInline={setIsEditingProseInline}
-                                inlineProseDraft={inlineProseDraft}
-                                setInlineProseDraft={setInlineProseDraft}
-                                allNarrativeModes={allNarrativeModes}
-                                enableNarrativeLenses={enableNarrativeLenses}
-                                setEnableNarrativeLenses={setEnableNarrativeLenses}
-                                collapsedBeats={collapsedBeats}
-                                toggleBeats={toggleBeats}
-                                expandedBeatAnalysis={expandedBeatAnalysis}
-                                toggleBeatAnalysis={toggleBeatAnalysis}
-                                loading={loading}
-                                loadingImages={loadingImages}
-                                loadedImages={handOff(loadedImages)}
-                                isExportingSceneAudio={isExportingSceneAudio}
-                                isRegeneratingSceneAudio={isRegeneratingSceneAudio}
-                                isDirectingVoices={isDirectingVoices}
-                                isAnyAudioPlaying={isAnyAudioPlaying}
-                                isRunningEditorialHarness={isRunningEditorialHarness}
-                                isRunningManualSlopClean={isRunningManualSlopClean}
-                                writerSlopAudit={writerSlopAudit}
-                                slopAuditDrawerOpen={slopAuditDrawerOpen}
-                                setSlopAuditDrawerOpen={setSlopAuditDrawerOpen}
-                                slopAuditFilter={slopAuditFilter}
-                                setSlopAuditFilter={setSlopAuditFilter}
-                                slopAllowlistExpanded={slopAllowlistExpanded}
-                                setSlopAllowlistExpanded={setSlopAllowlistExpanded}
-                                getSceneAudioStatus={handOff(getSceneAudioStatus)}
-                                updateSceneBlueprint={updateSceneBlueprint}
-                                updateCharacterStateForScene={updateCharacterStateForScene}
-                                handleAutoGenerateScene={handleAutoGenerateScene}
-                                handleCascadeSceneToProse={handleCascadeSceneToProse}
-                                handleDismissStaleProse={handleDismissStaleProse}
-                                handleDownloadSceneAudio={handleDownloadSceneAudio}
-                                handleRegenerateSceneAudio={handleRegenerateSceneAudio}
-                                handleDirectSceneVoices={handleDirectSceneVoices}
-                                handleAddBeat={handleAddBeat}
-                                handleBeatChange={handleBeatChange}
-                                handleDeleteBeat={handleDeleteBeat}
-                                generateSceneImage={generateSceneImage}
-                                generateBeatImage={generateBeatImage}
-                                deleteSceneImage={deleteSceneImage}
-                                deleteBeatImage={deleteBeatImage}
-                                copyFullScene={copyFullScene}
-                                enterReaderMode={enterReaderMode}
-                                playSceneAudio={playSceneAudio}
-                                stopAllAudioPlayback={stopAllAudioPlayback}
-                                runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
-                                setEditorialScopeSceneId={setEditorialScopeSceneId}
-                                handleRunManualSlopClean={handleRunManualSlopClean}
-                                handleRewritePassage={handleRewritePassage}
-                                handleAddStoryAllowlistItem={handleAddStoryAllowlistItem}
-                                handleRemoveStoryAllowlistItem={handleRemoveStoryAllowlistItem}
-                                openEditModal={openEditModal}
-                                openCritiqueModal={openCritiqueModal}
-                                showToast={showToast}
-                            />
-
-                            {view === 'logs' && (
-                                <LogsView
-                                    promptLog={handOff(promptLog)}
-                                    setPromptLog={handOff(setPromptLog)}
-                                    logFilter={logFilter}
-                                    setLogFilter={setLogFilter}
-                                    openLogDetailModal={openLogDetailModal}
-                                    showToast={showToast}
-                                    storyTitle={story?.title || "EllipsisProse Project"}
-                                />
-                            )}
-
-                            <PipelineView
-                                view={view}
-                                setView={setView}
-                                story={story}
-                                setSelectedSequence={setSelectedSequence}
-                                setSelectedScene={setSelectedScene}
-                                setSettingsTab={setSettingsTab}
-                                loading={loading}
-                                loadingStep={loadingStep}
-                                currentPipelineStep={currentPipelineStep}
-                                inspectedStepId={handOff(inspectedStepId)}
-                                setInspectedStepId={handOff(setInspectedStepId)}
-                                pipelineViewMode={pipelineViewMode}
-                                setPipelineViewMode={setPipelineViewMode}
-                                pipelineDisplayMode={pipelineDisplayMode}
-                                setPipelineDisplayMode={setPipelineDisplayMode}
-                                activePipelineWork={handOff(activePipelineWork)}
-                                promptLog={handOff(promptLog)}
-                                continuousAutopilot={continuousAutopilot}
-                                handleAutopilot={handleAutopilot}
-                                toggleContinuousAutopilot={toggleContinuousAutopilot}
-                                novelProgress={novelProgress}
-                                audioProgress={handOff(audioProgress)}
-                                isAudioAutopilotRunning={isAudioAutopilotRunning}
-                                isAudioAutopilotQueued={isAudioAutopilotQueued}
-                                audioAutopilotProgress={handOff(audioAutopilotProgress)}
-                                handleToggleAudioAutopilot={handleToggleAudioAutopilot}
-                                isAnyAudioPlaying={isAnyAudioPlaying}
-                                playSceneAudio={playSceneAudio}
-                                stopAllAudioPlayback={stopAllAudioPlayback}
-                                enterReaderMode={enterReaderMode}
-                                openLogDetailModal={openLogDetailModal}
-                                copyVerboseLogToClipboard={copyVerboseLogToClipboard}
-                                showToast={showToast}
-                            />
-
-                            {view === 'inspector' && (
-                                <InspectorView
-                                    view={view}
-                                    setView={setView}
-                                    story={story}
-                                    isInspectorMode={isInspectorMode}
-                                    selectedSequence={selectedSequence}
-                                    selectedScene={selectedScene}
-                                    worldPrimer={worldPrimer}
-                                    ragTestQuery={ragTestQuery}
-                                    setRagTestQuery={setRagTestQuery}
-                                    ragTestLoading={ragTestLoading}
-                                    ragTestResults={handOff(ragTestResults)}
-                                    handleRagTest={handleRagTest}
-                                />
-                            )}
-
-                            {view === 'library' && (
-                                <LibraryView
-                                    activeStoryId={activeStoryId}
-                                    theme={theme}
-                                    libraryStories={libraryStories}
-                                    libraryCovers={libraryCovers}
-                                    libraryAudioCounts={libraryAudioCounts}
-                                    librarySearchQuery={librarySearchQuery}
-                                    setLibrarySearchQuery={setLibrarySearchQuery}
-                                    initializingStoryId={initializingStoryId}
-                                    setView={setView}
-                                    handleImport={handleImport}
-                                    handleDeleteLibraryStory={handOff(handleDeleteLibraryStory)}
-                                    handleDuplicateStory={handOff(handleDuplicateStory)}
-                                    handleUpdateStoryCoverStyle={handleUpdateStoryCoverStyle}
-                                    onSelectStory={handleSelectLibraryStory}
-                                />
-                            )}
-
-                            <SettingsView
-                                view={view}
-                                settingsTab={settingsTab}
-                                setSettingsTab={setSettingsTab}
-                                devProvider={devProvider}
-                                setDevProvider={setDevProvider}
-                                setApiProvider={setApiProvider}
-                                devModel={devModel}
-                                setDevModel={setDevModel}
-                                apiKey={apiKey}
-                                setApiKey={setApiKey}
-                                geminiModel={geminiModel}
-                                setGeminiModel={setGeminiModel}
-                                openRouterKey={openRouterKey}
-                                setOpenRouterKey={setOpenRouterKey}
-                                openRouterModel={openRouterModel}
-                                setOpenRouterModel={setOpenRouterModel}
-                                openRouterMaxTokens={openRouterMaxTokens}
-                                setOpenRouterMaxTokens={setOpenRouterMaxTokens}
-                                nanoGptKey={nanoGptKey}
-                                setNanoGptKey={setNanoGptKey}
-                                nanoGptModel={nanoGptModel}
-                                setNanoGptModel={setNanoGptModel}
-                                anthropicKey={anthropicKey}
-                                setAnthropicKey={setAnthropicKey}
-                                anthropicModel={anthropicModel}
-                                setAnthropicModel={setAnthropicModel}
-                                koboldUrl={koboldUrl}
-                                setKoboldUrl={setKoboldUrl}
-                                koboldModel={koboldModel}
-                                setKoboldModel={setKoboldModel}
-                                koboldStatus={koboldStatus}
-                                koboldError={koboldError}
-                                koboldLoadedModel={koboldLoadedModel}
-                                codexUrl={codexUrl}
-                                setCodexUrl={setCodexUrl}
-                                codexModel={codexModel}
-                                setCodexModel={setCodexModel}
-                                codexModelsList={codexModelsList}
-                                codexStatus={codexStatus}
-                                codexEmbeddingStatus={codexEmbeddingStatus}
-                                refreshCodexModels={refreshCodexModels}
-                                claudeUrl={claudeUrl}
-                                setClaudeUrl={setClaudeUrl}
-                                claudeModel={claudeModel}
-                                setClaudeModel={setClaudeModel}
-                                claudeModelsList={claudeModelsList}
-                                claudeStatus={claudeStatus}
-                                refreshClaudeModels={refreshClaudeModels}
-                                showOtherApiKeys={showOtherApiKeys}
-                                setShowOtherApiKeys={setShowOtherApiKeys}
-                                savedModels={savedModels}
-                                saveModel={saveModel}
-                                deleteModel={deleteModel}
-                                modelSearchQuery={modelSearchQuery}
-                                setModelSearchQuery={setModelSearchQuery}
-                                isSearchingModels={isSearchingModels}
-                                searchResults={handOff(searchResults)}
-                                isModelDropdownOpen={isModelDropdownOpen}
-                                setIsModelDropdownOpen={setIsModelDropdownOpen}
-                                showAdvancedModelRouting={showAdvancedModelRouting}
-                                setShowAdvancedModelRouting={setShowAdvancedModelRouting}
-                                getEffectiveModelConfig={getEffectiveModelConfig}
-                                reviewProvider={reviewProvider}
-                                setReviewProvider={setReviewProvider}
-                                reviewModel={reviewModel}
-                                setReviewModel={setReviewModel}
-                                reviewModelSearchQuery={reviewModelSearchQuery}
-                                setReviewModelSearchQuery={setReviewModelSearchQuery}
-                                isSearchingReviewModels={isSearchingReviewModels}
-                                reviewSearchResults={handOff(reviewSearchResults)}
-                                isReviewModelDropdownOpen={isReviewModelDropdownOpen}
-                                setIsReviewModelDropdownOpen={setIsReviewModelDropdownOpen}
-                                proseProvider={proseProvider}
-                                setProseProvider={setProseProvider}
-                                proseModel={proseModel}
-                                setProseModel={setProseModel}
-                                proseModelSearchQuery={proseModelSearchQuery}
-                                setProseModelSearchQuery={setProseModelSearchQuery}
-                                isSearchingProseModels={isSearchingProseModels}
-                                proseSearchResults={handOff(proseSearchResults)}
-                                isProseModelDropdownOpen={isProseModelDropdownOpen}
-                                setIsProseModelDropdownOpen={setIsProseModelDropdownOpen}
-                                handleCatalogRefresh={handleCatalogRefresh}
-                                embeddingProvider={embeddingProvider}
-                                setEmbeddingProvider={setEmbeddingProvider}
-                                apiTimeout={apiTimeout}
-                                setApiTimeout={setApiTimeout}
-                                imageProvider={imageProvider}
-                                setImageProvider={setImageProvider}
-                                imageModel={imageModel}
-                                setImageModel={setImageModel}
-                                imageApiKey={imageApiKey}
-                                setImageApiKey={setImageApiKey}
-                                geminiImageModelsList={geminiImageModelsList}
-                                fetchGeminiImageModels={handOff(fetchGeminiImageModels)}
-                                openRouterImageModelsList={openRouterImageModelsList}
-                                fetchOpenRouterImageModels={fetchOpenRouterImageModels}
-                                isFetchingImageModels={isFetchingImageModels}
-                                comfyUrl={comfyUrl}
-                                setComfyUrl={setComfyUrl}
-                                comfyRefreshId={comfyRefreshId}
-                                comfyStatus={comfyStatus}
-                                comfyOptions={comfyOptions}
-                                refreshComfyInfo={refreshComfyInfo}
-                                comfyUnet={comfyUnet}
-                                setComfyUnet={setComfyUnet}
-                                comfyClip={comfyClip}
-                                setComfyClip={setComfyClip}
-                                comfyVae={comfyVae}
-                                setComfyVae={setComfyVae}
-                                comfyLora={comfyLora}
-                                setComfyLora={setComfyLora}
-                                comfySampler={comfySampler}
-                                setComfySampler={setComfySampler}
-                                comfyScheduler={comfyScheduler}
-                                setComfyScheduler={setComfyScheduler}
-                                comfyLoraStrength={comfyLoraStrength}
-                                setComfyLoraStrength={setComfyLoraStrength}
-                                comfySteps={comfySteps}
-                                setComfySteps={setComfySteps}
-                                comfyCfg={comfyCfg}
-                                setComfyCfg={setComfyCfg}
-                                comfyTimeoutSec={comfyTimeoutSec}
-                                setComfyTimeoutSec={setComfyTimeoutSec}
-                                enableMcpBridge={enableMcpBridge}
-                                setEnableMcpBridge={setEnableMcpBridge}
-                                isMcpConnected={isMcpConnected}
-                                setMcpRetryTrigger={setMcpRetryTrigger}
-                                enableReview={enableReview}
-                                setEnableReview={setEnableReview}
-                                enableStylePolish={enableStylePolish}
-                                setEnableStylePolish={setEnableStylePolish}
-                                enableAudioDramaDirectionPass={enableAudioDramaDirectionPass}
-                                setEnableAudioDramaDirectionPass={setEnableAudioDramaDirectionPass}
-                                enableEditorialHarnessAutopilot={enableEditorialHarnessAutopilot}
-                                setEnableEditorialHarnessAutopilot={setEnableEditorialHarnessAutopilot}
-                                thinkingBudgetStoryArc={thinkingBudgetStoryArc}
-                                setThinkingBudgetStoryArc={setThinkingBudgetStoryArc}
-                                thinkingBudgetAct={thinkingBudgetAct}
-                                setThinkingBudgetAct={setThinkingBudgetAct}
-                                setEnableThinkingAct={setEnableThinkingAct}
-                                thinkingBudgetScene={thinkingBudgetScene}
-                                setThinkingBudgetScene={setThinkingBudgetScene}
-                                setEnableThinkingScene={setEnableThinkingScene}
-                                thinkingBudgetWriting={thinkingBudgetWriting}
-                                setThinkingBudgetWriting={setThinkingBudgetWriting}
-                                setEnableThinkingWriting={setEnableThinkingWriting}
-                                enableNarrativeLenses={enableNarrativeLenses}
-                                setEnableNarrativeLenses={setEnableNarrativeLenses}
-                                customModes={handOff(customModes)}
-                                editingModeId={editingModeId}
-                                newModeId={newModeId}
-                                setNewModeId={setNewModeId}
-                                newModeContext={newModeContext}
-                                setNewModeContext={setNewModeContext}
-                                newModeIcon={newModeIcon}
-                                newModePrompt={newModePrompt}
-                                setNewModePrompt={setNewModePrompt}
-                                setIsIconPickerOpen={setIsIconPickerOpen}
-                                handleStartEditCustomMode={handOff(handleStartEditCustomMode)}
-                                handleDeleteCustomMode={handleDeleteCustomMode}
-                                handleSaveCustomMode={handleSaveCustomMode}
-                                handleCancelEditCustomMode={handleCancelEditCustomMode}
-                                slopConfig={slopConfig}
-                                setSlopConfig={setSlopConfig}
-                                bannedPhrases={bannedPhrases}
-                                slopSearchQuery={slopSearchQuery}
-                                setSlopSearchQuery={setSlopSearchQuery}
-                                expandedSlopGroups={expandedSlopGroups}
-                                setExpandedSlopGroups={setExpandedSlopGroups}
-                                expandedSlopCategories={expandedSlopCategories}
-                                setExpandedSlopCategories={setExpandedSlopCategories}
-                                newBannedPhraseInput={newBannedPhraseInput}
-                                setNewBannedPhraseInput={setNewBannedPhraseInput}
-                                newCategoryItemInputs={newCategoryItemInputs}
-                                setNewCategoryItemInputs={setNewCategoryItemInputs}
-                                handleSetSlopCategorySeverity={handleSetSlopCategorySeverity}
-                                handleAddBannedPhrase={handleAddBannedPhrase}
-                                handleAddSlopCategoryItem={handleAddSlopCategoryItem}
-                                handleRemoveSlopCategoryItem={handleRemoveSlopCategoryItem}
-                                handleImportSlopJson={handleImportSlopJson}
-                                handleExportSlopJson={handleExportSlopJson}
-                                handleResetSlopConfig={handleResetSlopConfig}
-                                requestConfirm={requestConfirm}
-                                story={story}
-                                setStory={setStory}
-                                audioDramaSettings={audioDramaSettings}
-                                updateAudioDramaSetting={updateAudioDramaSetting}
-                                ttsActiveDevice={handOff(ttsActiveDevice)}
-                                isAuditioningVoice={isAuditioningVoice}
-                                isAnyAudioPlaying={isAnyAudioPlaying}
-                                stopAllAudioPlayback={stopAllAudioPlayback}
-                                testAuditionCharacterVoice={testAuditionCharacterVoice}
-                                handleResetAllVoiceAndAudioCaches={handleResetAllVoiceAndAudioCaches}
-                                handleEditNarratorSeed={handleEditNarratorSeed}
-                                handleRerollNarratorSeed={handleRerollNarratorSeed}
-                                handleEditNarratorVoiceProfile={handleEditNarratorVoiceProfile}
-                                handleEditNarratorReferenceText={handleEditNarratorReferenceText}
-                                handleResetNarratorReferenceText={handleResetNarratorReferenceText}
-                                handleEditCharacterSeed={handleEditCharacterSeed}
-                                handleRerollCharacterSeed={handleRerollCharacterSeed}
-                                handleEditCharacterVoiceProfile={handleEditCharacterVoiceProfile}
-                                handleEditCharacterReferenceText={handleEditCharacterReferenceText}
-                                handleResetCharacterReferenceText={handleResetCharacterReferenceText}
-                                theme={theme}
-                                setTheme={setTheme}
-                                customImageStyles={customImageStyles}
-                                setCustomImageStyles={setCustomImageStyles}
-                                newStyleName={newStyleName}
-                                setNewStyleName={setNewStyleName}
-                                newStyleDesc={newStyleDesc}
-                                setNewStyleDesc={setNewStyleDesc}
-                                availableSceneAudioMap={availableSceneAudioMap}
-                                loading={loading}
-                                handleExport={handleExport}
-                                handleResetStoryStage={handOff(handleResetStoryStage)}
-                                handleDeleteStory={handleDeleteStory}
-                                showToast={showToast}
-                            />
-                        </main>
+                    <AppViewRouter
+                        storyDomain={storyDomain}
+                        pipelineDomain={pipelineDomain}
+                        shellDomain={shellDomain}
+                        readerDomain={readerDomain}
+                        audioDomain={audioDomain}
+                        orchestrationDomain={orchestrationDomain}
+                        generation={generation}
+                        mcpBridge={mcpBridge}
+                        coverUploadInputRef={coverUploadInputRef}
+                        clearImportedLore={clearImportedLore}
+                        handleRunHarnessInspectorTool={handleRunHarnessInspectorTool}
+                        loreInputRef={loreInputRef}
+                        requestSceneWeaving={requestSceneWeaving}
+                        requestSequenceWeaving={requestSequenceWeaving}
+                    />
                         {/* TOAST NOTIFICATION */}
                         <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? [] : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
                     </div >
-                    {/* GLOBAL EDIT MODAL */}
-                    <EditModal
-                        isOpen={editingState.isOpen}
-                        title={editingState.title}
-                        value={editingState.value}
-                        onConfirm={handOff(editingState.onConfirm)}
-                        onCancel={() => setEditingState(prev => ({ ...prev, isOpen: false }))}
-                    />
-                    {/* INTERVENTION MODAL */}
-                    <InterventionModal
-                        isOpen={interventionState.isOpen}
-                        tierName={interventionState.tierName}
-                        deviationReasons={handOff(interventionState.deviationReasons)}
-                        rawOutput={interventionState.rawOutput}
-                        onResolve={handOff(interventionState.onResolve)}
-                        onCancel={() => {
-                            if (interventionState.onResolve) interventionState.onResolve('abort');
-                            setInterventionState(prev => ({ ...prev, isOpen: false }));
-                        }}
-                    />
-                    {/* CRITIQUE MODAL */}
-                    <CritiqueModal
-                        isOpen={critiqueState.isOpen}
-                        beatNumber={critiqueState.beatNumber}
-                        critique={critiqueState.critique}
-                        onClose={() => setCritiqueState(prev => ({ ...prev, isOpen: false }))}
-                    />
-                    {/* PROMPT LOG DETAIL MODAL (THINKING & RESPONSE POP-UP WINDOW) */}
-                    <LogDetailModal
-                        isOpen={logModalState.isOpen}
-                        type={logModalState.type}
-                        title={logModalState.title}
-                        functionName={logModalState.functionName}
-                        timestamp={logModalState.timestamp}
-                        model={logModalState.model}
-                        tokens={logModalState.tokens}
-                        content={logModalState.content}
-                        entry={logModalState.entry}
-                        onClose={() => setLogModalState(prev => ({ ...prev, isOpen: false }))}
-                        showToast={showToast}
-                    />
-                    {/* CUSTOM EDITORIAL CONFIRM MODAL */}
-                    <StudioConfirmModal
-                        isOpen={confirmModalState.isOpen}
-                        title={confirmModalState.title}
-                        message={confirmModalState.message}
-                        confirmLabel={confirmModalState.confirmLabel}
-                        cancelLabel={confirmModalState.cancelLabel}
-                        secondaryLabel={confirmModalState.secondaryLabel}
-                        danger={confirmModalState.danger}
-                        warning={confirmModalState.warning}
-                        onConfirm={handOff(confirmModalState.onConfirm)}
-                        onSecondary={handOff(confirmModalState.onSecondary)}
-                        onCancel={handOff(confirmModalState.onCancel)}
-                    />
-                    {/* CUSTOM EDITORIAL FORM MODAL */}
-                    <StudioFormModal
-                        isOpen={formModalState.isOpen}
-                        title={formModalState.title}
-                        subtitle={formModalState.subtitle}
-                        fields={handOff(formModalState.fields)}
-                        submitLabel={formModalState.submitLabel}
-                        cancelLabel={formModalState.cancelLabel}
-                        onSubmit={handOff(formModalState.onSubmit)}
-                        onCancel={handOff(formModalState.onCancel)}
-                    />
-                    <GesmPropositionModal
-                        editingPropModal={handOff(editingPropModal)}
-                        setEditingPropModal={handOff(setEditingPropModal)}
-                        handleSaveProposition={handleSaveProposition}
-                    />
-                    <GesmBeliefModal
-                        editingBeliefModal={handOff(editingBeliefModal)}
-                        setEditingBeliefModal={handOff(setEditingBeliefModal)}
-                        handleSaveBelief={handleSaveBelief}
-                        story={story}
-                    />
-                    <IconPickerModal
-                        isIconPickerOpen={isIconPickerOpen}
-                        setIsIconPickerOpen={setIsIconPickerOpen}
-                        newModeIcon={newModeIcon}
-                        setNewModeIcon={setNewModeIcon}
-                    />
-                    <UpdateModal
-                        isOpen={isUpdateModalOpen}
-                        updateInfo={updateInfo}
-                        desktopState={desktopUpdaterState}
-                        isApplying={isApplyingUpdate}
-                        error={updateError}
-                        isBusyGenerating={loading || continuousAutopilot}
-                        onConfirm={() => { void confirmUpdate(); }}
-                        onCancelDownload={() => { void cancelUpdateDownload(); }}
-                        onSkip={() => { void skipCurrentUpdate(); }}
-                        onClose={closeUpdateModal}
-                        onOpenReleaseNotes={openReleaseNotes}
+                    <AppModalsHost
+                        shellDomain={shellDomain}
+                        storyDomain={storyDomain}
+                        generation={generation}
                     />
                 </div>
             );
