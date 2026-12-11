@@ -373,9 +373,8 @@ import {
                 showAdvancedModelRouting, setShowAdvancedModelRouting,
                 showOtherApiKeys, setShowOtherApiKeys,
                 isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
-                collapsedActs, setCollapsedActs,
-                collapsedBeats, setCollapsedBeats,
-                expandedBeatAnalysis, setExpandedBeatAnalysis,
+                collapsedActs, collapsedBeats, expandedBeatAnalysis,
+                toggleAct, toggleBeats, toggleBeatAnalysis,
                 activeActTab, setActiveActTab,
                 toggleContinuousAutopilot,
                 writerSlopAudit,
@@ -539,19 +538,6 @@ import {
                 storyDomain, pipelineDomain, shellDomain, readerDomain, audioDomain, generation,
                 clearSetupDraft
             });
-
-
-            const toggleAct = (idx: number | string) => {
-                setCollapsedActs(prev => ({ ...prev, [idx]: !prev[idx] }));
-            };
-
-            const toggleBeats = (bId: string) => {
-                setCollapsedBeats(prev => ({ ...prev, [bId]: !prev[bId] }));
-            };
-
-            const toggleBeatAnalysis = (bId: string) => {
-                setExpandedBeatAnalysis(prev => ({ ...prev, [bId]: !prev[bId] }));
-            };
 
 
             const handleRunHarnessInspectorTool = () => {
