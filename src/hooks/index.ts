@@ -35,6 +35,7 @@ export * from './useLoreBrowser';
 export * from './useShellModals';
 export * from './useActiveStory';
 export * from './useStoryDomain';
+export * from './usePipelineDomain';
 export * from './useGenerationStatus';
 export * from './useRelationshipMatrix';
 export * from './useShellViewState';

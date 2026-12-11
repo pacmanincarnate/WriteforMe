@@ -30,7 +30,6 @@ import {
 } from '@/domain/story';
 import { isAudioDramaScriptText } from '@/domain/audio';
 
-import { GraphManager } from '@/domain/lore';
 
 import { prepareLibraryStorySelection } from '@/domain/lifecycle';
 import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
@@ -44,9 +43,9 @@ import {
     storyStore,
     updateStoryRecordById
 } from '@/services/storage';
-import { EmbeddingService, VectorStore } from '@/services/rag';
+import { EmbeddingService } from '@/services/rag';
 
-import { findCastIndexForChar, useAppUpdates, useAutopilotControl, useAutopilotLoop, useDesktopBackends, useLocalEmbeddingModel, useLocalEmbeddingReindex, useArchetypeOptions, useAudioFollowState, useGenerationStatus, useNarrativeLensesToggle, useRelationshipMatrix, useSettingsDisclosures, useAudioProduction, useDirectivePlanEditors, useDirectiveWorkspaceState, useEditorialHarnessState, useLogDetailModal, useMcpBridge, useModelCatalog, useOutlineCollapseState, usePipelineViewState, useRagPanelState, useReaderController, useSceneWorkspaceState, useSetupDraft, useShellModals, useSlopConfig, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
+import { findCastIndexForChar, useAppUpdates, useAutopilotControl, useAutopilotLoop, useDesktopBackends, useLocalEmbeddingReindex, useArchetypeOptions, useAudioFollowState, useGenerationStatus, useNarrativeLensesToggle, usePipelineDomain, useSettingsDisclosures, useAudioProduction, useDirectivePlanEditors, useLogDetailModal, useMcpBridge, useOutlineCollapseState, usePipelineViewState, useReaderController, useSceneWorkspaceState, useSetupDraft, useShellModals, useSlopConfig, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
 import {
     distillLore as orchestrateDistillLore,
     ingestLore as orchestrateIngestLore,
@@ -288,7 +287,6 @@ import {
                 openReleaseNotes
             } = useAppUpdates({ showToast });
             useDesktopBackends({ showToast });
-            const localEmbeddingModel = useLocalEmbeddingModel();
 
             const setSelectedAct = useUiStore(s => s.setSelectedAct);
             const selectedSequence = useUiStore(s => s.selectedSequence);
@@ -335,8 +333,17 @@ import {
                 getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, ingestLoreBatch: handOff(ingestLoreBatch), refreshLibrary, setView, view })
             });
 
-            // Settings & Model Catalog Hook
-
+            // Pipeline-domain composer (Phase 7a): model catalog, relationship matrix,
+            // Directive workspace, Editorial Harness, local embedding model and RAG/graph state.
+            const pipelineDomain = usePipelineDomain({
+                story, storyRef,
+                imageState: {
+                    imageProvider, imageApiKey, geminiImageModelsList, setGeminiImageModelsList,
+                    openRouterImageModelsList, setOpenRouterImageModelsList, setIsFetchingImageModels,
+                    comfyUrl, setComfyStatus, setComfyOptions, setComfyUnet, setComfyClip, setComfyVae,
+                    comfyRefreshId
+                }
+            });
             const {
                 enableReview, setEnableReview,
                 enableStylePolish, setEnableStylePolish,
@@ -404,30 +411,43 @@ import {
                 refreshClaudeModels,
                 refreshComfyInfo,
                 handleCatalogRefresh,
-                callAI
-            } = useModelCatalog({
-                view,
-                story,
-                storyRef,
-                setCurrentPipelineStep,
-                setPromptLog: handOff(setPromptLog),
-                showToast,
-                logPipelineDelay,
-                imageProvider,
-                imageApiKey,
-                geminiImageModelsList,
-                setGeminiImageModelsList,
-                openRouterImageModelsList,
-                setOpenRouterImageModelsList,
-                setIsFetchingImageModels,
-                comfyUrl,
-                setComfyStatus,
-                setComfyOptions,
-                setComfyUnet,
-                setComfyClip,
-                setComfyVae,
-                comfyRefreshId
-            });
+                callAI,
+                selectedRel, setSelectedRel,
+                matrixScroll, matrixScrollRef, measureMatrixScroll, selectMatrixRelationship,
+                matrixView, setMatrixView,
+                directiveInput, setDirectiveInput,
+                directivePlan, setDirectivePlan,
+                isPlanningDirective, setIsPlanningDirective,
+                directivePlanPhase, setDirectivePlanPhase,
+                directiveUndoSnapshot, setDirectiveUndoSnapshot,
+                isExecutingDirective, setIsExecutingDirective,
+                directiveExecutionLogs, setDirectiveExecutionLogs,
+                directiveProgress, setDirectiveProgress,
+                protectWrittenProse, setProtectWrittenProse,
+                cascadeSceneChanges, setCascadeSceneChanges,
+                verifyDirectiveEdits, setVerifyDirectiveEdits,
+                directiveRefinement, setDirectiveRefinement,
+                directivePlanHistory, setDirectivePlanHistory,
+                expandedDirectiveActions, setExpandedDirectiveActions,
+                isRunningEditorialHarness, setIsRunningEditorialHarness,
+                editorialHarnessPhase, setEditorialHarnessPhase,
+                editorialHarnessProgress, setEditorialHarnessProgress,
+                editorialHarnessTab, setEditorialHarnessTab,
+                editorialScopeSceneId, setEditorialScopeSceneId,
+                editorialUseDeepLLM, setEditorialUseDeepLLM,
+                enableEditorialHarnessAutopilot, setEnableEditorialHarnessAutopilot,
+                editorialToolName, setEditorialToolName,
+                editorialToolArgs, setEditorialToolArgs,
+                editorialToolOutput, setEditorialToolOutput,
+                ragStatus, setRagStatus,
+                isRebuildingRag, setIsRebuildingRag,
+                ragTestQuery, setRagTestQuery,
+                ragTestResults, setRagTestResults,
+                ragTestLoading, setRagTestLoading,
+                localEmbeddingModel,
+                vectorStore, graphManager, embeddingService, ragIndexRevision,
+                ragStatusRef, isRebuildingRagRef
+            } = pipelineDomain;
             callAIRef.current = callAI;
             llmKeysRef.current = { apiKey, openRouterKey };
 
@@ -467,49 +487,6 @@ import {
                 isRunningManualSlopClean, setIsRunningManualSlopClean,
                 slopAllowlistExpanded, setSlopAllowlistExpanded
             } = useSceneWorkspaceState({ selectedSequence, selectedScene, view });
-
-            // Relationship editor selection and grid scroll edges (Phase 7).
-            const matrixView = useUiStore(s => s.matrixView);
-            const setMatrixView = useUiStore(s => s.setMatrixView);
-            const {
-                selectedRel, setSelectedRel,
-                matrixScroll, matrixScrollRef, measureMatrixScroll, selectMatrixRelationship
-            } = useRelationshipMatrix({
-                relationships: story.relationships, view, matrixView,
-                storyId: story?.id, castCount: story?.cast?.length
-            });
-
-            // Directive Agent workspace state (Phase 7).
-            const {
-                directiveInput, setDirectiveInput,
-                directivePlan, setDirectivePlan,
-                isPlanningDirective, setIsPlanningDirective,
-                directivePlanPhase, setDirectivePlanPhase,
-                directiveUndoSnapshot, setDirectiveUndoSnapshot,
-                isExecutingDirective, setIsExecutingDirective,
-                directiveExecutionLogs, setDirectiveExecutionLogs,
-                directiveProgress, setDirectiveProgress,
-                protectWrittenProse, setProtectWrittenProse,
-                cascadeSceneChanges, setCascadeSceneChanges,
-                verifyDirectiveEdits, setVerifyDirectiveEdits,
-                directiveRefinement, setDirectiveRefinement,
-                directivePlanHistory, setDirectivePlanHistory,
-                expandedDirectiveActions, setExpandedDirectiveActions
-            } = useDirectiveWorkspaceState();
-
-            // Autonomous Editorial Harness (Tier 6.0 Literary CI/CD) panel state (Phase 7).
-            const {
-                isRunningEditorialHarness, setIsRunningEditorialHarness,
-                editorialHarnessPhase, setEditorialHarnessPhase,
-                editorialHarnessProgress, setEditorialHarnessProgress,
-                editorialHarnessTab, setEditorialHarnessTab,
-                editorialScopeSceneId, setEditorialScopeSceneId,
-                editorialUseDeepLLM, setEditorialUseDeepLLM,
-                enableEditorialHarnessAutopilot, setEnableEditorialHarnessAutopilot,
-                editorialToolName, setEditorialToolName,
-                editorialToolArgs, setEditorialToolArgs,
-                editorialToolOutput, setEditorialToolOutput
-            } = useEditorialHarnessState();
 
             // Setup archetype suggestions, drawn once per app start (Phase 7).
             const [archetypeOptions, setArchetypeOptions] = useArchetypeOptions();
@@ -961,24 +938,6 @@ import {
                 }
             }, [loading]);
 
-            // RAG & Graph State
-            // useRef's initial-value argument is evaluated on EVERY render - useRef(new VectorStore())
-            // constructed (and discarded) a fresh instance, including an IndexedDB open, per render.
-            const vectorStore = useRef<VectorStore | null>(null);
-            if (!vectorStore.current) vectorStore.current = new VectorStore();
-            const graphManager = useRef<GraphManager | null>(null);
-            if (!graphManager.current) graphManager.current = new GraphManager();
-            const embeddingService = useRef<EmbeddingService | null>(null);
-            const ragIndexRevision = useRef(0);
-            // RAG index status and RAG inspector test query (Phase 7).
-            const {
-                ragStatus, setRagStatus,
-                isRebuildingRag, setIsRebuildingRag,
-                ragTestQuery, setRagTestQuery,
-                ragTestResults, setRagTestResults,
-                ragTestLoading, setRagTestLoading
-            } = useRagPanelState();
-
             // Edit, escalation-intervention and critique dialogs (Phase 7).
             const {
                 editingState, setEditingState,
@@ -1006,11 +965,6 @@ import {
                 store: storyStore,
                 createDefaultStory: (id) => storyFor(handOff(createDefaultStoryTemplate(id)))
             }, targetStoryId, handOff(updaterOrPatch));
-
-            const ragStatusRef = useRef(ragStatus);
-            ragStatusRef.current = ragStatus;
-            const isRebuildingRagRef = useRef(isRebuildingRag);
-            isRebuildingRagRef.current = isRebuildingRag;
 
             const getPipelineCtx = (): PipelineRuntimeContext => ({
                 getStory: () => storyRef.current || story,
