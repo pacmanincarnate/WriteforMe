@@ -6,8 +6,6 @@ import { STORAGE_KEYS } from '@/config';
 import { PROMPTS } from '@/prompts';
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { handOff, setStoryFor, storyFor } from '@/compat/shellBoundary';
-import { formOf, normalizeSequences, storySequenceCount } from '@/domain/story';
-import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
 
 
 
@@ -17,7 +15,7 @@ import {
     storyStore,
 } from '@/services/storage';
 
-import { useGenerationStatus, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryHydration } from '@/hooks';
+import { useGenerationStatus, useWeavingRequests, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryHydration } from '@/hooks';
 import { ToastNotification, StudioSidebar, StudioHeader } from '@/components';
 import { AppModalsHost } from '@/components/modals/AppModalsHost';
 import { AppViewRouter } from '@/views/AppViewRouter';
@@ -120,9 +118,6 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 isRunningEditorialHarness,
                 editorialHarnessProgress,
                 enableEditorialHarnessAutopilot,
-                editorialToolName,
-                editorialToolArgs,
-                setEditorialToolOutput,
                 vectorStore, embeddingService,
             } = pipelineDomain;
             callAIRef.current = callAI;
@@ -138,7 +133,6 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 generation: { loading, setLoading, continuousAutopilot, setContinuousAutopilot }
             });
             const {
-                requestConfirm,
                 toast, actionToasts, showToast, dismissToast,
                 updateInfo,
                 openModal: openUpdateModal,
@@ -148,8 +142,6 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 selectedSequence, setSelectedSequence, selectedScene, setSelectedScene,
                 promptLog,
                 view, setView, viewRef,
-                bannedPhrases,
-                slopConfig,
                 theme, toggleTheme,
                 isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
                 collapsedActs,
@@ -253,69 +245,11 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             } = orchestrationDomain;
 
 
-            const handleRunHarnessInspectorTool = () => {
-                const currentStory = storyRef.current || story;
-                const harness = (currentStory.editorial_harness || {}) as Partial<{
-                    fullTelemetry: ReturnType<typeof runFullManuscriptNlpTelemetry>;
-                    nsg: ReturnType<typeof compileNarrativeStateGraph>;
-                    layer0Map: Parameters<typeof createHarnessInspectionTools>[3];
-                }>;
-                const fullTelemetry = harness.fullTelemetry || runFullManuscriptNlpTelemetry(storyFor(currentStory), bannedPhrases, slopConfig);
-                const nsg = harness.nsg || compileNarrativeStateGraph(storyFor(currentStory), fullTelemetry);
-                const layer0Map = harness.layer0Map || {};
-                const tools = createHarnessInspectionTools(storyFor(currentStory), nsg, fullTelemetry, layer0Map);
-                const fn = (tools as Record<string, ((args: unknown) => unknown) | undefined>)[editorialToolName];
-                if (typeof fn !== 'function') {
-                    setEditorialToolOutput({ error: `Unknown tool: ${editorialToolName}` });
-                    return;
-                }
-                const result = fn(editorialToolArgs);
-                setEditorialToolOutput(result);
-            };
-
-            const requestSequenceWeaving = () => {
-                if (!story.acts || story.acts.length === 0) {
-                    generateActsAndSequences();
-                    return;
-                }
-                if (story.sequences && story.sequences.length > 0 && story.sequences.length < storySequenceCount(story)) {
-                    const padded = normalizeSequences(story.sequences, formOf(story));
-                    const updated = { ...story, sequences: padded };
-                    setStory(updated);
-                    storyRef.current = updated;
-                    if (updated.id) {
-                        storyStore.saveStory(updated.id, updated).catch(err => console.warn("Failed saving padded sequences:", err));
-                    }
-                    showToast("Restored all sequences without overwriting existing scenes!", "success");
-                    return;
-                }
-                if (story.sequences && story.sequences.length >= storySequenceCount(story)) {
-                    requestConfirm({
-                        title: "Rerun Sequence Weaver?",
-                        message: "Rerunning the Sequence Weaver will overwrite ALL sequences and subsequent scenes/beats. This cannot be undone.",
-                        confirmLabel: "Rerun Weaver",
-                        danger: true,
-                        onConfirm: () => generateSequences()
-                    });
-                    return;
-                }
-                generateSequences();
-            };
-
-            const requestSceneWeaving = (seqIdx?: unknown) => {
-                const sIdx = typeof seqIdx === 'number' ? seqIdx : (selectedSequence !== null ? selectedSequence : 0);
-                if ((story.scenes?.[`${sIdx}`]?.length ?? 0) > 0) {
-                    requestConfirm({
-                        title: `Rerun Scene Weaver for Sequence ${sIdx + 1}?`,
-                        message: `Rerunning the Scene Weaver will overwrite ALL existing scenes, beats, and drafted prose for Sequence ${sIdx + 1}. This cannot be undone.`,
-                        confirmLabel: "Rerun Weaver",
-                        danger: true,
-                        onConfirm: () => generateScenes(sIdx)
-                    });
-                    return;
-                }
-                generateScenes(sIdx);
-            };
+            // Weaving + harness-inspector entry points (documented 7a residue):
+            // they bind story state to the weavers — see src/hooks/useWeavingRequests.
+            const { requestSequenceWeaving, requestSceneWeaving, handleRunHarnessInspectorTool } = useWeavingRequests({
+                storyDomain, pipelineDomain, shellDomain, orchestrationDomain
+            });
 
             publishAppGlobal('PROMPTS', PROMPTS);
             publishAppGlobal('callAI', callAI);

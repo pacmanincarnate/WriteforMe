@@ -40,6 +40,7 @@ export * from './useShellDomain';
 export * from './useReaderDomain';
 export * from './useAudioDomain';
 export * from './useOrchestrationDomain';
+export * from './useWeavingRequests';
 export * from './useGenerationStatus';
 export * from './useRelationshipMatrix';
 export * from './useShellViewState';
