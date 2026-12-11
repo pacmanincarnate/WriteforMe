@@ -10,17 +10,15 @@ import { formOf, normalizeSequences, storySequenceCount } from '@/domain/story';
 import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
 
 
-import { prepareLibraryStorySelection } from '@/domain/lifecycle';
 
 import { copyVerboseLogToClipboard } from '@/services/browser';
-import { exportSceneAudioDramaTxt, type StoryExportInput } from '@/services/export';
 
 import {
     diskSettingsVault,
     storyStore,
 } from '@/services/storage';
 
-import { findCastIndexForChar, useGenerationStatus, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration } from '@/hooks';
+import { findCastIndexForChar, useGenerationStatus, useOrchestrationDomain, usePipelineDomain, useReaderDomain, useAudioDomain, useMcpBridge, useShellDomain, useStoryDomain, useStoryHydration } from '@/hooks';
 import {
     EditModal,
     StudioConfirmModal,
@@ -79,7 +77,9 @@ import {
             const storyDomain = useStoryDomain({
                 setLoading, setLoadingStep, setWorldPrimer,
                 // Declared further down; read when a lore import runs.
-                ingestLoreBatch: (lore, options) => ingestLoreBatch(handOff(lore), options)
+                ingestLoreBatch: (lore, options) => ingestLoreBatch(handOff(lore), options),
+                // Declared further down; read when a library story opens in the reader.
+                enterReaderMode: () => enterReaderMode()
             });
             const {
                 activeStoryId, setActiveStoryId,
@@ -87,8 +87,7 @@ import {
                 hasHydratedStoryRef: hasHydratedStory,
                 isInitialMountRef: isInitialMount,
                 skipNextIdbHydrationIdRef,
-                initializingStoryId, initializingStoryIdRef,
-                storySnapshotsByIdRef,
+                initializingStoryId,
                 imageProvider, setImageProvider,
                 imageModel, setImageModel,
                 geminiImageModelsList, setGeminiImageModelsList,
@@ -175,7 +174,11 @@ import {
                 handleDeleteProposition,
                 handleSaveBelief,
                 handleInvalidateBelief,
-                callAIRef, llmKeysRef, getLlmKeys
+                callAIRef, llmKeysRef, getLlmKeys,
+                handleBeatChange, handleAddBeat, handleDeleteBeat, handleDeleteScene,
+                updateSceneBlueprint, handleDismissStaleProse, handleAddScene, handleMoveScene,
+                handleAddStoryAllowlistItem, handleRemoveStoryAllowlistItem, handleDeleteLore,
+                updateCharacterStateForScene, copyFullScene, handleSelectLibraryStory,
             } = storyDomain;
 
             // Load the active story at startup and on story switches; remember the active id (Phase 6E-3).
@@ -551,80 +554,6 @@ import {
             };
 
 
-
-
-            // Autosave the open story once it has been loaded from storage (Phase 6E-3).
-            useStoryAutosave({ story, activeStoryId, hasHydratedStoryRef: hasHydratedStory });
-
-
-            // A story without an id gets one and becomes the active story.
-            useEnsureStoryId({ story, setActiveStoryId, setStory });
-
-
-            // Scene & beat editors (Phase 6E-3): pure transforms live in @/domain/story/sceneEditing.
-            const {
-                handleBeatChange,
-                handleAddBeat,
-                handleDeleteBeat,
-                handleDeleteScene,
-                updateSceneBlueprint,
-                handleDismissStaleProse,
-                handleAddScene,
-                handleMoveScene,
-                handleAddStoryAllowlistItem,
-                handleRemoveStoryAllowlistItem,
-                handleDeleteLore
-            } = useStoryEditors({
-                story,
-                setStory,
-                selectedSequence,
-                selectedScene,
-                setSelectedSequence,
-                setSelectedScene,
-                showToast,
-                requestConfirm
-            });
-            publishAppGlobal('updateSceneBlueprint', updateSceneBlueprint);
-
-
-            publishAppGlobal('handleAddScene', handleAddScene);
-
-            publishAppGlobal('handleMoveScene', handleMoveScene);
-
-            const updateCharacterStateForScene = (charName: string, stateUpdates: Record<string, unknown> = {}) => {
-                if (!charName) return;
-                const cleanName = String(charName).trim();
-                if (!cleanName) return;
-
-                const updatedStory = setStory(prev => {
-                    const prevStates: Record<string, Record<string, unknown>> = { ...((prev.character_states as Record<string, Record<string, unknown>> | undefined) || {}) };
-                    const matchedKey = Object.keys(prevStates).find(k => k.toLowerCase() === cleanName.toLowerCase()) || cleanName;
-                    const origState = prevStates[matchedKey] || {};
-                    const nextPatch: Record<string, unknown> = { ...(stateUpdates || {}) };
-                    if ('physical_state' in nextPatch && !('physical_status' in nextPatch)) {
-                        nextPatch.physical_status = nextPatch.physical_state;
-                    } else if ('physical_status' in nextPatch && !('physical_state' in nextPatch)) {
-                        nextPatch.physical_state = nextPatch.physical_status;
-                    }
-                    prevStates[matchedKey] = {
-                        ...origState,
-                        name: origState.name || cleanName,
-                        character: origState.character || cleanName,
-                        ...nextPatch,
-                        user_edited: true
-                    };
-                    return {
-                        ...prev,
-                        character_states: prevStates
-                    };
-                });
-
-                if (updatedStory?.id) {
-                    storyStore.saveStory(updatedStory.id, updatedStory).catch(err => console.warn("Failed saving character state update:", err));
-                }
-            };
-            publishAppGlobal('updateCharacterStateForScene', updateCharacterStateForScene);
-
             const handleRunHarnessInspectorTool = () => {
                 const currentStory = storyRef.current || story;
                 const harness = (currentStory.editorial_harness || {}) as Partial<{
@@ -691,37 +620,6 @@ import {
 
             publishAppGlobal('PROMPTS', PROMPTS);
             publishAppGlobal('callAI', callAI);
-
-            const copyFullScene = () => {
-                const seq = selectedSequence !== null ? selectedSequence : 0;
-                const sc = selectedScene !== null ? selectedScene : 0;
-                if (!story.scenes || !story.scenes[`${seq}`] || !story.scenes[`${seq}`][sc]) return;
-                const scene = story.scenes[`${seq}`][sc];
-                const sId = `${seq}-${sc}`;
-                let text = `SCENE ${scene.number}: ${(scene.title || "").toUpperCase()}\n\n`;
-                const sceneProse = story.prose?.[sId];
-                if (sceneProse && typeof sceneProse === 'object' && sceneProse.final) {
-                    text += sceneProse.final + "\n\n";
-                }
-
-                if (story.writing_mode === 'audio_drama') {
-                    try {
-                        exportSceneAudioDramaTxt(story as StoryExportInput, seq + 1, sc + 1, text.trim());
-                        showToast("Scene exported as Audio Drama txt.", "success");
-                    } catch (err) {
-                        showToast("Export failed: " + (err as Error).message, "error");
-                    }
-                } else {
-                    const textArea = document.createElement("textarea");
-                    textArea.value = text;
-                    textArea.style.position = "fixed";
-                    textArea.style.left = "-9999px";
-                    document.body.appendChild(textArea);
-                    textArea.select();
-                    try { document.execCommand('copy'); showToast("Copied to clipboard!"); } catch { alert("Copy failed."); }
-                    document.body.removeChild(textArea);
-                }
-            };
 
 
             // ─────────────────────────────────────────────────────────────────────────────
@@ -815,24 +713,6 @@ import {
                 storyStore: handOff(storyStore)
             });
 
-
-            const handleSelectLibraryStory = (targetItem: { id: string; data?: unknown } | null | undefined, targetView = 'dashboard') => {
-                if (!targetItem) return;
-                const liveInitData = (initializingStoryIdRef.current === targetItem.id && storySnapshotsByIdRef.current[targetItem.id])
-                    ? storySnapshotsByIdRef.current[targetItem.id]
-                    : null;
-                const targetData = liveInitData || targetItem.data || {};
-                if (liveInitData) {
-                    skipNextIdbHydrationIdRef.current = targetItem.id;
-                }
-                setActiveStoryId(targetItem.id);
-                setStory(handOff(prepareLibraryStorySelection(handOff(targetData), targetItem.id)));
-                if (targetView === 'reader') {
-                    enterReaderMode();
-                } else {
-                    setView(targetView);
-                }
-            };
 
             return (
                 <div className={`flex h-screen overflow-hidden font-sans bg-void ${theme === 'dark' ? 'text-ink' : 'text-ink-900'}`}>
