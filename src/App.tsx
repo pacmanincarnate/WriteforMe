@@ -9,7 +9,7 @@ import { clearDirectivePlanResults } from '@/domain/story';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { retrieveLoreContext } from '@/services/rag';
 import { PROMPTS } from '@/prompts';
-import type { SceneBlueprint, Story } from '@/types';
+import type { Story } from '@/types';
 import type { SceneAudioMeta, SequenceAudioMeta } from '@/services/storage';
 import type { KokoroWorkerHandle } from '@/services/audio';
 import type { SharedTtsQueueItem } from '@/hooks';
@@ -18,13 +18,11 @@ import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBound
 import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandidatePlaceNames } from '@/domain/slop';
 
 import {
-    actForSequence,
     formOf,
     storySequenceCount,
     computeAudioProductionEstimate,
     computeNovelProgressEstimate,
     normalizeSequences,
-    parseActNumber
 } from '@/domain/story';
 
 
@@ -41,7 +39,7 @@ import {
 } from '@/services/storage';
 import { EmbeddingService } from '@/services/rag';
 
-import { findCastIndexForChar, useAutopilotLoop, useLocalEmbeddingReindex, useGenerationStatus, usePipelineDomain, useAudioProduction, useDirectivePlanEditors, useMcpBridge, useReaderController, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
+import { findCastIndexForChar, useAutopilotLoop, useLocalEmbeddingReindex, useGenerationStatus, usePipelineDomain, useReaderDomain, useAudioProduction, useDirectivePlanEditors, useMcpBridge, useShellDomain, useStoryDomain, useStoryEditors, useEnsureStoryId, useStoryAutosave, useStoryHydration, useStoryReset, useStoryTransfer, useTtsPlayback, useVoiceManagement } from '@/hooks';
 import {
     distillLore as orchestrateDistillLore,
     ingestLore as orchestrateIngestLore,
@@ -606,97 +604,34 @@ import {
                 isAudioAutopilotRunning
             ), [story, availableSceneAudioMap, getSceneAudioStatus, audioAutopilotProgress, audioDramaSettings, isAudioAutopilotRunning]);
 
+            // Reader-domain composer (Phase 7a): useReaderController + scenesByAct lookup.
+            const readerDomain = useReaderDomain({
+                story, activeStoryId, theme,
+                ttsStatusRef, ttsPlayingSceneRef,
+                setIsFollowingAudio, isFollowingAudioRef, setReturnToAudioNonce
+            });
             const {
-                readerSettings,
-                readerSettingsRef,
-                updateReaderSetting,
-                readingProgress,
-                setReadingProgress,
-                readerPageIndex,
-                readerPageIndexRef,
-                readerTotalPages,
+                readerSettings, readerSettingsRef, updateReaderSetting,
+                readingProgress, setReadingProgress,
+                readerPageIndex, readerPageIndexRef, readerTotalPages,
                 isReaderHudVisible,
                 isTocOpen, setIsTocOpen,
                 isAppearanceOpen, setIsAppearanceOpen,
                 tocSearchQuery, setTocSearchQuery,
-                isFullscreen,
-                pageSlideDirection,
-                isSceneTransitioning,
-                readerContainerWidth,
+                isFullscreen, pageSlideDirection, isSceneTransitioning, readerContainerWidth,
                 visibleScrollChapter, setVisibleScrollChapter,
-                readerScrollContainerRef,
-                readerColumnsContainerRef,
-                visibleScrollSceneRef,
-                isProgrammaticScrollRef,
-                flatStoryScenesRef,
-                touchDragOffset,
-                isTouchDragging,
-                touchHasDraggedRef,
-                justTappedRef,
-                storyChapters,
-                currentChapterIndex,
-                currentChapter,
-                flatStoryScenes,
-                currentFlatSceneIndex,
-                currentReaderSceneItem,
-                scrollReaderToElement,
-                toggleReaderHud,
-                resetReaderHudTimer,
-                saveReadingProgress,
-                jumpToReaderChapter,
-                goToNextReaderChapter,
-                goToPrevReaderChapter,
-                jumpToReaderScene,
-                goToNextReaderScene,
-                turnReaderPage,
-                returnToActiveAudio,
-                enterReaderMode,
-                toggleFullscreen,
-                handleReaderTouchStart,
-                handleReaderTouchMove,
-                handleReaderTouchEnd
-            } = useReaderController({
-                activeStoryId,
-                story,
-                selectedSequence,
-                setSelectedSequence,
-                selectedScene,
-                setSelectedScene,
-                view,
-                setView,
-                theme,
-                setIsSidebarOpen,
-                showToast,
-                ttsStatusRef,
-                ttsPlayingSceneRef,
-                setIsFollowingAudio,
-                isFollowingAudioRef,
-                setReturnToAudioNonce
-            });
-
-
-
-            // Precompute O(1) act-to-scenes lookup map to eliminate combinatorial DOM bloat
-            const scenesByAct = useMemo(() => {
-                const map: Record<number, SceneBlueprint[]> = {};
-                const acts = story?.acts || [];
-                const sequences = story?.sequences || [];
-                acts.forEach((a, aIdx) => {
-                    const actNum = parseActNumber(a.number, aIdx + 1);
-                    const list: SceneBlueprint[] = [];
-                    sequences.forEach((seq, sIdx) => {
-                        if (parseActNumber(seq.parent_act, actForSequence(sIdx + 1, formOf(story))) === actNum) {
-                            const seqScenes = story?.scenes?.[`${sIdx}`] || [];
-                            seqScenes.forEach(sc => list.push(sc));
-                        }
-                    });
-                    map[actNum] = list;
-                });
-                return map;
-            }, [story?.acts, story?.sequences, story?.scenes]);
-
-
-
+                readerScrollContainerRef, readerColumnsContainerRef, visibleScrollSceneRef,
+                isProgrammaticScrollRef, flatStoryScenesRef,
+                touchDragOffset, isTouchDragging, touchHasDraggedRef, justTappedRef,
+                storyChapters, currentChapterIndex, currentChapter, flatStoryScenes,
+                currentFlatSceneIndex, currentReaderSceneItem,
+                scrollReaderToElement, toggleReaderHud, resetReaderHudTimer, saveReadingProgress,
+                jumpToReaderChapter, goToNextReaderChapter, goToPrevReaderChapter,
+                jumpToReaderScene, goToNextReaderScene, turnReaderPage, returnToActiveAudio,
+                enterReaderMode, toggleFullscreen,
+                handleReaderTouchStart, handleReaderTouchMove, handleReaderTouchEnd,
+                scenesByAct
+            } = readerDomain;
 
             // --- LIVE TTS PLAYBACK & OFFLINE SCENE AUDIO PLAYER (extracted hook) ---
             const {
