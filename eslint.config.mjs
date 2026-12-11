@@ -87,10 +87,6 @@ export default tseslint.config(
         // phases land; Phase 8 deletes it and flips max-lines to 'error'.
         files: [
             'src/App.tsx',
-            'src/components/cards/CharacterCard.tsx',
-            'src/components/cards/SceneRow.tsx',
-            'src/components/cover/StylizedBlankCover.tsx',
-            'src/components/layout/StudioSidebar.tsx',
             'tests/unit/bridge-mcp.test.tsx',
             'tests/unit/cast-history-timeline.test.ts',
             'tests/unit/character-canonical-migration.test.ts',

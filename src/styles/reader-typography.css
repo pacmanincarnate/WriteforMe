@@ -1,0 +1,247 @@
+        /* ----------------------------------------------------
+           EBOOK READER MODE SYSTEM
+           ---------------------------------------------------- */
+        .reader-theme-light {
+            background-color: #FAF8F5 !important;
+            color: #1C1917 !important;
+        }
+
+        .reader-theme-light .reader-text {
+            color: #292524 !important;
+        }
+
+        .reader-theme-light .reader-ui-bg {
+            background-color: rgba(250, 248, 245, 0.92) !important;
+            border-color: rgba(0, 0, 0, 0.08) !important;
+        }
+
+        .reader-theme-light .reader-ui-card {
+            background-color: #FFFFFF !important;
+            border-color: rgba(0, 0, 0, 0.09) !important;
+            color: #1C1917 !important;
+        }
+
+        .reader-theme-light .reader-ui-border {
+            border-color: rgba(0, 0, 0, 0.08) !important;
+        }
+
+        .reader-theme-sepia {
+            background-color: #F5EEDB !important;
+            color: #382E24 !important;
+        }
+
+        .reader-theme-sepia .reader-text {
+            color: #382E24 !important;
+        }
+
+        .reader-theme-sepia .reader-ui-bg {
+            background-color: rgba(245, 238, 219, 0.92) !important;
+            border-color: rgba(90, 70, 45, 0.12) !important;
+        }
+
+        .reader-theme-sepia .reader-ui-card {
+            background-color: #ECE3CE !important;
+            border-color: rgba(90, 70, 45, 0.15) !important;
+            color: #382E24 !important;
+        }
+
+        .reader-theme-sepia .reader-ui-border {
+            border-color: rgba(90, 70, 45, 0.12) !important;
+        }
+
+        .reader-theme-dark {
+            background-color: #18181B !important;
+            color: #EDE8E0 !important;
+        }
+
+        .reader-theme-dark .reader-text {
+            color: #EDE8E0 !important;
+        }
+
+        .reader-theme-dark .reader-ui-bg {
+            background-color: rgba(24, 24, 27, 0.92) !important;
+            border-color: rgba(255, 255, 255, 0.08) !important;
+        }
+
+        .reader-theme-dark .reader-ui-card {
+            background-color: #27272A !important;
+            border-color: rgba(255, 255, 255, 0.1) !important;
+            color: #EDE8E0 !important;
+        }
+
+        .reader-theme-dark .reader-ui-border {
+            border-color: rgba(255, 255, 255, 0.08) !important;
+        }
+
+        .reader-theme-oled {
+            background-color: #000000 !important;
+            color: #D4D0C8 !important;
+        }
+
+        .reader-theme-oled .reader-text {
+            color: #D4D0C8 !important;
+        }
+
+        .reader-theme-oled .reader-ui-bg {
+            background-color: rgba(0, 0, 0, 0.94) !important;
+            border-color: rgba(255, 255, 255, 0.07) !important;
+        }
+
+        .reader-theme-oled .reader-ui-card {
+            background-color: #121212 !important;
+            border-color: rgba(255, 255, 255, 0.09) !important;
+            color: #D4D0C8 !important;
+        }
+
+        .reader-theme-oled .reader-ui-border {
+            border-color: rgba(255, 255, 255, 0.07) !important;
+        }
+
+        /* Reader Prose Formatting */
+        .reader-prose {
+            text-wrap: pretty;
+            hyphens: auto;
+            -webkit-hyphens: auto;
+            overflow-wrap: break-word;
+            orphans: 2;
+            widows: 2;
+        }
+
+        .reader-prose p {
+            margin-bottom: 1.15em;
+            text-wrap: pretty;
+            hyphens: auto;
+            -webkit-hyphens: auto;
+            overflow-wrap: break-word;
+            orphans: 2;
+            widows: 2;
+        }
+
+        /* Literary Scene Divider Line (Refined Thin Gold Line) */
+        .reader-scene-divider-line,
+        .reader-prose hr,
+        .reader-fleuron-divider {
+            border: none !important;
+            height: 1px !important;
+            width: 56px !important;
+            max-width: 25% !important;
+            margin: 2.5rem auto !important;
+            background: var(--gold, #B48A3C) !important;
+            opacity: 0.55;
+            display: block;
+            clear: both;
+            position: relative;
+        }
+
+        .reader-scene-divider-line::after,
+        .reader-prose hr::after,
+        .reader-fleuron-divider::after {
+            content: none !important;
+            display: none !important;
+        }
+
+        .reader-theme-dark .reader-scene-divider-line,
+        .reader-theme-dark .reader-prose hr,
+        .reader-theme-dark .reader-fleuron-divider {
+            background: #D4AF37 !important;
+            opacity: 0.45;
+        }
+
+        .reader-theme-oled .reader-scene-divider-line,
+        .reader-theme-oled .reader-prose hr,
+        .reader-theme-oled .reader-fleuron-divider {
+            background: #E5C38D !important;
+            opacity: 0.5;
+        }
+
+        /* Publication Chapter Headings */
+        .reader-chapter-header {
+            text-align: center;
+            margin-bottom: 2.75rem;
+            padding-top: 1rem;
+            padding-bottom: 0.5rem;
+            clear: both;
+        }
+
+        .reader-chapter-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            color: var(--gold, #B48A3C);
+            margin-bottom: 0.65rem;
+        }
+
+        .reader-chapter-title {
+            font-family: inherit;
+            font-size: 1.75rem;
+            line-height: 1.28;
+            font-weight: 700;
+            letter-spacing: -0.015em;
+            max-width: 32rem;
+            margin: 0 auto;
+        }
+
+        .reader-prose.reader-indented p {
+            margin-bottom: 0 !important;
+            text-indent: 1.6em;
+        }
+
+        .reader-prose.reader-indented p:first-of-type,
+        .reader-prose.reader-indented h1+p,
+        .reader-prose.reader-indented h2+p,
+        .reader-prose.reader-indented h3+p,
+        .reader-prose.reader-indented hr+p,
+        .reader-prose.reader-indented blockquote+p {
+            text-indent: 0 !important;
+        }
+
+        .reader-drop-cap>p:first-of-type::first-letter {
+            float: left;
+            font-size: 3.2em;
+            line-height: 0.82;
+            padding-top: 4px;
+            padding-right: 8px;
+            padding-bottom: 2px;
+            font-weight: 700;
+            font-family: inherit;
+        }
+
+        /* ── Dialogue Styling (Subtle medium weight & diffuse glow/shadow) ── */
+        .reader-dialogue {
+            display: inline;
+            position: relative;
+            background: none !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            font-weight: 500;
+            letter-spacing: 0.005em;
+            transition: all 0.2s ease;
+        }
+
+        /* Light / Folio Bianca Theme */
+        .reader-theme-light .reader-dialogue {
+            color: #1a1614;
+            text-shadow: 0 1px 2px rgba(140, 107, 50, 0.16), 0 0 4px rgba(184, 147, 90, 0.1);
+        }
+
+        /* Sepia Theme */
+        .reader-theme-sepia .reader-dialogue {
+            color: #261a10;
+            text-shadow: 0 1px 2px rgba(110, 70, 30, 0.18), 0 0 4px rgba(139, 90, 43, 0.12);
+        }
+
+        /* Atelier Dark Theme */
+        .reader-theme-dark .reader-dialogue {
+            color: #FFFDF8;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 6px rgba(229, 195, 141, 0.2);
+        }
+
+        /* Midnight OLED Theme */
+        .reader-theme-oled .reader-dialogue {
+            color: #FFFFFF;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 8px rgba(201, 169, 110, 0.25);
+        }

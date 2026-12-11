@@ -1,0 +1,45 @@
+        /* ══════════════════════════════════════════════════════════════════════
+           WARM DARK LITERARY STUDIO (ATELIER NUIT) — DARK-ONLY RULES
+           All theming now flows from the custom properties above; the utility-class
+           override layer is gone. What remains here is structural: the body surface and
+           the field (input/textarea/select) rules that normalize form controls in dark.
+           ══════════════════════════════════════════════════════════════════════ */
+        html.dark body,
+        body.dark,
+        .dark body {
+            background-color: var(--bg-void);
+            color: var(--text-primary);
+        }
+
+        /* Input Controls & Selects — defaults only. :where() keeps these at element-level
+           specificity so utility classes on a control (bg-inset, border-edge-strong,
+           text-ink-*, focus:border-gold) keep winning, exactly as the old !important class
+           overrides used to. Only the placeholder colour stays forced. */
+        :where(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+        :where(.dark) textarea,
+        :where(.dark) select {
+            background-color: var(--bg-inset);
+            color: var(--text-primary);
+            border-color: var(--field-edge);
+        }
+
+        .dark input::placeholder,
+        .dark textarea::placeholder {
+            color: var(--field-placeholder) !important;
+        }
+
+        :where(.dark) input:focus,
+        :where(.dark) textarea:focus,
+        :where(.dark) select:focus {
+            border-color: var(--accent-gold);
+            box-shadow: 0 0 0 2px var(--accent-gold-glow);
+        }
+
+        /* Library: non-color dark tweaks with no light counterpart */
+        .dark .lib-search-input:focus {
+            border-bottom-color: var(--accent-gold) !important;
+        }
+
+        .dark .lib-card-title {
+            font-weight: 400 !important;
+        }
