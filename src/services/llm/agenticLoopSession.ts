@@ -129,6 +129,12 @@ OUTPUT PROTOCOL:
         if (isCliBridgeProvider(effectiveProvider)) {
             return `${baseUrl || CLI_BRIDGE_DEFAULT_URLS[effectiveProvider]}/v1/chat/completions`;
         }
+        if (effectiveProvider === 'basalt') {
+            const cleanBasalt = (baseUrl || DEFAULT_SERVICE_URLS.basalt)
+                .replace(/\/+$/, '')
+                .replace(/\/v1\/?$/i, '');
+            return `${cleanBasalt}/v1/chat/completions`;
+        }
         return `${baseUrl || DEFAULT_SERVICE_URLS.koboldcpp}/v1/chat/completions`;
     };
     const runLoggedAgenticTurn = async <TResult>(

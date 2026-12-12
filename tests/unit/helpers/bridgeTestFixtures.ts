@@ -44,6 +44,7 @@ function makeState(overrides: Partial<BridgeState> = {}): BridgeState {
         nanoGptModel: 'nano-x',
         anthropicModel: 'claude-opus-5-5',
         koboldModel: 'kobold-x',
+        basaltModel: 'basalt-x',
         codexModel: 'codex-x',
         claudeModel: 'claude-x',
         apiKey: 'key',
@@ -51,6 +52,7 @@ function makeState(overrides: Partial<BridgeState> = {}): BridgeState {
         nanoGptKey: '',
         anthropicKey: '',
         koboldUrl: 'http://kobold',
+        basaltUrl: 'http://basalt',
         codexUrl: 'http://codex',
         claudeUrl: 'http://claude',
         loading: false,
@@ -70,8 +72,8 @@ function makeActions(overrides: Partial<BridgeActions> = {}): BridgeActions {
     const names = [
         'setApiProvider', 'setDevProvider', 'setDevModel', 'setReviewProvider', 'setReviewModel',
         'setProseProvider', 'setProseModel', 'setGeminiModel', 'setOpenRouterModel', 'setNanoGptModel',
-        'setAnthropicModel', 'setAnthropicKey', 'setKoboldModel', 'setCodexModel', 'setClaudeModel', 'setApiKey', 'setOpenRouterKey', 'setNanoGptKey',
-        'setKoboldUrl', 'setCodexUrl', 'setClaudeUrl', 'setInputTitle', 'setInputConcept', 'setInputAuthorNote',
+        'setAnthropicModel', 'setAnthropicKey', 'setKoboldModel', 'setBasaltModel', 'setCodexModel', 'setClaudeModel', 'setApiKey', 'setOpenRouterKey', 'setNanoGptKey',
+        'setKoboldUrl', 'setBasaltUrl', 'setCodexUrl', 'setClaudeUrl', 'setInputTitle', 'setInputConcept', 'setInputAuthorNote',
         'setInputWritingMode', 'setActiveStoryId', 'setStory', 'setView', 'clearImportedLore',
         'showToast', 'toggleContinuousAutopilot'
     ] as const;

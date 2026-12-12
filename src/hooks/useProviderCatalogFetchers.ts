@@ -10,6 +10,7 @@ import { fetchComfyInfoCatalog } from '@/services/images';
 import {
     checkKoboldCPPStatus,
     fetchAnthropicModels,
+    fetchBasaltCatalog,
     fetchClaudeCatalog,
     fetchCodexCatalog,
     fetchGeminiCatalog,
@@ -47,6 +48,7 @@ export function useProviderCatalogFetchers({
         anthropicKey,
         codexUrl,
         claudeUrl,
+        basaltUrl,
         setKoboldModel,
     } = catalogState.publicState;
     const { stableShowToast, internalState } = catalogState;
@@ -63,9 +65,12 @@ export function useProviderCatalogFetchers({
         setCodexModelsList,
         setClaudeStatus,
         setClaudeModelsList,
+        setBasaltStatus,
+        setBasaltModelsList,
         anthropicRefreshId,
         codexRefreshId,
         claudeRefreshId,
+        basaltRefreshId,
     } = internalState;
 
     const fetchGeminiModels = useCallback(async (): Promise<void> => {
@@ -239,6 +244,16 @@ export function useProviderCatalogFetchers({
         setClaudeStatus(result.status);
     }, [claudeUrl]);
 
+    const refreshBasaltModels = useCallback(async (): Promise<void> => {
+        const refreshId = ++basaltRefreshId.current;
+        setBasaltStatus({ online: false, model: null, error: null });
+        setBasaltModelsList([]);
+        const result = await fetchBasaltCatalog(basaltUrl);
+        if (refreshId !== basaltRefreshId.current) return;
+        setBasaltModelsList(result.models);
+        setBasaltStatus(result.status);
+    }, [basaltUrl]);
+
     const refreshComfyInfo = useCallback(async (opts?: { startIfNeeded?: boolean }): Promise<void> => {
         const refreshId = ++comfyRefreshId.current;
         setComfyStatus({
@@ -277,6 +292,7 @@ export function useProviderCatalogFetchers({
         refreshAnthropicModels,
         refreshCodexModels,
         refreshClaudeModels,
+        refreshBasaltModels,
         refreshComfyInfo
     };
 }

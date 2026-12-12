@@ -62,11 +62,13 @@ export function useModelCatalog({
         koboldUrl,
         codexUrl,
         claudeUrl,
+        basaltUrl,
         anthropicKey,
         geminiModelsList,
         openRouterModelsList,
         nanoGptModelsList,
         anthropicModelsList,
+        basaltModelsList,
         devProvider,
         apiProvider,
         reviewProvider,
@@ -78,7 +80,7 @@ export function useModelCatalog({
         savedModels,
         setSavedModels,
     } = publicState;
-    const { codexRefreshId, claudeRefreshId } = catalogState.internalState;
+    const { codexRefreshId, claudeRefreshId, basaltRefreshId } = catalogState.internalState;
 
     if (typeof window !== 'undefined') {
         (
@@ -98,6 +100,7 @@ export function useModelCatalog({
         refreshAnthropicModels,
         refreshCodexModels,
         refreshClaudeModels,
+        refreshBasaltModels,
         refreshComfyInfo
     } = useProviderCatalogFetchers({
         imageApiKey,
@@ -131,6 +134,8 @@ export function useModelCatalog({
                 await refreshCodexModels();
             } else if (prov === 'claude') {
                 await refreshClaudeModels();
+            } else if (prov === 'basalt') {
+                await refreshBasaltModels();
             } else if (prov === 'koboldcpp') {
                 await checkKoboldStatus();
             }
@@ -143,6 +148,7 @@ export function useModelCatalog({
             fetchGeminiModels,
             fetchOpenRouterImageModels,
             refreshAnthropicModels,
+            refreshBasaltModels,
             refreshClaudeModels,
             refreshCodexModels,
             refreshNanoGptModels,
@@ -190,11 +196,15 @@ export function useModelCatalog({
             if (activeProviders.has('claude')) {
                 void refreshClaudeModels();
             }
+            if (activeProviders.has('basalt')) {
+                void refreshBasaltModels();
+            }
             if (imageProvider === 'comfyui') void refreshComfyInfo();
         }
         return () => {
             codexRefreshId.current++;
             claudeRefreshId.current++;
+            basaltRefreshId.current++;
             currentComfyRef.current++;
         };
     }, [
@@ -211,6 +221,7 @@ export function useModelCatalog({
         koboldUrl,
         codexUrl,
         claudeUrl,
+        basaltUrl,
         imageProvider,
         comfyUrl,
         geminiModelsList.length,
@@ -229,6 +240,7 @@ export function useModelCatalog({
         checkKoboldStatus,
         refreshCodexModels,
         refreshClaudeModels,
+        refreshBasaltModels,
         refreshComfyInfo
     ]);
 
@@ -241,6 +253,7 @@ export function useModelCatalog({
         openRouterModelsList,
         nanoGptModelsList,
         anthropicModelsList,
+        basaltModelsList,
         fetchGeminiModels
     };
 
@@ -319,6 +332,7 @@ export function useModelCatalog({
         checkKoboldStatus,
         refreshCodexModels,
         refreshClaudeModels,
+        refreshBasaltModels,
         refreshComfyInfo,
         handleCatalogRefresh,
         callAI

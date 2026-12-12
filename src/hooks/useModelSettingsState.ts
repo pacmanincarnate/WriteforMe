@@ -148,6 +148,22 @@ export function useModelSettingsState(
         error: null
     });
     const claudeRefreshId = useRef(0);
+    const [basaltUrl, setBasaltUrl] = useLocalStorageState<string>(
+        STORAGE_KEYS.basaltUrl,
+        DEFAULT_SERVICE_URLS.basalt
+    );
+    const [basaltModel, setBasaltModel] = useLocalStorageState(
+        STORAGE_KEYS.basaltModel,
+        DEFAULT_LLM_MODELS.basalt,
+        { parse: (raw) => raw ?? DEFAULT_LLM_MODELS.basalt }
+    );
+    const [basaltModelsList, setBasaltModelsList] = useState<CodexModelInfo[]>([]);
+    const [basaltStatus, setBasaltStatus] = useState<KoboldStatusResult>({
+        online: false,
+        model: null,
+        error: null
+    });
+    const basaltRefreshId = useRef(0);
     const [savedModels, setSavedModels] = useLocalStorageState<string[]>(
         STORAGE_KEYS.savedModels,
         () => [...DEFAULT_SAVED_MODELS]
@@ -253,12 +269,14 @@ export function useModelSettingsState(
             anthropicModel,
             codexModel,
             claudeModel,
+            basaltModel,
             koboldModel,
             koboldLoadedModel
         }),
         [
             anthropicModel,
             apiProvider,
+            basaltModel,
             claudeModel,
             codexModel,
             devModel,
@@ -343,6 +361,12 @@ export function useModelSettingsState(
             setClaudeModel,
             claudeModelsList,
             claudeStatus,
+            basaltUrl,
+            setBasaltUrl,
+            basaltModel,
+            setBasaltModel,
+            basaltModelsList,
+            basaltStatus,
             savedModels,
             setSavedModels,
             openRouterModelsList,
@@ -402,9 +426,12 @@ export function useModelSettingsState(
             setCodexModelsList,
             setClaudeStatus,
             setClaudeModelsList,
+            setBasaltStatus,
+            setBasaltModelsList,
             anthropicRefreshId,
             codexRefreshId,
             claudeRefreshId,
+            basaltRefreshId,
         },
         stableShowToast,
         getModelSettingsSnapshot,

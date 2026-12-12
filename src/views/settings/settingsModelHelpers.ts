@@ -15,6 +15,7 @@ export const PROVIDER_TABS = [
     { id: 'nanogpt', label: 'nano-GPT' },
     { id: 'anthropic', label: 'Anthropic' },
     { id: 'koboldcpp', label: 'KoboldCPP' },
+    { id: 'basalt', label: 'Basalt (Local OpenAI)' },
     { id: 'codex', label: 'Codex Bridge' },
     { id: 'claude', label: 'Claude Code' }
 ] as const;

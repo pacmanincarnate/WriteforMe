@@ -18,6 +18,7 @@ export interface AiDispatchSettings {
     nanoGptKey?: string;
     anthropicKey?: string;
     koboldUrl?: string;
+    basaltUrl?: string;
     codexUrl?: string;
     claudeUrl?: string;
     openRouterMaxTokens?: number;

@@ -80,7 +80,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         apiProvider, enableReview, enableStylePolish, enableAudioDramaDirectionPass,
         callAI, ragStatusRef, setRagStatus, isRebuildingRagRef, setIsRebuildingRag,
         vectorStore, graphManager, embeddingService, ragIndexRevision,
-        apiKey, openRouterKey, nanoGptKey, anthropicKey, koboldUrl, codexUrl, claudeUrl, openRouterMaxTokens,
+        apiKey, openRouterKey, nanoGptKey, anthropicKey, koboldUrl, basaltUrl, codexUrl, claudeUrl, openRouterMaxTokens,
         directiveInput, directivePlan, setDirectivePlan, setDirectivePlanHistory,
         isPlanningDirective, setIsPlanningDirective, setDirectivePlanPhase,
         isExecutingDirective, setIsExecutingDirective, setDirectiveProgress,
@@ -222,6 +222,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
             nanoGptKey,
             anthropicKey,
             koboldUrl,
+            basaltUrl,
             codexUrl,
             claudeUrl,
             openRouterMaxTokens

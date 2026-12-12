@@ -22,6 +22,8 @@ type SettingsModelsPrimaryModelProps = Pick<
     | 'setAnthropicModel'
     | 'koboldModel'
     | 'setKoboldModel'
+    | 'basaltModel'
+    | 'setBasaltModel'
     | 'koboldStatus'
     | 'koboldError'
     | 'koboldLoadedModel'
@@ -53,6 +55,8 @@ export function SettingsModelsPrimaryModel({
     setAnthropicModel,
     koboldModel,
     setKoboldModel,
+    basaltModel,
+    setBasaltModel,
     koboldStatus,
     koboldError,
     koboldLoadedModel,
@@ -100,7 +104,9 @@ export function SettingsModelsPrimaryModel({
                                           ? anthropicModel
                                         : devProvider === 'koboldcpp'
                                           ? koboldModel
-                                          : '')
+                                          : devProvider === 'basalt'
+                                            ? basaltModel
+                                            : '')
                             }
                             onSelectModel={(id) => {
                                 setDevModel(id);
@@ -109,6 +115,7 @@ export function SettingsModelsPrimaryModel({
                                 else if (devProvider === 'nanogpt') setNanoGptModel(id);
                                 else if (devProvider === 'anthropic') setAnthropicModel(id);
                                 else if (devProvider === 'koboldcpp') setKoboldModel(id);
+                                else if (devProvider === 'basalt') setBasaltModel(id);
                             }}
                             savedModels={savedModels}
                             onSaveModel={(id) => saveModel(id)}

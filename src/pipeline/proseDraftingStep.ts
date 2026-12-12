@@ -95,6 +95,8 @@ export async function runSceneDraftingStep(args: {
     else if (targetProvider === 'anthropic') effectiveApiKey = creds.anthropicKey || '';
     else if (targetProvider === 'koboldcpp') {
         effectiveBaseUrl = creds.koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp;
+    } else if (targetProvider === 'basalt') {
+        effectiveBaseUrl = creds.basaltUrl || DEFAULT_SERVICE_URLS.basalt;
     } else if (targetProvider === 'codex') {
         effectiveBaseUrl = creds.codexUrl || CLI_BRIDGE_DEFAULT_URLS.codex;
     } else if (targetProvider === 'claude') {

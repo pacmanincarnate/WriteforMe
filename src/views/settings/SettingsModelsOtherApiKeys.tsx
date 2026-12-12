@@ -21,6 +21,8 @@ type SettingsModelsOtherApiKeysProps = Pick<
     | 'setAnthropicKey'
     | 'koboldUrl'
     | 'setKoboldUrl'
+    | 'basaltUrl'
+    | 'setBasaltUrl'
     | 'codexUrl'
     | 'setCodexUrl'
     | 'claudeUrl'
@@ -41,6 +43,8 @@ export function SettingsModelsOtherApiKeys({
     setAnthropicKey,
     koboldUrl,
     setKoboldUrl,
+    basaltUrl,
+    setBasaltUrl,
     codexUrl,
     setCodexUrl,
     claudeUrl,
@@ -135,6 +139,20 @@ export function SettingsModelsOtherApiKeys({
                                         onChange={(e) => setKoboldUrl(e.target.value)}
                                         className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold outline-none font-mono"
                                         placeholder={DEFAULT_SERVICE_URLS.koboldcpp}
+                                    />
+                                </div>
+                            )}
+                            {devProvider !== 'basalt' && (
+                                <div className="p-3 bg-inset border border-edge-strong rounded-xl space-y-1.5">
+                                    <span className="text-xs font-bold uppercase tracking-wider text-ink-700 font-mono block">
+                                        Basalt / Local OpenAI URL
+                                    </span>
+                                    <input
+                                        type="text"
+                                        value={basaltUrl}
+                                        onChange={(e) => setBasaltUrl(e.target.value)}
+                                        className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold outline-none font-mono"
+                                        placeholder={DEFAULT_SERVICE_URLS.basalt}
                                     />
                                 </div>
                             )}

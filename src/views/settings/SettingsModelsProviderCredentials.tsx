@@ -42,6 +42,11 @@ type SettingsModelsProviderCredentialsProps = Pick<
     | 'claudeModel'
     | 'claudeStatus'
     | 'refreshClaudeModels'
+    | 'basaltUrl'
+    | 'setBasaltUrl'
+    | 'basaltModel'
+    | 'basaltStatus'
+    | 'refreshBasaltModels'
 >;
 
 export function SettingsModelsProviderCredentials({
@@ -75,6 +80,11 @@ export function SettingsModelsProviderCredentials({
     claudeModel,
     claudeStatus,
     refreshClaudeModels,
+    basaltUrl,
+    setBasaltUrl,
+    basaltModel,
+    basaltStatus,
+    refreshBasaltModels,
 }: SettingsModelsProviderCredentialsProps) {
     return (
         <>
@@ -113,6 +123,9 @@ export function SettingsModelsProviderCredentials({
                                     // Nor to the Anthropic API, which only serves Claude models.
                                     if (id === 'anthropic' && devProvider !== 'anthropic') {
                                         setDevModel(anthropicModel);
+                                    }
+                                    if (id === 'basalt' && devProvider !== 'basalt') {
+                                        setDevModel(basaltModel);
                                     }
                                 }}
                     />
@@ -292,6 +305,44 @@ export function SettingsModelsProviderCredentials({
                                 </code>
                                 .
                                 KoboldCPP must be running locally.
+                            </p>
+                        </div>
+                    )}
+
+                    {devProvider === 'basalt' && (
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold uppercase tracking-wider text-ink-700 font-mono">
+                                    Basalt / Local OpenAI Endpoint
+                                </span>
+                            </div>
+                            <input
+                                type="text"
+                                value={basaltUrl}
+                                onChange={(e) => setBasaltUrl(e.target.value)}
+                                className="w-full bg-surface border border-edge-strong rounded-lg px-3 py-1.5 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors font-mono"
+                                placeholder={DEFAULT_SERVICE_URLS.basalt}
+                            />
+                            <div className="flex items-center justify-between gap-3 pt-1">
+                                <p className="text-[0.6875rem] text-ink-500 font-mono" role="status">
+                                    {basaltStatus.online
+                                        ? `Online (model: ${basaltStatus.model})`
+                                        : basaltStatus.error || 'Checking endpoint...'}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={refreshBasaltModels}
+                                    className="text-xs text-gold-ink hover:text-ink-900 font-medium flex items-center gap-1 transition-colors"
+                                >
+                                    <RefreshCw size={11} /> Refresh
+                                </button>
+                            </div>
+                            <p className="text-[0.6875rem] text-ink-500">
+                                Default URL:{' '}
+                                <code className="text-ink-700 font-semibold font-mono">
+                                    {DEFAULT_SERVICE_URLS.basalt}
+                                </code>
+                                . Works with Basalt or any local OpenAI-compatible server (Ollama, LM Studio, llama.cpp).
                             </p>
                         </div>
                     )}

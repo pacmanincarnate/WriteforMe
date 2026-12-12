@@ -18,6 +18,8 @@ export const STORAGE_KEYS = {
     apiTimeoutMigratedV2: 'ellipsisprose_api_timeout_migrated_v2',
     audioDramaSettings: 'ellipsisprose_audio_drama_settings',
     bannedPhrases: 'ellipsisprose_banned_phrases',
+    basaltModel: 'ellipsisprose_basalt_model',
+    basaltUrl: 'ellipsisprose_basalt_url',
     claudeModel: 'ellipsisprose_claude_model',
     claudeUrl: 'ellipsisprose_claude_url',
     codexModel: 'ellipsisprose_codex_model',

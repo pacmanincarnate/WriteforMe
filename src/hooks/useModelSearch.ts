@@ -11,6 +11,7 @@ import {
     fetchOpenRouterModels,
     filterModelsClientSide,
     searchNanoGPTModels,
+    type CodexModelInfo,
     type OpenRouterCatalogModel,
     type ParsedModelMetadata
 } from '@/services/llm';
@@ -21,6 +22,7 @@ export type SearchModelResult =
     | OpenRouterCatalogModel
     | ParsedModelMetadata
     | ModelDescriptor
+    | CodexModelInfo
     | string;
 
 export type NanoGptCatalogEntry = ParsedModelMetadata | ModelDescriptor | string;
@@ -34,6 +36,7 @@ export interface UseModelSearchDependencies {
     openRouterModelsList: OpenRouterCatalogModel[];
     nanoGptModelsList: NanoGptCatalogEntry[];
     anthropicModelsList: ModelDescriptor[];
+    basaltModelsList: CodexModelInfo[];
     fetchGeminiModels: () => Promise<void>;
 }
 
@@ -60,6 +63,7 @@ export function useModelSearch(
         openRouterModelsList,
         nanoGptModelsList,
         anthropicModelsList,
+        basaltModelsList,
         fetchGeminiModels
     }: UseModelSearchDependencies
 ): UseModelSearchResult {
@@ -76,7 +80,7 @@ export function useModelSearch(
 
         const runSearch = async (): Promise<void> => {
             const providerToUse = targetProvider || devProvider || 'gemini';
-            if (isLocalProvider(providerToUse)) {
+            if (isLocalProvider(providerToUse) && providerToUse !== 'basalt') {
                 setResults([]);
                 setIsSearching(false);
                 return;
@@ -111,6 +115,8 @@ export function useModelSearch(
                     if (active) setResults(found);
                 } else if (providerToUse === 'anthropic') {
                     if (active) setResults(filterModelsClientSide(anthropicModelsList, q));
+                } else if (providerToUse === 'basalt') {
+                    if (active) setResults(filterModelsClientSide(basaltModelsList, q));
                 }
             } catch (e) {
                 console.error(`${label} model search error:`, e);
@@ -135,6 +141,7 @@ export function useModelSearch(
         openRouterModelsList,
         nanoGptModelsList,
         anthropicModelsList,
+        basaltModelsList,
         label
     ]);
 

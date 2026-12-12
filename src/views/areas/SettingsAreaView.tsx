@@ -33,7 +33,8 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
         setNewStyleDesc, setNewStyleName, setStory, story
     } = props.storyDomain;
     const {
-        anthropicKey, anthropicModel, apiKey, apiTimeout, claudeModel, claudeModelsList, claudeStatus,
+        anthropicKey, anthropicModel, apiKey, apiTimeout, basaltModel, basaltModelsList, basaltStatus,
+        basaltUrl, claudeModel, claudeModelsList, claudeStatus,
         claudeUrl, codexEmbeddingStatus, codexModel, codexModelsList, codexStatus, codexUrl, deleteModel,
         devModel, devProvider, embeddingProvider, enableAudioDramaDirectionPass,
         enableEditorialHarnessAutopilot, enableReview, enableStylePolish, fetchGeminiImageModels,
@@ -42,9 +43,10 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
         isSearchingProseModels, isSearchingReviewModels, koboldError, koboldLoadedModel, koboldModel,
         koboldStatus, koboldUrl, modelSearchQuery, nanoGptKey, nanoGptModel, openRouterKey,
         openRouterMaxTokens, openRouterModel, proseModel, proseModelSearchQuery, proseProvider,
-        proseSearchResults, refreshClaudeModels, refreshCodexModels, refreshComfyInfo, reviewModel,
+        proseSearchResults, refreshBasaltModels, refreshClaudeModels, refreshCodexModels, refreshComfyInfo, reviewModel,
         reviewModelSearchQuery, reviewProvider, reviewSearchResults, saveModel, savedModels, searchResults,
-        setAnthropicKey, setAnthropicModel, setApiKey, setApiProvider, setApiTimeout, setClaudeModel,
+        setAnthropicKey, setAnthropicModel, setApiKey, setApiProvider, setApiTimeout, setBasaltModel,
+        setBasaltUrl, setClaudeModel,
         setClaudeUrl, setCodexModel, setCodexUrl, setDevModel, setDevProvider, setEmbeddingProvider,
         setEnableAudioDramaDirectionPass, setEnableEditorialHarnessAutopilot, setEnableReview,
         setEnableStylePolish, setEnableThinkingAct, setEnableThinkingScene, setEnableThinkingWriting,
@@ -127,6 +129,13 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
             claudeModelsList={claudeModelsList}
             claudeStatus={claudeStatus}
             refreshClaudeModels={refreshClaudeModels}
+            basaltUrl={basaltUrl}
+            setBasaltUrl={setBasaltUrl}
+            basaltModel={basaltModel}
+            setBasaltModel={setBasaltModel}
+            basaltModelsList={basaltModelsList}
+            basaltStatus={basaltStatus}
+            refreshBasaltModels={refreshBasaltModels}
             showOtherApiKeys={showOtherApiKeys}
             setShowOtherApiKeys={setShowOtherApiKeys}
             savedModels={savedModels}

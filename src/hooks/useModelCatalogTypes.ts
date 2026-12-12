@@ -95,6 +95,12 @@ export interface UseModelCatalogResult {
     setClaudeModel: Dispatch<SetStateAction<string>>;
     claudeModelsList: CodexModelInfo[];
     claudeStatus: KoboldStatusResult;
+    basaltUrl: string;
+    setBasaltUrl: Dispatch<SetStateAction<string>>;
+    basaltModel: string;
+    setBasaltModel: Dispatch<SetStateAction<string>>;
+    basaltModelsList: CodexModelInfo[];
+    basaltStatus: KoboldStatusResult;
     savedModels: string[];
     setSavedModels: Dispatch<SetStateAction<string[]>>;
     openRouterModelsList: OpenRouterCatalogModel[];
@@ -176,6 +182,7 @@ export interface UseModelCatalogResult {
     checkKoboldStatus: () => Promise<void>;
     refreshCodexModels: () => Promise<void>;
     refreshClaudeModels: () => Promise<void>;
+    refreshBasaltModels: () => Promise<void>;
     refreshComfyInfo: (opts?: { startIfNeeded?: boolean }) => Promise<void>;
     handleCatalogRefresh: (targetProvider?: string | null) => Promise<void>;
     callAI: (

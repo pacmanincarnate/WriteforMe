@@ -60,6 +60,12 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
     claudeModelsList,
     claudeStatus,
     refreshClaudeModels,
+    basaltUrl,
+    setBasaltUrl,
+    basaltModel,
+    setBasaltModel,
+    basaltStatus,
+    refreshBasaltModels,
     showOtherApiKeys,
     setShowOtherApiKeys,
     savedModels,
@@ -200,6 +206,11 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                     claudeModel={claudeModel}
                     claudeStatus={claudeStatus}
                     refreshClaudeModels={refreshClaudeModels}
+                    basaltUrl={basaltUrl}
+                    setBasaltUrl={setBasaltUrl}
+                    basaltModel={basaltModel}
+                    basaltStatus={basaltStatus}
+                    refreshBasaltModels={refreshBasaltModels}
                 />
 
                 {/* Expandable Other Provider Keys Disclosure */}
@@ -215,6 +226,8 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                     setAnthropicKey={setAnthropicKey}
                     koboldUrl={koboldUrl}
                     setKoboldUrl={setKoboldUrl}
+                    basaltUrl={basaltUrl}
+                    setBasaltUrl={setBasaltUrl}
                     codexUrl={codexUrl}
                     setCodexUrl={setCodexUrl}
                     claudeUrl={claudeUrl}
@@ -239,6 +252,8 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                 setAnthropicModel={setAnthropicModel}
                 koboldModel={koboldModel}
                 setKoboldModel={setKoboldModel}
+                basaltModel={basaltModel}
+                setBasaltModel={setBasaltModel}
                 koboldStatus={koboldStatus}
                 koboldError={koboldError}
                 koboldLoadedModel={koboldLoadedModel}

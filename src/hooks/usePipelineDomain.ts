@@ -121,16 +121,29 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
     }, [story.lore]);
 
     // Instantiate/Update Embedding Service
-    const { apiKey, openRouterKey, nanoGptKey, koboldUrl, codexUrl, embeddingProvider } = catalog;
+    const { apiKey, openRouterKey, nanoGptKey, koboldUrl, basaltUrl, codexUrl, embeddingProvider } = catalog;
     useEffect(() => {
         let key = "";
         if (embeddingProvider === 'gemini') key = apiKey;
         else if (embeddingProvider === 'openrouter') key = openRouterKey;
         else if (embeddingProvider === 'nanogpt') key = nanoGptKey;
-        else if (embeddingProvider === 'koboldcpp' || embeddingProvider === 'codex') key = "";
+        else if (
+            embeddingProvider === 'koboldcpp' ||
+            embeddingProvider === 'basalt' ||
+            embeddingProvider === 'codex'
+        ) {
+            key = "";
+        }
 
-        embeddingService.current = new EmbeddingService(key, embeddingProvider, koboldUrl, codexUrl, localEmbeddingModel);
-    }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, codexUrl, embeddingProvider, localEmbeddingModel]);
+        embeddingService.current = new EmbeddingService(
+            key,
+            embeddingProvider,
+            koboldUrl,
+            codexUrl,
+            localEmbeddingModel,
+            basaltUrl
+        );
+    }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, basaltUrl, codexUrl, embeddingProvider, localEmbeddingModel]);
 
     // RAG Retrieval Engine with BM25 Lexical Fallback & Knowledge Graph Traversal (delegated to src/services/rag)
     const retrieveContext = (query: RetrieveArgs[0], threshold: RetrieveArgs[2] = 0.5, filterFn: RetrieveArgs[3] = null, loreList: RetrieveArgs[4] = null) =>

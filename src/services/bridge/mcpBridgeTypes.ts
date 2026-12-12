@@ -15,6 +15,7 @@ export const BRIDGE_PROVIDERS = [
     'nanogpt',
     'anthropic',
     'koboldcpp',
+    'basalt',
     'codex',
     'claude'
 ] as const;
@@ -108,6 +109,7 @@ export interface BridgeState {
     nanoGptModel: string;
     anthropicModel: string;
     koboldModel: string;
+    basaltModel: string;
     codexModel: string;
     claudeModel: string;
     apiKey: string;
@@ -115,6 +117,7 @@ export interface BridgeState {
     nanoGptKey: string;
     anthropicKey: string;
     koboldUrl: string;
+    basaltUrl: string;
     codexUrl: string;
     claudeUrl: string;
     loading: boolean;
@@ -159,6 +162,7 @@ export interface BridgeActions {
     setNanoGptModel: Setter;
     setAnthropicModel: Setter;
     setKoboldModel: Setter;
+    setBasaltModel: Setter;
     setCodexModel: Setter;
     setClaudeModel: Setter;
     setApiKey: Setter;
@@ -166,6 +170,7 @@ export interface BridgeActions {
     setNanoGptKey: Setter;
     setAnthropicKey: Setter;
     setKoboldUrl: Setter;
+    setBasaltUrl: Setter;
     setCodexUrl: Setter;
     setClaudeUrl: Setter;
     setInputTitle: Setter;

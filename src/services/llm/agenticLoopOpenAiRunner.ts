@@ -42,15 +42,17 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
     const providerLabel =
         effectiveProvider === 'koboldcpp'
             ? 'KoboldCPP'
-            : effectiveProvider === 'codex'
-              ? 'Codex'
-              : effectiveProvider === 'claude'
-                ? 'Claude Code'
-                : effectiveProvider === 'nanogpt'
-                  ? 'nano-GPT'
-                  : effectiveProvider === 'anthropic'
-                    ? 'Anthropic'
-                    : 'OpenRouter';
+            : effectiveProvider === 'basalt'
+              ? 'Basalt'
+              : effectiveProvider === 'codex'
+                ? 'Codex'
+                : effectiveProvider === 'claude'
+                  ? 'Claude Code'
+                  : effectiveProvider === 'nanogpt'
+                    ? 'nano-GPT'
+                    : effectiveProvider === 'anthropic'
+                      ? 'Anthropic'
+                      : 'OpenRouter';
 
     const messages: LlmChatMessage[] = [
         { role: 'system', content: systemPrompt },
@@ -124,7 +126,9 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                         const targetUrl =
                             isCliBridgeProvider(effectiveProvider)
                                 ? baseUrl || CLI_BRIDGE_DEFAULT_URLS[effectiveProvider]
-                                : baseUrl || DEFAULT_SERVICE_URLS.koboldcpp;
+                                : effectiveProvider === 'basalt'
+                                  ? baseUrl || DEFAULT_SERVICE_URLS.basalt
+                                  : baseUrl || DEFAULT_SERVICE_URLS.koboldcpp;
                         return callKoboldCPP(targetUrl, model, '', systemPrompt, false, {
                             ...turnOpts,
                             provider: effectiveProvider,

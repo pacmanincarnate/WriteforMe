@@ -122,6 +122,13 @@ export interface SettingsModelsTabProps extends SettingsReasoningProps {
     claudeModelsList: CodexModelInfo[];
     claudeStatus: SettingsCodexStatus;
     refreshClaudeModels: () => void | Promise<void>;
+    basaltUrl: string;
+    setBasaltUrl: (url: string) => void;
+    basaltModel: string;
+    setBasaltModel: (model: string) => void;
+    basaltModelsList: CodexModelInfo[];
+    basaltStatus: SettingsCodexStatus;
+    refreshBasaltModels: () => void | Promise<void>;
     showOtherApiKeys: boolean;
     setShowOtherApiKeys: React.Dispatch<React.SetStateAction<boolean>>;
     savedModels: string[];

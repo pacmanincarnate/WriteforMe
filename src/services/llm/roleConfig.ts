@@ -27,6 +27,7 @@ export interface ProviderModelSettings {
     codexModel?: string;
     claudeModel?: string;
     koboldModel?: string;
+    basaltModel?: string;
     koboldLoadedModel?: string;
 }
 
@@ -78,6 +79,7 @@ export function getDefaultModelForProvider(
     if (prov === 'anthropic') return settings.anthropicModel || DEFAULT_LLM_MODELS.anthropic;
     if (prov === 'codex') return settings.codexModel || DEFAULT_LLM_MODELS.codex;
     if (prov === 'claude') return settings.claudeModel || DEFAULT_LLM_MODELS.claude;
+    if (prov === 'basalt') return settings.basaltModel || DEFAULT_LLM_MODELS.basalt;
     if (prov === 'koboldcpp') {
         return (
             settings.koboldLoadedModel ||

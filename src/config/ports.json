@@ -2,6 +2,7 @@
   "web": 3000,
   "mcpBridge": 3002,
   "koboldcpp": 5001,
+  "basalt": 8080,
   "codexBridge": 5010,
   "claudeBridge": 5011,
   "audioStudioBridge": 5020,
