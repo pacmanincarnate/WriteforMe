@@ -143,6 +143,42 @@ export const SEQUENCE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     generated_sequences: 'call'
 };
 
+/** The sections of the Scene Agent prompt, by opening tag, in cache-friendly order. */
+export const SCENE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    overall_story_information: 'story',
+    story_boundaries: 'story',
+    genre_classification: 'story',
+    tone_and_atmosphere: 'story',
+    world_primer: 'story',
+    narrative_threads: 'story',
+    scene_styles_catalog: 'story',
+    cast_roster: 'cast',
+    character_relationships: 'cast',
+    story_so_far: 'scene',
+    character_states: 'scene',
+    continuity_ledger: 'scene',
+    previous_sequence: 'scene',
+    upcoming_sequence_boundary: 'scene',
+    active_act_function: 'scene',
+    active_sequence_craft: 'scene',
+    active_sequence_function: 'scene',
+    act_end_handoff: 'scene',
+    author_fixed_point: 'scene',
+    relevant_lore: 'scene',
+    secret_briefing: 'scene',
+    what_characters_know_and_suspect: 'scene',
+    serial_episodes: 'scene',
+    series_thread_directives: 'scene',
+    series_threads_in_play: 'scene',
+    ending_contract: 'scene',
+    story_heading: 'scene',
+    optional_story_sparks: 'scene',
+    sequence_assignment: 'scene',
+    scene_count_target: 'scene',
+    output_format_description: 'call',
+    generated_scenes: 'call'
+};
+
 /**
  * Sections that sit after a faster-changing one, each as a sentence. An empty list means the
  * prompt is in cache order. Sections the prompt does not have are ignored.

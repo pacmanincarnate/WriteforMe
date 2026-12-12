@@ -140,7 +140,6 @@ export const WriterBlueprintPane: React.FC<WriterBlueprintPaneProps> = ({
                                     currentScene={currentScene}
                                     enterBlueprintEditMode={enterBlueprintEditMode}
                                     updateSceneBlueprint={updateSceneBlueprint}
-                                    openEditModal={openEditModal}
                                 />
                                 <BlueprintViewContinuityCast
                                     selectedSequence={selectedSequence}

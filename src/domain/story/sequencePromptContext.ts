@@ -44,10 +44,12 @@ import {
 } from './storyStyleBlocks';
 
 export {
+    activeBookSecrets,
     formatActForSequencePlanner,
     formatLockedSequencesXml,
     formatPlannedSequencesXml,
     formatSecretBriefingForSequenceBatch,
+    getRevealSeq,
     scrubSecretCleanly
 };
 

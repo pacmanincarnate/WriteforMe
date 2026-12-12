@@ -1,8 +1,8 @@
 /**
  * @module pipeline/sceneBlueprintBlockParser
- * Per-block scene blueprint normalization: resilient field extraction (XML tags
- * and markdown labels), epistemic delta parsing, modality hand completion, and
- * narrative-mode resolution for a single scene block.
+ * Per-block scene blueprint normalization: resilient field extraction (plain-craft
+ * and legacy XML tags or markdown labels), knowledge-shift parsing with pre-reveal
+ * clamping, thread/commitment/relationship extraction, and narrative-mode resolution.
  */
 
 import {
@@ -14,7 +14,13 @@ import { cleanCharacterNames, splitCharacterList } from '@/domain/continuity/cha
 import { normalizeSceneBlueprint, parseValueShiftInput } from '@/domain/story';
 import type { CastMember, SceneBlueprint } from '@/types';
 import { decodeXmlEntities, isSerializationPlaceholder } from '@/utils';
-import { asArray, asRecord, asString, type PipelineStory } from './context';
+import { asArray, asString, type PipelineStory } from './context';
+import {
+    parseActiveThreadsBlock,
+    parseCommitmentsBlock,
+    parseKnowledgeShiftsBlock,
+    parseRelationshipShiftsBlock
+} from './sceneBlueprintBlockHelpers';
 
 export interface SceneBlueprintBlockInput {
     block: string;
@@ -71,12 +77,25 @@ export function parseSceneBlueprintBlock(
         return '';
     };
 
+    const getFieldAny = (tagNames: string[], mdLabels: string[] = []): string => {
+        for (const tag of tagNames) {
+            const tagRegex = new RegExp(`<${tag}(?:\\s+[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i');
+            const m = block.match(tagRegex);
+            if (m && m[1].trim()) return decodeXmlEntities(m[1].trim());
+        }
+        for (const tag of tagNames) {
+            const v = getField(tag, tag === tagNames[0] ? mdLabels : []);
+            if (v) return v;
+        }
+        return '';
+    };
+
     const atmosphericOverview =
-        getField('atmospheric_overview', [
-            'atmosphere',
-            'setting overview',
-            'spatial overview'
-        ]) || '';
+        getFieldAny(
+            ['staging_and_atmosphere', 'atmospheric_overview'],
+            ['staging and atmosphere', 'atmosphere', 'setting overview', 'spatial overview']
+        ) || '';
+
     const rawCharactersPresent =
         getField('characters_present', [
             'characters',
@@ -88,12 +107,12 @@ export function parseSceneBlueprintBlock(
     const hadCharPlaceholder = rawCharTokens.some((s) => isSerializationPlaceholder(s));
     const charList = cleanCharacterNames(rawCharTokens);
 
+    const hasSceneDynamicsTag = /<scene_dynamics(?:\s+[^>]*)?>/i.test(block);
     const rawModalityHand =
-        getField('modality_hand', [
-            'modalities',
-            'narrative modalities',
-            'selected modalities'
-        ]) || '';
+        getFieldAny(
+            ['scene_dynamics', 'modality_hand'],
+            ['scene dynamics', 'modalities', 'narrative modalities', 'selected modalities']
+        ) || '';
     const modalityHandList = rawModalityHand
         ? rawModalityHand
               .split(/[,;\n]+/)
@@ -115,12 +134,13 @@ export function parseSceneBlueprintBlock(
         }
     });
 
-    const prevHandRaw = prevModalityHand;
-    const prevHand = asArray<string>(prevHandRaw);
+    const prevHand = asArray<string>(prevModalityHand);
     const prevSet = new Set(prevHand.map((m) => String(m).toLowerCase()));
+    const targetMax = hasSceneDynamicsTag ? 2 : 3;
+    const targetMin = hasSceneDynamicsTag ? 1 : 2;
 
     if (
-        canonicalHand.length < 3 ||
+        canonicalHand.length < targetMin ||
         (canonicalHand.length > 0 && canonicalHand.every((m) => prevSet.has(m.toLowerCase())))
     ) {
         const candidates = allModalities.filter(
@@ -131,12 +151,12 @@ export function parseSceneBlueprintBlock(
                 ? candidates
                 : allModalities.filter((m) => !canonicalHand.includes(m));
         const shuffled = [...pool].sort(() => 0.5 - Math.random());
-        while (canonicalHand.length < 3 && shuffled.length > 0) {
+        while (canonicalHand.length < Math.min(2, targetMax) && shuffled.length > 0) {
             const popped = shuffled.pop();
             if (popped) canonicalHand.push(popped);
         }
     }
-    const finalModalityHand = canonicalHand.slice(0, 5);
+    const finalModalityHand = canonicalHand.slice(0, targetMax);
 
     let title = getField('title', ['scene title', 'chapter title', 'name']);
     if (!title) {
@@ -152,174 +172,111 @@ export function parseSceneBlueprintBlock(
     const rawSceneId = getField('scene_id', ['id', 'scene number', 'number']) || '';
     const setting = getField('setting', ['location', 'place', 'scene setting']) || '';
     const transitionJump =
-        getField('transition_jump', [
-            'transition jump',
-            'transition',
-            'temporal jump',
-            'spatial transition'
-        ]) ||
+        getFieldAny(
+            ['opening_bridge', 'transition_jump'],
+            ['opening bridge', 'transition jump', 'transition', 'temporal jump', 'spatial transition']
+        ) ||
         (idx === 0 && seqIdx === 0
             ? 'Opening scene of the novel'
             : 'Direct continuation from preceding scene');
     const entranceConditions =
-        getField('entrance_conditions', [
-            'entrance_condition',
-            'entrance conditions',
-            'entrance condition',
-            'opening state',
-            'entry state'
-        ]) || '';
+        getFieldAny(
+            ['opening_state', 'entrance_conditions', 'entrance_condition'],
+            ['opening state', 'entrance conditions', 'entrance condition', 'entry state']
+        ) || '';
     const pov = getField('pov_character', ['pov', 'viewpoint', 'camera']) || '';
     const goal = getField('goal', ['objective', 'scene objective', 'scene goal']) || '';
     const sceneEvents =
-        getField('scene_events', [
-            'scene_event',
-            'scene events',
-            'scene event',
-            'events',
-            'event',
-            'plot_events',
-            'plot_event',
-            'actions',
-            'plot_points',
-            'plot_point'
-        ]) || '';
+        getFieldAny(
+            ['scene_events', 'scene_event', 'plot_events', 'plot_points'],
+            ['scene events', 'scene event', 'events', 'event', 'actions', 'plot points']
+        ) || '';
     const valueShift =
-        getField('value_shift', ['emotional shift', 'valence shift', 'pivot']) || '';
+        getFieldAny(['stakes_shift', 'value_shift'], ['stakes shift', 'emotional shift', 'valence shift', 'pivot']) || '';
     const exitHook = getField('exit_hook', ['hook', 'scene hook', 'ending hook']) || '';
     const exitConditions =
-        getField('exit_conditions', [
-            'exit_condition',
-            'exit conditions',
-            'exit condition'
-        ]) ||
+        getFieldAny(
+            ['closing_state', 'exit_conditions', 'exit_condition'],
+            ['closing state', 'exit conditions', 'exit condition']
+        ) ||
         exitHook ||
         '';
     const sceneTypeRaw =
         getField('scene_type', ['scene type', 'type']) ||
         (idx % 2 === 0 ? 'PROACTIVE' : 'REACTIVE');
+
+    const rawFriction =
+        getFieldAny(['secret_tension', 'epistemic_friction_level'], ['secret tension', 'epistemic friction', 'friction']) ||
+        'MODERATE';
+    const upperFriction = rawFriction.trim().toUpperCase();
     const epistemicFrictionLevel =
-        getField('epistemic_friction_level', [
-            'epistemic friction',
-            'friction_level',
-            'friction'
-        ]) || 'MODERATE';
+        upperFriction === 'HIGH' || upperFriction === 'LOW' || upperFriction === 'MODERATE'
+            ? upperFriction
+            : 'MODERATE';
+
     const activationContexts =
         getField('activation_contexts', ['activation context', 'contexts', 'context']) || '';
 
     const surfaceActivity =
-        getField('surface_activity', [
-            'surface activity',
-            'activity',
-            'physical activity',
-            'task',
-            'grounded activity'
-        ]) || '';
+        getFieldAny(
+            ['physical_activity', 'surface_activity'],
+            ['physical activity', 'surface activity', 'activity', 'task', 'grounded activity']
+        ) || '';
+    const microConflictAndTactic =
+        getFieldAny(
+            ['immediate_friction', 'micro_conflict_and_tactic'],
+            ['immediate friction', 'micro conflict', 'micro-conflict']
+        ) || '';
     const mainCharacterHeart =
-        getField('main_character_heart', [
-            'main character heart',
-            'pov heart',
-            'mc heart',
-            'internal yearning',
-            'quiet yearning'
-        ]) || '';
+        getFieldAny(
+            ['pov_inner_tension', 'main_character_heart'],
+            ['pov inner tension', 'main character heart', 'pov heart', 'mc heart', 'internal yearning']
+        ) || '';
     const otherCharacterHeart =
-        getField('other_character_heart', [
-            'other character heart',
-            'partner heart',
-            'challenger heart',
-            'counterpart heart'
-        ]) || '';
+        getFieldAny(
+            ['counterpart_pressure', 'other_character_heart'],
+            ['counterpart pressure', 'other character heart', 'partner heart', 'counterpart heart']
+        ) || '';
     const theHingeMoment =
-        getField('the_hinge_moment', [
-            'the hinge moment',
-            'hinge moment',
-            'the hinge',
-            'hinge',
-            'turning point',
-            'emotional hinge'
-        ]) || '';
+        getFieldAny(
+            ['turning_point', 'the_hinge_moment'],
+            ['turning point', 'the hinge moment', 'hinge moment', 'hinge', 'emotional hinge']
+        ) || '';
+    const isBridgeScene = /^true$/i.test(getField('is_bridge_scene', ['bridge scene']));
 
-    const rawDeltasXml =
-        getField('target_epistemic_deltas', ['epistemic_deltas', 'target_deltas']) || '';
-    const parsedDeltas: Array<Record<string, unknown>> = [];
-    if (rawDeltasXml) {
-        const deltaRegex = /<delta\s+([^>]*?)\/?>(?:<\/delta>)?/gi;
-        let dMatch: RegExpExecArray | null;
-        while ((dMatch = deltaRegex.exec(rawDeltasXml)) !== null) {
-            const attrStr = dMatch[1];
-            const getAttr = (attrName: string) => {
-                const m = attrStr.match(new RegExp(`${attrName}=["']([^"']*)["']`, 'i'));
-                return m ? m[1] : '';
-            };
-            const holder = getAttr('holder') || pov || 'Protagonist';
-            const prop = getAttr('proposition') || getAttr('proposition_id') || '';
-            const op = getAttr('operation') || 'ELEVATE_SUSPICION';
-            const toStance = getAttr('to_stance') || 'SUSPECTS_TRUE';
-            const toConf = parseFloat(getAttr('to_confidence') || '0.45');
-            const trigger = getAttr('trigger_clue') || getAttr('trigger') || '';
-            if (prop || holder) {
-                parsedDeltas.push({
-                    holder,
-                    proposition_id: prop,
-                    operation: op,
-                    to_stance: toStance,
-                    to_confidence: Number.isNaN(toConf) ? 0.45 : toConf,
-                    trigger_clue: trigger
-                });
-            }
-        }
-    }
-
-    if (parsedDeltas.length === 0 && Array.isArray(storyToUse.secret_vault)) {
-        const currentScnNum = idx + 1;
-        asArray<Record<string, unknown>>(storyToUse.secret_vault).forEach((sec) => {
-            asArray<Record<string, unknown>>(sec.clue_schedule).forEach((clue) => {
-                if (
-                    Number(clue.sequence_number) === currentSeqNum &&
-                    (Number(clue.scene_number || 1) === currentScnNum ||
-                        (currentScnNum === 1 && !clue.scene_number))
-                ) {
-                    parsedDeltas.push({
-                        holder: pov || 'Protagonist',
-                        proposition_id: `prop_${asString(sec.id)}_truth`,
-                        operation: 'ELEVATE_SUSPICION',
-                        to_stance: 'SUSPECTS_TRUE',
-                        to_confidence: 0.4,
-                        trigger_clue:
-                            asString(clue.behavioral_directive) ||
-                            `Notice subtle hesitation regarding ${asString(sec.title)}`
-                    });
-                }
-            });
-            const revAnchor = asRecord(sec.reveal_anchor);
-            if (
-                Number(revAnchor.sequence_number || sec.reveal_target_sequence) ===
-                    currentSeqNum &&
-                (Number(revAnchor.scene_number || 1) === currentScnNum || currentScnNum === 1)
-            ) {
-                parsedDeltas.push({
-                    holder: pov || 'Protagonist',
-                    proposition_id: `prop_${asString(sec.id)}_truth`,
-                    operation: 'ACQUIRE',
-                    to_stance: 'BELIEVES_TRUE',
-                    to_confidence: 0.95,
-                    trigger_clue: `Major revelation of ${asString(sec.title)}`
-                });
-            }
-        });
-    }
+    const { activeThreadIds, threadStorylines } = parseActiveThreadsBlock(
+        getFieldAny(['active_threads', 'thread_storylines'], ['active threads']) || ''
+    );
+    const threadWeavingNotes =
+        getFieldAny(['thread_collision', 'thread_weaving_notes'], ['thread collision', 'thread notes']) || '';
+    const plotCommitments = parseCommitmentsBlock(
+        getFieldAny(['story_commitments', 'plot_commitments'], ['story commitments', 'plot commitments']) || ''
+    );
+    const relationshipChanges = parseRelationshipShiftsBlock(
+        getFieldAny(['relationship_shift', 'relationship_shifts', 'relationship_changes'], ['relationship shift']) || ''
+    );
+    const parsedDeltas = parseKnowledgeShiftsBlock(
+        getFieldAny(['knowledge_shifts', 'target_epistemic_deltas'], ['knowledge shifts', 'epistemic deltas', 'target deltas']) || '',
+        pov,
+        storyToUse,
+        currentSeqNum
+    );
 
     const rawDominantMode =
-        getField('dominant_narrative_mode', [
-            'dominant_mode',
-            'narrative_mode',
-            'narrative_style',
-            'scene_narrative_style',
-            'scene_mode',
-            'mode',
-            'style'
-        ]) || '';
+        getFieldAny(
+            ['scene_style', 'dominant_narrative_mode'],
+            [
+                'scene style',
+                'dominant narrative mode',
+                'dominant_mode',
+                'narrative_mode',
+                'narrative_style',
+                'scene_narrative_style',
+                'scene_mode',
+                'mode',
+                'style'
+            ]
+        ) || '';
     let matchedModeId: string | null = null;
     if (rawDominantMode) {
         const cleanMode = String(rawDominantMode)
@@ -337,8 +294,7 @@ export function parseSceneBlueprintBlock(
                 return (
                     m.id.toUpperCase() === cleanMode ||
                     (mName && mName.toLowerCase() === rawDominantMode.trim().toLowerCase()) ||
-                    (mTitle &&
-                        mTitle.toLowerCase() === rawDominantMode.trim().toLowerCase()) ||
+                    (mTitle && mTitle.toLowerCase() === rawDominantMode.trim().toLowerCase()) ||
                     cleanMode.includes(m.id.toUpperCase())
                 );
             });
@@ -391,9 +347,17 @@ export function parseSceneBlueprintBlock(
                 activation_contexts: activationContexts,
                 target_epistemic_deltas: parsedDeltas,
                 surface_activity: surfaceActivity,
+                micro_conflict_and_tactic: microConflictAndTactic,
                 main_character_heart: mainCharacterHeart,
                 other_character_heart: otherCharacterHeart,
-                the_hinge_moment: theHingeMoment
+                the_hinge_moment: theHingeMoment,
+                active_thread_ids: activeThreadIds,
+                thread_storylines: threadStorylines,
+                thread_weaving_notes: threadWeavingNotes,
+                plot_commitments: plotCommitments,
+                relationship_changes: relationshipChanges,
+                relationship_shifts: relationshipChanges,
+                is_bridge_scene: isBridgeScene
             },
             idx,
             currentSeqNum,

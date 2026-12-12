@@ -5,10 +5,15 @@
  */
 
 import { type NarrativeModeDefinition } from '@/config';
-import { formatSceneCraftXml, formOf, parseActNumber } from '@/domain/story';
+import {
+    formatScenePlannerCraftXml,
+    formOf,
+    parseActNumber
+} from '@/domain/story';
+import { formatCompactSceneStylesCatalog } from '@/domain/story/scenePromptContext';
 import { PROMPTS } from '@/prompts';
 import type { CastMember } from '@/types';
-import { escapeXml, extractTag } from '@/utils';
+import { extractTag } from '@/utils';
 import {
     asArray,
     asString,
@@ -66,32 +71,14 @@ export async function generateAndInsertBridgeScene(args: {
         ? gapReasoningMatch[1].trim()
         : 'Narrative gap detected.';
 
-    const availableStylesXml =
-        `<available_narrative_styles>\n` +
-        Object.values(allNarrativeModes)
-            .map((m) => {
-                const mRec = m as unknown as Record<string, unknown>;
-                const name = asString(mRec.name) || asString(mRec.title) || m.id;
-                const categoryAttr = mRec.category
-                    ? ` category="${escapeXml(asString(mRec.category))}"`
-                    : '';
-                const desc = [
-                    asString(m.context),
-                    mRec.boundaryNote ? `Boundary Note: ${asString(mRec.boundaryNote)}` : ''
-                ]
-                    .filter(Boolean)
-                    .join(' ');
-                return `  <style id="${escapeXml(m.id)}" name="${escapeXml(name)}"${categoryAttr}>\n    <context>${escapeXml(desc)}</context>\n  </style>`;
-            })
-            .join('\n') +
-        `\n</available_narrative_styles>`;
+    const availableStylesXml = formatCompactSceneStylesCatalog(allNarrativeModes);
 
-    const castRosterBlock = `<cast_roster>\n${asArray<CastMember>(storyToUse.cast).map((c) => `- ${c.name} (${c.role || 'Character'}): Wound/Flaw: ${c.core_flaw || 'None'}, Yearning/Desire: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
+    const castRosterBlock = `<cast_roster>\n${asArray<CastMember>(storyToUse.cast).map((c) => `- ${c.name} (${c.role || 'Character'}): Safety Habit / Flaw: ${c.core_flaw || 'None'}, Yearning: ${c.core_desire || 'None'}`).join('\n')}\n</cast_roster>`;
 
     const prevSceneLens = asString(previousScene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
     const upcomingSceneLens = asString(scene?.dominant_narrative_mode) || 'BASELINE_NEUTRAL';
     const bridgeAllSeqs = asArray<Record<string, unknown>>(storyToUse.sequences);
-    const bridgeActAndSeqXml = formatSceneCraftXml(
+    const bridgeActAndSeqXml = formatScenePlannerCraftXml(
         formOf(storyToUse),
         seq,
         bridgeAllSeqs,
@@ -142,12 +129,10 @@ Title: ${asString(scene.title)}
 POV Character: ${asString(scene.pov_character)}
 Setting (Required Arrival Location): ${asString(scene.setting)}
 Characters Present: ${upcomingCastStr}
-Dominant Narrative Mode: ${upcomingSceneLens}
-Opening Goal/Objective: ${asString(scene.objective || scene.goal)}
+Scene Style: ${upcomingSceneLens}
+Opening Goal: ${asString(scene.objective || scene.goal)}
 Scene Events (What happens in the upcoming scene after your bridge ends): ${asString(scene.scene_events)}
 </upcoming_scene_blueprint>
-
-${PROMPTS.bridgeSceneGeneratorAgent}
 `;
 
     const bridgeGenResult = await runAgentWithEscalation(ctx, {

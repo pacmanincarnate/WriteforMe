@@ -102,14 +102,17 @@ FINAL ESCALATION PROTOCOL:
 
         const isActTier = tierName === 'Act Agent' || tierName === 'Act Planner';
         const isSeqTier = tierName === 'Sequence Agent';
+        const isSceneTier = tierName === 'Scene Agent';
         const isArcTier = tierName === 'Story Arc Agent';
         const tierSpecificRule2 = isActTier
             ? `3. For Act Structure: Ensure every act of <story_form> is present with all 5 required mandate headings, <opposition_and_counterpressure>, <world_building_developments>, 2-3 <knots>, <setups_and_payoffs>, per-act <relationship_shifts>, and <act_end_handoff> (<point_of_no_return> + <thread_positions> for every active thread ID). Never disclose an unrevealed <secret_vault> truth before its target reveal act.`
             : isSeqTier
               ? `3. For Sequence Structure: Ensure every requested sequence is present in order inside its parent act from <story_form> with <dramatic_question>, <sequence_objective>, <starting_state>, <canonical_locations>, a crisp narrative <description>, <thread_storylines>, <opposition_move>, <setups_and_payoffs>, <relationship_shifts>, <characters_in_focus>, <four_corner_movement>, <sequence_climax>, <ending_hook>, and <next_sequence_boundary_guard>. Distribute parent act knots, setups/payoffs, relationship shifts, and end-of-act Points of No Return cleanly, and honor <secret_briefing> without leaking unrevealed truths.`
-              : isArcTier
-                ? `3. For Story Arc: Ensure <core_thematic_argument>, <starting_value_state>, <ending_value_state>, <inciting_incident>, <major_surprises_and_twists>, at least 3 threads in <narrative_threads> (T1, T2, T3), and distinct <arc> blocks for EVERY character in the cast roster (each with lie_believed, truth_needed, arc_catalyst, arc_description) are fully specified.`
-                : `3. Ensure all required structural tags and headings for ${tierName} are fully populated.`;
+              : isSceneTier
+                ? `3. For Scene Blueprints: Meet the minimum scene count in <scene_count_target> inside <response><scenes>...</scenes></response>, with each <scene> carrying <scene_id>, <title>, <scene_type>, <scene_style>, <pov_character>, <characters_present>, <setting>, <opening_bridge>, <opening_state>, <staging_and_atmosphere>, <goal>, <immediate_friction>, <physical_activity>, <scene_events>, <pov_inner_tension>, <counterpart_pressure>, <turning_point>, <stakes_shift>, <scene_dynamics>, <active_threads>, <story_commitments>, <secret_tension>, and <exit_hook>. Honor <secret_briefing> without leaking unrevealed truths, and maintain seamless entry/exit handoffs.`
+                : isArcTier
+                  ? `3. For Story Arc: Ensure <core_thematic_argument>, <starting_value_state>, <ending_value_state>, <inciting_incident>, <major_surprises_and_twists>, at least 3 threads in <narrative_threads> (T1, T2, T3), and distinct <arc> blocks for EVERY character in the cast roster (each with lie_believed, truth_needed, arc_catalyst, arc_description) are fully specified.`
+                  : `3. Ensure all required structural tags and headings for ${tierName} are fully populated.`;
 
         if (attempt === 2) {
             userPrompt += `\n\n=== STRUCTURAL DRAFT FOR REVISION (${passLabel}) ===
@@ -141,9 +144,11 @@ ${tierSpecificRule2}
                 ? `2. Ensure every act of <story_form> includes all 5 mandate headings, <knots>, <setups_and_payoffs>, per-act <relationship_shifts>, and <act_end_handoff> thread positions, without leaking unrevealed <secret_vault> truths early.`
                 : isSeqTier
                   ? `2. Ensure every requested sequence includes all required tags, <canonical_locations>, <thread_storylines>, <opposition_move>, <setups_and_payoffs>, <relationship_shifts>, aligned <starting_state>/<ending_hook>, and zero pre-reveal secret leaks.`
-                  : isArcTier
-                    ? `2. Ensure core thematic argument, inciting incident, 3 narrative threads, and full-cast character arcs are completely specified.`
-                    : `2. Ensure all required structural tags and headings for ${tierName} are completely specified.`;
+                  : isSceneTier
+                    ? `2. Ensure the sequence meets the minimum scene count in <scene_count_target>, each <scene> includes all required plain-craft tags (<scene_style>, <staging_and_atmosphere>, <scene_events>, <turning_point>, <stakes_shift>, <exit_hook>), continuity handoffs align, and zero pre-reveal secret truths leak.`
+                    : isArcTier
+                      ? `2. Ensure core thematic argument, inciting incident, 3 narrative threads, and full-cast character arcs are completely specified.`
+                      : `2. Ensure all required structural tags and headings for ${tierName} are completely specified.`;
 
             userPrompt += `\n\n=== STRUCTURAL DRAFT FOR REVISION (ATTEMPT 3/3 - FINAL ESCALATION PASS) ===
 ALERT: This is your FINAL automated revision attempt for ${tierName}. The review gate is operating under relaxed standards for this pass to permit narrative flexibility while eliminating critical structural and schema defects.

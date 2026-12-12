@@ -420,7 +420,7 @@ describe('Epistemic Single-Active-Edge Invariant & Scoped Proposition Selection'
                 epistemic_transitions: []
             });
         });
-        const ctx = makeMinimalCtx(story, callAI);
+        const ctx = makeMinimalCtx(story, callAI as unknown as Parameters<typeof makeMinimalCtx>[1]);
 
         await runArchivistForScene(ctx, story, 0, 0);
 
@@ -428,23 +428,26 @@ describe('Epistemic Single-Active-Edge Invariant & Scoped Proposition Selection'
         expect(capturedPrompt).toContain('EMERGENT_FACT_ALICE_FOUND_THE_BRASS_VAULT_KEY');
     });
 
-    it('generateScenes includes emergent ESTABLISHED_FACT in <active_epistemic_propositions> when 16+ root lies/truths exist', async () => {
+    it('generateScenes includes emergent ESTABLISHED_FACT in <what_characters_know_and_suspect> when 16+ root lies/truths exist', async () => {
         const story = buildStoryWithManyRootLiesAndEmergentFact();
         let capturedPrompt = '';
-        const callAI = vi.fn(async (prompt: string) => {
-            capturedPrompt = prompt;
-            return `<response>
-  <scene><scene_id>2.1</scene_id><title>Vault</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance</characters_present><scene_events>Alice tests the brass key.</scene_events></scene>
-  <scene><scene_id>2.2</scene_id><title>Lock</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance</characters_present><scene_events>The vault opens.</scene_events></scene>
-  <scene><scene_id>2.3</scene_id><title>Ledger</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance</characters_present><scene_events>Alice reads the ledger.</scene_events></scene>
-  <scene><scene_id>2.4</scene_id><title>Exit</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance</characters_present><scene_events>Alice leaves before dawn.</scene_events></scene>
-</response>`;
+        const callAI = vi.fn(async (prompt: string, _sys: string, _j?: boolean, logName?: string) => {
+            if (String(logName).includes('Review')) {
+                return '<response><status>PASS</status><critique_analysis>Approved.</critique_analysis></response>';
+            }
+            if (!capturedPrompt) capturedPrompt = prompt;
+            return `<response><scenes>
+  <scene><scene_id>2.1</scene_id><title>Vault</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance</characters_present><staging_and_atmosphere>Dusty archive shelving and iron lamps.</staging_and_atmosphere><goal>Test the brass key.</goal><scene_events>Alice arrives at the archive vault, inspects the brass lock under the lantern, and tests the key against the inner bolt.</scene_events><turning_point>The bolt clicks open.</turning_point><stakes_shift>Locked out -> Inside the vault</stakes_shift><exit_hook>The heavy door swings inward.</exit_hook></scene>
+  <scene><scene_id>2.2</scene_id><title>Lock</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance, Bob Mercer</characters_present><staging_and_atmosphere>Cold stone vault lined with tin boxes.</staging_and_atmosphere><goal>Open the tin box.</goal><scene_events>Alice steps inside the cold stone vault, pries open the rusted tin box, and uncovers the hidden harbor ledger.</scene_events><turning_point>She spots the altered date.</turning_point><stakes_shift>Uncertain -> Alarmed</stakes_shift><exit_hook>Footsteps echo on the stairs.</exit_hook></scene>
+  <scene><scene_id>2.3</scene_id><title>Ledger</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance</characters_present><staging_and_atmosphere>Narrow reading alcove beside the archive grate.</staging_and_atmosphere><goal>Copy the ledger page.</goal><scene_events>Alice flattens the ledger on the slate sill, copies the altered figures onto her cuff, and hears the outer latch rattle.</scene_events><turning_point>Someone is coming down the hall.</turning_point><stakes_shift>Hidden -> Cornered</stakes_shift><exit_hook>The lantern flame flickers low.</exit_hook></scene>
+  <scene><scene_id>2.4</scene_id><title>Exit</title><pov_character>Alice Vance</pov_character><setting>Archive</setting><characters_present>Alice Vance, Bob Mercer</characters_present><staging_and_atmosphere>Dark service stair behind the archive.</staging_and_atmosphere><goal>Escape before dawn.</goal><scene_events>Alice slips the ledger back into the tin box, locks the vault door cleanly, and climbs the service stair into the fog before dawn.</scene_events><turning_point>She clears the courtyard gate unseen.</turning_point><stakes_shift>Cornered -> Escaped with proof</stakes_shift><exit_hook>Harbor bells ring four.</exit_hook></scene>
+</scenes></response>`;
         });
-        const ctx = makeMinimalCtx(story, callAI);
+        const ctx = makeMinimalCtx(story, callAI as unknown as Parameters<typeof makeMinimalCtx>[1]);
 
         await generateScenes(ctx, 1, story);
 
-        expect(capturedPrompt).toContain('<active_epistemic_propositions>');
+        expect(capturedPrompt).toContain('<what_characters_know_and_suspect>');
         expect(capturedPrompt).toContain('EMERGENT_FACT_ALICE_FOUND_THE_BRASS_VAULT_KEY');
     });
 });

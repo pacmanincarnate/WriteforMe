@@ -7,6 +7,7 @@
 import { RETRY_LIMITS } from '@/config';
 import {
     normalizeActHeadingFormatting,
+    normalizeSceneOutputFormatting,
     normalizeSequenceOutputFormatting,
     ensureStoryArcOutputCompleteness,
     findFlatValueShiftScenes,
@@ -90,6 +91,26 @@ export function applyPreReviewCompletenessFixes<TParsed>(args: {
                 }
             } catch (e) {
                 console.warn('[Sequence Agent] Failed to re-parse normalized output:', e);
+            }
+        }
+    }
+
+    if (tierName === 'Scene Agent') {
+        const sceneFix = normalizeSceneOutputFormatting(genOutput);
+        if (sceneFix.repaired) {
+            console.log(
+                '[Scene Agent] Normalized XML wrapper tags in generator output:',
+                sceneFix.repairs
+            );
+            outGenOutput = sceneFix.rawOutput;
+            repaired = true;
+            try {
+                const reparsed = effectiveParser(outGenOutput);
+                if (reparsed) {
+                    outParsedData = reparsed;
+                }
+            } catch (e) {
+                console.warn('[Scene Agent] Failed to re-parse normalized output:', e);
             }
         }
     }
@@ -198,7 +219,7 @@ export async function runStructuralGate<TParsed>(args: {
                     }
                     const revalidation = validateStructuralOutput(
                         tierName,
-                        parsedData,
+                        outParsedData,
                         validationContext
                     );
                     if (revalidation.valid) {

@@ -384,14 +384,17 @@ describe('prompt single-injection deduplication (Task 4)', () => {
         expect(countOccurrences(continuityBlock, 'EXIT_STATE_CELLAR_DOOR_UNLATCHED')).toBe(1);
 
         let capturedPrompt = '';
-        const callAI: CallAiFn = vi.fn(async (prompt) => {
-            capturedPrompt = prompt;
-            return `<response>
-  <scene><scene_id>2.1</scene_id><title>Down the Steps</title><pov_character>Nora Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><scene_events>Nora checks the shelf.</scene_events></scene>
-  <scene><scene_id>2.2</scene_id><title>Two Keys</title><pov_character>Caleb Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><scene_events>Caleb pockets one key.</scene_events></scene>
-  <scene><scene_id>2.3</scene_id><title>Rising Water</title><pov_character>Nora Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><scene_events>Water reaches the bottom step.</scene_events></scene>
-  <scene><scene_id>2.4</scene_id><title>Lock Box</title><pov_character>Caleb Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><scene_events>Caleb hands over the tin box.</scene_events></scene>
-</response>`;
+        const callAI: CallAiFn = vi.fn(async (prompt, _sys, _j, logName) => {
+            if (String(logName).includes('Review')) {
+                return '<response><status>PASS</status><critique_analysis>Approved.</critique_analysis></response>';
+            }
+            if (!capturedPrompt) capturedPrompt = prompt;
+            return `<response><scenes>
+  <scene><scene_id>2.1</scene_id><title>Down the Steps</title><pov_character>Nora Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><staging_and_atmosphere>Damp cedar shelves and a dripping stone wall.</staging_and_atmosphere><goal>Check the cellar shelf.</goal><scene_events>Nora checks the cedar shelf while Caleb holds the lantern steady above the damp floorboards.</scene_events><turning_point>Nora finds a loose slat.</turning_point><stakes_shift>Routine -> Curious</stakes_shift><exit_hook>She pries the slat up.</exit_hook></scene>
+  <scene><scene_id>2.2</scene_id><title>Two Keys</title><pov_character>Caleb Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><staging_and_atmosphere>Cold cellar corner beside the cistern.</staging_and_atmosphere><goal>Hide the spare key.</goal><scene_events>Caleb pockets one brass key before Nora turns around from the cistern grate with the lantern.</scene_events><turning_point>Nora notices his closed fist.</turning_point><stakes_shift>Curious -> Guarded</stakes_shift><exit_hook>Water drips onto the steps.</exit_hook></scene>
+  <scene><scene_id>2.3</scene_id><title>Rising Water</title><pov_character>Nora Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><staging_and_atmosphere>Flooding stone steps under cold lantern light.</staging_and_atmosphere><goal>Rescue the tin box.</goal><scene_events>Water reaches the bottom step as Nora wades toward the high shelf while Caleb braces the cellar door.</scene_events><turning_point>The latch slips in the wet.</turning_point><stakes_shift>Guarded -> Urgent</stakes_shift><exit_hook>A wave slams the outer grate.</exit_hook></scene>
+  <scene><scene_id>2.4</scene_id><title>Lock Box</title><pov_character>Caleb Halstead</pov_character><setting>Cedar Cellar</setting><characters_present>Nora Halstead, Caleb Halstead</characters_present><staging_and_atmosphere>Upper landing above the flooded cellar.</staging_and_atmosphere><goal>Settle the handoff.</goal><scene_events>Caleb hands over the soaked tin box on the upper landing and bolts the cellar door shut behind them.</scene_events><turning_point>The lid clicks open.</turning_point><stakes_shift>Urgent -> Exposed</stakes_shift><exit_hook>The tide crest hits the seawall.</exit_hook></scene>
+</scenes></response>`;
         });
         const ctx = makeRuntimeContext(story, callAI);
         await generateScenes(ctx, 1, story);

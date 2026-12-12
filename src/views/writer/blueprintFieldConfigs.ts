@@ -16,27 +16,27 @@ export const sandboxFields: Array<{
 }> = [
     {
         field: 'surface_activity',
-        label: 'Surface Activity (Physical Action)',
+        label: 'Physical Activity',
         accent: 'text-ink-500',
-        placeholder: 'No surface activity defined yet.'
+        placeholder: 'No physical activity defined yet.'
     },
     {
         field: 'the_hinge_moment',
-        label: 'The Hinge Moment (Turning Point)',
+        label: 'Turning Point',
         accent: 'text-gold-ink',
-        placeholder: 'No hinge moment defined yet.'
+        placeholder: 'No turning point defined yet.'
     },
     {
         field: 'main_character_heart',
-        label: "POV / Main Character's Heart",
+        label: 'POV Inner Tension',
         accent: 'text-ink-500',
-        placeholder: 'No POV heart subtext defined yet.'
+        placeholder: 'No POV inner tension defined yet.'
     },
     {
         field: 'other_character_heart',
-        label: "Counterpart's Heart",
+        label: "Counterpart's Observable Pressure",
         accent: 'text-ink-500',
-        placeholder: 'No counterpart heart subtext defined yet.'
+        placeholder: 'No counterpart pressure defined yet.'
     }
 ];
 
@@ -55,18 +55,18 @@ export const craftFields: Array<{
 }> = [
     {
         field: 'entrance_conditions',
-        label: 'Entrance Conditions',
-        placeholder: 'No entrance conditions specified.'
+        label: 'Opening State',
+        placeholder: 'No opening state specified.'
     },
     {
         field: 'exit_conditions',
-        label: 'Exit Conditions',
-        placeholder: 'No exit conditions specified.'
+        label: 'Closing State',
+        placeholder: 'No closing state specified.'
     },
     {
         field: 'micro_conflict_and_tactic',
-        label: 'Micro-Conflict & Tactic',
-        placeholder: 'No micro-conflict / tactic specified.'
+        label: 'Immediate Friction',
+        placeholder: 'No immediate friction specified.'
     },
     {
         field: 'sensory_palette',
@@ -104,5 +104,5 @@ export const stateFields: Array<{
     { key: 'unresolved_tension', label: 'Unresolved Tension' },
     { key: 'holding', label: 'Holding / Props' },
     { key: 'immediate_objective', label: 'Immediate Objective' },
-    { key: 'epistemic_knowledge', label: 'Epistemic Knowledge' }
+    { key: 'epistemic_knowledge', label: 'What They Know' }
 ];

@@ -151,7 +151,7 @@ function parseLooseCharacterList(val: unknown): string[] {
     const handleSaveBlueprintDraft = () => {
         if (!sceneBlueprintDraft) return;
         const d = sceneBlueprintDraft;
-        const parsedContexts = String(d.activation_contexts_text || '')
+        const parsedThreadIds = String(d.active_thread_ids_text || '')
             .split(/[,;\n]+/)
             .map((x) => x.trim())
             .filter(Boolean);
@@ -202,8 +202,9 @@ function parseLooseCharacterList(val: unknown): string[] {
             scene_pacing_tempo: d.scene_pacing_tempo,
             character_voice_directives: d.character_voice_directives,
             epistemic_friction_level: d.epistemic_friction_level,
-            activation_contexts: parsedContexts,
             target_epistemic_deltas: cleanedDeltas,
+            active_thread_ids: parsedThreadIds,
+            thread_weaving_notes: d.thread_weaving_notes,
             plot_commitments: cleanedCommitments,
             relationship_changes: cleanedRels,
             relationship_shifts: cleanedRels

@@ -368,7 +368,7 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
                         {
                             kind: 'plant',
                             target_id: 'sec_1',
-                            detail: 'Fresh paint on Buoy Seven.',
+                            detail: 'Fresh paint on the harbor marker.',
                             benign_cover: 'Routine maintenance.'
                         }
                     ],
@@ -420,7 +420,7 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
         expect(attemptPrompt).toContain('Canonical Locations: Outer Breakwater, Lantern Shed');
         expect(attemptPrompt).toContain('Characters in Focus: Mara Vance');
         expect(attemptPrompt).toContain('Opposition & Counter-Pressure: Dov doubles the night patrol.');
-        expect(attemptPrompt).toContain('Fresh paint on Buoy Seven. [Cover: Routine maintenance.]');
+        expect(attemptPrompt).toContain('Fresh paint on the harbor marker. [Cover: Routine maintenance.]');
         expect(attemptPrompt).toContain('Mara Vance -> Dov Kestrel: Guarded standoff (Catalyst: Gate inspection)');
         expect(attemptPrompt).not.toContain('SECRET_GOLD_IN_BUOY_SEVEN');
     });

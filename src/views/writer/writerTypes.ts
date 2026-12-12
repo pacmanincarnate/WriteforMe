@@ -82,6 +82,9 @@ export interface WriterSceneRecord extends SceneBlueprint {
     epistemic_friction_level?: string;
     activation_contexts?: string[] | string;
     target_epistemic_deltas?: Array<Partial<WriterTargetEpistemicDelta>>;
+    active_thread_ids?: string[];
+    thread_storylines?: Array<{ thread_id: string; scene_storyline: string }>;
+    thread_weaving_notes?: string;
     plot_commitments?: WriterPlotCommitment[] | string;
     relationship_changes?: Array<WriterRelationshipChange | string>;
     relationship_shifts?: Array<WriterRelationshipChange | string>;
@@ -160,8 +163,9 @@ export interface SceneBlueprintDraft {
     scene_pacing_tempo: string;
     character_voice_directives: string;
     epistemic_friction_level: string;
-    activation_contexts_text: string;
     target_epistemic_deltas: WriterTargetEpistemicDelta[];
+    active_thread_ids_text: string;
+    thread_weaving_notes: string;
     plot_commitments: WriterPlotCommitment[];
     relationship_changes: WriterRelationshipChange[];
 }

@@ -267,11 +267,33 @@ export function normalizeSceneBlueprint(
             .filter((d) => Boolean(d.holder || d.proposition_id || d.trigger_clue));
     };
 
-    const parseCommitmentList = (val: unknown): string[] => {
+    const parseCommitmentList = (
+        val: unknown
+    ): Array<string | Record<string, unknown>> => {
         if (Array.isArray(val)) {
             return val
-                .map((x) => (typeof x === 'string' ? x.trim() : String(x || '').trim()))
-                .filter((x) => Boolean(x) && !isSerializationPlaceholder(x));
+                .map((x): string | Record<string, unknown> | null => {
+                    if (typeof x === 'string') {
+                        const s = x.trim();
+                        return s && !isSerializationPlaceholder(s) ? s : null;
+                    }
+                    if (typeof x === 'object' && x !== null) {
+                        const obj = x as Record<string, unknown>;
+                        const desc = String(obj.description || '').trim();
+                        const terms = String(obj.exact_terms || '').trim();
+                        const cons = String(obj.consequence || '').trim();
+                        if (!desc && !terms && !cons) return null;
+                        return {
+                            ...obj,
+                            description: desc,
+                            exact_terms: terms,
+                            consequence: cons
+                        };
+                    }
+                    const s = String(x || '').trim();
+                    return s && !isSerializationPlaceholder(s) ? s : null;
+                })
+                .filter((x): x is string | Record<string, unknown> => x !== null);
         }
         if (typeof val === 'string' && val.trim()) {
             return val
@@ -281,6 +303,20 @@ export function normalizeSceneBlueprint(
         }
         return [];
     };
+
+    const rawActiveThreads = parseStrList(restScene.active_thread_ids);
+    const rawThreadStorylines = Array.isArray(restScene.thread_storylines)
+        ? (restScene.thread_storylines as Array<Record<string, unknown>>)
+              .map((ts) => ({
+                  thread_id: String(ts?.thread_id || '').trim(),
+                  scene_storyline: String(ts?.scene_storyline || '').trim()
+              }))
+              .filter((ts) => Boolean(ts.thread_id))
+        : [];
+    const activeThreadIds =
+        rawActiveThreads.length > 0
+            ? rawActiveThreads
+            : rawThreadStorylines.map((ts) => ts.thread_id);
 
     const rawRelChanges = Array.isArray(restScene.relationship_changes)
         ? restScene.relationship_changes.filter((rc) => rc && !isSerializationPlaceholder(rc))
@@ -355,7 +391,14 @@ export function normalizeSceneBlueprint(
         epistemic_friction_level: String(restScene.epistemic_friction_level || '').trim(),
         activation_contexts: parseStrList(restScene.activation_contexts),
         target_epistemic_deltas: normalizeDeltas(restScene.target_epistemic_deltas),
-        plot_commitments: parseCommitmentList(restScene.plot_commitments),
+        plot_commitments: parseCommitmentList(
+            restScene.plot_commitments ?? restScene.story_commitments
+        ),
+        active_thread_ids: activeThreadIds,
+        thread_storylines: rawThreadStorylines,
+        thread_weaving_notes: String(
+            restScene.thread_weaving_notes || restScene.thread_collision || ''
+        ).trim(),
         relationship_changes: [...relChanges],
         relationship_shifts: [...relChanges],
         ...(sanitizedBridgeSnapshot !== undefined

@@ -99,11 +99,11 @@ export function BlueprintViewCoreTabs({
                                     <div className="bg-inset p-4 rounded-xl border border-edge-strong">
                                         <div className="flex items-center justify-between mb-2">
                                             <span className="text-xs font-mono font-bold uppercase text-ink-500 flex items-center gap-1.5">
-                                                <TrendingUp size={13} className="text-gold-ink" /> Value Shift (Start ➔
+                                                <TrendingUp size={13} className="text-gold-ink" /> Stakes Shift (Start ➔
                                                 End)
                                             </span>
                                             <EditButton
-                                                title="Value Shift"
+                                                title="Stakes Shift"
                                                 value={
                                                     parsedVS.start_state || parsedVS.end_state
                                                         ? `${parsedVS.start_state} -> ${parsedVS.end_state}`
@@ -111,7 +111,7 @@ export function BlueprintViewCoreTabs({
                                                 }
                                                 onSave={() =>
                                                     openEditModal(
-                                                        'Value Shift (Start -> End)',
+                                                        'Stakes Shift (Start -> End)',
                                                         parsedVS.start_state || parsedVS.end_state
                                                             ? `${parsedVS.start_state} -> ${parsedVS.end_state}`
                                                             : '',
@@ -135,7 +135,7 @@ export function BlueprintViewCoreTabs({
                                                     value={parsedVS.start_state}
                                                     onSave={() =>
                                                         openEditModal(
-                                                            'Value Shift — Start State',
+                                                            'Stakes Shift — Start State',
                                                             parsedVS.start_state,
                                                             (val) =>
                                                                 updateSceneBlueprint(selectedSequence, selectedScene, {
@@ -160,7 +160,7 @@ export function BlueprintViewCoreTabs({
                                                     value={parsedVS.end_state}
                                                     onSave={() =>
                                                         openEditModal(
-                                                            'Value Shift — End State',
+                                                            'Stakes Shift — End State',
                                                             parsedVS.end_state,
                                                             (val) =>
                                                                 updateSceneBlueprint(selectedSequence, selectedScene, {
@@ -201,6 +201,67 @@ export function BlueprintViewCoreTabs({
                                             <p className="text-xs italic text-ink-400">No exit hook specified yet.</p>
                                         )}
                                     </div>
+                                </div>
+
+                                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-2.5">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-mono font-bold uppercase text-ink-500 flex items-center gap-1.5">
+                                            <Layers size={13} className="text-gold-ink" /> Active Threads &amp; Collision
+                                        </span>
+                                        <EditButton
+                                            title="Thread Collision"
+                                            value={currentScene.thread_weaving_notes || ''}
+                                            onSave={() =>
+                                                openEditModal(
+                                                    'Thread Collision Notes',
+                                                    currentScene.thread_weaving_notes || '',
+                                                    (val) =>
+                                                        updateSceneBlueprint(selectedSequence, selectedScene, {
+                                                            thread_weaving_notes: val
+                                                        })
+                                                )
+                                            }
+                                        />
+                                    </div>
+                                    {Array.isArray(currentScene.active_thread_ids) &&
+                                    currentScene.active_thread_ids.length > 0 ? (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {currentScene.active_thread_ids.map((tid, tIdx) => (
+                                                <span
+                                                    key={tIdx}
+                                                    className="text-xs font-mono font-bold bg-surface border border-edge-strong px-2 py-0.5 rounded-full text-ink-800"
+                                                >
+                                                    {tid}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                    {Array.isArray(currentScene.thread_storylines) &&
+                                    currentScene.thread_storylines.length > 0 ? (
+                                        <ul className="space-y-1 text-xs text-ink-800 font-serif">
+                                            {currentScene.thread_storylines.map((ts, tsIdx) => (
+                                                <li key={tsIdx}>
+                                                    <span className="font-mono font-bold text-ink-900">
+                                                        {ts.thread_id}:
+                                                    </span>{' '}
+                                                    {ts.scene_storyline}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : null}
+                                    {currentScene.thread_weaving_notes ? (
+                                        <p className="text-xs text-ink-700 font-serif leading-relaxed border-t border-edge-soft pt-2">
+                                            <span className="font-mono font-bold uppercase text-ink-500 mr-1.5">
+                                                Collision:
+                                            </span>
+                                            {currentScene.thread_weaving_notes}
+                                        </p>
+                                    ) : !currentScene.active_thread_ids?.length &&
+                                      !currentScene.thread_storylines?.length ? (
+                                        <p className="text-xs italic text-ink-400">
+                                            No active threads or collision notes recorded for this scene.
+                                        </p>
+                                    ) : null}
                                 </div>
                             </div>
                         )}
@@ -245,14 +306,14 @@ export function BlueprintViewCoreTabs({
                                 <div className="bg-inset p-4 rounded-xl border border-edge-strong">
                                     <div className="flex items-center justify-between mb-1.5">
                                         <span className="text-xs font-mono font-bold uppercase text-ink-500 flex items-center gap-1.5">
-                                            <Compass size={13} className="text-gold-ink" /> Atmospheric Overview
+                                            <Compass size={13} className="text-gold-ink" /> Staging &amp; Atmosphere
                                         </span>
                                         <EditButton
-                                            title="Atmospheric Overview"
+                                            title="Staging & Atmosphere"
                                             value={currentScene.atmospheric_overview || ''}
                                             onSave={() =>
                                                 openEditModal(
-                                                    'Atmospheric Overview',
+                                                    'Staging & Atmosphere',
                                                     currentScene.atmospheric_overview || '',
                                                     (val) =>
                                                         updateSceneBlueprint(selectedSequence, selectedScene, {
@@ -267,21 +328,21 @@ export function BlueprintViewCoreTabs({
                                             {currentScene.atmospheric_overview}
                                         </p>
                                     ) : (
-                                        <p className="text-xs italic text-ink-400">No atmospheric overview written yet.</p>
+                                        <p className="text-xs italic text-ink-400">No staging &amp; atmosphere written yet.</p>
                                     )}
                                 </div>
 
                                 <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-2">
                                     <div className="flex items-center justify-between">
                                         <span className="text-xs font-mono font-bold uppercase text-ink-500 flex items-center gap-1.5">
-                                            <Layers size={13} className="text-gold-ink" /> Modality Hand
+                                            <Layers size={13} className="text-gold-ink" /> Scene Dynamics
                                         </span>
                                         <EditButton
-                                            title="Modality Hand"
+                                            title="Scene Dynamics"
                                             value={modalityHand.join(', ')}
                                             onSave={() =>
                                                 openEditModal(
-                                                    'Modality Hand (comma-separated)',
+                                                    'Scene Dynamics (comma-separated)',
                                                     modalityHand.join(', '),
                                                     (val) =>
                                                         updateSceneBlueprint(selectedSequence, selectedScene, {
@@ -310,7 +371,7 @@ export function BlueprintViewCoreTabs({
                                                         });
                                                     }}
                                                     className="hover:text-blush-600 cursor-pointer"
-                                                    title="Remove modality"
+                                                    title="Remove dynamic"
                                                 >
                                                     <X size={11} />
                                                 </button>
@@ -335,7 +396,7 @@ export function BlueprintViewCoreTabs({
                                             }}
                                             className="text-xs font-mono bg-surface border border-dashed border-edge-strong text-ink-700 rounded-full px-2.5 py-1 outline-none cursor-pointer"
                                         >
-                                            <option value="">+ Add Modality</option>
+                                            <option value="">+ Add Dynamic</option>
                                             {allModalityNames
                                                 .filter(
                                                     (mn) =>

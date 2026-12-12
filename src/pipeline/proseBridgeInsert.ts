@@ -62,10 +62,21 @@ export async function insertGeneratedBridgeScene(args: {
             asString(scene.pov_character || previousScene?.pov_character);
         const insertedSetting =
             extractXML('setting') || asString(scene.setting || previousScene?.setting);
+        const insertedTransitionJump =
+            extractXML('opening_bridge') || extractXML('transition_jump');
+        const insertedEntranceConditions =
+            extractXML('opening_state') || extractXML('entrance_conditions');
         const insertedSceneEvents = extractXML('scene_events');
-        const insertedAtmosphericOverview = extractXML('atmospheric_overview');
+        const insertedAtmosphericOverview =
+            extractXML('staging_and_atmosphere') || extractXML('atmospheric_overview');
+        const insertedSurfaceActivity =
+            extractXML('physical_activity') || extractXML('surface_activity');
+        const insertedImmediateFriction =
+            extractXML('immediate_friction') || extractXML('micro_conflict_and_tactic');
+        const insertedTurningPoint =
+            extractXML('turning_point') || extractXML('the_hinge_moment');
         const insertedGoal = extractXML('goal') || extractXML('objective');
-        const insertedValueShift = extractXML('value_shift');
+        const insertedValueShift = extractXML('stakes_shift') || extractXML('value_shift');
         const insertedExitHook = extractXML('exit_hook');
         const insertedRawDesc = extractXML('description');
 
@@ -96,7 +107,7 @@ export async function insertGeneratedBridgeScene(args: {
                     : [];
 
         const allModalities = Object.values(STRUCTURAL_MODALITIES).map((m) => m.name);
-        const rawModalityHand = extractXML('modality_hand');
+        const rawModalityHand = extractXML('scene_dynamics') || extractXML('modality_hand');
         const modalityHandList = rawModalityHand
             ? rawModalityHand
                   .split(/[,;\n]+/)
@@ -119,7 +130,7 @@ export async function insertGeneratedBridgeScene(args: {
         const prevHand = asArray<string>(previousScene?.modality_hand);
         const prevSet = new Set(prevHand.map((m) => String(m).toLowerCase()));
         if (
-            canonicalHand.length < 3 ||
+            canonicalHand.length < 1 ||
             (canonicalHand.length > 0 &&
                 canonicalHand.every((m) => prevSet.has(m.toLowerCase())))
         ) {
@@ -131,14 +142,15 @@ export async function insertGeneratedBridgeScene(args: {
                     ? candidates
                     : allModalities.filter((m) => !canonicalHand.includes(m));
             const shuffled = [...pool].sort(() => 0.5 - Math.random());
-            while (canonicalHand.length < 3 && shuffled.length > 0) {
+            while (canonicalHand.length < 2 && shuffled.length > 0) {
                 const popped = shuffled.pop();
                 if (popped) canonicalHand.push(popped);
             }
         }
-        const finalModalityHand = canonicalHand.slice(0, 5);
+        const finalModalityHand = canonicalHand.slice(0, 2);
 
         const rawDominantMode =
+            extractXML('scene_style') ||
             extractXML('dominant_narrative_mode') ||
             extractXML('narrative_mode') ||
             extractXML('dominant_mode') ||
@@ -241,12 +253,16 @@ export async function insertGeneratedBridgeScene(args: {
                 title: insertedTitle,
                 pov_character: insertedPov,
                 setting: insertedSetting,
+                transition_jump: insertedTransitionJump || undefined,
+                entrance_conditions: insertedEntranceConditions || undefined,
                 scene_events: resolvedBridgeSceneEvents,
                 dominant_narrative_mode: matchedModeId,
                 atmospheric_overview: insertedAtmosphericOverview,
-                modality_hand: finalModalityHand,
+                surface_activity: insertedSurfaceActivity || undefined,
+                micro_conflict_and_tactic: insertedImmediateFriction || undefined,
+                the_hinge_moment: insertedTurningPoint || undefined,
+                modality_hand: finalModalityHand.slice(0, 2),
                 characters_present: [...charList],
-                cast_names: [...charList],
                 goal: insertedGoal,
                 objective: insertedGoal,
                 value_shift: parsedBridgeVS,

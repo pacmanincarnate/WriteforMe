@@ -1357,7 +1357,7 @@ const PIPELINE_STAGE_ORDER = [
     'Story Arc Agent',
     'Act Agent',
     'Sequence Agent',
-    'Scene Planner',
+    'Scene Agent',
     'Writing Agent',
     'Archivist'
 ];
@@ -1751,7 +1751,7 @@ async function runOfflineSuite({ cdp, exceptions, baseUrl, stopServer, results }
 }
 
 const LIVE_LORE_SAMPLE = `The city of Vessmark stands on stilts above the Grey Fen. Its Lamplighters' Guild, led by Guildmaster Orla Teague, keeps the marsh-gas lamps burning and decides who may cross the causeways after dark. Twenty years ago the Fen Court was dissolved after the Drowning of the Low Quarter, and the guild has governed in its place ever since. Smugglers called reedmen move salt and letters through the unlit channels.`;
-const LIVE_STAGE_ORDER = ['Conceptual Development', 'Character Developer', 'Story Arc Agent', 'Act Agent', 'Sequence Agent', 'Scene Planner', 'Writing Agent'];
+const LIVE_STAGE_ORDER = ['Conceptual Development', 'Character Developer', 'Story Arc Agent', 'Act Agent', 'Sequence Agent', 'Scene Agent', 'Writing Agent'];
 const LIVE_TARGET_PROSE_SCENES = 1;
 
 /**

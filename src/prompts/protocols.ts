@@ -88,23 +88,36 @@ export function getSurgicalPromptForMode(
 
 export const STRUCTURAL_EDIT_PROTOCOL = `Rules for structural XML edits:
 1. Identify the MINIMUM set of nodes (e.g. Acts, Sequences, Scenes, Beats) that must be changed to fix the issues. Return edits only; do NOT rewrite the entire XML payload.
-2. For each node that needs to be repaired, replaced, inserted, deleted, or truncated, you MUST output a <structural_edit> block.
-3. Do NOT use search_replace text patching, as it breaks easily on XML. Instead, target the specific node using its XML tag and its unique identifier tag (e.g. <number> or <beat_id>).
+2. For each node that needs to be repaired, replaced, inserted before/after, deleted, or truncated, you MUST output a <structural_edit> block.
+3. Do NOT use search_replace text patching, as it breaks easily on XML. Instead, target the specific node using its XML tag and its unique identifier tag (e.g. <number>, <scene_id>, or <beat_id>).
 4. CUTTING BLOAT & OVEREXTENSION: If reviewer feedback indicates that a scene loops, repeats earlier beats, or overshoots its ending by running past the exit conditions, use <action>truncate_after</action>. This keeps the target node and cleanly strips away ALL subsequent nodes of that tag type in a single operation, setting <has_more>false</has_more>.
 5. If a field value must itself contain < or &, wrap that value in CDATA.
 
 FORMATTING DIRECTIVE: Return ONLY XML enclosed in <edits>...</edits>. Do not use YAML, markdown blocks, commentary, or a full-prose response.
-Output Schema (four available edit types; emit only the edits needed):
+Output Schema (five available edit types; emit only the edits needed):
 <edits>
   <structural_edit>
     <action>replace</action>
     <target_tag>scene</target_tag> <!-- the XML tag of the node to replace, e.g. act, sequence, scene, or beat -->
-    <target_identifier_tag>number</target_identifier_tag> <!-- the tag that holds its ID, e.g. number or beat_id -->
+    <target_identifier_tag>scene_id</target_identifier_tag> <!-- the tag that holds its ID, e.g. scene_id, number, or beat_id -->
     <target_identifier_value>1.2</target_identifier_value> <!-- the exact value of the ID -->
     <new_content>
       <scene>
-        <number>1.2</number>
+        <scene_id>1.2</scene_id>
         <!-- the fully corrected node -->
+      </scene>
+    </new_content>
+  </structural_edit>
+  <structural_edit>
+    <action>insert_before</action>
+    <target_tag>scene</target_tag> <!-- the XML tag of the node to insert BEFORE -->
+    <target_identifier_tag>scene_id</target_identifier_tag>
+    <target_identifier_value>2.1</target_identifier_value>
+    <new_content>
+      <scene>
+        <scene_id>2.0</scene_id>
+        <is_bridge_scene>true</is_bridge_scene>
+        <!-- the new node inserted immediately before 2.1 -->
       </scene>
     </new_content>
   </structural_edit>
