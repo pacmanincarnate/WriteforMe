@@ -254,6 +254,71 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
         expect(prompt).not.toContain('FUTURE_BOOK_TRUTH_CANARY');
     });
 
+    it('surfaces prior-book fair-play clues inside <reveals_due_now> for Book 2+ series reveals while keeping pre-reveal batches blind', () => {
+        const seriesStory = makeSequenceFixtureStory({
+            series: {
+                id: 'series_1',
+                title: 'Tide Ledger',
+                book_number: 2,
+                previous_books: [{ book_number: 1, title: 'Book One', recap: 'Harbor ledger stolen.' }],
+                returning_cast: [],
+                plan: {
+                    books: [],
+                    secrets: [
+                        {
+                            id: 's_book2',
+                            title: 'The Harbor Forger',
+                            seeded_clues: [
+                                {
+                                    book: 1,
+                                    scene: 'sequence 4',
+                                    directive: 'BOOK1_WAX_SEAL_CLUE'
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+            secret_vault: [
+                {
+                    id: 's_book2_v',
+                    scope: 'series',
+                    parent_secret_id: 's_book2',
+                    title: 'The Harbor Forger',
+                    truth: 'DOV_FORGED_THE_CHARTER',
+                    public_cover_story: 'The charter burned in the lighthouse fire.',
+                    known_by: ['Dov Kestrel'],
+                    concealed_from: ['Mara Vance'],
+                    reveal_book: 2,
+                    reveal_anchor: { act_number: 3, sequence_number: 7 },
+                    status: 'hidden'
+                }
+            ]
+        });
+
+        const batches = planSequenceBatches(DEFAULT_STORY_FORM, seriesStory as never);
+        expect(batches).toContainEqual({ from: 7, to: 8 });
+
+        const preRevealPrompt = buildSequenceSharedContext({
+            story: seriesStory as never,
+            form: DEFAULT_STORY_FORM,
+            batch: { from: 1, to: 2 }
+        });
+        expect(preRevealPrompt).toContain('<cover_reality>');
+        expect(preRevealPrompt).not.toContain('DOV_FORGED_THE_CHARTER');
+        expect(preRevealPrompt).not.toContain('<prior_book_clues>');
+
+        const revealPrompt = buildSequenceSharedContext({
+            story: seriesStory as never,
+            form: DEFAULT_STORY_FORM,
+            batch: { from: 7, to: 8 }
+        });
+        expect(revealPrompt).toContain('<reveals_due_now>');
+        expect(revealPrompt).toContain('DOV_FORGED_THE_CHARTER');
+        expect(revealPrompt).toContain('<seeds_already_planted>');
+        expect(revealPrompt).toContain('<prior_book_clues>Book 1, sequence 4: BOOK1_WAX_SEAL_CLUE</prior_book_clues>');
+    });
+
     it('handles Bookends precedence and keeps PROMPTS.sequenceAgent input tags clean for prompt overrides', () => {
         const story = makeSequenceFixtureStory({
             bookends: {
