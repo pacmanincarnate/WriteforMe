@@ -9,7 +9,7 @@ const root = path.resolve(desktopDir, '..');
 const out = path.join(desktopDir, 'app-files');
 
 const FILES = ['server.js', 'audio-studio-bridge.js', 'codex-bridge.js', 'claude-bridge.js', 'LICENSE', 'README.md'];
-const DIRS = ['dist', 'server-lib'];
+const DIRS = ['dist', 'server-lib', 'audio-studio-bridge'];
 
 if (!fs.existsSync(path.join(root, 'dist', 'index.html'))) {
     console.error('dist/index.html is missing. Run "npm run build" in the repository root first.');
