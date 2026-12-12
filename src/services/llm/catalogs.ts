@@ -4,7 +4,7 @@
  * Claude Code bridges.
  */
 
-import { CLOUD_API_URLS } from '@/config';
+import { CLOUD_API_URLS, DEFAULT_SERVICE_URLS } from '@/config';
 import { fetchWithTimeout } from '@/services/http';
 import { CLI_BRIDGE_DEFAULT_URLS } from '@/types';
 import { checkKoboldCPPStatus, type KoboldStatusResult } from './koboldcpp';
@@ -394,4 +394,38 @@ export async function fetchClaudeCatalog(claudeUrl: string): Promise<ClaudeCatal
           ? CLAUDE_BRIDGE_SIGNED_OUT
           : null;
     return error ? { status: { online: false, model: null, error }, models } : { status, models };
+}
+
+/** Probes a local Basalt / OpenAI-compatible server via GET /v1/models. */
+export async function fetchBasaltCatalog(basaltUrl: string): Promise<ClaudeCatalogResult> {
+    const baseUrl = (String(basaltUrl || '').trim() || DEFAULT_SERVICE_URLS.basalt)
+        .replace(/\/+$/, '')
+        .replace(/\/v1\/?$/i, '');
+    const offline = (error: string): ClaudeCatalogResult => ({
+        status: { online: false, model: null, error },
+        models: []
+    });
+    try {
+        const response = await fetchWithTimeout(
+            `${baseUrl}/v1/models`,
+            { headers: { Accept: 'application/json' } },
+            3000
+        );
+        if (!response.ok) return offline(`HTTP ${response.status}`);
+        const catalog = (await response.json()) as { data?: CodexModelInfo[] };
+        const models = Array.isArray(catalog.data)
+            ? catalog.data.filter((model) => typeof model?.id === 'string')
+            : [];
+        return {
+            status: {
+                online: true,
+                model: models[0]?.id || 'basalt',
+                error: null
+            },
+            models
+        };
+    } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Server offline';
+        return offline(msg || 'Server offline');
+    }
 }

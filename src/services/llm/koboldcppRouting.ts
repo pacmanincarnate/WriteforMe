@@ -105,12 +105,18 @@ export function resolveKoboldCallArgs(
 
     const cleanBaseUrl =
         baseUrl && String(baseUrl).trim()
-            ? String(baseUrl).trim().replace(/\/+$/, '')
-            : DEFAULT_SERVICE_URLS.koboldcpp;
+            ? String(baseUrl)
+                  .trim()
+                  .replace(/\/+$/, '')
+                  .replace(opts.provider === 'basalt' ? /\/v1\/?$/i : /(?!)/, '')
+            : opts.provider === 'basalt'
+              ? DEFAULT_SERVICE_URLS.basalt
+              : DEFAULT_SERVICE_URLS.koboldcpp;
 
+    const isPassthroughModel = isCliBridgeProvider(opts.provider) || opts.provider === 'basalt';
     let sanitizedKoboldModel = model;
     const globalLoaded = getGlobalKoboldLoadedModel();
-    if (!isCliBridgeProvider(opts.provider)) {
+    if (!isPassthroughModel) {
         if (
             !sanitizedKoboldModel ||
             sanitizedKoboldModel === 'koboldcpp' ||
@@ -119,6 +125,6 @@ export function resolveKoboldCallArgs(
             sanitizedKoboldModel = globalLoaded || 'koboldcpp';
         }
     }
-    const modelId = isCliBridgeProvider(opts.provider) ? model || undefined : sanitizedKoboldModel;
+    const modelId = isPassthroughModel ? model || undefined : sanitizedKoboldModel;
     return { prompt, systemPrompt, isJson, opts, cleanBaseUrl, modelId, globalLoaded };
 }

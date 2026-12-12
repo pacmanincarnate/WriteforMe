@@ -75,6 +75,7 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                     nanoGptModel: s.nanoGptModel,
                     anthropicModel: s.anthropicModel,
                     koboldModel: s.koboldModel,
+                    basaltModel: s.basaltModel,
                     codexModel: s.codexModel,
                     claudeModel: s.claudeModel,
                     hasGeminiKey: Boolean(s.apiKey),
@@ -82,6 +83,7 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                     hasNanoGptKey: Boolean(s.nanoGptKey),
                     hasAnthropicKey: Boolean(s.anthropicKey),
                     koboldUrl: s.koboldUrl,
+                    basaltUrl: s.basaltUrl,
                     codexUrl: s.codexUrl,
                     claudeUrl: s.claudeUrl
                 };
@@ -151,6 +153,10 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                         a.setKoboldModel(model);
                         safeLocalStorageSet(STORAGE_KEYS.koboldModel, model);
                     }
+                    if (provider === 'basalt') {
+                        a.setBasaltModel(model);
+                        safeLocalStorageSet(STORAGE_KEYS.basaltModel, model);
+                    }
                     if (provider === 'codex') {
                         a.setCodexModel(model);
                         safeLocalStorageSet(STORAGE_KEYS.codexModel, model);
@@ -186,6 +192,10 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                     if (provider === 'koboldcpp') {
                         a.setKoboldUrl(baseUrl);
                         safeLocalStorageSet(STORAGE_KEYS.koboldUrl, baseUrl);
+                    }
+                    if (provider === 'basalt') {
+                        a.setBasaltUrl(baseUrl);
+                        safeLocalStorageSet(STORAGE_KEYS.basaltUrl, baseUrl);
                     }
                     if (provider === 'codex') {
                         a.setCodexUrl(baseUrl);

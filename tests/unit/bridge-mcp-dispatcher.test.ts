@@ -110,7 +110,7 @@ describe('bridge dispatcher: validation and errors', () => {
         const { dispatch, actions } = setup();
         await expect(dispatch('setModelConfig', {})).rejects.toThrow("Missing 'provider' in setModelConfig.");
         await expect(dispatch('setModelConfig', { provider: 'acme' })).rejects.toThrow(
-            "Invalid provider 'acme'. Must be one of: gemini, openrouter, nanogpt, anthropic, koboldcpp, codex, claude"
+            "Invalid provider 'acme'. Must be one of: gemini, openrouter, nanogpt, anthropic, koboldcpp, basalt, codex, claude"
         );
         expect(actions.setApiProvider).not.toHaveBeenCalled();
     });

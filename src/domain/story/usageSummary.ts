@@ -130,11 +130,11 @@ export function isUsageCall(entry: UsageEntry): boolean {
     return !entry.isAudio && tokensOf(usagePartsOf(entry)) > 0;
 }
 
-/** True when the call ran on this machine: KoboldCPP, ComfyUI or a local voice engine. */
+/** True when the call ran on this machine: KoboldCPP, Basalt, ComfyUI or a local voice engine. */
 export function isLocalCall(entry: UsageEntry): boolean {
     if (isAudioCall(entry)) return !CLOUD_AUDIO_BACKENDS.includes(audioBackendOf(entry));
     const provider = String(entry.provider || '').toLowerCase();
-    return provider === 'koboldcpp' || provider === 'comfyui';
+    return provider === 'koboldcpp' || provider === 'basalt' || provider === 'comfyui';
 }
 
 /** The summary row a call belongs to. */

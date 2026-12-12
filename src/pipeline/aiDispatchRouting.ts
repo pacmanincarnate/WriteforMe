@@ -83,6 +83,7 @@ export interface DispatchRequestParametersInput {
     thinkingConfig: Required<LlmThinkingConfig>;
     cliBridgeUrl: (provider: CliBridgeProviderId) => string;
     koboldUrl?: string;
+    basaltUrl?: string;
 }
 
 export function buildDispatchRequestParameters(input: DispatchRequestParametersInput): Record<string, unknown> {
@@ -98,7 +99,8 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         timeoutMs,
         thinkingConfig,
         cliBridgeUrl,
-        koboldUrl
+        koboldUrl,
+        basaltUrl
     } = input;
 
     const requestParameters: Record<string, unknown> = {
@@ -137,7 +139,9 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
                     ? CLOUD_API_URLS.openRouterChat
                     : isCliBridgeProvider(targetProvider)
                       ? `${cliBridgeUrl(targetProvider)}/v1/chat/completions`
-                      : `${koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp}/v1/chat/completions`
+                      : targetProvider === 'basalt'
+                        ? `${(basaltUrl || DEFAULT_SERVICE_URLS.basalt).replace(/\/+$/, '').replace(/\/v1\/?$/i, '')}/v1/chat/completions`
+                        : `${koboldUrl || DEFAULT_SERVICE_URLS.koboldcpp}/v1/chat/completions`
     };
     return requestParameters;
 }
@@ -196,6 +200,15 @@ export async function dispatchToProvider(input: DispatchToProviderInput): Promis
     } else if (isCliBridgeProvider(targetProvider)) {
         response = await callKoboldCPP(
             cliBridgeUrl(targetProvider),
+            currentModelToUse,
+            prompt,
+            finalSystemPrompt,
+            isJson,
+            options
+        );
+    } else if (targetProvider === 'basalt') {
+        response = await callKoboldCPP(
+            settings.basaltUrl || DEFAULT_SERVICE_URLS.basalt,
             currentModelToUse,
             prompt,
             finalSystemPrompt,

@@ -78,9 +78,11 @@ export async function callKoboldCPP(
             );
         const payload = buildKoboldRequestPayload({ opts, systemPrompt, prompt, isJson, modelId });
         let response: Response;
+        const isDirectOpenAiLocal = isCliBridgeProvider(opts.provider) || opts.provider === 'basalt';
+        const providerLabel = opts.provider === 'basalt' ? 'Basalt' : 'KoboldCPP';
         const koboldTimeout =
             typeof opts.timeout === 'number' && opts.timeout > 0 ? opts.timeout : 15 * 60 * 1000;
-        const useLocalGpuLease = !isCliBridgeProvider(opts.provider) && isLocalKoboldUrl(cleanBaseUrl);
+        const useLocalGpuLease = !isDirectOpenAiLocal && isLocalKoboldUrl(cleanBaseUrl);
         const executeKoboldFetch = async (): Promise<Response> => {
             if (
                 useLocalGpuLease &&
@@ -106,7 +108,7 @@ export async function callKoboldCPP(
         // Dropping the request ends a bridge's process, but a real KoboldCPP keeps generating
         // until it is told to stop.
         const forgetStop = onModelStop(() => {
-            if (isCliBridgeProvider(opts.provider)) return;
+            if (isDirectOpenAiLocal) return;
             void fetch(`${cleanBaseUrl}/api/extra/abort`, { method: 'POST' }).catch(() => {});
         });
         try {
@@ -122,7 +124,7 @@ export async function callKoboldCPP(
             const errMessage = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
             if (errName === 'AbortError') {
                 throw new Error(
-                    `KoboldCPP request timed out after ${koboldTimeout / 1000} seconds.`,
+                    `${providerLabel} request timed out after ${koboldTimeout / 1000} seconds.`,
                     { cause: fetchErr }
                 );
             }
@@ -133,7 +135,7 @@ export async function callKoboldCPP(
                 errName === 'TypeError'
             ) {
                 throw new Error(
-                    `Could not connect to KoboldCPP at ${cleanBaseUrl}. Please ensure KoboldCPP is running locally.`,
+                    `Could not connect to ${providerLabel} at ${cleanBaseUrl}. Please ensure ${providerLabel} is running locally.`,
                     { cause: fetchErr }
                 );
             }
@@ -146,11 +148,11 @@ export async function callKoboldCPP(
             try {
                 const errJson = JSON.parse(errText) as { error?: { message?: string } };
                 throw new Error(
-                    `KoboldCPP Error (${response.status}): ${errJson.error?.message || errText}`
+                    `${providerLabel} Error (${response.status}): ${errJson.error?.message || errText}`
                 );
             } catch (e) {
-                if (e instanceof Error && e.message.startsWith('KoboldCPP Error')) throw e;
-                throw new Error(`KoboldCPP Error (${response.status}): ${errText}`, { cause: e });
+                if (e instanceof Error && e.message.startsWith(`${providerLabel} Error`)) throw e;
+                throw new Error(`${providerLabel} Error (${response.status}): ${errText}`, { cause: e });
             }
         }
 
@@ -191,7 +193,7 @@ export async function callKoboldCPP(
             '';
 
         const actualKoboldReportedModel =
-            !isCliBridgeProvider(opts.provider)
+            !isDirectOpenAiLocal
                 ? globalLoaded ||
                   (data.model && !isCloudModelName(data.model) && data.model !== 'koboldcpp'
                       ? data.model

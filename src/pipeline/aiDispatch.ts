@@ -172,7 +172,8 @@ export async function dispatchAI(
         timeoutMs,
         thinkingConfig,
         cliBridgeUrl,
-        koboldUrl: settings.koboldUrl
+        koboldUrl: settings.koboldUrl,
+        basaltUrl: settings.basaltUrl
     });
 
     const logEntry = buildPendingPromptLogEntry({
@@ -225,7 +226,9 @@ export async function dispatchAI(
         modelRole: activeRole,
         timeout: timeoutMs,
         ...(targetProvider === 'openrouter' ? { sessionId: openRouterSessionId } : {}),
-        ...(isCliBridgeProvider(targetProvider) ? { provider: targetProvider } : {}),
+        ...(isCliBridgeProvider(targetProvider) || targetProvider === 'basalt'
+            ? { provider: targetProvider }
+            : {}),
         ...(markedSplitIndex !== null ? { cacheSplitIndex: markedSplitIndex } : {}),
         ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
         onSuccess: (metadata: LlmSuccessMetadata) => {
@@ -247,7 +250,8 @@ export async function dispatchAI(
     };
 
     const sleepFn = callbacks.sleepFn ?? defaultSleep;
-    const endCloudActivity = targetProvider !== 'koboldcpp' ? beginCloudActivity() : null;
+    const endCloudActivity =
+        targetProvider !== 'koboldcpp' && targetProvider !== 'basalt' ? beginCloudActivity() : null;
 
     try {
         while (attempt < maxRetries) {

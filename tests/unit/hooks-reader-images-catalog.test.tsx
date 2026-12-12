@@ -82,6 +82,7 @@ describe('hooks Phase 6E-1 (useReaderController, useStoryImages, useModelCatalog
         const emptyGeminiList: string[] = [];
         const emptyNanoList: NanoGptCatalogEntry[] = [];
         const emptyAnthropicList: ModelDescriptor[] = [];
+        const emptyBasaltList: Array<{ id: string }> = [];
         const fetchGeminiModels = vi.fn(async () => undefined);
         const openRouterCatalog: OpenRouterCatalogModel[] = [
             {
@@ -116,6 +117,7 @@ describe('hooks Phase 6E-1 (useReaderController, useStoryImages, useModelCatalog
                 openRouterModelsList: openRouterCatalog,
                 nanoGptModelsList: emptyNanoList,
                 anthropicModelsList: emptyAnthropicList,
+                basaltModelsList: emptyBasaltList,
                 fetchGeminiModels
             })
         );

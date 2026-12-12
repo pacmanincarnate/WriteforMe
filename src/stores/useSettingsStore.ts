@@ -167,6 +167,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
             anthropicModel: s.anthropicModel,
             codexModel: s.codexModel,
             claudeModel: s.claudeModel,
+            basaltModel: s.basaltModel,
             koboldModel: s.koboldModel,
             koboldLoadedModel: s.koboldLoadedModel
         };

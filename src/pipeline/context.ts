@@ -226,6 +226,7 @@ export interface PipelineRuntimeContext {
         nanoGptKey?: string;
         anthropicKey?: string;
         koboldUrl?: string;
+        basaltUrl?: string;
         codexUrl?: string;
         claudeUrl?: string;
         openRouterMaxTokens?: number;

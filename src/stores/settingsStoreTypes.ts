@@ -52,6 +52,8 @@ export interface SettingsState {
     koboldUrl: string;
     koboldModel: string;
     koboldLoadedModel: string;
+    basaltUrl: string;
+    basaltModel: string;
     codexUrl: string;
     codexModel: string;
     claudeUrl: string;
@@ -111,6 +113,8 @@ export interface SettingsState {
     codexStatus: KoboldStatusResult;
     claudeModelsList: CodexModelInfo[];
     claudeStatus: KoboldStatusResult;
+    basaltModelsList: CodexModelInfo[];
+    basaltStatus: KoboldStatusResult;
     codexEmbeddingStatus: Record<string, unknown> | null;
     koboldStatus: string;
     koboldError: string | null;
