@@ -20,6 +20,7 @@ on:
     paths:
       - 'desktop/**'
       - 'server.js'
+      - 'server-lib/**'
       - 'audio-studio-bridge.js'
       - 'audiocpp/**'
       - '.github/workflows/desktop.yml'
@@ -27,6 +28,7 @@ on:
     paths:
       - 'desktop/**'
       - 'server.js'
+      - 'server-lib/**'
       - 'audio-studio-bridge.js'
       - 'audiocpp/**'
       - '.github/workflows/desktop.yml'

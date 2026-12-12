@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { UI_DELAYS_MS, layoutWidthPx, type ReaderSettings } from '@/config';
-import { measureReaderPages } from '@/views/reader';
+import { measureReaderPages } from '@/views/reader/measureReaderPages';
 import type { ReaderChapterItem } from './readerControllerTypes';
 
 export interface UseReaderLayoutEffectsParams {
