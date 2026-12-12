@@ -20,3 +20,4 @@ export * from './narrationPresets';
 export * from './pricing';
 export * from './storyForms';
 export * from './storyFormBank';
+export * from './storyFormSequenceGuides';

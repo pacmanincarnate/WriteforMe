@@ -311,10 +311,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         expect(charStates['Nadia Okafor'].location).toBe('Eastgate Station');
     });
 
-    it('runAgentWithEscalation passes the story context to the Act Agent completeness repair', async () => {
-        // Regression: escalation called ensureActOutputCompleteness(genOutput) without the
-        // validation context that the legacy app passes. Missing act headings were then filled
-        // with "the central thematic argument" / "the protagonist" instead of the story's own.
+    it('runAgentWithEscalation does NOT inject stock boilerplate via ensureActOutputCompleteness for Act Agent', async () => {
         const spy = vi.mocked(validation.ensureActOutputCompleteness);
         spy.mockClear();
         const stop = new Error('stop after the first generation');
@@ -334,18 +331,13 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
 
         await runAgentWithEscalation(ctx, {
             tierName: 'Act Agent',
-            generatorPromptFn: () => 'Plan the three acts.',
+            generatorPromptFn: () => 'Plan the story acts.',
             systemPrompt: 'Act system prompt',
             parserFn: (raw) => ({ raw }),
             context
         }).catch(() => undefined);
 
-        expect(spy).toHaveBeenCalled();
-        const [output, passedContext] = spy.mock.calls[0];
-        expect(String(output)).toContain('Low Tide');
-        expect(passedContext).toBe(context);
-        const repaired = spy.mock.results[0].value as { rawOutput: string };
-        expect(repaired.rawOutput).toContain('Time sold is never bought back');
+        expect(spy).not.toHaveBeenCalled();
     }, 30000);
 
     it('runAgentWithEscalation retries review FAIL via surgical editor and passes on re-review', async () => {

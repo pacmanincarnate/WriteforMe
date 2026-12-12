@@ -9,6 +9,7 @@ import {
     bookendsShape,
     buildGenreToneBlocks,
     formOf,
+    formatActForDownstreamPlanners,
     formatDestinationXml,
     formatFixedPointsXml,
     formatSpineXml,
@@ -82,7 +83,7 @@ ${
         : ''
 }${getAuthorNoteXml(typed)}${
         acts.length > 0
-            ? `\n<acts>\n${lines(acts, (a) => `<act><number>${asString(a.number)}</number><title>${asString(a.title)}</title><act_mandate>${asString(a.act_mandate) || asString(a.description)}</act_mandate></act>`)}\n</acts>\n`
+            ? `\n<acts>\n${lines(acts, (a) => `<act number="${asString(a.number)}">\n${formatActForDownstreamPlanners(a)}\n</act>`)}\n</acts>\n`
             : ''
     }`;
 }

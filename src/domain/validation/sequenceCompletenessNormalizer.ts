@@ -1,6 +1,6 @@
 /**
  * @module domain/validation/sequenceCompletenessNormalizer
- * Output completeness normalizer for Sequence Agent XML tags, form-sequence completeness, and headings.
+ * Output completeness normalizer for Sequence Agent XML tags and legacy fallback repair.
  */
 
 import { escapeRegExp, extractTag, extractTagList } from '@/utils';
@@ -12,6 +12,58 @@ import {
     sequenceBatchOf
 } from '@/domain/story';
 import type { CompletenessContext, CompletenessReport } from './actCompletenessNormalizer';
+
+/**
+ * Heals unclosed XML wrapper tags in truncated Sequence Agent output WITHOUT fabricating
+ * missing placeholder sequences, so true truncation or omissions are caught by validation.
+ */
+export function normalizeSequenceOutputFormatting(rawOutput: unknown): CompletenessReport {
+    if (!rawOutput || typeof rawOutput !== 'string') {
+        return { rawOutput: String(rawOutput || ''), repaired: false, repairs: [] };
+    }
+
+    let updatedOutput = rawOutput.trim();
+    const repairs: string[] = [];
+
+    const healUnclosed = (tag: string, indent = '      ') => {
+        const opens = (updatedOutput.match(new RegExp(`<${tag}(?:\\s+[^>]*)?>`, 'gi')) || []).length;
+        const closes = (updatedOutput.match(new RegExp(`</${tag}>`, 'gi')) || []).length;
+        if (opens > closes) {
+            updatedOutput = `${updatedOutput.trim()}\n${indent}</${tag}>`;
+            repairs.push(`Healed unclosed <${tag}> tag`);
+        }
+    };
+
+    healUnclosed('description', '      ');
+    healUnclosed('thread_storylines', '      ');
+    healUnclosed('setups_and_payoffs', '      ');
+    healUnclosed('relationship_shifts', '      ');
+    healUnclosed('canonical_locations', '      ');
+    healUnclosed('characters_in_focus', '      ');
+    healUnclosed('sequence', '    ');
+
+    if (/<sequence(?:\s+[^>]*)?>/i.test(updatedOutput) && !/<sequences(?:\s+[^>]*)?>/i.test(updatedOutput)) {
+        updatedOutput = `<sequences>\n${updatedOutput}\n</sequences>`;
+        repairs.push('Wrapped sequence blocks in <sequences>');
+    } else if (/<sequences(?:\s+[^>]*)?>/i.test(updatedOutput) && !/<\/sequences>/i.test(updatedOutput)) {
+        updatedOutput = `${updatedOutput.trim()}\n  </sequences>`;
+        repairs.push('Added missing </sequences> closing tag');
+    }
+
+    if (/<sequences(?:\s+[^>]*)?>/i.test(updatedOutput) && !/<response(?:\s+[^>]*)?>/i.test(updatedOutput)) {
+        updatedOutput = `<response>\n${updatedOutput}\n</response>`;
+        repairs.push('Wrapped sequences in <response> root tag');
+    } else if (/<response(?:\s+[^>]*)?>/i.test(updatedOutput) && !/<\/response>/i.test(updatedOutput)) {
+        updatedOutput = `${updatedOutput.trim()}\n</response>`;
+        repairs.push('Added missing </response> closing tag');
+    }
+
+    return {
+        rawOutput: updatedOutput,
+        repaired: repairs.length > 0,
+        repairs
+    };
+}
 
 /** Heals truncated sequence XML tags, guarantees every sequence of the form exists, and backfills required headings. */
 export function ensureSequenceOutputCompleteness(

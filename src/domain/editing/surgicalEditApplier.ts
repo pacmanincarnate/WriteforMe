@@ -202,7 +202,10 @@ export function applyStructuralEdits(
             continue;
         }
 
-        const elementRegex = new RegExp(`<${targetTag}>(?:[\\s\\S]*?)</${targetTag}>`, 'gi');
+        const elementRegex = new RegExp(
+            `<${targetTag}(?:\\s+[^>]*)?>(?:[\\s\\S]*?)</${targetTag}>`,
+            'gi'
+        );
         let found = false;
 
         if (action === 'truncate_after' || action === 'delete_all_after') {

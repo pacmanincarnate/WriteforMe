@@ -99,18 +99,24 @@ ${acts}
 }
 
 /** The four act functions, each with the sequences of this form it covers. */
-export function formatActFunctionGuideXml(form: StoryForm): string {
+export function formatActFunctionGuideXml(
+    form: StoryForm,
+    options: { macroOnly?: boolean } = {}
+): string {
     if (form.craft === 'plain') return '';
+    const { macroOnly = false } = options;
     const ranges = formPhaseRanges(form);
     const body = FORM_PHASES.filter((phase) => ranges[phase].to >= ranges[phase].from)
         .map((phase) => {
             const act: NarrativeActDefinition = NARRATIVE_ACTS[PHASE_ACT_ID[phase]];
             const scope = sequenceRangeLabel(ranges[phase].from, ranges[phase].to);
+            const craftLine = macroOnly
+                ? ''
+                : `\n    <craft_directives>${act.prompt}</craft_directives>`;
             return `  <act_function id="${act.id}" scope="${scope}" title="${act.title}">
     <primary_job>${act.primaryJob}</primary_job>
     <pacing_stakes_rule>${act.pacingStakesRule}</pacing_stakes_rule>
-    <short_description>${act.context}</short_description>
-    <craft_directives>${act.prompt}</craft_directives>
+    <short_description>${act.context}</short_description>${craftLine}
   </act_function>`;
         })
         .join('\n');

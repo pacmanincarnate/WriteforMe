@@ -123,6 +123,7 @@ CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
 
     const fullCast = Array.isArray(storyState.cast) ? storyState.cast : [];
     const seqCastTokens = [
+        ...(Array.isArray(liveSeq.characters_in_focus) ? liveSeq.characters_in_focus : []),
         ...(Array.isArray(liveSeq.characters) ? liveSeq.characters : []),
         ...(Array.isArray(liveSeq.active_cast) ? liveSeq.active_cast : []),
         ...(liveSeq.pov_character ? [liveSeq.pov_character] : []),

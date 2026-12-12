@@ -57,9 +57,9 @@ export function isContractEmpty(contract: EndingContract | null): boolean {
  * The contract as a prompt block. Planners see the hidden truths so they can steer around them;
  * prose never does, it only gets titles.
  */
-export function formatEndingContract(contract: EndingContract | null, audience: 'planner' | 'prose' = 'planner'): string {
+export function formatEndingContract(contract: EndingContract | null, audience: 'planner' | 'sequence' | 'prose' = 'planner'): string {
     if (!contract || isContractEmpty(contract)) return '';
-    const line = (t: OpenThread) => `${t.id} "${t.title}"${audience === 'planner' && t.promise ? ` (promise: ${t.promise})` : ''}`;
+    const line = (t: OpenThread) => `${t.id} "${t.title}"${audience !== 'prose' && t.promise ? ` (promise: ${t.promise})` : ''}`;
     const parts: string[] = [`<ending_contract book="${contract.book_number}">`];
     parts.push(
         `<must_close>This book's own main plot (${contract.must_close.join(', ')})${contract.book_question ? ` and its question: ${contract.book_question}` : ''}. The book must feel complete on its own. A cliffhanger may only come from a series thread or a new hook, never from leaving this question unanswered.</must_close>`
@@ -78,7 +78,7 @@ export function formatEndingContract(contract: EndingContract | null, audience: 
             .join('; ');
         parts.push(`<must_stay_hidden>${hidden}. No character may learn, state or confirm these in this book.</must_stay_hidden>`);
     }
-    if (contract.handoff_state && audience === 'planner') {
+    if (contract.handoff_state && audience !== 'prose') {
         parts.push(`<handoff_state>${promptList(contract.handoff_state)}</handoff_state>`);
     }
     parts.push('</ending_contract>');

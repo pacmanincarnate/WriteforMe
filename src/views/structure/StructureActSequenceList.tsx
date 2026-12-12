@@ -4,7 +4,17 @@
  */
 
 import type React from 'react';
-import { ChevronDown, ChevronRight, Download, EditButton, Loader2, Plus, SceneRow, Sparkles } from '@/components';
+import {
+    ChevronDown,
+    ChevronRight,
+    Download,
+    EditButton,
+    Loader2,
+    Plus,
+    SceneRow,
+    SequenceArchitecturePanel,
+    Sparkles
+} from '@/components';
 import { getStaleMeta, hasSceneProseEntry } from './structureViewHelpers';
 import type { StructureSceneItem, StructureSequenceItem, StructureViewProps } from './structureViewTypes';
 
@@ -55,6 +65,13 @@ export function StructureActSequenceList({
     showToast,
     actSequences,
 }: StructureActSequenceListProps) {
+    const updateSequence = (seqIdx: number, patch: Partial<StructureSequenceItem>) =>
+        setStory((prev) => {
+            const nextSeqs = [...(prev.sequences || [])];
+            nextSeqs[seqIdx] = { ...(nextSeqs[seqIdx] || {}), ...patch };
+            return { ...prev, sequences: nextSeqs };
+        });
+
     return (
         <>
                                 {/* Vertical Sequences Stack (Accordion) */}
@@ -142,33 +159,8 @@ export function StructureActSequenceList({
                                                                         onSave={() =>
                                                                             openEditModal(
                                                                                 `Sequence ${sequence.number || seqIdx + 1} Title`,
-                                                                                sequence.title ||
-                                                                                    '',
-                                                                                (val) => {
-                                                                                    setStory(
-                                                                                        (prev) => {
-                                                                                            const newSeqs =
-                                                                                                [
-                                                                                                    ...(prev.sequences ||
-                                                                                                        [])
-                                                                                                ];
-                                                                                            newSeqs[
-                                                                                                seqIdx
-                                                                                            ] = {
-                                                                                                ...(newSeqs[
-                                                                                                    seqIdx
-                                                                                                ] ||
-                                                                                                    {}),
-                                                                                                title: val
-                                                                                            };
-                                                                                            return {
-                                                                                                ...prev,
-                                                                                                sequences:
-                                                                                                    newSeqs
-                                                                                            };
-                                                                                        }
-                                                                                    );
-                                                                                }
+                                                                                sequence.title || '',
+                                                                                (val) => updateSequence(seqIdx, { title: val })
                                                                             )
                                                                         }
                                                                     />
@@ -208,35 +200,14 @@ export function StructureActSequenceList({
                                                                                     `Sequence ${sequence.number || seqIdx + 1} Four-Corner Dialectic`,
                                                                                     sequence.four_corner_movement ||
                                                                                         '',
-                                                                                    (val) => {
-                                                                                        setStory(
-                                                                                            (
-                                                                                                prev
-                                                                                            ) => {
-                                                                                                const newSeqs =
-                                                                                                    [
-                                                                                                        ...(prev.sequences ||
-                                                                                                            [])
-                                                                                                    ];
-                                                                                                newSeqs[
-                                                                                                    seqIdx
-                                                                                                ] =
-                                                                                                    {
-                                                                                                        ...(newSeqs[
-                                                                                                            seqIdx
-                                                                                                        ] ||
-                                                                                                            {}),
-                                                                                                        four_corner_movement:
-                                                                                                            val
-                                                                                                    };
-                                                                                                return {
-                                                                                                    ...prev,
-                                                                                                    sequences:
-                                                                                                        newSeqs
-                                                                                                };
+                                                                                    (val) =>
+                                                                                        updateSequence(
+                                                                                            seqIdx,
+                                                                                            {
+                                                                                                four_corner_movement:
+                                                                                                    val
                                                                                             }
-                                                                                        );
-                                                                                    }
+                                                                                        )
                                                                                 )
                                                                             }
                                                                         />
@@ -250,6 +221,14 @@ export function StructureActSequenceList({
                                                                         sequence.summary}
                                                                 </p>
                                                             )}
+                                                            <SequenceArchitecturePanel
+                                                                sequence={sequence}
+                                                                seqNum={sequence.number || seqIdx + 1}
+                                                                onUpdateSequence={(patch) =>
+                                                                    updateSequence(seqIdx, patch)
+                                                                }
+                                                                openEditModal={openEditModal}
+                                                            />
                                                         </div>
                                                     </div>
                                                     <div

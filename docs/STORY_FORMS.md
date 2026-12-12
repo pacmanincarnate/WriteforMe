@@ -61,8 +61,11 @@ The act planner, the sequence planner and their critics no longer name a shape. 
 | --- | --- | --- |
 | `<story_form>` | `formatStoryFormXml(form)` | Every act, the sequences it holds, each sequence's function, guidance and pinned text |
 | `<act_function_craft_guide>` | `formatActFunctionGuideXml(form)` | The four act functions, each scoped to the sequences of this form it covers |
-| `<sequence_craft_elevation_guide>` | `formatSequenceCraftGuideXml(form)` | One craft entry per sequence, numbered by the form |
+| `<sequence_form_guide>` | `formatSequenceFormGuideXml(form, batch)` | Dedicated per-form author craft guidance for all 15 bank forms (with role/position fallback for `blank_board` and custom/saved forms), scoped to the active sequence batch |
+| `<sequence_craft_elevation_guide>` | `formatSequenceCraftGuideXml(form)` | Legacy craft entry per sequence (retained for scene-craft resolution and backward compatibility) |
 | `<output_format_description>` | `src/pipeline/plannerFormats.ts` | The acts or sequences to return, counted and listed from the form |
+
+The per-form sequence guides live in `src/config/storyFormSequenceGuides.ts` (`storyFormGuidesClassic.ts` and `storyFormGuidesGenre.ts`). When active secrets exist in `secret_vault`, `planSequenceBatches` in `src/domain/story/sequencePromptContext.ts` also splits batches before each secret's reveal sequence so pre-reveal planning stays blind to the hidden truth.
 
 The first three are in `src/domain/story/formPrompt.ts`. The system prompts (`actAgent`, `actReview`, `sequenceAgent`, `sequenceReview` in `src/prompts/tiers/structure.ts`) tell the model to follow `<story_form>` and hold no counts.
 

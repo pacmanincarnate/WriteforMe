@@ -100,6 +100,17 @@ FINAL ESCALATION PROTOCOL:
                 ? 'ATTEMPT 2/3 - EDITORIAL STRUCTURAL REVISION'
                 : 'ATTEMPT 3/3 - FINAL ESCALATION PASS';
 
+        const isActTier = tierName === 'Act Agent' || tierName === 'Act Planner';
+        const isSeqTier = tierName === 'Sequence Agent';
+        const isArcTier = tierName === 'Story Arc Agent';
+        const tierSpecificRule2 = isActTier
+            ? `3. For Act Structure: Ensure every act of <story_form> is present with all 5 required mandate headings, <opposition_and_counterpressure>, <world_building_developments>, 2-3 <knots>, <setups_and_payoffs>, per-act <relationship_shifts>, and <act_end_handoff> (<point_of_no_return> + <thread_positions> for every active thread ID). Never disclose an unrevealed <secret_vault> truth before its target reveal act.`
+            : isSeqTier
+              ? `3. For Sequence Structure: Ensure every requested sequence is present in order inside its parent act from <story_form> with <dramatic_question>, <sequence_objective>, <starting_state>, <canonical_locations>, a crisp narrative <description>, <thread_storylines>, <opposition_move>, <setups_and_payoffs>, <relationship_shifts>, <characters_in_focus>, <four_corner_movement>, <sequence_climax>, <ending_hook>, and <next_sequence_boundary_guard>. Distribute parent act knots, setups/payoffs, relationship shifts, and end-of-act Points of No Return cleanly, and honor <secret_briefing> without leaking unrevealed truths.`
+              : isArcTier
+                ? `3. For Story Arc: Ensure <core_thematic_argument>, <starting_value_state>, <ending_value_state>, <inciting_incident>, <major_surprises_and_twists>, at least 3 threads in <narrative_threads> (T1, T2, T3), and distinct <arc> blocks for EVERY character in the cast roster (each with lie_believed, truth_needed, arc_catalyst, arc_description) are fully specified.`
+                : `3. Ensure all required structural tags and headings for ${tierName} are fully populated.`;
+
         if (attempt === 2) {
             userPrompt += `\n\n=== STRUCTURAL DRAFT FOR REVISION (${passLabel}) ===
 The previous generated structure for ${tierName} was evaluated by the Editorial Reviewer / Structural Gate and requires an editorial revision to meet narrative and schema standards.
@@ -117,9 +128,8 @@ ${deviationReasons.map((r) => `- ${r}`).join('\n')}
 REVISION INSTRUCTIONS:
 1. Retain all sound narrative developments, act/sequence foundations, and character moments from <draft_to_revise>.
 2. Overhaul the specific sections cited in <critical_issues_to_fix> and <reviewer_critique>.
-3. For Story Arc: Ensure <core_thematic_argument>, <starting_value_state>, <ending_value_state>, <inciting_incident>, <major_surprises_and_twists>, at least 3 threads in <narrative_threads> (T1, T2, T3), and distinct <arc> blocks for EVERY character in the cast roster (each with lie_believed, truth_needed, arc_catalyst, arc_description) are fully specified.
-4. For Act Structure: Ensure all 5 required act mandate headings are explicitly present in each act, and every thread ID has a declared status in <thread_statuses_at_end>.
-5. Output the complete, revised structure strictly inside the required XML tags without markdown fences around the root XML.`;
+${tierSpecificRule2}
+4. Output the complete, revised structure strictly inside the required XML tags without markdown fences around the root XML.`;
         } else if (attempt === 3) {
             const priorAttemptsSummary = escalationHistory
                 .map(
@@ -127,6 +137,13 @@ REVISION INSTRUCTIONS:
                         `Pass ${h.attempt} Failure Reasons:\n${(h.reasons || []).map((r) => `  - ${r}`).join('\n')}${h.critique ? `\nReviewer Critique:\n${h.critique}` : ''}`
                 )
                 .join('\n\n');
+            const finalTierRule = isActTier
+                ? `2. Ensure every act of <story_form> includes all 5 mandate headings, <knots>, <setups_and_payoffs>, per-act <relationship_shifts>, and <act_end_handoff> thread positions, without leaking unrevealed <secret_vault> truths early.`
+                : isSeqTier
+                  ? `2. Ensure every requested sequence includes all required tags, <canonical_locations>, <thread_storylines>, <opposition_move>, <setups_and_payoffs>, <relationship_shifts>, aligned <starting_state>/<ending_hook>, and zero pre-reveal secret leaks.`
+                  : isArcTier
+                    ? `2. Ensure core thematic argument, inciting incident, 3 narrative threads, and full-cast character arcs are completely specified.`
+                    : `2. Ensure all required structural tags and headings for ${tierName} are completely specified.`;
 
             userPrompt += `\n\n=== STRUCTURAL DRAFT FOR REVISION (ATTEMPT 3/3 - FINAL ESCALATION PASS) ===
 ALERT: This is your FINAL automated revision attempt for ${tierName}. The review gate is operating under relaxed standards for this pass to permit narrative flexibility while eliminating critical structural and schema defects.
@@ -143,7 +160,7 @@ ${deviationReasons.map((r) => `- ${r}`).join('\n')}
 
 FINAL ESCALATION PROTOCOL:
 1. Fix all items listed in <persistent_critical_issues> and <reviewer_critique> with zero ambiguity.
-2. For Story Arc: Ensure core thematic argument, inciting incident, 3 narrative threads, and full-cast character arcs are completely specified. For Acts: Ensure all 5 required mandate headings and thread statuses are present.
+${finalTierRule}
 3. Review <prior_attempt_history> to avoid repeating errors from Attempt 1 or Attempt 2.
 4. Output the complete, definitive structure strictly inside the required XML tags without markdown fences.`;
         }

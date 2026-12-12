@@ -131,25 +131,70 @@ function formatSecretsForPlanner(story: Partial<Story>): string {
     return lines.join('\n');
 }
 
-/** Tier 1.1 and act planning: the thread ledger with intents, series secrets, and the contract. */
-export function formatSeriesPlanningBlock(story: Partial<Story> | null | undefined): string {
+/** Tier 1.1, act, and sequence planning: the thread ledger, series secrets, previous books, and contract. */
+export function formatSeriesPlanningBlock(
+    story: Partial<Story> | null | undefined,
+    audience: 'arc' | 'act' | 'sequence' = 'arc'
+): string {
     if (!isSeriesStory(story)) return '';
     const parts: string[] = [`<series_planning series="${story.series.title}" book="${story.series.book_number}">`];
     const bookLines = formatBookPlanLines(story);
     if (bookLines) parts.push(bookLines);
+    if (audience === 'sequence' && story.series.book_number > 1 && story.series.previous_books.length > 0) {
+        parts.push(
+            `<previous_books>\n${story.series.previous_books
+                .map((b) => `<book number="${b.book_number}" title="${b.title}">\n${clip(b.recap, 1200)}\n</book>`)
+                .join('\n')}\n</previous_books>`
+        );
+    }
     const ledger = formatThreadLedgerForPrompt(story.open_threads, 'full');
     if (ledger) {
+        const threadRules =
+            audience === 'act'
+                ? 'Series threads run across books and are tracked alongside this book\'s own narrative threads. Advance or complicate open series threads across the acts without resolving them; resolve pay_off threads in the closing act; give rest threads a single brief touchpoint; keep defer threads off-stage.'
+                : audience === 'sequence'
+                  ? 'Weave each series thread into this book according to its intent and scheduled sequence below: introduce, advance, and complicate threads move forward without resolving; pay_off threads resolve near the close; rest threads receive one brief touchpoint; defer threads remain off-stage.'
+                  : 'Series threads run across books and are tracked separately from this book\'s own narrative threads (T1, T2, T3...). Weave each series thread into the book according to its intent: introduce, advance and complicate threads move but do NOT resolve; pay_off threads resolve in the final sequences; rest threads get one brief mention; defer threads never appear. When one of this book\'s narrative threads carries a series thread, say so in that thread\'s description by naming the series thread id (for example "carries S2").';
         parts.push(
-            `<series_threads>\n${ledger}\n</series_threads>\n<series_thread_rules>Series threads run across books and are tracked separately from this book's own narrative threads (T1, T2, T3...). Weave each series thread into the book according to its intent: introduce, advance and complicate threads move but do NOT resolve; pay_off threads resolve in the final sequences; rest threads get one brief mention; defer threads never appear. When one of this book's narrative threads carries a series thread, say so in that thread's description by naming the series thread id (for example "carries S2").</series_thread_rules>`
+            `<series_threads>\n${ledger}\n</series_threads>\n<series_thread_rules>${threadRules}</series_thread_rules>`
         );
     }
-    const secrets = formatSecretsForPlanner(story);
-    if (secrets) {
-        parts.push(
-            `<series_secrets>\n${secrets}\n</series_secrets>\n<series_secret_rules>A series secret marked reveal="this_book" is one of this book's major twists: plan its reveal near the climax and make it pay off the clues already planted. The other secrets in <secret_vault> must be native to this book. Do not restate series secrets inside <secret_vault>.</series_secret_rules>`
-        );
+    if (audience === 'sequence') {
+        const seqCount = storySequenceCount(story);
+        const scheduleLines: string[] = [];
+        for (let seq = 1; seq <= seqCount; seq++) {
+            const due = getSeriesThreadDirectivesForSequence(story, seq);
+            if (due.length === 0) continue;
+            scheduleLines.push(`Sequence ${seq}: ${due.map((d) => `${d.thread_id} "${d.title}" (${d.intent})`).join('; ')}`);
+        }
+        if (scheduleLines.length > 0) {
+            parts.push(
+                `<series_thread_schedule>\n${scheduleLines.join('\n')}\nGive each listed series thread a concrete moment in its assigned sequence and include it in that sequence's <thread_storylines>. Outside these sequences a series thread may be felt but stays unresolved.\n</series_thread_schedule>`
+            );
+        }
+        const heldSecrets = (Array.isArray(story.secret_vault) ? story.secret_vault : []).filter((v) => {
+            const sec = v as typeof v & { parent_secret_id?: string; reveal_book?: number; scope?: 'book' | 'series' };
+            return Boolean(sec.parent_secret_id) && !isRevealDueThisBook(sec, story.series.book_number);
+        });
+        if (heldSecrets.length > 0) {
+            const heldLines = heldSecrets
+                .map((v) => `<held_mystery id="${v.id}" title="${v.title}">Held for a later book: allow only ordinary surface ripples consistent with everyday appearances; keep its underlying truth untouched and undisclosed.</held_mystery>`)
+                .join('\n');
+            parts.push(`<held_series_mysteries>\n${heldLines}\n</held_series_mysteries>`);
+        }
+    } else {
+        const secrets = formatSecretsForPlanner(story);
+        if (secrets) {
+            const secretRules =
+                audience === 'act'
+                    ? 'A series secret marked reveal="this_book" is a major turning point: plan its reveal in the closing act and seed clues in earlier acts to pay it off. Keep held future-book secrets undisclosed across every act.'
+                    : 'A series secret marked reveal="this_book" is one of this book\'s major twists: plan its reveal near the climax and make it pay off the clues already planted. The other secrets in <secret_vault> must be native to this book. Do not restate series secrets inside <secret_vault>.';
+            parts.push(
+                `<series_secrets>\n${secrets}\n</series_secrets>\n<series_secret_rules>${secretRules}</series_secret_rules>`
+            );
+        }
     }
-    const contract = formatEndingContract(buildEndingContract(story), 'planner');
+    const contract = formatEndingContract(buildEndingContract(story), audience === 'sequence' ? 'sequence' : 'planner');
     if (contract) parts.push(contract);
     const next = getNextBookPlan(story);
     if (next?.book_question) {

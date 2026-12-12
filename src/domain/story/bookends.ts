@@ -208,14 +208,18 @@ export function sequencePlannerBookendsBlock(story: unknown): string {
     const statusQuoRange = sequenceRangeLabel(1, shape.first - 1);
     return `${formatDestinationXml(bookends.destination)}
 ${spine ? `\n${spine}\n` : ''}
+<bookends_directive>
 BOOKENDS DIRECTIVE: The story's ends were planned before its middle and are fixed.${
         spine
-            ? ` For every sequence in <sequence_spine>, <starting_state> MUST begin from its <opens> and <ending_hook> MUST land on its <closes>. Do not move, soften or reorder these events; plan what happens between them.`
+            ? ` For every sequence in <sequence_spine>, <starting_state> MUST begin from its <opens> and <ending_hook> MUST land on its <closes>. Plan what happens between them without moving, softening, or reordering these anchors.`
             : ''
-    } Sequence ${shape.first} opens on <first_turn>, Sequence ${shape.midpoint} ends on <midpoint>, and Sequence ${shape.count} ends on <closing_scene>. From Sequence ${shape.first} on, no sequence may leave the stakes where the one before it left them: each must raise what can be lost or close off a way back.${
+    } Sequence ${shape.first} opens on <first_turn>, Sequence ${shape.midpoint} ends on <midpoint>, and Sequence ${shape.count} ends on <closing_scene>. From Sequence ${shape.first} on, each sequence raises what can be lost or closes off a way back.
+</bookends_directive>${
         shape.first > 1
             ? `
-STATUS QUO DIRECTIVE: ${statusQuoRange} ${shape.first > 2 ? 'are' : 'is'} not anchored and ${shape.first > 2 ? 'are' : 'is'} not in a hurry. Give ${shape.first > 2 ? 'them' : 'it'} to the world before it breaks: the place, the work, the routines, the relationships, and what the protagonist has to lose. Nothing from <first_turn> onward happens there. The <ending_hook> of Sequence ${shape.first - 1} stops on the threshold of <first_turn> without staging it.`
+<status_quo_directive>
+STATUS QUO DIRECTIVE: ${statusQuoRange} ${shape.first > 2 ? 'are' : 'is'} not anchored—unhurried ordinary life before <first_turn> that takes precedence over any default disruption cue in <story_form> or <sequence_form_guide>: devote ${statusQuoRange} to the world, work, routines, relationships, and what the lead has to lose. Reserve everything from <first_turn> onward for Sequence ${shape.first}; the <ending_hook> of Sequence ${shape.first - 1} stops right on the threshold of <first_turn> without staging it.
+</status_quo_directive>`
             : ''
     }
 

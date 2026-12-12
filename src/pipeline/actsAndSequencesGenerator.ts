@@ -4,21 +4,17 @@
  */
 
 import { isModelStop } from '@/services/llm';
-import {
-    buildSequencePromptContext,
-    createEmptyStoryMemory,
-    type ContinuityStoryState
-} from '@/domain/continuity';
+import { createEmptyStoryMemory } from '@/domain/continuity';
 import {
     computePacingRanges,
+    filterActLoreItems,
     formActCount,
     formOf,
     normalizeSequences,
     storySequenceCount
 } from '@/domain/story';
-import { formatSeriesSequenceHints } from '@/domain/series';
 import { storyStore } from '@/services/storage';
-import type { CastMember, LoreItem, Story } from '@/types';
+import type { CastMember, LoreItem } from '@/types';
 import {
     asArray,
     asOptionalRecord,
@@ -73,19 +69,25 @@ export async function generateActsAndSequences(
         });
         ctx.setLoadingStep('Act Planner (Tier 2.1)...');
 
+        const threads = asArray<Record<string, unknown>>(storyToUse.threads);
+        const cast = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
+        const threadSummary = threads.map((t) => asString(t.name)).filter(Boolean).join(' ');
+        const actLoreQuery = `Act Structure Milestones: ${asString(storyToUse.concept)} ${asString(storyToUse.heart_of_the_dilemma)} ${asString(storyToUse.core_thematic_argument)} ${threadSummary}`.trim();
+        const filteredLore = filterActLoreItems(asArray<LoreItem>(storyToUse.lore));
         const actLoreDocs = await ctx.retrieveContext(
-            `Act Structure Milestones: ${asString(storyToUse.concept)} ${asString(storyToUse.core_thematic_argument)}`,
+            actLoreQuery,
             0.6,
-            null,
-            asArray<LoreItem>(storyToUse.lore)
+            (meta) => {
+                const topic = asString(meta?.topic).toLowerCase();
+                return topic !== 'status quo setting' && topic !== 'world bible setting';
+            },
+            filteredLore
         );
         const { formatLoreForPrompt } = await import('@/domain/story');
         const actLoreBlocks = formatLoreForPrompt(
             asString(storyToUse.world_primer) || null,
             actLoreDocs
         );
-        const threads = asArray<Record<string, unknown>>(storyToUse.threads);
-        const cast = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
 
         const actResult = await runActPlannerTier(ctx, storyToUse, actLoreBlocks, threads, cast, isAutopilot);
 
@@ -102,71 +104,14 @@ export async function generateActsAndSequences(
             };
         }
 
-        if (actResult.parsedData.relationship_shifts) {
-            actResult.parsedData.relationship_shifts.forEach((shift) => {
-                const key = `${shift.from}->${shift.to}`;
-                if (!nextRels[key]) {
-                    nextRels[key] = { current: '', history: [] };
-                } else {
-                    nextRels[key] = {
-                        ...nextRels[key],
-                        history: [...(nextRels[key].history || [])]
-                    };
-                }
-                nextRels[key].current = shift.new_feeling;
-                nextRels[key].history.push({
-                    chapter: 'Act Structure planning',
-                    change: `${shift.new_feeling} (Structured shift)`
-                });
-            });
-        }
-
         const actsData = actResult.parsedData.acts;
 
-        const intermediateStoryWithActs = ctx.setStory((prev) => {
-            const prevRels = asRecord(prev.relationships);
-            const mergedRels: Record<string, RelationshipMapEntry> = { ...nextRels };
-            for (const [rk, rv] of Object.entries(prevRels)) {
-                const rvRec = asRecord(rv);
-                mergedRels[rk] = {
-                    ...rvRec,
-                    current: asString(rvRec.current),
-                    history: [...asArray<RelationshipHistoryEntry>(rvRec.history)]
-                };
-            }
-            if (actResult.parsedData.relationship_shifts) {
-                actResult.parsedData.relationship_shifts.forEach((shift) => {
-                    const key = `${shift.from}->${shift.to}`;
-                    if (!mergedRels[key]) {
-                        mergedRels[key] = { current: '', history: [] };
-                    } else {
-                        mergedRels[key] = {
-                            ...mergedRels[key],
-                            history: [...(mergedRels[key].history || [])]
-                        };
-                    }
-                    mergedRels[key].current = shift.new_feeling;
-                    const shiftLabel = `${shift.new_feeling} (Structured shift)`;
-                    if (
-                        !mergedRels[key].history.some(
-                            (h) => h.chapter === 'Act Structure planning' && h.change === shiftLabel
-                        )
-                    ) {
-                        mergedRels[key].history.push({
-                            chapter: 'Act Structure planning',
-                            change: shiftLabel
-                        });
-                    }
-                });
-            }
-            return {
-                ...prev,
-                acts: actsData,
-                relationships: mergedRels,
-                thread_statuses:
-                    actResult.parsedData.thread_statuses || prev.thread_statuses || []
-            };
-        });
+        const intermediateStoryWithActs = ctx.setStory((prev) => ({
+            ...prev,
+            acts: actsData,
+            thread_statuses:
+                actResult.parsedData.thread_statuses || prev.thread_statuses || []
+        }));
 
         if (!isAutopilot || !ctx.isAutopilotProtectedView?.()) {
             ctx.setView?.('structure');
@@ -193,30 +138,30 @@ export async function generateActsAndSequences(
         ctx.setLoadingStep('Weaving Sequences across novel (Tier 3.1)...');
 
         const liveForSeq = ctx.getStory() || intermediateStoryWithActs;
+        const actWorldDevs = asArray<Record<string, unknown>>(liveForSeq.acts || actsData)
+            .map((a) => asString(a.world_building_developments))
+            .filter(Boolean)
+            .join(' ');
+        const seqLoreQuery = `Sequence Architecture Objectives: ${asString(liveForSeq.concept)} ${asString(liveForSeq.heart_of_the_dilemma)} ${asString(liveForSeq.core_thematic_argument)} ${threadSummary} ${actWorldDevs}`.trim();
+        const filteredSeqLore = filterActLoreItems(asArray<LoreItem>(liveForSeq.lore));
         const seqLoreDocs = await ctx.retrieveContext(
-            `Sequence Architecture Objectives: ${asString(liveForSeq.concept)} ${asString(liveForSeq.core_thematic_argument)}`,
+            seqLoreQuery,
             0.6,
-            null,
-            asArray<LoreItem>(liveForSeq.lore)
+            (meta) => {
+                const topic = asString(meta?.topic).toLowerCase();
+                return topic !== 'status quo setting' && topic !== 'world bible setting';
+            },
+            filteredSeqLore
         );
-        const getSequenceContext = () => {
-            const currentLive = ctx.getStory() || intermediateStoryWithActs;
-            const seriesHints = formatSeriesSequenceHints(currentLive);
-            return `${buildSequencePromptContext(
-                currentLive as Partial<Story> & ContinuityStoryState,
-                (currentLive.relationships || nextRels) as Record<string, Record<string, unknown>>,
-                asArray<Record<string, unknown>>(currentLive.acts).length > 0
-                    ? asArray<Record<string, unknown>>(currentLive.acts)
-                    : (actsData as unknown as Array<Record<string, unknown>>),
-                1,
-                seqLoreDocs
-            )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
-        };
+        const seqLoreBlocks = formatLoreForPrompt(
+            asString(liveForSeq.world_primer) || null,
+            seqLoreDocs
+        );
 
         const plannedSequences = await planFormSequences(ctx, {
             context: intermediateStoryWithActs,
             isAutopilot,
-            getSequenceContext
+            loreBlocks: seqLoreBlocks
         });
 
         console.log('[generateActsAndSequences] Tier 2.2 Sequence Agent complete.');

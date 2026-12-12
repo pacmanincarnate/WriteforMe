@@ -9,10 +9,9 @@ import {
     ensureCharacter,
     formActCount,
     formOf,
-    formSequenceCount,
-    resolveCharacter,
-    sequenceBatchOf
+    resolveCharacter
 } from '@/domain/story';
+import { validateSequenceStructuralOutput } from './sequenceStructuralValidator';
 import { validateWritingAgentOutput } from './writingOutputValidator';
 
 export interface StructuralValidationResult {
@@ -124,39 +123,102 @@ export function validateStructuralOutput(
         const acts = (
             Array.isArray(dataObj.acts) ? dataObj.acts : Array.isArray(parsedData) ? parsedData : []
         ) as Array<Record<string, unknown>>;
-        const actsWanted = formActCount(formOf(context.story || context));
-        if (!Array.isArray(acts) || acts.length < actsWanted) {
+        const form = formOf(context.story || context);
+        const actsWanted = formActCount(form);
+        if (!Array.isArray(acts) || acts.length !== actsWanted) {
+            const presentNums = new Set(acts.map((a) => Number(a.number)));
+            const missingNums = form.acts.map((a) => a.number).filter((n) => !presentNums.has(n));
             errors.push(
-                `Act Agent: Must generate at least ${actsWanted} acts (got ${Array.isArray(acts) ? acts.length : 0})`
+                `Act Agent: Must generate ${actsWanted} acts (got ${Array.isArray(acts) ? acts.length : 0}${missingNums.length ? `; missing Act ${missingNums.join(', ')}` : ''})`
             );
         }
+
+        const requiredHeadings: Array<[string, RegExp]> = [
+            ['THEMATIC & STRUCTURAL FUNCTION', /\*\*THEMATIC\s*(?:&amp;|&|AND)\s*STRUCTURAL\s*FUNCTION:\*\*/i],
+            ['DRAMATIC ARC & PACING CURVES', /\*\*DRAMATIC\s*ARC\s*(?:&amp;|&|AND)\s*PACING\s*CURVES:\*\*/i],
+            ['THREAD PROGRESSION & CONVERGENCE', /\*\*THREAD\s*PROGRESSION\s*(?:&amp;|&|AND)\s*CONVERGENCE:\*\*/i],
+            ['CHARACTER & PSYCHOLOGICAL JOURNEY', /\*\*CHARACTER\s*(?:&amp;|&|AND)\s*PSYCHOLOGICAL\s*JOURNEY:\*\*/i],
+            ['ANTICIPATED ISSUES & CRITICAL CONSTRAINTS', /\*\*ANTICIPATED\s*ISSUES\s*(?:&amp;|&|AND)\s*CRITICAL\s*CONSTRAINTS:\*\*/i]
+        ];
+        const enforceRich = Boolean((context as Record<string, unknown>).enforceRichActSchema);
+        const minMandateLen = enforceRich ? 120 : 50;
+        const activeThreads = Array.isArray((context as Record<string, unknown>).threads)
+            ? ((context as Record<string, unknown>).threads as Array<Record<string, unknown>>)
+            : [];
+        const vault = Array.isArray((context as Record<string, unknown>).secret_vault)
+            ? ((context as Record<string, unknown>).secret_vault as Array<Record<string, unknown>>)
+            : [];
+
         for (const act of acts) {
-            const desc = String(act.description || act.act_mandate || act.summary || '');
-            if (desc.length < 50) {
+            const actNum = Number(act.number) || 1;
+            const desc = String(act.act_mandate || act.description || act.summary || '');
+            if (desc.length < minMandateLen) {
                 errors.push(
-                    `Act Agent: Act ${act.number || '?'} mandate too short (${desc.length} chars, min 50 required)`
+                    `Act Agent: Act ${actNum} mandate too short (${desc.length} chars, min ${minMandateLen} required)`
                 );
+            }
+            if (enforceRich) {
+                for (const [label, regex] of requiredHeadings) {
+                    if (!regex.test(desc)) {
+                        errors.push(`Act Agent: Act ${actNum} is missing required heading [${label}]`);
+                    }
+                }
+                const knots = Array.isArray(act.knots) ? (act.knots as Array<Record<string, unknown>>) : [];
+                const validKnots = knots.filter((k) => String(k?.collision || k?.description || '').trim().length > 0);
+                const minKnots = activeThreads.length >= 2 ? 2 : 1;
+                if (validKnots.length < minKnots) {
+                    errors.push(
+                        `Act Agent: Act ${actNum} must include at least ${minKnots} concrete thread collision knot(s) (got ${validKnots.length})`
+                    );
+                }
+                const setups = Array.isArray(act.setups_and_payoffs) ? act.setups_and_payoffs : [];
+                if (setups.length === 0) {
+                    errors.push(`Act Agent: Act ${actNum} must include <setups_and_payoffs> entries`);
+                }
+                const handoff = (act.act_end_handoff || {}) as Record<string, unknown>;
+                if (!String(handoff.point_of_no_return || '').trim()) {
+                    errors.push(`Act Agent: Act ${actNum} is missing <act_end_handoff><point_of_no_return>`);
+                }
+                if (activeThreads.length > 0) {
+                    const positions = Array.isArray(handoff.thread_positions)
+                        ? (handoff.thread_positions as Array<Record<string, unknown>>)
+                        : [];
+                    const posIds = new Set(positions.map((p) => String(p?.thread_id || '').trim().toLowerCase()));
+                    for (const t of activeThreads) {
+                        const tid = String(t?.id || '').trim();
+                        if (tid && !posIds.has(tid.toLowerCase())) {
+                            errors.push(
+                                `Act Agent: Act ${actNum} <act_end_handoff><thread_positions> is missing thread ${tid}`
+                            );
+                        }
+                    }
+                }
+            }
+
+            if (vault.length > 0) {
+                const actText = JSON.stringify(act).toLowerCase();
+                for (const sec of vault) {
+                    if (!sec || String(sec.status || '').toLowerCase() === 'revealed') continue;
+                    const revealAct = Number((sec.reveal_anchor as Record<string, unknown> | undefined)?.act_number || sec.reveal_target_act || actsWanted);
+                    const truth = String(sec.truth || '').trim();
+                    if (revealAct > actNum && truth.length > 10 && actText.includes(truth.toLowerCase())) {
+                        errors.push(
+                            `Act Agent: Act ${actNum} prematurely discloses unrevealed secret "${String(sec.title || sec.id || 'Secret')}" (scheduled for Act ${revealAct}). Plant only benign clues before its reveal act.`
+                        );
+                    }
+                }
             }
         }
     } else if (tierName === 'Sequence Agent') {
-        const seqs = (
-            Array.isArray(dataObj.sequences)
-                ? dataObj.sequences
-                : Array.isArray(parsedData)
-                  ? parsedData
-                  : []
-        ) as unknown[];
-        const form = formOf(context.story || context);
-        const batch = sequenceBatchOf(context.story || context);
-        const seqsWanted = batch ? batch.to - batch.from + 1 : formSequenceCount(form);
-        if (!Array.isArray(seqs) || seqs.length !== seqsWanted) {
-            const scope = batch
-                ? `for Sequences ${batch.from} to ${batch.to}`
-                : `across ${formActCount(form)} acts`;
-            errors.push(
-                `Sequence Agent: Exactly ${seqsWanted} sequences required ${scope} (got ${seqs.length || 0})`
-            );
-        }
+        validateSequenceStructuralOutput({
+            parsedData,
+            dataObj,
+            context: context as Record<string, unknown> & {
+                cast?: CastMember[];
+                story?: Partial<Story>;
+            },
+            errors
+        });
     } else if (tierName === 'Scene Agent' || tierName === 'Scene Roster Agent') {
         const scenes = (
             Array.isArray(dataObj.scenes)

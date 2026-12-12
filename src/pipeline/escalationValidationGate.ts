@@ -6,8 +6,8 @@
 
 import { RETRY_LIMITS } from '@/config';
 import {
-    ensureActOutputCompleteness,
-    ensureSequenceOutputCompleteness,
+    normalizeActHeadingFormatting,
+    normalizeSequenceOutputFormatting,
     ensureStoryArcOutputCompleteness,
     findFlatValueShiftScenes,
     surgicallyRepairValueShifts,
@@ -32,10 +32,10 @@ export function applyPreReviewCompletenessFixes<TParsed>(args: {
     let outParsedData: TParsed | null = null;
 
     if (tierName === 'Act Agent' || tierName === 'Act Planner') {
-        const actFix = ensureActOutputCompleteness(genOutput, validationContext as CompletenessContext);
+        const actFix = normalizeActHeadingFormatting(genOutput);
         if (actFix.repaired) {
             console.log(
-                '[Act Agent] Auto-completed missing fields/headings in generator output:',
+                '[Act Agent] Normalized markdown heading format in generator output:',
                 actFix.repairs
             );
             outGenOutput = actFix.rawOutput;
@@ -46,7 +46,7 @@ export function applyPreReviewCompletenessFixes<TParsed>(args: {
                     outParsedData = reparsed;
                 }
             } catch (e) {
-                console.warn('[Act Agent] Failed to re-parse completed output:', e);
+                console.warn('[Act Agent] Failed to re-parse normalized output:', e);
             }
         }
     }
@@ -75,13 +75,10 @@ export function applyPreReviewCompletenessFixes<TParsed>(args: {
     }
 
     if (tierName === 'Sequence Agent') {
-        const seqFix = ensureSequenceOutputCompleteness(
-            genOutput,
-            validationContext as CompletenessContext
-        );
+        const seqFix = normalizeSequenceOutputFormatting(genOutput);
         if (seqFix.repaired) {
             console.log(
-                '[Sequence Agent] Auto-completed missing sequences/fields in generator output:',
+                '[Sequence Agent] Normalized XML wrapper tags in generator output:',
                 seqFix.repairs
             );
             outGenOutput = seqFix.rawOutput;
@@ -92,7 +89,7 @@ export function applyPreReviewCompletenessFixes<TParsed>(args: {
                     outParsedData = reparsed;
                 }
             } catch (e) {
-                console.warn('[Sequence Agent] Failed to re-parse completed output:', e);
+                console.warn('[Sequence Agent] Failed to re-parse normalized output:', e);
             }
         }
     }

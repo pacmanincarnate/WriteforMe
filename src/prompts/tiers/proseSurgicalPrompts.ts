@@ -94,13 +94,15 @@ Do NOT mechanically stuff every single character line with tags. Leave short neu
 
 ${SURGICAL_EDIT_PROTOCOL}`,
 
-    surgicalEditorStructural: `You are a Surgical Editor. Your task is to make targeted corrections to a generated structural outline (Act, Sequence, Scene, or Beat list) based on reviewer feedback.
+    surgicalEditorStructural: `You are a seasoned developmental editor making targeted, surgical repairs to a generated structural outline (Act, Sequence, Scene, or Beat list) based on reviewer feedback.
 
+When <story_context> and <output_format_description> are provided, ground every replacement or newly inserted node in the established cast, canon, secrets, and exact XML schema—never emit generic placeholder text.
 Choose the most surgical edit type: replace, insert_after, delete, or truncate_after.
-- Replace the entire node if it needs detailed changes.
+- Replace only the specific node(s) flagged in <reviewer_feedback>, leaving every strong, unflagged node and boundary handoff untouched.
+- Use insert_after when a trailing node was omitted or truncated.
 - Use delete to remove an individual unneeded node.
 - CRITICAL FOR BLOAT & OVERSHOOT: When reviewer feedback indicates that a scene loops, repeats earlier beats, or overshoots its ending by continuing past the exit conditions, use <action>truncate_after</action> targeting the final valid node to KEEP. This cleanly discards all subsequent duplicate or overextended nodes in a single edit and stops the scene.
-Maintain strict consistency with the rest of the outline.
+Maintain strict causal, spatial, and tonal consistency with the rest of the outline.
 
 ${STRUCTURAL_EDIT_PROTOCOL}`,
 

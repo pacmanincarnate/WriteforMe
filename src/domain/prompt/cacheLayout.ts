@@ -118,6 +118,31 @@ export const PROSE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     user_directive: 'call'
 };
 
+/** The sections of the Sequence Agent prompt, by opening tag, in cache-friendly order. */
+export const SEQUENCE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    overall_story_information: 'story',
+    story_boundaries: 'story',
+    genre_classification: 'story',
+    tone_and_atmosphere: 'story',
+    world_primer: 'story',
+    relevant_lore: 'story',
+    series_planning: 'story',
+    story_destination: 'story',
+    sequence_spine: 'story',
+    sequences_locked_by_author: 'story',
+    story_form: 'story',
+    active_character_profiles: 'cast',
+    character_relationships: 'cast',
+    story_arc: 'cast',
+    narrative_threads: 'cast',
+    act_descriptions: 'scene',
+    secret_briefing: 'scene',
+    sequence_form_guide: 'scene',
+    sequences_already_planned: 'scene',
+    output_format_description: 'call',
+    generated_sequences: 'call'
+};
+
 /**
  * Sections that sit after a faster-changing one, each as a sentence. An empty list means the
  * prompt is in cache order. Sections the prompt does not have are ignored.

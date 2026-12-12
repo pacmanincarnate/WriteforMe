@@ -3,7 +3,12 @@
  * Form-driven sequence normalization, XML sequence parser, and intentional override normalization.
  */
 
-import type { Sequence, StoryForm } from '@/types';
+import type {
+    ActRelationshipShift,
+    ActSetupPayoffItem,
+    Sequence,
+    StoryForm
+} from '@/types';
 import { extractTag, extractTagList } from '@/utils';
 import {
     actForSequence,
@@ -27,12 +32,16 @@ export interface NormalizedSequence extends Sequence {
     dramatic_question: string;
     tactical_question: string;
     starting_state: string;
+    canonical_locations: string[];
     four_corner_movement?: string;
     description: string;
     summary: string;
     sequence_objective: string;
     threads_advanced: string[];
     thread_storylines: ThreadStorylineEntry[];
+    opposition_move: string;
+    setups_and_payoffs: ActSetupPayoffItem[];
+    relationship_shifts: ActRelationshipShift[];
     characters_in_focus: string[];
     sequence_climax: string;
     ending_hook: string;
@@ -97,17 +106,32 @@ export function normalizeSequences(rawSequences: unknown, form: StoryForm): Norm
                         `Will the protagonist navigate the challenges of Sequence ${seqNum}?`
                 ),
                 starting_state: String(seq.starting_state || seq.entry_anchor || ''),
+                canonical_locations: Array.isArray(seq.canonical_locations)
+                    ? (seq.canonical_locations as string[])
+                    : [],
                 four_corner_movement: String(seq.four_corner_movement || seq.web_movement || ''),
                 description: desc,
                 summary: summ,
                 sequence_objective: String(
                     seq.sequence_objective || `Advance the narrative through Sequence ${seqNum} in Act ${parentAct}.`
                 ),
-                threads_advanced: Array.isArray(seq.threads_advanced)
-                    ? (seq.threads_advanced as string[])
-                    : [],
+                threads_advanced:
+                    Array.isArray(seq.threads_advanced) && seq.threads_advanced.length > 0
+                        ? (seq.threads_advanced as string[])
+                        : Array.isArray(seq.thread_storylines)
+                          ? (seq.thread_storylines as ThreadStorylineEntry[])
+                                .map((ts) => ts.thread_id)
+                                .filter(Boolean)
+                          : [],
                 thread_storylines: Array.isArray(seq.thread_storylines)
                     ? (seq.thread_storylines as ThreadStorylineEntry[])
+                    : [],
+                opposition_move: String(seq.opposition_move || ''),
+                setups_and_payoffs: Array.isArray(seq.setups_and_payoffs)
+                    ? (seq.setups_and_payoffs as ActSetupPayoffItem[])
+                    : [],
+                relationship_shifts: Array.isArray(seq.relationship_shifts)
+                    ? (seq.relationship_shifts as ActRelationshipShift[])
                     : [],
                 characters_in_focus: Array.isArray(seq.characters_in_focus)
                     ? (seq.characters_in_focus as string[])
@@ -128,11 +152,15 @@ export function normalizeSequences(rawSequences: unknown, form: StoryForm): Norm
                 dramatic_question: `Will the protagonist navigate the challenges of Sequence ${seqNum} in Act ${defaultAct}?`,
                 tactical_question: `Will the protagonist navigate the challenges of Sequence ${seqNum} in Act ${defaultAct}?`,
                 starting_state: '',
+                canonical_locations: [],
                 description: `Narrative developments for Sequence ${seqNum} (${defaultFn}) in Act ${defaultAct}.`,
                 summary: `Narrative developments for Sequence ${seqNum} (${defaultFn}) in Act ${defaultAct}.`,
                 sequence_objective: `Advance the narrative through Sequence ${seqNum} in Act ${defaultAct}.`,
                 threads_advanced: [],
                 thread_storylines: [],
+                opposition_move: '',
+                setups_and_payoffs: [],
+                relationship_shifts: [],
                 characters_in_focus: [],
                 sequence_climax: '',
                 ending_hook: '',
@@ -186,6 +214,59 @@ export function parseSequencesXML(
         const parsedAct = parseActNumber(extractTag(seqData, 'parent_act'), defaultAct);
         const defaultFn = defaultSequenceFunction(parsedNum, form);
 
+        let canonicalLocations = extractTagList(seqData, 'canonical_locations', 'location');
+        if (canonicalLocations.length === 0) {
+            const rawLocs = extractTag(seqData, 'canonical_locations');
+            if (rawLocs && !/<location/i.test(rawLocs)) {
+                canonicalLocations = rawLocs
+                    .split(/[,;\n]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+            }
+        }
+
+        const setupsMatch = /<setups_and_payoffs(?:\s+[^>]*)?>([\s\S]*?)<\/setups_and_payoffs>/i.exec(
+            seqData
+        );
+        const setupsAndPayoffs: ActSetupPayoffItem[] = [];
+        if (setupsMatch) {
+            const spRegex = /<(plant|payoff)(?:\s+[^>]*)?>([\s\S]*?)<\/\1>/gi;
+            let spMatch: RegExpExecArray | null;
+            while ((spMatch = spRegex.exec(setupsMatch[1])) !== null) {
+                const kind = spMatch[1].toLowerCase() === 'payoff' ? 'payoff' : 'plant';
+                const detail = extractTag(spMatch[2], 'detail') || '';
+                if (!detail) continue;
+                setupsAndPayoffs.push({
+                    kind,
+                    target_id: extractTag(spMatch[2], 'target_id') || '',
+                    detail,
+                    benign_cover: extractTag(spMatch[2], 'benign_cover') || '',
+                    expectation_vs_reality: extractTag(spMatch[2], 'expectation_vs_reality') || ''
+                });
+            }
+        }
+
+        const shiftsMatch = /<relationship_shifts(?:\s+[^>]*)?>([\s\S]*?)<\/relationship_shifts>/i.exec(
+            seqData
+        );
+        const relationshipShifts: ActRelationshipShift[] = [];
+        if (shiftsMatch) {
+            const shRegex = /<shift(?:\s+[^>]*)?>([\s\S]*?)<\/shift>/gi;
+            let shMatch: RegExpExecArray | null;
+            while ((shMatch = shRegex.exec(shiftsMatch[1])) !== null) {
+                const from = extractTag(shMatch[1], 'source_id') || extractTag(shMatch[1], 'from') || '';
+                const to = extractTag(shMatch[1], 'target_id') || extractTag(shMatch[1], 'to') || '';
+                const targetDynamic = extractTag(shMatch[1], 'target_dynamic') || '';
+                if (!from && !to && !targetDynamic) continue;
+                relationshipShifts.push({
+                    from,
+                    to,
+                    target_dynamic: targetDynamic,
+                    catalyst: extractTag(shMatch[1], 'catalyst') || ''
+                });
+            }
+        }
+
         return {
             id: String(parsedNum),
             number: parsedNum,
@@ -197,10 +278,14 @@ export function parseSequencesXML(
             tactical_question:
                 extractTag(seqData, 'dramatic_question') || extractTag(seqData, 'tactical_question') || '',
             starting_state: extractTag(seqData, 'starting_state') || extractTag(seqData, 'entry_anchor') || '',
+            canonical_locations: canonicalLocations,
             description: extractTag(seqData, 'description') || '',
             sequence_objective: extractTag(seqData, 'sequence_objective') || '',
             threads_advanced: threadsAdvanced,
             thread_storylines: parsedThreadStorylines,
+            opposition_move: extractTag(seqData, 'opposition_move') || '',
+            setups_and_payoffs: setupsAndPayoffs,
+            relationship_shifts: relationshipShifts,
             characters_in_focus: extractTagList(seqData, 'characters_in_focus', 'character'),
             four_corner_movement:
                 extractTag(seqData, 'four_corner_movement') || extractTag(seqData, 'web_movement') || '',

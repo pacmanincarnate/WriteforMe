@@ -54,8 +54,12 @@ export function migrateLegacyChaptersToSequences(story: MigratedStory): void {
                         `Will the protagonist achieve their objective in ${chap.title || `Sequence ${seqNumber}`}?`,
                     description: chap.description || '',
                     sequence_objective: chap.chapter_objective || chap.sequence_objective || '',
-                    threads_advanced: chap.threads_advanced || [],
-                    characters_in_focus: chap.characters_in_focus || [],
+                    threads_advanced: Array.isArray(chap.threads_advanced)
+                        ? (chap.threads_advanced as string[])
+                        : [],
+                    characters_in_focus: Array.isArray(chap.characters_in_focus)
+                        ? (chap.characters_in_focus as string[])
+                        : [],
                     sequence_climax: chap.chapter_climax || chap.sequence_climax || '',
                     ending_hook: chap.ending_hook || ''
                 });

@@ -1,18 +1,80 @@
 export type WritingMode = 'novel' | 'full_cast' | 'audio_drama' | 'screenplay' | 'short_story' | string;
 
+export interface ActKnot {
+    threads_involved?: string;
+    collision: string;
+    irreversible_cost: string;
+    description?: string;
+    interaction?: string;
+}
+
+export interface ActSetupPayoffItem {
+    kind: 'plant' | 'payoff';
+    target_id?: string;
+    detail: string;
+    benign_cover?: string;
+    expectation_vs_reality?: string;
+}
+
+export interface ActRelationshipShift {
+    from: string;
+    to: string;
+    target_dynamic: string;
+    catalyst?: string;
+}
+
+export interface ActThreadPosition {
+    thread_id: string;
+    state: string;
+}
+
+export interface ActEndHandoff {
+    point_of_no_return: string;
+    thread_positions: ActThreadPosition[];
+}
+
 export interface Act {
     number: number;
     title: string;
     description?: string;
     act_mandate?: string;
+    opposition_and_counterpressure?: string;
+    world_building_developments?: string;
+    knots?: ActKnot[];
+    setups_and_payoffs?: ActSetupPayoffItem[];
+    relationship_shifts?: ActRelationshipShift[];
+    act_end_handoff?: ActEndHandoff;
     [key: string]: unknown;
+}
+
+export interface SequenceThreadStoryline {
+    thread_id: string;
+    storyline_advancement: string;
+    weaving_interaction: string;
 }
 
 export interface Sequence {
     number: number;
     parent_act?: number;
     title: string;
+    sequence_function?: string;
     dramatic_question?: string;
+    tactical_question?: string;
+    starting_state?: string;
+    canonical_locations?: string[];
+    description?: string;
+    summary?: string;
+    sequence_objective?: string;
+    threads_advanced?: string[];
+    thread_storylines?: SequenceThreadStoryline[];
+    opposition_move?: string;
+    setups_and_payoffs?: ActSetupPayoffItem[];
+    relationship_shifts?: ActRelationshipShift[];
+    characters_in_focus?: string[];
+    four_corner_movement?: string;
+    sequence_climax?: string;
+    ending_hook?: string;
+    next_sequence_boundary_guard?: string;
     function?: string;
     scenes?: SceneBlueprint[];
     [key: string]: unknown;

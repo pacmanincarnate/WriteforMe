@@ -4,7 +4,7 @@
  */
 
 import type React from 'react';
-import { ChevronDown, ChevronUp, EditButton, Sparkles } from '@/components';
+import { ActArchitecturePanel, ChevronDown, ChevronUp, EditButton, Sparkles } from '@/components';
 import { storySequenceCount } from '@/domain/story';
 import { parseMarkdown } from '@/utils';
 import type { StructureActItem, StructureSequenceItem, StructureViewProps } from './structureViewTypes';
@@ -44,6 +44,13 @@ export function StructureActSection({
     isAllExpanded,
     children,
 }: StructureActSectionProps) {
+    const patchAct = (patch: Partial<StructureActItem>) =>
+        setStory((prev) => {
+            const newActs = [...(prev.acts || displayActs)];
+            newActs[idx] = { ...(newActs[idx] || {}), ...patch };
+            return { ...prev, acts: newActs };
+        });
+
     return (
                             <div
                                 key={idx}
@@ -63,22 +70,7 @@ export function StructureActSection({
                                                         openEditModal(
                                                             `Act ${actNum} Title`,
                                                             act.title || '',
-                                                            (val) => {
-                                                                setStory((prev) => {
-                                                                    const newActs = [
-                                                                        ...(prev.acts ||
-                                                                            displayActs)
-                                                                    ];
-                                                                    newActs[idx] = {
-                                                                        ...(newActs[idx] || {}),
-                                                                        title: val
-                                                                    };
-                                                                    return {
-                                                                        ...prev,
-                                                                        acts: newActs
-                                                                    };
-                                                                });
-                                                            }
+                                                            (val) => patchAct({ title: val })
                                                         )
                                                     }
                                                 />
@@ -97,27 +89,21 @@ export function StructureActSection({
                                                         openEditModal(
                                                             `Act ${actNum} Description`,
                                                             actDesc,
-                                                            (val) => {
-                                                                setStory((prev) => {
-                                                                    const newActs = [
-                                                                        ...(prev.acts ||
-                                                                            displayActs)
-                                                                    ];
-                                                                    newActs[idx] = {
-                                                                        ...(newActs[idx] || {}),
-                                                                        description: val,
-                                                                        act_mandate: val
-                                                                    };
-                                                                    return {
-                                                                        ...prev,
-                                                                        acts: newActs
-                                                                    };
-                                                                });
-                                                            }
+                                                            (val) =>
+                                                                patchAct({
+                                                                    description: val,
+                                                                    act_mandate: val
+                                                                })
                                                         )
                                                     }
                                                 />
                                             </div>
+                                            <ActArchitecturePanel
+                                                act={act}
+                                                actNum={actNum}
+                                                onUpdateAct={patchAct}
+                                                openEditModal={openEditModal}
+                                            />
                                         </div>
                                         <button
                                             onClick={() => requestSequenceWeaving()}
