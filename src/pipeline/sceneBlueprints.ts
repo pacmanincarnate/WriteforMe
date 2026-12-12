@@ -1,13 +1,21 @@
 /**
  * @module pipeline/sceneBlueprints
- * Tier 4.1–4.4 Scene Planner orchestrator: plans scene blueprints for a
- * sequence with boundary continuity & name audits.
+ * Tier 4.1–4.4 Scene Planner orchestrator: plans scene blueprints for a sequence
+ * via `runAgentWithEscalation` with unified Scene Reviewer + surgical repair,
+ * blind-until-reveal secret checks, and upstream place-name audit.
  */
 
 import { isModelStop } from '@/services/llm';
 import { markRestorePoint } from './restorePoint';
 import { NARRATIVE_MODES, type NarrativeModeDefinition } from '@/config';
-import { actForSequence, formOf, parseActNumber } from '@/domain/story';
+import {
+    actForSequence,
+    activeBookSecrets,
+    formOf,
+    formSequenceCount,
+    getRevealSeq,
+    parseActNumber
+} from '@/domain/story';
 import {
     pruneStoryMemoryForSequence,
     renderStorySoFar,
@@ -16,7 +24,7 @@ import {
 import { applySerialSequencePlan } from '@/domain/serial';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
-import type { SceneBlueprint, Story } from '@/types';
+import type { CastMember, SceneBlueprint, Story } from '@/types';
 import {
     asArray,
     asRecord,
@@ -25,12 +33,15 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { auditSceneBoundaryContinuity, auditSceneUpstreamPlaceNames } from './sceneBlueprintAudits';
+import { runAgentWithEscalation } from './escalation';
+import { scenePlannerFormat, sceneReviewFormat } from './plannerFormats';
+import { auditSceneUpstreamPlaceNames } from './sceneBlueprintAudits';
 import { parseSceneBlueprints } from './sceneBlueprintParser';
 import {
     buildScenePlannerAttemptPrompt,
     buildScenePlannerPromptContext
 } from './sceneBlueprintPromptBuilder';
+import { auditTextAgainstContract } from './seriesPipeline';
 
 export interface PrefetchScenesResult {
     scenes: Record<string, SceneBlueprint[]>;
@@ -39,7 +50,7 @@ export interface PrefetchScenesResult {
     };
 }
 
-/** TIER 4.1–4.4: Plans scene blueprints for a sequence with boundary continuity & name audits. */
+/** TIER 4.1–4.4: Plans scene blueprints for a sequence with unified review, surgical repair, and name audits. */
 export async function generateScenes(
     ctx: PipelineRuntimeContext,
     sequenceIndex?: number | null,
@@ -73,6 +84,10 @@ export async function generateScenes(
         description: asString(storyToUse.concept)
     };
     const currentSeqNum = Number(currentSequence.number || seqIdx + 1);
+    const activeActNum = parseActNumber(
+        currentSequence.parent_act,
+        actForSequence(seqIdx + 1, formOf(storyToUse))
+    );
 
     if (!isPrefetch) {
         ctx.setLoading(true);
@@ -80,12 +95,12 @@ export async function generateScenes(
             mode: 'novel',
             phase: 3,
             elementType: 'sequence',
-            actNumber: parseActNumber(currentSequence.parent_act, actForSequence(seqIdx + 1, formOf(storyToUse))),
+            actNumber: activeActNum,
             seqIdx,
             seqNumber: currentSeqNum,
             seqTitle: asString(currentSequence.title) || `Sequence ${seqIdx + 1}`,
             title: `Sequence ${currentSeqNum}: ${asString(currentSequence.title)}`,
-            subStep: 'Planning Scene Blueprints (Tier 4.1–4.3)',
+            subStep: 'Planning Scene Blueprints (Tier 4.1–4.4)',
             startedAt: Date.now()
         });
         ctx.setLoadingStep(`Planning Scenes for Sequence ${currentSeqNum}...`);
@@ -105,59 +120,116 @@ export async function generateScenes(
         });
         const { targetFloor, lengthPlan, serialPlan } = promptContext;
 
-        let newScenes: Array<SceneBlueprint & Record<string, unknown>> = [];
-        let attempts = 0;
-        let lastOutput = '';
-
-        while (attempts < 3 && newScenes.length < targetFloor) {
-            attempts++;
-            const prompt = buildScenePlannerAttemptPrompt({
+        const liveStoryFn = () => (ctx.getStory() || storyToUse) as Partial<Story> & Record<string, unknown>;
+        const sharedContextFn = () =>
+            buildScenePlannerAttemptPrompt({
                 ctx,
-                storyToUse,
+                storyToUse: liveStoryFn() as PipelineStory,
                 seqIdx,
                 currentSequence,
                 currentSeqNum,
-                attempts,
-                plannedSceneCount: newScenes.length,
                 context: promptContext
             });
-            const output = await ctx.callAI(
-                prompt,
-                PROMPTS.scenePlannerAgent,
-                false,
-                attempts === 1 ? 'Scene Planner' : `Scene Planner (Retry ${attempts})`,
-                'dev'
-            );
-            lastOutput = output;
-            newScenes = parseSceneBlueprints({
-                rawText: output,
-                storyToUse,
-                seqIdx,
-                currentSeqNum,
-                allNarrativeModes
-            });
-        }
 
+        const liveInitial = liveStoryFn();
+        const threads = asArray<Record<string, unknown>>(liveInitial.threads).map((t) => ({
+            id: asString(t.id),
+            name: asString(t.name)
+        }));
+        const castNames = asArray<CastMember>(liveInitial.cast)
+            .map((c) => asString(c.name))
+            .filter(Boolean);
+        const form = formOf(liveInitial);
+        const hasRevealsDue = activeBookSecrets(liveInitial).some(
+            (sec) => getRevealSeq(sec, form) === currentSeqNum
+        );
+
+        const formatArgs = {
+            seqNumber: currentSeqNum,
+            idealScenes: lengthPlan.idealScenes,
+            floor: lengthPlan.floor,
+            rangeMin: lengthPlan.rangeMin,
+            rangeMax: lengthPlan.rangeMax,
+            threads,
+            castNames,
+            hasRevealsDue
+        };
+
+        const escalationResult = await runAgentWithEscalation<{
+            scenes: Array<SceneBlueprint & Record<string, unknown>>;
+        }>(ctx, {
+            tierName: 'Scene Agent',
+            modelSize: 'dev',
+            isAutopilot,
+            activeActNum,
+            context: {
+                ...liveInitial,
+                cast: liveInitial.cast,
+                secret_vault: liveInitial.secret_vault,
+                length_floor: lengthPlan.floor,
+                length_max: lengthPlan.rangeMax,
+                sequence_number: currentSeqNum,
+                enforceRichSceneSchema: true,
+                story: liveInitial
+            },
+            generatorPromptFn: () => `${sharedContextFn()}
+
+${scenePlannerFormat(formatArgs)}
+
+BEGIN PLANNING SCENES FOR SEQUENCE ${currentSeqNum}`,
+            systemPrompt: PROMPTS.scenePlannerAgent,
+            reviewerSystemPrompt: PROMPTS.sceneReview,
+            reviewerPromptFn: (genOutput) => `${sharedContextFn()}
+
+${sceneReviewFormat({
+    seqNumber: currentSeqNum,
+    floor: lengthPlan.floor,
+    rangeMax: lengthPlan.rangeMax,
+    threads
+})}
+
+<generated_scenes>
+${genOutput}
+</generated_scenes>
+
+BEGIN SCENE BLUEPRINT CRITIQUE REVIEW`,
+            surgicalContextFn: () => `${sharedContextFn()}
+
+${scenePlannerFormat(formatArgs)}`,
+            parserFn: (raw) => ({
+                scenes: parseSceneBlueprints({
+                    rawText: raw,
+                    storyToUse: liveStoryFn() as PipelineStory,
+                    seqIdx,
+                    currentSeqNum,
+                    allNarrativeModes
+                })
+            }),
+            gateFn:
+                currentSeqNum === formSequenceCount(form)
+                    ? (genOutput) =>
+                          auditTextAgainstContract(
+                              ctx,
+                              liveStoryFn() as PipelineStory,
+                              genOutput,
+                              'plan'
+                          )
+                    : undefined,
+            spawningContext: `Sequence ${currentSeqNum} Scene Blueprints`,
+            parentTierFailFn: async (reasons) => {
+                ctx.setFeedbackLedger((prev) => ({
+                    ...prev,
+                    'Sequence Agent': reasons
+                }));
+            }
+        });
+
+        let newScenes = escalationResult.parsedData.scenes || [];
         if (newScenes.length < targetFloor) {
-            console.error(
-                `[Scene Planner] Underflow error: Only generated ${newScenes.length} scenes (min ${targetFloor} required):`,
-                lastOutput
-            );
             throw new Error(
                 `Scene planning underflow: Generated ${newScenes.length} scenes, but at least ${targetFloor} are required.`
             );
         }
-
-        await auditSceneBoundaryContinuity({
-            ctx,
-            newScenes,
-            storyToUse,
-            seqIdx,
-            currentSequence,
-            currentSeqNum,
-            isPrefetch,
-            allNarrativeModes
-        });
 
         newScenes = await auditSceneUpstreamPlaceNames({
             ctx,
@@ -215,7 +287,6 @@ export async function generateScenes(
             });
             return {
                 ...prev,
-                // The episode plan the planner just used, kept so prose follows the same one.
                 ...applySerialSequencePlan(prev as Partial<Story>, serialPlan),
                 length_control: updatedLengthControl,
                 scenes: nextScenes,
@@ -242,7 +313,6 @@ export async function generateScenes(
         if (isAutopilot) return nextStory;
         return undefined;
     } catch (err) {
-        // A Stop press is not a failure: leave quietly.
         if (isModelStop(err)) throw err;
         console.error(err);
         ctx.showToast(`Error generating scenes: ${extractErrorMessage(err)}`, 'error');

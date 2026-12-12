@@ -126,6 +126,7 @@ export async function dispatchAI(
                 logLower.includes('act agent') ||
                 logLower.includes('act planner') ||
                 logLower.includes('scene agent') ||
+                logLower.includes('scene planner') ||
                 logLower.includes('scene expander') ||
                 logLower.includes('scene roster') ||
                 logLower.includes('scene weaver') ||

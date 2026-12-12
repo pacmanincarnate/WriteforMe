@@ -197,7 +197,9 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 ((tierName === 'Act Agent' || tierName === 'Act Planner') &&
                     asArray(asRecord(parsedData).acts).length >= 1) ||
                 (tierName === 'Sequence Agent' &&
-                    asArray(asRecord(parsedData).sequences).length >= 1)
+                    asArray(asRecord(parsedData).sequences).length >= 1) ||
+                (tierName === 'Scene Agent' &&
+                    asArray(asRecord(parsedData).scenes).length >= 1)
             ) {
                 if (reviewerPromptFn && reviewerSystemPrompt && ctx.getEnableReview()) {
                     const loopRes = await runStructuralSurgicalLoop({
@@ -218,7 +220,9 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                         critique:
                             tierName === 'Sequence Agent'
                                 ? 'Structural validation gate flagged sequence-level defects.'
-                                : 'Structural validation gate flagged act-level defects.',
+                                : tierName === 'Scene Agent'
+                                  ? 'Structural validation gate flagged scene-level defects.'
+                                  : 'Structural validation gate flagged act-level defects.',
                         reviewerPromptFn,
                         reviewerSystemPrompt,
                         surgicalContextFn,
@@ -396,11 +400,12 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 critique = loopRes.innerCritique;
             }
         } else if (tierName !== 'Story Arc Agent') {
-            const allowCriticalForActOrSeq =
+            const allowCriticalForStructural =
                 tierName === 'Act Agent' ||
                 tierName === 'Act Planner' ||
-                tierName === 'Sequence Agent';
-            if (allowCriticalForActOrSeq || !parsedIssues.some((i) => i.severity === 'CRITICAL')) {
+                tierName === 'Sequence Agent' ||
+                tierName === 'Scene Agent';
+            if (allowCriticalForStructural || !parsedIssues.some((i) => i.severity === 'CRITICAL')) {
                 const loopRes = await runStructuralSurgicalLoop({
                     ctx,
                     tierName,

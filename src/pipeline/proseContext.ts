@@ -249,46 +249,80 @@ export function buildProseContext({
         } ready for ${targetNextScene.entrance_conditions || 'the next handoff'}.`;
     })();
 
-    const briefLines: string[] = [
+    const resolvedLensPrompt = (injectionPrompt || narrativeModeObj?.prompt || '').trim();
+    const hasActiveNonNeutralStyle = Boolean(
+        enableNarrativeLenses &&
+            activeModeId !== 'BASELINE_NEUTRAL' &&
+            narrativeModeObj &&
+            resolvedLensPrompt
+    );
+    const isOmniscient = voiceBlocks.povMode === 'omniscient';
+    const counterpartLine = scene.other_character_heart
+        ? isOmniscient
+            ? `Counterpart’s Stance: ${scene.other_character_heart}`
+            : `Counterpart’s Observable Pressure (render strictly through visible action and speech): ${scene.other_character_heart}`
+        : '';
+
+    const openingGroup = [
         `Scene ${scene.number || `${seqObj.number || 1}.${s + 1}`}: "${scene.title || ''}"`,
         `POV Character: ${povName || 'Unspecified'}`,
         `Opening State: ${scene.entrance_conditions || scene.entrance_condition || 'Direct continuation from the previous scene'} (${
             scene.transition_jump || 'Seamless transition'
         })`,
         atmosphereText ? `<atmosphere>${atmosphereText}</atmosphere>` : '',
+        scene.surface_activity ? `Physical Activity: ${scene.surface_activity}` : ''
+    ]
+        .filter(Boolean)
+        .join('\n');
+
+    const dramaticGroup = [
         `Scene Focus: ${scene.objective || scene.goal || ''}`,
-        scene.scene_events ? `Key Events to Dramatize:\n${scene.scene_events}` : '',
-        scene.surface_activity ? `Physical Activity: ${scene.surface_activity}` : '',
         scene.micro_conflict_and_tactic ? `Immediate Friction: ${scene.micro_conflict_and_tactic}` : '',
+        scene.scene_events
+            ? `Story Landmarks (dramatize freely with your own dialogue, pacing, and blocking):\n${scene.scene_events}`
+            : '',
         scene.the_hinge_moment ? `Turning Point: ${scene.the_hinge_moment}` : '',
         scene.main_character_heart ? `POV Inner Tension: ${scene.main_character_heart}` : '',
-        scene.other_character_heart ? `Counterpart’s Stance: ${scene.other_character_heart}` : '',
-        `Emotional Shift: ${vsStart} -> ${vsEnd}`,
+        counterpartLine,
+        `Stakes Shift: ${vsStart} -> ${vsEnd}`,
         scene.character_voice_directives ? `Voice Notes: ${scene.character_voice_directives}` : '',
         scene.scene_pacing_tempo ? `Scene Tempo: ${scene.scene_pacing_tempo}` : '',
-        modalityHand.length > 0 ? `Scene Dynamics:\n${formatModalityHand(modalityHand, { proseMode: true })}` : '',
+        !hasActiveNonNeutralStyle && modalityHand.length > 0
+            ? `Scene Dynamics:\n${formatModalityHand(modalityHand, { proseMode: true })}`
+            : '',
         characterLinesBlock ? characterLinesBlock.trim() : '',
         threadStorylines.length > 0
             ? `Active Story Threads:\n${threadStorylines.map((ts) => `- Thread ${ts.thread_id}: ${ts.scene_storyline}`).join('\n')}`
             : activeThreadIds.length > 0
               ? `Active Threads: ${activeThreadIds.join(', ')}`
               : '',
-        scene.thread_weaving_notes ? `Thread Notes: ${scene.thread_weaving_notes}` : '',
+        scene.thread_weaving_notes ? `Thread Collision: ${scene.thread_weaving_notes}` : '',
         plotCommitments &&
         ((Array.isArray(plotCommitments) && plotCommitments.length > 0) ||
             typeof plotCommitments === 'string')
             ? `Story Commitments (must land on page):\n${
                   Array.isArray(plotCommitments)
                       ? plotCommitments
-                            .map((pc) =>
-                                typeof pc === 'object'
-                                    ? `- ${pc.description}: "${pc.exact_terms}" -> ${pc.consequence}`
-                                    : `- ${pc}`
-                            )
+                            .map((pc) => {
+                                if (typeof pc !== 'object' || pc === null) return `- ${pc}`;
+                                const pcRec = pc as Record<string, unknown>;
+                                const cover = String(pcRec.cover || '').trim();
+                                const terms = String(pc.exact_terms || '').trim();
+                                const termsSuffix =
+                                    cover && terms === cover
+                                        ? ` (Ordinary cover: ${cover})`
+                                        : `${terms ? `: "${terms}"` : ''}${cover ? ` (Ordinary cover: ${cover})` : ''}`;
+                                return `- ${pc.description || ''}${termsSuffix}${pc.consequence ? ` -> ${pc.consequence}` : ''}`;
+                            })
                             .join('\n')
                       : plotCommitments
               }`
-            : '',
+            : ''
+    ]
+        .filter(Boolean)
+        .join('\n');
+
+    const closingGroup = [
         `Ending Target: ${scene.exit_conditions || scene.exit_condition || 'Resolved scene beat'} — Closing Beat: ${
             scene.exit_hook || 'Lead naturally forward without rushing past this scene.'
         }`,
@@ -298,9 +332,11 @@ export function buildProseContext({
             : seqObj.sequence_objective || seqObj.description
               ? `Sequence Destination: ${seqObj.sequence_objective || seqObj.description}`
               : ''
-    ].filter(Boolean);
+    ]
+        .filter(Boolean)
+        .join('\n');
 
-    const sceneBriefXml = `<scene_brief>\n${briefLines.join('\n')}\n</scene_brief>`;
+    const sceneBriefXml = `<scene_brief>\n${[openingGroup, dramaticGroup, closingGroup].filter(Boolean).join('\n\n')}\n</scene_brief>`;
 
     const storyPositionXml = formatWriterStoryPositionXml(craft.act, craft.sequence, {
         sceneIndex: s,
@@ -309,12 +345,8 @@ export function buildProseContext({
         formLabel: storyForm.name
     });
 
-    const resolvedLensPrompt = (injectionPrompt || narrativeModeObj?.prompt || '').trim();
     const sceneStyleXml =
-        enableNarrativeLenses &&
-        activeModeId !== 'BASELINE_NEUTRAL' &&
-        narrativeModeObj &&
-        resolvedLensPrompt
+        hasActiveNonNeutralStyle && narrativeModeObj
             ? `<scene_style name="${narrativeModeObj.name || activeModeId}">
 ${resolvedLensPrompt}
 </scene_style>`

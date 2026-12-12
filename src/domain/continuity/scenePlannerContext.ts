@@ -6,24 +6,88 @@
 
 import type { Story } from '@/types';
 import { STOPWORDS, tokenMatch } from '@/utils';
-import { formatSceneSummary } from '@/domain/story';
 import { formatContinuityLedgerForPrompt } from './ledger';
 import type { ContinuityStoryState } from './ledger';
 import { extractProseTextTail, formatSceneCharactersList, getSequenceScenesList } from './sceneTextHelpers';
+import { scrubSecretFromText, type ScrubbableSecret } from './secretScrub';
 
-/** Compiles cross-sequence handoff, lookahead anti-preemption guard, and continuity context for Scene Planning. */
-export function buildScenePlannerContinuityBlock(
+export interface SceneContinuityParts {
+    storySoFarXml: string;
+    characterStatesXml: string;
+    continuityLedgerXml: string;
+    previousSequenceXml: string;
+    upcomingSequenceBoundaryXml: string;
+}
+
+export interface SceneContinuityPartsOptions {
+    unrevealedSecrets?: ReadonlyArray<ScrubbableSecret>;
+    castNames?: readonly string[];
+}
+
+function scrubSceneTextCleanly(
+    text: string,
+    secrets: ReadonlyArray<ScrubbableSecret>,
+    ignoreWords: readonly string[]
+): string {
+    if (!text || secrets.length === 0) return text;
+    let out = String(text);
+    for (const sec of secrets) {
+        out = scrubSecretFromText(out, sec, {
+            placeholder: '',
+            titlePlaceholder: '',
+            ignoreWords
+        });
+    }
+    return out
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+}
+
+function resolveUnrevealedSecretsForSequence(
+    storyState: ContinuityStoryState,
+    seqNum: number
+): ScrubbableSecret[] {
+    const vault = Array.isArray((storyState as Record<string, unknown>).secret_vault)
+        ? ((storyState as Record<string, unknown>).secret_vault as Array<Record<string, unknown>>)
+        : [];
+    const seriesBook = Number((storyState as Record<string, unknown> & { series?: { book_number?: number } }).series?.book_number || 1);
+    return vault.filter((sec) => {
+        if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
+        const revBook = Number(sec.reveal_book || 0);
+        if (Number.isFinite(revBook) && revBook > seriesBook) return true;
+        const anchor = (sec.reveal_anchor as Record<string, unknown> | undefined) || {};
+        const revSeq = Number(anchor.sequence_number || sec.reveal_target_sequence || 7);
+        return revSeq > seqNum;
+    });
+}
+
+/** Compiles discrete, scrubbed continuity blocks for the Scene Agent without redundant wrapper prose. */
+export function buildSceneContinuityParts(
     storyState: ContinuityStoryState = {},
     seqIdx = 0,
-    liveSequence: Record<string, unknown> | null = null
-): string {
+    liveSequence: Record<string, unknown> | null = null,
+    options: SceneContinuityPartsOptions = {}
+): SceneContinuityParts {
     const sequencesArr = Array.isArray(storyState.sequences)
         ? (storyState.sequences as Array<Record<string, unknown>>)
         : [];
     const liveSeq = liveSequence || sequencesArr[seqIdx] || { number: seqIdx + 1, parent_act: 1 };
     const seqNum = Number(liveSeq.number || seqIdx + 1);
+    const fullCast = Array.isArray(storyState.cast) ? storyState.cast : [];
+    const castNames =
+        options.castNames ||
+        fullCast.map((c) => String(c?.name || '').trim()).filter(Boolean);
+    const unrevealedSecrets =
+        options.unrevealedSecrets ?? resolveUnrevealedSecretsForSequence(storyState, seqNum);
+    const scrub = (txt: string) => scrubSceneTextCleanly(txt, unrevealedSecrets, castNames);
 
-    let prevSeqBlock = `<previous_sequence_handoff>\nSequence ${seqNum} opens the novel in the established <status_quo> baseline. There is no preceding sequence.\n</previous_sequence_handoff>`;
+    const storyMemoryScenes = (
+        (storyState.story_memory as Record<string, unknown> | undefined)?.scenes || {}
+    ) as Record<string, { synopsis?: string } | undefined>;
+
+    let previousSequenceXml = `<previous_sequence>\nSequence ${seqNum} opens the novel in the baseline world.\n</previous_sequence>`;
     if (seqIdx > 0) {
         const prevSeq = sequencesArr[seqIdx - 1] || { number: seqIdx };
         const prevSeqNum = Number(prevSeq.number || seqIdx);
@@ -36,51 +100,50 @@ export function buildScenePlannerContinuityBlock(
               proseMap?.[`${seqIdx - 1}-0-${prevSeqScenes.length - 1}`] ||
               null
             : null;
-        const prevProseTail = extractProseTextTail(prevProseRaw, 350);
+        const prevProseTail = scrub(extractProseTextTail(prevProseRaw, 350));
 
         const prevScenesSummary =
             prevSeqScenes.length > 0
                 ? prevSeqScenes
                       .map((sc, idx) => {
                           const chars = formatSceneCharactersList(sc) || 'Unspecified';
-                          const summary = String(
-                              sc.scene_events ||
-                                  sc.objective ||
-                                  sc.goal ||
-                                  formatSceneSummary(sc) ||
-                                  ''
-                          )
-                              .slice(0, 220)
-                              .trim();
-                          const exitCond = String(sc.exit_conditions || '').trim();
-                          const exitHook = String(sc.exit_hook || '').trim();
+                          const archivistSynopsis = String(
+                              storyMemoryScenes[`${seqIdx - 1}-${idx}`]?.synopsis || ''
+                          ).trim();
+                          const rawSummary =
+                              archivistSynopsis ||
+                              String(
+                                  sc.scene_events ||
+                                      sc.objective ||
+                                      sc.goal ||
+                                      sc.description ||
+                                      ''
+                              );
+                          const summary = scrub(rawSummary).slice(0, 420).trim();
+                          const exitCond = scrub(String(sc.exit_conditions || '').trim());
+                          const exitHook = scrub(String(sc.exit_hook || '').trim());
                           const exitCondLine =
                               exitCond && exitCond !== exitHook
                                   ? `\n    Exit Conditions: ${exitCond}`
                                   : '';
                           const exitHookLine = exitHook ? `\n    Exit Hook: ${exitHook}` : '';
-                          return `  - Scene ${sc.number || `${prevSeqNum}.${idx + 1}`}: "${sc.title || 'Untitled'}" | Setting: ${sc.setting || 'Unspecified'} | Cast Present: ${chars}\n    Key Events: ${summary}${exitCondLine}${exitHookLine}`;
+                          return `  - Scene ${sc.number || `${prevSeqNum}.${idx + 1}`}: "${scrub(String(sc.title || 'Untitled'))}" | Setting: ${scrub(String(sc.setting || 'Unspecified'))} | Cast Present: ${chars}\n    Key Events: ${summary}${exitCondLine}${exitHookLine}`;
                       })
                       .join('\n')
                 : '  (No scene blueprints planned yet for previous sequence.)';
 
-        prevSeqBlock = `<previous_sequence_handoff>
-Previous Sequence ${prevSeqNum}: "${prevSeq.title || `Sequence ${prevSeqNum}`}"
-- Sequence Objective: ${prevSeq.sequence_objective || ''}
-- Sequence Climax: ${prevSeq.sequence_climax || ''}
-- Sequence Ending Hook: ${prevSeq.ending_hook || ''}
+        previousSequenceXml = `<previous_sequence>
+Previous Sequence ${prevSeqNum}: "${scrub(String(prevSeq.title || `Sequence ${prevSeqNum}`))}"
+- Sequence Objective: ${scrub(String(prevSeq.sequence_objective || ''))}
+- Sequence Climax: ${scrub(String(prevSeq.sequence_climax || ''))}
+- Sequence Ending Hook: ${scrub(String(prevSeq.ending_hook || ''))}
 
-Scenes Already Established in Sequence ${prevSeqNum} (Cast Introductions & Events Already Completed):
-${prevScenesSummary}
-${prevProseTail ? `\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
-
-MANDATORY ENTRY ALIGNMENT FOR SCENE ${seqNum}.1:
-1. Scene ${seqNum}.1 MUST open in direct causal and spatial continuity with the terminal state of Sequence ${prevSeqNum} (honoring where each character ended, or explicitly bridging travel/time via <transition_jump> and <entrance_conditions>).
-2. NEVER re-introduce a character as an unintroduced stranger or replay a first meeting if they already appeared and interacted in Sequence ${prevSeqNum} above.
-</previous_sequence_handoff>`;
+Scenes Already Established in Sequence ${prevSeqNum}:
+${prevScenesSummary}${prevProseTail ? `\n\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
+</previous_sequence>`;
     }
 
-    let nextSeqBlock = `<next_sequence_lookahead_and_boundary_guard>\nSequence ${seqNum} is the final sequence of the novel; resolve all active narrative threads toward the closing equilibrium.\n</next_sequence_lookahead_and_boundary_guard>`;
+    let upcomingSequenceBoundaryXml = `<upcoming_sequence_boundary>\nSequence ${seqNum} is the final sequence of the story; bring active plotlines to their closing equilibrium.\n</upcoming_sequence_boundary>`;
     if (seqIdx + 1 < sequencesArr.length) {
         const nextSeq = sequencesArr[seqIdx + 1];
         const nextSeqNum = Number(nextSeq.number || seqIdx + 2);
@@ -91,22 +154,18 @@ MANDATORY ENTRY ALIGNMENT FOR SCENE ${seqNum}.1:
             : String(nextSeq.characters_in_focus || '');
 
         const nextFirstSceneText = firstNextScene
-            ? `\nAlready-Planned Opening Scene of Sequence ${nextSeqNum} (${firstNextScene.number || `${nextSeqNum}.1`}: "${firstNextScene.title || 'Untitled'}"):\n  - Opening Setting: ${firstNextScene.setting || 'Unspecified'}\n  - POV: ${firstNextScene.pov_character || 'Unspecified'} | Cast: ${formatSceneCharactersList(firstNextScene) || 'Unspecified'}\n  - Entrance Conditions: ${firstNextScene.entrance_conditions || 'Unspecified'}\n  - Planned Events: ${firstNextScene.scene_events || firstNextScene.objective || firstNextScene.description || ''}`
+            ? `\nAlready-Planned Opening Scene of Sequence ${nextSeqNum} (${firstNextScene.number || `${nextSeqNum}.1`}: "${scrub(String(firstNextScene.title || 'Untitled'))}"):\n  - Opening Setting: ${scrub(String(firstNextScene.setting || 'Unspecified'))}\n  - POV: ${firstNextScene.pov_character || 'Unspecified'} | Cast: ${formatSceneCharactersList(firstNextScene) || 'Unspecified'}\n  - Opening State: ${scrub(String(firstNextScene.entrance_conditions || 'Unspecified'))}\n  - Planned Events: ${scrub(String(firstNextScene.scene_events || firstNextScene.objective || firstNextScene.description || ''))}`
             : '';
 
-        nextSeqBlock = `<next_sequence_lookahead_and_boundary_guard>
-Upcoming Sequence ${nextSeqNum}: "${nextSeq.title || `Sequence ${nextSeqNum}`}" (${nextSeq.sequence_function || 'Next Sequence'})
-- Dramatic Question: ${nextSeq.dramatic_question || ''}
-- Sequence Objective: ${nextSeq.sequence_objective || ''}
-- Required Starting State for Sequence ${nextSeqNum}: ${nextSeq.starting_state || liveSeq.ending_hook || 'Starts immediately after this sequence ends.'}
+        upcomingSequenceBoundaryXml = `<upcoming_sequence_boundary>
+Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${nextSeqNum}`))}" (${nextSeq.sequence_function || 'Next Sequence'})
+- Dramatic Question: ${scrub(String(nextSeq.dramatic_question || ''))}
+- Sequence Objective: ${scrub(String(nextSeq.sequence_objective || ''))}
+- Required Starting State for Sequence ${nextSeqNum}: ${scrub(String(nextSeq.starting_state || liveSeq.ending_hook || 'Starts immediately after this sequence ends.'))}
 - Characters in Focus: ${nextFocus || 'Unspecified'}
-- Next Sequence Summary: ${nextSeq.description || ''}
-- Current Sequence Boundary Guard: ${liveSeq.next_sequence_boundary_guard || `Do NOT preempt events, destination arrivals, or primary character introductions reserved for Sequence ${nextSeqNum}.`}${nextFirstSceneText}
-
-CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
-1. STRICT ANTI-PREEMPTION: Scenes in Sequence ${seqNum} MUST NOT encroach upon, prematurely execute, spoil, or stage plot events, major encounters, or first-time character introductions belonging to Sequence ${nextSeqNum}.
-2. TERMINAL SCENE TARGET (Scene ${seqNum}.last): The final scene of Sequence ${seqNum} MUST maneuver the characters spatially, physically, and causally so that its ending setting and <exit_hook> deliver them cleanly to the exact starting location and premise required by Sequence ${nextSeqNum} (<starting_state>${firstNextScene ? ` / Scene ${nextSeqNum}.1` : ''}).
-</next_sequence_lookahead_and_boundary_guard>`;
+- Next Sequence Summary: ${scrub(String(nextSeq.description || ''))}
+- Boundary Guard: ${scrub(String(liveSeq.next_sequence_boundary_guard || `Reserve events, destination arrivals, and primary character introductions belonging to Sequence ${nextSeqNum}.`))}${nextFirstSceneText}
+</upcoming_sequence_boundary>`;
     }
 
     const charStatesObj = (storyState.character_states || {}) as Record<
@@ -117,11 +176,10 @@ CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
         .map(([k, cs]) => {
             if (!cs || typeof cs !== 'object') return null;
             const cName = String(cs.name || cs.character || k);
-            return `- ${cName}: Location: ${cs.location || 'Unspecified'} | Physical: ${cs.physical_state || 'Normal'} | Emotional: ${cs.emotional_state || 'Baseline'} | Tension: ${cs.unresolved_tension || 'None'}`;
+            return `- ${cName}: Location: ${scrub(String(cs.location || 'Unspecified'))} | Physical: ${scrub(String(cs.physical_state || 'Normal'))} | Emotional: ${scrub(String(cs.emotional_state || 'Baseline'))} | Tension: ${scrub(String(cs.unresolved_tension || 'None'))}`;
         })
         .filter(Boolean);
 
-    const fullCast = Array.isArray(storyState.cast) ? storyState.cast : [];
     const seqCastTokens = [
         ...(Array.isArray(liveSeq.characters_in_focus) ? liveSeq.characters_in_focus : []),
         ...(Array.isArray(liveSeq.characters) ? liveSeq.characters : []),
@@ -149,28 +207,47 @@ CRITICAL ANTI-PREEMPTION & TERMINAL HANDOFF MANDATE:
             : [];
     const scopedLedgerCast = matchedSeqCast.length > 0 ? matchedSeqCast : fullCast;
 
-    const ledgerText = formatContinuityLedgerForPrompt(storyState, {
-        sequence: seqNum,
-        scene: 1,
-        act: liveSeq.parent_act,
-        activeCast: scopedLedgerCast
-    });
+    const ledgerText = scrub(
+        formatContinuityLedgerForPrompt(storyState, {
+            sequence: seqNum,
+            scene: 1,
+            act: liveSeq.parent_act,
+            activeCast: scopedLedgerCast
+        })
+    );
 
-    const activeContinuityBlock = `<story_so_far_and_active_continuity>
-<story_so_far>
-${String(storyState.story_so_far || '').trim() || 'No prose drafted yet; starting from initial story bible baseline.'}
-</story_so_far>
+    const storySoFarXml = `<story_so_far>\n${
+        scrub(String(storyState.story_so_far || '').trim()) ||
+        'No prose drafted yet; starting from initial story bible baseline.'
+    }\n</story_so_far>`;
 
-<living_character_states>
-${charStateLines.length > 0 ? charStateLines.join('\n') : 'No updated character states recorded yet; baseline story bible status applies.'}
-</living_character_states>
+    const characterStatesXml = `<character_states>\n${
+        charStateLines.length > 0
+            ? charStateLines.join('\n')
+            : 'No updated character states recorded yet; baseline story bible status applies.'
+    }\n</character_states>`;
 
-<continuity_ledger>
-${ledgerText || 'No active continuity ledger items yet.'}
-</continuity_ledger>
-</story_so_far_and_active_continuity>`;
+    const continuityLedgerXml = `<continuity_ledger>\n${
+        ledgerText || 'No active continuity ledger items yet.'
+    }\n</continuity_ledger>`;
 
-    return `<sequence_boundary_and_continuity_context>\n${prevSeqBlock}\n\n${nextSeqBlock}\n\n${activeContinuityBlock}\n</sequence_boundary_and_continuity_context>`;
+    return {
+        storySoFarXml,
+        characterStatesXml,
+        continuityLedgerXml,
+        previousSequenceXml,
+        upcomingSequenceBoundaryXml
+    };
+}
+
+/** Compiles cross-sequence handoff, lookahead anti-preemption guard, and continuity context for Scene Planning. */
+export function buildScenePlannerContinuityBlock(
+    storyState: ContinuityStoryState = {},
+    seqIdx = 0,
+    liveSequence: Record<string, unknown> | null = null
+): string {
+    const parts = buildSceneContinuityParts(storyState, seqIdx, liveSequence);
+    return `<sequence_boundary_and_continuity_context>\n${parts.previousSequenceXml}\n\n${parts.upcomingSequenceBoundaryXml}\n\n${parts.storySoFarXml}\n\n${parts.characterStatesXml}\n\n${parts.continuityLedgerXml}\n</sequence_boundary_and_continuity_context>`;
 }
 
 /**

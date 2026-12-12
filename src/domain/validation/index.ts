@@ -5,4 +5,5 @@ export * from './structuralRepair';
 export * from './actCompletenessNormalizer';
 export * from './arcCompletenessNormalizer';
 export * from './sequenceCompletenessNormalizer';
+export * from './sceneCompletenessNormalizer';
 export * from './proseQuality';

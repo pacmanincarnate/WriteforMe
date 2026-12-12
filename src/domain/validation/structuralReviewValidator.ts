@@ -6,12 +6,11 @@
 import type { CastMember, Story } from '@/types';
 import type { SlopConfig } from '@/types/slop';
 import {
-    ensureCharacter,
     formActCount,
-    formOf,
-    resolveCharacter
+    formOf
 } from '@/domain/story';
 import { validateSequenceStructuralOutput } from './sequenceStructuralValidator';
+import { validateSceneStructuralOutput } from './sceneStructuralValidator';
 import { validateWritingAgentOutput } from './writingOutputValidator';
 
 export interface StructuralValidationResult {
@@ -220,151 +219,16 @@ export function validateStructuralOutput(
             errors
         });
     } else if (tierName === 'Scene Agent' || tierName === 'Scene Roster Agent') {
-        const scenes = (
-            Array.isArray(dataObj.scenes)
-                ? dataObj.scenes
-                : Array.isArray(parsedData)
-                  ? parsedData
-                  : []
-        ) as Array<Record<string, unknown>>;
-        const minScenes =
-            context.length_floor !== undefined && context.length_floor !== null
-                ? context.length_floor
-                : context.generation_ranges && context.generation_ranges.scenes_per_sequence
-                  ? context.generation_ranges.scenes_per_sequence.min || 3
-                  : 3;
-        if (!Array.isArray(scenes) || scenes.length < minScenes) {
-            errors.push(
-                `${tierName}: Generated ${scenes.length || 0} scenes (minimum ${minScenes} required)`
-            );
-        }
-
-        const validCast = new Set<string>();
-        const validCastNames: string[] = [];
-        (context.cast || []).forEach((c) => {
-            if (c.id) validCast.add(String(c.id).trim().toLowerCase());
-            if (c.name) {
-                const nameStr = String(c.name).trim().toLowerCase();
-                validCast.add(nameStr);
-                validCastNames.push(nameStr);
-                const parts = nameStr.split(/\s+/);
-                if (parts.length > 1 && parts[0].length >= 2) {
-                    validCast.add(parts[0]);
-                }
-            }
+        validateSceneStructuralOutput({
+            tierName,
+            parsedData,
+            dataObj,
+            context: context as ValidationContext & {
+                cast?: CastMember[];
+                story?: Partial<Story> | null;
+            },
+            errors
         });
-
-        scenes.forEach((sc) => {
-            const briefs = (sc.new_character_briefs || []) as CastMember[];
-            briefs.forEach((cb) => {
-                if (cb.id) validCast.add(String(cb.id).trim().toLowerCase());
-                if (cb.name) {
-                    const nameStr = String(cb.name).trim().toLowerCase();
-                    validCast.add(nameStr);
-                    validCastNames.push(nameStr);
-                    const parts = nameStr.split(/\s+/);
-                    if (parts.length > 1 && parts[0].length >= 2) {
-                        validCast.add(parts[0]);
-                    }
-                }
-            });
-        });
-
-        for (let i = 0; i < scenes.length; i++) {
-            const sc = scenes[i];
-            const valShift = sc.value_shift as { start_state?: string; end_state?: string } | undefined;
-            const rawType = String(sc.scene_type || sc.type || '').toUpperCase();
-            if (
-                tierName === 'Scene Agent' &&
-                (!valShift || !valShift.start_state || !valShift.end_state)
-            ) {
-                errors.push(`${tierName}: Scene ${sc.number || i + 1} has missing value shift`);
-            } else if (
-                valShift &&
-                valShift.start_state &&
-                valShift.start_state === valShift.end_state
-            ) {
-                if (!rawType.includes('SEQUEL') && !rawType.includes('REACTIVE')) {
-                    errors.push(`${tierName}: Scene ${sc.number || i + 1} has flat value shift`);
-                }
-            }
-            if (
-                !rawType ||
-                (!rawType.includes('PROACTIVE') &&
-                    !rawType.includes('REACTIVE') &&
-                    !rawType.includes('SCENE') &&
-                    !rawType.includes('SEQUEL'))
-            ) {
-                errors.push(
-                    `${tierName}: Scene ${sc.number || i + 1} missing valid scene_type (PROACTIVE/REACTIVE)`
-                );
-            }
-            const presentList = (
-                Array.isArray(sc.characters_present) && sc.characters_present.length
-                    ? sc.characters_present
-                    : sc.cast_ids || []
-            ) as unknown[];
-            if (validCast.size > 0 && Array.isArray(presentList)) {
-                const allCastForValidation: CastMember[] = [...(context.cast || [])];
-                ((sc.new_character_briefs || []) as CastMember[]).forEach((cb) =>
-                    allCastForValidation.push(cb)
-                );
-
-                for (const cid of presentList) {
-                    const cleanCid = String(cid || '').trim();
-                    if (!cleanCid) continue;
-                    const cleanCidLower = cleanCid.toLowerCase();
-
-                    const resolved = resolveCharacter(cleanCid, allCastForValidation);
-                    const inSet = validCast.has(cleanCidLower);
-                    const matchedPartial = validCastNames.some(
-                        (name) => name.includes(cleanCidLower) || cleanCidLower.includes(name)
-                    );
-
-                    if (!resolved && !inSet && !matchedPartial) {
-                        if (
-                            cleanCid.length >= 2 &&
-                            !cleanCid.startsWith('null') &&
-                            !cleanCid.startsWith('undefined')
-                        ) {
-                            const newChar = ensureCharacter(
-                                cleanCid,
-                                context.cast || allCastForValidation
-                            );
-                            if (newChar) {
-                                allCastForValidation.push(newChar);
-                                validCast.add(cleanCidLower);
-                                validCastNames.push(cleanCidLower);
-                                continue;
-                            }
-                        }
-                        errors.push(
-                            `${tierName}: Scene ${sc.number || i + 1} references unknown character "${cid}"`
-                        );
-                    }
-                }
-            }
-        }
-
-        let consecutiveSolo = 0;
-        for (let i = 0; i < scenes.length; i++) {
-            const sc = scenes[i];
-            const presentList = (
-                Array.isArray(sc.characters_present) && sc.characters_present.length
-                    ? sc.characters_present
-                    : sc.cast_ids || []
-            ) as unknown[];
-            if (presentList.length <= 1) {
-                consecutiveSolo++;
-                if (consecutiveSolo > 2) {
-                    errors.push(
-                        `${tierName}: Protagonist is isolated for more than two consecutive scenes (Scene ${sc.number || i + 1} is the ${consecutiveSolo}th consecutive solo scene). You must create an opportunity for character interaction at least every two scenes.`
-                    );
-                }
-            } else {
-                consecutiveSolo = 0;
-            }
-        }
     } else if (tierName === 'Writing Agent') {
         validateWritingAgentOutput(dataObj, parsedData, context, errors, warnings);
     }

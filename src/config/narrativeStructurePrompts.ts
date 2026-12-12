@@ -349,6 +349,28 @@ ${seqDef.prompt}
 }
 
 /**
+ * Concise structural `<active_act_function>` and `<active_sequence_craft>` blocks for the
+ * Scene Agent (omits prose-level essays and negative pitfall framing).
+ */
+export function formatScenePlannerActAndSequenceXml(
+    actDef: NarrativeActDefinition,
+    seqDef: NarrativeSequenceDefinition
+): string {
+    return `<active_act_function>
+Act ${actDef.actNumber}: ${actDef.title} (${actDef.sequenceScope})
+Primary Job: ${actDef.primaryJob}
+Pacing & Stakes Rule: ${actDef.pacingStakesRule}
+Overview: ${actDef.context}
+</active_act_function>
+
+<active_sequence_craft>
+Sequence Craft (${seqDef.title})
+Focus: ${seqDef.context}
+Key Craft Elevation: ${seqDef.keyCraftElevation}
+</active_sequence_craft>`;
+}
+
+/**
  * Concise 3-4 line `<story_position>` condensation for the Writer and Style Polish passes
  * (<= 750 chars), keeping full act/sequence essays reserved for upstream Planners.
  */

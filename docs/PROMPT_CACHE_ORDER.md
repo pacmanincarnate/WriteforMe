@@ -39,7 +39,7 @@ anything is sent or logged, in the two places every prompt passes through
 - **OpenAI, Gemini, DeepSeek, nano-GPT, KoboldCPP** cache by matching the start of the prompt by
   themselves. They are not told anything; they benefit from the order alone.
 
-Any other prompt builder can use the same mark: put `CACHE_POINT` where the repeated part ends.
+Any other prompt builder can use the same mark: put `CACHE_POINT` where the repeated part ends. Both the Sequence Agent (`SEQUENCE_SECTION_TIERS` in `src/domain/story/sequencePromptContext.ts`) and the Scene Agent (`SCENE_SECTION_TIERS` in `src/domain/story/scenePromptContext.ts` — opening with Stage 1 story foundation: `<overall_story_information>`, `<story_boundaries>`, `<genre_classification>`, `<tone_and_atmosphere>`, `<world_primer>`, `<narrative_threads>`, `<scene_styles_catalog>`) also place `CACHE_POINT` at the end of their shared context so Generator, Reviewer, and Structural Surgical Editor reuse the same cached prefix letter for letter.
 
 ## Prompts without a mark
 

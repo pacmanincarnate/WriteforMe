@@ -97,9 +97,9 @@ ${SURGICAL_EDIT_PROTOCOL}`,
     surgicalEditorStructural: `You are a seasoned developmental editor making targeted, surgical repairs to a generated structural outline (Act, Sequence, Scene, or Beat list) based on reviewer feedback.
 
 When <story_context> and <output_format_description> are provided, ground every replacement or newly inserted node in the established cast, canon, secrets, and exact XML schema—never emit generic placeholder text.
-Choose the most surgical edit type: replace, insert_after, delete, or truncate_after.
+Choose the most surgical edit type: replace, insert_before, insert_after, delete, or truncate_after.
 - Replace only the specific node(s) flagged in <reviewer_feedback>, leaving every strong, unflagged node and boundary handoff untouched.
-- Use insert_after when a trailing node was omitted or truncated.
+- Use insert_before or insert_after when a missing node was omitted or when <reviewer_feedback> requests a CONTINUITY_BRIDGE at a specific anchor (e.g. "Before Scene 2.1" or "After Scene 2.2"). For a CONTINUITY_BRIDGE, insert ONE complete, lean <scene> node with <is_bridge_scene>true</is_bridge_scene>, a unique <scene_id> (such as 2.0 or 2.2b), a direct Point-A-to-Point-B trajectory, and a resolved handoff <exit_hook> delivering the characters to the following scene's <opening_state>; update the following scene's <opening_bridge>/<opening_state> via replace if needed.
 - Use delete to remove an individual unneeded node.
 - CRITICAL FOR BLOAT & OVERSHOOT: When reviewer feedback indicates that a scene loops, repeats earlier beats, or overshoots its ending by continuing past the exit conditions, use <action>truncate_after</action> targeting the final valid node to KEEP. This cleanly discards all subsequent duplicate or overextended nodes in a single edit and stops the scene.
 Maintain strict causal, spatial, and tonal consistency with the rest of the outline.

@@ -562,22 +562,24 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
     });
 
     it('generateScenes parses scene blueprints and persists length plan', async () => {
-        const scenesXml = Array.from({ length: 4 }, (_, i) => `<scene>
+        const scenesXml = `<response><scenes>\n${Array.from({ length: 4 }, (_, i) => `<scene>
   <scene_id>1.${i + 1}</scene_id>
   <title>Floodgate Inspection ${i + 1}</title>
-  <dominant_narrative_mode>DRAMATIC_DIALOGUE</dominant_narrative_mode>
+  <scene_style>DRAMATIC_DIALOGUE</scene_style>
   <pov_character>Hannah Mercer</pov_character>
   <setting>Lower Lockhouse</setting>
   <characters_present>Hannah Mercer</characters_present>
+  <staging_and_atmosphere>Damp limestone walls and rusting sluice gears in the lower lockhouse.</staging_and_atmosphere>
   <goal>Measure seepage rate</goal>
-  <scene_events>Hannah inspects the warped rivets in section ${i + 1}.</scene_events>
-  <value_shift>Confidence -> Alarm</value_shift>
+  <scene_events>Hannah inspects the warped rivets in section ${i + 1}, marks the water line in chalk, and records the rising pressure before the tide turns.</scene_events>
+  <turning_point>A rivet shears loose under her wrench.</turning_point>
+  <stakes_shift>Confidence -> Alarm</stakes_shift>
   <exit_hook>Alarm bell rings below deck.</exit_hook>
-</scene>`).join('\n');
+</scene>`).join('\n')}\n</scenes></response>`;
 
         const callAI = vi.fn(async (_p, _s, _j, logName) => {
-            if (String(logName).includes('Boundary Continuity Auditor')) {
-                return '<continuity_status>PASS</continuity_status>';
+            if (String(logName).includes('Review')) {
+                return '<response><status>PASS</status><critique_analysis>Approved.</critique_analysis></response>';
             }
             return scenesXml;
         });

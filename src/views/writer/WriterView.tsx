@@ -81,10 +81,11 @@ function buildDraftFromScene(sc: WriterSceneRecord): SceneBlueprintDraft {
         scene_pacing_tempo: sc.scene_pacing_tempo || '',
         character_voice_directives: sc.character_voice_directives || '',
         epistemic_friction_level: sc.epistemic_friction_level || '',
-        activation_contexts_text: Array.isArray(sc.activation_contexts)
-            ? sc.activation_contexts.join(', ')
-            : sc.activation_contexts || '',
         target_epistemic_deltas: deltas,
+        active_thread_ids_text: Array.isArray(sc.active_thread_ids)
+            ? sc.active_thread_ids.join(', ')
+            : '',
+        thread_weaving_notes: sc.thread_weaving_notes || '',
         plot_commitments: commitments,
         relationship_changes: rels
     };

@@ -30,9 +30,10 @@
     };
 
     const planScenes = (prompt, systemPrompt) => {
-        const template = (systemPrompt.match(/<scene>[\s\S]*?<\/scene>/) || [''])[0];
+        const tpl = lastFormatTemplate(prompt) || lastFormatTemplate(systemPrompt);
+        const template = (tpl.match(/<scene>[\s\S]*?<\/scene>/) || [''])[0];
         const count = Number((prompt.match(/Plan approximately (\d+)/) || [])[1] || 3);
-        const seq = Number((prompt.match(/Blueprints for Sequence (\d+)/) || [])[1] || 1);
+        const seq = Number((prompt.match(/for Sequence (\d+)/) || [])[1] || 1);
         const cast = [...prompt.matchAll(/^- ([^(\n]+?) \(/gm)].map((m) => m[1].trim());
         const pov = cast[0] || 'Protagonist';
         const scenes = [];
@@ -40,13 +41,23 @@
             scenes.push(template
                 .replace(/<scene_id>[\s\S]*?<\/scene_id>/, `<scene_id>${seq}.${i}</scene_id>`)
                 .replace(/<title>[\s\S]*?<\/title>/, `<title>Mock Scene ${seq}.${i}</title>`)
+                .replace(/<scene_type>[\s\S]*?<\/scene_type>/, `<scene_type>${i % 2 ? 'PROACTIVE' : 'REACTIVE'}</scene_type>`)
+                .replace(/<scene_style>[\s\S]*?<\/scene_style>/, `<scene_style>${i % 2 ? 'RELATIONAL' : 'REFLECTION'}</scene_style>`)
+                .replace(/<dominant_narrative_mode>[\s\S]*?<\/dominant_narrative_mode>/, `<dominant_narrative_mode>${i % 2 ? 'RELATIONAL' : 'REFLECTION'}</dominant_narrative_mode>`)
                 .replace(/<pov_character>[\s\S]*?<\/pov_character>/, `<pov_character>${pov}</pov_character>`)
                 .replace(/<characters_present>[\s\S]*?<\/characters_present>/, `<characters_present>${cast.slice(0, 2).join(', ') || pov}</characters_present>`)
-                .replace(/<dominant_narrative_mode>[\s\S]*?<\/dominant_narrative_mode>/, `<dominant_narrative_mode>${i % 2 ? 'RELATIONAL' : 'REFLECTION'}</dominant_narrative_mode>`)
-                .replace(/<epistemic_friction_level>[\s\S]*?<\/epistemic_friction_level>/, '<epistemic_friction_level>LOW</epistemic_friction_level>')
-                .replace(/<target_epistemic_deltas>[\s\S]*?<\/target_epistemic_deltas>/, '<target_epistemic_deltas></target_epistemic_deltas>'));
+                .replace(/<setting>[\s\S]*?<\/setting>/, `<setting>Oakhaven Harbor Quay, Sequence ${seq}</setting>`)
+                .replace(/<staging_and_atmosphere>[\s\S]*?<\/staging_and_atmosphere>/, `<staging_and_atmosphere>Salt wind sweeps across the wet timber quay where harbor lanterns swing above stacked crates and ledger benches.</staging_and_atmosphere>`)
+                .replace(/<goal>[\s\S]*?<\/goal>/, `<goal>Verify the manifest discrepancy before the tide shifts.</goal>`)
+                .replace(/<scene_events>[\s\S]*?<\/scene_events>/, `<scene_events>${pov} arrives at the harbor bench, tests the locked manifest drawer against rising suspicion, and uncovers a smudged tally mark that forces an immediate change of plan before exiting.</scene_events>`)
+                .replace(/<turning_point>[\s\S]*?<\/turning_point>/, `<turning_point>${pov} spots the freshly scraped seal wax on the ledger edge.</turning_point>`)
+                .replace(/<stakes_shift>[\s\S]*?<\/stakes_shift>/, `<stakes_shift>Guarded routine -> Open suspicion</stakes_shift>`)
+                .replace(/<scene_dynamics>[\s\S]*?<\/scene_dynamics>/, `<scene_dynamics>Subtextual Evasion, Environmental Friction</scene_dynamics>`)
+                .replace(/<secret_tension>[\s\S]*?<\/secret_tension>/, '<secret_tension>LOW</secret_tension>')
+                .replace(/<knowledge_shifts>[\s\S]*?<\/knowledge_shifts>/, '<knowledge_shifts></knowledge_shifts>')
+                .replace(/<exit_hook>[\s\S]*?<\/exit_hook>/, `<exit_hook>Steps echo along the pier toward Scene ${seq}.${i + 1}.</exit_hook>`));
         }
-        return scenes.join('\n');
+        return `<response>\n  <scenes>\n${scenes.join('\n')}\n  </scenes>\n</response>`;
     };
 
     const planSequences = (prompt, systemPrompt) => {
@@ -116,7 +127,7 @@
         if (/^Scene Boundary Continuity Auditor/.test(name)) return '<continuity_status>PASS</continuity_status>';
         if (/^Surgical Editor/.test(name)) return '<edits></edits>';
         if (/^Archivist/.test(name)) return '{}';
-        if (/^Scene Planner/.test(name)) return planScenes(p, sys);
+        if (/^Scene (?:Planner|Agent)/.test(name)) return planScenes(p, sys);
         if (/^Sequence Agent/.test(name)) return planSequences(p, sys);
         if (/^Writing Agent/.test(name) || /<prose_text>/.test(lastFormatTemplate(p))) return writeProse(p);
         if (isJson) return '{}';

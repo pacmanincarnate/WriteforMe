@@ -93,7 +93,11 @@ export function BlueprintContinuityEditPlans({
                                                                                           ? {
                                                                                                 ...it,
                                                                                                 exact_terms:
-                                                                                                    e.target.value
+                                                                                                    e.target.value,
+                                                                                                ...(typeof (it as Record<string, unknown>).cover === 'string' &&
+                                                                                                (it as Record<string, unknown>).cover === it.exact_terms
+                                                                                                    ? { cover: e.target.value }
+                                                                                                    : {})
                                                                                             }
                                                                                           : it
                                                                                   )

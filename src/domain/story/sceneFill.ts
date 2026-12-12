@@ -8,7 +8,7 @@
 import { decodeXmlEntities, escapeXml, extractTag } from '@/utils';
 import { isSceneUnplanned } from './board';
 import { formOf, formSequences } from './form';
-import { formatSceneCraftXml } from './formPrompt';
+import { formatScenePlannerCraftXml } from './formPrompt';
 import { applySceneBlueprintUpdate } from './sceneEditing';
 import type { SceneEditableStory } from './beatEditing';
 import { getAuthorNoteXml } from './storyStyleBlocks';
@@ -28,9 +28,19 @@ export const SCENE_FILL_FIELDS = [
     'scene_events',
     'goal',
     'atmospheric_overview',
+    'micro_conflict_and_tactic',
+    'the_hinge_moment',
     'value_shift',
     'exit_hook'
 ] as const;
+
+const SCENE_FILL_TAG_ALIASES: Readonly<Record<string, string[]>> = {
+    transition_jump: ['opening_bridge', 'transition_jump'],
+    atmospheric_overview: ['staging_and_atmosphere', 'atmospheric_overview'],
+    micro_conflict_and_tactic: ['immediate_friction', 'micro_conflict_and_tactic'],
+    the_hinge_moment: ['turning_point', 'the_hinge_moment'],
+    value_shift: ['stakes_shift', 'value_shift']
+};
 
 /** Sequence indexes that hold a scene with a title and no plan, with how many each holds. */
 export function unplannedSceneCounts(story: object | null | undefined): Map<number, number> {
@@ -87,7 +97,7 @@ ${getAuthorNoteXml(s)}
 ${cast}
 </cast_roster>
 
-${formatSceneCraftXml(form, seqIdx, sequences, sequence)}
+${formatScenePlannerCraftXml(form, seqIdx, sequences, sequence)}
 
 <sequence number="${number}">
 ${line('title', sequence?.title || beat?.title)}${line('description', sequence?.description || beat?.guidance)}${line('dramatic_question', sequence?.dramatic_question)}${line('sequence_climax', sequence?.sequence_climax)}${line('ending_hook', sequence?.ending_hook)}</sequence>
@@ -119,7 +129,12 @@ export function parseSceneFill(reply: string): Map<string, Record<string, string
     for (const [, number, body] of blocks) {
         const fields: Record<string, string> = {};
         for (const field of SCENE_FILL_FIELDS) {
-            const value = fieldOf(body, field);
+            const tagsToTry = SCENE_FILL_TAG_ALIASES[field] || [field];
+            let value = '';
+            for (const t of tagsToTry) {
+                value = fieldOf(body, t);
+                if (value) break;
+            }
             if (value) fields[field] = value;
         }
         if (fields.scene_events) fills.set(number.trim(), fields);

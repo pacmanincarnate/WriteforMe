@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NARRATIVE_MODES } from '@/config';
+import { computeSequenceLengthPlan } from '@/domain/story';
+import { buildSceneSharedContext } from '@/domain/story/scenePromptContext';
 import { buildProseContext, type CallAiFn, type PipelineRuntimeContext, type PipelineStory } from '@/pipeline';
 import { checkSceneForSecretLeaks, parseSecretLeaks, unrevealedSecretsAt } from '@/pipeline/secretLeak';
 import {
@@ -113,6 +116,68 @@ describe('secret privacy: the character state block', () => {
         const block = compileActiveState(story as never, { sequence: 1, characters_present: ['Mara Quillon'] }, [], { sequence: 1 });
         expect(String(block)).not.toContain(SENTINEL);
         expect(String(block)).toContain('Afraid.');
+    });
+});
+
+describe('secret privacy: the Scene Agent prompt', () => {
+    it('never leaks an unrevealed secret before its reveal sequence, and exposes it only on the reveal sequence', () => {
+        const story = {
+            id: 'sec-scene-1',
+            concept: 'Harbor audit.',
+            cast: [
+                { id: 'C1', name: 'Tom Reyes', role: 'Clerk' },
+                { id: 'C2', name: 'Mara Quillon', role: 'Inspector', core_flaw: 'Withholds trust' }
+            ],
+            relationships: {
+                'Mara Quillon->Tom Reyes': { current: 'Guarded', hidden_tension: REWORDED, trust_level: 3 }
+            },
+            acts: [{ number: 1, title: 'Harbor', act_mandate: `Inspect docks. ${TRUTH}` }],
+            sequences: [
+                { number: 1, parent_act: 1, title: 'Arrivals', description: `Routine tally. ${REWORDED}` },
+                { number: 2, parent_act: 1, title: 'Next Seq', description: `Deepening audit. ${TRUTH}` },
+                { number: 3, parent_act: 1, title: 'Reveal Seq', description: 'The ledger comes to light.' }
+            ],
+            secret_vault: [
+                {
+                    id: 'SEC1',
+                    status: 'hidden',
+                    truth: TRUTH,
+                    title: 'The Forged Ledger',
+                    public_cover_story: 'Water damage ruined the night tally.',
+                    known_by: ['Mara Quillon'],
+                    concealed_from: ['Tom Reyes'],
+                    reveal_anchor: { act_number: 1, sequence_number: 3 },
+                    clue_schedule: [
+                        { sequence_number: 1, behavioral_directive: 'Ink smudge on cuff', benign_reason: 'Refilled pen' }
+                    ]
+                }
+            ]
+        };
+        const preRevealPrompt = buildSceneSharedContext({
+            story: story as never,
+            seqIdx: 0,
+            currentSequence: story.sequences[0] as never,
+            currentSeqNum: 1,
+            allNarrativeModes: NARRATIVE_MODES,
+            lengthPlan: computeSequenceLengthPlan(story as never, 0),
+            sequenceLoreBlock: ''
+        });
+        expect(preRevealPrompt).not.toContain(SENTINEL);
+        expect(preRevealPrompt).not.toContain('The Forged Ledger');
+        expect(preRevealPrompt).toContain('<active_cover_realities>');
+        expect(preRevealPrompt).toContain('Ink smudge on cuff');
+
+        const revealPrompt = buildSceneSharedContext({
+            story: story as never,
+            seqIdx: 2,
+            currentSequence: story.sequences[2] as never,
+            currentSeqNum: 3,
+            allNarrativeModes: NARRATIVE_MODES,
+            lengthPlan: computeSequenceLengthPlan(story as never, 2),
+            sequenceLoreBlock: ''
+        });
+        expect(revealPrompt).toContain('<reveals_due_now>');
+        expect(revealPrompt).toContain(SENTINEL);
     });
 });
 

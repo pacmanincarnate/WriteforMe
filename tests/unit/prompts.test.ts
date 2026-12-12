@@ -9,11 +9,12 @@ import {
     getSurgicalPromptForMode,
     stripNarrativeLensSchemaLine
 } from '@/prompts';
+import { requiredTagsOf } from '@/prompts/overrides';
 
 describe('Prompt Registry & Protocol Builders', () => {
-    it('exports all 62 canonical prompt keys with non-empty strings', () => {
+    it('exports all 63 canonical prompt keys with non-empty strings', () => {
         const keys = Object.keys(PROMPTS);
-        expect(keys).toHaveLength(62);
+        expect(keys).toHaveLength(63);
         for (const key of keys) {
             const val = PROMPTS[key as keyof typeof PROMPTS];
             expect(typeof val).toBe('string');
@@ -31,12 +32,14 @@ describe('Prompt Registry & Protocol Builders', () => {
         expect(PROMPTS.sequencePlanner).toBe(PROMPTS.sequenceAgent);
         expect(PROMPTS.sceneRosterPlanner).toBe(PROMPTS.scenePlannerAgent);
         expect(PROMPTS.sceneRosterAgent).toBe(PROMPTS.scenePlannerAgent);
-        expect(PROMPTS.sceneRosterReview).toBe(PROMPTS.sequenceReview);
+        expect(PROMPTS.sceneRosterReview).toBe(PROMPTS.sceneReview);
         expect(PROMPTS.sceneExpanderAgent).toBe(PROMPTS.scenePlannerAgent);
-        expect(PROMPTS.sceneExpanderReview).toBe(PROMPTS.sequenceReview);
+        expect(PROMPTS.sceneExpanderReview).toBe(PROMPTS.sceneReview);
         expect(PROMPTS.surgicalEditorSceneExpansion).toBe(PROMPTS.surgicalEditorStructural);
         expect(PROMPTS.surgicalMRUChoreographer).toBe(PROMPTS.surgicalEditorStructural);
         expect(PROMPTS.editorialInvestigatorAgent).toBe(PROMPTS.editorialTribunalAgent);
+        expect(requiredTagsOf(PROMPTS.scenePlannerAgent)).toEqual([]);
+        expect(requiredTagsOf(PROMPTS.sceneReview)).toEqual([]);
 
         const proseSys = buildWritingSystemPrompt({ isAudioDrama: false });
         const dramaSys = buildWritingSystemPrompt({ isAudioDrama: true });
@@ -74,6 +77,8 @@ describe('Prompt Registry & Protocol Builders', () => {
         expect(PROMPTS.styleAndSensoryPolish).toContain('<scene_style>');
         expect(PROMPTS.scenePlannerAgent).toContain('<active_act_function>');
         expect(PROMPTS.scenePlannerAgent).toContain('<active_sequence_craft>');
+        expect(PROMPTS.sceneReview).toContain('<active_act_function>');
+        expect(PROMPTS.sceneReview).toContain('<active_sequence_craft>');
         expect(PROMPTS.actAgent).toContain('<act_function_craft_guide>');
         expect(PROMPTS.actReview).toContain('<act_function_craft_guide>');
         expect(PROMPTS.sequenceAgent).toContain('<sequence_form_guide>');

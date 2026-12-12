@@ -251,6 +251,7 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                     tierName !== 'Act Agent' &&
                     tierName !== 'Act Planner' &&
                     tierName !== 'Sequence Agent' &&
+                    tierName !== 'Scene Agent' &&
                     innerIssues.some((i) => i.severity === 'CRITICAL')
                 ) {
                     console.log('Critical issue encountered, aborting inner loop.');

@@ -7,6 +7,7 @@ import {
     NARRATIVE_ACTS,
     NARRATIVE_SEQUENCES,
     formatActiveActAndSequenceXml,
+    formatScenePlannerActAndSequenceXml,
     resolveNarrativeActForSequence,
     resolveNarrativeSequenceForIndex,
     type NarrativeActDefinition,
@@ -233,4 +234,26 @@ export function formatSceneCraftXml(
     if (form.craft === 'plain') return formatPlainSceneCraftXml(form, seqIdx, sequence, scenePos);
     const craft = sceneCraftFor(form, seqIdx, sequences, sequence);
     return formatActiveActAndSequenceXml(craft.act, craft.sequence, scenePos);
+}
+
+/** Concise `<active_act_function>` and `<active_sequence_craft>` (or `<active_sequence_function>` for plain forms) for Scene Agent. */
+export function formatScenePlannerCraftXml(
+    form: StoryForm,
+    seqIdx: number,
+    sequences?: ReadonlyArray<SequenceRecord> | null,
+    sequence?: SequenceRecord | null
+): string {
+    if (form.craft === 'plain') return formatPlainSceneCraftXml(form, seqIdx, sequence);
+    const craft = sceneCraftFor(form, seqIdx, sequences, sequence);
+    return formatScenePlannerActAndSequenceXml(craft.act, craft.sequence);
+}
+
+/** Returns `<author_fixed_point>` when a sequence has an author-pinned event, or empty string. */
+export function formatSequenceFixedPointXml(form: StoryForm, seqNumber: number): string {
+    const pinned = formSequence(form, seqNumber)?.pinned?.trim();
+    if (!pinned) return '';
+    return `<author_fixed_point>
+The author pinned this specific event for Sequence ${seqNumber}: ${pinned}
+Stage it directly in one of this sequence's scenes as written, with earlier scenes earning its setup and later scenes honoring its fallout.
+</author_fixed_point>`;
 }

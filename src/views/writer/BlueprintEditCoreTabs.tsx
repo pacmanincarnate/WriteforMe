@@ -71,7 +71,7 @@ export function BlueprintEditCoreTabs({
                             </div>
                             <div className="space-y-1">
                                 <label className="text-[0.6875rem] font-mono font-bold uppercase text-ink-500">
-                                    Transition Jump
+                                    Opening Bridge
                                 </label>
                                 <input
                                     type="text"
@@ -123,7 +123,7 @@ export function BlueprintEditCoreTabs({
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                        Value Shift — Start State
+                                        Stakes Shift — Start State
                                     </label>
                                     <input
                                         type="text"
@@ -139,7 +139,7 @@ export function BlueprintEditCoreTabs({
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                        Value Shift — End State
+                                        Stakes Shift — End State
                                     </label>
                                     <input
                                         type="text"
@@ -169,6 +169,38 @@ export function BlueprintEditCoreTabs({
                                         placeholder="The lingering turn or unresolved cliffhanger launching the next scene..."
                                     />
                                 </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-mono font-bold uppercase text-ink-600">
+                                        Active Thread IDs (Comma-separated)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={sceneBlueprintDraft.active_thread_ids_text}
+                                        onChange={(e) =>
+                                            setSceneBlueprintDraft((prev) =>
+                                                prev ? { ...prev, active_thread_ids_text: e.target.value } : prev
+                                            )
+                                        }
+                                        className="w-full bg-inset border border-edge-strong rounded-xl px-3 py-2 text-sm text-ink-900 focus:border-gold outline-none"
+                                        placeholder="T1, T2..."
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-mono font-bold uppercase text-ink-600">
+                                        Thread Collision
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={sceneBlueprintDraft.thread_weaving_notes}
+                                        onChange={(e) =>
+                                            setSceneBlueprintDraft((prev) =>
+                                                prev ? { ...prev, thread_weaving_notes: e.target.value } : prev
+                                            )
+                                        }
+                                        className="w-full bg-inset border border-edge-strong rounded-xl px-3 py-2 text-sm text-ink-900 focus:border-gold outline-none"
+                                        placeholder="How competing threads cross-pressure one another..."
+                                    />
+                                </div>
                             </div>
                         )}
 
@@ -176,7 +208,7 @@ export function BlueprintEditCoreTabs({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                        Surface Activity (Physical Action)
+                                        Physical Activity
                                     </label>
                                     <textarea
                                         value={sceneBlueprintDraft.surface_activity}
@@ -192,7 +224,7 @@ export function BlueprintEditCoreTabs({
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-gold-ink">
-                                        The Hinge Moment (Turning Point)
+                                        Turning Point
                                     </label>
                                     <textarea
                                         value={sceneBlueprintDraft.the_hinge_moment}
@@ -208,7 +240,7 @@ export function BlueprintEditCoreTabs({
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                        POV / Main Character&apos;s Heart
+                                        POV Inner Tension
                                     </label>
                                     <textarea
                                         value={sceneBlueprintDraft.main_character_heart}
@@ -224,7 +256,7 @@ export function BlueprintEditCoreTabs({
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                        Counterpart&apos;s Heart
+                                        Counterpart&apos;s Observable Pressure
                                     </label>
                                     <textarea
                                         value={sceneBlueprintDraft.other_character_heart}
@@ -245,7 +277,7 @@ export function BlueprintEditCoreTabs({
                             <div className="space-y-4">
                                 <div className="space-y-1.5">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                        Atmospheric Overview
+                                        Staging &amp; Atmosphere
                                     </label>
                                     <textarea
                                         value={sceneBlueprintDraft.atmospheric_overview}
@@ -256,12 +288,12 @@ export function BlueprintEditCoreTabs({
                                         }
                                         rows={4}
                                         className="w-full bg-inset border border-edge-strong rounded-xl p-3 text-sm text-ink-900 focus:border-gold outline-none font-serif leading-relaxed"
-                                        placeholder="Rich environmental atmosphere, lighting, spatial mood..."
+                                        placeholder="Spatial layout, usable props/obstacles, ambient life, and mood..."
                                     />
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-xs font-mono font-bold uppercase text-ink-600 block">
-                                        Modality Hand (Click to toggle)
+                                        Scene Dynamics (Click to toggle)
                                     </label>
                                     <div className="flex flex-wrap gap-1.5 bg-inset p-3 rounded-xl border border-edge-strong">
                                         {allModalityNames.map((modName, mIdx) => {
@@ -300,7 +332,7 @@ export function BlueprintEditCoreTabs({
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-1.5">
                                         <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                            Entrance Conditions
+                                            Opening State
                                         </label>
                                         <textarea
                                             value={sceneBlueprintDraft.entrance_conditions}
@@ -316,7 +348,7 @@ export function BlueprintEditCoreTabs({
                                     </div>
                                     <div className="space-y-1.5">
                                         <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                            Exit Conditions
+                                            Closing State
                                         </label>
                                         <textarea
                                             value={sceneBlueprintDraft.exit_conditions}
@@ -332,7 +364,7 @@ export function BlueprintEditCoreTabs({
                                     </div>
                                     <div className="space-y-1.5">
                                         <label className="text-xs font-mono font-bold uppercase text-ink-600">
-                                            Micro-Conflict & Tactic
+                                            Immediate Friction
                                         </label>
                                         <textarea
                                             value={sceneBlueprintDraft.micro_conflict_and_tactic}

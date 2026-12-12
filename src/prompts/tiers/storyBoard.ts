@@ -20,11 +20,13 @@ Return only this, with one <scene> for each scene marked fill="true":
 <scene number="the scene's number exactly as given">
   <setting>Where and when, in one line.</setting>
   <characters_present>Names from the cast roster, separated by commas.</characters_present>
-  <transition_jump>How this scene picks up from the one before it, in one line.</transition_jump>
-  <scene_events>One paragraph of 100 to 180 words: what actually happens, in order, as concrete actions.</scene_events>
+  <opening_bridge>How this scene picks up from the one before it, in one line.</opening_bridge>
+  <staging_and_atmosphere>The spatial layout, mood, and sensory world of the scene in 2–3 sentences.</staging_and_atmosphere>
   <goal>What the point-of-view character is trying to get in this scene, in one sentence.</goal>
-  <atmospheric_overview>The mood and the sensory world of the scene, in one or two sentences.</atmospheric_overview>
-  <value_shift>how things stand at the start -> how they stand at the end</value_shift>
+  <immediate_friction>What resists or complicates that goal right away in the room.</immediate_friction>
+  <scene_events>One paragraph of 100 to 160 words: what actually happens, in order, as concrete milestone actions (without scripting dialogue lines).</scene_events>
+  <turning_point>The grounded moment where the balance shifts.</turning_point>
+  <stakes_shift>how things stand at the start -> how they stand at the end</stakes_shift>
   <exit_hook>The last moment of the scene and what it leaves open, in one sentence.</exit_hook>
 </scene>
 </scenes>`

@@ -246,19 +246,27 @@ export function applyStructuralEdits(
             continue;
         }
 
+        const cleanNew = newContent.trim();
+        const escapedIdVal = idValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const idTagsToTry =
+            targetTag.toLowerCase() === 'scene' &&
+            (idTag.toLowerCase() === 'number' || idTag.toLowerCase() === 'scene_id')
+                ? [idTag, idTag.toLowerCase() === 'number' ? 'scene_id' : 'number']
+                : [idTag];
         report.text = report.text.replace(elementRegex, (elementMatch) => {
-            const idMatchRegex = new RegExp(
-                `<${idTag}>\\s*${idValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*</${idTag}>`,
-                'i'
+            const matchedId = idTagsToTry.some((tag) =>
+                new RegExp(`<${tag}>\\s*${escapedIdVal}\\s*</${tag}>`, 'i').test(elementMatch)
             );
-            if (idMatchRegex.test(elementMatch)) {
+            if (matchedId) {
                 found = true;
                 if (action === 'delete') {
                     return '';
                 } else if (action === 'replace') {
-                    return newContent;
+                    return cleanNew;
+                } else if (action === 'insert_before') {
+                    return cleanNew + '\n' + elementMatch;
                 } else if (action === 'insert_after') {
-                    return elementMatch + '\n' + newContent;
+                    return elementMatch + '\n' + cleanNew;
                 }
             }
             return elementMatch;
