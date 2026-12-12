@@ -5,7 +5,7 @@
  */
 
 import { scrubSecretFromText, type ScrubbableSecret } from '@/domain/continuity/secretScrub';
-import { isHiddenThisBook } from '@/domain/series';
+import { fairPlayLedgerForVaultSecret, isHiddenThisBook } from '@/domain/series';
 import type {
     ActKnot,
     ActRelationshipShift,
@@ -147,9 +147,21 @@ export function formatSecretBriefingForSequenceBatch(
                 )
                 .join('\n');
 
+            const priorBookLedger = fairPlayLedgerForVaultSecret(
+                story as Partial<Story>,
+                sec as Parameters<typeof fairPlayLedgerForVaultSecret>[1]
+            );
+            const priorBookClues = priorBookLedger
+                ? `      <prior_book_clues>${escapeXml(priorBookLedger)}</prior_book_clues>`
+                : '';
+
+            const plantedSeedsBody = [priorBookClues, plantedFromPrev, scheduledPriorClues]
+                .filter(Boolean)
+                .join('\n');
+
             revealBlocks.push(`  <scheduled_reveal id="${escapeXml(secId)}" reveal_in_sequence="${revealSeq}">
     <title>${escapeXml(str(sec.title))}</title>
-    <hidden_truth>${escapeXml(str(sec.truth))}</hidden_truth>${publicCover ? `\n    <cover_story_overturned>${escapeXml(publicCover)}</cover_story_overturned>` : ''}${knownBy ? `\n    <who_knew>${escapeXml(knownBy)}</who_knew>` : ''}${concealedFrom ? `\n    <who_learns>${escapeXml(concealedFrom)}</who_learns>` : ''}${plantedFromPrev || scheduledPriorClues ? `\n    <seeds_already_planted>\n${[plantedFromPrev, scheduledPriorClues].filter(Boolean).join('\n')}\n    </seeds_already_planted>` : ''}
+    <hidden_truth>${escapeXml(str(sec.truth))}</hidden_truth>${publicCover ? `\n    <cover_story_overturned>${escapeXml(publicCover)}</cover_story_overturned>` : ''}${knownBy ? `\n    <who_knew>${escapeXml(knownBy)}</who_knew>` : ''}${concealedFrom ? `\n    <who_learns>${escapeXml(concealedFrom)}</who_learns>` : ''}${plantedSeedsBody ? `\n    <seeds_already_planted>\n${plantedSeedsBody}\n    </seeds_already_planted>` : ''}
   </scheduled_reveal>`);
         }
     }
