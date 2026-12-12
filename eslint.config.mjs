@@ -36,9 +36,8 @@ export default tseslint.config(
             ]
         },
         rules: {
-            // Phase 0 guardrail: warn above 500 lines; upgraded to 'error' per folder as
-            // modularization phases land (plan: 500-line-modularization-and-naming.md).
-            'max-lines': ['warn', { max: 500, skipBlankLines: false, skipComments: false }],
+            // Phase 8 lock: enforce the 500-line modularization ceiling as an error.
+            'max-lines': ['error', { max: 500, skipBlankLines: false, skipComments: false }],
             'import-x/no-cycle': ['error', { maxDepth: 10 }],
             'boundaries/dependencies': [
                 'error',
@@ -80,33 +79,5 @@ export default tseslint.config(
         rules: {
             'no-useless-escape': 'off'
         }
-    },
-    {
-        // Phase 0 guardrail: files already above the 500-line budget are grandfathered
-        // (rule off) until their modularization phase splits them. Shrink this list as
-        // phases land; Phase 8 deletes it and flips max-lines to 'error'.
-        files: [
-            'tests/unit/bridge-mcp.test.tsx',
-            'tests/unit/cast-history-timeline.test.ts',
-            'tests/unit/character-canonical-migration.test.ts',
-            'tests/unit/character-field-utilization.test.ts',
-            'tests/unit/domain-audio.test.ts',
-            'tests/unit/domain-continuity.test.ts',
-            'tests/unit/domain-series.test.ts',
-            'tests/unit/passage-rewrite.test.tsx',
-            'tests/unit/pipeline-core-orchestrators.test.ts',
-            'tests/unit/pipeline-directive-editorial.test.ts',
-            'tests/unit/pipeline-dispatch-context-world.test.ts',
-            'tests/unit/pipeline-story-structure.test.ts',
-            'tests/unit/prompt-single-injection.test.ts',
-            'tests/unit/services-audio.test.ts',
-            'tests/unit/services-images-export-retrieval.test.ts',
-            'tests/unit/services-llm.test.ts',
-            'tests/unit/updates.test.tsx',
-            'tests/unit/views-reader-logs.test.tsx',
-            'tests/unit/views-settings.test.tsx',
-            'tests/unit/views-writer-pipeline.test.tsx',
-        ],
-        rules: { 'max-lines': 'off' }
     }
 );
