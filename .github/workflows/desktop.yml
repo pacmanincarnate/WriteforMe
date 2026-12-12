@@ -22,6 +22,7 @@ on:
       - 'server.js'
       - 'server-lib/**'
       - 'audio-studio-bridge.js'
+      - 'audio-studio-bridge/**'
       - 'audiocpp/**'
       - '.github/workflows/desktop.yml'
   pull_request:
@@ -30,6 +31,7 @@ on:
       - 'server.js'
       - 'server-lib/**'
       - 'audio-studio-bridge.js'
+      - 'audio-studio-bridge/**'
       - 'audiocpp/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
