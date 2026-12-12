@@ -4,20 +4,17 @@
  */
 
 import { isModelStop } from '@/services/llm';
+import { createEmptyStoryMemory } from '@/domain/continuity';
 import {
-    buildSequencePromptContext,
-    createEmptyStoryMemory,
-    type ContinuityStoryState
-} from '@/domain/continuity';
-import {
+    filterActLoreItems,
     formOf,
+    formatLoreForPrompt,
     normalizeSequences,
     storyBookends,
     storySequenceCount
 } from '@/domain/story';
-import { formatSeriesSequenceHints } from '@/domain/series';
 import { storyStore } from '@/services/storage';
-import type { LoreItem, Story } from '@/types';
+import type { LoreItem } from '@/types';
 import {
     asArray,
     asString,
@@ -59,28 +56,32 @@ export async function generateSequences(
         else if (storyBookends(ctx.getStory()) || (await planDestination(ctx))) await planSpine(ctx);
         ctx.setLoadingStep('Weaving Sequences across the novel (Tier 3.1 & 3.2)...');
 
+        const threads = asArray<Record<string, unknown>>(storyToUse.threads);
+        const threadSummary = threads.map((t) => asString(t.name)).filter(Boolean).join(' ');
+        const actWorldDevs = asArray<Record<string, unknown>>(storyToUse.acts)
+            .map((a) => asString(a.world_building_developments))
+            .filter(Boolean)
+            .join(' ');
+        const seqLoreQuery = `Sequence Architecture Objectives: ${asString(storyToUse.concept)} ${asString(storyToUse.heart_of_the_dilemma)} ${asString(storyToUse.core_thematic_argument)} ${threadSummary} ${actWorldDevs}`.trim();
+        const filteredSeqLore = filterActLoreItems(asArray<LoreItem>(storyToUse.lore));
         const seqLoreDocs = await ctx.retrieveContext(
-            `Sequence Architecture Objectives: ${asString(storyToUse.concept)} ${asString(storyToUse.core_thematic_argument)}`,
+            seqLoreQuery,
             0.6,
-            null,
-            asArray<LoreItem>(storyToUse.lore)
+            (meta) => {
+                const topic = asString(meta?.topic).toLowerCase();
+                return topic !== 'status quo setting' && topic !== 'world bible setting';
+            },
+            filteredSeqLore
         );
-        const getSequenceContext = () => {
-            const liveStory = ctx.getStory() || storyToUse;
-            const seriesHints = formatSeriesSequenceHints(liveStory);
-            return `${buildSequencePromptContext(
-                liveStory as Partial<Story> & ContinuityStoryState,
-                null,
-                null,
-                1,
-                seqLoreDocs
-            )}${seriesHints ? `\n\n${seriesHints}` : ''}`;
-        };
+        const seqLoreBlocks = formatLoreForPrompt(
+            asString(storyToUse.world_primer) || null,
+            seqLoreDocs
+        );
 
         const plannedSequences = await planFormSequences(ctx, {
             context: storyToUse,
             isAutopilot,
-            getSequenceContext
+            loreBlocks: seqLoreBlocks
         });
 
         const nextStory = ctx.setStory((prev) => ({

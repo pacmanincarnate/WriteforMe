@@ -15,6 +15,7 @@ import {
     selectActivePropositionsForPrompt,
     type ContinuityStoryState
 } from '@/domain/continuity';
+import { scrubSecretCleanly } from '@/domain/story';
 import {
     formatLongformSceneDirectives,
     planSerialSequence,
@@ -114,6 +115,7 @@ export async function buildScenePlannerPromptContext(
 
     const storyCastList = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
     const seqCastNamesRaw = [
+        ...asArray<unknown>(currentSequence.characters_in_focus),
         ...asArray<unknown>(currentSequence.cast_names),
         ...asArray<unknown>(currentSequence.characters),
         ...asArray<unknown>(currentSequence.active_cast),
@@ -271,6 +273,75 @@ export function buildScenePlannerAttemptPrompt(input: ScenePlannerAttemptPromptI
     const seqDescTrimmed = asString(liveSequence.description).trim();
     const seqObjTrimmed = asString(liveSequence.sequence_objective).trim();
     const showSeqObjective = Boolean(seqObjTrimmed && seqObjTrimmed !== seqDescTrimmed);
+    const castNamesForScrub = rosterCastList.map((c) => asString(c.name)).filter(Boolean);
+    const unrevealedAtSeq = asArray<Record<string, unknown>>(liveStoryForScenes.secret_vault).filter(
+        (sec) => {
+            if (!sec || asString(sec.status).toLowerCase() === 'revealed') return false;
+            if (isHiddenThisBook(sec as Parameters<typeof isHiddenThisBook>[0], liveStoryForScenes)) {
+                return true;
+            }
+            const revSeq = Number(
+                asRecord(sec.reveal_anchor).sequence_number || sec.reveal_target_sequence || 7
+            );
+            return revSeq > liveSeqNum;
+        }
+    );
+    const scrubSeqText = (txt: string) =>
+        unrevealedAtSeq.length > 0 ? scrubSecretCleanly(txt, unrevealedAtSeq, castNamesForScrub) : txt;
+
+    const canonicalLocs = asArray<unknown>(liveSequence.canonical_locations)
+        .map((v) => asString(v))
+        .filter(Boolean);
+    const charsInFocus = asArray<unknown>(liveSequence.characters_in_focus)
+        .map((v) => asString(v))
+        .filter(Boolean);
+    const seqThreadStorylines = asArray<Record<string, unknown>>(liveSequence.thread_storylines)
+        .map((ts) => {
+            const tid = asString(ts.thread_id);
+            const adv = scrubSeqText(asString(ts.storyline_advancement));
+            const weave = scrubSeqText(asString(ts.weaving_interaction));
+            return tid && adv
+                ? `  - ${tid}: ${adv}${weave ? ` (Cross-pressure: ${weave})` : ''}`
+                : '';
+        })
+        .filter(Boolean);
+    const oppMove = scrubSeqText(asString(liveSequence.opposition_move));
+    const seqSetups = asArray<Record<string, unknown>>(liveSequence.setups_and_payoffs)
+        .map((sp) => {
+            const kind = asString(sp.kind) === 'payoff' ? 'Payoff' : 'Plant';
+            const target = asString(sp.target_id) ? ` (${asString(sp.target_id)})` : '';
+            const detail = scrubSeqText(asString(sp.detail));
+            const cover = asString(sp.benign_cover)
+                ? ` [Cover: ${scrubSeqText(asString(sp.benign_cover))}]`
+                : '';
+            const evr = asString(sp.expectation_vs_reality)
+                ? ` [Expectation vs Reality: ${scrubSeqText(asString(sp.expectation_vs_reality))}]`
+                : '';
+            return detail ? `  - ${kind}${target}: ${detail}${cover}${evr}` : '';
+        })
+        .filter(Boolean);
+    const seqRelShifts = asArray<Record<string, unknown>>(liveSequence.relationship_shifts)
+        .map((rs) => {
+            const from = asString(rs.from);
+            const to = asString(rs.to);
+            const dyn = scrubSeqText(asString(rs.target_dynamic));
+            const cat = asString(rs.catalyst) ? ` (Catalyst: ${scrubSeqText(asString(rs.catalyst))})` : '';
+            return dyn ? `  - ${from} -> ${to}: ${dyn}${cat}` : '';
+        })
+        .filter(Boolean);
+    const bridgeLines = [
+        canonicalLocs.length > 0 ? `Canonical Locations: ${canonicalLocs.join(', ')}` : '',
+        charsInFocus.length > 0 ? `Characters in Focus: ${charsInFocus.join(', ')}` : '',
+        seqThreadStorylines.length > 0
+            ? `Thread Storylines & Cross-Pressures:\n${seqThreadStorylines.join('\n')}`
+            : '',
+        oppMove ? `Opposition & Counter-Pressure: ${oppMove}` : '',
+        seqSetups.length > 0 ? `Sequence Setups & Payoffs:\n${seqSetups.join('\n')}` : '',
+        seqRelShifts.length > 0 ? `Sequence Relationship Shifts:\n${seqRelShifts.join('\n')}` : ''
+    ]
+        .filter(Boolean)
+        .join('\n');
+
                 let prompt = `<story_bible_context>
 Synthesized Authorial Persona: ${asString(liveStoryForScenes.synthesized_authorial_persona)}
 Genre Pacing & Rules: ${asString(liveStoryForScenes.genre_pacing_and_dialogue_rules)}
@@ -284,8 +355,8 @@ ${availableStylesXml}
 ${worldPrimerBlock ? `${worldPrimerBlock}\n\n` : ''}${castRosterBlock}
 
 Plan approximately ${targetIdeal} high-leverage Scene Blueprints for Sequence ${liveSeqNum}: ${asString(liveSequence.title)}.
-Sequence Description & Mandates: ${asString(liveSequence.description)}
-${liveSequence.starting_state ? `Sequence Starting State / Entry Anchor: ${asString(liveSequence.starting_state)}\n` : ''}${showSeqObjective ? `Sequence Objective: ${seqObjTrimmed}\n` : ''}${liveSequence.dramatic_question ? `Dramatic Question: ${asString(liveSequence.dramatic_question)}\n` : ''}${liveSequence.sequence_climax ? `Sequence Climax: ${asString(liveSequence.sequence_climax)}\n` : ''}${liveSequence.ending_hook ? `Sequence Ending Hook: ${asString(liveSequence.ending_hook)}\n` : ''}${liveSequence.next_sequence_boundary_guard ? `Sequence Boundary Guard (Do NOT Preempt Next Sequence): ${asString(liveSequence.next_sequence_boundary_guard)}\n` : ''}${liveSequence.four_corner_movement ? `\nSequence Four-Corner Movement (Safety Habit testing): ${asString(liveSequence.four_corner_movement)}\n` : ''}${liveStoryForScenes.heart_of_the_dilemma ? `\nCentral Human Dilemma: "${asString(liveStoryForScenes.heart_of_the_dilemma)}"\n` : ''}
+Sequence Description & Mandates: ${scrubSeqText(asString(liveSequence.description))}
+${liveSequence.starting_state ? `Sequence Starting State / Entry Anchor: ${scrubSeqText(asString(liveSequence.starting_state))}\n` : ''}${showSeqObjective ? `Sequence Objective: ${scrubSeqText(seqObjTrimmed)}\n` : ''}${liveSequence.dramatic_question ? `Dramatic Question: ${scrubSeqText(asString(liveSequence.dramatic_question))}\n` : ''}${liveSequence.sequence_climax ? `Sequence Climax: ${scrubSeqText(asString(liveSequence.sequence_climax))}\n` : ''}${liveSequence.ending_hook ? `Sequence Ending Hook: ${scrubSeqText(asString(liveSequence.ending_hook))}\n` : ''}${liveSequence.next_sequence_boundary_guard ? `Sequence Boundary Guard (Do NOT Preempt Next Sequence): ${scrubSeqText(asString(liveSequence.next_sequence_boundary_guard))}\n` : ''}${liveSequence.four_corner_movement ? `\nSequence Four-Corner Movement (Safety Habit testing): ${scrubSeqText(asString(liveSequence.four_corner_movement))}\n` : ''}${bridgeLines ? `\n${bridgeLines}\n` : ''}${liveStoryForScenes.heart_of_the_dilemma ? `\nCentral Human Dilemma: "${asString(liveStoryForScenes.heart_of_the_dilemma)}"\n` : ''}
 ${sceneTargetBlock}
 
 ${sceneContinuityBlock}

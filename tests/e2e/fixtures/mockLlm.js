@@ -49,6 +49,29 @@
         return scenes.join('\n');
     };
 
+    const planSequences = (prompt, systemPrompt) => {
+        const tpl = lastFormatTemplate(prompt) || lastFormatTemplate(systemPrompt);
+        const seqMatch = tpl.match(/<sequence>[\s\S]*?<\/sequence>/);
+        if (!seqMatch) return tpl;
+        const seqTpl = seqMatch[0];
+        const actLines = [...tpl.matchAll(/^- Act (\d+): (.+)$/gm)];
+        const items = [];
+        for (const [, actNum, rest] of actLines) {
+            for (const m of rest.matchAll(/Sequence (\d+) \(([^)]+)\)/g)) {
+                items.push({ num: m[1], act: actNum, fn: m[2] });
+            }
+        }
+        if (items.length === 0) return tpl;
+        const blocks = items.map(({ num, act, fn }) =>
+            seqTpl
+                .replace(/<number>[\s\S]*?<\/number>/, `<number>${num}</number>`)
+                .replace(/<parent_act>[\s\S]*?<\/parent_act>/, `<parent_act>${act}</parent_act>`)
+                .replace(/<title>[\s\S]*?<\/title>/, `<title>Sequence ${num} Title</title>`)
+                .replace(/<sequence_function>[\s\S]*?<\/sequence_function>/, `<sequence_function>${fn}</sequence_function>`)
+        );
+        return `<response>\n  <sequences>\n${blocks.join('\n')}\n  </sequences>\n</response>`;
+    };
+
     const writeProse = (prompt) => {
         const target = Number(((prompt.match(/approximately ([\d,]+) words/) || [])[1] || '600').replace(/,/g, ''));
         const rnd = seededRandom(prompt);
@@ -94,6 +117,7 @@
         if (/^Surgical Editor/.test(name)) return '<edits></edits>';
         if (/^Archivist/.test(name)) return '{}';
         if (/^Scene Planner/.test(name)) return planScenes(p, sys);
+        if (/^Sequence Agent/.test(name)) return planSequences(p, sys);
         if (/^Writing Agent/.test(name) || /<prose_text>/.test(lastFormatTemplate(p))) return writeProse(p);
         if (isJson) return '{}';
         return lastFormatTemplate(p) || lastFormatTemplate(sys);

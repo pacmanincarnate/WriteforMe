@@ -24,6 +24,50 @@ export interface CompletenessReport {
     repairs: string[];
 }
 
+/**
+ * Normalizes harmless markdown heading formatting variants inside `<act_mandate>`
+ * (for example `### THEMATIC AND STRUCTURAL FUNCTION:` -> `- **THEMATIC & STRUCTURAL FUNCTION:**`)
+ * without ever synthesizing or appending stock boilerplate text.
+ */
+export function normalizeActHeadingFormatting(rawOutput: unknown): CompletenessReport {
+    if (!rawOutput || typeof rawOutput !== 'string') {
+        return { rawOutput: String(rawOutput || ''), repaired: false, repairs: [] };
+    }
+    const headingPatterns: Array<[RegExp, string]> = [
+        [
+            /(?:^|\n)\s*(?:#{1,4}\s*)?(?:-\s*)?(?:\*\*)?THEMATIC\s*(?:&amp;|&|AND)\s*STRUCTURAL\s*FUNCTION(?:\*\*)?\s*:?\s*(?:\*\*)?/gi,
+            '\n- **THEMATIC & STRUCTURAL FUNCTION:**'
+        ],
+        [
+            /(?:^|\n)\s*(?:#{1,4}\s*)?(?:-\s*)?(?:\*\*)?DRAMATIC\s*ARC\s*(?:&amp;|&|AND)\s*PACING\s*CURVES(?:\*\*)?\s*:?\s*(?:\*\*)?/gi,
+            '\n- **DRAMATIC ARC & PACING CURVES:**'
+        ],
+        [
+            /(?:^|\n)\s*(?:#{1,4}\s*)?(?:-\s*)?(?:\*\*)?THREAD\s*PROGRESSION\s*(?:&amp;|&|AND)\s*CONVERGENCE(?:\*\*)?\s*:?\s*(?:\*\*)?/gi,
+            '\n- **THREAD PROGRESSION & CONVERGENCE:**'
+        ],
+        [
+            /(?:^|\n)\s*(?:#{1,4}\s*)?(?:-\s*)?(?:\*\*)?CHARACTER\s*(?:&amp;|&|AND)\s*PSYCHOLOGICAL\s*JOURNEY(?:\*\*)?\s*:?\s*(?:\*\*)?/gi,
+            '\n- **CHARACTER & PSYCHOLOGICAL JOURNEY:**'
+        ],
+        [
+            /(?:^|\n)\s*(?:#{1,4}\s*)?(?:-\s*)?(?:\*\*)?ANTICIPATED\s*ISSUES\s*(?:&amp;|&|AND)\s*CRITICAL\s*CONSTRAINTS(?:\*\*)?\s*:?\s*(?:\*\*)?/gi,
+            '\n- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:**'
+        ]
+    ];
+
+    let updated = rawOutput;
+    const repairs: string[] = [];
+    for (const [pattern, canonical] of headingPatterns) {
+        const next = updated.replace(pattern, canonical);
+        if (next !== updated) {
+            repairs.push(`Normalized heading format to ${canonical.trim()}`);
+            updated = next;
+        }
+    }
+    return { rawOutput: updated, repaired: updated !== rawOutput, repairs };
+}
+
 /** Ensures every act includes the 5 required mandate headings and `<thread_statuses_at_end>` coverage. */
 export function ensureActOutputCompleteness(
     rawOutput: unknown,

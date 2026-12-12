@@ -5,7 +5,13 @@
  */
 
 import { RETRY_LIMITS } from '@/config';
-import { extractReviewStatus, parseIssuesFromReview, type ReviewIssueItem } from '@/domain/validation';
+import {
+    extractReviewStatus,
+    parseIssuesFromReview,
+    validateStructuralOutput,
+    type ReviewIssueItem,
+    type ValidationContext
+} from '@/domain/validation';
 import { PROMPTS } from '@/prompts';
 import { extractErrorMessage, type PipelineRuntimeContext } from './context';
 import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
@@ -23,6 +29,8 @@ export async function runStructuralSurgicalLoop<TParsed>(args: {
     critique: string;
     reviewerPromptFn: (genOutput: string) => string;
     reviewerSystemPrompt: string;
+    surgicalContextFn?: (() => string) | null;
+    validationContext?: ValidationContext;
     effectiveParser: (raw: string) => TParsed;
     lastGenOutput: string;
     lastParsedData: TParsed | null;
@@ -41,6 +49,8 @@ export async function runStructuralSurgicalLoop<TParsed>(args: {
         critique,
         reviewerPromptFn,
         reviewerSystemPrompt,
+        surgicalContextFn = null,
+        validationContext,
         effectiveParser,
         lastGenOutput,
         lastParsedData,
@@ -78,8 +88,11 @@ ${iss.fixSuggestion || iss.fix_suggestion ? `- Suggestion: ${iss.fixSuggestion |
         }
 
         const surgicalPrompt = PROMPTS.surgicalEditorStructural;
-        const surgicalUserPrompt = `
-<original_text>
+        const storyContextXml =
+            typeof surgicalContextFn === 'function' ? surgicalContextFn() : '';
+        const surgicalUserPrompt = `${
+            storyContextXml ? `<story_context>\n${storyContextXml}\n</story_context>\n\n` : ''
+        }<original_text>
 ${currentDraft}
 </original_text>
 
@@ -138,6 +151,30 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                     );
                     console.groupEnd();
                     break;
+                }
+
+                if (validationContext) {
+                    const postPatchCheck = validateStructuralOutput(
+                        tierName,
+                        innerParsed,
+                        validationContext
+                    );
+                    if (!postPatchCheck.valid) {
+                        innerIssues = postPatchCheck.errors.map((err) => ({
+                            severity: 'MAJOR',
+                            category: 'STRUCTURE',
+                            location: '',
+                            description: err,
+                            fix_suggestion: err,
+                            fixSuggestion: err
+                        }));
+                        innerCritique = 'Post-surgical structural validation found remaining issues.';
+                        currentDraft = patchedOutput;
+                        outLastGenOutput = patchedOutput;
+                        console.groupEnd();
+                        innerPass++;
+                        continue;
+                    }
                 }
 
                 ctx.setLoadingStep(
@@ -210,7 +247,12 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                     }
                 );
 
-                if (innerIssues.some((i) => i.severity === 'CRITICAL')) {
+                if (
+                    tierName !== 'Act Agent' &&
+                    tierName !== 'Act Planner' &&
+                    tierName !== 'Sequence Agent' &&
+                    innerIssues.some((i) => i.severity === 'CRITICAL')
+                ) {
                     console.log('Critical issue encountered, aborting inner loop.');
                     console.groupEnd();
                     break;

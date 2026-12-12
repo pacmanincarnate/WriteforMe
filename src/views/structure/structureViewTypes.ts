@@ -5,12 +5,25 @@
 
 import type { SceneRowData } from '@/components';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
+import type {
+    ActEndHandoff,
+    ActKnot,
+    ActRelationshipShift,
+    ActSetupPayoffItem,
+    SequenceThreadStoryline
+} from '@/types';
 
 export interface StructureActItem {
     number?: number;
     title?: string;
     description?: string;
     act_mandate?: string;
+    opposition_and_counterpressure?: string;
+    world_building_developments?: string;
+    knots?: ActKnot[];
+    setups_and_payoffs?: ActSetupPayoffItem[];
+    relationship_shifts?: ActRelationshipShift[];
+    act_end_handoff?: ActEndHandoff;
     [key: string]: unknown;
 }
 
@@ -23,6 +36,11 @@ export interface StructureSequenceItem {
     four_corner_movement?: string;
     description?: string;
     summary?: string;
+    canonical_locations?: string[];
+    opposition_move?: string;
+    setups_and_payoffs?: ActSetupPayoffItem[];
+    relationship_shifts?: ActRelationshipShift[];
+    thread_storylines?: SequenceThreadStoryline[];
     [key: string]: unknown;
 }
 

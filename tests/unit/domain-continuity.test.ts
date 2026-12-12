@@ -297,7 +297,8 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
     it('builds sequence, scene planner, boundary guard, beat history, cast profile, and archivist context', () => {
         const story = makeSampleStoryState();
         const seqCtx = buildSequencePromptContext(story, {}, story.acts as Array<Record<string, unknown>>, 1, []);
-        expect(seqCtx).toContain('<continuity_ledger>');
+        expect(seqCtx).not.toContain('<continuity_ledger>');
+        expect(seqCtx).toContain('<story_scale>');
 
         expect(extractProseTextTail('One two three four five.', 3)).toContain('three four five.');
         expect(getSequenceScenesList(story, 0)).toHaveLength(2);
@@ -434,7 +435,7 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
             1,
             []
         );
-        expect(seqContext).toContain('<sequence_craft_elevation_guide>');
+        expect(seqContext).toContain('<sequence_form_guide');
         expect(seqContext).toContain('Sequence 1');
 
         const sequences = storyToUse.sequences ?? [];

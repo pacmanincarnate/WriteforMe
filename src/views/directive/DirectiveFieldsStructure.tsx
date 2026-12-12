@@ -49,26 +49,22 @@ export function DirectiveFieldsStructure({
                                             disabled={isExecutingDirective}
                                         />
                                     </div>
-                                    {act.details.world_building_developments !== undefined && (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <label className="text-xs text-azure-800 font-bold uppercase font-mono">
-                                                World-Building Developments
-                                            </label>
-                                            <textarea
-                                                value={String(
-                                                    act.details.world_building_developments || ''
-                                                )}
-                                                onChange={(e) =>
-                                                    onUpdateDetail(
-                                                        actIdx,
-                                                        'world_building_developments',
-                                                        e.target.value
-                                                    )
-                                                }
-                                                className="bg-surface text-ink-900 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full h-14 resize-none"
-                                                disabled={isExecutingDirective}
-                                            />
-                                        </div>
+                                    {([
+                                        ['world_building_developments', 'World-Building Developments'],
+                                        ['opposition_and_counterpressure', 'Opposition & Counter-Pressure'],
+                                        ['point_of_no_return', 'Point of No Return']
+                                    ] as const).map(([fieldKey, label]) =>
+                                        act.details[fieldKey] !== undefined ? (
+                                            <div key={fieldKey} className="space-y-1 md:col-span-2">
+                                                <label className="text-xs text-azure-800 font-bold uppercase font-mono">{label}</label>
+                                                <textarea
+                                                    value={String(act.details[fieldKey] || '')}
+                                                    onChange={(e) => onUpdateDetail(actIdx, fieldKey, e.target.value)}
+                                                    className="bg-surface text-ink-900 border border-edge-strong rounded-lg px-2.5 py-1.5 outline-none focus:border-gold text-xs w-full h-14 resize-none"
+                                                    disabled={isExecutingDirective}
+                                                />
+                                            </div>
+                                        ) : null
                                     )}
                                 </div>
                             )}

@@ -12,7 +12,7 @@ import {
     type ValidationContext
 } from '@/domain/validation';
 import { throwIfModelStopped } from '@/services/llm';
-import { type PipelineRuntimeContext } from './context';
+import { asArray, asRecord, type PipelineRuntimeContext } from './context';
 import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
 import { extractNewCharacterBriefs, spawnNewCharacters } from './escalationCharacterSpawn';
 import { handleEscalationExhausted } from './escalationIntervention';
@@ -61,6 +61,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
         systemPrompt,
         reviewerSystemPrompt = null,
         reviewerPromptFn = null,
+        surgicalContextFn = null,
         parserFn = (raw: string) => ({ raw, genOutput: raw }) as unknown as TParsed,
         modelSize = 'dev',
         spawningContext = '',
@@ -191,8 +192,65 @@ async function runEscalation<TParsed = Record<string, unknown>>(
         parsedData = gateRes.parsedData;
         if (gateRes.lastParsedData) lastParsedData = gateRes.lastParsedData;
         if (gateRes.failed) {
+            const gateReasons = gateRes.deviationReasons || ['Structural validation failed.'];
+            if (
+                ((tierName === 'Act Agent' || tierName === 'Act Planner') &&
+                    asArray(asRecord(parsedData).acts).length >= 1) ||
+                (tierName === 'Sequence Agent' &&
+                    asArray(asRecord(parsedData).sequences).length >= 1)
+            ) {
+                if (reviewerPromptFn && reviewerSystemPrompt && ctx.getEnableReview()) {
+                    const loopRes = await runStructuralSurgicalLoop({
+                        ctx,
+                        tierName,
+                        attempt,
+                        chunkPrefix,
+                        genOutput,
+                        parsedIssues: gateReasons.map((err) => ({
+                            severity: 'MAJOR',
+                            category: 'STRUCTURE',
+                            location: '',
+                            description: err,
+                            fix_suggestion: err,
+                            fixSuggestion: err
+                        })),
+                        reasons: gateReasons,
+                        critique:
+                            tierName === 'Sequence Agent'
+                                ? 'Structural validation gate flagged sequence-level defects.'
+                                : 'Structural validation gate flagged act-level defects.',
+                        reviewerPromptFn,
+                        reviewerSystemPrompt,
+                        surgicalContextFn,
+                        validationContext,
+                        effectiveParser,
+                        lastGenOutput,
+                        lastParsedData,
+                        activeActNum,
+                        activeSceneNum,
+                        spawnBriefs
+                    });
+                    if (loopRes.accepted) {
+                        console.groupEnd();
+                        return {
+                            genOutput: loopRes.genOutput,
+                            parsedData: loopRes.parsedData,
+                            spawnedBriefs
+                        };
+                    }
+                    lastGenOutput = loopRes.lastGenOutput;
+                    if (loopRes.lastParsedData) lastParsedData = loopRes.lastParsedData;
+                    deviationReasons =
+                        loopRes.innerIssues.length > 0
+                            ? loopRes.innerIssues.map((i) => i.description || String(i))
+                            : gateReasons;
+                } else {
+                    deviationReasons = gateReasons;
+                }
+            } else {
+                deviationReasons = gateReasons;
+            }
             attempt++;
-            deviationReasons = gateRes.deviationReasons || ['Structural validation failed.'];
             console.groupEnd();
             await new Promise((r) => setTimeout(r, 2000));
             continue;
@@ -337,8 +395,12 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 reasons = loopRes.innerIssues.map((i) => i.description || String(i));
                 critique = loopRes.innerCritique;
             }
-        } else if (!['Story Arc Agent', 'Act Agent', 'Act Planner', 'Sequence Agent'].includes(tierName)) {
-            if (!parsedIssues.some((i) => i.severity === 'CRITICAL')) {
+        } else if (tierName !== 'Story Arc Agent') {
+            const allowCriticalForActOrSeq =
+                tierName === 'Act Agent' ||
+                tierName === 'Act Planner' ||
+                tierName === 'Sequence Agent';
+            if (allowCriticalForActOrSeq || !parsedIssues.some((i) => i.severity === 'CRITICAL')) {
                 const loopRes = await runStructuralSurgicalLoop({
                     ctx,
                     tierName,
@@ -350,6 +412,8 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                     critique,
                     reviewerPromptFn,
                     reviewerSystemPrompt,
+                    surgicalContextFn,
+                    validationContext,
                     effectiveParser,
                     lastGenOutput,
                     lastParsedData,
@@ -411,6 +475,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 systemPrompt,
                 reviewerSystemPrompt,
                 reviewerPromptFn,
+                surgicalContextFn,
                 parserFn,
                 modelSize,
                 spawningContext,

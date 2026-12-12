@@ -368,10 +368,10 @@ describe('prompt single-injection deduplication (Task 4)', () => {
             null
         );
 
-        expect(prompt).toContain('Brass Storm Lantern');
+        expect(prompt).not.toContain('<continuity_ledger>');
         expect(prompt).not.toContain('FUTURE_LEDGER_ENTRY_SEQ_5');
-        expect(countOccurrences(prompt, '[ANCHOR]')).toBe(1);
-        expect(countOccurrences(prompt, '[CATALYST]')).toBe(1);
+        expect(countOccurrences(prompt, '[Anchor]')).toBe(1);
+        expect(countOccurrences(prompt, '[Catalyst]')).toBe(1);
     });
 
     it('3. Scene Blueprints Planner omits duplicate prior exit conditions, secret_id propositions, and identical Sequence Objective', async () => {

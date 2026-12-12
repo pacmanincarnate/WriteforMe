@@ -20,6 +20,7 @@ export interface EscalationParams<TParsed = Record<string, unknown>> {
     systemPrompt: string;
     reviewerSystemPrompt?: string | null;
     reviewerPromptFn?: ((genOutput: string) => string) | null;
+    surgicalContextFn?: (() => string) | null;
     parserFn?: (raw: string) => TParsed;
     validateFn?: (data: TParsed) => { valid: boolean; errors?: string[] };
     /**

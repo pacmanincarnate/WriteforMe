@@ -163,17 +163,40 @@ function makeActMandate(num: number): string {
 - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Preserve spatial continuity and tight causal stakes.`;
 }
 
+function makeRichActXml(num: number): string {
+    return `<act>
+      <number>${num}</number>
+      <title>Act ${num}</title>
+      <act_mandate>${makeActMandate(num)}</act_mandate>
+      <opposition_and_counterpressure>Warden seals the lower sluice gates off-screen.</opposition_and_counterpressure>
+      <world_building_developments>Tier Three floodgates and harbor chain rules.</world_building_developments>
+      <knots>
+        <knot><threads_involved>T1, T2</threads_involved><collision>Wall breach forces evacuation through Nadia's wing.</collision><irreversible_cost>Floodgate key lost.</irreversible_cost></knot>
+        <knot><threads_involved>T2, T3</threads_involved><collision>Nadia confronts Hannah's ledger.</collision><irreversible_cost>Official cover collapses.</irreversible_cost></knot>
+      </knots>
+      <setups_and_payoffs>
+        <plant><target_id>T1</target_id><detail>Cracked pressure gauge on Gate Four.</detail></plant>
+      </setups_and_payoffs>
+      <relationship_shifts>
+        <shift><source_id>Hannah Mercer</source_id><target_id>Nadia Mercer</target_id><target_dynamic>Guarded allies in Act ${num}</target_dynamic><catalyst>Gate Four seal</catalyst></shift>
+      </relationship_shifts>
+      <act_end_handoff>
+        <point_of_no_return>Hannah opens the sea wall.</point_of_no_return>
+        <thread_positions>
+          <thread_position><thread_id>T1</thread_id><state>Escalating</state></thread_position>
+          <thread_position><thread_id>T2</thread_id><state>Tested</state></thread_position>
+          <thread_position><thread_id>T3</thread_id><state>Shifting</state></thread_position>
+        </thread_positions>
+      </act_end_handoff>
+    </act>`;
+}
+
 const VALID_ACTS_XML = `<response>
   <acts>
-    <act><number>1</number><title>Act I</title><act_mandate>${makeActMandate(1)}</act_mandate></act>
-    <act><number>2</number><title>Act II</title><act_mandate>${makeActMandate(2)}</act_mandate></act>
-    <act><number>3</number><title>Act III</title><act_mandate>${makeActMandate(3)}</act_mandate></act>
+    ${makeRichActXml(1)}
+    ${makeRichActXml(2)}
+    ${makeRichActXml(3)}
   </acts>
-  <thread_statuses_at_end>
-    <thread_status><thread_id>T1</thread_id><status>Escalating</status></thread_status>
-    <thread_status><thread_id>T2</thread_id><status>Tested</status></thread_status>
-    <thread_status><thread_id>T3</thread_id><status>Shifting</status></thread_status>
-  </thread_statuses_at_end>
 </response>`;
 
 const EIGHT_SEQUENCES_XML = `<response><sequences>${Array.from({ length: 8 }, (_, idx) => {
@@ -186,16 +209,21 @@ const EIGHT_SEQUENCES_XML = `<response><sequences>${Array.from({ length: 8 }, (_
       <sequence_function>Function ${n}</sequence_function>
       <dramatic_question>Can Hannah hold Section ${n}?</dramatic_question>
       <starting_state>Hannah enters Lock ${n}.</starting_state>
-      <description>- **THEMATIC & STRUCTURAL FUNCTION:** Sequence ${n} sharpens the moral wager under rising water.
-- **DRAMATIC ARC & PACING CURVES:** Pacing tightens from inspection to rupture across the pier.
-- **THREAD PROGRESSION & CONVERGENCE:** T1, T2, and T3 collide at the floodgate valve.
-- **CHARACTER & PSYCHOLOGICAL JOURNEY:** Hannah risks her spotless record to warn the crew.
-- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Keep tidal timing consistent.</description>
+      <canonical_locations><location>Tier Three Lock ${n}</location></canonical_locations>
+      <description>Sequence ${n} sharpens the wager under rising water as T1, T2, and T3 collide at the floodgate valve, forcing Hannah to risk her spotless record.</description>
       <sequence_objective>Secure bulkhead ${n}.</sequence_objective>
-      <threads_advanced><thread>T1</thread></threads_advanced>
+      <thread_storylines>
+        <thread_storyline>
+          <thread_id>T1</thread_id>
+          <storyline_advancement>Bulkhead ${n} strains under rising water.</storyline_advancement>
+          <weaving_interaction>Pressures T2 as Nadia demands the truth.</weaving_interaction>
+        </thread_storyline>
+      </thread_storylines>
+      <opposition_move>Warden tightens the lower sluice gates off-stage.</opposition_move>
       <characters_in_focus><character>Hannah Mercer</character></characters_in_focus>
       <sequence_climax>Valve ${n} jams halfway down.</sequence_climax>
       <ending_hook>Water spills toward Lock ${n + 1}.</ending_hook>
+      <next_sequence_boundary_guard>Reserve Lock ${n + 1} confrontation for the next sequence.</next_sequence_boundary_guard>
     </sequence>`;
 }).join('\n')}</sequences></response>`;
 
@@ -314,6 +342,86 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
         expect((getStorySnapshot().sequences as unknown[]).length).toBe(8);
     });
 
+    it('shares identical Stages 1-4 context between Act Agent and Act Reviewer while keeping live story.relationships untouched', async () => {
+        let actGenPrompt = '';
+        let actRevPrompt = '';
+        const callAI = vi.fn(async (prompt, _s, _j, logName) => {
+            if (String(logName).startsWith('Act Agent (Attempt')) {
+                actGenPrompt = prompt;
+                return VALID_ACTS_XML;
+            }
+            if (String(logName).startsWith('Act Agent Reviewer')) {
+                actRevPrompt = prompt;
+                return '<response><critique_analysis>Passes.</critique_analysis><status>PASS</status></response>';
+            }
+            if (String(logName).includes('Reviewer')) {
+                return '<response><critique_analysis>Passes.</critique_analysis><status>PASS</status></response>';
+            }
+            if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
+            return EIGHT_SEQUENCES_XML;
+        });
+
+        const initial: PipelineStory = {
+            id: 'story_rel_preserve',
+            concept: 'Sinking coastal prison.',
+            heart_of_the_dilemma: 'Order vs. Mercy.',
+            status_quo: 'Baseline.',
+            author_note: 'Keep the tide timetable exact.',
+            world_primer: 'Grayling Reef Prison.',
+            target_word_count: 80000,
+            cast: [
+                { id: 'C1', name: 'Hannah Mercer', role: 'Protagonist' },
+                { id: 'C2', name: 'Nadia Mercer', role: 'Sister' }
+            ],
+            relationships: {
+                'Hannah Mercer->Nadia Mercer': {
+                    current: 'OPENING_ESTRANGED_SILENCE',
+                    hidden_tension: 'Unspoken dockyard fire',
+                    trust_level: 2,
+                    history: []
+                }
+            },
+            secret_vault: [
+                {
+                    id: 'sec_1',
+                    title: 'Sabotage Fund',
+                    truth: 'Warden signed the demolition order.',
+                    status: 'hidden',
+                    reveal_anchor: { act_number: 3, sequence_number: 7 }
+                }
+            ],
+            threads: [
+                { id: 'T1', name: 'A-Story', description: 'Wall' },
+                { id: 'T2', name: 'B-Story', description: 'Bond' },
+                { id: 'T3', name: 'C-Story', description: 'Mercy' }
+            ],
+            lore: [{ topic: 'Status Quo Setting', detail: 'Baseline.' }]
+        };
+
+        const { ctx, getStorySnapshot } = makeStructureTestContext(initial, callAI);
+        await generateActsAndSequences(ctx, initial, true);
+
+        const genPrefix = actGenPrompt.split('<output_format_description>')[0];
+        const revPrefix = actRevPrompt.split('<output_format_description>')[0];
+        expect(genPrefix).toBe(revPrefix);
+        expect(actGenPrompt).toContain('<secret_vault>');
+        expect(actGenPrompt).toContain('<character_relationships>');
+        expect(actGenPrompt).toContain('<heart_of_the_dilemma>');
+        expect(actGenPrompt).toContain('<author_direction>');
+        expect(actGenPrompt.indexOf('<author_direction>')).toBeLessThan(
+            actGenPrompt.indexOf('<output_format_description>')
+        );
+
+        const snap = getStorySnapshot();
+        const rel = (snap.relationships as Record<string, { current: string; history: unknown[] }>)[
+            'Hannah Mercer->Nadia Mercer'
+        ];
+        expect(rel.current).toBe('OPENING_ESTRANGED_SILENCE');
+        expect(rel.history).toEqual([]);
+        const acts = snap.acts as Array<{ relationship_shifts?: Array<{ target_dynamic: string }> }>;
+        expect(acts[0].relationship_shifts?.[0]?.target_dynamic).toBe('Guarded allies in Act 1');
+    });
+
     it('generateActsAndSequences picks a form first for a story that left it to the outline', async () => {
         const order: string[] = [];
         const callAI = vi.fn(async (_p, _s, _j, logName) => {
@@ -326,7 +434,7 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
             }
             if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
             if (String(logName).includes('Act Agent')) return VALID_ACTS_XML;
-            return EIGHT_SEQUENCES_XML;
+            return EIGHT_SEQUENCES_XML.replace(/<number>3<\/number>\s*<parent_act>2<\/parent_act>/, '<number>3</number>\n      <parent_act>1</parent_act>');
         });
         const initial: PipelineStory = {
             id: 'story_auto_form',
@@ -369,13 +477,7 @@ describe('pipeline story structure orchestrators (Phase 6B)', () => {
                 }))
             }))
         };
-        const sequenceXml = (n: number) => `<sequence><number>${n}</number><parent_act>${Math.ceil(n / 4)}</parent_act><title>Woven ${n}</title><sequence_function>Beat ${n}</sequence_function><dramatic_question>Question ${n}?</dramatic_question><starting_state>Start ${n}.</starting_state><description>
-- **THEMATIC & STRUCTURAL FUNCTION:** Theme ${n}.
-- **DRAMATIC ARC & PACING CURVES:** Arc ${n}.
-- **THREAD PROGRESSION & CONVERGENCE:** Threads ${n}.
-- **CHARACTER & PSYCHOLOGICAL JOURNEY:** Journey ${n}.
-- **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Limits ${n}.
-</description><sequence_objective>Objective ${n}.</sequence_objective><threads_advanced><thread>T1</thread></threads_advanced><characters_in_focus><character>Hannah Mercer</character></characters_in_focus><sequence_climax>Climax ${n}.</sequence_climax><ending_hook>Hook out of ${n}.</ending_hook><next_sequence_boundary_guard>Guard ${n}.</next_sequence_boundary_guard></sequence>`;
+        const sequenceXml = (n: number) => `<sequence><number>${n}</number><parent_act>${Math.ceil(n / 4)}</parent_act><title>Woven ${n}</title><sequence_function>Beat ${n}</sequence_function><dramatic_question>Question ${n}?</dramatic_question><starting_state>Start ${n}.</starting_state><canonical_locations><location>Sector ${n}</location></canonical_locations><description>Sequence ${n} advances the coastal prison confrontation under rising tides and tests Hannah's resolve across active threads.</description><sequence_objective>Objective ${n}.</sequence_objective><thread_storylines><thread_storyline><thread_id>T1</thread_id><storyline_advancement>Thread ${n} advances.</storyline_advancement><weaving_interaction>Tightens pressure on adjacent stakes.</weaving_interaction></thread_storyline></thread_storylines><opposition_move>Warden adapts patrol routes off-stage.</opposition_move><characters_in_focus><character>Hannah Mercer</character></characters_in_focus><sequence_climax>Climax ${n}.</sequence_climax><ending_hook>Hook out of ${n}.</ending_hook><next_sequence_boundary_guard>Guard ${n}.</next_sequence_boundary_guard></sequence>`;
         const plannerPrompts: string[] = [];
         const reviewerPrompts: string[] = [];
         const callAI = vi.fn(async (prompt, _s, _j, logName) => {

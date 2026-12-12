@@ -76,8 +76,8 @@ describe('Prompt Registry & Protocol Builders', () => {
         expect(PROMPTS.scenePlannerAgent).toContain('<active_sequence_craft>');
         expect(PROMPTS.actAgent).toContain('<act_function_craft_guide>');
         expect(PROMPTS.actReview).toContain('<act_function_craft_guide>');
-        expect(PROMPTS.sequenceAgent).toContain('<sequence_craft_elevation_guide>');
-        expect(PROMPTS.sequenceReview).toContain('<sequence_craft_elevation_guide>');
+        expect(PROMPTS.sequenceAgent).toContain('<sequence_form_guide>');
+        expect(PROMPTS.sequenceReview).toContain('<sequence_form_guide>');
 
         const strippedWriting = stripNarrativeLensSchemaLine(PROMPTS.writingAgent);
         expect(strippedWriting).not.toContain('- <scene_style>:');

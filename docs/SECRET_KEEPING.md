@@ -48,5 +48,5 @@ Code: `src/pipeline/secretLeak.ts`, called from `writeSceneProse` between the po
 
 - The scrub can replace a sentence that shares the truth's words without telling it. It errs toward hiding.
 - The judge has not been run against a real model. How often it flags planted clues is unknown.
-- Only the Writer's inputs and output are covered. Planner prompts see secrets by design.
 - Series secrets with a later reveal book rely on the same vault status and are covered the same way.
+- **Sequence Agent blind-until-reveal batching:** When active secrets exist, `planSequenceBatches` splits sequence planning into pre-reveal and reveal batches (`src/domain/story/sequencePromptContext.ts`). Pre-reveal batches receive only `<cover_reality>` and scheduled `<seed_to_plant>` directives (never `<truth>`), and `validateStructuralOutput('Sequence Agent', ...)` runs `textTellsSecret` on every pre-reveal sequence to catch leaks before review.

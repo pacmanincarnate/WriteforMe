@@ -53,6 +53,19 @@ export async function runScale1And2StructureAction(
             if (details.world_building_developments !== undefined) {
                 act.world_building_developments = details.world_building_developments;
             }
+            if (details.opposition_and_counterpressure !== undefined) {
+                act.opposition_and_counterpressure = details.opposition_and_counterpressure;
+            }
+            if (details.point_of_no_return !== undefined) {
+                const prevHandoff = (act.act_end_handoff as Record<string, unknown> | undefined) || {};
+                act.act_end_handoff = {
+                    thread_positions: Array.isArray(prevHandoff.thread_positions)
+                        ? prevHandoff.thread_positions
+                        : [],
+                    ...prevHandoff,
+                    point_of_no_return: details.point_of_no_return
+                };
+            }
 
             actsList[actIdx] = act;
             story = { ...story, acts: actsList };

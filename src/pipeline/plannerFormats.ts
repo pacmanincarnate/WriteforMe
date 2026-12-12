@@ -34,54 +34,93 @@ const MANDATE_HEADINGS = `   - **THEMATIC & STRUCTURAL FUNCTION:**
    - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:**`;
 
 /** The example act the planner is shown for one act of the form, by where the act sits. */
-function actSchemaBlock(form: StoryForm, act: FormAct): string {
+function actSchemaBlock(
+    form: StoryForm,
+    act: FormAct,
+    threads: PlannerThread[],
+    castNames: string[]
+): string {
     const isLast = act.number === form.acts.length;
     const isFirst = act.number === 1 && !isLast;
+    const isPlain = form.craft === 'plain';
     const range = actSequenceRange(act);
     const label = `Act ${roman(act.number)}`;
     const next = `Act ${roman(act.number + 1)}`;
     const map = act.sequences.map((seq) => `${seq.function} (Seq ${seq.number})`).join(', ');
+    const threadPair =
+        threads.length >= 2 ? `${threads[0].id}, ${threads[1].id}` : threads[0]?.id || 'T1';
+    const secondThread = threads[1]?.id || threads[0]?.id || 'T1';
 
     const lines = isFirst
         ? {
-              thematic: `Deep thematic and emotional exploration of ${label}. Establish status quo equilibrium, introduce core thematic argument, and disrupt equilibrium.`,
-              dramatic: `Narrative movement across ${range}: ${map}. Detail starting emotional/value state, rising action, sequence division, and Point of No Return climax crossing into ${next}.`,
-              threads: `How active plot threads originate, interweave, and create initial friction in ${label}.`,
-              character: `Protagonist flaw confrontation. Ground in defined "Lie Believed" and what triggers the disruption.`,
-              issues: `Structural problems or pacing pitfalls for downstream ${range} planners.`,
-              world: 'How setting and lore rules are introduced here.',
-              knot: 'Irreversible event collision...',
-              interaction: 'Plot thread event forces character crisis.'
+              thematic: `Opening focus of ${label}: establish the protagonist's lived-in world, core dilemma, and the disruption that launches the central pursuit.`,
+              dramatic: `Concrete turns across ${range} (${map}), ending on the irreversible choice or shift that opens ${next}.`,
+              threads: `How active threads originate, plant early seeds, and create initial friction across ${label}.`,
+              character: `How the protagonist's safety habit meets early friction and why their opening choices make human sense.`,
+              issues: `Concrete continuity, secret-withholding, or pacing guardrails for ${range}.`,
+              opposition: isPlain
+                  ? 'Contrasting perspective, social current, or quiet external shift shaping the opening.'
+                  : 'What opposing forces or rivals are doing off-screen based on what they know.',
+              world: 'Canonical locations, customs, and world rules established here.',
+              knot1: 'First collision where pursuing one thread complicates another.',
+              cost1: 'Lasting commitment, lost option, or exposed vulnerability.',
+              knot2: 'Escalating entanglement leading toward the act break.',
+              cost2: 'What previous safety net or easy exit closes for good.',
+              plant: 'Concrete clue, cover detail, object, or promise seeded here.',
+              payoff: 'Early setup paid off or inverted before the act closes.',
+              expectation: 'What characters expect vs. what actually lands.',
+              pnr: `Concrete event closing ${label} that makes returning to the opening equilibrium impossible.`
           }
         : isLast
           ? {
-                thematic:
-                    'Narrative synthesis and catharsis. Resolve the core thematic argument and establish a transformed Todorov equilibrium.',
-                dramatic: `High-tension pacing through ${range}: ${map}.`,
-                threads:
-                    'Definitively converge all remaining narrative threads to ultimate closure or intentional resonant lingering hooks.',
-                character:
-                    'Character embraces the "Truth Needed," achieving synthesis and profound internal/external transformation.',
-                issues: 'Guard against anti-climactic resolution, rushed denouement, or dropped character payoffs.',
-                world: 'How the world state is permanently transformed post-climax.',
-                knot: 'Climactic confluence...',
-                interaction: 'All lingering threads converge at the point of maximum consequence.'
+                thematic: `Convergence and reckoning in ${label}: pay off the thematic question and establish the transformed aftermath.`,
+                dramatic: `Climactic escalation across ${range} (${map}) to the final resolution.`,
+                threads: `How remaining threads collide, pay off planted setups, and reach closure or intentional resonance.`,
+                character: `Behavioral proof of how the protagonist's choices resolve their opening safety habit and dilemma.`,
+                issues: `Guard against rushed payoffs, unmotivated turns, or dropped setups in ${range}.`,
+                opposition: isPlain
+                    ? 'How the contrasting element or perspective reconciles with what came before.'
+                    : 'How the opposing force commits everything in response to the protagonist\'s final move.',
+                world: 'How the world, institutions, or community stand transformed after the climax.',
+                knot1: 'Penultimate collision forcing a costly choice across threads.',
+                cost1: 'Sacrifice or restraint required to reach the climax.',
+                knot2: 'Climactic confluence where main plot, relationship, and internal arc resolve as one.',
+                cost2: 'Permanent price paid for the final outcome.',
+                plant: 'Final threshold detail or callback seeded for the closing image.',
+                payoff: 'Major earlier clue, promise, or secret paid off with hindsight inevitability.',
+                expectation: 'What the cast/reader expected vs. why the actual outcome is inevitable.',
+                pnr: `Concrete closing event or transformed equilibrium that settles ${label}.`
             }
           : {
-                thematic: `Exploration of sustained narrative disequilibrium. Test the thematic argument through escalating crises, irreversible trials, and devastating reversals across ${plural(act.sequences.length, 'sequence')}.`,
-                dramatic: `Movement across ${range}. Map ${map}, and the Point of No Return crossing into ${next}.`,
-                threads: `Collide primary and secondary plot threads at the central knot and at the climax of ${label}.`,
-                character:
-                    'Push character defenses toward collapse. Strain and strip away the "Lie Believed" before the truth can take root.',
-                issues: `Pacing pitfalls, saggy middle prevention, and constraints for ${range}.`,
-                world: 'How the world expands and hidden rules/consequences are unveiled.',
-                knot: 'Mid-story collision...',
-                interaction: 'Primary thread crisis forces secondary thread explosion.'
+                thematic: `Sustained escalation across ${label}: deepen the central dilemma and reframe what is at stake across ${plural(act.sequences.length, 'sequence')}.`,
+                dramatic: `Cause-and-effect progression across ${range} (${map}) leading to the shift into ${next}.`,
+                threads: `How active threads braid, cross-pressure each other, and raise the cost of success in ${label}.`,
+                character: `How mounting pressure tests the protagonist's safety habit through living relationships and costly wins.`,
+                issues: `Guard against parallel non-colliding subplots, premature secret reveals, or repetitive beats in ${range}.`,
+                opposition: isPlain
+                    ? 'Unexpected shift, outside element, or reframing perspective entering the story.'
+                    : 'How opposing forces adapt off-screen to the protagonist\'s moves and close loopholes.',
+                world: 'How the setting widens and canonical world pressures tighten.',
+                knot1: 'Mid-act collision where one thread\'s gain creates a crisis in another.',
+                cost1: 'Relational debt, compromise, or lost resource.',
+                knot2: 'Act-turning collision that reframes the stakes entering the next act.',
+                cost2: 'Irreversible loss or closed escape route.',
+                plant: 'Scheduled mid-story clue or benign cover detail planted under pressure.',
+                payoff: 'Earlier Act setup cashed in or reframed.',
+                expectation: 'What seemed true in Act I vs. the deeper reality revealed here.',
+                pnr: `Concrete turning event closing ${label} that propels the cast into ${next}.`
             };
+
+    const threadPosLines = (threads.length > 0 ? threads : [{ id: 'T1', name: 'Main' }])
+        .map(
+            (t) =>
+                `          <thread_position><thread_id>${t.id}</thread_id><state>Concrete state of ${t.id} ("${t.name}") entering ${isLast ? 'resolution' : next}.</state></thread_position>`
+        )
+        .join('\n');
 
     return `    <act>
       <number>${act.number}</number>
-      <title>${label}: a title of your own for this act of this story</title>
+      <title>${label}: a title of your own for this act</title>
       <act_mandate>
         - **THEMATIC & STRUCTURAL FUNCTION:** ${lines.thematic}
         - **DRAMATIC ARC & PACING CURVES:** ${lines.dramatic}
@@ -89,13 +128,45 @@ function actSchemaBlock(form: StoryForm, act: FormAct): string {
         - **CHARACTER & PSYCHOLOGICAL JOURNEY:** ${lines.character}
         - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** ${lines.issues}
       </act_mandate>
+      <opposition_and_counterpressure>${lines.opposition}</opposition_and_counterpressure>
       <world_building_developments>${lines.world}</world_building_developments>
       <knots>
         <knot>
-          <description>${lines.knot}</description>
-          <interaction>${lines.interaction}</interaction>
+          <threads_involved>${threadPair}</threads_involved>
+          <collision>${lines.knot1}</collision>
+          <irreversible_cost>${lines.cost1}</irreversible_cost>
+        </knot>
+        <knot>
+          <threads_involved>${secondThread}</threads_involved>
+          <collision>${lines.knot2}</collision>
+          <irreversible_cost>${lines.cost2}</irreversible_cost>
         </knot>
       </knots>
+      <setups_and_payoffs>
+        <plant>
+          <target_id>secret_id or thread_id</target_id>
+          <detail>${lines.plant}</detail>
+        </plant>
+        <payoff>
+          <target_id>secret_id or thread_id</target_id>
+          <detail>${lines.payoff}</detail>
+          <expectation_vs_reality>${lines.expectation}</expectation_vs_reality>
+        </payoff>
+      </setups_and_payoffs>
+      <relationship_shifts>
+        <shift>
+          <source_id>${castNames[0] || 'Character A'}</source_id>
+          <target_id>${castNames[1] || 'Character B'}</target_id>
+          <target_dynamic>Where their bond stands by the end of ${label}.</target_dynamic>
+          <catalyst>Concrete event in ${label} that shifts this bond.</catalyst>
+        </shift>
+      </relationship_shifts>
+      <act_end_handoff>
+        <point_of_no_return>${lines.pnr}</point_of_no_return>
+        <thread_positions>
+${threadPosLines}
+        </thread_positions>
+      </act_end_handoff>
     </act>`;
 }
 
@@ -120,15 +191,6 @@ export function actPlannerFormat(
                 `   - Act ${roman(act.number)} houses ${plural(act.sequences.length, 'Sequence')} (${sequenceList(act)}).`
         )
         .join('\n');
-    const threadStatuses =
-        threads.length > 0
-            ? threads
-                  .map(
-                      (t) =>
-                          `    <thread_status>\n      <thread_id>${t.id}</thread_id>\n      <status>Definitive status and trajectory for thread "${t.name}" across the act structure.</status>\n    </thread_status>`
-                  )
-                  .join('\n')
-            : `    <thread_status>\n      <thread_id>T1</thread_id>\n      <status>Exact status of primary plot thread.</status>\n    </thread_status>`;
 
     return `<output_format_description>
 FORMATTING DIRECTIVE: Return your act structure strictly as XML tags. Do not use YAML or markdown blocks.
@@ -141,25 +203,13 @@ ${MANDATE_HEADINGS}
    Do not omit, truncate, or combine any heading in ANY act.
 3. SEQUENCE DISTRIBUTION (${plural(formSequenceCount(form), 'sequence')}, from <story_form>):
 ${distribution}
-4. MANDATORY THREAD COVERAGE: You MUST declare a <thread_status> block inside <thread_statuses_at_end> for EVERY active thread listed in <narrative_threads> (${threads.map((t) => t.id).join(', ') || 'T1'}).
+4. PER-ACT COMPLETENESS: Every act MUST include <opposition_and_counterpressure>, <world_building_developments>, 2-3 <knot> blocks inside <knots>, <setups_and_payoffs>, <relationship_shifts>, and <act_end_handoff> with <thread_positions> covering EVERY active thread (${threads.map((t) => t.id).join(', ') || 'T1'}).
 
 Output Schema:
 <response>
   <acts>
-${form.acts.map((act) => actSchemaBlock(form, act)).join('\n')}
+${form.acts.map((act) => actSchemaBlock(form, act, threads, castNames)).join('\n')}
   </acts>
-
-  <thread_statuses_at_end>
-${threadStatuses}
-  </thread_statuses_at_end>
-
-  <relationship_shifts>
-    <shift>
-      <source_id>${castNames[0] || 'Character Name'}</source_id>
-      <target_id>${castNames[1] || 'Character Name'}</target_id>
-      <new_dynamic>How their relationship fundamentally evolved across the acts.</new_dynamic>
-    </shift>
-  </relationship_shifts>
 </response>
 </output_format_description>`;
 }
@@ -175,16 +225,25 @@ CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 EVALUATION DIRECTIVE:
 1. Verify each of the ${plural(actCount, 'Act')} individually contains all 5 required mandate headings:
 ${MANDATE_HEADINGS}
-2. Verify all active thread IDs (${threads.map((t) => t.id).join(', ') || 'T1'}) have a declared status in <thread_statuses_at_end>.
-3. If the outline is structurally sound and narrative developments are logical and earned, set status to PASS.
-4. If setting status to FAIL, you MUST list specific, actionable reasons in <deviation_reasons> (e.g. "Act ${middle} is missing ANTICIPATED ISSUES & CRITICAL CONSTRAINTS heading", "Thread T2 missing from thread_statuses_at_end", or "Act ${middle} turning point lacks dramatic reversal") so the Act Agent can surgically address them on revision.
+2. Verify each act includes <opposition_and_counterpressure>, <world_building_developments>, <knots>, <setups_and_payoffs>, <relationship_shifts>, and <act_end_handoff> covering all active thread IDs (${threads.map((t) => t.id).join(', ') || 'T1'}).
+3. Verify no unrevealed <secret_vault> truth is disclosed before its scheduled reveal act, and every act turn is causally earned.
+4. If setting status to FAIL, populate BOTH <issues> (citing exact Act locations such as "Act ${middle}") and <deviation_reasons> so the Surgical Editor can repair only the weak acts.
 
 Output Schema:
 <response>
-  <critique_analysis>Critically analyze each Act's mandate, structural points, and thread statuses. Specifically verify that all five mandate sections are present and robustly addressed in EACH act. Verify every thread ID from the input is accounted for in thread_statuses_at_end.</critique_analysis>
+  <critique_analysis>Evaluate each Act's causal hinges, secret discipline, opposition agency, knot collisions, setups/payoffs, relationship progression, and canon/tone fidelity.</critique_analysis>
   <status>PASS</status> <!-- or FAIL -->
+  <issues>
+    <issue>
+      <severity>MAJOR</severity>
+      <category>STRUCTURE | CONTINUITY | PAYOFF | COMPLEXITY</category>
+      <location>Act ${middle}</location>
+      <description>Specific structural or continuity defect in this act.</description>
+      <fix_suggestion>Actionable fix grounded in story canon.</fix_suggestion>
+    </issue>
+  </issues>
   <deviation_reasons>
-    <reason>Explain the exact issue and how to fix it.</reason>
+    <reason>Exact issue and how to fix it.</reason>
   </deviation_reasons>
 </response>
 </output_format_description>`;
@@ -194,8 +253,13 @@ Output Schema:
 const actsPhrase = (form: StoryForm): string =>
     `${form.acts.length === 1 ? 'Act' : 'Acts'} ${listNumbers(form.acts.map((act) => act.number))}`;
 
-/** The sequence planner's output format: every sequence of the form, by act. */
-export function sequencePlannerFormat(form: StoryForm, batch?: SequenceBatch | null): string {
+/** The sequence planner's output format: every sequence of the form (or active batch), by act. */
+export function sequencePlannerFormat(
+    form: StoryForm,
+    batch?: SequenceBatch | null,
+    threads: PlannerThread[] = [],
+    castNames: string[] = []
+): string {
     const total = formSequenceCount(form);
     const from = batch?.from ?? 1;
     const to = batch?.to ?? total;
@@ -226,19 +290,20 @@ export function sequencePlannerFormat(form: StoryForm, batch?: SequenceBatch | n
         : ` across all ${plural(form.acts.length, 'Act')}`;
     const span = batch ? plural(acts.length, 'act') : actsPhrase(form);
     const batchNote = batch
-        ? `\nBATCH DIRECTIVE: This story has ${total} sequences and is planned one act at a time. This reply holds Sequences ${from} to ${to} ONLY.${from > 1 ? ` Sequences 1 to ${from - 1} are already planned and are given in <sequences_already_planned>: continue from where Sequence ${from - 1} ends and do not return them again.` : ''}${to < total ? ` Sequences ${to + 1} to ${total} are planned next: leave their events to them.` : ''}\n`
+        ? `\nBATCH DIRECTIVE: This story has ${total} sequences and is planned in focused stretches. This reply holds Sequences ${from} to ${to} ONLY.${from > 1 ? ` Sequences 1 to ${from - 1} are already planned in <sequences_already_planned>: continue directly from where Sequence ${from - 1} ends without returning them again.` : ''}${to < total ? ` Sequences ${to + 1} to ${total} are planned next: leave their events to them.` : ''}\n`
         : '';
+    const firstThread = threads[0]?.id || 'T1';
+    const leadName = castNames[0] || 'Lead Character';
+    const secondName = castNames[1] || 'Counterpart';
 
     return `<output_format_description>
-FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown blocks.
+FORMATTING DIRECTIVE: Return your sequences strictly as XML tags. Do not use YAML or markdown code fences.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
 MANDATORY ARCHITECTURE DIRECTIVE: You MUST generate EXACTLY ${count} SEQUENCES${across}:
 ${architecture}
 ${batchNote}
-DO NOT stop early. You MUST include all ${count} <sequence> blocks in your response.
-
-COMPLETENESS & CONCISENESS DIRECTIVE: You MUST complete ${all} across ${span} in this single response without truncation. To fit ${all} comfortably within output token limits, maintain high narrative density: write 1 to 2 focused, punchy sentences for EACH of the 5 required headings in <description>. Do not write multi-paragraph essays per heading. Ensure every sequence has all 5 bold headings populated concisely so ${all} are generated completely.
+COMPLETENESS & CONCISENESS DIRECTIVE: Complete ${all} across ${span} in this single response without truncation. Keep each sequence tight, concrete, and ready for scene planning: write 3 to 5 crisp, vivid sentences in <description> (clear narrative prose, no academic headings).
 
 Output Schema:
 <response>
@@ -248,33 +313,48 @@ Output Schema:
       <parent_act>${first.act}</parent_act> <!-- ${actNumbers} -->
       <title>Sequence ${from} Title</title>
       <sequence_function>${first.fn}</sequence_function> <!-- From <story_form> -->
-      <dramatic_question>The localized dramatic question driving this sequence.</dramatic_question>
-      <starting_state>Exact starting physical location(s), characters present, and causal pickup from the previous sequence's ending_hook (or status quo baseline for Sequence 1).</starting_state>
-      <description>
-        - **THEMATIC & STRUCTURAL FUNCTION:** Deep thematic and emotional exploration of this sequence. Explain its role in the global value shift.
-        - **DRAMATIC ARC & PACING CURVES:** Map the sequence-level narrative movement. Detail the starting state, rising action, and dramatic climax.
-        - **THREAD PROGRESSION & CONVERGENCE:** Describe how active plot threads evolve and intersect within this sequence.
-        - **CHARACTER & PSYCHOLOGICAL JOURNEY:** Focus on internal struggles, character tests, and shifting motivations. (MID-STORY MANDATE: At least one sequence between the opening act and the final act must explicitly incorporate a strong counterpoint to the protagonist's core lie that challenges their worldview and adds psychological complexity).
-        - **ANTICIPATED ISSUES & CRITICAL CONSTRAINTS:** Identify potential structural problems for downstream scene planners to navigate.
-      </description>
-      <sequence_objective>The single most important narrative goal this sequence accomplishes.</sequence_objective>
-      <threads_advanced>
-        <thread>T1</thread>
-      </threads_advanced>
+      <dramatic_question>The immediate, uncertain question pulling the reader through this sequence.</dramatic_question>
+      <sequence_objective>The concrete pursuit or approach the characters test here.</sequence_objective>
+      <starting_state>Exact starting physical location(s), cast placement, and direct causal pickup from the prior ending hook (or opening status quo for Sequence 1).</starting_state>
+      <canonical_locations>
+        <location>Named location from world primer or relevant lore</location>
+      </canonical_locations>
+      <description>A concise 3–5 sentence narrative overview mapping how this sequence opens, escalates through complications and character friction, and pivots at its climax.</description>
       <thread_storylines>
         <thread_storyline>
-          <thread_id>T1</thread_id>
-          <storyline_advancement>Detailed description of what develops, complicates, or changes for this thread during this sequence.</storyline_advancement>
-          <weaving_interaction>How this thread weaves into, clashes with, or impacts the main plot or other active threads in this sequence.</weaving_interaction>
+          <thread_id>${firstThread}</thread_id>
+          <storyline_advancement>What specifically develops, complicates, or changes for this thread here.</storyline_advancement>
+          <weaving_interaction>Concrete cross-pressure or trade-off where this thread complicates or collides with another active thread.</weaving_interaction>
         </thread_storyline>
       </thread_storylines>
+      <opposition_move>What rivals, institutions, or external pressures do off-stage based strictly on what they know (or the contrasting shift in a non-conflict form).</opposition_move>
+      <setups_and_payoffs>
+        <plant>
+          <target_id>secret_id or thread_id</target_id>
+          <detail>Concrete detail, clue, promise, or debt planted here.</detail>
+          <benign_cover>Ordinary surface explanation characters believe right now.</benign_cover>
+        </plant>
+        <payoff>
+          <target_id>secret_id or thread_id</target_id>
+          <detail>Earlier setup paid off or inverted here (omit if none lands in this sequence).</detail>
+          <expectation_vs_reality>What characters expected vs. what actually lands.</expectation_vs_reality>
+        </payoff>
+      </setups_and_payoffs>
+      <relationship_shifts>
+        <shift>
+          <source_id>${leadName}</source_id>
+          <target_id>${secondName}</target_id>
+          <target_dynamic>Where their bond stands by the close of this sequence.</target_dynamic>
+          <catalyst>Concrete moment in this sequence that shifts their dynamic.</catalyst>
+        </shift>
+      </relationship_shifts>
       <characters_in_focus>
-        <character>Character Name</character>
+        <character>${leadName}</character>
       </characters_in_focus>
-      <four_corner_movement>How this sequence's events test the Main Character's Safety Habit via Challenger friction, Comforter temptation, or Warning mirror</four_corner_movement>
-      <sequence_climax>The specific moment of resolution or reversal for this sequence's dramatic question.</sequence_climax>
-      <ending_hook>How the sequence ends — including the exact terminal location and state that propel characters directly into the next sequence's starting_state.</ending_hook>
-      <next_sequence_boundary_guard>Explicitly name what upcoming plot turns, location arrivals, or first-time primary character introductions belong strictly to Sequence N+1 and MUST NOT be preempted in this sequence (or state final sequence resolution for Sequence ${total}).</next_sequence_boundary_guard>
+      <four_corner_movement>How events test the lead's safety habit through friction, tempting comfort, or an honest mirror.</four_corner_movement>
+      <sequence_climax>The decisive turn or reversal resolving this sequence's dramatic question.</sequence_climax>
+      <ending_hook>Exact terminal location, cast state, and causal launch into the next sequence (landing on the Act's Point of No Return on an Act's final sequence).</ending_hook>
+      <next_sequence_boundary_guard>Specific upcoming turns, arrivals, or first-time introductions reserved strictly for Sequence N+1 (or final sequence resolution for Sequence ${total}).</next_sequence_boundary_guard>
     </sequence>
     <!-- Include ALL ${count} <sequence> blocks (number ${from} through ${to}) with their respective parent_act (${actRanges}) -->
   </sequences>
@@ -283,26 +363,46 @@ Output Schema:
 }
 
 /** The sequence critic's output format, and the count it must enforce. */
-export function sequenceReviewFormat(form: StoryForm, batch?: SequenceBatch | null): string {
+export function sequenceReviewFormat(
+    form: StoryForm,
+    batch?: SequenceBatch | null,
+    threads: PlannerThread[] = []
+): string {
     const from = batch?.from ?? 1;
     const to = batch?.to ?? formSequenceCount(form);
     const count = to - from + 1;
     const required = batch
         ? `exactly ${count} sequences, numbered ${from} to ${to}, are required in this batch.`
         : `exactly ${count} sequences across ${actsPhrase(form)} are required.`;
+    const threadList = threads.map((t) => t.id).filter(Boolean).join(', ') || 'T1';
     const batchNote = batch
-        ? `\n\nBATCH NOTE: This story is planned one act at a time. Only Sequences ${from} to ${to} are under review here; the other sequences of the story are absent on purpose and that is not a fault.${from > 1 ? ` Check that Sequence ${from} picks up from the end of Sequence ${from - 1} in <sequences_already_planned>.` : ''}`
+        ? `\n\nBATCH NOTE: Only Sequences ${from} to ${to} are under review here; other sequences of the story are absent on purpose.${from > 1 ? ` Check that Sequence ${from} picks up cleanly from Sequence ${from - 1} in <sequences_already_planned>.` : ''}`
         : '';
     return `<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
+EVALUATION DIRECTIVE:
+1. Verify all ${count} sequences (Sequences ${from} through ${to}) are present in order inside their parent acts from <story_form>.
+2. Verify Parent Act knots, setups/payoffs, relationship shifts, opposition pressure, and end-of-act Points of No Return are distributed across their sequences, and active threads (${threadList}) weave with real cross-pressure.
+3. Verify <secret_briefing> discipline: scheduled seeds are planted innocently with benign cover explanations, zero unrevealed truths leak early, and due reveals pay off planted seeds.
+4. If setting status to FAIL, populate BOTH <issues> (citing exact Sequence locations such as "Sequence ${from}") and <deviation_reasons> so the Surgical Editor can repair only the weak sequences.
+
 Output Schema:
 <response>
-  <critique_analysis>Analyze each sequence's dramatic question, dramatic purpose, pacing contribution, causal linkage, spatial/state alignment between Sequence N's ending_hook and Sequence N+1's starting_state, and anti-preemption boundaries (no duplicate character introductions or encroaching events). VERIFY that EXACTLY ${count} sequences (Sequences ${from} through ${to}) are present.</critique_analysis>
+  <critique_analysis>Evaluate causal hinges, parent act fulfillment, secret discipline, thread cross-pressures, grounded locations, scale calibration, and spatial/causal handoffs across Sequences ${from} through ${to}.</critique_analysis>
   <status>PASS</status> <!-- or FAIL -->
+  <issues>
+    <issue>
+      <severity>MAJOR</severity>
+      <category>STRUCTURE | CONTINUITY | PAYOFF | COMPLEXITY | SECRET</category>
+      <location>Sequence ${from}</location>
+      <description>Specific structural, continuity, payoff, or secret-keeping defect in this sequence.</description>
+      <fix_suggestion>Actionable fix grounded in story canon.</fix_suggestion>
+    </issue>
+  </issues>
   <deviation_reasons>
-    <reason>Explain the exact issue and how to fix it. If fewer than ${count} sequences are generated, FAIL and explicitly demand all ${count} sequences.</reason>
+    <reason>Exact issue and how to fix it. If fewer than ${count} sequences are generated, FAIL and explicitly demand all ${count} sequences.</reason>
   </deviation_reasons>
 </response>
 </output_format_description>
