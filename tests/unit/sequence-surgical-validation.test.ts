@@ -210,7 +210,7 @@ describe('Sequence parsing, non-fabricating formatting, secret-leak gate & surgi
             parserFn: (t) => ({ sequences: parseSequencesXML(t, DEFAULT_STORY_FORM, { from: 1, to: 2 }) })
         });
 
-        expect(surgicalPromptSeen).toContain('<story_context>');
+        expect(surgicalPromptSeen.startsWith('SHARED_SEQ_CONTEXT_FOR_SURGICAL')).toBe(true);
         expect(surgicalPromptSeen).toContain('SHARED_SEQ_CONTEXT_FOR_SURGICAL');
         expect(result.parsedData.sequences).toHaveLength(2);
         expect(result.parsedData.sequences[1].description).toContain('Repaired without leaks.');

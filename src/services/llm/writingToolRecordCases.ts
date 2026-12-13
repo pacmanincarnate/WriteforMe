@@ -200,6 +200,23 @@ export function handleSearchStoryRecord(
 
     const qLower = query.toLowerCase();
     const eLower = entity.toLowerCase();
+    const queryTokens = qLower
+        .split(/[^a-z0-9-]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2);
+    const scoreRecord = (text: string): number => {
+        if (!text) return 0;
+        const lower = text.toLowerCase();
+        if (eLower && lower.includes(eLower)) return 1 + (lower.includes(qLower) ? 1 : 0);
+        if (lower.includes(qLower)) return 1.5;
+        if (queryTokens.length === 0) return 0;
+        let hits = 0;
+        for (const tok of queryTokens) {
+            if (lower.includes(tok)) hits++;
+        }
+        return hits > 0 ? hits / queryTokens.length : 0;
+    };
+
     const ledgerMatches = (ctx.story.continuity_ledger || [])
         .filter((e) => {
             if (
@@ -209,11 +226,16 @@ export function handleSearchStoryRecord(
             ) {
                 return false;
             }
-            const text = `${e.key || ''} ${e.value || ''} ${e.category || ''}`.toLowerCase();
-            return (eLower && text.includes(eLower)) || text.includes(qLower);
+            return true;
         })
-        .slice(0, 5)
         .map((e) => ({
+            entry: e,
+            score: scoreRecord(`${e.key || ''} ${e.value || ''} ${e.category || ''}`)
+        }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+        .map(({ entry: e }) => ({
             key: e.key,
             value: redactToolSecrets(String(e.value || ''), ctx),
             category: e.category
@@ -225,12 +247,14 @@ export function handleSearchStoryRecord(
         sceneCoord: ctx.resolvedCoord || '1.1'
     });
     const knowledgeMatches = (projection.propositions || [])
-        .filter((p) => {
-            const c = String(p.claim_text || '').toLowerCase();
-            return c.includes(qLower) || (eLower && c.includes(eLower));
-        })
-        .slice(0, 4)
         .map((p) => ({
+            prop: p,
+            score: scoreRecord(String(p.claim_text || ''))
+        }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4)
+        .map(({ prop: p }) => ({
             claim: redactToolSecrets(p.claim_text || '', ctx),
             pov_stance: projection.povBeliefs[p.id]?.stance || 'UNAWARE'
         }));

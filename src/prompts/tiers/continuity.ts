@@ -244,6 +244,7 @@ INSTRUCTIONS:
 2. **Deduplication:** Check the current_status_quo and existing lore topics. If the fact is already known, ignore it.
 3. **Formatting:** Synthesize the extracted lore into concise, objective, encyclopedic entries.
 4. **Output Tag:** Return ONLY valid XML tags. If absolutely no new permanent lore was generated, output <extracted_lore>NONE</extracted_lore>.
+5. **Quantity Limit:** Extract at most 5 genuinely new, permanent worldbuilding entries per payload. Skip character micro-habits, scene actions, and anything already covered by an existing topic.
 
 ## Output Schema
 <extracted_lore>

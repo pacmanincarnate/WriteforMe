@@ -183,7 +183,7 @@ describe('Act validation gate & context-aware surgical repair', () => {
             parserFn: (t) => parseActsXmlFromResponse(t, threads)
         });
 
-        expect(surgicalPromptSeen).toContain('<story_context>');
+        expect(surgicalPromptSeen.startsWith('SHARED_ACT_CONTEXT_FOR_SURGICAL')).toBe(true);
         expect(surgicalPromptSeen).toContain('SHARED_ACT_CONTEXT_FOR_SURGICAL');
         expect(result.parsedData.acts).toHaveLength(3);
         expect(result.parsedData.acts[1].world_building_developments).toContain('Repaired surgically.');
