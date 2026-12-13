@@ -98,7 +98,12 @@ export async function callOpenRouter(
             transforms: ['middle-out'],
             provider: providerObj,
             ...(normalizedSessionId ? { session_id: normalizedSessionId } : {}),
-            ...(hasTools ? { tools: formatOpenAITools(options.tools) } : {})
+            ...(hasTools
+                ? {
+                      tools: formatOpenAITools(options.tools),
+                      ...(options.tool_choice ? { tool_choice: options.tool_choice } : {})
+                  }
+                : {})
         };
 
         if (options.min_p !== undefined) {

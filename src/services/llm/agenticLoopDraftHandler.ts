@@ -79,7 +79,11 @@ export function handleDraftOrFinalText(
             state.finalProseResult = draftProse;
             return { done: true };
         }
-        const diagnostics = runDraftDiagnostics(draftProse, context);
+        const diagnostics = runDraftDiagnostics(
+            draftProse,
+            context,
+            state.currentTurn >= maxTurns - 1
+        );
         return {
             done: false,
             followUpMessage: diagnostics

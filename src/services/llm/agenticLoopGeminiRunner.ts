@@ -54,6 +54,7 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                 callGemini(apiKey, model, '', systemPrompt, false, {
                     ...enrichedOptions,
                     tools: WRITING_AGENT_TOOLS,
+                    ...(state.currentTurn >= maxTurns ? { tool_choice: 'none' as const } : {}),
                     contents,
                     returnFullData: true,
                     onSuccess: turnOnSuccess,
@@ -87,15 +88,15 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                 await waitForToolStep();
 
                 const toolRes = await executeLocalTool(name, args, context);
-                const turnNotice =
-                    state.currentTurn >= maxTurns - 1
-                        ? `Turn ${state.currentTurn} of ${maxTurns}. Please finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
-                        : undefined;
+                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+                const turnNotice = isFinalTurnNext
+                    ? `Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
+                    : undefined;
                 const toolPayload: Record<string, unknown> = {
                     ...toolRes,
                     ...(turnNotice ? { _turn_notice: turnNotice } : {}),
                     ...(inlineDraft
-                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context) }
+                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context, isFinalTurnNext) }
                         : {})
                 };
 

@@ -382,6 +382,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 enableNarrativeLenses,
                 reviewerPromptFn,
                 reviewerSystemPrompt,
+                surgicalContextFn,
                 effectiveParser,
                 lastGenOutput,
                 lastParsedData,

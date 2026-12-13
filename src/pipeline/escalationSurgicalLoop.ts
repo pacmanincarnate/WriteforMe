@@ -7,6 +7,7 @@
 import { RETRY_LIMITS } from '@/config';
 import { isAudioDramaScriptText } from '@/domain/audio';
 import { extractReviewStatus, parseIssuesFromReview, type ReviewIssueItem } from '@/domain/validation';
+import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import { asRecord, asString, extractErrorMessage, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
@@ -26,6 +27,7 @@ export async function runWritingSurgicalLoop<TParsed>(args: {
     enableNarrativeLenses: boolean;
     reviewerPromptFn: (genOutput: string) => string;
     reviewerSystemPrompt: string;
+    surgicalContextFn?: (() => string) | null;
     effectiveParser: (raw: string) => TParsed;
     lastGenOutput: string;
     lastParsedData: TParsed | null;
@@ -46,6 +48,7 @@ export async function runWritingSurgicalLoop<TParsed>(args: {
         enableNarrativeLenses,
         reviewerPromptFn,
         reviewerSystemPrompt,
+        surgicalContextFn = null,
         effectiveParser,
         lastGenOutput,
         lastParsedData,
@@ -85,9 +88,16 @@ ${iss.fixSuggestion ? `- Suggestion: ${iss.fixSuggestion}` : ''}`
         const surgicalPrompt = isAudioDramaSurgical
             ? PROMPTS.audioDramaSurgicalEditorProse
             : PROMPTS.surgicalEditorProse;
+        const rawSurgicalContext =
+            typeof surgicalContextFn === 'function' ? surgicalContextFn().trim() : '';
+        // Preserve CACHE_POINT prefixes raw so Writing Agent / Reviewer / Surgical Editor share cache.
+        const contextPrefix = !rawSurgicalContext
+            ? ''
+            : rawSurgicalContext.includes(CACHE_POINT)
+              ? `${rawSurgicalContext}\n\n`
+              : `<story_context>\n${rawSurgicalContext}\n</story_context>\n\n`;
 
-        const surgicalUserPrompt = `
-<original_text>
+        const surgicalUserPrompt = `${contextPrefix}<original_text>
 ${currentDraft}
 </original_text>
 

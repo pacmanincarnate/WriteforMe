@@ -208,6 +208,7 @@ ${
         tierName: 'Writing Agent',
         isAutopilot: autoP,
         initialGenOutput: initialAgenticOutput,
+        surgicalContextFn: () => getProseContext(),
         // Series only: prose in the final sequences must respect the ending contract.
         gateFn:
             isSeriesStory(storyToUse) &&
