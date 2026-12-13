@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import type { CastEntityLike } from '@/domain/continuity/castMemberMatching';
 import type { StoryForm } from '@/types';
 import { type NormalizedSecretEntry, normalizeSecretVault } from './clues';
 
@@ -41,7 +42,8 @@ export interface NormalizedStoryArc {
 export function normalizeStoryArcObject(
     storyArc: Record<string, unknown>,
     _rawText = '',
-    form: StoryForm = DEFAULT_STORY_FORM
+    form: StoryForm = DEFAULT_STORY_FORM,
+    cast?: readonly CastEntityLike[]
 ): NormalizedStoryArc {
     void _rawText;
     const global = ((storyArc.global_arc || storyArc.globalArc || storyArc) as Record<string, unknown>) || {};
@@ -171,7 +173,8 @@ export function normalizeStoryArcObject(
             majorSurprisesAndTwists: typeof twists === 'string' ? twists : '',
             characterArcs: charArcs,
             incitingIncident: typeof inciting === 'string' ? inciting : '',
-            form
+            form,
+            cast
         }),
         character_arcs: charArcs,
         threads

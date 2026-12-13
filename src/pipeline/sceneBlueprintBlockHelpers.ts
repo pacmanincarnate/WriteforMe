@@ -7,7 +7,7 @@
 import { isHiddenThisBook } from '@/domain/series';
 import { formOf, getRevealSeq } from '@/domain/story';
 import type { Story } from '@/types';
-import { decodeXmlEntities, extractTag, isSerializationPlaceholder } from '@/utils';
+import { decodeXmlEntities, extractTag, isSerializationPlaceholder, readXmlAttr } from '@/utils';
 import { asArray, asString, type PipelineStory } from './context';
 
 function mapKnowledgeChangeToDelta(rawChange: string): {
@@ -80,13 +80,9 @@ export function parseCommitmentsBlock(
         const attrStr = cm[1] || '';
         const inner = cm[2].trim();
         if (!inner) continue;
-        const getAttr = (name: string) => {
-            const m = attrStr.match(new RegExp(`${name}=["']([^"']*)["']`, 'i'));
-            return m ? decodeXmlEntities(m[1].trim()) : '';
-        };
-        const kind = getAttr('kind');
-        const target = getAttr('target');
-        const cover = getAttr('cover');
+        const kind = readXmlAttr(attrStr, 'kind');
+        const target = readXmlAttr(attrStr, 'target');
+        const cover = readXmlAttr(attrStr, 'cover');
         const desc = extractTag(inner, 'description');
         const terms = extractTag(inner, 'exact_terms');
         const cons = extractTag(inner, 'consequence');
@@ -122,19 +118,15 @@ export function parseRelationshipShiftsBlock(rawRelBlock: string): Array<Record<
     while ((sm = shiftAttrRx.exec(rawRelBlock)) !== null) {
         const attrStr = sm[1] || '';
         const inner = sm[2] || '';
-        const getAttr = (name: string) => {
-            const m = attrStr.match(new RegExp(`${name}=["']([^"']*)["']`, 'i'));
-            return m ? decodeXmlEntities(m[1].trim()) : '';
-        };
-        const from = getAttr('from') || extractTag(inner, 'from') || extractTag(inner, 'source_id');
-        const to = getAttr('to') || extractTag(inner, 'to') || extractTag(inner, 'target_id');
+        const from = readXmlAttr(attrStr, 'from') || extractTag(inner, 'from') || extractTag(inner, 'source_id');
+        const to = readXmlAttr(attrStr, 'to') || extractTag(inner, 'to') || extractTag(inner, 'target_id');
         const feeling =
-            getAttr('feeling') ||
-            getAttr('dynamic') ||
+            readXmlAttr(attrStr, 'feeling') ||
+            readXmlAttr(attrStr, 'dynamic') ||
             extractTag(inner, 'feeling') ||
             extractTag(inner, 'target_dynamic');
         const trigger =
-            getAttr('trigger') || extractTag(inner, 'trigger') || extractTag(inner, 'catalyst');
+            readXmlAttr(attrStr, 'trigger') || extractTag(inner, 'trigger') || extractTag(inner, 'catalyst');
         if (from || to || feeling || trigger) {
             relationshipChanges.push({ from, to, feeling, trigger });
         }
@@ -156,25 +148,29 @@ export function parseKnowledgeShiftsBlock(
     while ((sMatch = shiftRx.exec(rawShiftsXml)) !== null) {
         const attrStr = sMatch[1] || '';
         const inner = sMatch[2] || '';
-        const getAttr = (attrName: string) => {
-            const m = attrStr.match(new RegExp(`${attrName}=["']([^"']*)["']`, 'i'));
-            return m ? decodeXmlEntities(m[1].trim()) : '';
-        };
         const holder =
-            getAttr('character') ||
-            getAttr('holder') ||
+            readXmlAttr(attrStr, 'character') ||
+            readXmlAttr(attrStr, 'holder') ||
             extractTag(inner, 'character') ||
             pov ||
             'Protagonist';
-        const prop =
-            getAttr('about') ||
-            getAttr('proposition') ||
-            getAttr('proposition_id') ||
+        const rawProp =
+            readXmlAttr(attrStr, 'about') ||
+            readXmlAttr(attrStr, 'proposition') ||
+            readXmlAttr(attrStr, 'proposition_id') ||
             extractTag(inner, 'about');
+        const embeddedCanonicalId = /\b((?:sec|prop)_[a-z0-9_]+)\b/i.exec(rawProp);
+        const prop = embeddedCanonicalId ? embeddedCanonicalId[1] : rawProp;
         const change =
-            getAttr('change') || getAttr('operation') || extractTag(inner, 'change') || 'SUSPECTS';
+            readXmlAttr(attrStr, 'change') ||
+            readXmlAttr(attrStr, 'operation') ||
+            extractTag(inner, 'change') ||
+            'SUSPECTS';
         const mapped = mapKnowledgeChangeToDelta(change);
-        const trigger = getAttr('trigger') || getAttr('trigger_clue') || extractTag(inner, 'trigger');
+        const trigger =
+            readXmlAttr(attrStr, 'trigger') ||
+            readXmlAttr(attrStr, 'trigger_clue') ||
+            extractTag(inner, 'trigger');
         if (prop || holder) {
             parsedDeltas.push({
                 holder,
@@ -191,16 +187,14 @@ export function parseKnowledgeShiftsBlock(
     let dMatch: RegExpExecArray | null;
     while ((dMatch = deltaRegex.exec(rawShiftsXml)) !== null) {
         const attrStr = dMatch[1];
-        const getAttr = (attrName: string) => {
-            const m = attrStr.match(new RegExp(`${attrName}=["']([^"']*)["']`, 'i'));
-            return m ? decodeXmlEntities(m[1].trim()) : '';
-        };
-        const holder = getAttr('holder') || pov || 'Protagonist';
-        const prop = getAttr('proposition') || getAttr('proposition_id') || '';
-        const op = getAttr('operation') || 'ELEVATE_SUSPICION';
-        const toStance = getAttr('to_stance') || 'SUSPECTS_TRUE';
-        const toConf = parseFloat(getAttr('to_confidence') || '0.45');
-        const trigger = getAttr('trigger_clue') || getAttr('trigger') || '';
+        const holder = readXmlAttr(attrStr, 'holder') || pov || 'Protagonist';
+        const rawProp = readXmlAttr(attrStr, 'proposition') || readXmlAttr(attrStr, 'proposition_id') || '';
+        const embeddedCanonicalId = /\b((?:sec|prop)_[a-z0-9_]+)\b/i.exec(rawProp);
+        const prop = embeddedCanonicalId ? embeddedCanonicalId[1] : rawProp;
+        const op = readXmlAttr(attrStr, 'operation') || 'ELEVATE_SUSPICION';
+        const toStance = readXmlAttr(attrStr, 'to_stance') || 'SUSPECTS_TRUE';
+        const toConf = parseFloat(readXmlAttr(attrStr, 'to_confidence') || '0.45');
+        const trigger = readXmlAttr(attrStr, 'trigger_clue') || readXmlAttr(attrStr, 'trigger') || '';
         if (prop || holder) {
             parsedDeltas.push({
                 holder,

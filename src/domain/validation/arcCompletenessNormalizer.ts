@@ -3,6 +3,7 @@
  * Output completeness normalizer for Story Arc XML blocks, threads, and character arcs.
  */
 
+import { findCastMember } from '@/domain/continuity/castMemberMatching';
 import type { CastMember } from '@/types';
 import type { CompletenessContext, CompletenessReport } from './actCompletenessNormalizer';
 
@@ -259,72 +260,88 @@ export function ensureStoryArcOutputCompleteness(
 
     if (charArcsContent !== null && charArcsContainerMatch) {
         let arcsChanged = false;
+        const arcEntryRegex = /<arc(?:\s+[^>]*)?>[\s\S]*?<\/arc>/gi;
+        const matchedArcByCharName = new Map<string, string>();
+        let arcExec: RegExpExecArray | null;
+        while ((arcExec = arcEntryRegex.exec(charArcsContent)) !== null) {
+            const fullArc = arcExec[0];
+            const idTagMatch = /<char_id>\s*([\s\S]*?)\s*<\/char_id>/i.exec(fullArc);
+            const idAttrMatch = /\bchar_id=["']([^"']+)["']/i.exec(fullArc);
+            const rawArcCharId = (idTagMatch?.[1] || idAttrMatch?.[1] || '').trim();
+            if (!rawArcCharId) continue;
+            const resolved = findCastMember(rawArcCharId, targetCharacters);
+            if (resolved?.name && !matchedArcByCharName.has(resolved.name)) {
+                matchedArcByCharName.set(resolved.name, fullArc);
+                if (idTagMatch && rawArcCharId.toLowerCase() !== resolved.name.toLowerCase()) {
+                    const updatedArc = fullArc.replace(
+                        idTagMatch[0],
+                        `<char_id>${resolved.name}</char_id>`
+                    );
+                    charArcsContent = charArcsContent.replace(fullArc, updatedArc);
+                    matchedArcByCharName.set(resolved.name, updatedArc);
+                    arcsChanged = true;
+                    repairs.push(
+                        `character_arcs: canonicalized "${rawArcCharId}" -> "${resolved.name}"`
+                    );
+                }
+            }
+        }
+
         for (const charObj of targetCharacters) {
             const charName = charObj.name;
-            const charIdPattern = new RegExp(
-                `<char_id>\\s*${esc(charName)}\\s*<\\/char_id>|<arc[^>]*\\bchar_id=["']${esc(charName)}["']`,
-                'i'
-            );
-            const arcForCharMatch = charIdPattern.exec(charArcsContent);
+            const existingArcBlock = matchedArcByCharName.get(charName);
 
-            if (!arcForCharMatch) {
-                const flaw = charObj.core_flaw || 'defensive emotional isolation';
-                const desire = charObj.core_desire || 'genuine connection and moral courage';
+            if (!existingArcBlock) {
+                const flaw = String(charObj.core_flaw || 'defensive emotional isolation').replace(/\.+$/, '');
+                const desire = String(charObj.core_desire || 'genuine connection and moral courage').replace(/\.+$/, '');
                 const cornerRole = charObj.corner_role || 'SUPPORTING';
                 const syntheticArc = `\n    <arc>\n      <char_id>${charName}</char_id>\n      <corner_role>${cornerRole}</corner_role>\n      <lie_believed>Relies on their safety habit of ${flaw}.</lie_believed>\n      <truth_needed>Realizes that ${desire} requires moving beyond this defense.</truth_needed>\n      <arc_catalyst>The catalytic disruption and escalating demands of the central crisis.</arc_catalyst>\n      <arc_description>${charName} confronts their comfort zone, undergoing an essential transformation as the conflict escalates.</arc_description>\n      <web_pressure>Acts as the ${cornerRole.replace(/_/g, ' ')} reflecting the core dilemma against the other cast members.</web_pressure>\n    </arc>`;
                 charArcsContent += syntheticArc;
                 arcsChanged = true;
                 repairs.push(`character_arcs: synthesized missing arc for character "${charName}"`);
             } else {
-                const arcBlockRegex = new RegExp(
-                    `(<arc(?:\\s+[^>]*)?>[\\s\\S]*?<char_id>\\s*${esc(charName)}\\s*<\\/char_id>[\\s\\S]*?<\\/arc>)`,
-                    'i'
-                );
-                const specificArcMatch = arcBlockRegex.exec(charArcsContent);
-                if (specificArcMatch) {
-                    let arcBlock = specificArcMatch[1];
-                    let subChanged = false;
-                    const requiredSubfields = [
-                        {
-                            tag: 'lie_believed',
-                            synth: `Believes their safety depends on ${charObj.core_flaw || 'maintaining defensive control'}.`
-                        },
-                        {
-                            tag: 'truth_needed',
-                            synth: `Must recognize that ${charObj.core_desire || 'true fulfillment'} requires vulnerability.`
-                        },
-                        {
-                            tag: 'arc_catalyst',
-                            synth: 'The catalytic crisis forcing an irreversible choice.'
-                        },
-                        {
-                            tag: 'arc_description',
-                            synth: 'A profound shift from defensive rationalization to active, authentic agency.'
-                        }
-                    ];
-                    for (const sub of requiredSubfields) {
-                        const subRegex = new RegExp(
-                            `<${sub.tag}(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/${sub.tag}>`,
-                            'i'
-                        );
-                        const sMatch = subRegex.exec(arcBlock);
-                        if (!sMatch || !sMatch[1].trim()) {
-                            if (sMatch && !sMatch[1].trim()) {
-                                arcBlock = arcBlock.replace(sMatch[0], `<${sub.tag}>${sub.synth}</${sub.tag}>`);
-                            } else {
-                                arcBlock = arcBlock.replace(
-                                    '</arc>',
-                                    `  <${sub.tag}>${sub.synth}</${sub.tag}>\n    </arc>`
-                                );
-                            }
-                            subChanged = true;
-                            repairs.push(`character_arcs (${charName}): repaired missing/empty <${sub.tag}>`);
-                        }
+                let arcBlock = existingArcBlock;
+                let subChanged = false;
+                const requiredSubfields = [
+                    {
+                        tag: 'lie_believed',
+                        synth: `Believes their safety depends on ${String(charObj.core_flaw || 'maintaining defensive control').replace(/\.+$/, '')}.`
+                    },
+                    {
+                        tag: 'truth_needed',
+                        synth: `Must recognize that ${String(charObj.core_desire || 'true fulfillment').replace(/\.+$/, '')} requires vulnerability.`
+                    },
+                    {
+                        tag: 'arc_catalyst',
+                        synth: 'The catalytic crisis forcing an irreversible choice.'
+                    },
+                    {
+                        tag: 'arc_description',
+                        synth: 'A profound shift from defensive rationalization to active, authentic agency.'
                     }
-                    if (subChanged) {
-                        charArcsContent = charArcsContent.replace(specificArcMatch[0], arcBlock);
-                        arcsChanged = true;
+                ];
+                for (const sub of requiredSubfields) {
+                    const subRegex = new RegExp(
+                        `<${sub.tag}(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/${sub.tag}>`,
+                        'i'
+                    );
+                    const sMatch = subRegex.exec(arcBlock);
+                    if (!sMatch || !sMatch[1].trim()) {
+                        if (sMatch && !sMatch[1].trim()) {
+                            arcBlock = arcBlock.replace(sMatch[0], `<${sub.tag}>${sub.synth}</${sub.tag}>`);
+                        } else {
+                            arcBlock = arcBlock.replace(
+                                '</arc>',
+                                `  <${sub.tag}>${sub.synth}</${sub.tag}>\n    </arc>`
+                            );
+                        }
+                        subChanged = true;
+                        repairs.push(`character_arcs (${charName}): repaired missing/empty <${sub.tag}>`);
                     }
+                }
+                if (subChanged) {
+                    charArcsContent = charArcsContent.replace(existingArcBlock, arcBlock);
+                    arcsChanged = true;
                 }
             }
         }

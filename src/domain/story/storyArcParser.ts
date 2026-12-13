@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import type { CastEntityLike } from '@/domain/continuity/castMemberMatching';
 import type { StoryForm } from '@/types';
 import { extractTag, stripXmlTags } from '@/utils';
 import { normalizeSecretVault } from './clues';
@@ -17,7 +18,8 @@ import {
 /** Parses the Story Arc agent's XML, JSON, or pre-parsed object response. */
 export function parseStoryArcXml(
     text: unknown,
-    form: StoryForm = DEFAULT_STORY_FORM
+    form: StoryForm = DEFAULT_STORY_FORM,
+    cast?: readonly CastEntityLike[]
 ): NormalizedStoryArc {
     const defaultResult: NormalizedStoryArc = {
         secret_vault: [],
@@ -33,7 +35,7 @@ export function parseStoryArcXml(
     if (!text) return defaultResult;
 
     if (typeof text === 'object' && text !== null) {
-        return normalizeStoryArcObject(text as Record<string, unknown>, '', form);
+        return normalizeStoryArcObject(text as Record<string, unknown>, '', form, cast);
     }
 
     if (typeof text !== 'string') return defaultResult;
@@ -61,7 +63,7 @@ export function parseStoryArcXml(
         }
     }
     if (parsedJson && typeof parsedJson === 'object') {
-        return normalizeStoryArcObject(parsedJson, text, form);
+        return normalizeStoryArcObject(parsedJson, text, form, cast);
     }
 
     const globalArcMatch = /<global_arc(?:\s+[^>]*)?>([\s\S]*?)<\/global_arc>/i.exec(text);
@@ -421,7 +423,8 @@ export function parseStoryArcXml(
         majorSurprisesAndTwists,
         characterArcs: charArcs,
         incitingIncident,
-        form
+        form,
+        cast
     });
 
     return {

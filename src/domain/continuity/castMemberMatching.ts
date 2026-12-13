@@ -149,7 +149,10 @@ export function findCastMember<T extends CastEntityLike>(
     if (!rawIdOrName || !Array.isArray(cast)) return undefined;
     if (/^(?:obj|loc|meta)_/i.test(String(rawIdOrName).trim())) return undefined;
     const members = cast.filter((c) => c && (c.id || c.name));
-    const cleanId = normalizeEntityId(rawIdOrName);
+    const raw = String(rawIdOrName).trim();
+    const strippedParen = raw.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+    const effectiveRaw = strippedParen || raw;
+    const cleanId = normalizeEntityId(effectiveRaw);
 
     const exact = members.find(
         (c) =>
@@ -159,8 +162,7 @@ export function findCastMember<T extends CastEntityLike>(
     );
     if (exact) return exact;
 
-    const tokens = nameTokens(rawIdOrName);
-    const raw = String(rawIdOrName).trim();
+    const tokens = nameTokens(effectiveRaw);
 
     let best: T | undefined;
     let bestLength = 0;
@@ -209,7 +211,34 @@ export function findCastMember<T extends CastEntityLike>(
                 return queryRest.every((t) => memberRest.includes(t));
             })
         );
-        return partial.length === 1 ? partial[0] : undefined;
+        if (partial.length === 1) return partial[0];
+        if (partial.length > 1) return undefined;
+
+        // First-name-only cast entry (e.g. "Vanessa") matched by a full-name query ("Vanessa Zhan")
+        if (queryRest[1] !== 's') {
+            const firstTok = queryRest[0];
+            const firstNameCastMatches = members.filter((c) =>
+                getMemberNameCandidates(c).some((candidate) => {
+                    const { title: memberTitle, rest: memberRest } = stripLeadingTitle(
+                        nameTokens(candidate)
+                    );
+                    if (hasConflictingTitle(queryTitle, memberTitle)) return false;
+                    return memberRest.length === 1 && memberRest[0] === firstTok;
+                })
+            );
+            const anyOtherSharesFirst = members.some(
+                (c) =>
+                    !firstNameCastMatches.includes(c) &&
+                    getMemberNameCandidates(c).some((candidate) => {
+                        const { rest: memberRest } = stripLeadingTitle(nameTokens(candidate));
+                        return memberRest[0] === firstTok;
+                    })
+            );
+            if (firstNameCastMatches.length === 1 && !anyOtherSharesFirst) {
+                return firstNameCastMatches[0];
+            }
+        }
+        return undefined;
     }
 
     const singleToken = queryRest[0];
