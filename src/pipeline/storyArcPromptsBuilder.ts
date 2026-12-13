@@ -209,8 +209,8 @@ Output Schema:
       <category>plot_mystery | dramatic_irony | character_concealment | red_herring</category>
       <truth>The absolute hidden fact.</truth>
       <public_cover_story>The plausible baseline narrative believed prior to reveal.</public_cover_story>
-      <known_by>Character Name(s) who know in-universe</known_by>
-      <concealed_from>Character Name(s) who are deceived</concealed_from>
+      <known_by>Comma-separated bare character names from &lt;cast_list&gt; who know at story start (no parenthetical notes)</known_by>
+      <concealed_from>Comma-separated bare character names from &lt;cast_list&gt; who are deceived at story start (no parenthetical notes)</concealed_from>
       <reveal_target_act>${revealAct}</reveal_target_act>
       <reveal_target_sequence>${revealSeq}</reveal_target_sequence>
       <climax_impact>How exposing this truth forces or transforms the protagonist's climactic choice.</climax_impact>

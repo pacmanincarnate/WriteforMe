@@ -98,7 +98,10 @@ export async function generateStoryArc(
                     genOutput
                 }),
             parserFn: (text) =>
-                parseStoryArcXml(text, formOf(storyToUse)) as unknown as Record<string, unknown>,
+                parseStoryArcXml(text, formOf(storyToUse), castList) as unknown as Record<
+                    string,
+                    unknown
+                >,
             modelSize: 'dev',
             spawningContext: 'Story Arc planning'
         });

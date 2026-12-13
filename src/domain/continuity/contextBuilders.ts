@@ -22,10 +22,14 @@ export function formatArchivistBlueprintContext(
         (sc) => `- State Change: Entity "${sc.entity_id}" -> Relation [${sc.relation}] -> Target "${sc.target}"`
     );
 
-    const relShifts = ((scene.relationship_shifts || []) as Array<Record<string, unknown>>).map(
-        (rs) =>
-            `- Relationship Shift: "${rs.from || rs.source_id}" -> "${rs.to || rs.target_id}" changed to "${rs.new_feeling || rs.new_dynamic}"`
-    );
+    const relShifts = ((scene.relationship_shifts || []) as Array<Record<string, unknown>>)
+        .map((rs) => {
+            const feeling = String(rs.feeling || rs.new_feeling || rs.new_dynamic || '').trim();
+            if (!feeling) return '';
+            const trigger = String(rs.trigger || '').trim();
+            return `- Relationship Shift: "${rs.from || rs.source_id}" -> "${rs.to || rs.target_id}" changed to "${feeling}"${trigger ? ` (trigger: ${trigger})` : ''}`;
+        })
+        .filter(Boolean);
 
     const allMandates = [...facts, ...stateChanges, ...relShifts];
     if (allMandates.length === 0) return '';

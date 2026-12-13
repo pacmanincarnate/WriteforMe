@@ -14,7 +14,7 @@ import type {
     Story,
     ThreadIntent
 } from '@/types';
-import { extractAllTags, extractTag, listText } from '@/utils';
+import { extractAllTags, extractTag, listText, readXmlAttr } from '@/utils';
 import { normalizeSeriesSecrets, validateSecretPlan } from './secrets';
 import { nextSeriesThreadId, normalizeOpenThreads, parseThreadIntent } from './seriesThreads';
 
@@ -25,8 +25,7 @@ function clean(val: unknown): string {
 }
 
 function attr(openTag: string, name: string): string {
-    const m = new RegExp(`\\b${name}=["']([^"']*)["']`, 'i').exec(openTag);
-    return m ? m[1].trim() : '';
+    return readXmlAttr(openTag, name);
 }
 
 /** Splits `<tag attrs>inner</tag>` blocks into their opening tag and inner text. */
