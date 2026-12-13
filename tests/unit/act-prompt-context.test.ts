@@ -190,7 +190,7 @@ describe('PROMPTS.actAgent, PROMPTS.actReview, and PROMPTS.surgicalEditorStructu
         expect(PROMPTS.actReview).toContain('<act_function_craft_guide>');
         expect(PROMPTS.actReview).not.toContain('<thread_statuses_at_end>');
 
-        expect(PROMPTS.surgicalEditorStructural).toContain('<story_context>');
+        expect(PROMPTS.surgicalEditorStructural).toContain('story context blocks');
         expect(PROMPTS.surgicalEditorStructural).toContain('<output_format_description>');
         expect(PROMPTS.sequenceAgent).toContain('Thread Knots');
         expect(PROMPTS.sequenceAgent).toContain('<point_of_no_return>');

@@ -133,8 +133,7 @@ export async function runProseQualityPasses(args: {
                     : '';
 
             // Voice & story blocks open the prompt so providers can share prefixes cleanly.
-            const polishPrompt = `
-${storyVoice.authorVoiceXml}
+            const polishPrompt = `${storyVoice.authorVoiceXml}
 
 ${storyVoice.genreAndPacingXml}
 ${storyVoice.storyBoundariesXml ? `\n${storyVoice.storyBoundariesXml}\n` : ''}

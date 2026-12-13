@@ -91,7 +91,7 @@ ${iss.fixSuggestion || iss.fix_suggestion ? `- Suggestion: ${iss.fixSuggestion |
         const storyContextXml =
             typeof surgicalContextFn === 'function' ? surgicalContextFn() : '';
         const surgicalUserPrompt = `${
-            storyContextXml ? `<story_context>\n${storyContextXml}\n</story_context>\n\n` : ''
+            storyContextXml ? `${storyContextXml}\n\n` : ''
         }<original_text>
 ${currentDraft}
 </original_text>

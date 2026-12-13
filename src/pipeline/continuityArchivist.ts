@@ -29,6 +29,7 @@ import {
     actForSequence,
     formOf,
     getSceneActiveCast,
+    selectRelevantLoreTopics,
     storySequenceCount,
     type ActiveCastMember
 } from '@/domain/story';
@@ -99,10 +100,11 @@ export async function runArchivistForScene(
         const finalProseText = asString(asOptionalRecord(proseMap[`${sequenceIndex}-${sceneIdx}`])?.final);
         const castList = asArray<ActiveCastMember>(storyState.cast);
         const activeCast = getSceneActiveCast(scene as SceneBlueprint & Record<string, unknown>, castList);
-        const currentLoreList = asArray<Record<string, unknown>>(storyState.lore)
-            .map((l) => asString(l.topic))
-            .filter(Boolean)
-            .join(', ');
+        const currentLoreList = selectRelevantLoreTopics(
+            asArray<Record<string, unknown>>(storyState.lore),
+            finalProseText,
+            100
+        );
         const archivistBlueprint = formatArchivistBlueprintContext(scene);
         const targetDeltas = asArray(scene.target_epistemic_deltas);
         const epistemicContractBlock =

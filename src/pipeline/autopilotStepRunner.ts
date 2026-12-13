@@ -160,9 +160,11 @@ export async function runContinuousAutopilotStep(
         const sequence = asRecord(asArray(currentStory.sequences)[seqIdx]);
         const scenesMap = asRecord(currentStory.scenes);
         const scenes = asArray<Record<string, unknown>>(scenesMap[`${seqIdx}`] || scenesMap[seqIdx]);
-        const activeThreadsCount = asArray<Record<string, unknown>>(
+        const statusThreadsCount = asArray<Record<string, unknown>>(
             currentStory.thread_statuses
         ).filter((t) => t && t.status !== 'resolved').length;
+        const activeThreadsCount =
+            statusThreadsCount > 0 ? statusThreadsCount : asArray(currentStory.threads).length;
         const pacingRanges = computePacingRanges(
             Number(currentStory.target_word_count) || 80000,
             seqIdx,

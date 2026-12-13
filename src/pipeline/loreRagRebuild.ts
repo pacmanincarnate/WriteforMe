@@ -15,6 +15,7 @@ import {
 } from '@/domain/continuity';
 import { deriveLoreTitle } from '@/domain/lore';
 import { loreProposals, queueLoreProposals } from '@/domain/lore/proposals';
+import { isNearDuplicateLoreTopic, selectRelevantLoreTopics } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
 import type { LoreItem } from '@/types';
@@ -214,10 +215,10 @@ export async function triggerLoreExtraction(
     try {
         const story = ctx.getStory();
         const loreItems = asArray<Record<string, unknown>>(story.lore);
-        const currentLoreList = loreItems
+        const existingTopics = loreItems
             .map((l) => asString(asOptionalRecord(l)?.topic))
-            .filter(Boolean)
-            .join(', ');
+            .filter(Boolean);
+        const currentLoreList = selectRelevantLoreTopics(loreItems, payload, 100);
 
         const promptText = `<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -257,6 +258,7 @@ BEGIN EXTRACTING WORLD LORE
         if (extractionOutput && !extractionOutput.includes('<extracted_lore>NONE</extracted_lore>')) {
             const entries = extractAllTags(extractionOutput, 'lore_entry');
             if (entries.length > 0) {
+                const seenBatch: string[] = [...existingTopics];
                 const loreUpdates = entries
                     .map((entry) => {
                         const cat = extractTag(entry, 'category');
@@ -267,7 +269,13 @@ BEGIN EXTRACTING WORLD LORE
                             : `${cat}: ${deriveLoreTitle(fact)}`;
                         return { topic, detail: fact };
                     })
-                    .filter((up) => Boolean(up.topic && up.detail));
+                    .filter((up) => {
+                        if (!up.topic || !up.detail) return false;
+                        if (isNearDuplicateLoreTopic(up.topic, seenBatch, 0.75)) return false;
+                        seenBatch.push(up.topic);
+                        return true;
+                    })
+                    .slice(0, 5);
 
                 if (loreUpdates.length > 0) {
                     ctx.showToast(
