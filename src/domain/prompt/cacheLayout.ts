@@ -118,6 +118,26 @@ export const PROSE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     user_directive: 'call'
 };
 
+/** The sections of the Story Arc Agent prompt, by opening tag, in cache-friendly order. */
+export const ARC_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    overall_story_information: 'story',
+    author_direction: 'story',
+    synthesized_authorial_persona: 'story',
+    genre_pacing_and_dialogue_rules: 'story',
+    strict_anti_patterns: 'story',
+    genre_classification: 'story',
+    tone_and_atmosphere: 'story',
+    writing_style_description: 'story',
+    world_primer: 'story',
+    relevant_lore: 'story',
+    series_planning: 'story',
+    story_form: 'story',
+    cast_list: 'cast',
+    character_relationships: 'cast',
+    output_format_description: 'call',
+    generated_story_arc: 'call'
+};
+
 /** The sections of the Sequence Agent prompt, by opening tag, in cache-friendly order. */
 export const SEQUENCE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     overall_story_information: 'story',

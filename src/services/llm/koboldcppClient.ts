@@ -4,8 +4,8 @@
  * abort, response parsing into tool calls or prose, usage callbacks, and status probe.
  */
 
-import { DEFAULT_SERVICE_URLS } from '@/config';
-import { fetchWithTimeout } from '@/services/http';
+import { DEFAULT_LLM_MODELS, DEFAULT_SERVICE_URLS } from '@/config';
+import { fetchWithTimeout, resolveBasaltRequestUrl } from '@/services/http';
 import { withCloudActivity, withLocalGpuLease } from '@/services/vram';
 import { isCliBridgeProvider } from '@/types';
 import { cleanJson, extractReasoningAndContent } from '@/utils';
@@ -43,6 +43,24 @@ interface KoboldApiResponse {
     };
 }
 
+/** Resolves the first loaded model ID from a Basalt server when only the `'basalt'` placeholder is configured. */
+async function resolveBasaltLoadedModel(cleanBaseUrl: string): Promise<string | undefined> {
+    try {
+        const modelsUrl = await resolveBasaltRequestUrl(cleanBaseUrl, '/v1/models');
+        const res = await fetchWithTimeout(
+            modelsUrl,
+            { method: 'GET', headers: { Accept: 'application/json' } },
+            3000
+        );
+        if (!res.ok) return undefined;
+        const data = (await res.json()) as { data?: Array<{ id?: string }> };
+        const firstId = data?.data?.find((m) => typeof m?.id === 'string' && m.id.trim())?.id?.trim();
+        return firstId || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export async function callKoboldCPP(
     baseUrl: string,
     model: string,
@@ -67,7 +85,7 @@ export async function callKoboldCPP(
     optionsOrUndefined: LlmCallOptions = {}
 ): Promise<unknown> {
     try {
-        const { prompt, systemPrompt, isJson, opts, cleanBaseUrl, modelId, globalLoaded } =
+        const { prompt, systemPrompt, isJson, opts, cleanBaseUrl, modelId: rawModelId, globalLoaded } =
             resolveKoboldCallArgs(
                 baseUrlOrModel,
                 modelOrPrompt,
@@ -76,6 +94,10 @@ export async function callKoboldCPP(
                 isJsonOrOptions,
                 optionsOrUndefined
             );
+        const modelId =
+            opts.provider === 'basalt' && (!rawModelId || rawModelId === DEFAULT_LLM_MODELS.basalt)
+                ? (await resolveBasaltLoadedModel(cleanBaseUrl)) || rawModelId
+                : rawModelId;
         const payload = buildKoboldRequestPayload({ opts, systemPrompt, prompt, isJson, modelId });
         let response: Response;
         const isDirectOpenAiLocal = isCliBridgeProvider(opts.provider) || opts.provider === 'basalt';
@@ -92,8 +114,12 @@ export async function callKoboldCPP(
             ) {
                 await window.ellipsisDesktopBackends.ensureKoboldRunning().catch(() => {});
             }
+            const completionsUrl =
+                opts.provider === 'basalt'
+                    ? await resolveBasaltRequestUrl(cleanBaseUrl, '/v1/chat/completions')
+                    : `${cleanBaseUrl}/v1/chat/completions`;
             return fetchWithTimeout(
-                `${cleanBaseUrl}/v1/chat/completions`,
+                completionsUrl,
                 {
                     method: 'POST',
                     headers: {

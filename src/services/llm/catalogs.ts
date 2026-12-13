@@ -5,7 +5,7 @@
  */
 
 import { CLOUD_API_URLS, DEFAULT_SERVICE_URLS } from '@/config';
-import { fetchWithTimeout } from '@/services/http';
+import { fetchWithTimeout, resolveBasaltRequestUrl } from '@/services/http';
 import { CLI_BRIDGE_DEFAULT_URLS } from '@/types';
 import { checkKoboldCPPStatus, type KoboldStatusResult } from './koboldcpp';
 
@@ -406,12 +406,25 @@ export async function fetchBasaltCatalog(basaltUrl: string): Promise<ClaudeCatal
         models: []
     });
     try {
+        const requestUrl = await resolveBasaltRequestUrl(baseUrl, '/v1/models');
         const response = await fetchWithTimeout(
-            `${baseUrl}/v1/models`,
+            requestUrl,
             { headers: { Accept: 'application/json' } },
             3000
         );
-        if (!response.ok) return offline(`HTTP ${response.status}`);
+        if (!response.ok) {
+            if (response.status === 502) {
+                const errBody = (await response.json().catch(() => null)) as
+                    | { error?: string | { message?: string } }
+                    | null;
+                const detail =
+                    typeof errBody?.error === 'string'
+                        ? errBody.error
+                        : errBody?.error?.message;
+                return offline(detail || 'Server offline');
+            }
+            return offline(`HTTP ${response.status}`);
+        }
         const catalog = (await response.json()) as { data?: CodexModelInfo[] };
         const models = Array.isArray(catalog.data)
             ? catalog.data.filter((model) => typeof model?.id === 'string')

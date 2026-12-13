@@ -21,6 +21,7 @@ export interface NarrativeThreadEntry {
     id: string;
     name: string;
     description: string;
+    collision_tradeoff?: string;
 }
 
 export interface NormalizedStoryArc {
@@ -29,6 +30,8 @@ export interface NormalizedStoryArc {
     major_surprises_and_twists: string;
     core_thematic_argument: string;
     inciting_incident: string;
+    counterforce_engine?: string;
+    foundational_payoffs?: string;
     secret_vault: NormalizedSecretEntry[];
     character_arcs: CharacterArcEntry[];
     threads: NarrativeThreadEntry[];
@@ -74,6 +77,8 @@ export function normalizeStoryArcObject(
         global.surprises_and_twists ||
         storyArc.major_surprises_and_twists ||
         '';
+    const counterforce = global.counterforce_engine || storyArc.counterforce_engine || '';
+    const payoffs = global.foundational_payoffs || storyArc.foundational_payoffs || '';
 
     const rawArcs = storyArc.character_arcs || storyArc.characterArcs || storyArc.arcs || [];
     const charArcs: CharacterArcEntry[] = Array.isArray(rawArcs)
@@ -103,6 +108,7 @@ export function normalizeStoryArcObject(
     const threads: NarrativeThreadEntry[] = Array.isArray(rawThreads)
         ? rawThreads.map((item, idx) => {
               const t = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+              const tradeoff = t.collision_tradeoff ? String(t.collision_tradeoff) : '';
               return {
                   id: String(t.id || t.thread_id || `T${idx + 1}`),
                   name: String(t.name || t.thread_name || t.title || `Thread ${idx + 1}`),
@@ -111,7 +117,8 @@ export function normalizeStoryArcObject(
                           t.desc ||
                           t.summary ||
                           `Narrative thread exploring ${t.name || 'story stakes'}.`
-                  )
+                  ),
+                  ...(tradeoff ? { collision_tradeoff: tradeoff } : {})
               };
           })
         : [];
@@ -158,6 +165,8 @@ export function normalizeStoryArcObject(
         core_thematic_argument:
             typeof coreThematic === 'string' ? coreThematic : JSON.stringify(coreThematic),
         inciting_incident: typeof inciting === 'string' ? inciting : JSON.stringify(inciting),
+        ...(counterforce ? { counterforce_engine: typeof counterforce === 'string' ? counterforce : JSON.stringify(counterforce) } : {}),
+        ...(payoffs ? { foundational_payoffs: typeof payoffs === 'string' ? payoffs : JSON.stringify(payoffs) } : {}),
         secret_vault: normalizeSecretVault(storyArc.secret_vault || storyArc.secrets || [], {
             majorSurprisesAndTwists: typeof twists === 'string' ? twists : '',
             characterArcs: charArcs,

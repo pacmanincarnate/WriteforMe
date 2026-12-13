@@ -202,6 +202,17 @@ export function DashboardEpistemicVaultTab({
                                         </div>
                                     )}
 
+                                    {typeof sec.climax_impact === 'string' && sec.climax_impact.trim() && (
+                                        <div className="space-y-1">
+                                            <span className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-400 font-semibold">
+                                                Climax Impact
+                                            </span>
+                                            <p className="text-xs text-ink-700 font-serif bg-surface/30 p-2 rounded border border-edge/40 break-words">
+                                                {sec.climax_impact.trim()}
+                                            </p>
+                                        </div>
+                                    )}
+
                                     {clueList.length > 0 && (
                                         <div className="space-y-1.5 pt-1">
                                             <span className="text-[0.625rem] font-mono uppercase tracking-wider text-ink-400 font-semibold">

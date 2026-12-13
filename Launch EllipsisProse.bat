@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title EllipsisProse Launcher
+title EllipsisProse
 
 rem Project needs Node 20.19+; put the known Node 22 install first on PATH for this window only.
 if exist "%LOCALAPPDATA%\hermes\node\node.exe" set "PATH=%LOCALAPPDATA%\hermes\node;%PATH%"

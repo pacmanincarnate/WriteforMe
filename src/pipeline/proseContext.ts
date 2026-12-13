@@ -223,6 +223,26 @@ export function buildProseContext({
         | Array<{ description?: string; exact_terms?: string; consequence?: string } | string>
         | string
         | undefined;
+    const relShifts =
+        Array.isArray(scene.relationship_shifts) && scene.relationship_shifts.length > 0
+            ? (scene.relationship_shifts as unknown[])
+            : Array.isArray(scene.relationship_changes)
+              ? (scene.relationship_changes as unknown[])
+              : [];
+    const relShiftLines = relShifts
+        .map((rs) => {
+            if (typeof rs === 'string') return rs.trim() ? `- ${rs.trim()}` : '';
+            if (!rs || typeof rs !== 'object') return '';
+            const r = rs as Record<string, unknown>;
+            const from = String(r.from || r.source_id || '').trim();
+            const to = String(r.to || r.target_id || '').trim();
+            const feeling = String(r.feeling || r.target_dynamic || r.new_feeling || '').trim();
+            const trigger = String(r.trigger || r.catalyst || '').trim();
+            const pair = from && to ? `${from} -> ${to}` : from || to;
+            if (!pair && !feeling) return '';
+            return `- ${pair ? `${pair}: ` : ''}${feeling || 'Shift'}${trigger ? ` (Trigger: ${trigger})` : ''}`;
+        })
+        .filter(Boolean);
     const modalityHand = Array.isArray(scene.modality_hand) ? (scene.modality_hand as string[]) : [];
 
     const atmosphereText = scene.atmospheric_overview
@@ -317,7 +337,8 @@ export function buildProseContext({
                             .join('\n')
                       : plotCommitments
               }`
-            : ''
+            : '',
+        relShiftLines.length > 0 ? `Planned Relationship Shifts:\n${relShiftLines.join('\n')}` : ''
     ]
         .filter(Boolean)
         .join('\n');

@@ -8,6 +8,8 @@ import {
     getDefaultModelForProvider,
     getEffectiveModelConfig
 } from '@/services/llm';
+import { EmbeddingService } from '@/services/rag';
+import { resetVaultDetectorForTests } from '@/services/storage';
 import { readInitialSettingsState } from '@/stores';
 import { isCliBridgeProvider, isLocalProvider } from '@/types';
 
@@ -42,6 +44,7 @@ function stubBasaltServer(): Array<{ url: string; body: Record<string, unknown> 
 describe('Basalt / local OpenAI-compatible provider', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
+        resetVaultDetectorForTests();
         localStorage.clear();
     });
 
@@ -139,5 +142,94 @@ describe('Basalt / local OpenAI-compatible provider', () => {
             timeoutSeconds: 900
         });
         expect(isLocalCall({ provider: 'basalt' })).toBe(true);
+    });
+
+    it('routes loopback Basalt requests through /api/basalt-proxy when server.js is available', async () => {
+        const requestedUrls: string[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                requestedUrls.push(url);
+                if (url === '/api/storage/status') {
+                    return json({ ok: true });
+                }
+                if (url === '/api/basalt-proxy/v1/models?target=http%3A%2F%2Flocalhost%3A8080') {
+                    return json({ data: [{ id: 'Qwen4-35B-A3B' }] });
+                }
+                if (url === '/api/basalt-proxy/v1/chat/completions?target=http%3A%2F%2Flocalhost%3A8080') {
+                    return json({
+                        model: 'Qwen4-35B-A3B',
+                        choices: [{ finish_reason: 'stop', message: { content: 'Proxied prose.' } }]
+                    });
+                }
+                if (url === '/api/basalt-proxy/v1/embeddings?target=http%3A%2F%2Flocalhost%3A8080') {
+                    return json({ data: [{ embedding: [0.1, 0.2, 0.3] }] });
+                }
+                if (url === 'http://192.168.1.50:8080/v1/models') {
+                    return json({ data: [{ id: 'lan-model' }] });
+                }
+                return json({}, 404);
+            })
+        );
+
+        const catalog = await fetchBasaltCatalog('http://localhost:8080/v1');
+        expect(catalog.status).toEqual({ online: true, model: 'Qwen4-35B-A3B', error: null });
+
+        const prose = await callKoboldCPP(
+            'http://localhost:8080',
+            'Qwen4-35B-A3B',
+            'Hello',
+            'System',
+            false,
+            { provider: 'basalt' }
+        );
+        expect(prose).toBe('Proxied prose.');
+
+        const embedder = new EmbeddingService('', 'basalt', undefined, undefined, undefined, 'http://localhost:8080');
+        const vec = await embedder.getEmbedding('test');
+        expect(vec).toEqual([0.1, 0.2, 0.3]);
+
+        // Non-loopback LAN hosts bypass the loopback proxy and fetch directly.
+        const lanCatalog = await fetchBasaltCatalog('http://192.168.1.50:8080');
+        expect(lanCatalog.status).toEqual({ online: true, model: 'lan-model', error: null });
+
+        expect(requestedUrls).toContain('/api/basalt-proxy/v1/models?target=http%3A%2F%2Flocalhost%3A8080');
+        expect(requestedUrls).toContain('/api/basalt-proxy/v1/chat/completions?target=http%3A%2F%2Flocalhost%3A8080');
+        expect(requestedUrls).toContain('/api/basalt-proxy/v1/embeddings?target=http%3A%2F%2Flocalhost%3A8080');
+        expect(requestedUrls).toContain('http://192.168.1.50:8080/v1/models');
+    });
+
+    it('surfaces the proxy 502 error message when the local Basalt server is unreachable', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url === '/api/storage/status') return json({ ok: true });
+                return json({ error: { message: 'connect ECONNREFUSED 127.0.0.1:8080' } }, 502);
+            })
+        );
+
+        const result = await fetchBasaltCatalog('http://localhost:8080');
+        expect(result.status).toEqual({
+            online: false,
+            model: null,
+            error: 'connect ECONNREFUSED 127.0.0.1:8080'
+        });
+    });
+
+    it('resolves the loaded model ID from /v1/models when only the basalt placeholder is passed', async () => {
+        const sent = stubBasaltServer();
+        const text = await callKoboldCPP(
+            'http://localhost:8080',
+            'basalt',
+            'Write a line.',
+            'System',
+            false,
+            { provider: 'basalt' }
+        );
+        expect(text).toBe('Local prose.');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].body.model).toBe('qwen4');
     });
 });

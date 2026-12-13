@@ -342,7 +342,15 @@ export async function commitAndArchiveSceneProse(args: {
             story_so_far:
                 archivedStory.story_so_far !== undefined
                     ? archivedStory.story_so_far
-                    : prev.story_so_far
+                    : prev.story_so_far,
+            ...(archivedStory.open_threads !== undefined
+                ? { open_threads: archivedStory.open_threads }
+                : {}),
+            ...(archivedStory.series !== undefined ? { series: archivedStory.series } : {}),
+            ...(archivedStory.serial !== undefined ? { serial: archivedStory.serial } : {}),
+            ...(archivedStory.pending_lore !== undefined
+                ? { pending_lore: archivedStory.pending_lore }
+                : {})
         };
     });
 

@@ -51,20 +51,24 @@ describe('pipeline story structure orchestrators: setup, arc & acts', () => {
         expect(res?.story.serial).toMatchObject({ arc_first_episode: 1, policy: { cast: { rotation: 'ensemble' }, episodesPerSequence: 2 } });
     });
 
-    it('createStoryEntityFromSetup gives the story its own copy of the picked form, and none for the default', async () => {
+    it('createStoryEntityFromSetup defaults unpicked forms to Automatic and stores explicit picks as writer-chosen copies', async () => {
         const plain = makeStructureTestContext({ id: 'story_default' }, vi.fn(async () => ''));
-        expect((await createStoryEntityFromSetup(plain.ctx))?.story.form).toBeUndefined();
+        const plainRes = await createStoryEntityFromSetup(plain.ctx);
+        expect(plainRes?.story.form).toBeUndefined();
+        expect(plainRes?.story.form_choice).toBe('auto');
 
         const { ctx } = makeStructureTestContext({ id: 'story_default' }, vi.fn(async () => ''));
         const draft = ctx.getSetupDraft?.() || {};
         ctx.getSetupDraft = () => ({ ...draft, inputStoryForm: 'heros_journey' });
         const res = await createStoryEntityFromSetup(ctx);
         expect(storySequenceCount(res?.story)).toBe(12);
-        expect(res?.story.form).toEqual(bankStoryForm('heros_journey'));
+        expect(res?.story.form).toEqual({ ...bankStoryForm('heros_journey'), chosen_by: 'writer' });
         expect(res?.story.form).not.toBe(bankStoryForm('heros_journey'));
 
         ctx.getSetupDraft = () => ({ ...draft, inputStoryForm: 'eight_sequence' });
-        expect((await createStoryEntityFromSetup(ctx))?.story.form).toBeUndefined();
+        const eightRes = await createStoryEntityFromSetup(ctx);
+        expect(eightRes?.story.form).toEqual({ ...bankStoryForm('eight_sequence'), chosen_by: 'writer' });
+        expect(eightRes?.story.form_choice).toBeUndefined();
     });
 
     it('generateStoryArc updates active story arc fields when review passes', async () => {

@@ -21,6 +21,7 @@ export interface NormalizedSecretEntry extends SecretEntry {
     title: string;
     category: 'plot_mystery' | 'dramatic_irony' | 'character_concealment' | 'red_herring';
     truth: string;
+    climax_impact?: string;
     cover_story: {
         public_belief: string;
         character_masks: Record<string, Record<string, string>>;
@@ -114,6 +115,7 @@ export function normalizeSecretVault(
                 (typeof s.truth === 'string' && s.truth) ||
                 (typeof s.description === 'string' && s.description) ||
                 title;
+            const climaxImpact = typeof s.climax_impact === 'string' ? s.climax_impact.trim() : '';
 
             const rawCover = s.cover_story && typeof s.cover_story === 'object'
                 ? (s.cover_story as Record<string, unknown>)
@@ -204,6 +206,7 @@ export function normalizeSecretVault(
                 title,
                 category,
                 truth,
+                ...(climaxImpact ? { climax_impact: climaxImpact } : {}),
                 cover_story: coverStory,
                 known_by_characters: knownBy,
                 concealed_from_characters: concealedFrom,

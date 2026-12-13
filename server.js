@@ -5,6 +5,7 @@ const PORTS = require('./src/config/ports.json');
 const { MIME_TYPES, resolveWithin, sendJson } = require('./server-lib/httpHelpers.cjs');
 const { createStorageVault } = require('./server-lib/storyStorage.cjs');
 const { createLocalServiceProxies } = require('./server-lib/localServiceProxies.cjs');
+const { handleBasaltProxyRequest, PROXY_PREFIX: BASALT_PROXY_PREFIX } = require('./server-lib/basaltProxy.cjs');
 const { createApiHandler } = require('./server-lib/apiRouter.cjs');
 
 const PORT = process.env.PORT || PORTS.web;
@@ -44,6 +45,16 @@ const server = http.createServer((req, res) => {
             if (!res.headersSent) sendJson(res, 200, { ok: false, error: err?.message || 'The built-in embedding model failed' });
             else try { res.end(); } catch (_) {}
         });
+        return;
+    }
+
+    if (parsedUrl.pathname.startsWith(`${BASALT_PROXY_PREFIX}/`) || parsedUrl.pathname === BASALT_PROXY_PREFIX) {
+        try {
+            handleBasaltProxyRequest(req, res, parsedUrl);
+        } catch (err) {
+            if (!res.headersSent) sendJson(res, 502, { error: err?.message || 'Basalt proxy failed' });
+            else try { res.end(); } catch (_) {}
+        }
         return;
     }
 

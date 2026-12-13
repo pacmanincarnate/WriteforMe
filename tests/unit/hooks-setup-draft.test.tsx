@@ -35,9 +35,11 @@ describe('useSetupDraft', () => {
             inputAuthorNote: '',
             inputWritingMode: 'novel',
             inputBookType: 'popular',
-            inputCustomWords: 80000
+            inputCustomWords: 80000,
+            inputStoryForm: 'auto'
         });
         expect(localStorage.getItem(KEYS.title)).toBeNull();
+        expect(localStorage.getItem(KEYS.storyForm)).toBeNull();
         expect(localStorage.getItem(KEYS.writingMode)).toBe('novel');
         expect(localStorage.getItem(KEYS.bookType)).toBe('popular');
         expect(localStorage.getItem(KEYS.customWords)).toBe('80000');
@@ -109,7 +111,8 @@ describe('useSetupDraft', () => {
             inputAuthorNote: '',
             inputWritingMode: 'novel',
             inputBookType: 'popular',
-            inputCustomWords: 80000
+            inputCustomWords: 80000,
+            inputStoryForm: 'auto'
         });
         expect(localStorage.getItem(KEYS.title)).toBeNull();
         expect(localStorage.getItem(KEYS.concept)).toBeNull();

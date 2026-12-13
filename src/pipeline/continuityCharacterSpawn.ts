@@ -20,7 +20,12 @@ import {
     buildGenreToneBlocks,
     buildInterviewNarrationGuidance,
     buildRelationshipFrictionBlock,
-    formatLoreForPrompt
+    describeTrustLevel,
+    formatAudioDramaPlanningBlock,
+    formatLoreForPrompt,
+    formatMacroContentLimitsXml,
+    formOf,
+    humanizeCornerRoleLabel
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import type { CastMember, LoreItem } from '@/types';
@@ -38,6 +43,7 @@ export interface CharacterProfileResult {
     deep_profile: string;
     vocal_cadence: string;
     core_yearning: string;
+    canonical_facts?: string;
 }
 
 /** TIER 0.2: On-demand character interview / psychological profile generator. */
@@ -105,7 +111,7 @@ export async function generateCharacterProfile(
     const castList = Array.isArray(storyCtx.cast) ? asArray<Record<string, unknown>>(storyCtx.cast) : [];
     const castListBlock =
         castList.length > 0
-            ? `<cast_list>\n${castList.map((c) => `- ${asString(c.name)} (${asString(c.role)})`).join('\n')}\n</cast_list>\n`
+            ? `<cast_list>\n${castList.map((c) => `- ${asString(c.name)} (${asString(c.role)}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''})`).join('\n')}\n</cast_list>\n`
             : '';
 
     const currentStory = ctx.getStory();
@@ -124,24 +130,52 @@ export async function generateCharacterProfile(
         asString(storyCtx.status_quo) ||
         asString(storyCtx.world_bible) ||
         asString(storyCtx.concept);
-    const relationshipsText = asString(storyCtx.relationships) || 'None defined.';
+    const rawRelsStr = asString(storyCtx.relationships);
+    const humanizedRels = rawRelsStr
+        ? rawRelsStr.replace(
+              /<trust_level>([^<]+)\/10<\/trust_level>/g,
+              (_m, n) => `<trust_level>${describeTrustLevel(n)}</trust_level>`
+          )
+        : '';
+    const relsBlock = humanizedRels
+        ? `<character_relationships>\n${humanizedRels}\n</character_relationships>\n`
+        : '';
+    const authorNote = asString(storyCtx.author_note || currentStory.author_note).trim();
+    const macroLimits = formatMacroContentLimitsXml(storyCtx.content_dial ?? currentStory.content_dial);
+    const dirParts = [
+        authorNote ? `<author_note>\n${authorNote}\n</author_note>` : '',
+        macroLimits
+    ].filter(Boolean);
+    const authorDirectionBlock = dirParts.length
+        ? `<author_direction>\n${dirParts.join('\n')}\n</author_direction>\n`
+        : '';
+    const formNote = asString(
+        formOf((storyCtx.form ? storyCtx : currentStory) as Parameters<typeof formOf>[0]).planner_note
+    ).trim();
+    const formNoteBlock = formNote ? `<story_form_note>\n${formNote}\n</story_form_note>\n` : '';
+    const audioDramaBlock = formatAudioDramaPlanningBlock(
+        { writing_mode: storyCtx.writing_mode ?? currentStory.writing_mode },
+        'interview'
+    );
+    const loreInstruction = charLoreBlocks
+        ? 'Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones.'
+        : 'Ground the character in the established world rules, places, and social pressures in <status_quo>.';
+
     const interviewGuidance = buildInterviewNarrationGuidance(storyCtx.style || currentStory.style);
     const contextBlock = `<user_concept>${asString(storyCtx.concept)}</user_concept>
-${storyCtx.heart_of_the_dilemma ? `<heart_of_the_dilemma>\n${asString(storyCtx.heart_of_the_dilemma)}\n</heart_of_the_dilemma>\n` : ''}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuoText}</status_quo>
-${castListBlock}<character_briefs>
+${authorDirectionBlock}${storyCtx.heart_of_the_dilemma ? `<heart_of_the_dilemma>\n${asString(storyCtx.heart_of_the_dilemma)}\n</heart_of_the_dilemma>\n` : ''}${formNoteBlock}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuoText}</status_quo>
+${castListBlock}${relsBlock}<character_briefs>
 <char_id>C_${charName.replace(/\s+/g, '_')}</char_id>
 <char_name>${charName}</char_name>
 <brief_role>${charRole}</brief_role>
 ${charObj?.corner_role ? `<corner_role>${asString(charObj.corner_role)}</corner_role>\n` : ''}<core_flaw>${flaw}</core_flaw>
-${charObj?.why_it_makes_sense ? `<why_it_makes_sense>${asString(charObj.why_it_makes_sense)}</why_it_makes_sense>\n` : ''}${charObj?.what_it_costs_them ? `<what_it_costs_them>${asString(charObj.what_it_costs_them)}</what_it_costs_them>\n` : ''}${charObj?.way_of_living ? `<way_of_living>${asString(charObj.way_of_living)}</way_of_living>\n` : ''}${charObj?.the_wake_up_call ? `<the_wake_up_call>${asString(charObj.the_wake_up_call)}</the_wake_up_call>\n` : ''}<core_desire>${desire}</core_desire>
-<vocal_cadence>${cadence}</vocal_cadence>
+${charObj?.why_it_makes_sense ? `<why_it_makes_sense>${asString(charObj.why_it_makes_sense)}</why_it_makes_sense>\n` : ''}${charObj?.what_it_costs_them ? `<what_it_costs_them>${asString(charObj.what_it_costs_them)}</what_it_costs_them>\n` : ''}${charObj?.way_of_living ? `<way_of_living>${asString(charObj.way_of_living)}</way_of_living>\n` : ''}${charObj?.why_it_is_appealing ? `<why_it_is_appealing>${asString(charObj.why_it_is_appealing)}</why_it_is_appealing>\n` : ''}${charObj?.shared_outlook ? `<shared_outlook>${asString(charObj.shared_outlook)}</shared_outlook>\n` : ''}${charObj?.why_they_are_tempting ? `<why_they_are_tempting>${asString(charObj.why_they_are_tempting)}</why_they_are_tempting>\n` : ''}${charObj?.the_hidden_trap ? `<the_hidden_trap>${asString(charObj.the_hidden_trap)}</the_hidden_trap>\n` : ''}${charObj?.how_they_ended_up ? `<how_they_ended_up>${asString(charObj.how_they_ended_up)}</how_they_ended_up>\n` : ''}${charObj?.human_sympathy ? `<human_sympathy>${asString(charObj.human_sympathy)}</human_sympathy>\n` : ''}${charObj?.the_wake_up_call ? `<the_wake_up_call>${asString(charObj.the_wake_up_call)}</the_wake_up_call>\n` : ''}<core_desire>${desire}</core_desire>
 </character_briefs>
 ${characterSheetBlock(charObj)}
-<relationship_matrix>${relationshipsText}</relationship_matrix>
 ${buildGenreToneBlocks(asRecord(storyCtx.style))}
 ${interviewGuidance.xmlBlock}`;
 
-    const prompt = `${contextBlock}\n\n<instruction>Conduct the dramatized character interview for ${charName}. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
+    const prompt = `${contextBlock}\n\n${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${charName}. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}${loreInstruction} ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -149,9 +183,9 @@ Output Schema:
 <response>
   <character_registry>
     <id>C1</id>
-    <name>Character Name</name>
+    <name>${charName}</name>
     <first_person_interview>${interviewGuidance.schemaLine}</first_person_interview>
-    <vocal_cadence>Bespoke 7-Component Voice Design profile specific to this character (Gender: male/female/neutral + Age: child/teenager/young adult/middle-aged/elderly with specific age or sub-range + Pitch: high/medium/low/high-pitched with resonance/deep baritone + Pace: fast/moderate/slow/deliberate with pauses/rapid-fire + Emotion: cheerful/calm/serious/gentle/lively/soothing/intense + Characteristics: magnetic/crisp/hoarse/raspy/breathy/mellow/sweet/rich/gravelly + Use case: narration/news broadcast/ad voice-over/audiobook). 15-40 words in 2-3 natural sentences (e.g., "A young female voice, mid-twenties, warm and smooth with a slight breathiness. Moderate pace, calm and reassuring delivery. Suitable for guided meditation or audiobook narration."). Must reflect this specific character and differ from the rest of the cast; NEVER include character or celebrity names.</vocal_cadence>
+    <canonical_facts>3-5 crisp factual bullets established in this interview (daily occupation/routine, formative past event, meaningful place or object, and concrete tie or unspoken debt to another cast member) to keep downstream plotting consistent.</canonical_facts>
     <core_yearning>A rich, poetic 1-2 sentence distillation of what truly drives this character: blending their outward striving with their tender internal longing and the emotional stakes that make them human.</core_yearning>
   </character_registry>
 </response>
@@ -169,10 +203,14 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
     const interviewText = extractTag(interviewOutput, 'first_person_interview') || interviewOutput;
     const parsedCadence = extractTag(interviewOutput, 'vocal_cadence');
     const parsedYearning = extractTag(interviewOutput, 'core_yearning');
+    const parsedCanonicalFacts = extractTag(interviewOutput, 'canonical_facts');
     return {
         deep_profile: sanitizeInterviewTranscript(decodeXmlEntities(interviewText)),
         vocal_cadence: parsedCadence ? decodeXmlEntities(parsedCadence).trim() : cadence,
-        core_yearning: parsedYearning ? decodeXmlEntities(parsedYearning).trim() : ''
+        core_yearning: parsedYearning ? decodeXmlEntities(parsedYearning).trim() : '',
+        ...(parsedCanonicalFacts && parsedCanonicalFacts.trim()
+            ? { canonical_facts: decodeXmlEntities(parsedCanonicalFacts).trim() }
+            : {})
     };
 }
 
@@ -201,6 +239,11 @@ export async function getCharacterDetails(
 
     const storyContext = {
         concept: currentStory.concept,
+        heart_of_the_dilemma: currentStory.heart_of_the_dilemma,
+        author_note: currentStory.author_note,
+        content_dial: currentStory.content_dial,
+        writing_mode: currentStory.writing_mode,
+        form: currentStory.form,
         status_quo: currentStory.status_quo || currentStory.concept,
         cast: castArr,
         themes: currentStory.themes,
@@ -216,6 +259,9 @@ export async function getCharacterDetails(
     const target = mutableCastList[charIdx];
     const targetDetails = asRecord(target.details);
     targetDetails.deep_profile = deepProfileText;
+    if (profileResult.canonical_facts && !asString(targetDetails.history)) {
+        targetDetails.history = profileResult.canonical_facts;
+    }
     if (!target.voice_sample && deepProfileText) {
         target.voice_sample = spokenSample(deepProfileText);
     }

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { STORAGE_KEYS, writingModeId, type WritingModeId } from '@/config';
+import { STORY_FORM_AUTO } from '@/domain/story/formChoice';
 import { CONTENT_PRESETS, type ContentPreset } from '@/domain/story/contentDial';
 import { safeLocalStorageSet } from '@/utils';
 
@@ -35,6 +36,7 @@ const asContentPreset = (value: string): SetupContentPreset => (value in CONTENT
 
 export const DEFAULT_SETUP_BOOK_TYPE = 'popular';
 export const DEFAULT_SETUP_CUSTOM_WORDS = 80000;
+export const DEFAULT_SETUP_STORY_FORM = STORY_FORM_AUTO;
 const MIN_SETUP_CUSTOM_WORDS = 1000;
 
 export interface UseSetupDraftResult {
@@ -63,7 +65,7 @@ export interface UseSetupDraftResult {
     setInputSerialRotation: Dispatch<SetStateAction<SetupSerialRotation>>;
     inputContentPreset: SetupContentPreset;
     setInputContentPreset: (preset: string) => void;
-    /** The id of the story form picked from the bank; '' is the default form. */
+    /** The id of the story form picked from the bank; 'auto' lets the AI choose during initialization. */
     inputStoryForm: string;
     setInputStoryForm: Dispatch<SetStateAction<string>>;
     /** Puts every field back to its default and removes the stored draft. */
@@ -129,10 +131,13 @@ export function useSetupDraft(): UseSetupDraftResult {
     }, [inputContentPreset]);
 
     const [inputStoryForm, setInputStoryForm] = useState(() =>
-        readDraftString(SETUP_DRAFT_STORAGE_KEYS.storyForm)
+        readDraftString(SETUP_DRAFT_STORAGE_KEYS.storyForm, DEFAULT_SETUP_STORY_FORM)
     );
     useEffect(() => {
-        persistDraftText(SETUP_DRAFT_STORAGE_KEYS.storyForm, inputStoryForm);
+        persistDraftText(
+            SETUP_DRAFT_STORAGE_KEYS.storyForm,
+            inputStoryForm && inputStoryForm !== DEFAULT_SETUP_STORY_FORM ? inputStoryForm : ''
+        );
     }, [inputStoryForm]);
 
     useEffect(() => {
@@ -178,7 +183,7 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputSerial(false);
         setInputSerialRotation('anchored');
         setContentPreset('');
-        setInputStoryForm('');
+        setInputStoryForm(DEFAULT_SETUP_STORY_FORM);
         try {
             for (const key of Object.values(SETUP_DRAFT_STORAGE_KEYS)) localStorage.removeItem(key);
         } catch {

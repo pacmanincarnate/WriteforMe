@@ -95,6 +95,8 @@ export function parseStoryArcXml(
         'end_state'
     );
     const incitingIncident = extractField('inciting_incident', 'inciting_event', 'catalyst', 'disruption');
+    const counterforceEngine = extractField('counterforce_engine');
+    const foundationalPayoffs = extractField('foundational_payoffs');
     const majorSurprisesAndTwists = extractField(
         'major_surprises_and_twists',
         'twists_and_surprises',
@@ -201,10 +203,13 @@ export function parseStoryArcXml(
             extractTag(threadBlock, 'details') ||
             stripXmlTags(threadBlock).trim();
 
+        const collisionTradeoff = extractTag(threadBlock, 'collision_tradeoff').trim();
+
         threads.push({
             id: id.trim(),
             name: name.trim(),
-            description: description.trim()
+            description: description.trim(),
+            ...(collisionTradeoff ? { collision_tradeoff: collisionTradeoff } : {})
         });
         threadIdx++;
     }
@@ -366,6 +371,7 @@ export function parseStoryArcXml(
             extractTag(sBlock, 'concealed_from') || extractTag(sBlock, 'concealed_from_characters') || '';
         const targetAct = extractTag(sBlock, 'reveal_target_act') || extractTag(sBlock, 'act');
         const targetSeq = extractTag(sBlock, 'reveal_target_sequence') || extractTag(sBlock, 'sequence');
+        const climaxImpact = extractTag(sBlock, 'climax_impact').trim();
 
         const clueSchedule: Array<Record<string, unknown>> = [];
         const clueRegex = /<clue(?:\s+[^>]*)?>([\s\S]*?)<\/clue>/gi;
@@ -405,6 +411,7 @@ export function parseStoryArcXml(
             concealed_from: concealedFrom,
             reveal_target_act: targetAct,
             reveal_target_sequence: targetSeq,
+            ...(climaxImpact ? { climax_impact: climaxImpact } : {}),
             clue_schedule: clueSchedule
         });
         secIdx++;
@@ -423,6 +430,8 @@ export function parseStoryArcXml(
         major_surprises_and_twists: majorSurprisesAndTwists,
         core_thematic_argument: coreThematicArgument,
         inciting_incident: incitingIncident,
+        ...(counterforceEngine ? { counterforce_engine: counterforceEngine } : {}),
+        ...(foundationalPayoffs ? { foundational_payoffs: foundationalPayoffs } : {}),
         character_arcs: charArcs,
         threads,
         secret_vault: secretVault

@@ -246,9 +246,13 @@ export async function prepareSceneDraftInputs(args: {
                 if (!updatedCh) return pc;
                 const pcDetails = asRecord(pc.details);
                 const updDetails = asRecord(updatedCh.details);
+                const resolvedRefText = isCastFieldLocked(prev, pc as CastMember, 'reference_text')
+                    ? pc.reference_text
+                    : updatedCh.reference_text || pc.reference_text;
                 return {
                     ...pc,
                     voice_sample: pc.voice_sample || updatedCh.voice_sample,
+                    ...(resolvedRefText ? { reference_text: resolvedRefText } : {}),
                     vocal_cadence: isCastFieldLocked(prev, pc as CastMember, 'vocal_cadence')
                         ? pc.vocal_cadence
                         : updatedCh.vocal_cadence || pc.vocal_cadence,
@@ -257,6 +261,7 @@ export async function prepareSceneDraftInputs(args: {
                         : pc.core_desire || updatedCh.core_desire,
                     details: {
                         ...pcDetails,
+                        history: asString(pcDetails.history) || asString(updDetails.history),
                         deep_profile:
                             asString(pcDetails.deep_profile) || asString(updDetails.deep_profile)
                     }

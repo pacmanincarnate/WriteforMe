@@ -3,7 +3,7 @@
  * Setup-to-Story entity creation, story activation, and initStory baseline resolution.
  */
 
-import { DEFAULT_STORY_FORM_ID } from '@/config';
+import { DEFAULT_STORY_FORM, DEFAULT_STORY_FORM_ID } from '@/config';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { buildUploadLoreChunks } from '@/domain/lore';
 import { createSerialInfo } from '@/domain/serial';
@@ -104,7 +104,13 @@ export async function createStoryEntityFromSetup(
         setupDraft.inputContentPreset && setupDraft.inputContentPreset in CONTENT_PRESETS
             ? (setupDraft.inputContentPreset as ContentPreset)
             : null;
-    const capturedForm = storyFormById(setupDraft.inputStoryForm || '');
+    const rawFormId = (setupDraft.inputStoryForm || '').trim();
+    const wantsAutoForm = !rawFormId || rawFormId === STORY_FORM_AUTO;
+    const capturedForm = wantsAutoForm
+        ? null
+        : rawFormId === DEFAULT_STORY_FORM_ID
+          ? DEFAULT_STORY_FORM
+          : storyFormById(rawFormId);
     const capturedBookType = setupDraft.inputBookType || 'popular';
     const capturedCustomWords = setupDraft.inputCustomWords;
     const capturedLoreText = setupDraft.importedLoreText || '';
@@ -142,10 +148,10 @@ export async function createStoryEntityFromSetup(
         author_note: capturedAuthorNote,
         ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
         // The story keeps its own copy of the form, so a later change to the bank does not reshape it.
-        ...(capturedForm && capturedForm.id !== DEFAULT_STORY_FORM_ID
-            ? { form: structuredClone(capturedForm) }
+        ...(capturedForm
+            ? { form: { ...structuredClone(capturedForm), chosen_by: 'writer' as const } }
             : {}),
-        ...(setupDraft.inputStoryForm === STORY_FORM_AUTO ? { form_choice: STORY_FORM_AUTO } : {}),
+        ...(wantsAutoForm ? { form_choice: STORY_FORM_AUTO } : {}),
         lore: rawUploadChunks,
         threads: [
             {

@@ -7,6 +7,15 @@
 import { buildUploadLoreChunks } from '@/domain/lore';
 import { formatSerialCastBlock } from '@/domain/serial';
 import { formatSeriesConceptRules, formatSeriesContext } from '@/domain/series';
+import {
+    formatAudioDramaPlanningBlock,
+    formatBookTypeLabel,
+    formatMacroContentLimitsXml,
+    formatStoryFormXml,
+    formatWritingModeLabel,
+    isAudioDramaStory,
+    isStoryForm
+} from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import type { LoreItem, Story } from '@/types';
 import { decodeXmlEntities, extractTag, extractTagList } from '@/utils';
@@ -55,8 +64,30 @@ export async function runTier01ConceptCall(args: {
         authorNoteToUse,
         loreTextToUse
     } = args;
-    // Both series blocks are empty strings for a standalone story.
-    let finalPrompt = `${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>`;
+    const wordTarget = Number(baselineStory.target_word_count) || 80000;
+    const bookTypeLabel = formatBookTypeLabel(baselineStory.book_type);
+    const writingMode = asString(baselineStory.writing_mode) || 'novel';
+    const isAudioDrama = isAudioDramaStory(baselineStory);
+    const modeLabel = formatWritingModeLabel(writingMode);
+    const storyScaleBlock = `<story_scale>Target length: ~${wordTarget.toLocaleString()} words (${bookTypeLabel}). Format: ${modeLabel}.</story_scale>`;
+    const audioDramaBlock = formatAudioDramaPlanningBlock(baselineStory, 'concept');
+
+    const trimmedAuthorNote = (authorNoteToUse || '').trim();
+    const macroLimits = formatMacroContentLimitsXml(baselineStory.content_dial);
+    const authorDirParts = [
+        trimmedAuthorNote ? `<author_note>\n${trimmedAuthorNote}\n</author_note>` : '',
+        macroLimits
+    ].filter(Boolean);
+    const authorDirBlock = authorDirParts.length
+        ? `\n\n<author_direction>\n${authorDirParts.join('\n')}\n</author_direction>`
+        : '';
+
+    const writerPickedFormBlock = isStoryForm(baselineStory.form)
+        ? `\n\n${formatStoryFormXml(baselineStory.form)}`
+        : '';
+
+    // Series blocks are empty strings for a standalone story; never include story.title.
+    let finalPrompt = `${storyScaleBlock}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}\n\n${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>${authorDirBlock}${writerPickedFormBlock}`;
     const primer =
         loreTextToUse && loreTextToUse.trim().length > 0
             ? await distillLore(ctx, loreTextToUse, { storyId: newStoryId })
@@ -110,48 +141,61 @@ CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
 Output Schema:
 <response>
+  <synthesized_authorial_persona>${
+      isAudioDrama
+          ? 'Bespoke audio dramatist and showrunner persona suited to this exact story’s genre, warmth, grit, or wit.'
+          : 'Bespoke bestselling novelist persona suited to this exact book’s genre, warmth, grit, or wit.'
+  }</synthesized_authorial_persona>
+  <genre_pacing_and_dialogue_rules>${
+      isAudioDrama
+          ? '3–5 practical acoustic-theater rules covering spoken-dialogue propulsion (75%–90% dialogue), concise Narrator staging, 2–4 voice scenes, and emotional stakes.'
+          : '3–5 practical editorial rules for dialogue balance, forward momentum, scene pace, and emotional stakes.'
+  }</genre_pacing_and_dialogue_rules>
+  <strict_anti_patterns>5–8 concrete story-specific negative guardrails paired with affirmative alternatives protecting human agency and genre tone.</strict_anti_patterns>
   <genre_classification>
-    Identify the primary narrative engine based on the user's concept.
-    - CONTRADICTION SYNTHESIS: If the concept contains conflicting ideas or tones, DO NOT dilute them. Synthesize them into a highly specific, original sub-genre (e.g., if asked for a comedy and a gritty thriller, define exactly how the humor weaponizes the grit).
-    - TROPES: Name one genre convention this story will play straight, and one it must ruthlessly subvert to defy reader expectations.
-    - BOUNDARIES: Define the inviolable rules and hard constraints governing this story's universe. Structure as two clear categories:
-      * INVIOLABLE RULES: Core truths the narrative must always honor (e.g., "Magic has a physical cost — every spell damages the caster's body", "The romance builds through quiet, mundane intimacy, never grand public gestures", "Death is permanent — no resurrection, no loopholes").
-      * FORBIDDEN ELEMENTS: Specific elements, tones, or scenarios that would break this story's internal logic or genre contract (e.g., "No deus ex machina rescues", "No characters breaking the fourth wall", "No sanitized violence — if someone is hurt, it has real consequences").
-      WARNING: Do NOT list positive themes, genre descriptions, plot goals, or story premises here. This field defines the load-bearing walls and hard limits — the structural rules that every agent writing this story must respect.
+    <primary_engine>Primary narrative engine and synthesized sub-genre (without diluting contrasting tones).</primary_engine>
+    <played_straight>One genre convention this story will honor faithfully.</played_straight>
+    <ruthlessly_subverted>One predictable cliché this story will overturn.</ruthlessly_subverted>
+    <boundaries>Load-bearing universe rules (INVIOLABLE RULES) and forbidden immersion breaks (FORBIDDEN ELEMENTS).</boundaries>
   </genre_classification>
   <tone_and_atmosphere>
-    Define the psychological weight and atmospheric pressure of the world.
-    - AUTHORIAL TRIANGULATION: Name 2 to 3 disparate, highly distinct published authors whose styles, when blended, perfectly capture this unique tone.
-    - SENSORY DIRECTIVE AND PERFORMER'S LENS: Instruct the downstream writer on HOW to filter descriptions and embody the characters. Do not list static smells or sounds. Instead, dictate the lens: Does the narrative linger on worn, rain-slicked decay and sudden street hazards (Noir)? Does it obsess over the crushing weight of history and scale (Epic Fantasy)? Crucially, provide guidance on how the narrative lens shifts dynamically during different moments (action, reflection, dialogue) to prevent the prose from falling into a repetitive, monotone rhythm. Give the writer permission to breathe and vary their focus based on the context of the scene.
+    <authorial_triangulation>2–3 distinct published authors whose styles blend to capture this book's tone.</authorial_triangulation>
+    <sensory_directive>${
+        isAudioDrama
+            ? 'How the acoustic lens captures ambient soundscapes, vocal proximity, and audible physical movement across action, quiet beats, and dialogue.'
+            : 'How the narrative lens filters physical detail and shifts across action, reflection, and dialogue.'
+    }</sensory_directive>
   </tone_and_atmosphere>
   <writing_style_description>
-    Provide an evocative, clear stylistic guide for the prose generator. You must define:
-    1. FOCALIZER BIAS: Dictate exactly how the protagonist's internal biases and flaws distort what the narrative camera notices.
-    2. SYNTACTIC RHYTHM: Dictate the required sentence structure and cadence, mandating organic sentence variety (modulating between crisp action clauses and flowing, musical compound sentences). Explicitly prohibit telegraphic strings of ultra-short fragments (e.g., chains of <= 3-word sentences) or rigid binary whiplash between extremes.
-    3. ANTI-PATTERNS: Name one specific stylistic habit or crutch this book must avoid at all costs.
+    <focalizer_bias>How the protagonist's assumptions and blind spots color what the narrative camera notices.</focalizer_bias>
+    <thematic_lexicon>The lived-in vocabulary and imagery native to this world.</thematic_lexicon>
+    <syntactic_rhythm>${
+        isAudioDrama
+            ? 'Natural spoken breath-units and contrasting speaker cadences so listeners distinguish every voice by ear.'
+            : 'Sentence cadence moving naturally between brisk action beats and fuller, reflective phrasing rather than choppy fragments.'
+    }</syntactic_rhythm>
+    <anti_patterns>One specific stylistic crutch this book must avoid, paired with the stronger craft habit to use instead.</anti_patterns>
   </writing_style_description>
   <heart_of_the_dilemma>A single, universal human dilemma (1-2 sentences in everyday language, calibrated to this genre) that all characters reflect from different angles.</heart_of_the_dilemma>
-  <status_quo>Comprehensive, multi-paragraph detailing of the setting, rules, history, societal structures, and normal world status quo in its baseline equilibrium before the plot begins.</status_quo>
-  <narrator_vocal_cadence>7-Component Voice Design profile for the Story Narrator (Gender + Age + Pitch + Pace + Emotion + Characteristics + Use case). Must be 15-40 words (2-3 natural sentences), objective physical vocal qualities, no names. Example: "A middle-aged male voice, early forties, deep baritone with a rich, magnetic tone and smooth resonance. Moderate, deliberate pace with a calm, composed delivery. Suitable for literary audiobook narration or documentary broadcast."</narrator_vocal_cadence>
+  <status_quo>Multi-paragraph grounding of the opening equilibrium before the plot breaks loose: include 3–5 named canonical anchor locations, active daily routines and pressures, governing institutional or cultural rules, and a subtle hairline fracture.</status_quo>
   <character_briefs>
-    <!-- FOUR-CORNER CHARACTER WEB MANDATE: C1 through C4 MUST reflect the 4 corners of <heart_of_the_dilemma>:
+    <!-- CORE ENSEMBLE MANDATE: C1 through C4 reflect the 4 perspectives on <heart_of_the_dilemma>.
          C1: MAIN_CHARACTER (Protagonist with Safety Habit)
-         C2: THE_CHALLENGER (The New Way / Foil who pushes C1 out of their shell)
+         C2: THE_CHALLENGER (The New Way / Foil who pulls C1 out of their comfort zone)
          C3: THE_COMFORTER (The Safe Way / Warm validating ally who enables the Safety Habit)
-         C4: THE_WARNING (The Cost / Opponent who took the Safety Habit too far)
-         C5-C6 (Optional): Additional supporting cast if needed.
-         <role> is ONLY a 1-3 word label (Protagonist, Ensemble Main, Antagonist, Love Interest, Mentor, Foil, Confidant, Supporting, Side, Minor). Never a sentence. The description of the character goes in <summary>. -->
+         C4: THE_WARNING (The Cost / Mirror character who took the Safety Habit too far)
+         C5-C6 (Optional): Supporting cast if <story_scale> and premise require a wider ensemble.
+         <role> is ONLY a 1-3 word label (Protagonist, Ensemble Main, Antagonist, Love Interest, Mentor, Foil, Confidant, Supporting, Side, Minor). -->
     <brief>
       <id>C1</id>
       <name>Protagonist Name</name>
       <corner_role>MAIN_CHARACTER</corner_role>
       <role>Protagonist</role>
-      <summary>Who they are: their place in the world, their ordinary life and their primary conflict (2-4 sentences).</summary>
-      <core_flaw>Their Safety Habit (the believed lie or defense mechanism they rely on to protect themselves).</core_flaw>
-      <why_it_makes_sense>Why this habit is understandable, sympathetic, and earned in their past or work.</why_it_makes_sense>
-      <what_it_costs_them>The quiet toll, personal cost, or limitation this habit causes.</what_it_costs_them>
+      <summary>Who they are: their place in the world, their ordinary life, and their primary conflict (2-4 sentences).</summary>
+      <core_flaw>Their Safety Habit (the ingrained defense or assumption they rely on).</core_flaw>
+      <why_it_makes_sense>Why this habit is understandable, practical, and earned in their past or work.</why_it_makes_sense>
+      <what_it_costs_them>The quiet toll, loneliness, or limitation this habit causes.</what_it_costs_them>
       <core_desire>The deep human hunger beneath their choices.</core_desire>
-      <vocal_cadence>Bespoke 7-Component voice profile specific to C1 (Gender + Age + Pitch + Pace + Emotion + Characteristics + Use case; 15-40 words in 2-3 natural sentences; must contrast with C2-C4; no names).</vocal_cadence>
     </brief>
     <brief>
       <id>C2</id>
@@ -160,10 +204,9 @@ Output Schema:
       <role>Foil, Love Interest, Mentor or another 1-3 word label</role>
       <summary>Who they are and how they pull the protagonist out of their comfort zone (2-4 sentences).</summary>
       <way_of_living>How they naturally live the opposite approach to C1's Safety Habit.</way_of_living>
-      <why_it_is_appealing>Why their perspective is magnetic, refreshing, or challenging to C1.</why_it_is_appealing>
+      <why_it_is_appealing>Why their energy or perspective is magnetic or refreshing to C1.</why_it_is_appealing>
       <core_flaw>Their own distinct blind spot or personal struggle (never an infallible saint or therapist).</core_flaw>
       <core_desire>What they yearn for from life and their bond with C1.</core_desire>
-      <vocal_cadence>Bespoke 7-Component voice profile specific to C2 (Gender + Age + Pitch + Pace + Emotion + Characteristics + Use case; 15-40 words in 2-3 natural sentences; must contrast with C1, C3, C4; no names).</vocal_cadence>
     </brief>
     <brief>
       <id>C3</id>
@@ -173,10 +216,9 @@ Output Schema:
       <summary>Who they are and how they validate and comfort C1 while enabling their limitation (2-4 sentences).</summary>
       <shared_outlook>How they share, validate, or reinforce C1's Safety Habit.</shared_outlook>
       <why_they_are_tempting>The genuine warmth, loyalty, safety, or understanding they offer.</why_they_are_tempting>
-      <the_hidden_trap>How their support quietly keeps C1 safe but trapped or stagnant.</the_hidden_trap>
+      <the_hidden_trap>How their support quietly keeps C1 safe but stagnant.</the_hidden_trap>
       <core_flaw>Their protective avoidance or fear of disruption.</core_flaw>
       <core_desire>Their deep yearning for security, peace, or preserving the bond.</core_desire>
-      <vocal_cadence>Bespoke 7-Component voice profile specific to C3 (Gender + Age + Pitch + Pace + Emotion + Characteristics + Use case; 15-40 words in 2-3 natural sentences; must contrast with C1, C2, C4; no names).</vocal_cadence>
     </brief>
     <brief>
       <id>C4</id>
@@ -189,23 +231,43 @@ Output Schema:
       <the_wake_up_call>The mirror they hold up to C1's future.</the_wake_up_call>
       <core_flaw>Their hardened rigidity, obsession, or defensive isolation.</core_flaw>
       <core_desire>Their driving pursuit and why their path collides with C1.</core_desire>
-      <vocal_cadence>Bespoke 7-Component voice profile specific to C4 (Gender + Age + Pitch + Pace + Emotion + Characteristics + Use case; 15-40 words in 2-3 natural sentences; must contrast with C1-C3; no names).</vocal_cadence>
     </brief>
   </character_briefs>
   <relationship_matrix>
     <relationship>
       <source_id>C1</source_id>
       <target_id>C2</target_id>
-      <dynamic_summary>Summary of how they interact and feel.</dynamic_summary>
-      <hidden_tension>The unspoken friction between what they want vs need.</hidden_tension>
+      <dynamic_summary>Spark, attraction, or productive friction with the Challenger.</dynamic_summary>
+      <hidden_tension>Unspoken pull or clash between what C1 protects and what C2 provokes.</hidden_tension>
       <trust_level>5</trust_level>
     </relationship>
     <relationship>
       <source_id>C1</source_id>
       <target_id>C3</target_id>
-      <dynamic_summary>Summary of rivalry, pressure, or adversarial conflict.</dynamic_summary>
-      <hidden_tension>The fundamental moral or personal opposition driving their clash.</hidden_tension>
+      <dynamic_summary>Warm solidarity and protective comfort with the Comforter.</dynamic_summary>
+      <hidden_tension>Unspoken fear of outgrowing or disappointing each other if C1 changes.</hidden_tension>
+      <trust_level>8</trust_level>
+    </relationship>
+    <relationship>
+      <source_id>C1</source_id>
+      <target_id>C4</target_id>
+      <dynamic_summary>Rivalry, pressure, or uneasy recognition with the Warning.</dynamic_summary>
+      <hidden_tension>What C1 refuses to admit they have in common with C4.</hidden_tension>
       <trust_level>2</trust_level>
+    </relationship>
+    <relationship>
+      <source_id>C2</source_id>
+      <target_id>C1</target_id>
+      <dynamic_summary>C2's own asymmetrical view of C1.</dynamic_summary>
+      <hidden_tension>What C2 misreads or wants from C1.</hidden_tension>
+      <trust_level>5</trust_level>
+    </relationship>
+    <relationship>
+      <source_id>C2</source_id>
+      <target_id>C4</target_id>
+      <dynamic_summary>Cross-corner tie or friction between Challenger and Warning.</dynamic_summary>
+      <hidden_tension>Shared history, competing loyalty, or opposing stake that fuels subplots.</hidden_tension>
+      <trust_level>3</trust_level>
     </relationship>
   </relationship_matrix>
 </response>

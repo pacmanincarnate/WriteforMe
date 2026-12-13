@@ -126,10 +126,19 @@ export async function runProseContinuityBridge(args: {
         ) {
             const currentPov = asString(scene.pov_character);
             const unrevealedSecrets = asArray<Record<string, unknown>>(storyToUse.secret_vault).filter(
-                (sec) =>
-                    sec.status !== 'revealed' &&
-                    Array.isArray(sec.concealed_from_characters) &&
-                    sec.concealed_from_characters.some((ch) => tokenMatch(currentPov, asString(ch)))
+                (sec) => {
+                    if (sec.status === 'revealed') return false;
+                    const rawConcealed = sec.concealed_from_characters ?? sec.concealed_from;
+                    const concealedList = Array.isArray(rawConcealed)
+                        ? rawConcealed.map((ch) => asString(ch)).filter(Boolean)
+                        : typeof rawConcealed === 'string'
+                          ? rawConcealed
+                                .split(/[,;\n]+/)
+                                .map((ch) => ch.trim())
+                                .filter(Boolean)
+                          : [];
+                    return concealedList.some((ch) => tokenMatch(currentPov, ch));
+                }
             );
             unrevealedSecrets.forEach((sec) => {
                 previousSceneProseText = scrubSecretFromText(
