@@ -24,6 +24,7 @@ export interface StructuredTone {
 
 export interface StructuredStyle {
     focalizerBias: string;
+    thematicLexicon: string;
     syntacticRhythm: string;
     antiPatterns: string;
     raw: string;
@@ -142,7 +143,7 @@ export function parseStructuredStyle(
     fallbackObj: Record<string, unknown> = {}
 ): StructuredStyle {
     if (!rawStyle && !fallbackObj) {
-        return { focalizerBias: '', syntacticRhythm: '', antiPatterns: '', raw: '' };
+        return { focalizerBias: '', thematicLexicon: '', syntacticRhythm: '', antiPatterns: '', raw: '' };
     }
     const obj = (
         typeof rawStyle === 'object' && rawStyle !== null
@@ -163,6 +164,12 @@ export function parseStructuredStyle(
             extractTag(text, 'bias') ||
             ''
     );
+    const thematicLexicon = String(
+        obj.thematic_lexicon ||
+            obj.thematicLexicon ||
+            extractTag(text, 'thematic_lexicon') ||
+            ''
+    );
     const syntacticRhythm = String(
         obj.syntactic_rhythm ||
             obj.syntacticRhythm ||
@@ -181,10 +188,14 @@ export function parseStructuredStyle(
         antiPatterns = extractTag(text, 'anti_patterns') || extractTag(text, 'anti_pattern');
     }
 
-    const cleanFallback = !focalizerBias && !syntacticRhythm && !antiPatterns && text ? stripXmlTags(text) : '';
+    const cleanFallback =
+        !focalizerBias && !thematicLexicon && !syntacticRhythm && !antiPatterns && text
+            ? stripXmlTags(text)
+            : '';
 
     return {
         focalizerBias: focalizerBias ? decodeXmlEntities(focalizerBias).trim() : cleanFallback,
+        thematicLexicon: thematicLexicon ? decodeXmlEntities(thematicLexicon).trim() : '',
         syntacticRhythm: syntacticRhythm ? decodeXmlEntities(syntacticRhythm).trim() : '',
         antiPatterns: antiPatterns ? decodeXmlEntities(antiPatterns).trim() : '',
         raw: text
@@ -217,6 +228,7 @@ export function buildGenreToneStyleBlocks(
 
     const focalizerBias =
         parsedStyle.focalizerBias || "Distort descriptions through the protagonist's biases and psychological blind spots";
+    const thematicLexicon = parsedStyle.thematicLexicon ? `\n  <thematic_lexicon>${parsedStyle.thematicLexicon}</thematic_lexicon>` : '';
     const syntacticRhythm = parsedStyle.syntacticRhythm || 'Dynamic sentence cadence matching scene pacing and tension';
     const antiPatterns =
         parsedStyle.antiPatterns || 'Avoid melodrama, purple prose, empty exposition, and redundant adverbs';
@@ -239,7 +251,7 @@ export function buildGenreToneStyleBlocks(
     }
 
     const styleBlock = `<writing_style_description>
-  <focalizer_bias>${focalizerBias}</focalizer_bias>
+  <focalizer_bias>${focalizerBias}</focalizer_bias>${thematicLexicon}
   <syntactic_rhythm>${syntacticRhythm}</syntactic_rhythm>
   <anti_patterns>${antiPatterns}</anti_patterns>${techLines}
 </writing_style_description>`;

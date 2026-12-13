@@ -51,6 +51,9 @@ export function sanitizeActiveCast(
                         ignoreWords: castNameWords
                     });
                 if (cloned.details.deep_profile) cloned.details.deep_profile = scrub(cloned.details.deep_profile);
+                if (typeof cloned.details.history === 'string' && cloned.details.history) {
+                    cloned.details.history = scrub(cloned.details.history);
+                }
                 if (typeof cloned.details.appearance === 'string' && cloned.details.appearance) {
                     cloned.details.appearance = scrub(cloned.details.appearance);
                 }

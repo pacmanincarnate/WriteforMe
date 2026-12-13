@@ -53,6 +53,7 @@ export function buildStoryVoiceBlocks(storyToUse: ProseContextStoryInput = {}): 
         "Let descriptions reflect the focal character's attention, habits, and blind spots.";
     const syntacticRhythm =
         parsedStyle.syntacticRhythm || 'Vary sentence cadence to match the scene’s natural tension.';
+    const thematicLexicon = parsedStyle.thematicLexicon ? `\nVocabulary & Imagery: ${parsedStyle.thematicLexicon}` : '';
     const antiPatterns =
         parsedStyle.antiPatterns ||
         'Avoid melodrama, empty exposition, and repetitive stock phrasing.';
@@ -62,7 +63,7 @@ export function buildStoryVoiceBlocks(storyToUse: ProseContextStoryInput = {}): 
 POV: ${povDirective}
 Tense: ${tense}
 Voice: ${persona}
-Perspective & Rhythm: ${focalizerBias} ${syntacticRhythm}
+Perspective & Rhythm: ${focalizerBias} ${syntacticRhythm}${thematicLexicon}
 </author_voice>`;
 
     const primaryEngine =

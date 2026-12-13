@@ -33,6 +33,7 @@ import { parseConceptFoundation } from './initStoryConceptCastParser';
 import { runTier01ConceptCall } from './initStoryConceptPrompt';
 import { runTier02Interviews } from './initStoryInterviews';
 import { finalizeInitStoryWorld, runInitStoryArc } from './initStoryWorldAndMemory';
+import { chooseStoryForm } from './storyFormChoice';
 import { runSeriesArchitect } from './seriesPipeline';
 import {
     activateCreatedStory,
@@ -210,7 +211,7 @@ export async function initStory(
                 (styleDesc ? stripXmlTags(styleDesc) : 'Standard'),
             style_raw: styleDesc,
             focalizer_bias: parsedStyleObj.focalizerBias,
-            thematic_lexicon: parsedStyleRec.thematicLexicon,
+            thematic_lexicon: parsedStyleObj.thematicLexicon || asString(parsedStyleRec.thematicLexicon),
             syntactic_rhythm: parsedStyleObj.syntacticRhythm,
             anti_patterns: parsedStyleObj.antiPatterns
         };
@@ -280,6 +281,14 @@ export async function initStory(
                 }
             }))) || baselineStory;
 
+        const chosenForm = await chooseStoryForm(ctx, {
+            storyId: activeStoryId,
+            story: initialStoryState
+        });
+        if (chosenForm) {
+            initialStoryState = { ...initialStoryState, form: chosenForm };
+        }
+
         initialStoryState = await runTier02Interviews({
             ctx,
             activeStoryId,
@@ -290,7 +299,7 @@ export async function initStory(
             primer,
             conceptToUse,
             heartOfTheDilemma,
-            statusQuo,
+            statusQuo: auditedStatusQuo,
             genre,
             toneAtmosphere,
             slopConfig
@@ -308,7 +317,7 @@ export async function initStory(
             isAutopilot,
             conceptToUse,
             heartOfTheDilemma,
-            statusQuo,
+            statusQuo: auditedStatusQuo,
             authorialPersona,
             genreRules,
             strictAntiPatterns,
@@ -324,7 +333,7 @@ export async function initStory(
             initialStoryState,
             isAutopilot,
             storyArcGenerated: arcRes.storyArcGenerated,
-            statusQuo,
+            statusQuo: auditedStatusQuo,
             primer,
             uploadedLoreChunks,
             carriedSeriesLore,

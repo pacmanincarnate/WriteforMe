@@ -13,7 +13,7 @@ import {
     RETRY_LIMITS,
     TIMEOUTS_MS
 } from '@/config';
-import { fetchWithTimeout } from '@/services/http';
+import { fetchWithTimeout, resolveBasaltRequestUrl } from '@/services/http';
 import { withCloudActivity, withLocalGpuLease } from '@/services/vram';
 import { embedLocally, isLocalEmbeddingAvailable } from './localEmbedding';
 
@@ -330,8 +330,9 @@ export class EmbeddingService {
         )
             .replace(/\/+$/, '')
             .replace(/\/v1\/?$/i, '');
+        const requestUrl = await resolveBasaltRequestUrl(cleanUrl, '/v1/embeddings');
         const response = await this.fetchWithBackoff(
-            `${cleanUrl}/v1/embeddings`,
+            requestUrl,
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

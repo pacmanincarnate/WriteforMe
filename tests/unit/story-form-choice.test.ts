@@ -110,4 +110,37 @@ describe('letting the outline pick a story form', () => {
         expect(await chooseStoryForm(plain.ctx)).toBeNull();
         expect(plain.ctx.callAI).not.toHaveBeenCalled();
     });
+
+    it('gives the chooser genre, tone, style, persona, dilemma, scale, and form notes while omitting story.title', async () => {
+        const { ctx, prompts } = makeCtx(
+            {
+                id: 's5',
+                title: 'SECRET_BAD_TITLE_DO_NOT_LEAK',
+                concept: 'Two bakers compete in a quiet coastal town.',
+                heart_of_the_dilemma: 'Guard old recipes alone or share the kitchen.',
+                status_quo: 'Harbor bakery opens at dawn.',
+                synthesized_authorial_persona: 'Warm, observant slice-of-life novelist.',
+                target_word_count: 45000,
+                book_type: 'novella',
+                writing_mode: 'novel',
+                style: {
+                    genre_raw: '<primary_engine>Cozy Culinary Fiction</primary_engine>',
+                    tone_raw: '<authorial_triangulation>Becky Chambers and Sarah Addison Allen</authorial_triangulation>',
+                    style_raw: '<focalizer_bias>Notices flour dust and unspoken kindness</focalizer_bias>'
+                },
+                form_choice: 'auto'
+            },
+            [reply('kishotenketsu', 'Quiet contrast without an antagonist fits the cozy tone.')]
+        );
+        const picked = await chooseStoryForm(ctx);
+        expect(picked?.id).toBe('kishotenketsu');
+        expect(prompts[0]).toContain('<genre_classification>');
+        expect(prompts[0]).toContain('<tone_and_atmosphere>');
+        expect(prompts[0]).toContain('<writing_style_description>');
+        expect(prompts[0]).toContain('<synthesized_authorial_persona>');
+        expect(prompts[0]).toContain('<heart_of_the_dilemma>');
+        expect(prompts[0]).toContain('<story_scale>');
+        expect(prompts[0]).toContain('<form_note>');
+        expect(prompts[0]).not.toContain('SECRET_BAD_TITLE_DO_NOT_LEAK');
+    });
 });

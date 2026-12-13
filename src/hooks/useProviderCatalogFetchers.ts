@@ -5,7 +5,7 @@
  */
 
 import { useCallback } from 'react';
-import { STORAGE_KEYS } from '@/config';
+import { DEFAULT_LLM_MODELS, STORAGE_KEYS } from '@/config';
 import { fetchComfyInfoCatalog } from '@/services/images';
 import {
     checkKoboldCPPStatus,
@@ -50,6 +50,10 @@ export function useProviderCatalogFetchers({
         claudeUrl,
         basaltUrl,
         setKoboldModel,
+        setBasaltModel,
+        setDevModel,
+        setReviewModel,
+        setProseModel,
     } = catalogState.publicState;
     const { stableShowToast, internalState } = catalogState;
     const {
@@ -252,6 +256,13 @@ export function useProviderCatalogFetchers({
         if (refreshId !== basaltRefreshId.current) return;
         setBasaltModelsList(result.models);
         setBasaltStatus(result.status);
+        const loadedId = result.status.online ? result.models[0]?.id : undefined;
+        if (loadedId) {
+            setBasaltModel((prev) => (!prev || prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
+            setDevModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
+            setReviewModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
+            setProseModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
+        }
     }, [basaltUrl]);
 
     const refreshComfyInfo = useCallback(async (opts?: { startIfNeeded?: boolean }): Promise<void> => {

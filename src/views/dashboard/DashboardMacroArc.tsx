@@ -223,6 +223,73 @@ export function DashboardMacroArc({
                                         />
                                     </div>
                                 )}
+
+                                {/* Active Counter-Force & Foundational Payoffs */}
+                                {(typeof story.counterforce_engine === 'string' && story.counterforce_engine.trim() ||
+                                    (typeof story.foundational_payoffs === 'string' && story.foundational_payoffs.trim())) && (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {typeof story.counterforce_engine === 'string' && story.counterforce_engine.trim() && (
+                                            <div className="p-4 sm:p-5 bg-inset rounded-xl border border-edge-strong space-y-2">
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">
+                                                        Active Counter-Force
+                                                    </span>
+                                                    <EditButton
+                                                        title="Active Counter-Force"
+                                                        value={story.counterforce_engine}
+                                                        onSave={() =>
+                                                            openEditModal(
+                                                                'Active Counter-Force',
+                                                                typeof story.counterforce_engine === 'string' ? story.counterforce_engine : '',
+                                                                (val) =>
+                                                                    setStory((prev) => ({
+                                                                        ...prev,
+                                                                        counterforce_engine: val
+                                                                    }))
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div
+                                                    className="text-xs sm:text-sm text-ink-700 leading-relaxed prose max-w-none font-serif"
+                                                    dangerouslySetInnerHTML={{
+                                                        __html: parseMarkdown(story.counterforce_engine)
+                                                    }}
+                                                />
+                                            </div>
+                                        )}
+                                        {typeof story.foundational_payoffs === 'string' && story.foundational_payoffs.trim() && (
+                                            <div className="p-4 sm:p-5 bg-inset rounded-xl border border-edge-strong space-y-2">
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">
+                                                        Foundational Payoffs
+                                                    </span>
+                                                    <EditButton
+                                                        title="Foundational Payoffs"
+                                                        value={story.foundational_payoffs}
+                                                        onSave={() =>
+                                                            openEditModal(
+                                                                'Foundational Payoffs',
+                                                                typeof story.foundational_payoffs === 'string' ? story.foundational_payoffs : '',
+                                                                (val) =>
+                                                                    setStory((prev) => ({
+                                                                        ...prev,
+                                                                        foundational_payoffs: val
+                                                                    }))
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div
+                                                    className="text-xs sm:text-sm text-ink-700 leading-relaxed prose max-w-none font-serif"
+                                                    dangerouslySetInnerHTML={{
+                                                        __html: parseMarkdown(story.foundational_payoffs)
+                                                    }}
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </FoldedSection>

@@ -94,10 +94,11 @@ export async function generateStoryArc(
                     style: storyStyle,
                     statusQuo,
                     castList,
+                    authorNoteStory: storyToUse as Partial<Story> & Record<string, unknown>,
                     genOutput
                 }),
             parserFn: (text) =>
-                parseStoryArcXml(text, formOf(ctx.getStory())) as unknown as Record<string, unknown>,
+                parseStoryArcXml(text, formOf(storyToUse)) as unknown as Record<string, unknown>,
             modelSize: 'dev',
             spawningContext: 'Story Arc planning'
         });
@@ -134,6 +135,26 @@ export async function generateStoryArc(
                 prev.inciting_incident && prev.inciting_incident !== storyToUse.inciting_incident
                     ? prev.inciting_incident
                     : asString(parsedArc.inciting_incident) || asString(prev.inciting_incident),
+            ...(asString(parsedArc.counterforce_engine) || asString(prev.counterforce_engine)
+                ? {
+                      counterforce_engine:
+                          prev.counterforce_engine &&
+                          prev.counterforce_engine !== storyToUse.counterforce_engine
+                              ? prev.counterforce_engine
+                              : asString(parsedArc.counterforce_engine) ||
+                                asString(prev.counterforce_engine)
+                  }
+                : {}),
+            ...(asString(parsedArc.foundational_payoffs) || asString(prev.foundational_payoffs)
+                ? {
+                      foundational_payoffs:
+                          prev.foundational_payoffs &&
+                          prev.foundational_payoffs !== storyToUse.foundational_payoffs
+                              ? prev.foundational_payoffs
+                              : asString(parsedArc.foundational_payoffs) ||
+                                asString(prev.foundational_payoffs)
+                  }
+                : {}),
             secret_vault:
                 parsedVault.length > 0
                     ? isSeriesStory(prev)

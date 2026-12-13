@@ -87,13 +87,20 @@ export function formatSecretBriefingForSequenceBatch(
         const secId = str(sec.id || sec.title);
         const revealSeq = getRevealSeq(sec, form);
         const coverObj = (sec.cover_story as Record<string, unknown> | undefined) || {};
-        const publicCover = str(sec.public_cover_story || coverObj.public_story);
-        const concealedFrom = Array.isArray(sec.concealed_from)
-            ? sec.concealed_from.map(str).filter(Boolean).join(', ')
-            : str(sec.concealed_from);
-        const knownBy = Array.isArray(sec.known_by)
-            ? sec.known_by.map(str).filter(Boolean).join(', ')
-            : str(sec.known_by);
+        const publicCover = str(
+            sec.public_cover_story ||
+                coverObj.public_belief ||
+                coverObj.public_story ||
+                (typeof sec.cover_story === 'string' ? sec.cover_story : '')
+        );
+        const rawConcealedFrom = sec.concealed_from_characters ?? sec.concealed_from;
+        const concealedFrom = Array.isArray(rawConcealedFrom)
+            ? rawConcealedFrom.map(str).filter(Boolean).join(', ')
+            : str(rawConcealedFrom);
+        const rawKnownBy = sec.known_by_characters ?? sec.known_by;
+        const knownBy = Array.isArray(rawKnownBy)
+            ? rawKnownBy.map(str).filter(Boolean).join(', ')
+            : str(rawKnownBy);
         const clues = Array.isArray(sec.clue_schedule)
             ? (sec.clue_schedule as Array<Record<string, unknown>>)
             : [];
@@ -161,7 +168,7 @@ export function formatSecretBriefingForSequenceBatch(
 
             revealBlocks.push(`  <scheduled_reveal id="${escapeXml(secId)}" reveal_in_sequence="${revealSeq}">
     <title>${escapeXml(str(sec.title))}</title>
-    <hidden_truth>${escapeXml(str(sec.truth))}</hidden_truth>${publicCover ? `\n    <cover_story_overturned>${escapeXml(publicCover)}</cover_story_overturned>` : ''}${knownBy ? `\n    <who_knew>${escapeXml(knownBy)}</who_knew>` : ''}${concealedFrom ? `\n    <who_learns>${escapeXml(concealedFrom)}</who_learns>` : ''}${plantedSeedsBody ? `\n    <seeds_already_planted>\n${plantedSeedsBody}\n    </seeds_already_planted>` : ''}
+    <hidden_truth>${escapeXml(str(sec.truth))}</hidden_truth>${publicCover ? `\n    <cover_story_overturned>${escapeXml(publicCover)}</cover_story_overturned>` : ''}${knownBy ? `\n    <who_knew>${escapeXml(knownBy)}</who_knew>` : ''}${concealedFrom ? `\n    <who_learns>${escapeXml(concealedFrom)}</who_learns>` : ''}${str(sec.climax_impact) ? `\n    <climax_impact>${escapeXml(str(sec.climax_impact))}</climax_impact>` : ''}${plantedSeedsBody ? `\n    <seeds_already_planted>\n${plantedSeedsBody}\n    </seeds_already_planted>` : ''}
   </scheduled_reveal>`);
         }
     }

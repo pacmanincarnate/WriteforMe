@@ -6,12 +6,14 @@
  * Pure; the call itself is `pipeline/sceneFill`. See `docs/STORY_BOARD.md`.
  */
 import { decodeXmlEntities, escapeXml, extractTag } from '@/utils';
+import { formatMacroContentLimitsXml } from './actPromptContext';
+import { formatAudioDramaPlanningBlock } from './audioDramaPlanning';
 import { isSceneUnplanned } from './board';
 import { formOf, formSequences } from './form';
 import { formatScenePlannerCraftXml } from './formPrompt';
 import { applySceneBlueprintUpdate } from './sceneEditing';
 import type { SceneEditableStory } from './beatEditing';
-import { getAuthorNoteXml } from './storyStyleBlocks';
+import { buildGenreToneBlocks, getAuthorNoteXml } from './storyStyleBlocks';
 
 type Rec = Record<string, unknown>;
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -85,15 +87,47 @@ export function buildSceneFillPrompt(story: object, seqIdx: number): string {
     const before = scenesOf(s, seqIdx - 1).slice(-1)[0];
     const after = scenesOf(s, seqIdx + 1)[0];
 
+    const styleRec = (s.style && typeof s.style === 'object' ? s.style : {}) as Rec;
+    const hasStyle = Boolean(
+        text(styleRec.genre_raw) ||
+            text(styleRec.genre) ||
+            text(styleRec.tone_raw) ||
+            text(styleRec.mood)
+    );
+    const genreToneBlock = hasStyle ? `\n${buildGenreToneBlocks(styleRec)}\n` : '';
+    const avoidText = text(s.strict_anti_patterns);
+    const authorNote = text(s.author_note);
+    const macroLimits = formatMacroContentLimitsXml(s.content_dial);
+    const boundaryParts = [
+        avoidText ? `<avoid>\n${avoidText}\n</avoid>` : '',
+        authorNote ? `<author_note>\n${authorNote}\n</author_note>` : '',
+        macroLimits
+    ].filter(Boolean);
+    const boundariesBlock = boundaryParts.length
+        ? `<story_boundaries>\n${boundaryParts.join('\n')}\n</story_boundaries>`
+        : getAuthorNoteXml(s);
+    const worldPrimer = text(s.world_primer);
+    const worldPrimerBlock = worldPrimer ? `<world_primer>${worldPrimer}</world_primer>\n\n` : '';
+    const audioDramaBlock = formatAudioDramaPlanningBlock(s, 'scene');
+    const threadList = list(s.threads)
+        .map((t) => {
+            const desc = text(t.description);
+            const tradeoff = text(t.collision_tradeoff);
+            return `- ${text(t.name) || text(t.id)}${desc ? `: ${desc}` : ''}${tradeoff ? ` (Trade-off: ${tradeoff})` : ''}`;
+        })
+        .filter(Boolean)
+        .join('\n');
+    const threadsBlock = threadList ? `<narrative_threads>\n${threadList}\n</narrative_threads>\n\n` : '';
+
     return `<story_bible_context>
 Concept: ${text(s.concept)}
 Synthesized Authorial Persona: ${text(s.synthesized_authorial_persona)}
 Genre Pacing & Rules: ${text(s.genre_pacing_and_dialogue_rules)}
 World Bible: ${text(s.status_quo)}
 </story_bible_context>
-${getAuthorNoteXml(s)}
+${genreToneBlock}${boundariesBlock}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}
 
-<cast_roster>
+${worldPrimerBlock}${threadsBlock}<cast_roster>
 ${cast}
 </cast_roster>
 

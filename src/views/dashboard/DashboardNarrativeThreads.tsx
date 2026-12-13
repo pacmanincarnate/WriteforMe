@@ -78,6 +78,14 @@ export function DashboardNarrativeThreads({
                                             __html: parseMarkdown(t.description)
                                         }}
                                     />
+                                    {typeof t.collision_tradeoff === 'string' && t.collision_tradeoff.trim() && (
+                                        <p className="text-xs text-ink-600 font-serif pt-2 border-t border-edge-strong/60 leading-relaxed">
+                                            <span className="font-mono font-semibold uppercase text-[0.6875rem] text-gold-ink mr-1.5">
+                                                Collision trade-off:
+                                            </span>
+                                            {t.collision_tradeoff}
+                                        </p>
+                                    )}
                                 </div>
                             ))}
                         </div>

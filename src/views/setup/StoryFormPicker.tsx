@@ -8,7 +8,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, ReaderDialog, Trash2 } from '@/components';
 import {
-    DEFAULT_STORY_FORM_ID,
     STORY_FORM_BANK,
     STORY_FORM_TITLE,
     type StoryFormGroup
@@ -43,13 +42,13 @@ const choicesWith = (saved: StoryForm[]): Choice[] => [
     ...STORY_FORM_BANK.map(({ group, form }) => ({ id: form.id, name: form.name, form, group }))
 ];
 
-/** The choice a stored field value stands for; '' and anything unknown is the default form. */
+/** The choice a stored field value stands for; '' and anything unknown defaults to Automatic. */
 const choiceOf = (choices: Choice[], value: string): Choice =>
     choices.find((choice) => choice.id === value) ??
-    choices.find((choice) => choice.id === DEFAULT_STORY_FORM_ID)!;
+    choices.find((choice) => choice.id === STORY_FORM_AUTO)!;
 
 export interface StoryFormFieldProps {
-    /** The id of the picked form, `auto` to let the outline pick, or '' for the default form. */
+    /** The id of the picked form, `auto` (or '') to let the AI choose, or an explicit form id. */
     value: string;
     onChange: (formId: string) => void;
 }
@@ -81,7 +80,7 @@ export function StoryFormField({ value, onChange }: StoryFormFieldProps) {
                     pickedId={picked.id}
                     onClose={() => setOpen(false)}
                     onPick={(id) => {
-                        onChange(id === DEFAULT_STORY_FORM_ID ? '' : id);
+                        onChange(id);
                         setOpen(false);
                     }}
                 />
@@ -111,7 +110,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
         setDeleted((list) => [...list, { form: saved[at], at }]);
         setSaved(listSavedStoryForms());
         // Back to the writer's pick, unless that was the form that just went.
-        setShownId(pickedId === shown.id ? DEFAULT_STORY_FORM_ID : pickedId);
+        setShownId(pickedId === shown.id ? STORY_FORM_AUTO : pickedId);
     };
     const undoDelete = () => {
         const last = deleted[deleted.length - 1];
@@ -269,7 +268,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                     <p className="md:mt-1.5 text-sm text-ink-600 leading-relaxed text-pretty max-w-prose">
                         {shown.form
                             ? shown.form.description
-                            : 'Picks the form from this list that best fits your concept and story arc, before the acts are planned.'}
+                            : "Chooses the form from this list that best fits your story's genre, tone, style, and scale during initialization."}
                     </p>
                 )}
                 {shown.form && (

@@ -344,12 +344,18 @@ export async function insertGeneratedBridgeScene(args: {
                     [`${seq}`]: prevSeqScenes
                 },
                 beats: shiftKeysClone(prev.beats),
-                prose: shiftKeysClone(prev.prose)
+                prose: shiftKeysClone(prev.prose),
+                ...(prev.performance_sheets
+                    ? { performance_sheets: shiftKeysClone(prev.performance_sheets) }
+                    : {})
             };
         });
         storyToUse.scenes = bridgedStory.scenes;
         storyToUse.beats = bridgedStory.beats;
         storyToUse.prose = bridgedStory.prose;
+        if (bridgedStory.performance_sheets !== undefined) {
+            storyToUse.performance_sheets = bridgedStory.performance_sheets;
+        }
         if (!autoP || !ctx.isAutopilotProtectedView?.()) {
             ctx.setSelectedSequence?.(seq);
             ctx.setSelectedScene?.(s);

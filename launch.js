@@ -5,7 +5,7 @@
  * browser at http://localhost:3000/, and pre-warms Audio.cpp (Wave 1) via the bridge.
  *
  * Usage:
- *   node launch.js [--no-browser] [--no-bridge] [--no-prewarm] [--dry-run]
+ *   node launch.js [--no-browser] [--no-bridge] [--no-prewarm] [--detached] [--dry-run]
  */
 
 'use strict';
@@ -49,6 +49,7 @@ function parseArgs(argv) {
         openBrowser: true,
         startBridge: true,
         prewarmAudio: process.env.ELLIPSISPROSE_PREWARM_AUDIO !== '0',
+        detached: false,
         dryRun: process.env.ELLIPSISPROSE_LAUNCHER_DRYRUN === '1',
         customUrl: ''
     };
@@ -58,6 +59,7 @@ function parseArgs(argv) {
         if (arg === '--no-browser') opts.openBrowser = false;
         else if (arg === '--no-bridge') opts.startBridge = false;
         else if (arg === '--no-prewarm') opts.prewarmAudio = false;
+        else if (arg === '--detached') opts.detached = true;
         else if (arg === '--dry-run') opts.dryRun = true;
         else if (arg === '--port' && argv[i + 1]) opts.webPort = Number(argv[++i]);
         else if (arg === '--bridge-port' && argv[i + 1]) opts.bridgePort = Number(argv[++i]);
@@ -117,6 +119,37 @@ async function waitForHttpReady(url, timeoutMs = 15000) {
         await sleep(300);
     }
     throw new Error(`Timed out waiting for ${url} after ${timeoutMs}ms`);
+}
+
+function pipePrefixed(stream, prefix, target) {
+    if (!stream) return;
+    let buf = '';
+    stream.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() ?? '';
+        for (const line of lines) {
+            if (line.length > 0) target.write(`${prefix} ${line}\n`);
+        }
+    });
+    stream.on('end', () => {
+        if (buf.length > 0) target.write(`${prefix} ${buf}\n`);
+        buf = '';
+    });
+}
+
+function spawnInlineService(tag, scriptFile, args = [], extraEnv = {}) {
+    const scriptPath = path.join(ROOT_DIR, scriptFile);
+    const env = { ...process.env, ...extraEnv };
+    const child = spawn(process.execPath, [scriptPath, ...args], {
+        cwd: ROOT_DIR,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+    });
+    pipePrefixed(child.stdout, `[${tag}]`, process.stdout);
+    pipePrefixed(child.stderr, `[${tag}]`, process.stderr);
+    return child;
 }
 
 function spawnDetachedService(title, scriptFile, args = [], extraEnv = {}) {
@@ -211,13 +244,48 @@ async function main() {
         }
     }
 
+    const managedChildren = [];
+    let shuttingDown = false;
+
+    const stopManagedChildren = () => {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        for (const { child } of managedChildren) {
+            if (!child || child.exitCode !== null || child.killed) continue;
+            try {
+                if (process.platform === 'win32' && child.pid) {
+                    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+                        windowsHide: true,
+                        stdio: 'ignore'
+                    });
+                } else {
+                    child.kill('SIGTERM');
+                }
+            } catch (_) {}
+        }
+    };
+
+    const startService = (tag, title, scriptFile, args = [], extraEnv = {}) => {
+        if (opts.detached) {
+            return spawnDetachedService(title, scriptFile, args, extraEnv);
+        }
+        const child = spawnInlineService(tag, scriptFile, args, extraEnv);
+        managedChildren.push({ tag, child });
+        child.on('exit', (code, signal) => {
+            if (!shuttingDown) {
+                console.log(`[${tag}] exited (${signal || `code ${code ?? 0}`}).`);
+            }
+        });
+        return child;
+    };
+
     // 2. Web server (server.js)
     const webAlreadyUp = await isPortListening(opts.webPort);
     if (webAlreadyUp) {
         console.log(`[Web] server.js is already listening on port ${opts.webPort}.`);
     } else {
         console.log(`[Web] Starting server.js on port ${opts.webPort}...`);
-        spawnDetachedService('EllipsisProse Web Server', 'server.js', [], { PORT: String(opts.webPort) });
+        startService('Web', 'EllipsisProse Web Server', 'server.js', [], { PORT: String(opts.webPort) });
         await waitForHttpReady(localWebCheckUrl, 15000);
         console.log(`[Web] Ready at ${appUrl}`);
     }
@@ -237,7 +305,8 @@ async function main() {
             console.log(`[Bridge] audio-studio-bridge.js is already listening on port ${opts.bridgePort}.`);
         } else {
             console.log(`[Bridge] Starting audio-studio-bridge.js on port ${opts.bridgePort}...`);
-            spawnDetachedService(
+            startService(
+                'Bridge',
                 'EllipsisProse Audio Studio Bridge',
                 'audio-studio-bridge.js',
                 ['--port', String(opts.bridgePort), '--daemon-port', String(opts.daemonPort)]
@@ -295,6 +364,28 @@ async function main() {
     }
 
     console.log('=== All requested services launched ===');
+
+    if (managedChildren.length > 0) {
+        console.log('EllipsisProse is running in this terminal. Press Ctrl+C or close this window to stop.');
+        const shutdownAndExit = () => {
+            console.log('\nStopping EllipsisProse services...');
+            stopManagedChildren();
+            process.exit(0);
+        };
+        process.on('SIGINT', shutdownAndExit);
+        process.on('SIGTERM', shutdownAndExit);
+        process.on('exit', stopManagedChildren);
+
+        await Promise.all(
+            managedChildren.map(
+                ({ child }) =>
+                    new Promise((resolve) => {
+                        if (child.exitCode !== null) resolve();
+                        else child.once('exit', resolve);
+                    })
+            )
+        );
+    }
 }
 
 main().catch((err) => {

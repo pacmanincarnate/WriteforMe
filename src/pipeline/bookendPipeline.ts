@@ -8,6 +8,7 @@
 import {
     bookendsShape,
     buildGenreToneBlocks,
+    formatAudioDramaPlanningBlock,
     formOf,
     formatActForDownstreamPlanners,
     formatDestinationXml,
@@ -49,9 +50,10 @@ export function buildBookendsStoryContext(story: PipelineStory): string {
     const secrets = asArray(story.secret_vault);
     const acts = asArray(story.acts);
     const form = formOf(story);
+    const audioDramaBlock = formatAudioDramaPlanningBlock(typed, 'arc');
     return `${buildGenreToneBlocks(asRecord(story.style))}
 
-${formatStoryFormXml(form)}
+${formatStoryFormXml(form)}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}
 
 ${formatFixedPointsXml(bookendsShape(form))}
 
@@ -63,11 +65,11 @@ ${formatSeriesPlanningBlock(typed)}<story_arc>
 <starting_value_state>${asString(story.starting_value_state)}</starting_value_state>
 <ending_value_state>${asString(story.ending_value_state)}</ending_value_state>
 <inciting_incident>${asString(story.inciting_incident)}</inciting_incident>
-<major_surprises_and_twists>${asString(story.major_surprises_and_twists)}</major_surprises_and_twists>
+${asString(story.counterforce_engine) ? `<counterforce_engine>${asString(story.counterforce_engine)}</counterforce_engine>\n` : ''}<major_surprises_and_twists>${asString(story.major_surprises_and_twists)}</major_surprises_and_twists>${asString(story.foundational_payoffs) ? `\n<foundational_payoffs>${asString(story.foundational_payoffs)}</foundational_payoffs>` : ''}
 </story_arc>
 
 <narrative_threads>
-${lines(asArray(story.threads), (t) => `- [${asString(t.id)}] ${asString(t.name)}: ${asString(t.description)}`)}
+${lines(asArray(story.threads), (t) => `- [${asString(t.id)}] ${asString(t.name)}: ${asString(t.description)}${asString(t.collision_tradeoff) ? ` (Trade-off: ${asString(t.collision_tradeoff)})` : ''}`)}
 </narrative_threads>
 
 <cast_list>
@@ -79,7 +81,7 @@ ${lines(asArray(story.character_arcs), (a) => `- ${asString(a.char_id)}: from "$
 </character_arcs>
 ${
     secrets.length > 0
-        ? `\n<planned_secrets>\n${lines(secrets, (s) => `- ${asString(s.title)}: ${asString(s.truth)} (planned reveal: sequence ${asString(asRecord(s.reveal_anchor).sequence_number) || asString(s.reveal_target_sequence) || '7'})`)}\n</planned_secrets>\n`
+        ? `\n<planned_secrets>\n${lines(secrets, (s) => `- ${asString(s.title)}: ${asString(s.truth)} (planned reveal: sequence ${asString(asRecord(s.reveal_anchor).sequence_number) || asString(s.reveal_target_sequence) || '7'})${asString(s.climax_impact) ? ` — Climax impact: ${asString(s.climax_impact)}` : ''}`)}\n</planned_secrets>\n`
         : ''
 }${getAuthorNoteXml(typed)}${
         acts.length > 0

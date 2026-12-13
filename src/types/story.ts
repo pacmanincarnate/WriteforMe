@@ -203,6 +203,7 @@ export interface SecretEntry {
     id?: string;
     title?: string;
     truth?: string;
+    climax_impact?: string;
     status?: string;
     reveal_anchor?: {
         act_number?: number;
@@ -274,10 +275,24 @@ export interface Story {
     core_thematic_argument?: string;
     /** The established setting, rules, and opening equilibrium (set by the Concept step). */
     status_quo?: string;
+    heart_of_the_dilemma?: string;
+    synthesized_authorial_persona?: string;
+    genre_pacing_and_dialogue_rules?: string;
+    strict_anti_patterns?: string;
+    inciting_incident?: string;
+    starting_value_state?: string;
+    ending_value_state?: string;
+    major_surprises_and_twists?: string;
+    counterforce_engine?: string;
+    foundational_payoffs?: string;
     style?: {
         genre?: string;
         mood?: string;
         writing_guide?: string;
+        focalizer_bias?: string;
+        thematic_lexicon?: string;
+        syntactic_rhythm?: string;
+        anti_patterns?: string;
         /** One of `NARRATION_POV_OPTIONS`. */
         pov?: string;
         /** One of `NARRATION_TENSE_OPTIONS`. */

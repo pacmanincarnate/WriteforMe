@@ -36,14 +36,14 @@ afterEach(() => {
 });
 
 describe('StoryFormField', () => {
-    it('names the default form until another is picked', () => {
+    it('defaults to Automatic until another form is picked', () => {
         mount('', () => {});
-        expect(trigger()?.textContent).toBe(`${STORY_FORM_TITLE}: Eight Sequences`);
+        expect(trigger()?.textContent).toBe(`${STORY_FORM_TITLE}: Automatic`);
         expect(dialog()).toBeNull();
     });
 
     it('lists the whole bank and shows the acts and beats of the form in hand', () => {
-        mount('', () => {});
+        mount('eight_sequence', () => {});
         click(trigger());
         expect(dialog()?.querySelectorAll('nav button').length).toBe(STORY_FORM_BANK.length + 1);
         expect(listButton('Eight Sequences')?.getAttribute('aria-current')).toBe('true');
@@ -59,7 +59,7 @@ describe('StoryFormField', () => {
         expect(dialog()!.querySelectorAll('ol li').length).toBe(4);
     });
 
-    it('hands back the picked id and closes; the default form is the empty id', () => {
+    it('hands back the picked id and closes; Eight Sequences returns eight_sequence', () => {
         const picked: string[] = [];
         mount('mystery', (id) => picked.push(id));
         expect(trigger()?.textContent).toBe(`${STORY_FORM_TITLE}: Mystery`);
@@ -73,12 +73,12 @@ describe('StoryFormField', () => {
         click(trigger());
         click(listButton('Eight Sequences'));
         click(dialog()?.querySelector('[data-testid="story-form-use"]'));
-        expect(picked).toEqual(['thriller', '']);
+        expect(picked).toEqual(['thriller', 'eight_sequence']);
     });
 
     it('is one tab stop that the arrow keys move through, and Enter picks', () => {
         const picked: string[] = [];
-        mount('', (id) => picked.push(id));
+        mount('eight_sequence', (id) => picked.push(id));
         click(trigger());
         const rows = () => [...dialog()!.querySelectorAll<HTMLElement>('nav button')];
         expect(rows().filter((row) => row.tabIndex === 0).length).toBe(1);
@@ -98,7 +98,7 @@ describe('StoryFormField', () => {
     });
 
     it('shows the default form in plain words, not planner guidance', () => {
-        mount('', () => {});
+        mount('eight_sequence', () => {});
         click(trigger());
         expect([...dialog()!.querySelectorAll('h4')].map((h) => h.textContent)).toEqual([
             'Setup',

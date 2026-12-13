@@ -106,10 +106,11 @@ export async function runInitStoryArc(args: {
                     style: initStyle,
                     statusQuo,
                     castList: initCastList,
+                    authorNoteStory: initialStoryState as Partial<Story> & Record<string, unknown>,
                     genOutput
                 }),
             parserFn: (text) =>
-                parseStoryArcXml(text, formOf(ctx.getStory())) as unknown as Record<
+                parseStoryArcXml(text, formOf(initialStoryState)) as unknown as Record<
                     string,
                     unknown
                 >,
@@ -127,6 +128,12 @@ export async function runInitStoryArc(args: {
             major_surprises_and_twists: asString(parsedArc.major_surprises_and_twists),
             character_arcs: asArray(parsedArc.character_arcs),
             inciting_incident: asString(parsedArc.inciting_incident),
+            ...(asString(parsedArc.counterforce_engine)
+                ? { counterforce_engine: asString(parsedArc.counterforce_engine) }
+                : {}),
+            ...(asString(parsedArc.foundational_payoffs)
+                ? { foundational_payoffs: asString(parsedArc.foundational_payoffs) }
+                : {}),
             ...(parsedVault.length > 0 ? { secret_vault: parsedVault } : {}),
             ...(parsedThreads.length > 0 ? { threads: parsedThreads } : {})
         };

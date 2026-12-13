@@ -37,7 +37,7 @@ export function formatFormBankXml(bank: StoryFormBankEntry[] = STORY_FORM_BANK):
                 )
                 .join('\n');
             return `  <form id="${form.id}" name="${form.name}" group="${group}" acts="${form.acts.length}" beats="${formSequenceCount(form)}">
-    <good_for>${form.description || ''}</good_for>
+    <good_for>${form.description || ''}</good_for>${form.planner_note ? `\n    <form_note>${form.planner_note}</form_note>` : ''}
 ${acts}
   </form>`;
         })

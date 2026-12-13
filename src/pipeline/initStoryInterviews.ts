@@ -24,7 +24,12 @@ import {
 import {
     buildGenreToneBlocks,
     buildInterviewNarrationGuidance,
-    formatLoreForPrompt
+    describeTrustLevel,
+    formatAudioDramaPlanningBlock,
+    formatLoreForPrompt,
+    formatMacroContentLimitsXml,
+    formOf,
+    humanizeCornerRoleLabel
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import { isLocalProvider, type CastMember, type LoreItem, type SlopConfig, type Story } from '@/types';
@@ -112,24 +117,66 @@ export async function runTier02Interviews(args: {
         const charLoreBlocks = formatLoreForPrompt(primer, charLoreDocs);
 
         const interviewGuidance = buildInterviewNarrationGuidance(initialStoryState.style || baselineStory.style);
+        const authorNote = asString(initialStoryState.author_note || baselineStory.author_note).trim();
+        const macroLimits = formatMacroContentLimitsXml(
+            initialStoryState.content_dial ?? baselineStory.content_dial
+        );
+        const dirParts = [
+            authorNote ? `<author_note>\n${authorNote}\n</author_note>` : '',
+            macroLimits
+        ].filter(Boolean);
+        const authorDirectionBlock = dirParts.length
+            ? `<author_direction>\n${dirParts.join('\n')}\n</author_direction>\n`
+            : '';
+
+        const formNote = asString(formOf(initialStoryState).planner_note).trim();
+        const formNoteBlock = formNote ? `<story_form_note>\n${formNote}\n</story_form_note>\n` : '';
+        const audioDramaBlock = formatAudioDramaPlanningBlock(initialStoryState, 'interview');
+        const loreInstruction = charLoreBlocks
+            ? 'Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones.'
+            : 'Ground the character in the established world rules, places, and social pressures in <status_quo>.';
+
+        const rawRels = asRecord(initialStoryState.relationships);
+        const charNameLower = char.name.trim().toLowerCase();
+        const charIdLower = asString(char.id).trim().toLowerCase();
+        const relLines = Object.entries(rawRels)
+            .filter(([key]) => {
+                const [from, to] = key.split('->').map((s) => s.trim().toLowerCase());
+                return (
+                    from === charNameLower ||
+                    to === charNameLower ||
+                    (charIdLower && (from === charIdLower || to === charIdLower))
+                );
+            })
+            .map(([key, val]) => {
+                const r = asRecord(val);
+                const cur = asString(r.current || r.feeling);
+                const hidden = asString(r.hidden_tension);
+                const trust = describeTrustLevel(r.trust_level);
+                return `- ${key}: ${cur || 'Complex tie'} (Trust: ${trust}${hidden ? `; Unspoken tension: ${hidden}` : ''})`;
+            });
+        const relsBlock =
+            relLines.length > 0
+                ? `<character_relationships>\n${relLines.join('\n')}\n</character_relationships>\n`
+                : '';
+
         const interviewPrompt = `<user_concept>${conceptToUse}</user_concept>
-${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n` : ''}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuo}</status_quo>
+${authorDirectionBlock}${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n` : ''}${formNoteBlock}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuo}</status_quo>
 <cast_list>
-${startingCast.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${asString(c.corner_role)}]` : ''})`).join('\n')}
+${startingCast.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''})`).join('\n')}
 </cast_list>
-<character_briefs>
+${relsBlock}<character_briefs>
 <char_id>${asString(char.id)}</char_id>
 <char_name>${char.name}</char_name>
 <brief_role>${char.role}</brief_role>
 ${char.summary ? `<brief_summary>${asString(char.summary)}</brief_summary>
 ` : ''}${char.corner_role ? `<corner_role>${asString(char.corner_role)}</corner_role>\n` : ''}<core_flaw>${asString(char.core_flaw)}</core_flaw>
-${char.why_it_makes_sense ? `<why_it_makes_sense>${asString(char.why_it_makes_sense)}</why_it_makes_sense>\n` : ''}${char.what_it_costs_them ? `<what_it_costs_them>${asString(char.what_it_costs_them)}</what_it_costs_them>\n` : ''}${char.way_of_living ? `<way_of_living>${asString(char.way_of_living)}</way_of_living>\n` : ''}${char.why_it_is_appealing ? `<why_it_is_appealing>${asString(char.why_it_is_appealing)}</why_it_is_appealing>\n` : ''}${char.shared_outlook ? `<shared_outlook>${asString(char.shared_outlook)}</shared_outlook>\n` : ''}${char.the_hidden_trap ? `<the_hidden_trap>${asString(char.the_hidden_trap)}</the_hidden_trap>\n` : ''}${char.how_they_ended_up ? `<how_they_ended_up>${asString(char.how_they_ended_up)}</how_they_ended_up>\n` : ''}${char.the_wake_up_call ? `<the_wake_up_call>${asString(char.the_wake_up_call)}</the_wake_up_call>\n` : ''}<core_desire>${asString(char.core_desire)}</core_desire>
-<vocal_cadence>${asString(char.vocal_cadence)}</vocal_cadence>
+${char.why_it_makes_sense ? `<why_it_makes_sense>${asString(char.why_it_makes_sense)}</why_it_makes_sense>\n` : ''}${char.what_it_costs_them ? `<what_it_costs_them>${asString(char.what_it_costs_them)}</what_it_costs_them>\n` : ''}${char.way_of_living ? `<way_of_living>${asString(char.way_of_living)}</way_of_living>\n` : ''}${char.why_it_is_appealing ? `<why_it_is_appealing>${asString(char.why_it_is_appealing)}</why_it_is_appealing>\n` : ''}${char.shared_outlook ? `<shared_outlook>${asString(char.shared_outlook)}</shared_outlook>\n` : ''}${char.why_they_are_tempting ? `<why_they_are_tempting>${asString(char.why_they_are_tempting)}</why_they_are_tempting>\n` : ''}${char.the_hidden_trap ? `<the_hidden_trap>${asString(char.the_hidden_trap)}</the_hidden_trap>\n` : ''}${char.how_they_ended_up ? `<how_they_ended_up>${asString(char.how_they_ended_up)}</how_they_ended_up>\n` : ''}${char.human_sympathy ? `<human_sympathy>${asString(char.human_sympathy)}</human_sympathy>\n` : ''}${char.the_wake_up_call ? `<the_wake_up_call>${asString(char.the_wake_up_call)}</the_wake_up_call>\n` : ''}<core_desire>${asString(char.core_desire)}</core_desire>
 </character_briefs>
 ${buildGenreToneBlocks({ genre_raw: genre, tone_raw: toneAtmosphere })}
 ${interviewGuidance.xmlBlock}
 
-${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}<instruction>Conduct the dramatized character interview for ${char.name}. Ground the character in the established world rules, factions, culture, and lore provided in <world_primer> and <relevant_lore>. Prioritize established lore names, factions, and settings over inventing new ones. ${interviewGuidance.instructionLine}</instruction>
+${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${char.name}. ${loreInstruction} ${interviewGuidance.instructionLine}</instruction>
 
 <output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -138,10 +185,10 @@ CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 Output Schema:
 <response>
   <character_registry>
-    <id>C1</id>
-    <name>Character Name</name>
+    <id>${asString(char.id) || 'C1'}</id>
+    <name>${char.name}</name>
     <first_person_interview>${interviewGuidance.schemaLine}</first_person_interview>
-    <vocal_cadence>Bespoke 7-Component Voice Design profile specific to this character (Gender: male/female/neutral + Age: child/teenager/young adult/middle-aged/elderly with specific age or sub-range + Pitch: high/medium/low/high-pitched with resonance/deep baritone + Pace: fast/moderate/slow/deliberate with pauses/rapid-fire + Emotion: cheerful/calm/serious/gentle/lively/soothing/intense + Characteristics: magnetic/crisp/hoarse/raspy/breathy/mellow/sweet/rich/gravelly + Use case: narration/news broadcast/ad voice-over/audiobook). 15-40 words in 2-3 natural sentences (e.g., "A young female voice, mid-twenties, warm and smooth with a slight breathiness. Moderate pace, calm and reassuring delivery. Suitable for guided meditation or audiobook narration."). Must reflect this specific character and differ from the rest of the cast; NEVER include character or celebrity names.</vocal_cadence>
+    <canonical_facts>3-5 crisp factual bullets established in this interview (daily occupation/routine, formative past event, meaningful place or object, and concrete tie or unspoken debt to another cast member) to keep downstream plotting consistent.</canonical_facts>
     <core_yearning>A rich, poetic 1-2 sentence distillation of what truly drives this character: blending their outward striving with their tender internal longing and the emotional stakes that make them human.</core_yearning>
   </character_registry>
 </response>
@@ -205,8 +252,11 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         if (parsedYearning && parsedYearning.trim()) {
             char.core_desire = decodeXmlEntities(parsedYearning.trim());
         }
+        const parsedCanonicalFacts = decodeXmlEntities(
+            extractTag(interviewOutput, 'canonical_facts') || ''
+        ).trim();
         char.details = {
-            history: '',
+            history: parsedCanonicalFacts,
             story_events: 'Identified in conceptual worldbuilding',
             deep_profile: interviewText
         };
@@ -216,18 +266,15 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         );
         if (char.returning_from_book && asString(char.vocal_cadence).trim()) {
             // Returning characters keep the voice the series already gave them.
+        } else if (isCastFieldLocked(initialStoryState, char, 'vocal_cadence') && asString(char.vocal_cadence).trim()) {
+            // Locked voice profile stays unchanged.
         } else if (isValidVoiceDesignProfile(extractedTier02Cadence)) {
             char.vocal_cadence = extractedTier02Cadence;
-        } else if (!isValidVoiceDesignProfile(asString(char.vocal_cadence))) {
+        } else {
             char.vocal_cadence = synthesizeVoiceDesignProfile(
                 char as VoiceCastMember,
                 char.name,
                 { genre, tone: toneAtmosphere, concept: conceptToUse, cast: startingCast } as AudioStoryLike
-            );
-        } else {
-            char.vocal_cadence = cleanCharacterNameFromVoiceProfile(
-                asString(char.vocal_cadence),
-                [char.name]
             );
         }
         if (typeof char.voice_seed !== 'number' || !Number.isFinite(char.voice_seed)) {

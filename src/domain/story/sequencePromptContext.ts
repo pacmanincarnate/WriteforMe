@@ -12,6 +12,7 @@ import { formatSeriesPlanningBlock, isHiddenThisBook } from '@/domain/series';
 import type { CastMember, Sequence, Story, StoryForm } from '@/types';
 import { stripXmlTags } from '@/utils';
 import { formatMacroContentLimitsXml } from './actPromptContext';
+import { formatAudioDramaPlanningBlock } from './audioDramaPlanning';
 import { sequencePlannerBookendsBlock } from './bookends';
 import { LENGTH_CONTROL, scaledSceneFloor } from './bookLengthSpecs';
 import {
@@ -230,6 +231,7 @@ export function buildSequenceSharedContext({
 ${str(story.heart_of_the_dilemma) ? `<heart_of_the_dilemma>${str(story.heart_of_the_dilemma)}</heart_of_the_dilemma>\n` : ''}<status_quo>${str(story.status_quo)}</status_quo>
 ${formatSequenceStoryScale(story, form, batch)}
 </overall_story_information>`;
+    const audioDramaBlock = formatAudioDramaPlanningBlock(story, 'sequence');
 
     const parsedStyle = parseStructuredStyle(styleObj.style_raw || styleObj.writing_guide, styleObj);
     const avoidText = [str(story.strict_anti_patterns), parsedStyle.antiPatterns]
@@ -277,7 +279,19 @@ ${formatSequenceStoryScale(story, form, batch)}
     const castLines = maskedCast
         .map((c) => {
             const roleBadge = c.corner_role ? ` [${humanizeCornerRole(c.corner_role)}]` : '';
+            const detailsObj = (c.details || {}) as Record<string, unknown>;
+            const rawHistory = str(detailsObj.history).replace(/\s+/g, ' ').trim();
+            const canonicalFacts =
+                rawHistory && futureSecrets.length > 0
+                    ? scrubSecretCleanly(rawHistory, futureSecrets, castNames)
+                    : rawHistory;
+            const rawSummary = str(c.summary);
+            const cleanSummary =
+                rawSummary && futureSecrets.length > 0
+                    ? scrubSecretCleanly(rawSummary, futureSecrets, castNames)
+                    : rawSummary;
             const details = [
+                cleanSummary ? `Summary: ${cleanSummary}` : '',
                 c.why_it_makes_sense ? `Why it makes sense: ${str(c.why_it_makes_sense)}` : '',
                 c.what_it_costs_them ? `Cost: ${str(c.what_it_costs_them)}` : '',
                 c.way_of_living ? `Way of living: ${str(c.way_of_living)}` : '',
@@ -287,7 +301,8 @@ ${formatSequenceStoryScale(story, form, batch)}
                 c.the_hidden_trap ? `Hidden trap: ${str(c.the_hidden_trap)}` : '',
                 c.how_they_ended_up ? `How they ended up: ${str(c.how_they_ended_up)}` : '',
                 c.human_sympathy ? `Human sympathy: ${str(c.human_sympathy)}` : '',
-                c.the_wake_up_call ? `Wake-up call: ${str(c.the_wake_up_call)}` : ''
+                c.the_wake_up_call ? `Wake-up call: ${str(c.the_wake_up_call)}` : '',
+                canonicalFacts ? `Canonical Facts: ${canonicalFacts}` : ''
             ]
                 .filter(Boolean)
                 .join(' | ');
@@ -309,6 +324,16 @@ ${formatSequenceStoryScale(story, form, batch)}
                   ...story,
                   major_surprises_and_twists: scrubSecretCleanly(
                       str(story.major_surprises_and_twists),
+                      futureSecrets,
+                      castNames
+                  ),
+                  counterforce_engine: scrubSecretCleanly(
+                      str(story.counterforce_engine),
+                      futureSecrets,
+                      castNames
+                  ),
+                  foundational_payoffs: scrubSecretCleanly(
+                      str(story.foundational_payoffs),
                       futureSecrets,
                       castNames
                   ),
@@ -340,16 +365,20 @@ ${formatSequenceStoryScale(story, form, batch)}
 <core_thematic_argument>${str(story.core_thematic_argument)}</core_thematic_argument>
 <starting_value_state>${str(story.starting_value_state)}</starting_value_state>
 <ending_value_state>${str(story.ending_value_state)}</ending_value_state>
-<inciting_incident>${str(story.inciting_incident)}</inciting_incident>
-<major_surprises_and_twists>${str(arcStory.major_surprises_and_twists)}</major_surprises_and_twists>
+<inciting_incident>${str(story.inciting_incident)}</inciting_incident>${str(arcStory.counterforce_engine) ? `\n<counterforce_engine>${str(arcStory.counterforce_engine)}</counterforce_engine>` : ''}
+<major_surprises_and_twists>${str(arcStory.major_surprises_and_twists)}</major_surprises_and_twists>${str(arcStory.foundational_payoffs) ? `\n<foundational_payoffs>${str(arcStory.foundational_payoffs)}</foundational_payoffs>` : ''}
 ${buildCharacterArcsBlock(arcStory, { includeCornerRole: false })}
 </story_arc>`;
 
     const threadsBlock = `<narrative_threads>\n${threads
-        .map(
-            (t) =>
-                `<thread><thread_id>${str(t.id)}</thread_id><name>${str(t.name)}</name><description>${str(t.description)}</description></thread>`
-        )
+        .map((t) => {
+            const rawTradeoff = str(t.collision_tradeoff);
+            const cleanTradeoff =
+                rawTradeoff && futureSecrets.length > 0
+                    ? scrubSecretCleanly(rawTradeoff, futureSecrets, castNames)
+                    : rawTradeoff;
+            return `<thread><thread_id>${str(t.id)}</thread_id><name>${str(t.name)}</name><description>${str(t.description)}</description>${cleanTradeoff ? `<collision_tradeoff>${cleanTradeoff}</collision_tradeoff>` : ''}</thread>`;
+        })
         .join('\n')}\n</narrative_threads>`;
 
     // Stage 4: Batch-scoped Acts, Secret Briefing, Per-Form Sequence Guide, Planned Sequences
@@ -384,6 +413,7 @@ ${buildCharacterArcsBlock(arcStory, { includeCornerRole: false })}
 
     const sections = [
         overallInfo,
+        audioDramaBlock,
         boundariesBlock,
         genreBlock,
         toneBlock,

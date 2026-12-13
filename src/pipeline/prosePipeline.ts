@@ -156,6 +156,7 @@ export async function writeSceneProse(
             s,
             forceFullRewrite
         });
+    Object.assign(storyToUse, ctx.getStory() || {});
 
     try {
         const draftCtx = await prepareWritingDraftContext({

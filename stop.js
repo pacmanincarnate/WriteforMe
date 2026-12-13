@@ -23,11 +23,16 @@ const PORTS = require('./src/config/ports.json');
 /** The node services, each with the words that mark a window or npm wrapper as belonging to it. */
 function nodeServices(env = process.env) {
     return [
-        { label: 'Web server', script: 'server.js', hints: ['server.js'], port: Number(env.PORT || PORTS.web) },
+        {
+            label: 'Web server',
+            script: 'server.js',
+            hints: ['server.js', 'launch.js', 'launch ellipsisprose.bat'],
+            port: Number(env.PORT || PORTS.web)
+        },
         {
             label: 'Audio Studio Bridge',
             script: 'audio-studio-bridge.js',
-            hints: ['audio-studio-bridge.js', 'audio-bridge'],
+            hints: ['audio-studio-bridge.js', 'audio-bridge', 'launch.js', 'launch ellipsisprose.bat'],
             port: Number(env.AUDIO_STUDIO_BRIDGE_PORT || PORTS.audioStudioBridge)
         },
         {

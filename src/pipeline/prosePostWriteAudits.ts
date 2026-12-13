@@ -60,6 +60,7 @@ export async function runPostWriteAudits(args: {
     // POST-WRITING SURGICAL BANNED-WORDS & AI-SLOP EDITOR
     const allStoryCharacters = [
         ...asArray<Record<string, unknown>>(storyToUse?.characters),
+        ...asArray<Record<string, unknown>>(storyToUse?.cast),
         ...(activeCast || [])
     ];
     const activeNames = allStoryCharacters

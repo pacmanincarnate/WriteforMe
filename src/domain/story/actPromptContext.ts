@@ -17,6 +17,10 @@ import type {
     StoryForm
 } from '@/types';
 import { safeEscapeRegex, stripXmlTags } from '@/utils';
+import {
+    formatAudioDramaPlanningBlock,
+    formatBookTypeLabel
+} from './audioDramaPlanning';
 import { actPlannerBookendsBlock } from './bookends';
 import {
     CONTENT_CATEGORIES,
@@ -27,7 +31,8 @@ import {
 } from './contentDial';
 import {
     buildCharacterArcsBlock,
-    buildRelationshipFrictionBlock
+    buildRelationshipFrictionBlock,
+    describeTrustLevel
 } from './entities';
 import { formSequenceCount, formSequenceWeights } from './form';
 import { formatActFunctionGuideXml, formatStoryFormXml } from './formPrompt';
@@ -58,7 +63,7 @@ export function formatMacroContentLimitsXml(rawDial: unknown): string {
         lines.push(`- Fade to black: ${named.join(', ')}.`);
     }
     lines.push('- Every character in a sexual or romantic relationship is an adult.');
-    return `<content_limits>\n[Author content boundaries for macro act planning:]\n${lines.join('\n')}\n</content_limits>`;
+    return `<content_limits>\n[Author content boundaries — honor these across every story decision:]\n${lines.join('\n')}\n</content_limits>`;
 }
 
 /** Renders `<secret_vault>` for Act planning with cover stories, knowledge boundaries, and clue schedules. */
@@ -77,14 +82,21 @@ export function formatSecretVaultForActPlanner(
             sec as Parameters<typeof isHiddenThisBook>[0],
             story as Partial<Story>
         );
-        const knownBy = Array.isArray(sec.known_by)
-            ? sec.known_by.map(str).filter(Boolean).join(', ')
-            : str(sec.known_by);
-        const concealedFrom = Array.isArray(sec.concealed_from)
-            ? sec.concealed_from.map(str).filter(Boolean).join(', ')
-            : str(sec.concealed_from);
+        const rawKnownBy = sec.known_by_characters ?? sec.known_by;
+        const knownBy = Array.isArray(rawKnownBy)
+            ? rawKnownBy.map(str).filter(Boolean).join(', ')
+            : str(rawKnownBy);
+        const rawConcealedFrom = sec.concealed_from_characters ?? sec.concealed_from;
+        const concealedFrom = Array.isArray(rawConcealedFrom)
+            ? rawConcealedFrom.map(str).filter(Boolean).join(', ')
+            : str(rawConcealedFrom);
         const coverObj = (sec.cover_story as Record<string, unknown> | undefined) || {};
-        const publicCover = str(sec.public_cover_story || coverObj.public_story || '');
+        const publicCover = str(
+            sec.public_cover_story ||
+                coverObj.public_belief ||
+                coverObj.public_story ||
+                (typeof sec.cover_story === 'string' ? sec.cover_story : '')
+        );
         const clues = Array.isArray(sec.clue_schedule)
             ? (sec.clue_schedule as Array<Record<string, unknown>>)
             : [];
@@ -101,7 +113,7 @@ export function formatSecretVaultForActPlanner(
 
         return `  <secret id="${str(sec.id || sec.title)}" category="${str(sec.category || 'plot_mystery')}">
     <title>${str(sec.title)}</title>
-    <truth>${str(sec.truth)}</truth>${publicCover ? `\n    <public_cover_story>${publicCover}</public_cover_story>` : ''}${knownBy ? `\n    <known_by>${knownBy}</known_by>` : ''}${concealedFrom ? `\n    <concealed_from>${concealedFrom}</concealed_from>` : ''}
+    <truth>${str(sec.truth)}</truth>${publicCover ? `\n    <public_cover_story>${publicCover}</public_cover_story>` : ''}${knownBy ? `\n    <known_by>${knownBy}</known_by>` : ''}${concealedFrom ? `\n    <concealed_from>${concealedFrom}</concealed_from>` : ''}${str(sec.climax_impact) ? `\n    <climax_impact>${str(sec.climax_impact)}</climax_impact>` : ''}
     <reveal_policy>${
         hiddenForBook
             ? `HELD for Book ${str(sec.reveal_book)}: never disclose or confirm in this book.`
@@ -139,7 +151,7 @@ export function buildActSharedContext({
 
     // Stage 1: Mission, Scale, Author Direction & Macro Lens
     const wordTarget = Number(story.target_word_count) || 80000;
-    const bookType = str(story.book_type) || 'novel';
+    const bookTypeLabel = formatBookTypeLabel(story.book_type);
     const weights = formSequenceWeights(form);
     const actShares = form.acts
         .map((act) => {
@@ -151,8 +163,9 @@ export function buildActSharedContext({
     const overallInfo = `<overall_story_information>
 <concept>${str(story.concept)}</concept>
 ${str(story.heart_of_the_dilemma) ? `<heart_of_the_dilemma>${str(story.heart_of_the_dilemma)}</heart_of_the_dilemma>\n` : ''}<status_quo>${str(story.status_quo)}</status_quo>
-<story_scale>${wordTarget} words (${bookType}) across ${form.acts.length} acts and ${formSequenceCount(form)} sequences (${actShares}).</story_scale>
+<story_scale>${wordTarget} words (${bookTypeLabel}) across ${form.acts.length} acts and ${formSequenceCount(form)} sequences (${actShares}).</story_scale>
 </overall_story_information>`;
+    const audioDramaBlock = formatAudioDramaPlanningBlock(story, 'act');
 
     const authorNote = str(story.author_note);
     const macroLimits = formatMacroContentLimitsXml(story.content_dial);
@@ -185,7 +198,10 @@ ${str(story.heart_of_the_dilemma) ? `<heart_of_the_dilemma>${str(story.heart_of_
     const castLines = cast
         .map((c) => {
             const roleBadge = c.corner_role ? ` [${str(c.corner_role)}]` : '';
+            const details = (c.details || {}) as Record<string, unknown>;
+            const canonicalFacts = str(details.history).replace(/\s+/g, ' ').trim();
             const fourCornerDetails = [
+                c.summary ? `Summary: ${str(c.summary)}` : '',
                 c.why_it_makes_sense ? `Why it makes sense: ${str(c.why_it_makes_sense)}` : '',
                 c.what_it_costs_them ? `Cost: ${str(c.what_it_costs_them)}` : '',
                 c.way_of_living ? `Way of living: ${str(c.way_of_living)}` : '',
@@ -195,7 +211,8 @@ ${str(story.heart_of_the_dilemma) ? `<heart_of_the_dilemma>${str(story.heart_of_
                 c.the_hidden_trap ? `Hidden trap: ${str(c.the_hidden_trap)}` : '',
                 c.how_they_ended_up ? `How they ended up: ${str(c.how_they_ended_up)}` : '',
                 c.human_sympathy ? `Human sympathy: ${str(c.human_sympathy)}` : '',
-                c.the_wake_up_call ? `Wake-up call: ${str(c.the_wake_up_call)}` : ''
+                c.the_wake_up_call ? `Wake-up call: ${str(c.the_wake_up_call)}` : '',
+                canonicalFacts ? `Canonical Facts: ${canonicalFacts}` : ''
             ]
                 .filter(Boolean)
                 .join(' | ');
@@ -203,21 +220,25 @@ ${str(story.heart_of_the_dilemma) ? `<heart_of_the_dilemma>${str(story.heart_of_
         })
         .join('\n');
     const castBlock = `<active_character_profiles>\n${castLines}\n</active_character_profiles>`;
-    const relsBlock = `<character_relationships>\n${buildRelationshipFrictionBlock(cast, relationships)}\n</character_relationships>`;
+    const relsRawXml = buildRelationshipFrictionBlock(cast, relationships);
+    const relsBlock = `<character_relationships>\n${relsRawXml.replace(
+        /<trust_level>([^<]+)\/10<\/trust_level>/g,
+        (_m, n) => `<trust_level>${describeTrustLevel(n)}</trust_level>`
+    )}\n</character_relationships>`;
 
     const arcBlock = `<story_arc>
 <core_thematic_argument>${str(story.core_thematic_argument)}</core_thematic_argument>
 <starting_value_state>${str(story.starting_value_state)}</starting_value_state>
 <ending_value_state>${str(story.ending_value_state)}</ending_value_state>
-<inciting_incident>${str(story.inciting_incident)}</inciting_incident>
-<major_surprises_and_twists>${str(story.major_surprises_and_twists)}</major_surprises_and_twists>
+<inciting_incident>${str(story.inciting_incident)}</inciting_incident>${str(story.counterforce_engine) ? `\n<counterforce_engine>${str(story.counterforce_engine)}</counterforce_engine>` : ''}
+<major_surprises_and_twists>${str(story.major_surprises_and_twists)}</major_surprises_and_twists>${str(story.foundational_payoffs) ? `\n<foundational_payoffs>${str(story.foundational_payoffs)}</foundational_payoffs>` : ''}
 ${buildCharacterArcsBlock(story, { includeCornerRole: false })}
 </story_arc>`;
 
     const threadsBlock = `<narrative_threads>\n${threads
         .map(
             (t) =>
-                `<thread><thread_id>${str(t.id)}</thread_id><name>${str(t.name)}</name><description>${str(t.description)}</description></thread>`
+                `<thread><thread_id>${str(t.id)}</thread_id><name>${str(t.name)}</name><description>${str(t.description)}</description>${str(t.collision_tradeoff) ? `<collision_tradeoff>${str(t.collision_tradeoff)}</collision_tradeoff>` : ''}</thread>`
         )
         .join('\n')}\n</narrative_threads>`;
 
@@ -232,7 +253,7 @@ ${buildCharacterArcsBlock(story, { includeCornerRole: false })}
     const macroGuide = formatActFunctionGuideXml(form, { macroOnly: true });
 
     const stageSections = [
-        `${overallInfo}${authorDirectionBlock}\n\n${genreBlock}\n\n${toneBlock}${antiPatternsBlock}`,
+        `${overallInfo}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}${authorDirectionBlock}\n\n${genreBlock}\n\n${toneBlock}${antiPatternsBlock}`,
         `${castBlock}\n\n${relsBlock}\n\n${arcBlock}\n\n${threadsBlock}`,
         `${loreSection}${seriesSection}`.trim(),
         [secretBlock, bookendsBlock.trim(), formXml, macroGuide].filter(Boolean).join('\n\n')

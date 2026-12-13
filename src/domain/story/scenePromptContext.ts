@@ -20,6 +20,7 @@ import type {
 } from '@/types';
 import { escapeXml } from '@/utils';
 import { formatMacroContentLimitsXml } from './actPromptContext';
+import { formatAudioDramaPlanningBlock } from './audioDramaPlanning';
 import { scenePlannerBookendsBlock } from './bookends';
 import type { SequenceLengthPlan } from './bookLengthSpecs';
 import {
@@ -123,6 +124,7 @@ export function buildSceneSharedContext({
 
     // Stage 1: Story (invariant across sequences)
     const { overallInfoXml, genreXml, toneXml } = formatSceneStoryFoundationXml(story);
+    const audioDramaBlock = formatAudioDramaPlanningBlock(story, 'scene');
 
     const styleObj = ((story.style as Record<string, unknown> | undefined) || {}) as Record<
         string,
@@ -154,10 +156,13 @@ export function buildSceneSharedContext({
     const narrativeThreadsXml =
         threads.length > 0
             ? `<narrative_threads>\n${threads
-                  .map(
-                      (t) =>
-                          `<thread id="${escapeXml(str(t.id))}" name="${escapeXml(scrub(str(t.name)))}">${escapeXml(scrub(str(t.description)))}</thread>`
-                  )
+                  .map((t) => {
+                      const rawTradeoff = str(t.collision_tradeoff);
+                      const tradeoffAttr = rawTradeoff
+                          ? ` tradeoff="${escapeXml(scrub(rawTradeoff))}"`
+                          : '';
+                      return `<thread id="${escapeXml(str(t.id))}" name="${escapeXml(scrub(str(t.name)))}"${tradeoffAttr}>${escapeXml(scrub(str(t.description)))}</thread>`;
+                  })
                   .join('\n')}\n</narrative_threads>`
             : '';
 
@@ -176,12 +181,16 @@ export function buildSceneSharedContext({
                     );
                 }) ||
                 (rosterArcs[idx] && !rosterArcs[idx].char_id ? rosterArcs[idx] : undefined);
+            const detailsObj = (c.details || {}) as Record<string, unknown>;
+            const rawHistory = str(detailsObj.history).replace(/\s+/g, ' ').trim();
+            const canonicalFacts = rawHistory ? scrub(rawHistory) : '';
             const extras = [
                 c.why_it_makes_sense ? `Why it makes sense: ${scrub(str(c.why_it_makes_sense))}` : '',
                 c.what_it_costs_them ? `Cost: ${scrub(str(c.what_it_costs_them))}` : '',
                 c.the_hidden_trap ? `Hidden trap: ${scrub(str(c.the_hidden_trap))}` : '',
                 c.the_wake_up_call ? `Wake-up call: ${scrub(str(c.the_wake_up_call))}` : '',
                 c.human_sympathy ? `Human Sympathy: ${scrub(str(c.human_sympathy))}` : '',
+                canonicalFacts ? `Canonical Facts: ${canonicalFacts}` : '',
                 matchedArc?.arc_catalyst
                     ? `Arc Catalyst: ${scrub(str(matchedArc.arc_catalyst))}`
                     : '',
@@ -405,6 +414,7 @@ ${assignmentLines.join('\n')}
 
     const sections = [
         overallInfoXml,
+        audioDramaBlock,
         storyBoundariesXml,
         genreXml,
         toneXml,
