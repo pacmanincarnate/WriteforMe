@@ -13,7 +13,11 @@ import type { LocalToolContext } from './writingToolDefinitions';
  * Runs fast, deterministic craft diagnostics on a `<draft_prose>` submission and returns
  * an `<author_self_check>` XML message for the Writing Agent's self-revision turn.
  */
-export function runDraftDiagnostics(draftProse: string, context: LocalToolContext = {}): string {
+export function runDraftDiagnostics(
+    draftProse: string,
+    context: LocalToolContext = {},
+    isFinalTurnNext = false
+): string {
     const prose = String(draftProse || '').trim();
     const words = prose.split(/\s+/).filter(Boolean);
     const wordCount = words.length;
@@ -137,6 +141,10 @@ Next step:
 - If the draft already nails the scene, reply with <publish_draft/>
 - For targeted fixes, reply with <edits><edit><search>exact quote from draft</search><replace>revised wording</replace></edit></edits>
 - For a broader rewrite, reply with <prose_text>...</prose_text>
-- You may also call an Author's-Desk tool first if you want to verify a detail or draw a complication.
+${
+    isFinalTurnNext
+        ? '- FINAL TURN: Tool calls are disabled on your next turn. Respond directly now with <publish_draft/>, <edits>...</edits>, or a revised <prose_text>...</prose_text>.'
+        : "- You may also call an Author's-Desk tool first if you want to verify a detail or draw a complication."
+}
 </author_self_check>`;
 }

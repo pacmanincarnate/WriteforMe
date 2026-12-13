@@ -90,9 +90,11 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                     state.currentTurn,
                     turnPromptDisplay,
                     (turnOnSuccess) => {
+                        const isFinalTurn = state.currentTurn >= maxTurns;
                         const turnOpts: LlmCallOptions = {
                             ...enrichedOptions,
                             tools: WRITING_AGENT_TOOLS,
+                            ...(isFinalTurn ? { tool_choice: 'none' as const } : {}),
                             messages,
                             returnFullData: true,
                             onSuccess: turnOnSuccess
@@ -232,15 +234,15 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                 await waitForToolStep();
 
                 const toolRes = await executeLocalTool(name, args, context);
-                const turnNotice =
-                    state.currentTurn >= maxTurns - 1
-                        ? `Turn ${state.currentTurn} of ${maxTurns}. Please finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
-                        : undefined;
+                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+                const turnNotice = isFinalTurnNext
+                    ? `Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
+                    : undefined;
                 const toolPayload: Record<string, unknown> = {
                     ...toolRes,
                     ...(turnNotice ? { _turn_notice: turnNotice } : {}),
                     ...(inlineDraft
-                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context) }
+                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context, isFinalTurnNext) }
                         : {})
                 };
 
@@ -279,11 +281,13 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                     );
                 }
 
-                const turnNotice =
-                    state.currentTurn >= maxTurns - 1
-                        ? `\n(Turn ${state.currentTurn} of ${maxTurns}. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
-                        : '';
-                const diagBlock = inlineDraft ? `\n\n${runDraftDiagnostics(inlineDraft, context)}` : '';
+                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+                const turnNotice = isFinalTurnNext
+                    ? `\n(Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
+                    : '';
+                const diagBlock = inlineDraft
+                    ? `\n\n${runDraftDiagnostics(inlineDraft, context, isFinalTurnNext)}`
+                    : '';
 
                 if (useNativeTools) {
                     messages.push({ role: 'assistant', content: turnResponseText });

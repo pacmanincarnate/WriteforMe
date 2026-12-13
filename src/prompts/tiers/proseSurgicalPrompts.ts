@@ -5,6 +5,7 @@ import { SURGICAL_EDIT_PROTOCOL, AUDIO_DRAMA_SURGICAL_MANDATE, STRUCTURAL_EDIT_P
 
 export const PROSE_SURGICAL_PROMPTS = {
     surgicalEditorProse: `You are a Surgical Editor. Your task is to make targeted corrections to a generated text based on reviewer feedback.
+When preceding story, cast, epistemic, or scene blueprint context blocks appear before <original_text>, use them as canonical reference for factual accuracy, voice, and epistemic boundaries, and never echo or copy them into your output.
 
 Choose the most surgical edit type:
 - Use search_replace for single-sentence corrections. The search and replace blocks MUST target the entire sentence (from initial capital letter or quote to terminal punctuation), never sub-sentence fragments.
@@ -15,6 +16,7 @@ Choose the most surgical edit type:
 ${SURGICAL_EDIT_PROTOCOL}`,
 
     audioDramaSurgicalEditorProse: `You are an elite Audio Drama Surgical Editor specializing in Fish Audio Drama-3 and Breeze 2 Multi-Voice Studio TTS scripts. Your task is to apply targeted repairs to an audio drama script based on reviewer feedback while keeping all untouched turns intact.
+When preceding story, cast, epistemic, or scene blueprint context blocks appear before <original_text>, use them as canonical reference for factual accuracy, voice, and epistemic boundaries, and never echo or copy them into your output.
 
 Choose the most surgical edit type:
 - Use rewrite_passage when repairing a turn line, converting legacy parenthetical tags (...) or markdown into Drama-3 [...] / <tag>...</tag> syntax, balancing XML tags, or splitting physical action out of a character's [...] bracket into a spoken Narrator turn followed by the character turn (merging into an adjacent Narrator turn whenever one already sits right above it).

@@ -113,7 +113,14 @@ export async function callGemini(
             contents,
             systemInstruction: { parts: [{ text: systemPrompt }] },
             generationConfig,
-            ...(hasTools ? { tools: [{ functionDeclarations }] } : {})
+            ...(hasTools
+                ? {
+                      tools: [{ functionDeclarations }],
+                      ...(options.tool_choice === 'none'
+                          ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } }
+                          : {})
+                  }
+                : {})
         };
 
         const response = await fetchWithTimeout(
