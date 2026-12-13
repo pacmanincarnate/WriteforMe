@@ -10,6 +10,7 @@ import {
     formatArchivistBlueprintContext,
     formatCanonicalWorldFactsForArchivist,
     formatKnownCharacterBackstoryForArchivist,
+    normalizeEntityId,
     renderStorySoFar,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta,
@@ -112,12 +113,30 @@ export async function runArchivistForScene(
                 ? `<target_epistemic_deltas>\n${JSON.stringify(targetDeltas, null, 2)}\n</target_epistemic_deltas>\n`
                 : '';
         const epGraphForArchivist = ensureEpistemicGraph(storyState as ContinuityStoryState);
+        const propOwnerMap = new Map<string, string>();
+        for (const member of castList) {
+            const displayName = asString(member?.name);
+            if (!displayName) continue;
+            propOwnerMap.set(normalizeEntityId(displayName), displayName);
+            const rawId = asString((member as Record<string, unknown>)?.id);
+            if (rawId) propOwnerMap.set(normalizeEntityId(rawId), displayName);
+        }
         const activePropsList = selectActivePropositionsForPrompt(
             epGraphForArchivist,
             activeCast,
             { limit: 25, includeRootLies: true }
         )
-            .map((p) => `- ${p.id}: "${p.claim_text}" (Truth: ${p.objective_truth})`)
+            .map((p) => {
+                if (p.predicate === 'HOLDS_ROOT_LIE' || p.predicate === 'NEEDS_TRUTH') {
+                    const ownerLabel =
+                        propOwnerMap.get(normalizeEntityId(p.subject_id)) ||
+                        p.subject_id ||
+                        'Unknown';
+                    const kindLabel = p.predicate === 'HOLDS_ROOT_LIE' ? 'Root Lie' : 'Needs Truth';
+                    return `- ${p.id} [${kindLabel} — Owner-only: ${ownerLabel}]: "${p.claim_text}" (Truth: ${p.objective_truth})`;
+                }
+                return `- ${p.id}: "${p.claim_text}" (Truth: ${p.objective_truth})`;
+            })
             .join('\n');
         const activePropsBlock = activePropsList
             ? `<active_epistemic_propositions>\n${activePropsList}\n</active_epistemic_propositions>\n`

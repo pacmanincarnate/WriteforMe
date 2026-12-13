@@ -306,7 +306,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 }
             );
             clearFeedbackForTier(ctx, tierName);
-            await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum);
+            await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
             console.groupEnd();
             return { genOutput, parsedData, spawnedBriefs };
         }

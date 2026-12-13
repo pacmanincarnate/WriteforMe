@@ -206,7 +206,13 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                         }
                     );
                     clearFeedbackForTier(ctx, tierName);
-                    await runPostAcceptLore(ctx, patchedOutput, activeActNum, activeSceneNum);
+                    await runPostAcceptLore(
+                        ctx,
+                        patchedOutput,
+                        activeActNum,
+                        activeSceneNum,
+                        tierName
+                    );
                     console.groupEnd();
                     console.groupEnd();
                     return { accepted: true, genOutput: patchedOutput, parsedData: innerParsed };

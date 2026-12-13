@@ -19,8 +19,11 @@ export async function runPostAcceptLore(
     ctx: PipelineRuntimeContext,
     acceptedText: string,
     activeActNum: number,
-    activeSceneNum: number
+    activeSceneNum: number,
+    tierName?: string
 ): Promise<void> {
+    // Prose scenes are already archived by Continuity Archivist (with lore_updates), so skip duplicate Lore Extraction.
+    if (tierName === 'Writing Agent') return;
     const provider = ctx.getApiProvider();
     if (provider === 'koboldcpp' || provider === 'ollama') {
         await triggerLoreExtraction(ctx, acceptedText, activeActNum, activeSceneNum);

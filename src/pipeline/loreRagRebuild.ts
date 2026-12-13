@@ -116,6 +116,28 @@ export async function handleWorldUpdates(
         console.warn('[handleWorldUpdates] GESM commit warning:', gesmCommitErr);
     }
 
+    if (Array.isArray(updates.lore_updates) && updates.lore_updates.length > 0) {
+        const existingTopics = asArray<Record<string, unknown>>(base.lore)
+            .map((l) => asString(l?.topic))
+            .filter(Boolean);
+        const keptTopics = [...existingTopics];
+        const filteredLore: typeof updates.lore_updates = [];
+        let novelCount = 0;
+        for (const item of updates.lore_updates) {
+            const topic = asString(item?.topic).trim();
+            if (!topic) continue;
+            const intentional = (item as Record<string, unknown>)?.is_intentional_change === true;
+            if (!intentional) {
+                if (isNearDuplicateLoreTopic(topic, keptTopics)) continue;
+                if (novelCount >= 5) continue;
+                novelCount++;
+            }
+            keptTopics.push(topic);
+            filteredLore.push(item);
+        }
+        updates = { ...updates, lore_updates: filteredLore };
+    }
+
     // Review mode: new lore waits for the author instead of going into the story and the index.
     let heldLore: Array<{ topic?: string; detail?: string }> = [];
     if (getFeatureOptions().reviewNewLore && updates.lore_updates && updates.lore_updates.length > 0) {
@@ -147,7 +169,10 @@ export async function handleWorldUpdates(
                 topic: up.topic,
                 detail: up.detail,
                 valid_from_act: resolvedActNum,
-                valid_from_scene: resolvedSceneNum
+                valid_from_scene: resolvedSceneNum,
+                ...(asRecord(up).is_intentional_change === true
+                    ? { is_intentional_change: true }
+                    : {})
             };
             const processed = await ingestLore(ctx, rawItem);
             processedLoreStart.push(processed);
