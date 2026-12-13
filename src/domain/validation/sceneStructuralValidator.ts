@@ -10,7 +10,9 @@ import {
     formOf,
     formSequenceCount,
     getRevealSeq,
-    resolveCharacter
+    matchesSecretReference,
+    resolveCharacter,
+    sceneStagesSecretReveal
 } from '@/domain/story';
 import type { CastMember, Story } from '@/types';
 
@@ -252,8 +254,6 @@ export function validateSceneStructuralOutput({
         for (const sec of vault) {
             if (!sec || String(sec.status || '').toLowerCase() === 'revealed') continue;
             const truth = String(sec.truth || '').trim();
-            const secId = String(sec.id || '').trim().toLowerCase();
-            const secTitle = String(sec.title || '').trim().toLowerCase();
             const held = isHiddenThisBook(
                 sec as Parameters<typeof isHiddenThisBook>[0],
                 storyObj
@@ -273,10 +273,8 @@ export function validateSceneStructuralOutput({
                         ? (sc.target_epistemic_deltas as Array<Record<string, unknown>>)
                         : [];
                     for (const d of deltas) {
-                        const prop = String(d?.proposition_id || d?.proposition || '').trim().toLowerCase();
-                        const targetsSec =
-                            (secId && (prop === secId || prop === `prop_${secId}_truth`)) ||
-                            (secTitle && prop === secTitle);
+                        const prop = String(d?.proposition_id || d?.proposition || '').trim();
+                        const targetsSec = matchesSecretReference(prop, sec);
                         const op = String(d?.operation || '').toUpperCase();
                         const stance = String(d?.to_stance || '').toUpperCase();
                         const conf = Number(d?.to_confidence || 0);
@@ -292,20 +290,7 @@ export function validateSceneStructuralOutput({
                 }
             } else if (!held && revealSeq === seqNum && enforceRich && scenes.length > 0) {
                 const anySceneStagesReveal = scenes.some((sc) => {
-                    const deltas = Array.isArray(sc.target_epistemic_deltas)
-                        ? (sc.target_epistemic_deltas as Array<Record<string, unknown>>)
-                        : [];
-                    const hasRevealDelta = deltas.some((d) => {
-                        const prop = String(d?.proposition_id || d?.proposition || '').trim().toLowerCase();
-                        const op = String(d?.operation || '').toUpperCase();
-                        const stance = String(d?.to_stance || '').toUpperCase();
-                        return (
-                            (op === 'ACQUIRE' || stance === 'BELIEVES_TRUE') &&
-                            ((secId && (prop === secId || prop === `prop_${secId}_truth`)) ||
-                                (secTitle && prop === secTitle))
-                        );
-                    });
-                    if (hasRevealDelta) return true;
+                    if (sceneStagesSecretReveal(sc, sec)) return true;
                     const commitmentsText = Array.isArray(sc.plot_commitments)
                         ? sc.plot_commitments
                               .map((pc) =>

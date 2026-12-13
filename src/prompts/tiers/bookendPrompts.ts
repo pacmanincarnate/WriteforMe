@@ -49,7 +49,7 @@ RULES:
 - A sequence must open where the sequence before it closes and close where the sequence after it opens, whenever that neighbour is already anchored. Do not contradict a neighbour; join it.
 - When a neighbour is not anchored yet, choose the event that leaves the most room to escalate between the fixed points on either side.
 - <stakes> is one sentence naming what can be lost by the end of this sequence that could not be lost at its start. It must fit between the stakes of the fixed points before and after it, never below the earlier one.
-- Honour every planned secret, twist and series rule you are shown. Do not reveal a secret earlier than its planned reveal.
+- Honour every planned secret, twist and series rule you are shown. Do not reveal a secret earlier than its planned reveal, and when a secret's planned reveal is sequence N, land that reveal inside sequence N (or its <closes>) rather than holding it across the boundary into sequence N+1.
 - Do not plan scenes. Do not anchor a sequence you were not asked for.
 
 Return ONLY this XML, one <sequence_anchor> for each sequence asked for, in the order asked:

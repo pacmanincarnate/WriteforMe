@@ -7,6 +7,7 @@ import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import type { SecretEntry, SeriesSecretFields, Story, StoryForm } from '@/types';
 import { formActForSequence, formOf, formSecretDefaults, formSequenceCount } from './form';
 import { fairPlayLedgerForVaultSecret, isRevealDueThisBook } from '@/domain/series/secrets';
+export { matchesSecretReference, sceneStagesSecretReveal } from './secretMatching';
 
 export interface ClueScheduleItem {
     sequence_number: number;
@@ -302,7 +303,7 @@ export function isSecretRevealScene(
     totalScenesInSeq = 0,
     form: StoryForm = DEFAULT_STORY_FORM
 ): boolean {
-    if (!sec || sec.status === 'revealed') return false;
+    if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
     const anchor = (
         sec.reveal_anchor && typeof sec.reveal_anchor === 'object' ? sec.reveal_anchor : {}
     ) as Record<string, unknown>;

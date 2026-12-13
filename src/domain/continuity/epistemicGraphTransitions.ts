@@ -135,6 +135,21 @@ export function cascadeInvalidateSourceAgent(
     return affectedTransitions;
 }
 
+const PROTECTED_PREDICATES = new Set([
+    'HOLDS_ROOT_LIE',
+    'NEEDS_TRUTH',
+    'SECRET_TRUTH',
+    'PUBLIC_COVER'
+]);
+
+function extractContentTokens(text: string): Set<string> {
+    const tokens = text
+        .toLowerCase()
+        .split(/[^a-z0-9_]+/)
+        .filter((t) => t.length >= 4 && !STOPWORDS.has(t));
+    return new Set(tokens);
+}
+
 /** Matches a query string, secret ID, or proposition ID against the GESM proposition store. */
 export function resolvePropositionMatch(
     queryOrId: unknown,
@@ -143,6 +158,7 @@ export function resolvePropositionMatch(
     if (!epistemicGraph || !queryOrId) return null;
     const props = epistemicGraph.propositions || {};
     const cleanQ = String(queryOrId).trim();
+    if (!cleanQ) return null;
 
     if (props[cleanQ]) return props[cleanQ];
 
@@ -150,26 +166,53 @@ export function resolvePropositionMatch(
     if (bySecret) return bySecret;
 
     const lowerQ = cleanQ.toLowerCase();
-    const byKey = Object.values(props).find(
-        (p) => p.id.toLowerCase().includes(lowerQ) || lowerQ.includes(p.id.toLowerCase())
-    );
+    const embeddedSecret = /\b(sec_[a-z0-9_]+)\b/i.exec(cleanQ);
+    if (embeddedSecret) {
+        const secId = embeddedSecret[1].toLowerCase();
+        const wantsCover = /\bcover\b|_cover\b/i.test(lowerQ);
+        const preferred = wantsCover
+            ? props[`prop_${secId}_cover`] || props[`prop_${secId}_truth`]
+            : props[`prop_${secId}_truth`] || props[`prop_${secId}_cover`];
+        if (preferred) return preferred;
+        const byEmbeddedSecret = Object.values(props).find(
+            (p) => String(p.secret_id || '').toLowerCase() === secId
+        );
+        if (byEmbeddedSecret) return byEmbeddedSecret;
+    }
+
+    const byKey = Object.values(props).find((p) => {
+        const pIdLower = p.id.toLowerCase();
+        if (pIdLower === lowerQ) return true;
+        const escaped = pIdLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`\\b${escaped}\\b`, 'i').test(lowerQ);
+    });
     if (byKey) return byKey;
 
+    const qTokens = extractContentTokens(lowerQ);
+    if (qTokens.size < 3) return null;
+
     let bestMatch: EpistemicProposition | null = null;
-    let bestScore = 0;
+    let bestJaccard = 0;
+    let bestShared = 0;
+
     Object.values(props).forEach((p) => {
         if (!p.claim_text) return;
-        const pText = p.claim_text.toLowerCase();
-        const tokens = lowerQ.split(/\s+/).filter((t) => t.length > 3 && !STOPWORDS.has(t));
-        let hits = 0;
-        tokens.forEach((t) => {
-            if (pText.includes(t)) hits++;
+        if (PROTECTED_PREDICATES.has(String(p.predicate || ''))) return;
+        const pTokens = extractContentTokens(p.claim_text);
+        if (pTokens.size < 3) return;
+        let shared = 0;
+        qTokens.forEach((t) => {
+            if (pTokens.has(t)) shared++;
         });
-        if (hits > bestScore) {
-            bestScore = hits;
+        if (shared < 3) return;
+        const union = qTokens.size + pTokens.size - shared;
+        const jaccard = union > 0 ? shared / union : 0;
+        if (jaccard >= 0.55 && (jaccard > bestJaccard || (jaccard === bestJaccard && shared > bestShared))) {
+            bestJaccard = jaccard;
+            bestShared = shared;
             bestMatch = p;
         }
     });
 
-    return bestScore >= 2 ? bestMatch : null;
+    return bestMatch;
 }
