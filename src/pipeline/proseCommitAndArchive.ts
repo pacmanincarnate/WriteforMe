@@ -15,7 +15,13 @@ import {
 } from '@/domain/audio';
 import { isCastFieldLocked } from '@/domain/cast';
 import { isRevealDueThisBook } from '@/domain/series';
-import { formOf, isSecretRevealScene, type SceneWordTarget } from '@/domain/story';
+import {
+    formOf,
+    getRevealSeq,
+    isSecretRevealScene,
+    sceneStagesSecretReveal,
+    type SceneWordTarget
+} from '@/domain/story';
 import type { ProseQualityAnalysis } from '@/domain/validation';
 import { ensureAudioDramaVoicesRegistered } from '@/services/audio';
 import { throwIfModelStopped } from '@/services/llm';
@@ -89,22 +95,28 @@ export async function commitAndArchiveSceneProse(args: {
     const preArchivistStory = ctx.setStory((prev) => {
         const nextCharStates = { ...asRecord(prev.character_states) };
 
+        const prevForm = formOf(prev);
         const nextSecretVault = Array.isArray(prev.secret_vault)
             ? asArray<Record<string, unknown>>(prev.secret_vault).map((sec) => {
                   const sCopy = { ...sec };
+                  const dueThisBook = isRevealDueThisBook(
+                      sCopy as Parameters<typeof isRevealDueThisBook>[0],
+                      asNumber(asRecord(prev.series).book_number, 0)
+                  );
+                  const stagedInScene =
+                      getRevealSeq(sCopy, prevForm) === currentSeqNumForVault &&
+                      sceneStagesSecretReveal(scene, sCopy);
                   if (
-                      isRevealDueThisBook(
-                          sCopy as Parameters<typeof isRevealDueThisBook>[0],
-                          asNumber(asRecord(prev.series).book_number, 0)
-                      ) &&
-                      isSecretRevealScene(
-                          sCopy,
-                          currentSeqNumForVault,
-                          currentSceneNumForVault,
-                          scene,
-                          scenesList.length,
-                          formOf(prev)
-                      )
+                      dueThisBook &&
+                      (stagedInScene ||
+                          isSecretRevealScene(
+                              sCopy,
+                              currentSeqNumForVault,
+                              currentSceneNumForVault,
+                              scene,
+                              scenesList.length,
+                              prevForm
+                          ))
                   ) {
                       sCopy.status = 'revealed';
                   }
@@ -337,7 +349,22 @@ export async function commitAndArchiveSceneProse(args: {
             },
             continuity_ledger: archivedStory.continuity_ledger || prev.continuity_ledger || [],
             epistemic_graph: archivedStory.epistemic_graph || prev.epistemic_graph,
-            secret_vault: archivedStory.secret_vault || prev.secret_vault || [],
+            secret_vault: (() => {
+                const archVault = asArray<Record<string, unknown>>(archivedStory.secret_vault);
+                const prevVault = asArray<Record<string, unknown>>(prev.secret_vault);
+                const baseVault = archVault.length > 0 ? archVault : prevVault;
+                return baseVault.map((sec) => {
+                    const prevMatch = prevVault.find((ps) => ps && ps.id === sec.id);
+                    if (
+                        prevMatch &&
+                        String(prevMatch.status || '').toLowerCase() === 'revealed' &&
+                        String(sec.status || '').toLowerCase() !== 'revealed'
+                    ) {
+                        return { ...sec, status: 'revealed' };
+                    }
+                    return sec;
+                });
+            })(),
             story_memory: archivedStory.story_memory || prev.story_memory,
             story_so_far:
                 archivedStory.story_so_far !== undefined

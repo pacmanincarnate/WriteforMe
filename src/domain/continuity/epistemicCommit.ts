@@ -4,9 +4,12 @@
  * cascades liar exposure, archives revealed secrets, and runs the sleep cycle.
  */
 
+import { isHiddenThisBook } from '@/domain/series';
+import { formOf, getRevealSeq } from '@/domain/story';
 import {
     compareSceneCoordinates,
     isBeliefActiveAt,
+    parseSceneCoordinates,
     type ContinuityStoryState
 } from './ledger';
 import { resolveEntityId } from './entityIds';
@@ -57,10 +60,25 @@ export async function commitEpistemicSceneDeltas(
     }
 
     const newlyAcquiredPropsByChar: Record<string, string[]> = {};
+    const currentSeqNum = parseSceneCoordinates(sceneCoord, storyState).sequence || 1;
+    const storyForm = formOf(storyState as Parameters<typeof formOf>[0]);
+    const vaultList = Array.isArray(storyState.secret_vault)
+        ? (storyState.secret_vault as Array<Record<string, unknown>>)
+        : [];
 
     for (const t of activeTransitions) {
         const holderId = resolveEntityId(t.holder_id || scene.pov_character || 'Protagonist', storyState.cast);
-        const matchedProp = resolvePropositionMatch(t.proposition_id || t.new_claim_text, graph);
+        let matchedProp = resolvePropositionMatch(t.proposition_id || t.new_claim_text, graph);
+
+        // Cross-character root-lie / truth-needed guard: never bind one character's private core lie/truth to another character.
+        if (
+            matchedProp &&
+            (matchedProp.predicate === 'HOLDS_ROOT_LIE' || matchedProp.predicate === 'NEEDS_TRUTH') &&
+            matchedProp.subject_id &&
+            matchedProp.subject_id !== holderId
+        ) {
+            matchedProp = null;
+        }
 
         let propId = matchedProp ? matchedProp.id : null;
         if (!propId && t.new_claim_text) {
@@ -82,6 +100,40 @@ export async function commitEpistemicSceneDeltas(
         }
 
         if (!propId) continue;
+
+        let finalStance = String(t.stance || 'BELIEVES_TRUE');
+        let finalConf = Number(t.confidence ?? (finalStance === 'BELIEVES_TRUE' ? 0.9 : 0.5));
+        const vaultSec =
+            matchedProp?.secret_id
+                ? vaultList.find((s) => s && String(s.id || '') === matchedProp?.secret_id)
+                : undefined;
+
+        // Pre-reveal secret guard: non-knowers cannot acquire BELIEVES_TRUE on an unrevealed secret before its reveal sequence.
+        if (
+            matchedProp &&
+            matchedProp.predicate === 'SECRET_TRUTH' &&
+            vaultSec &&
+            String(vaultSec.status || '').toLowerCase() !== 'revealed'
+        ) {
+            const heldForLater = isHiddenThisBook(
+                vaultSec as Parameters<typeof isHiddenThisBook>[0],
+                storyState as Parameters<typeof isHiddenThisBook>[1]
+            );
+            const revealSeq = getRevealSeq(vaultSec, storyForm);
+            const isInitialKnower = graph.holds_belief_edges.some(
+                (e) =>
+                    e.holder_id === holderId &&
+                    e.proposition_id === propId &&
+                    e.acquired_at_scene === '0.0' &&
+                    e.stance === 'BELIEVES_TRUE'
+            );
+            if ((heldForLater || revealSeq > currentSeqNum) && !isInitialKnower) {
+                if (finalStance === 'BELIEVES_TRUE' || finalConf >= 0.8) {
+                    finalStance = 'SUSPECTS_TRUE';
+                    finalConf = Math.min(finalConf, 0.45);
+                }
+            }
+        }
 
         const existingEdges = graph.holds_belief_edges.filter(
             (e) =>
@@ -106,8 +158,8 @@ export async function commitEpistemicSceneDeltas(
             id: `hb_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
             holder_id: holderId,
             proposition_id: propId,
-            stance: String(t.stance || 'BELIEVES_TRUE'),
-            confidence: Number(t.confidence ?? (t.stance === 'BELIEVES_TRUE' ? 0.9 : 0.5)),
+            stance: finalStance,
+            confidence: finalConf,
             source_type: String(t.source_type || 'DIRECT_OBSERVATION'),
             source_agent_id: t.source_agent_id ? resolveEntityId(t.source_agent_id, storyState.cast) : null,
             acquired_at_scene: sceneCoord,
@@ -133,10 +185,20 @@ export async function commitEpistemicSceneDeltas(
         if (
             matchedProp &&
             matchedProp.secret_id &&
-            t.stance === 'BELIEVES_TRUE' &&
-            Number(t.confidence || 0) >= 0.85
+            finalStance === 'BELIEVES_TRUE' &&
+            finalConf >= 0.85
         ) {
             archiveRevealedSecretBeliefs(graph, matchedProp.secret_id, sceneCoord);
+            if (vaultSec) {
+                const heldForLater = isHiddenThisBook(
+                    vaultSec as Parameters<typeof isHiddenThisBook>[0],
+                    storyState as Parameters<typeof isHiddenThisBook>[1]
+                );
+                const revealSeq = getRevealSeq(vaultSec, storyForm);
+                if (!heldForLater && currentSeqNum >= revealSeq) {
+                    vaultSec.status = 'revealed';
+                }
+            }
         }
     }
 
