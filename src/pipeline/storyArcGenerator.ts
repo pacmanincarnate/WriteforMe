@@ -5,6 +5,11 @@
 
 import { isModelStop } from '@/services/llm';
 import { formOf, formatLoreForPrompt, parseStoryArcXml } from '@/domain/story';
+import {
+    extractArcCharacterNameCandidates,
+    mergeDiscoveredCastAliases,
+    type CastMemberWithAliases
+} from '@/domain/cast';
 import { isSeriesStory, keepSeriesVaultEntries } from '@/domain/series';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
@@ -68,12 +73,14 @@ export async function generateStoryArc(
         const storyStyle = asRecord(storyToUse.style);
 
         console.log('[generateStoryArc] Running Tier 1.1 Story Arc Planner...');
+        let attemptNameCandidates: string[] = [];
         const arcResult = await runAgentWithEscalation(ctx, {
             tierName: 'Story Arc Agent',
             isAutopilot,
             context: storyToUse,
-            generatorPromptFn: () =>
-                buildStoryArcGeneratorPrompt({
+            generatorPromptFn: () => {
+                attemptNameCandidates = [];
+                return buildStoryArcGeneratorPrompt({
                     concept: conceptToUse,
                     heartOfTheDilemma,
                     arcLoreBlocks,
@@ -82,7 +89,8 @@ export async function generateStoryArc(
                     statusQuo,
                     castList,
                     authorNoteStory: storyToUse as Partial<Story> & Record<string, unknown>
-                }),
+                });
+            },
             systemPrompt: PROMPTS.storyArc,
             reviewerSystemPrompt: PROMPTS.arcReview,
             reviewerPromptFn: (genOutput) =>
@@ -97,11 +105,16 @@ export async function generateStoryArc(
                     authorNoteStory: storyToUse as Partial<Story> & Record<string, unknown>,
                     genOutput
                 }),
-            parserFn: (text) =>
-                parseStoryArcXml(text, formOf(storyToUse), castList) as unknown as Record<
+            parserFn: (text) => {
+                const rawCandidates = extractArcCharacterNameCandidates(text);
+                if (rawCandidates.length > 0) {
+                    attemptNameCandidates.push(...rawCandidates);
+                }
+                return parseStoryArcXml(text, formOf(storyToUse), castList) as unknown as Record<
                     string,
                     unknown
-                >,
+                >;
+            },
             modelSize: 'dev',
             spawningContext: 'Story Arc planning'
         });
@@ -111,8 +124,14 @@ export async function generateStoryArc(
         const parsedVault = asArray(parsedArc.secret_vault);
         const parsedThreads = asArray(parsedArc.threads);
 
-        const updatedStory = ctx.setStory((prev) => applySeriesAfterArc({
-            ...prev,
+        const updatedStory = ctx.setStory((prev) => {
+            const aliasMerge = mergeDiscoveredCastAliases(
+                asArray<CastMemberWithAliases>(prev.cast),
+                attemptNameCandidates
+            );
+            return applySeriesAfterArc({
+                ...prev,
+                ...(aliasMerge.added.length > 0 ? { cast: aliasMerge.cast } : {}),
             starting_value_state:
                 prev.starting_value_state && prev.starting_value_state !== storyToUse.starting_value_state
                     ? prev.starting_value_state
@@ -167,7 +186,8 @@ export async function generateStoryArc(
             threads: parsedThreads.length > 0 ? parsedThreads : prev.threads,
             // A new arc has a new ending: the old fixed points no longer belong to it.
             bookends: null
-        }));
+            });
+        });
 
         const updatedId = asString(updatedStory.id);
         if (updatedId) {

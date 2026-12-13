@@ -6,6 +6,7 @@
  */
 
 import {
+    auditBookendEntriesAgainstSecrets,
     bookendsShape,
     buildGenreToneBlocks,
     formatAudioDramaPlanningBlock,
@@ -13,17 +14,19 @@ import {
     formatActForDownstreamPlanners,
     formatDestinationXml,
     formatFixedPointsXml,
+    formatSecretsDueForRound,
     formatSpineXml,
     formatStoryFormXml,
     getAuthorNoteXml,
     parseDestination,
     parseSpineEntries,
+    reconcileSecretVaultWithBookends,
     storyBookends,
     type SpineEntry,
     type StoryBookends,
     type StoryDestination
 } from '@/domain/story';
-import { formatSeriesPlanningBlock } from '@/domain/series';
+import { formatSeriesPlanningBlock, isHiddenThisBook } from '@/domain/series';
 import { BOOKENDS_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
 import { storyStore } from '@/services/storage';
@@ -92,9 +95,14 @@ ${
 
 async function saveBookends(
     ctx: PipelineRuntimeContext,
-    bookends: StoryBookends | null
+    bookends: StoryBookends | null,
+    reconciledSecretVault?: unknown[]
 ): Promise<PipelineStory> {
-    const updated = ctx.setStory((prev) => ({ ...prev, bookends }));
+    const updated = ctx.setStory((prev) => ({
+        ...prev,
+        bookends,
+        ...(reconciledSecretVault ? { secret_vault: reconciledSecretVault } : {})
+    }));
     const id = asString(updated.id);
     if (id) await storyStore.saveStory(id, updated);
     return updated;
@@ -150,21 +158,38 @@ export async function planSpine(ctx: PipelineRuntimeContext): Promise<SpineEntry
     const current = storyBookends(ctx.getStory());
     if (!current) return [];
     const { destination } = current;
+    const story = ctx.getStory();
+    const secrets = asArray(story?.secret_vault);
+    const castNames = asArray<Record<string, unknown>>(story?.cast)
+        .map((c) => asString(c.name))
+        .filter(Boolean);
+    const form = formOf(story);
+    const shape = bookendsShape(form);
+    const isHeldFn = (sec: Record<string, unknown>) =>
+        isHiddenThisBook(sec as Parameters<typeof isHiddenThisBook>[0], asRecord(story));
     const spine: SpineEntry[] = [];
     try {
-        const context = buildBookendsStoryContext(ctx.getStory());
-        for (const round of bookendsShape(formOf(ctx.getStory())).rounds) {
+        const context = buildBookendsStoryContext(story);
+        for (const round of shape.rounds) {
             ctx.setLoadingStep(`Anchoring Sequence ${round.join(', ')} from the ends inward...`);
             const label = `Bookends Anchors (Sequence ${round.join(', ')})`;
-            const prompt = `${context}
+            const secretsDueBlock = formatSecretsDueForRound(secrets, round, {
+                totalSequences: shape.count,
+                isHeldFn
+            });
+            const basePrompt = `${context}
 ${formatDestinationXml(destination)}
 
 ${formatSpineXml(spine)}
 
-<anchor_these_sequences>${round.join(', ')}</anchor_these_sequences>
+${secretsDueBlock}<anchor_these_sequences>${round.join(', ')}</anchor_these_sequences>
 
 ANCHOR ONLY THE SEQUENCES ASKED FOR`;
+            let secretTimingCorrection = '';
             const entries = await askTwice(async (attempt) => {
+                const prompt = secretTimingCorrection
+                    ? `${basePrompt}\n\n${secretTimingCorrection}`
+                    : basePrompt;
                 const found = parseSpineEntries(
                     await ctx.callAI(
                         prompt,
@@ -175,7 +200,28 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                     ),
                     round
                 );
-                return found.length === round.length ? found : null;
+                if (found.length !== round.length) return null;
+                if (secrets.length > 0) {
+                    const audit = auditBookendEntriesAgainstSecrets(found, secrets, castNames, {
+                        totalSequences: shape.count,
+                        isHeldFn
+                    });
+                    if (audit.premature.length > 0) {
+                        const details = audit.premature
+                            .map((m) =>
+                                m.held
+                                    ? `"${m.title}" in Sequence ${m.sequenceNumber} (held for a later book)`
+                                    : `"${m.title}" in Sequence ${m.sequenceNumber} (scheduled for Sequence ${m.plannedSeq})`
+                            )
+                            .join('; ');
+                        if (attempt === 1) {
+                            secretTimingCorrection = `<secret_timing_correction>\nYour previous anchors prematurely disclosed unrevealed secret(s): ${details}. Keep those sequences free of the secret truth and revise.\n</secret_timing_correction>`;
+                            return null;
+                        }
+                        console.warn(`[Bookends] Premature secret disclosure persisted after retry: ${details}`);
+                    }
+                }
+                return found;
             });
             if (!entries) {
                 console.warn(`[Bookends] No usable anchors for sequence ${round.join(', ')}; stopping the spine there.`);
@@ -188,6 +234,25 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
         console.warn('[Bookends] Sequence anchoring failed; keeping the anchors made so far:', e);
     }
     spine.sort((a, b) => a.number - b.number);
-    await saveBookends(ctx, { destination, spine });
+    const reconciled =
+        secrets.length > 0 && spine.length > 0
+            ? reconcileSecretVaultWithBookends(
+                  secrets as Array<Record<string, unknown>>,
+                  spine,
+                  castNames,
+                  { totalSequences: shape.count, isHeldFn }
+              )
+            : { secretVault: secrets, shifts: [] };
+    if (reconciled.shifts.length > 0) {
+        console.info(
+            '[Bookends] Reconciled secret_vault reveal sequences with spine anchors:',
+            reconciled.shifts
+        );
+    }
+    await saveBookends(
+        ctx,
+        { destination, spine },
+        reconciled.shifts.length > 0 ? reconciled.secretVault : undefined
+    );
     return spine;
 }

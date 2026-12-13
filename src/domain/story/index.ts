@@ -44,6 +44,7 @@ export * from './formShape';
 export * from './savedForms';
 export * from './sceneFill';
 export * from './bookends';
+export * from './bookendSecretAlignment';
 export * from './form';
 export * from './formChoice';
 export * from './formEdit';
