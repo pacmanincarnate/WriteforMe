@@ -7,7 +7,6 @@
  * no lines; it never stops the scene from being written.
  */
 
-import { getVoiceDescriptionForCharacter, type AudioStoryLike, type VoiceCastMember } from '@/domain/audio';
 import {
     characterBrief,
     characterLinesBlock,
@@ -69,7 +68,6 @@ export async function gatherCharacterLines(ctx: PipelineRuntimeContext, request:
         });
         const brief = characterBrief({
             member,
-            voice: getVoiceDescriptionForCharacter(member as VoiceCastMember, request.story as unknown as AudioStoryLike),
             scene: request.scene,
             others: others.map((other) => String(other.name)),
             views

@@ -131,7 +131,7 @@ export const sanitizeInterviewTranscript = (raw: unknown): string => {
     const hasInterviewTag = /<first_person_interview(?:\s+[^>]*)?>/i.test(raw);
     const hasLeakedXml =
         hasInterviewTag ||
-        /<\/?(?:response|character_registry|vocal_cadence|core_yearning|first_person_interview)(?:\s+[^>]*)?>/i.test(
+        /<\/?(?:response|character_registry|vocal_cadence|core_yearning|first_person_interview|comment|interview|canonical_facts)(?:\s+[^>]*)?>/i.test(
             raw
         );
 
@@ -149,7 +149,7 @@ export const sanitizeInterviewTranscript = (raw: unknown): string => {
         .replace(/<character_registry(?:\s+[^>]*)?>[\s\S]*?<\/character_registry>/gi, '')
         .replace(/<vocal_cadence(?:\s+[^>]*)?>[\s\S]*?<\/vocal_cadence>/gi, '')
         .replace(/<core_yearning(?:\s+[^>]*)?>[\s\S]*?<\/core_yearning>/gi, '')
-        .replace(/<\/?(?:response|first_person_interview)(?:\s+[^>]*)?>/gi, '');
+        .replace(/<\/?(?:response|first_person_interview|comment|interview|canonical_facts)(?:\s+[^>]*)?>/gi, '');
 
     return text.trim();
 };
