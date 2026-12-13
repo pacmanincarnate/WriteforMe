@@ -15,6 +15,7 @@ import {
     type VoiceCastMember
 } from '@/domain/audio';
 import { isCastFieldLocked, sanitizeInterviewTranscript } from '@/domain/cast';
+import { findCastMember } from '@/domain/continuity/castMemberMatching';
 import { characterSheetBlock } from '@/domain/imports';
 import {
     buildGenreToneBlocks,
@@ -29,7 +30,7 @@ import {
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import type { CastMember, LoreItem } from '@/types';
-import { decodeXmlEntities, extractTag } from '@/utils';
+import { decodeXmlEntities, extractTag, listLines } from '@/utils';
 import {
     asArray,
     asOptionalRecord,
@@ -118,12 +119,42 @@ export async function generateCharacterProfile(
     const activePrimer =
         asString(storyCtx.world_primer) || asString(currentStory.world_primer) || null;
     const fallbackLore = asArray<LoreItem>(storyCtx.lore || currentStory.lore);
-    const charLoreDocs = await ctx.retrieveContext(
+    const retrievedLoreDocs = await ctx.retrieveContext(
         `Character: ${charName} (${charRole})`,
         0.6,
         null,
         fallbackLore
     );
+    const seenTopics = new Set(
+        retrievedLoreDocs
+            .map((d) => asString(asOptionalRecord(d)?.topic || asOptionalRecord(d)?.title).toLowerCase())
+            .filter(Boolean)
+    );
+    const nameNeedle = charName.trim().toLowerCase();
+    const nameMatchedLore = nameNeedle
+        ? fallbackLore
+              .filter((item) => {
+                  const topic = asString(item?.topic);
+                  const detail = asString(item?.detail || item?.content || item?.text);
+                  if (!topic && !detail) return false;
+                  const hay = `${topic} ${detail}`.toLowerCase();
+                  if (!hay.includes(nameNeedle)) return false;
+                  if (topic && seenTopics.has(topic.toLowerCase())) return false;
+                  if (topic) seenTopics.add(topic.toLowerCase());
+                  return true;
+              })
+              .map((item) => {
+                  const topic = asString(item?.topic) || 'Character Lore';
+                  const detail = asString(item?.detail || item?.content || item?.text);
+                  return {
+                      ...item,
+                      title: topic,
+                      content: detail,
+                      score: 0.85
+                  };
+              })
+        : [];
+    const charLoreDocs = [...retrievedLoreDocs, ...nameMatchedLore].slice(0, 8);
     const charLoreBlocks = formatLoreForPrompt(activePrimer, charLoreDocs);
 
     const statusQuoText =
@@ -204,13 +235,17 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
     const parsedCadence = extractTag(interviewOutput, 'vocal_cadence');
     const parsedYearning = extractTag(interviewOutput, 'core_yearning');
     const parsedCanonicalFacts = extractTag(interviewOutput, 'canonical_facts');
+    const decodedFacts = parsedCanonicalFacts ? decodeXmlEntities(parsedCanonicalFacts).trim() : '';
+    const factLines = decodedFacts ? listLines(decodedFacts) : [];
+    const normalizedFacts =
+        factLines.length > 0
+            ? factLines.map((line) => `- ${line}`).join('\n')
+            : decodedFacts;
     return {
         deep_profile: sanitizeInterviewTranscript(decodeXmlEntities(interviewText)),
         vocal_cadence: parsedCadence ? decodeXmlEntities(parsedCadence).trim() : cadence,
         core_yearning: parsedYearning ? decodeXmlEntities(parsedYearning).trim() : '',
-        ...(parsedCanonicalFacts && parsedCanonicalFacts.trim()
-            ? { canonical_facts: decodeXmlEntities(parsedCanonicalFacts).trim() }
-            : {})
+        ...(normalizedFacts ? { canonical_facts: normalizedFacts } : {})
     };
 }
 
@@ -237,6 +272,27 @@ export async function getCharacterDetails(
     const rels = asRecord(currentStory.relationships) as Record<string, Record<string, unknown>>;
     const frictionCast = [char, ...castArr.filter((c) => c.name !== char.name).slice(0, 2)];
 
+    const matchedArc = asArray<Record<string, unknown>>(currentStory.character_arcs).find((arc) => {
+        const arcCharId = asString(arc?.char_id || arc?.id || arc?.character_name);
+        if (!arcCharId) return false;
+        return Boolean(findCastMember(arcCharId, [char]));
+    });
+    const isPlaceholder = (v: unknown, prefix: string): boolean => {
+        const s = asString(v).trim();
+        return !s || new RegExp(`^${prefix}\\b`, 'i').test(s);
+    };
+    const charForProfile: Record<string, unknown> = { ...char };
+    if (matchedArc) {
+        const arcFlaw = asString(matchedArc.lie_believed).trim();
+        const arcDesire = asString(matchedArc.truth_needed || matchedArc.description).trim();
+        if (isPlaceholder(charForProfile.core_flaw, 'unspecified') && arcFlaw) {
+            charForProfile.core_flaw = arcFlaw;
+        }
+        if (isPlaceholder(charForProfile.core_desire, 'unspecified') && arcDesire) {
+            charForProfile.core_desire = arcDesire;
+        }
+    }
+
     const storyContext = {
         concept: currentStory.concept,
         heart_of_the_dilemma: currentStory.heart_of_the_dilemma,
@@ -251,7 +307,7 @@ export async function getCharacterDetails(
         relationships: buildRelationshipFrictionBlock(frictionCast, rels)
     };
 
-    const profileResult = await generateCharacterProfile(ctx, char, storyContext);
+    const profileResult = await generateCharacterProfile(ctx, charForProfile, storyContext);
     const deepProfileText = profileResult.deep_profile || '';
     const parsedCadence = profileResult.vocal_cadence || '';
     const parsedYearning = profileResult.core_yearning || '';
@@ -262,9 +318,29 @@ export async function getCharacterDetails(
     if (profileResult.canonical_facts && !asString(targetDetails.history)) {
         targetDetails.history = profileResult.canonical_facts;
     }
+    if (
+        matchedArc &&
+        isPlaceholder(target.core_flaw, 'unspecified') &&
+        asString(charForProfile.core_flaw) &&
+        !isCastFieldLocked(currentStory, target, 'core_flaw')
+    ) {
+        target.core_flaw = asString(charForProfile.core_flaw);
+    }
+    if (
+        matchedArc &&
+        isPlaceholder(target.core_desire, 'unspecified') &&
+        asString(charForProfile.core_desire) &&
+        !isCastFieldLocked(currentStory, target, 'core_desire')
+    ) {
+        target.core_desire = asString(charForProfile.core_desire);
+    }
     if (!target.voice_sample && deepProfileText) {
         target.voice_sample = spokenSample(deepProfileText);
     }
+    if (parsedYearning && parsedYearning.trim() && !isCastFieldLocked(currentStory, target, 'core_desire')) {
+        target.core_desire = parsedYearning.trim();
+    }
+    target.details = targetDetails;
     const cleanedInterviewCadence = cleanCharacterNameFromVoiceProfile(parsedCadence, [char.name]);
     if (!isCastFieldLocked(currentStory, target, 'vocal_cadence')) {
         if (isValidVoiceDesignProfile(cleanedInterviewCadence)) {
@@ -277,10 +353,6 @@ export async function getCharacterDetails(
             );
         }
     }
-    if (parsedYearning && parsedYearning.trim() && !isCastFieldLocked(currentStory, target, 'core_desire')) {
-        target.core_desire = parsedYearning.trim();
-    }
-    target.details = targetDetails;
     if (!isCastFieldLocked(currentStory, target, 'reference_text') && deepProfileText) {
         const personalizedRef = extractPersonalizedReferenceTextFromInterview(deepProfileText);
         if (personalizedRef) {

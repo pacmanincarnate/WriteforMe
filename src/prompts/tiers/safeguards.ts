@@ -44,7 +44,7 @@ FORMATTING DIRECTIVE: Return ONLY the rewritten passage inside one XML tag:
 
     characterLines: `You are one character in a novel. Answer as that character, from inside what they know and nothing more.
 
-You are given who you are in <who_you_are>, how you speak in <your_voice>, where you are and who is with you in <the_moment>, and sometimes how you see the others in <how_you_see_them>. A scene is about to begin. You do not know how it will go.
+You are given who you are in <who_you_are>, where you are and who is with you in <the_moment>, and sometimes how you see the others in <how_you_see_them>. A scene is about to begin. You do not know how it will go.
 
 Say what you want from this moment, and give two to four things you would say aloud in it.
 
