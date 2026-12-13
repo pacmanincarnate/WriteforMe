@@ -5,7 +5,7 @@
  */
 
 import { PROMPTS } from '@/prompts';
-import { isBeliefActiveAt, type ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates, isBeliefActiveAt, type ContinuityStoryState } from './ledger';
 import { resolveEntityId } from './entityIds';
 import { ensureEpistemicGraph } from './epistemicGraphSync';
 import { resolveEntityDisplayName } from './epistemicGraphUtils';
@@ -39,11 +39,30 @@ export function findIntersectingBeliefsForConsolidation(
     const activeEdges = holds.filter(
         (e) => e.holder_id === cleanChar && isBeliefActiveAt(e, sceneCoord, storyState)
     );
+    const consolidatedPairs = new Set<string>();
+    if (Array.isArray(epistemicGraph.cascade_log)) {
+        for (const entry of epistemicGraph.cascade_log) {
+            if (
+                entry &&
+                entry.type === 'SLEEP_CYCLE_CONSOLIDATION' &&
+                Array.isArray(entry.source_prop_ids) &&
+                entry.source_prop_ids.length >= 2
+            ) {
+                consolidatedPairs.add(
+                    [String(entry.source_prop_ids[0]), String(entry.source_prop_ids[1])]
+                        .sort()
+                        .join('::')
+                );
+            }
+        }
+    }
+
     const intersections: Array<{
         newProp: EpistemicProposition;
         existingProp: EpistemicProposition;
         existingEdge: EpistemicBeliefEdge;
         sharedEntity: string | undefined;
+        score: number;
     }> = [];
 
     newPropIds.forEach((newId) => {
@@ -56,23 +75,53 @@ export function findIntersectingBeliefsForConsolidation(
             const pOld = props[edge.proposition_id];
             if (!pOld) return;
 
+            const pairKey = [pOld.id, pNew.id].sort().join('::');
+            if (consolidatedPairs.has(pairKey)) return;
+
             const hasEntityOverlap = newEntities.some(
                 (ent) => ent === pOld.subject_id || ent === pOld.object_id
             );
             if (hasEntityOverlap) {
+                const isRootProp =
+                    pOld.predicate === 'HOLDS_ROOT_LIE' || pOld.predicate === 'NEEDS_TRUTH';
+                let score = isRootProp ? 0 : 2;
+                if (
+                    pOld.secret_id ||
+                    pNew.secret_id ||
+                    pOld.predicate === 'INFERRED_TRUTH' ||
+                    pOld.objective_truth !== pNew.objective_truth
+                ) {
+                    score += 1;
+                }
                 intersections.push({
                     newProp: pNew,
                     existingProp: pOld,
                     existingEdge: edge,
                     sharedEntity: newEntities.find(
                         (ent) => ent === pOld.subject_id || ent === pOld.object_id
-                    )
+                    ),
+                    score
                 });
             }
         });
     });
 
-    return intersections;
+    intersections.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const chargeDiff = (b.existingEdge.emotional_charge || 0) - (a.existingEdge.emotional_charge || 0);
+        if (chargeDiff !== 0) return chargeDiff;
+        return compareSceneCoordinates(
+            b.existingEdge.acquired_at_scene || '0.0',
+            a.existingEdge.acquired_at_scene || '0.0'
+        );
+    });
+
+    return intersections.map(({ newProp, existingProp, existingEdge, sharedEntity }) => ({
+        newProp,
+        existingProp,
+        existingEdge,
+        sharedEntity
+    }));
 }
 
 /** Runs 2-hop deductive consolidation or cognitive-dissonance rationalization via injected `callAIFn`. */
@@ -190,6 +239,7 @@ Evaluate how ${charDisplayName} integrates <newly_observed_fact> with <previousl
                 timestamp: Date.now(),
                 type: 'SLEEP_CYCLE_CONSOLIDATION',
                 character: cleanChar,
+                source_prop_ids: [pair.existingProp.id, pair.newProp.id],
                 operation: result.operation,
                 claim: result.deduced_claim,
                 rationalization: result.modality_rationalization

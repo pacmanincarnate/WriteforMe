@@ -113,7 +113,7 @@ export async function runReviewerAttempt(args: {
             }
         );
         clearFeedbackForTier(ctx, tierName);
-        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum);
+        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
         return { accepted: true };
     }
 
@@ -140,7 +140,7 @@ export async function runReviewerAttempt(args: {
     if (reviewFlagOnly) {
         ctx.showToast(`${tierName} review flagged ${reasons.length || 1} issue(s). Accepted as written.`, 'warning');
         clearFeedbackForTier(ctx, tierName);
-        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum);
+        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
         return { accepted: true };
     }
 
