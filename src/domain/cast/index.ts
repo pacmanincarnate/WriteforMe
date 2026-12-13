@@ -4,6 +4,7 @@
  */
 
 export * from './board';
+export * from './castAliasDiscovery';
 export * from './castFieldLocks';
 export * from './castTimeline';
 export * from './castConsolidation';
