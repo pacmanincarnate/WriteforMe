@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
     APP_VERSION,
-    ARCH_CONCEPTS,
-    ARCH_GENRES,
-    ARCH_STYLES,
     BANNED_CHARACTER_NAMES,
+    PREMISE_AUTHORS,
+    PREMISE_GENRES,
+    PREMISE_HOOKS,
+    PREMISE_MOODS,
+    PREMISE_THEMES,
     DEFAULT_API_TIMEOUT_SEC,
     DEFAULT_AUDIO_DRAMA_SETTINGS,
     DEFAULT_BANNED_PHRASES,
@@ -34,7 +36,6 @@ import {
     appendImageStylePrompt,
     formatActiveActAndSequenceXml,
     formatModalityHand,
-    generateRandomArchetypes,
     getPipelineStepInfo,
     groupNarrativeModesForSelect,
     inferNarrativeModeForScene,
@@ -194,11 +195,12 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(proseHand).not.toContain('[Structural Movement:');
     });
 
-    it('maps pipeline step names, archetypes, banned defaults, and view labels', () => {
-        expect(ARCH_GENRES.length).toBeGreaterThanOrEqual(40);
-        expect(ARCH_STYLES.length).toBeGreaterThanOrEqual(24);
-        expect(ARCH_CONCEPTS.length).toBeGreaterThanOrEqual(50);
-        expect(generateRandomArchetypes(5)).toHaveLength(5);
+    it('maps pipeline step names, premise taxonomy, banned defaults, and view labels', () => {
+        expect(PREMISE_GENRES).toHaveLength(14);
+        expect(PREMISE_THEMES).toHaveLength(9);
+        expect(PREMISE_MOODS).toHaveLength(32);
+        expect(PREMISE_AUTHORS.length).toBeGreaterThanOrEqual(260);
+        expect(PREMISE_HOOKS.length).toBeGreaterThanOrEqual(100);
 
         expect(DEFAULT_BANNED_PHRASES).toContain('ozone');
         expect(BANNED_CHARACTER_NAMES).toContain('Elara');

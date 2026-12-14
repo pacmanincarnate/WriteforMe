@@ -35,7 +35,7 @@ import { useShellModals } from './useShellModals';
 import type { UseShellModalsResult } from './useShellModals';
 import { useSlopConfig } from './useSlopConfig';
 import {
-    useArchetypeOptions, useAudioFollowState, useNarrativeLensesToggle, useSettingsDisclosures
+    useAudioFollowState, useNarrativeLensesToggle, useSettingsDisclosures
 } from './useShellViewState';
 import type { UseGenerationStatusResult } from './useGenerationStatus';
 import type { UsePipelineDomainResult } from './usePipelineDomain';
@@ -117,9 +117,6 @@ export function useShellDomain(params: UseShellDomainParams) {
 
     // Writer scene workspace UI state, closed/reset on scene or view change (Phase 7).
     const sceneWorkspace = useSceneWorkspaceState({ selectedSequence, selectedScene, view });
-
-    // Setup archetype suggestions, drawn once per app start (Phase 7).
-    const [archetypeOptions, setArchetypeOptions] = useArchetypeOptions();
 
     const theme = useSettingsStore(s => s.theme);
     const setTheme = useSettingsStore(s => s.setTheme);
@@ -297,7 +294,6 @@ export function useShellDomain(params: UseShellDomainParams) {
         enableNarrativeLenses, setEnableNarrativeLenses,
         ...slop,
         ...sceneWorkspace,
-        archetypeOptions, setArchetypeOptions,
         theme, setTheme, toggleTheme, settingsTab, setSettingsTab,
         ...disclosures,
         isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,

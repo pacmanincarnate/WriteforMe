@@ -1,0 +1,92 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StoryIdeaPicker } from '@/views/setup/StoryIdeaPicker';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+function mount(props: {
+    writingMode?: string;
+    contentPreset?: string;
+    onPick?: (pick: { concept: string; authorNote: string }) => void;
+}) {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const onPick = props.onPick ?? vi.fn();
+    act(() => {
+        root!.render(
+            <StoryIdeaPicker
+                writingMode={props.writingMode ?? 'novel'}
+                contentPreset={props.contentPreset}
+                onPick={onPick}
+            />
+        );
+    });
+    return onPick;
+}
+
+const click = (el: Element | null | undefined) =>
+    act(() => {
+        el!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+const trigger = () => document.querySelector('[data-testid="story-idea-trigger"]');
+const dialog = () => document.querySelector('.story-idea-dialog');
+const cards = () => [...(dialog()?.querySelectorAll('[data-testid="story-idea-card"]') ?? [])];
+
+afterEach(() => {
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    host = null;
+});
+
+describe('StoryIdeaPicker', () => {
+    it('opens a 6-card dialog, filters by genre, shuffles, and populates concept + authorNote', () => {
+        const onPick = mount({});
+        expect(dialog()).toBeNull();
+
+        click(trigger());
+        expect(dialog()).not.toBeNull();
+        expect(cards()).toHaveLength(6);
+
+        const select = dialog()!.querySelector('[data-testid="story-idea-genre"]') as HTMLSelectElement;
+        act(() => {
+            select.value = 'Mystery';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(cards()).toHaveLength(6);
+
+        const beforeShuffle = cards().map((c) => c.textContent);
+        click(dialog()!.querySelector('[data-testid="story-idea-shuffle"]'));
+        const afterShuffle = cards().map((c) => c.textContent);
+        expect(afterShuffle).toHaveLength(6);
+        expect(afterShuffle).not.toEqual(beforeShuffle);
+
+        click(cards()[0]);
+        expect(onPick).toHaveBeenCalledTimes(1);
+        const pick = (onPick as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+            concept: string;
+            authorNote: string;
+        };
+        expect(pick.concept.length).toBeGreaterThan(20);
+        expect(pick.authorNote).toContain('Authorial Voice:');
+        expect(pick.authorNote).toContain('Narrative Lens:');
+        expect(dialog()).toBeNull();
+    });
+
+    it('hides narrative lens in audio_drama mode', () => {
+        const onPick = mount({ writingMode: 'audio_drama' });
+        click(trigger());
+        expect(cards()[0].textContent).not.toMatch(/\b(past|present) tense\b/i);
+        click(cards()[0]);
+        const pick = (onPick as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+            authorNote: string;
+        };
+        expect(pick.authorNote).not.toContain('Narrative Lens:');
+    });
+});

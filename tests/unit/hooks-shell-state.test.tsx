@@ -10,7 +10,6 @@ import {
     readScrollEdges,
     toSelectedRelationship,
     useActiveStory,
-    useArchetypeOptions,
     useAudioFollowState,
     useGenerationStatus,
     useNarrativeLensesToggle,
@@ -181,11 +180,6 @@ describe('shell view state', () => {
         expect(mountHook(useNarrativeLensesToggle)()[0]).toBe(true);
         localStorage.setItem(NARRATIVE_LENSES_STORAGE_KEY, 'false');
         expect(mountHook(useNarrativeLensesToggle)()[0]).toBe(false);
-    });
-
-    it('draws archetype options after mount', () => {
-        const get = mountHook(() => useArchetypeOptions(5));
-        expect(get()[0]).toHaveLength(5);
     });
 
     it('opens advanced model routing only when an override is set', () => {
