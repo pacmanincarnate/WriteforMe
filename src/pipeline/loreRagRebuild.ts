@@ -13,6 +13,7 @@ import {
     type WorldUpdateStoryState,
     type WorldUpdatesPayload
 } from '@/domain/continuity';
+import { textTellsSecret } from '@/domain/continuity/secretScrub';
 import { deriveLoreTitle } from '@/domain/lore';
 import { loreProposals, queueLoreProposals } from '@/domain/lore/proposals';
 import { isNearDuplicateLoreTopic, selectRelevantLoreTopics } from '@/domain/story';
@@ -283,6 +284,15 @@ BEGIN EXTRACTING WORLD LORE
         if (extractionOutput && !extractionOutput.includes('<extracted_lore>NONE</extracted_lore>')) {
             const entries = extractAllTags(extractionOutput, 'lore_entry');
             if (entries.length > 0) {
+                const unrevealedSecrets = asArray<Record<string, unknown>>(story.secret_vault).filter(
+                    (sec) =>
+                        sec &&
+                        asString(sec.status).toLowerCase() !== 'revealed' &&
+                        asString(sec.truth).trim().length > 5
+                );
+                const castNames = asArray<Record<string, unknown>>(story.cast)
+                    .map((c) => asString(c?.name))
+                    .filter(Boolean);
                 const seenBatch: string[] = [...existingTopics];
                 const loreUpdates = entries
                     .map((entry) => {
@@ -296,6 +306,13 @@ BEGIN EXTRACTING WORLD LORE
                     })
                     .filter((up) => {
                         if (!up.topic || !up.detail) return false;
+                        if (
+                            unrevealedSecrets.some((sec) =>
+                                textTellsSecret(`${up.topic}: ${up.detail}`, asString(sec.truth), castNames)
+                            )
+                        ) {
+                            return false;
+                        }
                         if (isNearDuplicateLoreTopic(up.topic, seenBatch, 0.75)) return false;
                         seenBatch.push(up.topic);
                         return true;

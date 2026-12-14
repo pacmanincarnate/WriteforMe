@@ -246,7 +246,7 @@ describe('Phase 1 Initial Concept, Auto Form, and Story Arc Prompt Overhaul', ()
   <writing_style_description><focalizer_bias>Tactile</focalizer_bias></writing_style_description>
   <heart_of_the_dilemma>Pride vs. help</heart_of_the_dilemma>
   <status_quo>Berth 4 at dawn.</status_quo>
-  <character_briefs><brief><id>C1</id><name>Nora Hale</name><corner_role>MAIN_CHARACTER</corner_role><role>Protagonist</role><core_flaw>Pride</core_flaw><core_desire>Peace</core_desire></brief></character_briefs>
+  <character_briefs><brief><id>C1</id><name>Nora Hale</name><corner_role>MAIN_CHARACTER</corner_role><role>Protagonist</role><core_flaw>Pride</core_flaw><core_desire>Peace</core_desire></brief><brief><id>C2</id><name>Tomas Reed</name><corner_role>THE_CHALLENGER</corner_role><role>Challenger</role><core_flaw>Impatience</core_flaw><core_desire>Connection</core_desire></brief></character_briefs>
 </response>`;
             }
             if (logName.includes('Story Form Chooser')) {

@@ -11,6 +11,7 @@ import { NARRATIVE_MODES, type NarrativeModeDefinition } from '@/config';
 import {
     actForSequence,
     activeBookSecrets,
+    ensureCharacter,
     formOf,
     formSequenceCount,
     getRevealSeq,
@@ -255,6 +256,18 @@ ${scenePlannerFormat(formatArgs)}`,
         }
 
         const nextStory = ctx.setStory((prev) => {
+            const prevCast = asArray<CastMember>(prev.cast);
+            const nextCast = [...prevCast];
+            for (const sc of newScenes) {
+                const rec = asRecord(sc);
+                const present =
+                    asArray(rec.characters_present).length > 0
+                        ? asArray(rec.characters_present)
+                        : asArray(rec.cast_ids);
+                for (const cid of present) {
+                    ensureCharacter(cid, nextCast);
+                }
+            }
             const prevLengthCtrl = asRecord(prev.length_control);
             const updatedLengthControl = {
                 ...prevLengthCtrl,
@@ -287,6 +300,7 @@ ${scenePlannerFormat(formatArgs)}`,
             });
             return {
                 ...prev,
+                ...(nextCast.length > prevCast.length ? { cast: nextCast } : {}),
                 ...applySerialSequencePlan(prev as Partial<Story>, serialPlan),
                 length_control: updatedLengthControl,
                 scenes: nextScenes,

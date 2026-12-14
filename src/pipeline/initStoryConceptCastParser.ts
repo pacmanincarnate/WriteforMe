@@ -16,7 +16,7 @@ import { withShortRole } from '@/domain/cast';
 import { findSequelLead, mergeReturningCast, validateSequelLead } from '@/domain/series';
 import { extractCharacterBrief } from '@/domain/story';
 import type { CastMember } from '@/types';
-import { decodeXmlEntities, extractAllTags, extractTag, extractTagList } from '@/utils';
+import { decodeXmlEntities, extractAllTags, extractTag, extractTagList, readXmlAttr } from '@/utils';
 import type { PipelineRuntimeContext } from './context';
 
 export interface ParsedConceptFoundation {
@@ -30,6 +30,7 @@ export interface ParsedConceptFoundation {
     strictAntiPatterns: string;
     narratorCadence: string;
     startingCast: Array<CastMember & Record<string, unknown>>;
+    parsedCastCount: number;
 }
 
 /** Parses Tier 0.1 XML output into foundational story metadata and starting cast. */
@@ -38,8 +39,15 @@ export function parseConceptFoundation(args: {
     conceptOutput: string;
     conceptToUse: string;
     seriesReturningCast: Array<Record<string, unknown> & { name: string }>;
+    allowPlaceholderFallback?: boolean;
 }): ParsedConceptFoundation {
-    const { ctx, conceptOutput, conceptToUse, seriesReturningCast } = args;
+    const {
+        ctx,
+        conceptOutput,
+        conceptToUse,
+        seriesReturningCast,
+        allowPlaceholderFallback = true
+    } = args;
     const genre = extractTag(conceptOutput, 'genre_classification');
     const styleDesc = extractTag(conceptOutput, 'writing_style_description');
     const toneAtmosphere = extractTag(conceptOutput, 'tone_and_atmosphere');
@@ -63,6 +71,8 @@ export function parseConceptFoundation(args: {
     let startingCast: Array<CastMember & Record<string, unknown>> = [];
     const searchContainers = [
         extractTag(conceptOutput, 'character_briefs'),
+        extractTag(conceptOutput, 'starting_cast'),
+        extractTag(conceptOutput, 'cast_list'),
         extractTag(conceptOutput, 'characters'),
         extractTag(conceptOutput, 'cast'),
         conceptOutput
@@ -75,11 +85,16 @@ export function parseConceptFoundation(args: {
             const items = extractTagList(container, tag);
             if (items && items.length > 0) {
                 startingCast = items.map((b, idx) => {
-                    const id = extractTag(b, 'id') || extractTag(b, 'char_id') || `C${idx + 1}`;
+                    const id =
+                        extractTag(b, 'id') ||
+                        extractTag(b, 'char_id') ||
+                        readXmlAttr(b, 'id') ||
+                        `C${idx + 1}`;
                     const rawName =
                         extractTag(b, 'name') ||
                         extractTag(b, 'char_name') ||
-                        extractTag(b, 'character_name');
+                        extractTag(b, 'character_name') ||
+                        readXmlAttr(b, 'name');
                     let name = rawName ? decodeXmlEntities(rawName).trim() : '';
                     if (!name) {
                         name = b
@@ -207,50 +222,12 @@ export function parseConceptFoundation(args: {
         }
     }
 
-    if (startingCast.length <= 1) {
+    const parsedCastCount = startingCast.length;
+
+    // Never scrape capitalized nouns from prose (which turns genre/place words like "Erotic" or "Rome" into cast).
+    // When placeholder fallback is allowed (direct/pure parser callers), pad with clean role labels only.
+    if (allowPlaceholderFallback && startingCast.length <= 1) {
         const existingNames = new Set(startingCast.map((c) => c.name.toLowerCase().trim()));
-        const STOP_WORDS_LOCAL = new Set([
-            'the', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'about',
-            'into', 'through', 'during', 'before', 'after', 'above', 'below', 'between', 'under',
-            'and', 'but', 'or', 'nor', 'so', 'yet', 'if', 'because', 'although', 'since', 'unless',
-            'while', 'where', 'when', 'whenever', 'wherever', 'whether', 'as', 'though',
-            'he', 'she', 'they', 'it', 'we', 'you', 'i', 'his', 'her', 'their', 'its', 'our', 'your', 'my',
-            'this', 'that', 'these', 'those', 'what', 'which', 'who', 'whom', 'whose',
-            'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
-            'will', 'would', 'shall', 'should', 'may', 'might', 'must', 'can', 'could',
-            'not', 'no', 'never', 'always', 'often', 'sometimes', 'usually',
-            'act', 'acts', 'sequence', 'sequences', 'scene', 'scenes', 'chapter', 'chapters', 'part', 'parts',
-            'novel', 'story', 'plot', 'theme', 'genre', 'format', 'status', 'quo', 'world', 'setting',
-            'character', 'characters', 'protagonist', 'antagonist', 'author', 'reader', 'draft',
-            'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
-            'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
-            'earth', 'city', 'kingdom', 'empire', 'street', 'house', 'room', 'building', 'hospital', 'station',
-            'however', 'meanwhile', 'furthermore', 'moreover', 'suddenly', 'instead', 'consequently'
-        ]);
-
-        const combinedText = `${conceptToUse}\n${statusQuo || ''}\n${conceptOutput || ''}`;
-        const namePattern =
-            /\b(?:(?:Dr\.|Mr\.|Mrs\.|Ms\.|Captain|Detective|Commander|Lord|Lady)\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b/g;
-        const discoveredNames: string[] = [];
-        let nMatch: RegExpExecArray | null;
-        while ((nMatch = namePattern.exec(combinedText)) !== null) {
-            const candidate = nMatch[0].trim();
-            const words = candidate.toLowerCase().split(/\s+/);
-            if (
-                candidate.length > 2 &&
-                !STOP_WORDS_LOCAL.has(words[0]) &&
-                !STOP_WORDS_LOCAL.has(words[words.length - 1]) &&
-                !existingNames.has(candidate.toLowerCase()) &&
-                !discoveredNames.some(
-                    (d) =>
-                        d.toLowerCase() === candidate.toLowerCase() ||
-                        candidate.toLowerCase().includes(d.toLowerCase())
-                )
-            ) {
-                discoveredNames.push(candidate);
-            }
-        }
-
         const fallbackTemplates = [
             {
                 role: 'Key Supporting Figure / Foil / Confidante',
@@ -278,16 +255,14 @@ export function parseConceptFoundation(args: {
         let templateIdx = 0;
         while (startingCast.length < 3) {
             const newId = `C${startingCast.length + 1}`;
-            const foundName = discoveredNames.length > 0 ? discoveredNames.shift() : null;
             const tpl = fallbackTemplates[templateIdx % fallbackTemplates.length];
             templateIdx++;
             const charName =
-                foundName ||
-                (startingCast.length === 0
+                startingCast.length === 0
                     ? 'Central Protagonist'
                     : startingCast.length === 1
                       ? 'Secondary Foil & Confidante'
-                      : 'Primary Antagonist / Rival');
+                      : 'Primary Antagonist / Rival';
             const synthesized = synthesizeVoiceDesignProfile(
                 {
                     id: newId,
@@ -354,6 +329,7 @@ export function parseConceptFoundation(args: {
         genreRules,
         strictAntiPatterns,
         narratorCadence,
-        startingCast
+        startingCast,
+        parsedCastCount
     };
 }

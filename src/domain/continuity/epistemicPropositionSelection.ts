@@ -45,7 +45,11 @@ export function selectActivePropositionsForPrompt(
     const isRootPredicate = (predicate: string): boolean =>
         predicate === 'HOLDS_ROOT_LIE' || predicate === 'NEEDS_TRUTH';
 
-    const emergent = validProps.filter((p) => !isRootPredicate(p.predicate));
+    // Pin active SECRET_TRUTH propositions ahead of emergent facts so 25+ scene facts cannot evict them from Archivist.
+    const secretTruths = validProps.filter((p) => p.predicate === 'SECRET_TRUTH');
+    const emergent = validProps.filter(
+        (p) => !isRootPredicate(p.predicate) && p.predicate !== 'SECRET_TRUTH'
+    );
     emergent.sort((a, b) => {
         if (activeCastIds.size > 0) {
             const aRel = isCastRelated(a) ? 1 : 0;
@@ -65,5 +69,5 @@ export function selectActivePropositionsForPrompt(
           })
         : [];
 
-    return [...emergent, ...scopedRoot].slice(0, Math.max(0, limit));
+    return [...secretTruths, ...emergent, ...scopedRoot].slice(0, Math.max(0, limit));
 }

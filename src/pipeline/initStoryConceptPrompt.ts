@@ -320,3 +320,40 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
     }
     return { conceptOutput, primer, indexedUploadedChunks, seriesReturningCast };
 }
+
+/** Focused cast-recovery call when Tier 0.1 omitted `<character_briefs>`. */
+export async function recoverTier01CharacterBriefs(args: {
+    ctx: PipelineRuntimeContext;
+    conceptToUse: string;
+    heartOfTheDilemma: string;
+    statusQuo: string;
+    genre: string;
+    toneAtmosphere: string;
+    seriesReturningCast: Array<Record<string, unknown> & { name: string }>;
+}): Promise<string> {
+    const {
+        ctx,
+        conceptToUse,
+        heartOfTheDilemma,
+        statusQuo,
+        genre,
+        toneAtmosphere,
+        seriesReturningCast
+    } = args;
+    const returningBlock =
+        seriesReturningCast.length > 0
+            ? `\n<returning_cast>\n${seriesReturningCast.map((r) => `- ${r.name}`).join('\n')}\n</returning_cast>`
+            : '';
+    const recoveryPrompt = `<concept>${conceptToUse}</concept>
+${genre ? `<genre>${genre}</genre>\n` : ''}${toneAtmosphere ? `<tone>${toneAtmosphere}</tone>\n` : ''}${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}${statusQuo ? `<status_quo>${statusQuo}</status_quo>\n` : ''}${returningBlock}
+
+Your previous Conceptual Development response omitted the core ensemble. Output ONLY <response><character_briefs>...</character_briefs><relationship_matrix>...</relationship_matrix></response> with 3–4 named characters (MAIN_CHARACTER C1, THE_CHALLENGER C2, THE_COMFORTER C3, optional THE_WARNING C4) grounded in <concept> and <status_quo>. Every <name> must be a real character name from the story, never a genre label or city name.`;
+
+    return ctx.callAI(
+        recoveryPrompt,
+        PROMPTS.conceptualDevelopment,
+        false,
+        'Conceptual Development (0.1) - Cast Recovery',
+        'dev'
+    );
+}

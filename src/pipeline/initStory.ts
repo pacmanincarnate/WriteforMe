@@ -30,7 +30,7 @@ import {
 } from './context';
 import { auditTier01Entities, parseConceptRelationships } from './initStoryConceptAudit';
 import { parseConceptFoundation } from './initStoryConceptCastParser';
-import { runTier01ConceptCall } from './initStoryConceptPrompt';
+import { recoverTier01CharacterBriefs, runTier01ConceptCall } from './initStoryConceptPrompt';
 import { runTier02Interviews } from './initStoryInterviews';
 import { finalizeInitStoryWorld, runInitStoryArc } from './initStoryWorldAndMemory';
 import { chooseStoryForm } from './storyFormChoice';
@@ -121,6 +121,13 @@ export async function initStory(
                 loreTextToUse
             });
 
+        const parsedFoundation = parseConceptFoundation({
+            ctx,
+            conceptOutput,
+            conceptToUse,
+            seriesReturningCast,
+            allowPlaceholderFallback: false
+        });
         const {
             genre,
             styleDesc,
@@ -130,17 +137,53 @@ export async function initStory(
             authorialPersona,
             genreRules,
             strictAntiPatterns,
-            narratorCadence,
-            startingCast: parsedCast
-        } = parseConceptFoundation({
-            ctx,
-            conceptOutput,
-            conceptToUse,
-            seriesReturningCast
-        });
+            narratorCadence
+        } = parsedFoundation;
 
-        let startingCast = parsedCast;
-        const parsedRelationships = parseConceptRelationships(conceptOutput, startingCast);
+        let startingCast = parsedFoundation.startingCast;
+        let relationshipSourceOutput = conceptOutput;
+
+        if (parsedFoundation.parsedCastCount < 2 && seriesReturningCast.length < 2) {
+            ctx.showToast('Tier 0.1 omitted character briefs — running focused cast recovery...', 'info');
+            ctx.logPipelineValidation(
+                'Conceptual Development Cast Recovery (Tier 0.1)',
+                false,
+                `Parsed ${parsedFoundation.parsedCastCount} character brief(s); requesting focused <character_briefs> recovery.`,
+                null,
+                { tierName: 'Conceptual Development', type: 'structural_gate', actionTaken: 'Running cast recovery' }
+            );
+            const recoveryOutput = await recoverTier01CharacterBriefs({
+                ctx,
+                conceptToUse,
+                heartOfTheDilemma,
+                statusQuo,
+                genre,
+                toneAtmosphere,
+                seriesReturningCast
+            });
+            const recovered = parseConceptFoundation({
+                ctx,
+                conceptOutput: `${conceptOutput}\n${recoveryOutput}`,
+                conceptToUse,
+                seriesReturningCast,
+                allowPlaceholderFallback: false
+            });
+            if (recovered.startingCast.length > startingCast.length) {
+                startingCast = recovered.startingCast;
+            }
+            if (recoveryOutput && recoveryOutput.includes('<relationship_matrix')) {
+                relationshipSourceOutput = recoveryOutput;
+            }
+        }
+
+        if (startingCast.length === 0) {
+            ctx.showToast('Conceptual Development returned no character briefs. Please retry Story Setup.', 'error');
+            throw new Error(
+                'Conceptual Development returned no character briefs after recovery. Please retry Story Setup.'
+            );
+        }
+
+        const parsedRelationships = parseConceptRelationships(relationshipSourceOutput, startingCast);
         startingCast = startingCast.map((c) => ({ ...c, is_initial_cast: true }));
         const uploadedLoreChunks =
             loreTextToUse && loreTextToUse.trim().length > 0

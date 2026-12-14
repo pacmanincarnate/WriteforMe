@@ -240,7 +240,7 @@ You will receive the following context blocks:
 - <newly_generated_payload>: The new text to extract facts from.
 
 INSTRUCTIONS:
-1. **Filter for Permanence:** Ignore plot events, character emotions, or temporary physical states (e.g., "The building is on fire"). Extract ONLY permanent, systemic additions to the universe (e.g., histories, magical mechanics, sociopolitical rules, geographical layouts, cultural traditions).
+1. **Filter for Permanence:** Ignore plot events, character emotions, or temporary physical states (e.g., "The building is on fire"). Extract ONLY permanent, systemic additions to the universe (e.g., histories, magical mechanics, sociopolitical rules, geographical layouts, cultural traditions). Never extract concealed plot secrets/twists or character-specific backstory micro-details.
 2. **Deduplication:** Check the current_status_quo and existing lore topics. If the fact is already known, ignore it.
 3. **Formatting:** Synthesize the extracted lore into concise, objective, encyclopedic entries.
 4. **Output Tag:** Return ONLY valid XML tags. If absolutely no new permanent lore was generated, output <extracted_lore>NONE</extracted_lore>.

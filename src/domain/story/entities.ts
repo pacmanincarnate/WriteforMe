@@ -4,6 +4,7 @@
  * and prompt block formatting for characters, arcs, and friction pairs.
  */
 
+import { isCollectiveOrBackgroundName, stripCharacterStageDirections } from './characterNameSanitizer';
 import type { CastMember, Story } from '@/types';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { decodeXmlEntities, extractTag, safeEscapeRegex } from '@/utils';
@@ -204,6 +205,11 @@ export function resolveCharacter(
         if (found) return found;
     }
 
+    const stripped = stripCharacterStageDirections(str);
+    if (stripped && stripped !== str) {
+        return resolveCharacter(stripped, cast);
+    }
+
     return null;
 }
 
@@ -218,8 +224,13 @@ export function ensureCharacter(
     const resolved = resolveCharacter(identifier, cast);
     if (resolved) return resolved;
 
-    const nameStr = String(identifier).trim();
-    if (!nameStr) return null;
+    const rawName = String(identifier).trim();
+    if (!rawName || isCollectiveOrBackgroundName(rawName)) return null;
+    const nameStr = stripCharacterStageDirections(rawName);
+    if (!nameStr || isCollectiveOrBackgroundName(nameStr)) return null;
+
+    const resolvedClean = resolveCharacter(nameStr, cast);
+    if (resolvedClean) return resolvedClean;
 
     const slug = nameStr
         .toLowerCase()

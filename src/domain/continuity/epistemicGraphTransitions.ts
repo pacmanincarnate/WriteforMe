@@ -150,10 +150,11 @@ function extractContentTokens(text: string): Set<string> {
     return new Set(tokens);
 }
 
-/** Matches a query string, secret ID, or proposition ID against the GESM proposition store. */
+/** Matches a query string, secret ID, secret title, or proposition ID against the GESM proposition store. */
 export function resolvePropositionMatch(
     queryOrId: unknown,
-    epistemicGraph: EpistemicGraph | null | undefined
+    epistemicGraph: EpistemicGraph | null | undefined,
+    secretVault: ReadonlyArray<Record<string, unknown>> = []
 ): EpistemicProposition | null {
     if (!epistemicGraph || !queryOrId) return null;
     const props = epistemicGraph.propositions || {};
@@ -166,6 +167,27 @@ export function resolvePropositionMatch(
     if (bySecret) return bySecret;
 
     const lowerQ = cleanQ.toLowerCase();
+    if (Array.isArray(secretVault) && secretVault.length > 0) {
+        const normalizeTitle = (v: string) =>
+            v
+                .toLowerCase()
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        const normQ = normalizeTitle(cleanQ);
+        for (const sec of secretVault) {
+            if (!sec || typeof sec !== 'object') continue;
+            const secTitle = String(sec.title || '').trim();
+            const secId = String(sec.id || '').trim();
+            if (!secTitle || !secId) continue;
+            if (secTitle.toLowerCase() === lowerQ || (normQ && normalizeTitle(secTitle) === normQ)) {
+                const matched =
+                    props[`prop_${secId}_truth`] ||
+                    Object.values(props).find((p) => p.secret_id === secId);
+                if (matched) return matched;
+            }
+        }
+    }
     const embeddedSecret = /\b(sec_[a-z0-9_]+)\b/i.exec(cleanQ);
     if (embeddedSecret) {
         const secId = embeddedSecret[1].toLowerCase();

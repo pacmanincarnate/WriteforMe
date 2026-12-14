@@ -22,6 +22,36 @@ import { callNanoGPT } from './nanogpt';
 import { callOpenRouter } from './openrouter';
 import { WRITING_AGENT_TOOLS, executeLocalTool, runDraftDiagnostics } from './tools';
 
+/**
+ * Flattens native `tool_calls` and `role: 'tool'` messages into plain `assistant`/`user`
+ * messages so local OpenAI-compatible servers (Basalt/llama.cpp/KoboldCPP/Ollama) can omit
+ * `tools` on the final turn without template rejection.
+ */
+export function flattenToolMessagesForFinalTurn(messages: LlmChatMessage[]): LlmChatMessage[] {
+    return messages.map((m) => {
+        if (m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
+            const names = m.tool_calls
+                .map((tc) => tc.function?.name || 'tool')
+                .filter(Boolean)
+                .join(', ');
+            const textPart = typeof m.content === 'string' && m.content.trim() ? `${m.content.trim()}\n` : '';
+            return {
+                role: 'assistant',
+                content: `${textPart}[Called tools: ${names}]`
+            };
+        }
+        if (m.role === 'tool') {
+            const rawContent =
+                typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '');
+            return {
+                role: 'user',
+                content: `[Tool result (${m.name || 'tool'})]: ${rawContent}`
+            };
+        }
+        return m;
+    });
+}
+
 export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): Promise<void> {
     const {
         effectiveProvider,
@@ -71,10 +101,24 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
         let toolCalls: OpenAICompatibleFullResult['tool_calls'] = [];
 
         if (useNativeTools) {
+            const isFinalTurn = state.currentTurn >= maxTurns;
+            const isLocalOpenAi =
+                isLocalProvider(effectiveProvider) || isCliBridgeProvider(effectiveProvider);
+            const turnMessages: LlmChatMessage[] =
+                isFinalTurn && isLocalOpenAi
+                    ? [
+                          ...flattenToolMessagesForFinalTurn(messages),
+                          {
+                              role: 'user',
+                              content:
+                                  '[FINAL TURN: Tool calls are disabled. Output your final scene now inside <prose_text>...</prose_text>, or finalize your draft with <publish_draft/> or <edits>...</edits>.]'
+                          }
+                      ]
+                    : messages;
             const turnPromptDisplay =
                 state.currentTurn === 1
                     ? prompt
-                    : messages
+                    : turnMessages
                           .filter((m) => m.role !== 'system')
                           .map(
                               (m) =>
@@ -90,12 +134,15 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                     state.currentTurn,
                     turnPromptDisplay,
                     (turnOnSuccess) => {
-                        const isFinalTurn = state.currentTurn >= maxTurns;
                         const turnOpts: LlmCallOptions = {
                             ...enrichedOptions,
-                            tools: WRITING_AGENT_TOOLS,
-                            ...(isFinalTurn ? { tool_choice: 'none' as const } : {}),
-                            messages,
+                            ...(isFinalTurn && isLocalOpenAi
+                                ? {}
+                                : {
+                                      tools: WRITING_AGENT_TOOLS,
+                                      ...(isFinalTurn ? { tool_choice: 'none' as const } : {})
+                                  }),
+                            messages: turnMessages,
                             returnFullData: true,
                             onSuccess: turnOnSuccess
                         };
@@ -237,7 +284,9 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                 const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
                 const turnNotice = isFinalTurnNext
                     ? `Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
-                    : undefined;
+                    : state.currentTurn === maxTurns - 2 && state.draftCount === 0
+                      ? `Turn ${state.currentTurn} of ${maxTurns}. You have not drafted prose yet — begin drafting soon inside <draft_prose>...</draft_prose> or <prose_text>...</prose_text>.`
+                      : undefined;
                 const toolPayload: Record<string, unknown> = {
                     ...toolRes,
                     ...(turnNotice ? { _turn_notice: turnNotice } : {}),
