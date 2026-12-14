@@ -8,7 +8,12 @@ import {
 } from '@/config';
 import { availablePremiseGenres, dealStoryPremises } from '@/domain/story';
 
-const HOOK_GENRE_MAP = new Map(PREMISE_HOOKS.map(([text, genres, groups]) => [text, { genres, groups }]));
+const HOOK_GENRE_MAP = new Map(
+    PREMISE_HOOKS.map(([text, genres, groups, anchor, motif]) => [
+        text,
+        { genres, groups, anchor, motif }
+    ])
+);
 const THEME_GROUP_MAP = new Map(
     PREMISE_THEMES.flatMap(([group, raw]) => raw.split('|').map((name) => [name, group] as const))
 );
@@ -21,9 +26,12 @@ describe('premiseGenerator', () => {
             expect(new Set(ideas.map((i) => i.subGenre)).size).toBe(6);
             expect(new Set(ideas.map((i) => i.hook)).size).toBe(6);
             expect(new Set(ideas.map((i) => i.authors[0]?.name)).size).toBe(6);
+            expect(new Set(ideas.map((i) => i.title)).size).toBe(6);
 
             for (const idea of ideas) {
                 expect(idea.genre).toBe(genre);
+                expect(idea.title.length).toBeGreaterThan(2);
+                expect(idea.title).not.toMatch(/\b(\w+)\s+\1\b/i);
                 expect(idea.authors).toHaveLength(2);
                 expect(idea.authors[0].name).not.toBe(idea.authors[1].name);
                 expect(idea.conceptText).toMatch(/^(A|An) .+, .+ exploring .+, where .+\.$/);
@@ -35,6 +43,9 @@ describe('premiseGenerator', () => {
                 expect(hookMeta).toBeDefined();
                 const validGenres = new Set([idea.genre, idea.subGenreParent]);
                 expect(hookMeta!.genres.some((g) => validGenres.has(g))).toBe(true);
+                expect(
+                    idea.title.includes(hookMeta!.anchor) || idea.title.includes(hookMeta!.motif)
+                ).toBe(true);
             }
         }
     });

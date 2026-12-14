@@ -19,8 +19,10 @@ import {
     PREMISE_THEMES,
     writingModeId,
     type PremiseGenreName,
+    type PremiseHookTuple,
     type PremiseThemeGroup
 } from '@/config';
+import { buildPremiseTitle } from './premiseTitles';
 
 export interface PremiseAuthorInfluence {
     name: string;
@@ -30,6 +32,7 @@ export interface PremiseAuthorInfluence {
 
 export interface StoryPremiseIdea {
     id: string;
+    title: string;
     genre: PremiseGenreName;
     subGenre: string;
     subGenreParent: PremiseGenreName;
@@ -237,7 +240,7 @@ function pickHook(
     theme2Group: PremiseThemeGroup | null,
     usedHooks: Set<string>,
     rng: () => number
-): string {
+): PremiseHookTuple {
     const validGenres = new Set<PremiseGenreName>([genre, subGenreParent]);
     const genreMatched = PREMISE_HOOKS.filter(([, genres]) =>
         genres.some((g) => validGenres.has(g))
@@ -245,14 +248,14 @@ function pickHook(
     const pool = genreMatched.length ? genreMatched : PREMISE_HOOKS;
     const fresh = pool.filter(([text]) => !usedHooks.has(text));
     const candidates = fresh.length ? fresh : pool;
-    const weighted = candidates.map(([text, , groups]) => ({
-        item: text,
+    const weighted = candidates.map((entry) => ({
+        value: entry,
         weight:
             1 +
-            (groups.includes(theme1Group) ? 3 : 0) +
-            (theme2Group && groups.includes(theme2Group) ? 2 : 0)
+            (entry[2].includes(theme1Group) ? 3 : 0) +
+            (theme2Group && entry[2].includes(theme2Group) ? 2 : 0)
     }));
-    return pickWeighted(weighted, rng);
+    return pickWeightedValue(weighted, rng);
 }
 
 function pickAuthorPair(
@@ -303,6 +306,7 @@ export function dealStoryPremises(
     const usedSubGenres = new Set<string>();
     const usedHooks = new Set<string>();
     const usedLeadAuthors = new Set<string>();
+    const usedTitles = new Set<string>();
     const ideas: StoryPremiseIdea[] = [];
 
     for (let i = 0; i < count; i++) {
@@ -315,7 +319,7 @@ export function dealStoryPremises(
 
         const { theme1, theme2 } = pickThemes(genre, rng);
         const { primaryMood, moodShade } = pickMoodAndShade(genre, isRestrained, rng);
-        const hook = pickHook(
+        const hookEntry = pickHook(
             genre,
             subEntry.parent,
             theme1.group,
@@ -323,7 +327,18 @@ export function dealStoryPremises(
             usedHooks,
             rng
         );
+        const [hook, , , anchor, motif] = hookEntry;
         usedHooks.add(hook);
+
+        const title = buildPremiseTitle({
+            genre,
+            moodShade,
+            anchor,
+            motif,
+            usedTitles,
+            rng
+        });
+        usedTitles.add(title);
 
         const guide = PREMISE_GUIDE[genre];
         const pov = isAudioDrama
@@ -363,6 +378,7 @@ export function dealStoryPremises(
 
         ideas.push({
             id: `idea_${i}_${subEntry.name}`,
+            title,
             genre,
             subGenre: subEntry.name,
             subGenreParent: subEntry.parent,
