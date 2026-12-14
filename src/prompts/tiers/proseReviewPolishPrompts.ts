@@ -35,8 +35,9 @@ Your sole mission is to polish a completed scene draft to publication-grade fict
 5. ZERO CLINICAL, EXPERIMENTAL, OR MASTERMIND TROPES:
    - Excise clinical/neurochemical clichés ("adrenaline", "cortisol", "amygdala", "micro-expression", "predator/prey", "clinical detachment", "three steps ahead", "testing a hypothesis") and repetitive nervous tics.
 
-6. HONOR <story_position> AND <scene_style> (WHEN PRESENT):
+6. HONOR <story_position>, <story_boundaries>, AND <scene_style> (WHEN PRESENT):
    - Keep the polished prose aligned with <story_position> and, when <scene_style> is provided, harmonize pacing and sensory emphasis with it without overriding <author_voice> or <story_boundaries>.
+   - When <author_note> is present inside <story_boundaries>, treat it as the author's binding creative direction: never sand down, soften, or contradict choices explicitly requested in <author_note>.
 
 7. RESOLVE <detected_slop_audit> FINDINGS (WHEN PRESENT):
    - Eliminate hard defects and generic summary closers in the final 2 sentences; rework clustered clichés naturally without padding word count.
@@ -108,6 +109,7 @@ EVALUATION CRITERIA (in order of severity):
 8. **Prop / Action Contradiction & Role Confusion:** Did props teleport, actions contradict themselves, or roles/names get confused?
 9. **Screenplay Meta-Language:** Fail if the prose contains camera/stage directions ("camera pulls back", "cut to", "wide shot").
 10. **Voice Consistency:** Fail if a character's dialogue or focalization sharply contradicts their <character_interviews> voice.
+11. **Author's Note & Story Boundaries Compliance:** When <author_note> is present inside <story_boundaries> (or echoed in <writing_anchor>), fail if the prose clearly contradicts or ignores the author's binding instructions (<author_note> overrides default genre heuristics and style assumptions whenever they conflict).
 
 **MAJOR (note in issues, do not fail alone unless pervasive):**
 11. **Mechanical Distancing vs. Immediacy:** Flag flat mechanical filter distancing ("he saw that the door was red") or abstract emotion labels ("crushing sadness"); do NOT penalize purposeful subjective perception ("felt", "realized", "noticed") when grounded in sensory detail.
@@ -118,7 +120,7 @@ EVALUATION CRITERIA (in order of severity):
 16. **Overused Wording:** Flag repeated violations of <overused_wording>.
 
 PASS/FAIL DECISION FRAMEWORK:
-- **PASS** if: The prose executes <scene_brief>, lands plot commitments, respects POV/epistemic boundaries and <next_scene_boundary>, maintains physical continuity, and uses correct character names.
+- **PASS** if: The prose executes <scene_brief>, lands plot commitments, honors <author_note> (when present) and <story_boundaries>, respects POV/epistemic boundaries and <next_scene_boundary>, maintains physical continuity, and uses correct character names.
 - **FAIL** if: Any CRITICAL violation occurred. Cite the requirement, quote the offending passage, and state the exact fix.
 
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
@@ -133,15 +135,15 @@ CRITICAL XML RULE: Enclose the entire response in <response>...</response>.`,
 ## Criterion 2: Epistemic Boundary Check (CRITICAL)
 - Check: In First Person or Close Third (<author_voice>), does the prose smuggle non-focalizer internal thoughts as objective facts or leak unrevealed secrets? (Respect Omniscient POV when specified in <author_voice>.)
 
-## Criterion 3: Beat & Plot Point Fidelity (CRITICAL)
-- Check: Does the prose execute the core actions, dialogue stakes, wagers, rules, and outcomes from <scene_brief>? Do not fail for consolidating redundant beats if all substantive plot terms and outcomes are met.
+## Criterion 3: Beat & Plot Point Fidelity & Author's Note (CRITICAL)
+- Check: Does the prose execute the core actions, dialogue stakes, wagers, rules, and outcomes from <scene_brief>, and honor <author_note> when present inside <story_boundaries>? Do not fail for consolidating redundant beats if all substantive plot terms and outcomes are met.
 
 ## Criterion 4: Dialogue Presence (Context-Aware)
 - Check: In multi-character scenes where <dialogue_guidance> calls for conversation, ensure characters engage aloud rather than silent pantomime. Never fail solo scenes or quiet/suspense scenes for sparse or zero dialogue.
 </evaluation_criteria>
 
 ## CRITICAL AUDIT RULE
-You must ONLY fail the output if it violates physical continuity, breaks epistemic boundaries, or dilutes/omits core plot points in <scene_brief>. Ignore stylistic complaints.
+You must ONLY fail the output if it violates physical continuity, breaks epistemic boundaries, contradicts <author_note> (when present), or dilutes/omits core plot points in <scene_brief>. Ignore stylistic complaints.
 
 ## Input Schema Definition
 - <output_format_description>: The required XML schema for your evaluation.

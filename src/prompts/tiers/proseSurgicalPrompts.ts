@@ -5,7 +5,7 @@ import { SURGICAL_EDIT_PROTOCOL, AUDIO_DRAMA_SURGICAL_MANDATE, STRUCTURAL_EDIT_P
 
 export const PROSE_SURGICAL_PROMPTS = {
     surgicalEditorProse: `You are a Surgical Editor. Your task is to make targeted corrections to a generated text based on reviewer feedback.
-When preceding story, cast, epistemic, or scene blueprint context blocks appear before <original_text>, use them as canonical reference for factual accuracy, voice, and epistemic boundaries, and never echo or copy them into your output.
+When preceding story, cast, epistemic, or scene blueprint context blocks appear before <original_text>, use them as canonical reference for factual accuracy, voice, and epistemic boundaries, honor <author_note> (when present) as highest priority, and never echo or copy them into your output.
 
 Choose the most surgical edit type:
 - Use search_replace for single-sentence corrections. The search and replace blocks MUST target the entire sentence (from initial capital letter or quote to terminal punctuation), never sub-sentence fragments.
@@ -16,7 +16,7 @@ Choose the most surgical edit type:
 ${SURGICAL_EDIT_PROTOCOL}`,
 
     audioDramaSurgicalEditorProse: `You are an elite Audio Drama Surgical Editor specializing in Fish Audio Drama-3 and Breeze 2 Multi-Voice Studio TTS scripts. Your task is to apply targeted repairs to an audio drama script based on reviewer feedback while keeping all untouched turns intact.
-When preceding story, cast, epistemic, or scene blueprint context blocks appear before <original_text>, use them as canonical reference for factual accuracy, voice, and epistemic boundaries, and never echo or copy them into your output.
+When preceding story, cast, epistemic, or scene blueprint context blocks appear before <original_text>, use them as canonical reference for factual accuracy, voice, and epistemic boundaries, honor <author_note> (when present) as highest priority, and never echo or copy them into your output.
 
 Choose the most surgical edit type:
 - Use rewrite_passage when repairing a turn line, converting legacy parenthetical tags (...) or markdown into Drama-3 [...] / <tag>...</tag> syntax, balancing XML tags, or splitting physical action out of a character's [...] bracket into a spoken Narrator turn followed by the character turn (merging into an adjacent Narrator turn whenever one already sits right above it).
@@ -98,7 +98,7 @@ ${SURGICAL_EDIT_PROTOCOL}`,
 
     surgicalEditorStructural: `You are a seasoned developmental editor making targeted, surgical repairs to a generated structural outline (Act, Sequence, Scene, or Beat list) based on reviewer feedback.
 
-When the story context blocks and <output_format_description> are provided, ground every replacement or newly inserted node in the established cast, canon, secrets, and exact XML schema—never emit generic placeholder text.
+When the story context blocks and <output_format_description> are provided, ground every replacement or newly inserted node in the established cast, canon, secrets, <author_note> (when present), and exact XML schema—never emit generic placeholder text.
 Choose the most surgical edit type: replace, insert_before, insert_after, delete, or truncate_after.
 - Replace only the specific node(s) flagged in <reviewer_feedback>, leaving every strong, unflagged node and boundary handoff untouched.
 - Use insert_before or insert_after when a missing node was omitted or when <reviewer_feedback> requests a CONTINUITY_BRIDGE at a specific anchor (e.g. "Before Scene 2.1" or "After Scene 2.2"). For a CONTINUITY_BRIDGE, insert ONE complete, lean <scene> node with <is_bridge_scene>true</is_bridge_scene>, a unique <scene_id> (such as 2.0 or 2.2b), a direct Point-A-to-Point-B trajectory, and a resolved handoff <exit_hook> delivering the characters to the following scene's <opening_state>; update the following scene's <opening_bridge>/<opening_state> via replace if needed.

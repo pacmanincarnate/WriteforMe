@@ -102,9 +102,9 @@ Pacing & Craft: ${genreRules}${genreExtra ? `\n${genreExtra}` : ''}
     const dialXml = contentDialXml(storyToUse.content_dial).trim();
 
     const boundaryParts: string[] = [];
-    if (avoidCombined) boundaryParts.push(`<avoid>\n${avoidCombined}\n</avoid>`);
     if (authorNoteText) boundaryParts.push(`<author_note>\n${authorNoteText}\n</author_note>`);
     if (dialXml) boundaryParts.push(dialXml);
+    if (avoidCombined) boundaryParts.push(`<avoid>\n${avoidCombined}\n</avoid>`);
 
     const storyBoundariesXml =
         boundaryParts.length > 0 ? `<story_boundaries>\n${boundaryParts.join('\n')}\n</story_boundaries>` : '';

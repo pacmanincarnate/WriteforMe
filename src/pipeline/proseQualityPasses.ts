@@ -162,7 +162,11 @@ Preserve all story decisions, character actions, tone adjustments, and additions
 `
         : ''
 }
-Refine and elevate this scene draft while honoring <author_voice> and preserving ALL plot events. The polished scene MUST remain close to the draft length (target envelope: ${minAllowedWords.toLocaleString()} to ${maxAllowedWords.toLocaleString()} words; baseline: ~${draftWordCount.toLocaleString()} words). Return ONLY the polished prose enclosed within <polished_prose> and </polished_prose> tags.
+${
+    asString(storyToUse.author_note).trim()
+        ? `\nAuthor's Priority Mandate (preserve and honor): ${asString(storyToUse.author_note).replace(/\s+/g, ' ').trim()}\n`
+        : ''
+}Refine and elevate this scene draft while honoring <author_voice>, <story_boundaries> (especially <author_note> when present), and preserving ALL plot events. The polished scene MUST remain close to the draft length (target envelope: ${minAllowedWords.toLocaleString()} to ${maxAllowedWords.toLocaleString()} words; baseline: ~${draftWordCount.toLocaleString()} words). Return ONLY the polished prose enclosed within <polished_prose> and </polished_prose> tags.
 `;
             const polishOutput = await ctx.callAI(
                 polishPrompt,
