@@ -178,7 +178,7 @@ function pickSubGenre(
 ): SubGenreEntry {
     const guide = PREMISE_GUIDE[genre];
     const allowedRel = new Set(
-        guide.rel.filter((rel) => !(isRestrained && PREMISE_ADULT_GENRES.has(rel)))
+        guide.rel.filter((rel) => isUnflinching || !PREMISE_ADULT_GENRES.has(rel))
     );
     const wantsCross = rng() < 0.1 && allowedRel.size > 0;
     const basePool = SUB_GENRES.filter((s) =>

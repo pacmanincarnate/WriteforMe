@@ -49,6 +49,13 @@ describe('premiseGenerator', () => {
                 expect(PREMISE_EXTREME_SUBGENRES.has(idea.subGenre)).toBe(false);
             }
         }
+        // Romance lists Erotica as a related genre, but default rolls must not cross-blend into it.
+        const romanceIdeas = Array.from({ length: 40 }, () =>
+            dealStoryPremises(6, { genre: 'Romance' })
+        ).flat();
+        for (const idea of romanceIdeas) {
+            expect(idea.subGenreParent).not.toBe('Erotica');
+        }
     });
 
     it('respects restrained and unflinching content presets', () => {
