@@ -50,3 +50,4 @@ export * from './form';
 export * from './formChoice';
 export * from './formEdit';
 export * from './formPrompt';
+export * from './premiseGenerator';

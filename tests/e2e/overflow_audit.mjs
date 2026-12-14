@@ -74,7 +74,7 @@ function openFirstSequence() {
  */
 const SCREENS = [
     { view: 'library' },
-    { view: 'setup', open: '[data-testid="story-form-trigger"]' },
+    { view: 'setup', open: ['[data-testid="story-form-trigger"]', '[data-testid="story-idea-trigger"]'] },
     { view: 'dashboard', open: '[data-testid="export-menu-trigger"]' },
     { view: 'cast' },
     { view: 'relationships' },
@@ -233,9 +233,12 @@ async function auditViewport(browser, baseUrl, viewport, opts) {
         });
         if (unfolded) await audit(`${screen.view} / unfolded`);
         if (screen.open) {
-            await page.locator(screen.open).first().click();
-            await audit(`${screen.view} / menu`);
-            await page.keyboard.press('Escape');
+            const openers = Array.isArray(screen.open) ? screen.open : [screen.open];
+            for (const [idx, selector] of openers.entries()) {
+                await page.locator(selector).first().click();
+                await audit(`${screen.view} / menu${openers.length > 1 ? ` ${idx + 1}` : ''}`);
+                await page.keyboard.press('Escape');
+            }
         }
         if (!screen.each) continue;
         const count = await page.locator(screen.each).count();

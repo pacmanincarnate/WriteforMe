@@ -56,10 +56,10 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
         setMatrixView, setRagTestQuery, setSelectedRel
     } = props.pipelineDomain;
     const {
-        archetypeOptions, bannedPhrases, inputAuthorNote, inputBookType, inputConcept, inputContentPreset,
+        bannedPhrases, inputAuthorNote, inputBookType, inputConcept, inputContentPreset,
         inputCustomWords, inputSerial, inputSerialRotation, inputSeriesOpener, inputSeriesTitle, inputStoryForm,
         inputTitle, inputWritingMode, isInspectorMode, logFilter, openEditModal, openFormModal,
-        openLogDetailModal, promptLog, requestConfirm, selectedScene, selectedSequence, setArchetypeOptions,
+        openLogDetailModal, promptLog, requestConfirm, selectedScene, selectedSequence,
         setInputAuthorNote, setInputBookType, setInputConcept, setInputContentPreset, setInputCustomWords,
         setInputSerial, setInputSerialRotation, setInputSeriesOpener, setInputSeriesTitle, setInputStoryForm,
         setInputTitle, setInputWritingMode, setLogFilter, setPromptLog, setView, showToast, slopConfig, theme,
@@ -102,8 +102,6 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset} inputStoryForm={inputStoryForm} setInputStoryForm={setInputStoryForm}
                     inputWritingMode={inputWritingMode}
                     setInputWritingMode={handOff(setInputWritingMode)}
-                    archetypeOptions={archetypeOptions}
-                    setArchetypeOptions={setArchetypeOptions}
                     importedLoreFiles={importedLoreFiles}
                     importingLore={importingLore}
                     isDraggingSetupLore={isDraggingSetupLore}

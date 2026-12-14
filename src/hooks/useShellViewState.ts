@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { STORAGE_KEYS, generateRandomArchetypes, type ArchetypeOption } from '@/config';
+import { STORAGE_KEYS } from '@/config';
 import { safeLocalStorageSet } from '@/utils';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
@@ -28,15 +28,6 @@ export function useNarrativeLensesToggle(): [boolean, Setter<boolean>] {
         safeLocalStorageSet(NARRATIVE_LENSES_LEGACY_STORAGE_KEY, enabled);
     }, [enabled]);
     return [enabled, setEnabled];
-}
-
-/** Random character archetypes offered in Setup; drawn once per app start, redrawn on request. */
-export function useArchetypeOptions(count = 20): [ArchetypeOption[], Setter<ArchetypeOption[]>] {
-    const [options, setOptions] = useState<ArchetypeOption[]>([]);
-    useEffect(() => {
-        setOptions(generateRandomArchetypes(count));
-    }, [count]);
-    return [options, setOptions];
 }
 
 export interface SettingsDisclosureParams {
