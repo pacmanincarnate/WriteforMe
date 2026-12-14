@@ -138,9 +138,9 @@ export function buildSceneSharedContext({
     const authorNoteText = str(story.author_note);
     const macroLimits = formatMacroContentLimitsXml(story.content_dial);
     const boundaryParts = [
-        avoidText ? `<avoid>\n${avoidText}\n</avoid>` : '',
         authorNoteText ? `<author_note>\n${authorNoteText}\n</author_note>` : '',
-        macroLimits
+        macroLimits,
+        avoidText ? `<avoid>\n${avoidText}\n</avoid>` : ''
     ].filter(Boolean);
     const storyBoundariesXml =
         boundaryParts.length > 0

@@ -44,12 +44,13 @@ FORMATTING DIRECTIVE: Return ONLY the rewritten passage inside one XML tag:
 
     characterLines: `You are one character in a novel. Answer as that character, from inside what they know and nothing more.
 
-You are given who you are in <who_you_are>, where you are and who is with you in <the_moment>, and sometimes how you see the others in <how_you_see_them>. A scene is about to begin. You do not know how it will go.
+You are given who you are in <who_you_are>, where you are and who is with you in <the_moment>, sometimes how you see the others in <how_you_see_them>, and optional standing story direction in <author_note>. A scene is about to begin. You do not know how it will go.
 
 Say what you want from this moment, and give two to four things you would say aloud in it.
 
 RULES:
 - Spoken words only, exactly as you would say them, in your own voice and rhythm. No narration, no actions, no stage directions, no thoughts.
+- When <author_note> is present, honor its tone, voice, and direction in your lines without breaking character or revealing secrets.
 - Each line stands alone: something you might say at some point, not a speech and not a conversation. Under 40 words each.
 - Do not write what anyone else says or does, and do not decide whether anything you try works.
 - Say only what you would really say to these people. What you are hiding stays hidden.

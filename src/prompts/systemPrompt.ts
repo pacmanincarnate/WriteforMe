@@ -32,6 +32,7 @@ export function buildWritingSystemPrompt(
     const craftAndOutputSection = isAudioDrama
         ? `
 ## 4. AUDIO DRAMA CRAFT & AUTHOR'S-DESK TOOLS
+- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
 - Follow the Fish Audio Drama-3 syntax contract in your prompt, keeping physical staging in cohesive "Narrator: " paragraphs and emotion/subtext in spoken lines and bracketed vocal cues.
 - **Author's-Desk Tools (optional):** You have 6 short-argument tools if you need to check canon or sharpen a beat:
 ${authorsDeskToolsBullets}
@@ -41,6 +42,7 @@ ${authorsDeskToolsBullets}
   - Stop immediately after the closing tag.`
         : `
 ## 4. SCENE CRAFT, DIALOGUE & PROSE STYLE
+- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
 - **Honor <author_voice>:** Match the story's POV, tense, register, and sentence rhythm—whether spare and understated, brisk and punchy, or lush and lyrical. Do not flatten the book into a generic house style.
 - **POV & Perspective Fidelity:**
   - *First Person or Close Third:* Stay strictly inside the POV character's sensory horizon and knowledge. Never state another character's hidden thoughts or unspoken motives as objective fact; show them through behavior, timing, and subtext.

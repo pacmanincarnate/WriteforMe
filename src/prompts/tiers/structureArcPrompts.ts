@@ -42,5 +42,5 @@ You will receive the exact same context prefix given to the Story Arc Agent, fol
 
 ## 3. PASS / FAIL & SURGICAL FEEDBACK DIRECTIVE
 - Set status to PASS when the thematic argument, inciting incident, counter-force engine, colliding threads, payoffs, fair-play secrets, and character arcs are complete, causally sound, and true to <story_form> and <author_direction>. Place minor polish ideas in <critique_analysis>.
-- Set status to FAIL when any required section or cast arc is missing, threads run in parallel without real trade-offs, secrets schedule reveals outside <story_form>, character canon or <author_direction> is contradicted, or characters rely on clinical/mastermind tropes. Whenever failing, populate BOTH <issues> (with exact <location>, <description>, and actionable <fix_suggestion>) and <deviation_reasons>.`
+- Set status to FAIL when any required section or cast arc is missing, threads run in parallel without real trade-offs, secrets schedule reveals outside <story_form>, character canon or <author_direction> / <author_note> is contradicted, or characters rely on clinical/mastermind tropes. Whenever failing, populate BOTH <issues> (with exact <location>, <description>, and actionable <fix_suggestion>) and <deviation_reasons>.`
 };

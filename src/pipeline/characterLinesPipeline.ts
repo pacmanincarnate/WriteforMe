@@ -70,7 +70,8 @@ export async function gatherCharacterLines(ctx: PipelineRuntimeContext, request:
             member,
             scene: request.scene,
             others: others.map((other) => String(other.name)),
-            views
+            views,
+            authorNote: asString(request.story.author_note)
         });
         try {
             const answer = await ctx.callAI(

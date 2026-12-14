@@ -325,6 +325,7 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
 export async function recoverTier01CharacterBriefs(args: {
     ctx: PipelineRuntimeContext;
     conceptToUse: string;
+    authorNote?: string;
     heartOfTheDilemma: string;
     statusQuo: string;
     genre: string;
@@ -334,17 +335,20 @@ export async function recoverTier01CharacterBriefs(args: {
     const {
         ctx,
         conceptToUse,
+        authorNote = '',
         heartOfTheDilemma,
         statusQuo,
         genre,
         toneAtmosphere,
         seriesReturningCast
     } = args;
+    const trimmedAuthorNote = authorNote.trim();
+    const authorNoteBlock = trimmedAuthorNote ? `\n<author_note>\n${trimmedAuthorNote}\n</author_note>` : '';
     const returningBlock =
         seriesReturningCast.length > 0
             ? `\n<returning_cast>\n${seriesReturningCast.map((r) => `- ${r.name}`).join('\n')}\n</returning_cast>`
             : '';
-    const recoveryPrompt = `<concept>${conceptToUse}</concept>
+    const recoveryPrompt = `<concept>${conceptToUse}</concept>${authorNoteBlock}
 ${genre ? `<genre>${genre}</genre>\n` : ''}${toneAtmosphere ? `<tone>${toneAtmosphere}</tone>\n` : ''}${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}${statusQuo ? `<status_quo>${statusQuo}</status_quo>\n` : ''}${returningBlock}
 
 Your previous Conceptual Development response omitted the core ensemble. Output ONLY <response><character_briefs>...</character_briefs><relationship_matrix>...</relationship_matrix></response> with 3–4 named characters (MAIN_CHARACTER C1, THE_CHALLENGER C2, THE_COMFORTER C3, optional THE_WARNING C4) grounded in <concept> and <status_quo>. Every <name> must be a real character name from the story, never a genre label or city name.`;

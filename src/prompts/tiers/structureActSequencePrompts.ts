@@ -62,7 +62,7 @@ You will receive the exact same story context given to the Act Agent (<overall_s
 
 ## 3. PASS / FAIL & SURGICAL FEEDBACK DIRECTIVE
 - Set status to PASS when all acts are structurally complete, causally tight, true to canon and tone, free of premature secret spoilers, and rich enough for the Sequence Agent to build directly from them. Place minor polish suggestions inside <critique_analysis> without failing a strong outline.
-- Set status to FAIL when any act is missing or incomplete, omits required headings/knots/setups-payoffs/handoff thread positions, leaks an unrevealed secret before its target act, relies on passive/coincidental turns or parallel non-colliding threads, contradicts canon/<story_form>/<story_destination>/<author_direction>/<series_planning>, or violates tone/premise fidelity.
+- Set status to FAIL when any act is missing or incomplete, omits required headings/knots/setups-payoffs/handoff thread positions, leaks an unrevealed secret before its target act, relies on passive/coincidental turns or parallel non-colliding threads, contradicts canon/<story_form>/<story_destination>/<author_direction>/<author_note>/<series_planning>, or violates tone/premise fidelity.
 - Whenever failing, populate BOTH <issues> (each naming the exact <location>, e.g. "Act 2", a concrete <description>, and an actionable <fix_suggestion>) and <deviation_reasons> so the Surgical Editor can repair only the affected act(s) cleanly.`,
 
     sequenceCompressorAgent: `You are the Sequence Summary Compressor. Your task is to synthesize a completed sequence's drafted scene events into a tight, high-density narrative summary for the novel's rolling "Story So Far" memory.
@@ -168,6 +168,6 @@ You will receive the same context blocks given to the Sequence Agent (<overall_s
 
 ## 3. PASS / FAIL & SURGICAL FEEDBACK DIRECTIVE
 - Set status to PASS when the sequences fulfill their parent acts, follow the form and scale, preserve secret discipline and fair-play payoffs, weave threads with real cross-pressure, and maintain airtight spatial/causal handoffs. Place minor polish notes inside <critique_analysis> without failing a strong outline.
-- Set status to FAIL when any requested sequence is missing or incomplete, omits required tags or narrative overview <description>, drops parent act knots/setups/PNR, leaks an unrevealed secret before its reveal sequence, relies on passive/episodic drift or parallel non-colliding threads, violates <story_boundaries>/<story_form>/<sequence_spine>/<series_planning>, or breaks spatial/causal handoffs and anti-preemption boundaries.
+- Set status to FAIL when any requested sequence is missing or incomplete, omits required tags or narrative overview <description>, drops parent act knots/setups/PNR, leaks an unrevealed secret before its reveal sequence, relies on passive/episodic drift or parallel non-colliding threads, violates <story_boundaries>/<author_note>/<story_form>/<sequence_spine>/<series_planning>, or breaks spatial/causal handoffs and anti-preemption boundaries.
 - Whenever failing, populate BOTH <issues> (each naming the exact <location>, e.g. "Sequence 4", a concrete <description>, and an actionable <fix_suggestion>) and <deviation_reasons> so the Surgical Editor can repair only the affected sequence(s) cleanly.`
 };

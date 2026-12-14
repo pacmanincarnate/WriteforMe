@@ -207,6 +207,7 @@ EVALUATION CRITERIA (in order of severity):
 6. **Directing Quality & Integrity Check:** Are Narrator lines polluted with [...] cues or traditional dialogue attributions (e.g., "he yelled")? Do character turns suffer from genuinely contradictory directions, OR is emotionally pivotal dialogue flatly under-directed with bare 1-word labels ([sad], [angry])? NOTE: Layering a causal sound/pause with a following cue (e.g., [pause] [slow, deadly serious]), adding listener context, adding mid-line pivots, and pairing [...] with targeted XML word tags are authentic Drama-3 directing techniques and should be AFFIRMED, never penalized. Only fail formatting integrity here if you find MORE THAN TWO improper Narrator pollutions, unsupported XML tags, legacy parentheticals, or redundant dialogue attributions.
 7. **Continuity Break & Name Confusion:** Does the script contradict physical facts established earlier in the scene (character positions, held items, injuries) or misname characters?
 8. **Epistemic Boundary Violation:** Did the script (via the Narrator) state unobservable internal thoughts or motives of non-focal characters as objective facts?
+9. **Author's Note & Story Boundaries Compliance:** When <author_note> is present inside <story_boundaries>, fail if the script clearly contradicts or ignores the author's binding instructions (<author_note> overrides default conventions whenever they conflict).
 
 <advisory_polish_guidance>
 Dialogue-First Balance & Single-Chunk Narration (Non-Blocking Polish):
@@ -216,7 +217,7 @@ Dialogue-First Balance & Single-Chunk Narration (Non-Blocking Polish):
 
 PASS/FAIL DECISION FRAMEWORK:
 - **PASS** if: The script faithfully executes the choreography, preserves all specific dialogue stakes/plot terms, strictly adheres to Fish Audio Drama-3 formatting (Speaker/Narrator prefixes, no unvoiced standalone stage directions or SFX brackets, zero physical blocking hidden inside [...], zero legacy parenthetical vocal tags, balanced XML tags restricted to the exact 7 supported tags), maintains physical continuity, and uses intentional Drama-3 directing with 2 or fewer minor formatting warnings.
-- **FAIL** if: Any CRITICAL violation occurred (plot fidelity failure, formatting breakdown, speaker attribution failure, physical blocking/props inside [...], unsupported/unclosed XML tags, legacy parenthetical tags, >2 improper cue/attribution errors, or physical continuity breaks).
+- **FAIL** if: Any CRITICAL violation occurred (plot fidelity failure, <author_note> violation, formatting breakdown, speaker attribution failure, physical blocking/props inside [...], unsupported/unclosed XML tags, legacy parenthetical tags, >2 improper cue/attribution errors, or physical continuity breaks).
 
 Structure your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.`

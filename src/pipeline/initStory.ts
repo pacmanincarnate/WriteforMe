@@ -155,6 +155,7 @@ export async function initStory(
             const recoveryOutput = await recoverTier01CharacterBriefs({
                 ctx,
                 conceptToUse,
+                authorNote: authorNoteToUse,
                 heartOfTheDilemma,
                 statusQuo,
                 genre,

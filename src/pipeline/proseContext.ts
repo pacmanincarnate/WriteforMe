@@ -398,12 +398,16 @@ ${resolvedLensPrompt}
         sceneStyleXml && narrativeModeObj
             ? String(narrativeModeObj.name || activeModeId).trim()
             : '';
+    const authorNoteEcho = storyToUse.author_note
+        ? String(storyToUse.author_note).replace(/\s+/g, ' ').trim()
+        : '';
     const anchorLines = [
         `POV & Tense: ${voiceBlocks.povLabel} · ${voiceBlocks.tenseLabel}`,
         `Voice & Rhythm: ${voiceBlocks.voiceSummary} — ${voiceBlocks.syntacticRhythm}`,
         activeLensName ? `Active Scene Style: ${activeLensName}` : '',
         `Target Scene: Scene ${scene.number || `${seqObj.number || 1}.${s + 1}`} ("${scene.title || ''}")`,
         lengthMandateBlock.trim() ? lengthMandateBlock.trim() : '',
+        authorNoteEcho ? `Author's Priority Mandate (overrides defaults): ${authorNoteEcho}` : '',
         'Craft Priority: Stay inside the scene, honor each character’s voice, and let subtext carry the weight.'
     ].filter(Boolean);
     const writingAnchorXml = `<writing_anchor>\n${anchorLines.join('\n')}\n</writing_anchor>`;
