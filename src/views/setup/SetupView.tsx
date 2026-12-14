@@ -292,7 +292,8 @@ export function SetupView({
             <StoryIdeaPicker
                 writingMode={inputWritingMode}
                 contentPreset={inputContentPreset}
-                onPick={({ concept, authorNote }) => {
+                onPick={({ title, concept, authorNote }) => {
+                    setInputTitle(title);
                     setInputConcept(concept);
                     setInputAuthorNote(authorNote);
                 }}
@@ -308,7 +309,8 @@ export function SetupView({
             <StoryIdeaPicker
                 writingMode={inputWritingMode}
                 contentPreset={inputContentPreset}
-                onPick={({ concept, authorNote }) => {
+                onPick={({ title, concept, authorNote }) => {
+                    setInputTitle(title);
                     setInputConcept(concept);
                     setInputAuthorNote(authorNote);
                 }}

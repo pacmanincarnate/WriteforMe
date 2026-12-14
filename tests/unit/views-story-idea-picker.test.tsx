@@ -11,7 +11,7 @@ let host: HTMLDivElement | null = null;
 function mount(props: {
     writingMode?: string;
     contentPreset?: string;
-    onPick?: (pick: { concept: string; authorNote: string }) => void;
+    onPick?: (pick: { title: string; concept: string; authorNote: string }) => void;
 }) {
     host = document.createElement('div');
     document.body.appendChild(host);
@@ -70,9 +70,11 @@ describe('StoryIdeaPicker', () => {
         click(cards()[0]);
         expect(onPick).toHaveBeenCalledTimes(1);
         const pick = (onPick as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+            title: string;
             concept: string;
             authorNote: string;
         };
+        expect(pick.title.length).toBeGreaterThan(2);
         expect(pick.concept.length).toBeGreaterThan(20);
         expect(pick.authorNote).toContain('Authorial Voice:');
         expect(pick.authorNote).toContain('Narrative Lens:');

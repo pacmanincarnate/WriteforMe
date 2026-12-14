@@ -97,6 +97,7 @@ describe('Phase 5D: Extracted core Studio views', () => {
         act(() => {
             firstCard.click();
         });
+        expect(setInputTitle).toHaveBeenCalledTimes(1);
         expect(setInputConcept).toHaveBeenCalledTimes(1);
         expect(setInputAuthorNote).toHaveBeenCalledTimes(1);
 

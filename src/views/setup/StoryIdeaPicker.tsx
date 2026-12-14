@@ -23,7 +23,7 @@ import {
 export interface StoryIdeaPickerProps {
     writingMode: string;
     contentPreset?: string;
-    onPick: (pick: { concept: string; authorNote: string }) => void;
+    onPick: (pick: { title: string; concept: string; authorNote: string }) => void;
 }
 
 const IDEAS_PER_DEAL = 6;
@@ -116,6 +116,7 @@ export function StoryIdeaPicker({ writingMode, contentPreset, onPick }: StoryIde
                                     data-testid="story-idea-card"
                                     onClick={() => {
                                         onPick({
+                                            title: idea.title,
                                             concept: idea.conceptText,
                                             authorNote: idea.authorNoteText
                                         });
@@ -133,7 +134,14 @@ export function StoryIdeaPicker({ writingMode, contentPreset, onPick }: StoryIde
                                         </span>
                                     </div>
 
-                                    <p className="font-serif text-base font-semibold text-ink-900 leading-snug text-pretty break-words">
+                                    <h3
+                                        data-testid="story-idea-title"
+                                        className="font-serif text-lg font-bold text-ink-900 leading-snug break-words"
+                                    >
+                                        {idea.title}
+                                    </h3>
+
+                                    <p className="text-sm text-ink-700 leading-relaxed text-pretty break-words">
                                         {idea.conceptText}
                                     </p>
 
