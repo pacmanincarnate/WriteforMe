@@ -91,7 +91,9 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                 const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
                 const turnNotice = isFinalTurnNext
                     ? `Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
-                    : undefined;
+                    : state.currentTurn === maxTurns - 2 && state.draftCount === 0
+                      ? `Turn ${state.currentTurn} of ${maxTurns}. You have not drafted prose yet — begin drafting soon inside <draft_prose>...</draft_prose> or <prose_text>...</prose_text>.`
+                      : undefined;
                 const toolPayload: Record<string, unknown> = {
                     ...toolRes,
                     ...(turnNotice ? { _turn_notice: turnNotice } : {}),

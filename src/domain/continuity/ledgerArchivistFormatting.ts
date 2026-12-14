@@ -7,6 +7,7 @@
 import type { CastMember } from '@/types';
 import { tokenMatch } from '@/utils';
 import { isLegacyValenceEntry } from '@/domain/story';
+import { textTellsSecret } from './secretScrub';
 import type { FactPersistence } from './ledgerTypes';
 import type { ContinuityStoryState } from './ledgerTypes';
 
@@ -80,6 +81,24 @@ export function formatCanonicalWorldFactsForArchivist(
         .map((c) => (typeof c === 'string' ? c : c?.name || ''))
         .map((n) => n.trim().toLowerCase())
         .filter(Boolean);
+    const allCastNames = Array.from(
+        new Set([
+            ...castNames,
+            ...(Array.isArray(storyState.cast)
+                ? storyState.cast.map((c) => String(c?.name || '').trim()).filter(Boolean)
+                : [])
+        ])
+    );
+    const unrevealedSecrets = (
+        Array.isArray((storyState as Record<string, unknown>).secret_vault)
+            ? ((storyState as Record<string, unknown>).secret_vault as Array<Record<string, unknown>>)
+            : []
+    ).filter(
+        (sec) =>
+            sec &&
+            String(sec.status || '').toLowerCase() !== 'revealed' &&
+            String(sec.truth || '').trim().length > 5
+    );
     const settingClean = (settingText || '').trim().toLowerCase();
 
     const relevantLore: Array<{ topic: string; detail: string }> = [];
@@ -90,6 +109,13 @@ export function formatCanonicalWorldFactsForArchivist(
         const topic = String((rawLore as { topic?: unknown }).topic || '').trim();
         const detail = String((rawLore as { detail?: unknown }).detail || '').trim();
         if (!topic || !detail) continue;
+        if (
+            unrevealedSecrets.some((sec) =>
+                textTellsSecret(`${topic}: ${detail}`, String(sec.truth || ''), allCastNames)
+            )
+        ) {
+            continue;
+        }
 
         const combined = `${topic} ${detail}`.toLowerCase();
         const matchesCast = castNames.some((n) => combined.includes(n) || tokenMatch(combined, n));

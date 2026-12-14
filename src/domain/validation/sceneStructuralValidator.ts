@@ -10,6 +10,7 @@ import {
     formOf,
     formSequenceCount,
     getRevealSeq,
+    isCollectiveOrBackgroundName,
     matchesSecretReference,
     resolveCharacter,
     sceneStagesSecretReveal
@@ -193,7 +194,7 @@ export function validateSceneStructuralOutput({
 
             for (const cid of presentList) {
                 const cleanCid = String(cid || '').trim();
-                if (!cleanCid) continue;
+                if (!cleanCid || isCollectiveOrBackgroundName(cleanCid)) continue;
                 const cleanCidLower = cleanCid.toLowerCase();
 
                 const resolved = resolveCharacter(cleanCid, allCastForValidation);
@@ -208,12 +209,9 @@ export function validateSceneStructuralOutput({
                         !cleanCid.startsWith('null') &&
                         !cleanCid.startsWith('undefined')
                     ) {
-                        const newChar = ensureCharacter(
-                            cleanCid,
-                            context.cast || allCastForValidation
-                        );
+                        // Validate against a local copy so pre-review validation never mutates context.cast / <cast_roster> cache prefix.
+                        const newChar = ensureCharacter(cleanCid, allCastForValidation);
                         if (newChar) {
-                            allCastForValidation.push(newChar);
                             validCast.add(cleanCidLower);
                             validCastNames.push(cleanCidLower);
                             continue;

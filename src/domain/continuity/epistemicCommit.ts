@@ -21,6 +21,7 @@ import {
     rollbackEpistemicStateForScene
 } from './epistemicGraphTransitions';
 import { runEpistemicSleepCycle } from './epistemicSleepCycle';
+import { textTellsSecret } from './secretScrub';
 import type {
     EpistemicBeliefEdge,
     EpistemicCallAIFn,
@@ -66,9 +67,18 @@ export async function commitEpistemicSceneDeltas(
         ? (storyState.secret_vault as Array<Record<string, unknown>>)
         : [];
 
+    const revealedSecretIdsInScene = new Set<string>();
+    const castNames = Array.isArray(storyState.cast)
+        ? storyState.cast.map((c) => String(c?.name || '').trim()).filter(Boolean)
+        : [];
+
     for (const t of activeTransitions) {
         const holderId = resolveEntityId(t.holder_id || scene.pov_character || 'Protagonist', storyState.cast);
-        let matchedProp = resolvePropositionMatch(t.proposition_id || t.new_claim_text, graph);
+        let matchedProp = resolvePropositionMatch(
+            t.proposition_id || t.new_claim_text,
+            graph,
+            vaultList
+        );
 
         // Cross-character root-lie / truth-needed guard: never bind one character's private core lie/truth to another character.
         if (
@@ -197,7 +207,99 @@ export async function commitEpistemicSceneDeltas(
                 const revealSeq = getRevealSeq(vaultSec, storyForm);
                 if (!heldForLater && currentSeqNum >= revealSeq) {
                     vaultSec.status = 'revealed';
+                    revealedSecretIdsInScene.add(matchedProp.secret_id);
                 }
+            }
+        }
+    }
+
+    // Reconcile scheduled SECRET_TRUTH deltas and ensure POV witnesses of an on-page reveal gain BELIEVES_TRUE.
+    const transitionTextBlob = activeTransitions
+        .map((t) => `${String(t.new_claim_text || '')} ${String(t.evidence_summary || '')}`)
+        .join('\n');
+    for (const d of scheduledDeltas) {
+        const op = String(d.operation || '').toUpperCase();
+        const toStance = String(d.to_stance || '');
+        if (op !== 'ACQUIRE' && toStance !== 'BELIEVES_TRUE') continue;
+        const secretProp = resolvePropositionMatch(
+            d.proposition_id || d.proposition,
+            graph,
+            vaultList
+        );
+        if (!secretProp || !secretProp.secret_id) continue;
+        const vaultSec = vaultList.find((s) => s && String(s.id || '') === secretProp.secret_id);
+        if (!vaultSec) continue;
+        const heldForLater = isHiddenThisBook(
+            vaultSec as Parameters<typeof isHiddenThisBook>[0],
+            storyState as Parameters<typeof isHiddenThisBook>[1]
+        );
+        const revealSeq = getRevealSeq(vaultSec, storyForm);
+        if (heldForLater || currentSeqNum < revealSeq) continue;
+
+        const alreadyRevealed = String(vaultSec.status || '').toLowerCase() === 'revealed';
+        const transitionTellsIt =
+            transitionTextBlob.trim().length > 0 &&
+            textTellsSecret(transitionTextBlob, String(vaultSec.truth || ''), castNames);
+        if (!alreadyRevealed && !transitionTellsIt) continue;
+
+        vaultSec.status = 'revealed';
+        archiveRevealedSecretBeliefs(graph, secretProp.secret_id, sceneCoord);
+        revealedSecretIdsInScene.add(secretProp.secret_id);
+
+        const targetHolderId = resolveEntityId(
+            d.holder || scene.pov_character || 'Protagonist',
+            storyState.cast
+        );
+        const hasActiveBelief = graph.holds_belief_edges.some(
+            (e) =>
+                e.holder_id === targetHolderId &&
+                e.proposition_id === secretProp.id &&
+                e.stance === 'BELIEVES_TRUE' &&
+                isBeliefActiveAt(e, sceneCoord, storyState)
+        );
+        if (!hasActiveBelief) {
+            graph.holds_belief_edges.push({
+                id: `hb_sec_sync_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                holder_id: targetHolderId,
+                proposition_id: secretProp.id,
+                stance: 'BELIEVES_TRUE',
+                confidence: Number(d.to_confidence || 0.9),
+                source_type: 'DIRECT_OBSERVATION',
+                source_agent_id: null,
+                acquired_at_scene: sceneCoord,
+                invalidated_at_scene: null,
+                emotional_charge: 0.7
+            });
+        }
+    }
+
+    if (scene.pov_character && revealedSecretIdsInScene.size > 0) {
+        const povId = resolveEntityId(scene.pov_character, storyState.cast);
+        for (const secId of revealedSecretIdsInScene) {
+            const secretProp =
+                graph.propositions[`prop_${secId}_truth`] ||
+                Object.values(graph.propositions).find((p) => p.secret_id === secId);
+            if (!secretProp) continue;
+            const povKnows = graph.holds_belief_edges.some(
+                (e) =>
+                    e.holder_id === povId &&
+                    e.proposition_id === secretProp.id &&
+                    e.stance === 'BELIEVES_TRUE' &&
+                    isBeliefActiveAt(e, sceneCoord, storyState)
+            );
+            if (!povKnows) {
+                graph.holds_belief_edges.push({
+                    id: `hb_pov_rev_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                    holder_id: povId,
+                    proposition_id: secretProp.id,
+                    stance: 'BELIEVES_TRUE',
+                    confidence: 0.9,
+                    source_type: 'DIRECT_OBSERVATION',
+                    source_agent_id: null,
+                    acquired_at_scene: sceneCoord,
+                    invalidated_at_scene: null,
+                    emotional_charge: 0.75
+                });
             }
         }
     }

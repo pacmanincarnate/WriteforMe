@@ -33,7 +33,8 @@ export function extractArcCharacterNameCandidates(rawXml: string): string[] {
         if (val) candidates.push(val);
     }
 
-    const listTagRe = /<(known_by|hidden_from)(?:\s+[^>]*)?>([\s\S]*?)<\/\1>/gi;
+    const listTagRe =
+        /<(known_by|known_by_characters|hidden_from|concealed_from|concealed_from_characters)(?:\s+[^>]*)?>([\s\S]*?)<\/\1>/gi;
     while ((m = listTagRe.exec(raw)) !== null) {
         const items = splitCharacterNameList(m[2]);
         for (const item of items) {

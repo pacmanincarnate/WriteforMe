@@ -30,6 +30,7 @@ export * from './summaryCheck';
 export * from './directiveCastResolver';
 export * from './directivePlanBuilder';
 export * from './beatEditing';
+export * from './characterNameSanitizer';
 export * from './sceneEditing';
 export * from './customNarrativeModes';
 export * from './logDetail';
