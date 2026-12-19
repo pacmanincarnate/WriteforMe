@@ -326,4 +326,12 @@ describe('Settings, Prompts tab', () => {
         expect(button('Archivist')).toBeTruthy();
         expect(button('The Writer')).toBeUndefined();
     });
+
+    it('propagates sequenceCompressorAgent overrides to its legacy alias storySoFarAgent', () => {
+        const updated = `${DEFAULTS.sequenceCompressorAgent}\nKeep every summary tight.`;
+        const next = mustSave({}, 'sequenceCompressorAgent', updated);
+        applyPromptOverrides(next);
+        expect(PROMPTS.sequenceCompressorAgent).toBe(updated);
+        expect(PROMPTS.storySoFarAgent).toBe(updated);
+    });
 });

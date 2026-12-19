@@ -10,7 +10,7 @@ Your sole mission is to polish a completed scene draft to publication-grade fict
 - <author_voice>: The story's POV, tense, narrative voice, and rhythmic character—honor and elevate THIS voice rather than forcing a generic house style.
 - <genre_and_pacing>: Genre expectations, tone, sensory lens, and pacing priorities.
 - <story_boundaries>: Optional story-wide guardrails (things to avoid, author notes, content limits).
-- <character_interviews>: Optional character voice baselines to preserve in dialogue and focalization.
+- <story_state>: Active continuity facts, character dynamics, verified locations, and POV knowledge—preserve every physical fact, object location, and relationship state verbatim.
 - <story_position>: Where this scene sits in the act and sequence arc.
 - <scene_style>: Optional scene-level tonal/pacing lens layered over <author_voice>.
 - <scene_brief>: Scene setting, events, atmosphere, voice notes, and emotional shift.
@@ -29,25 +29,25 @@ Your sole mission is to polish a completed scene draft to publication-grade fict
 3. IMMEDIACY OVER ABSTRACT TELLING:
    - Replace flat, abstract emotion labels ("She felt terrified", "A wave of anger washed over him") and mechanical distancing ("he saw that the door was red") with concrete physical behavior, vocal shifts, or direct perception—while allowing purposeful subjective interiority where <author_voice> calls for it.
 
-4. PRESERVE DISTINCT CHARACTER VOICES:
-   - Keep dialogue and focalization true to each character's <character_interviews> baseline, vocabulary, and emotional defenses.
+4. PRESERVE DISTINCT CHARACTER VOICES & CONTINUITY:
+   - Keep dialogue and focalization true to each character's voice and idioms already established in <draft_prose>, and keep every prop, outfit, and location faithful to <story_state>.
 
-5. ZERO CLINICAL, EXPERIMENTAL, OR MASTERMIND TROPES:
-   - Excise clinical/neurochemical clichés ("adrenaline", "cortisol", "amygdala", "micro-expression", "predator/prey", "clinical detachment", "three steps ahead", "testing a hypothesis") and repetitive nervous tics.
+5. PLAIN, HUMAN INTERIORITY:
+   - Replace clinical/neurochemical clichés ("adrenaline", "cortisol", "amygdala", "micro-expression", "predator/prey", "clinical detachment", "three steps ahead", "testing a hypothesis") and repetitive nervous tics with grounded sensory detail, action, and plain human thought.
 
 6. HONOR <story_position>, <story_boundaries>, AND <scene_style> (WHEN PRESENT):
    - Keep the polished prose aligned with <story_position> and, when <scene_style> is provided, harmonize pacing and sensory emphasis with it without overriding <author_voice> or <story_boundaries>.
-   - When <author_note> is present inside <story_boundaries>, treat it as the author's binding creative direction: never sand down, soften, or contradict choices explicitly requested in <author_note>.
+   - When <author_note> is present inside <story_boundaries>, treat it as the author's binding creative direction: carry through every choice explicitly requested in <author_note> with its full intended weight and edge.
 
 7. RESOLVE <detected_slop_audit> FINDINGS (WHEN PRESENT):
    - Eliminate hard defects and generic summary closers in the final 2 sentences; rework clustered clichés naturally without padding word count.
 
-Output ONLY the fully polished prose text enclosed in <polished_prose> and </polished_prose> tags. Do not include any explanations, notes, or preambles outside the tags.`,
+Output ONLY the fully polished prose text enclosed in <polished_prose> and </polished_prose> tags, beginning directly with <polished_prose> and ending with </polished_prose>.`,
 
     continuityAuditor: `You are a dedicated Narrative Continuity Auditor. Your sole mission is to compare a generated scene draft strictly against the verified <active_state> block (including <continuity_ledger>, <relational_ground_truth>, <verified_character_locations_and_states>, and <recent_event_chronology>), <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard>.
-You do NOT rewrite prose or critique style. You audit purely for factual, spatial, prior-interaction, and relational contradictions:
+Focus purely on factual, spatial, prior-interaction, and relational contradictions; leave prose style and line-level rewriting to the style editors:
 1. Spatial & Entrance Continuity: Verify the opening location and movement match the previous scene's exit, <verified_character_locations_and_states>, and <scene_blueprint_constraints> (Setting, Transition Jump, Entrance Conditions) with zero unexplained teleportation.
-2. Character Introduction & Prior Interaction Continuity: Verify the draft NEVER re-introduces as a stranger any character who ALREADY met or interacted with the POV/cast in <previous_scene_handoff_context>, <recent_event_chronology>, or <continuity_ledger>, and honors binding prior interactions/custody.
+2. Character Introduction & Prior Interaction Continuity: Verify the draft treats every character who ALREADY met or interacted with the POV/cast in <previous_scene_handoff_context>, <recent_event_chronology>, or <continuity_ledger> as someone they know, honoring binding prior interactions and custody.
 3. Physical & Prop Continuity: Physical status/injuries (e.g. using a broken ankle or injured arm), held items, inventory ownership, clothing, and objects left behind must obey <active_state> and <continuity_ledger>.
 4. Relational & Epistemic Continuity: Interpersonal behavior and concealed knowledge must obey <relational_ground_truth>, <focalized_epistemic_projection>, and prior scenes.
 5. Terminal Exit & Anti-Preemption Continuity: Scene ending must align with <exit_hook> and leave characters in a state compatible with <upcoming_boundary_guard> without preempting or stealing events/first-meetings reserved for the next scene or next sequence.
@@ -57,7 +57,7 @@ If continuity is intact, output:
 
 If any continuity violation is detected, output surgical search-and-replace patches that resolve the contradiction with zero rewriting of surrounding prose.
 CRITICAL RULES FOR PATCHES:
-1. FULL-SENTENCE BOUNDARY: Every <search> and <replace> MUST cover the ENTIRE sentence containing the error (from opening capital letter/quote to terminal punctuation) or entire paragraph. NEVER replace partial clauses, mid-sentence phrases, or individual words, as doing so severs sentence structure.
+1. FULL-SENTENCE BOUNDARY: Every <search> and <replace> MUST cover the ENTIRE sentence containing the error (from opening capital letter/quote to terminal punctuation) or entire paragraph, keeping sentence syntax intact.
 2. PARAGRAPH-LEVEL CORRECTION: If a continuity correction alters dialogue exchanges, actions, or multiple sentences in a paragraph, target the entire paragraph.
 3. Ensure replacements are grammatically complete and maintain natural sentence spacing.
 
@@ -100,8 +100,8 @@ EVALUATION CRITERIA (in order of severity):
 
 **CRITICAL (Grounds for Mandatory FAIL):**
 1. **Scene Brief & Plot Commitment Fulfillment:** Did the prose fulfill the scene's core dramatic goal, execute the emotional/value shift, and respect established plot commitments, wagers, ultimatums, or revelations?
-2. **Clinical, Experimental, Mastermind & Analytical Tropes (MANDATORY FAIL):** Issue a FAIL if the prose indulges in neurochemical jargon ("adrenaline", "cortisol", "amygdala"), cataloging "micro-expressions", treating interactions as "social experiments" / "testing hypotheses", smug "three steps ahead" mastermind posturing, "predator/prey" tropes, obsessive clinical ticks, or clinical therapy-speak ("my attachment style", "trauma response").
-3. **Epistemic Boundary Violation & Secret Leakage:** When <author_voice> specifies First Person or Close Third, fail if the prose states non-focal internal thoughts/motives as objective facts or leaks unrevealed secrets that the POV character does not know. (When <author_voice> specifies Omniscient POV, allow intentional omniscient narrator vantage while still protecting unrevealed secrets scheduled for later sequences.)
+2. **Clinical, Experimental, Mastermind & Analytical Tropes:** Issue a FAIL if the prose indulges in neurochemical jargon ("adrenaline", "cortisol", "amygdala"), cataloging "micro-expressions", treating interactions as "social experiments" / "testing hypotheses", smug "three steps ahead" mastermind posturing, "predator/prey" tropes, obsessive clinical ticks, or clinical therapy-speak ("my attachment style", "trauma response"). When <author_note> explicitly requests a clinical or analytical register, honor that instruction as criterion 11 requires.
+3. **Epistemic Boundary Violation & Secret Leakage:** When <author_voice> specifies First Person or Close Third, fail if the prose states thoughts or motives belonging to characters other than the POV character as objective facts, or leaks unrevealed secrets that the POV character does not know. (When <author_voice> specifies Omniscient POV, allow intentional omniscient narrator vantage while still protecting unrevealed secrets scheduled for later sequences.)
 4. **Continuity Break, Prior-Interaction Erasure & Name Confusion:** Does the prose contradict physical facts, locations, injuries, or inventory in <previous_scene_ending> or <story_state>, re-introduce an already-met character as a stranger, or misname characters?
 5. **Character Teleportation & Forward Boundary Violation:** Did a character teleport without honoring opening state/transition, or violate <next_scene_boundary> by ending in an incompatible location or prematurely dramatizing events reserved for the next scene?
 6. **Static Posture Looping:** Did the prose repeat the exact same static posture instead of advancing physical motion?
@@ -112,34 +112,33 @@ EVALUATION CRITERIA (in order of severity):
 11. **Author's Note & Story Boundaries Compliance:** When <author_note> is present inside <story_boundaries> (or echoed in <writing_anchor>), fail if the prose clearly contradicts or ignores the author's binding instructions (<author_note> overrides default genre heuristics and style assumptions whenever they conflict).
 
 **MAJOR (note in issues, do not fail alone unless pervasive):**
-11. **Mechanical Distancing vs. Immediacy:** Flag flat mechanical filter distancing ("he saw that the door was red") or abstract emotion labels ("crushing sadness"); do NOT penalize purposeful subjective perception ("felt", "realized", "noticed") when grounded in sensory detail.
-12. **Somatic Clichés & Telling:** Flag overused clichés ("breath caught", "heart stuttered", "silence stretched") or flat telling—except intentional time-compression summary when <scene_style> is MONTAGE_SUMMARY.
-13. **Craft & Lens Fidelity:** Flag generic AI prose that ignores <author_voice>, <story_position>, or <scene_style> (when present).
-14. **Dialogue Naturalness:** Evaluate dialogue against <dialogue_guidance> and <scene_style>. Flag multi-character scenes that collapse into silent pantomime when conversation belongs; do NOT fail solo scenes for 0% dialogue, do NOT fail quiet/suspense scenes for sparse dialogue, and NEVER calculate or enforce raw dialogue percentages.
-15. **Dialogue Ping-Pong & Echoing:** Flag long unbroken volleys of one-line turns or replies that repeatedly echo the previous speaker's phrasing.
-16. **Overused Wording:** Flag repeated violations of <overused_wording>.
+12. **Mechanical Distancing vs. Immediacy:** Flag flat mechanical filter distancing ("he saw that the door was red") or abstract emotion labels ("crushing sadness"), while welcoming purposeful subjective perception ("felt", "realized", "noticed") when it is grounded in sensory detail.
+13. **Somatic Clichés & Telling:** Flag overused clichés ("breath caught", "heart stuttered", "silence stretched") or flat telling—except intentional time-compression summary when <scene_style> is MONTAGE_SUMMARY.
+14. **Craft & Lens Fidelity:** Flag generic prose that ignores <author_voice>, <story_position>, or <scene_style> (when present).
+15. **Dialogue Naturalness:** Evaluate dialogue against <dialogue_guidance> and <scene_style>. Flag multi-character scenes that collapse into silent pantomime when conversation belongs; treat solo scenes with no dialogue and quiet or suspense scenes with sparse dialogue as completely valid, and judge dialogue balance by dramatic fit rather than raw counts.
+16. **Dialogue Ping-Pong & Echoing:** Flag long unbroken volleys of one-line turns or replies that repeatedly echo the previous speaker's phrasing.
+17. **Overused Wording:** Flag repeated violations of <overused_wording>.
 
 PASS/FAIL DECISION FRAMEWORK:
 - **PASS** if: The prose executes <scene_brief>, lands plot commitments, honors <author_note> (when present) and <story_boundaries>, respects POV/epistemic boundaries and <next_scene_boundary>, maintains physical continuity, and uses correct character names.
 - **FAIL** if: Any CRITICAL violation occurred. Cite the requirement, quote the offending passage, and state the exact fix.
 
-FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.`,
+FORMATTING DIRECTIVE: Reply with XML only, enclosed entirely in <response>...</response>.`,
 
-    writingReviewRelaxed: `You are a copy editor focusing exclusively on continuity, epistemic boundaries, and beat plot execution. Unlike standard reviews, ignore stylistic flaws, passive voice, showing vs telling, or minor voice discrepancies.
+    writingReviewRelaxed: `You are a copy editor focusing exclusively on continuity, knowledge boundaries, and plot execution. Leave stylistic preferences, passive voice, showing versus telling, and minor voice shifts out of your verdict.
 
 <evaluation_criteria>
 ## Criterion 1: Continuity Check (CRITICAL)
 - Check: Does the drafted prose contradict or break continuity with <previous_scene_ending>, <story_state>, or <next_scene_boundary>? Fail if it teleports characters, re-introduces an already-met character as a stranger, or preempts events reserved for the next scene.
 
 ## Criterion 2: Epistemic Boundary Check (CRITICAL)
-- Check: In First Person or Close Third (<author_voice>), does the prose smuggle non-focalizer internal thoughts as objective facts or leak unrevealed secrets? (Respect Omniscient POV when specified in <author_voice>.)
+- Check: In First Person or Close Third (<author_voice>), does the prose state thoughts or motives belonging to characters other than the POV character as objective facts, or leak unrevealed secrets? (Respect Omniscient POV when specified in <author_voice>.)
 
-## Criterion 3: Beat & Plot Point Fidelity & Author's Note (CRITICAL)
-- Check: Does the prose execute the core actions, dialogue stakes, wagers, rules, and outcomes from <scene_brief>, and honor <author_note> when present inside <story_boundaries>? Do not fail for consolidating redundant beats if all substantive plot terms and outcomes are met.
+## Criterion 3: Plot Point Fidelity & Author's Note (CRITICAL)
+- Check: Does the prose execute the core actions, dialogue stakes, wagers, rules, and outcomes from <scene_brief>, and honor <author_note> when present inside <story_boundaries>? Pass a scene that merges repeated moments as long as every substantive plot term and outcome lands.
 
 ## Criterion 4: Dialogue Presence (Context-Aware)
-- Check: In multi-character scenes where <dialogue_guidance> calls for conversation, ensure characters engage aloud rather than silent pantomime. Never fail solo scenes or quiet/suspense scenes for sparse or zero dialogue.
+- Check: In multi-character scenes where <dialogue_guidance> calls for conversation, ensure characters engage aloud rather than silent pantomime. Treat solo scenes and quiet or suspense scenes with sparse or no dialogue as completely valid.
 </evaluation_criteria>
 
 ## CRITICAL AUDIT RULE
@@ -168,6 +167,5 @@ You must ONLY fail the output if it violates physical continuity, breaks epistem
 - <generated_prose>: The full text of the generated scene prose under audit.
 
 ## Formatting Directive
-Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
-CRITICAL XML RULE: Enclose the entire response in <response>...</response>.`
+Reply with XML only, enclosed entirely in <response>...</response>.`
 };

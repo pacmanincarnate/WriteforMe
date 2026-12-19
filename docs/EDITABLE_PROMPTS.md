@@ -55,8 +55,14 @@ to drop, and the edit box lists no tags.
 `applyPromptOverrides` writes the wording in use into the live registry objects, which pipeline code reads at call
 time. With no overrides the registry is byte-identical to the shipped prompts, which a unit test asserts.
 
+## How the shipped prompts are written
+
+- **Markdown for instructions, XML for data.** Prompts use Markdown headings for rules and guidelines, and XML tags only for data the app passes in and replies the app reads back. Adding wrapper tags like `<instructions>` would lock them into `requiredTagsOf()` for user overrides.
+- **Affirmative rules first.** Rules state what to do; safety rails (secret leaks, parser formats) pair any "never" with an affirmative alternative.
+- **Professional authorial language.** Prompts use clear, nuanced craft language a working author or editor would use—avoiding academic jargon and rigid percentage quotas where natural goals fit better.
+- **Frozen contracts.** XML tag names, JSON keys, `UPPER_SNAKE` tokens, bracketed markers, edit-type words, palette names, and `${...}` interpolations are pinned by `tests/unit/prompt-contracts.test.ts`. Review the snapshot diff carefully before updating it with `-u`.
+
 ## Not built
 
-- Export and import of a set of reworded prompts.
 - A diff view between your wording and a new default.
 - Per-story prompts. Overrides apply to every story.

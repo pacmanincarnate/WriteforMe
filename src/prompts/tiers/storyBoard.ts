@@ -10,10 +10,10 @@ export const STORY_BOARD_PROMPTS = {
 Rules:
 1. Keep the author's choices fixed: preserve each scene's number, title, point of view, and plot threads. Read the title as the author's instruction for what the scene delivers, and build the scene that title promises.
 2. Honor the story's voice and boundaries: calibrate stakes, emotional weight, and pacing to <story_bible_context>, <genre_classification>, <tone_and_atmosphere>, <story_boundaries>, <world_primer>, and <narrative_threads>.
-3. Fit the sequence row: follow causally from the scene before and hand over cleanly to the scene after. Never repeat what a planned scene already covers, and leave events belonging to later scenes or sequences untouched.
+3. Fit the sequence row: follow causally from the scene before and hand over cleanly to the scene after, covering new ground distinct from any planned scene and leaving events that belong to later scenes or sequences for them.
 4. Deliver the sequence: between them, the scenes must fulfill what <sequence> asks for. If <sequence> has a climax or ending hook and the last scene is yours to fill, land it there.
 5. Use only cast from <cast_roster> for point of view and named participants (minor unnamed figures may appear in events).
-6. Ensure change in every scene: state what the point-of-view character wants, what resists them in the room, and how the stakes shift by the end. Write plainly with no commentary outside the tags.
+6. Ensure change in every scene: state what the point-of-view character wants, what resists them in the room, and how the stakes shift by the end. Reply with the XML only.
 
 Return only this, with one <scene> for each scene marked fill="true":
 <scenes>
