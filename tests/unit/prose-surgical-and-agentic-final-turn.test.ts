@@ -158,8 +158,8 @@ describe('PR 1: Prose Surgical Context & Agentic Final-Turn Tool Guard', () => {
         });
 
         expect(capturedPrompts[0].trimStart().startsWith('<original_text>')).toBe(true);
-        expect(PROMPTS.surgicalEditorProse).toContain('never echo or copy');
-        expect(PROMPTS.audioDramaSurgicalEditorProse).toContain('never echo or copy');
+        expect(PROMPTS.surgicalEditorProse).toContain('output only the edits themselves');
+        expect(PROMPTS.audioDramaSurgicalEditorProse).toContain('output only the edits themselves');
     });
 
     it('swaps tool invitation for FINAL TURN directive in runDraftDiagnostics and handleDraftOrFinalText', () => {

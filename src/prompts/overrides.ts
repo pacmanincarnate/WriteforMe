@@ -88,7 +88,10 @@ const ALIASES: Record<string, string[]> = {
     actAgent: ['actDivisionPlanner'],
     sequenceAgent: ['sequencePlanner'],
     scenePlannerAgent: ['sceneRosterPlanner', 'sceneRosterAgent', 'sceneExpanderAgent'],
-    sceneReview: ['sceneRosterReview', 'sceneExpanderReview']
+    sceneReview: ['sceneRosterReview', 'sceneExpanderReview'],
+    sequenceCompressorAgent: ['storySoFarAgent'],
+    surgicalEditorStructural: ['surgicalEditorSceneExpansion', 'surgicalMRUChoreographer'],
+    editorialTribunalAgent: ['editorialInvestigatorAgent']
 };
 
 const DESCRIPTIONS: Record<string, [string, string]> = {
@@ -99,12 +102,11 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
     sequenceAgent: ['Sequence planner', 'Breaks each act into its sequences.'],
     scenePlannerAgent: ['Scene planner', 'Plans the scenes of a sequence.'],
     sceneReview: ['Scene reviewer', 'Reviews planned scenes for continuity, pacing, secret keeping, and writer readiness before prose drafting.'],
-    sceneExpanderAgent: ['Scene blueprint writer', 'Expands a planned scene into the beat-by-beat blueprint the Writer follows.'],
     writingAgent: ['The Writer', 'The system prompt for every scene of prose. Audio Drama uses its own.'],
     writingReview: ['Prose reviewer', 'Reviews a drafted scene and decides whether it passes.'],
     styleAndSensoryPolish: ['Style polish', 'The polish pass over a drafted scene.'],
     surgicalProseEditor: ['Surgical editor', 'Makes targeted edits to prose without rewriting the scene.'],
-    storySoFarAgent: ['Story so far', 'Compresses earlier scenes into the running summary.'],
+    sequenceCompressorAgent: ['Sequence summary', 'Compresses a finished sequence into the running story-so-far summary.'],
     archivist: ['Archivist', 'Records what a finished scene changed: cast, lore, knowledge.'],
     entityNameRepair: ['Name repair', 'Replaces stock names the name audit flags.'],
     loreDistiller: ['Lore distiller', 'Condenses uploaded lore.'],

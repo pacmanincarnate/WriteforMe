@@ -14,7 +14,7 @@ RULES:
 - Decide the closing scene first. It is the one image the whole book exists to reach, and it must settle the arc's ending value state in action.
 - Then decide the first turn: the event that breaks the status quo and opens the sequence <fixed_points> names. It is the inciting incident as the reader sees it happen, after the ordinary life that comes before it. Choose it so that the closing scene answers it: the same person, place, object or question, seen before everything changed.
 - Then decide the midpoint as the event that makes the closing scene possible and the life before the first turn impossible to return to.
-- Honour every planned secret, twist and series rule you are shown. Do not reveal a secret earlier than its planned reveal.
+- Honour every planned secret, twist and series rule you are shown, keeping each secret hidden until its planned reveal.
 - When <author_note> is present, treat it as binding author direction that overrides default genre conventions.
 - <stakes> names what can be lost at that moment. It must be larger at the midpoint than at the first turn, and larger again at the close.
 - <no_return> names what this event closes off for good.
@@ -50,9 +50,9 @@ RULES:
 - A sequence must open where the sequence before it closes and close where the sequence after it opens, whenever that neighbour is already anchored. Do not contradict a neighbour; join it.
 - When a neighbour is not anchored yet, choose the event that leaves the most room to escalate between the fixed points on either side.
 - <stakes> is one sentence naming what can be lost by the end of this sequence that could not be lost at its start. It must fit between the stakes of the fixed points before and after it, never below the earlier one.
-- Honour every planned secret, twist and series rule you are shown. Do not reveal a secret earlier than its planned reveal, and when a secret's planned reveal is sequence N, land that reveal inside sequence N (or its <closes>) rather than holding it across the boundary into sequence N+1.
+- Honour every planned secret, twist and series rule you are shown. Keep each secret hidden until its planned reveal, and when a secret's planned reveal is sequence N, land that reveal inside sequence N (or its <closes>) rather than holding it across the boundary into sequence N+1.
 - When <author_note> is present, treat it as binding author direction that overrides default genre conventions.
-- Do not plan scenes. Do not anchor a sequence you were not asked for.
+- Limit your work strictly to anchoring the sequences listed in <anchor_these_sequences>, leaving scene planning and other sequences alone.
 
 Return ONLY this XML, one <sequence_anchor> for each sequence asked for, in the order asked:
 <response>

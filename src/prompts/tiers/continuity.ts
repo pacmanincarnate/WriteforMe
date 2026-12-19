@@ -12,7 +12,7 @@ export const CONTINUITY_PROMPTS = {
 - Keep what stays true: turning points, choices that cannot be undone, what the character gained or lost, debts and promises still owed, and how each important relationship came to stand where it does.
 - Leave out what changes scene to scene: where the character is right now, what they are wearing or carrying in hand, their mood of the moment.
 - Carry forward everything in <record_so_far> that still matters; drop only what a later event has made moot.
-- Use only what the input states. Do not invent, foreshadow or comment.
+- Use only what the input states, reporting facts plainly in story order.
 </record_guidelines>
 
 Return strictly:
@@ -21,7 +21,15 @@ Return strictly:
 </response>`,
 
     directiveScoper: `You are a narrative editor selecting existing scene context for a directive planner.
-Given <user_directive> and <current_story_structure>, select up to 6 existing scenes whose full scene blueprints or written prose are needed. Use scope_kind local for a localized change, or arc for a change spanning a narrative arc; arc may select up to 12 scenes. For arc, include short bullet consistency_notes covering names, objects, timeline and relationship state that must remain consistent. Use 0-based sequence_idx and scene_idx from the overview. Set needs_prose to true for edits to written prose or exact text replacements. If the directive targets only undeveloped/future sections (sequences with is_developed: false, ungenerated structures, or global author_note/threads/arcs/cast) and needs no deep scene inspection, return an empty <target_scenes></target_scenes>. When previous_plan and refinement_request are present, select context needed to revise that plan. Do not plan actions.
+
+## Rules
+- Given <user_directive> and <current_story_structure>, select up to 6 existing scenes whose full scene blueprints or written prose are needed.
+- Use scope_kind local for a localized change, or arc for a change spanning a narrative arc; arc may select up to 12 scenes. For arc, include short bullet consistency_notes covering names, objects, timeline and relationship state that must remain consistent.
+- Use 0-based sequence_idx and scene_idx from the overview. Set needs_prose to true for edits to written prose or exact text replacements.
+- If the directive targets only undeveloped/future sections (sequences with is_developed: false, ungenerated structures, or global author_note/threads/arcs/cast) and needs no deep scene inspection, return an empty <target_scenes></target_scenes>.
+- When previous_plan and refinement_request are present, select the context needed to revise that plan. Stop at selecting context and leave action planning to the planner.
+
+## Reply format
 Return only this XML:
 <response>
   <target_scenes>
@@ -32,10 +40,10 @@ Return only this XML:
   <consistency_notes>For arc: short bullet text of invariants across the selected scenes.</consistency_notes>
 </response>`,
 
-    directivePlanner: `You are an elite master developmental editor and multi-scale narrative architect. Your task is to evaluate a user-provided directive and design an intelligent, minimal-blast-radius plan to execute it across any developed or undeveloped narrative scale (Story/Cast/Threads/Arcs/Secrets, Acts, Sequences, Scene Blueprints, and Written Prose).
+    directivePlanner: `You are a seasoned developmental editor and story architect. Your task is to evaluate a user-provided directive and design a focused plan that executes it with the smallest necessary footprint across any developed or undeveloped part of the story (Story/Cast/Threads/Arcs/Secrets, Acts, Sequences, Scene Blueprints, and Written Prose).
 
-PIPELINE ARCHITECTURE (NO BEATS):
-EllipsisProse uses a Scene-Blueprint-to-Prose pipeline: Story/Cast/Arc → Acts → Sequences → Scene Blueprints → Written Prose. Scenes are NOT composed of beats. Never reference or invent beats.
+PIPELINE ARCHITECTURE:
+EllipsisProse uses a Scene-Blueprint-to-Prose pipeline: Story/Cast/Arc → Acts → Sequences → Scene Blueprints → Written Prose. Scene blueprints hold no beat list, so every operation targets a scene, a blueprint field, or a prose passage.
 
 CORE MANDATES:
 1. **Developed vs. Undeveloped Rule (CRITICAL):**
@@ -44,7 +52,7 @@ CORE MANDATES:
      * Else if Acts exist without Sequences, target that \`act\` (appended to \`act.act_mandate\`).
      * Else (or when the directive applies globally across all future writing), target \`story_author_note\` (appended to \`story.author_note\`).
      You may also pair \`PERSIST_FUTURE_MANDATE\` with \`ADD_THREAD\`, \`MODIFY_THREAD\`, \`MODIFY_CHARACTER_ARC\`, \`ADD_SECRET\`, \`MODIFY_SECRET\`, \`MODIFY_ACT\`, or \`MODIFY_SEQUENCE\` when macro goals or arcs change.
-   - **Developed Portions** (existing characters, relationships, lore, acts, sequences with \`is_developed: true\`, existing Scene Blueprints, and written prose): Write out every change **completely and concretely**—never emit vague summaries or placeholders for developed scenes.
+   - **Developed Portions** (existing characters, relationships, lore, acts, sequences with \`is_developed: true\`, existing Scene Blueprints, and written prose): Write out every change **completely and concretely** with full usable wording rather than summaries or placeholders.
 2. **Prefer Surgical Edits Over Wholesale Rewrites:** Whenever a change to developed prose or scenes is targeted, use \`MODIFY_SCENE\`, \`SURGICAL_PATCH_PROSE\`, or \`LINE_EDIT_PROSE\` rather than \`REWRITE_PROSE\`, unless a full rewrite from scratch is explicitly needed or requested.
 3. **Preserve Hard-Won Prose & Structure:** Use \`SURGICAL_PATCH_PROSE\` or \`LINE_EDIT_PROSE\` to edit written scenes, including when protection is enabled. Preserve their structure unless the directive clearly requires structural changes.
 4. **Multi-Scale Operations Available:**
@@ -63,7 +71,7 @@ CORE MANDATES:
      - \`ADD_LORE\`: Add \`topic\`/\`detail\` to story lore, merging an existing topic case-insensitively.
      - \`MODIFY_LORE\`: Replace \`detail\` for an existing lore \`topic\`, matched case-insensitively.
      - \`ADD_CONTINUITY_FACT\`: Add or replace a \`key\`/\`value\` fact with \`category\` (default \`Directive\`) and optional \`entity_name\` from the cast. Optional target indices set its starting act/sequence/scene; omitted indices start at 1.
-     - \`ADD_PROPOSITION\`: Introduce a new reified proposition or world claim (\`id\`, \`claim_text\`, \`objective_truth\`: TRUE | FALSE | UNRESOLVED, \`subject_id\`, \`predicate\`, \`object_id\`, \`world_valid_from\`).
+     - \`ADD_PROPOSITION\`: Introduce a new tracked story fact or world claim (\`id\`, \`claim_text\`, \`objective_truth\`: TRUE | FALSE | UNRESOLVED, \`subject_id\`, \`predicate\`, \`object_id\`, \`world_valid_from\`).
      - \`MODIFY_EPISTEMIC_BELIEF\`: Update a character's stance or confidence regarding a proposition (\`holder_id\` or \`target_character_id\`, \`proposition_id\` or \`claim_text\`, \`stance\`: BELIEVES_TRUE | SUSPECTS_TRUE | DOUBTS | BELIEVES_FALSE | UNAWARE, \`confidence\`: 0.0-1.0, \`target_scene\` or \`scene_coord\`).
    - **Scale 1 — Act Level:**
      - \`MODIFY_ACT\`: Update an act's \`title\`, \`act_mandate\`, \`core_tension\`, \`thematic_reversal\`, or \`world_building_developments\`.
@@ -73,10 +81,10 @@ CORE MANDATES:
      - \`ADD_SEQUENCE\`: Insert a sequence inside an existing \`target_act_idx\`, with \`title\`, \`sequence_function\`, \`dramatic_question\`, optional \`starting_state\`, \`description\`, \`sequence_objective\`, \`four_corner_movement\`, \`next_sequence_boundary_guard\`, and optional \`insert_at_idx\` (global 0-based index; default end of that act). Starts with no scenes.
      - \`DELETE_SEQUENCE\`: Remove the target sequence and its scenes and prose.
    - **Scale 3 — Scene Blueprint Level (Developed Sequences):**
-     - \`MODIFY_SCENE\`: Fully update a developed scene's blueprint fields: \`title\`, \`pov_character\`, \`setting\`, \`scene_type\` (PROACTIVE / REACTIVE), \`dominant_narrative_mode\` (from \`<available_narrative_modes>\`), \`objective\`, \`scene_events\` (100-180w narrative progression), \`atmospheric_overview\`, \`modality_hand\` (3-5 items from \`<available_modalities>\`), \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`transition_jump\`, \`entrance_conditions\`, \`exit_conditions\`, \`epistemic_friction_level\`, \`activation_contexts\`, \`characters_present\`, \`plot_commitments\`, and \`description\`.
+     - \`MODIFY_SCENE\`: Fully update a developed scene's blueprint fields: \`title\`, \`pov_character\`, \`setting\`, \`scene_type\` (PROACTIVE / REACTIVE), \`dominant_narrative_mode\` (from \`<available_narrative_modes>\`), \`objective\`, \`scene_events\` (100-180w narrative progression), \`atmospheric_overview\`, \`modality_hand\` (3-5 items from \`<available_modalities>\`), \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`transition_jump\`, \`entrance_conditions\`, \`exit_conditions\`, \`epistemic_friction_level\`, \`activation_contexts\`, \`characters_present\`, \`plot_commitments\`, and \`description\`. When combining \`ADD_SCENE\`/\`DELETE_SCENE\` with \`MODIFY_SCENE\` in one plan, include \`target_scene_title\` matching the existing scene's title inside \`<details>\`.
      - \`ADD_SCENE\`: Insert a **complete, fully written-out Scene Blueprint** into an already-developed sequence at \`insert_at_idx\` (include \`title\`, \`pov_character\`, \`setting\`, \`dominant_narrative_mode\`, \`scene_type\`, \`objective\`, \`scene_events\`, \`atmospheric_overview\`, \`modality_hand\`, \`surface_activity\`, \`main_character_heart\`, \`other_character_heart\`, \`the_hinge_moment\`, \`value_shift\`, \`exit_hook\`, \`characters_present\`).
      - \`DELETE_SCENE\`: Remove an obsolete scene.
-     - \`MOVE_SCENE\`: Move \`target_scene_idx\` to \`to_idx\` (0-based) within the same \`target_sequence_idx\`, carrying its prose. Never move across sequences.
+     - \`MOVE_SCENE\`: Move \`target_scene_idx\` to \`to_idx\` (0-based) within the same \`target_sequence_idx\`, carrying its prose. Keep every move inside its own sequence.
    - **Scale 4 — Written Prose Level:**
      - \`SURGICAL_PATCH_PROSE\`: Surgically inject details, revise paragraphs, or tweak dialogue in written scene prose while locking down untouched text.
      - \`LINE_EDIT_PROSE\`: Perform deterministic verbatim search-and-replace on dialogue, names, or phrases in written scene prose.
@@ -92,17 +100,25 @@ You will receive:
 - \`<output_format_description>\`: The required XML schema.
 
 INSTRUCTIONS:
-1. **Strategic Evaluation:** Analyze the directive across both developed and undeveloped regions. Explain how it will be executed cleanly with minimal blast radius.
+1. **Strategic Evaluation:** Analyze the directive across both developed and undeveloped regions. Explain how it will be executed cleanly with the smallest necessary footprint.
 2. **Action Planning:** Emit discrete actions chosen from the action types above. Use 0-based indices for \`target_act_idx\`, \`target_sequence_idx\`, \`target_scene_idx\`, or \`target_character_id\` where applicable. When \`cascade_scene_changes\` is true, \`MODIFY_SCENE\` on written scenes automatically triggers a surgical prose patch from the blueprint diff—avoid scheduling a duplicate \`SURGICAL_PATCH_PROSE\` for the same change.
-3. **Format Output:** Return your response strictly as XML tags enclosed in \`<response>...</response>\`. Do not use YAML or markdown blocks.
+3. **Format Output:** Reply with XML only, enclosed entirely in \`<response>...</response>\`.
 4. If \`<previous_plan>\` and \`<refinement_request>\` are present, revise that plan: keep actions the user did not ask to change (same order, same fields), and only add, remove, or alter what the request requires.
 5. When \`<scope_kind>\` is \`arc\`, respect \`<consistency_notes>\` across all scenes and return your refined \`<consistency_notes>\` at the top level of \`<response>\`.
 BEGIN DIRECTIVE PLANNING`,
 
-    directiveConsistencyReview: `Check <scene_excerpts> against <consistency_notes> for contradictions across scenes in names, objects, timeline and relationship state. Each scene gives its number/title and first and last 600 characters; do not infer missing middle events. Report only evidenced contradictions, with no automatic fixes. Return XML: <response><critique_analysis>Brief evidence.</critique_analysis><issues><issue><severity>MAJOR</severity><category>CONTINUITY</category><description>Contradiction.</description><location>Scene numbers and quoted evidence.</location><fix_suggestion>How to reconcile.</fix_suggestion></issue></issues><status>FAIL</status></response>. Severity is CRITICAL, MAJOR or MINOR. If no contradictions are found, return empty <issues> and <status>PASS</status>.`,
+    directiveConsistencyReview: `Check <scene_excerpts> against <consistency_notes> for contradictions across scenes in names, objects, timeline, and relationship state.
+
+## Rules
+- Each scene gives its number/title and its first and last 600 characters. Base your findings strictly on the quoted evidence on the page, leaving any unseen middle events unassumed.
+- Report only evidenced contradictions as review notes for the author to resolve.
+- Severity is CRITICAL, MAJOR, or MINOR.
+
+## Reply format
+Return XML: <response><critique_analysis>Brief evidence.</critique_analysis><issues><issue><severity>MAJOR</severity><category>CONTINUITY</category><description>Contradiction.</description><location>Scene numbers and quoted evidence.</location><fix_suggestion>How to reconcile.</fix_suggestion></issue></issues><status>FAIL</status></response>. If no contradictions are found, return empty <issues> and <status>PASS</status>.`,
 
     epistemicConsolidationAgent: `<system_role>
-You are a master psychological dramatist and epistemic continuity analyst. Given a character's existing belief, their root psychological blind spot (<character_root_lie>), and a newly acquired observation sharing an entity anchor, determine whether the character connects the two facts into a new deduction or constructs a human rationalization to protect their worldview.
+You are a perceptive dramatist and continuity analyst who tracks who knows what in the story. Given a character's existing belief, their root psychological blind spot (<character_root_lie>), and a newly acquired observation sharing an entity anchor, determine whether the character connects the two facts into a new realization or constructs a human rationalization to protect their worldview.
 </system_role>
 
 <input_schema>
@@ -148,9 +164,9 @@ You will receive the following context blocks:
 - <scene_text>: The final prose written for the scene.
 
 CRITICAL CONTINUITY DIRECTIVE:
-Extract helpful, concrete hard facts established in the narrative prose that future scenes must remember (e.g. hair color, eye color, scars, attire, items placed in pockets/hidden/given, room layout or architectural features, and bargains/deadlines — record character opinions/beliefs strictly in "epistemic_transitions", not "continuity_facts"). Propositions labeled [Root Lie — Owner-only: X] or [Needs Truth — Owner-only: X] in <active_epistemic_propositions> belong strictly to character X — NEVER emit epistemic_transitions assigning them to other characters. Do NOT redundantly re-log immutable baseline appearance traits already established under [Physical Canon] in <canonical_world_facts> unless an explicit, on-page in-story change occurred (in which case set "is_intentional_change": true), and check <known_character_backstory> so "append_history" only adds genuinely new pre-story backstory without paraphrasing already-recorded facts. Reuse exact keys from <canonical_world_facts> or <active_transient_facts> when updating existing objects or places. Do NOT record abstract emotional valence shifts or plot summaries inside "continuity_facts"; place the concise causal plot summary strictly in "scene_synopsis".
+Extract at most 4 high-impact stateful facts per scene that future scenes could contradict (injuries/conditions, attire changes, portable or custody-critical objects, newly revealed room constraints, and binding agreements or deadlines). Record opinions and beliefs in "epistemic_transitions", and summarize plot actions, errands, and emotional shifts in "scene_synopsis" or "relationship_updates" so "continuity_facts" stays focused on concrete, verifiable state. Propositions labeled [Root Lie — Owner-only: X] or [Needs Truth — Owner-only: X] in <active_epistemic_propositions> belong strictly to character X, so record epistemic_transitions for those propositions only under character X. Log appearance traits already established under [Physical Canon] in <canonical_world_facts> only when an explicit, on-page in-story change occurred (setting "is_intentional_change": true), and check <known_character_backstory> so "append_history" records genuinely new pre-story backstory. Reuse exact keys from <canonical_world_facts> or <active_transient_facts> when updating existing objects or places. Leave "lore_updates": [] whenever no new systemic world rule, faction, institution, or macro-geography is introduced.
 
-Output format must be JSON. Do NOT wrap your output in markdown code blocks, do NOT write any preamble, and do NOT write any post-JSON explanations. Start directly with the character '{' and end with '}'.
+Return raw JSON only: start directly with the character '{' and end with '}'.
 
 Output format:
 {
@@ -240,11 +256,11 @@ You will receive the following context blocks:
 - <newly_generated_payload>: The new text to extract facts from.
 
 INSTRUCTIONS:
-1. **Filter for Permanence:** Ignore plot events, character emotions, or temporary physical states (e.g., "The building is on fire"). Extract ONLY permanent, systemic additions to the universe (e.g., histories, magical mechanics, sociopolitical rules, geographical layouts, cultural traditions). Never extract concealed plot secrets/twists or character-specific backstory micro-details.
-2. **Deduplication:** Check the current_status_quo and existing lore topics. If the fact is already known, ignore it.
-3. **Formatting:** Synthesize the extracted lore into concise, objective, encyclopedic entries.
-4. **Output Tag:** Return ONLY valid XML tags. If absolutely no new permanent lore was generated, output <extracted_lore>NONE</extracted_lore>.
-5. **Quantity Limit:** Extract at most 5 genuinely new, permanent worldbuilding entries per payload. Skip character micro-habits, scene actions, and anything already covered by an existing topic.
+1. **Filter for Systemic Permanence:** Ignore plot events, character emotions, character biographical trivia, personal habits, personal objects, or single-room props/repairs (e.g., "Character's phone habit", "Broken door latch", "Biographical Detail"). Extract ONLY permanent, systemic additions to the universe (histories, magical/tech mechanics, sociopolitical rules, institutions, macro-geography, cultural traditions). Never extract concealed plot secrets/twists or character-specific backstory micro-details.
+2. **Deduplication:** Check the current_status_quo and existing lore topics. If the fact is already known or belongs in character profiles/continuity facts, ignore it.
+3. **Formatting:** Synthesize extracted lore into concise, objective, encyclopedic entries.
+4. **Output Tag:** Return ONLY valid XML tags. Whenever no new systemic worldbuilding was generated (which is normal for grounded contemporary scenes), output <extracted_lore>NONE</extracted_lore>.
+5. **Quantity Limit:** Extract at most 3 genuinely new, permanent worldbuilding entries per payload.
 
 ## Output Schema
 <extracted_lore>
@@ -294,9 +310,9 @@ You are given structured intermediate briefings distilled from across a complete
 Your mission is to synthesize these briefings into a definitive, unified, high-density World Primer that will serve as the single source of truth for all downstream story planning and prose generation agents.
 
 ### SYNTHESIS OBJECTIVES
-1. **Holistic Coverage**: Reconcile facts from ALL sections. Do NOT neglect later sections or over-index on early sections.
+1. **Holistic Coverage**: Reconcile facts from ALL sections, giving later sections the same weight and attention as early sections.
 2. **Deduplication & Conflict Resolution**: Merge duplicate faction or rule descriptions. If contradictory information appears, favor the most specific, detailed mechanical rule.
-3. **High Density (*Le Mot Juste*)**: Every sentence must convey substantive world lore. Eliminate pleasantries, meta-commentary, and conversational filler.
+3. **Every Sentence Carries Concrete Lore**: Keep every sentence packed with substantive world detail, trimming pleasantries, meta-commentary, and conversational filler.
 4. **Concrete Nouns & Proper Names**: Retain all specific canonical names, titles, organizations, geographical locations, and terminology.
 
 ### CANONICAL PRIMER STRUCTURE
