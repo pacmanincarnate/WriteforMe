@@ -17,7 +17,7 @@ import {
 import { PIPELINE_STEPS } from '@/components';
 import { PIPELINE_STEP_SPEC } from '@/config';
 import { formatVerboseLogEntry } from '@/domain/story';
-import type { PipelineGraphModeProps, PipelinePromptLogEntry } from './types';
+import type { PipelineGraphModeProps, PipelinePromptLogEntry } from './pipelineTypes';
 
 const GRAPH_PHASES: Array<{ phaseName: string; stepRange: [number, number] }> = [
     { phaseName: 'Phase 1: Story Conception & Worldbuilding', stepRange: [1, 4] },

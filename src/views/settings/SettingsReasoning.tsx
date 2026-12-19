@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import type { SettingsReasoningProps } from './types';
+import type { SettingsReasoningProps } from './settingsTypes';
 
 const LEVELS = [
     { value: 0, label: 'Off' },

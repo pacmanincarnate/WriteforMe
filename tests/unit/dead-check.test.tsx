@@ -103,7 +103,7 @@ describe('finding the dead in a scene', () => {
 
 describe('checking a written scene', () => {
     const context = (callAI: (...args: unknown[]) => Promise<unknown>) => ({ callAI }) as unknown as PipelineRuntimeContext;
-    const setOn = (on: boolean): void => useFeatureOptionsStore.getState().setOption('deadCharacterCheck', on as never);
+    const setOn = (on: boolean): void => useFeatureOptionsStore.getState().setOption('deadCharacterCheck', on ? 'fix' : 'off');
     const prose = 'Mara counted the tolls.\n\nPell came in and set the lamp on the table.\n\nShe thought of Dov Hale and said nothing.';
     const params = (scene: Record<string, unknown> = {}, text = prose) => ({ story: story(), scene, prose: text, label: 'Dead Check' });
 
@@ -114,8 +114,8 @@ describe('checking a written scene', () => {
     });
 
     it('is on by default and costs nothing when off or when no one dead is named', async () => {
-        expect(normalizeFeatureOptions({}).deadCharacterCheck).toBe(true);
-        expect(normalizeFeatureOptions({ deadCharacterCheck: false }).deadCharacterCheck).toBe(false);
+        expect(normalizeFeatureOptions({}).deadCharacterCheck).toBe('fix');
+        expect(normalizeFeatureOptions({ deadCharacterCheck: false }).deadCharacterCheck).toBe('off');
         const callAI = vi.fn();
         const clean = await checkSceneForTheDead(context(callAI), params({}, 'Mara counted the tolls.'));
         expect(clean).toMatchObject({ checked: true, named: [], flagged: 0, rewritten: 0 });

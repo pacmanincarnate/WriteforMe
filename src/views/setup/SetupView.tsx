@@ -15,7 +15,7 @@ import {
     Feather,
     type LoreFileItem
 } from '@/components';
-import { generateRandomArchetypes, VIEW_LABELS, type ArchetypeOption } from '@/config';
+import { VIEW_LABELS } from '@/config';
 import {
     WRITING_MODE_LABELS,
     WRITING_MODE_ORDER,
@@ -23,13 +23,10 @@ import {
     writingModeId,
     type WritingModeId
 } from '@/config';
-import {
-    CONTENT_DIAL_TITLE,
-    CONTENT_LEVELS,
-    CONTENT_PRESETS,
-    LENGTH_CONTROL,
-    type ContentPreset
-} from '@/domain/story';
+import { LENGTH_CONTROL } from '@/domain/story';
+import { ContentDialSelect } from './ContentDialSelect';
+import { StoryFormField } from './StoryFormPicker';
+import { StoryIdeaPicker } from './StoryIdeaPicker';
 
 /** How each mode sounds; the one place the three are told apart. */
 const WRITING_MODE_BLURBS: Record<WritingModeId, string> = {
@@ -64,8 +61,9 @@ export interface SetupViewProps {
     /** Content dial preset for the new story; '' leaves it without a dial. Optional so older callers still fit. */
     inputContentPreset?: string;
     setInputContentPreset?: (preset: string) => void;
-    archetypeOptions: ArchetypeOption[];
-    setArchetypeOptions: (options: ArchetypeOption[]) => void;
+    /** Id of the story form picked from the bank; '' is the default form. */
+    inputStoryForm?: string;
+    setInputStoryForm?: (formId: string) => void;
     importedLoreFiles: LoreFileItem[];
     importingLore: boolean;
     isDraggingSetupLore: boolean;
@@ -109,8 +107,8 @@ export function SetupView({
     setInputWritingMode,
     inputContentPreset = '',
     setInputContentPreset,
-    archetypeOptions,
-    setArchetypeOptions,
+    inputStoryForm = '',
+    setInputStoryForm,
     importedLoreFiles,
     importingLore,
     isDraggingSetupLore,
@@ -175,39 +173,6 @@ export function SetupView({
                 </div>
             </div>
 
-            {/* Archetype Dropdown */}
-            <div className="mb-4 relative group">
-                <div className="absolute right-3.5 top-3.5 text-ink-400 pointer-events-none">
-                    <ChevronDown size={15} />
-                </div>
-                <select
-                    className="w-full bg-surface border border-edge-strong rounded-xl p-3.5 pr-10 text-xs text-ink-700 focus:border-gold outline-none appearance-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium"
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === 'random') {
-                            setArchetypeOptions(generateRandomArchetypes(20));
-                            e.target.value = '';
-                        } else if (val) {
-                            setInputConcept(val);
-                        }
-                    }}
-                    defaultValue=""
-                >
-                    <option value="" disabled>
-                        ✨ Need Inspiration? Select a Story Archetype...
-                    </option>
-                    {archetypeOptions.map((opt) => (
-                        <option key={opt.id} value={opt.value}>
-                            {opt.label}
-                        </option>
-                    ))}
-                    <option value="" disabled>
-                        ---
-                    </option>
-                    <option value="random">🎲 Generate New List...</option>
-                </select>
-            </div>
-
             {/* Target Novel Length & Format Selector */}
             <div className="mb-4 text-left">
                 <div className="flex gap-2 items-center">
@@ -259,6 +224,8 @@ export function SetupView({
                     )}
                 </div>
             </div>
+
+            {setInputStoryForm && <StoryFormField value={inputStoryForm} onChange={setInputStoryForm} />}
 
             {/* Series option: Book 1 plans threads and secrets that outlast the book */}
             {setInputSeriesOpener && (
@@ -322,11 +289,31 @@ export function SetupView({
                 </div>
             )}
 
+            <StoryIdeaPicker
+                writingMode={inputWritingMode}
+                contentPreset={inputContentPreset}
+                onPick={({ title, concept, authorNote }) => {
+                    setInputTitle(title);
+                    setInputConcept(concept);
+                    setInputAuthorNote(authorNote);
+                }}
+            />
+
             <textarea
                 className="w-full bg-surface border border-edge-strong rounded-xl p-4 h-36 mb-4 focus:ring-2 focus:ring-gold/40 focus:border-gold outline-none text-ink-900 shadow-2xs placeholder:text-ink-400 text-sm leading-relaxed"
                 placeholder="Concept (e.g. A fantasy world where magic costs memories...)"
                 value={inputConcept}
                 onChange={(e) => setInputConcept(e.target.value)}
+            />
+
+            <StoryIdeaPicker
+                writingMode={inputWritingMode}
+                contentPreset={inputContentPreset}
+                onPick={({ title, concept, authorNote }) => {
+                    setInputTitle(title);
+                    setInputConcept(concept);
+                    setInputAuthorNote(authorNote);
+                }}
             />
 
             <textarea
@@ -337,24 +324,7 @@ export function SetupView({
             />
 
             {setInputContentPreset && (
-                <div className="mb-4 relative">
-                    <div className="absolute right-3.5 top-3.5 text-ink-400 pointer-events-none">
-                        <ChevronDown size={15} />
-                    </div>
-                    <select
-                        aria-label={CONTENT_DIAL_TITLE}
-                        className="w-full bg-surface border border-edge-strong rounded-xl p-3.5 pr-10 text-xs text-ink-700 focus:border-gold outline-none appearance-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium"
-                        value={inputContentPreset}
-                        onChange={(e) => setInputContentPreset(e.target.value)}
-                    >
-                        <option value="">{CONTENT_DIAL_TITLE}: not set</option>
-                        {(Object.keys(CONTENT_PRESETS) as ContentPreset[]).map((preset) => (
-                            <option key={preset} value={preset}>
-                                {CONTENT_DIAL_TITLE}: {CONTENT_LEVELS[CONTENT_PRESETS[preset]]}
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                <ContentDialSelect value={inputContentPreset} onChange={setInputContentPreset} />
             )}
 
             {/* Import Lore UI */}

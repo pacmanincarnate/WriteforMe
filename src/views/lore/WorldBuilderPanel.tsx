@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { WORLD_PITCH_MAX_CHARS, WORLD_SIZES, type WorldSize } from '@/domain/lore';
-import type { WorldBuildRequest, WorldBuildResult } from '@/pipeline/worldBuilder';
+import type { WorldBuildRequest, WorldBuildResult } from '@/pipeline/worldBuilderPipeline';
 
 export interface WorldBuilderPanelProps {
     buildWorld: (request: WorldBuildRequest) => Promise<WorldBuildResult>;

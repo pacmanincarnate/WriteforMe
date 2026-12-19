@@ -1,12 +1,16 @@
 /**
  * @module domain/story/bookends
  * Bookends outlining: the story's ends are fixed before its middle. The closing scene, the first
- * turn (the event that breaks the status quo and opens sequence 2) and the midpoint are planned as
- * concrete events, sequences 2 to 8 are anchored from the outside in, and every planner below is
- * told where the story is heading. Sequence 1 is left to the status quo. See `docs/BOOKENDS.md`.
+ * turn (the event that breaks the status quo) and the midpoint are planned as concrete events, the
+ * sequences from the first turn on are anchored from the outside in, and every planner below is
+ * told where the story is heading. What comes before the first turn is left to the status quo.
+ * Which sequence each fixed point belongs to comes from the story's form. See `docs/BOOKENDS.md`.
  */
 
 import { escapeXml, extractAllTags, extractTag } from '@/utils';
+import type { StoryForm } from '@/types';
+import { formOf, formSequenceCount, formSequences } from './form';
+import { sequenceRangeLabel } from './formPrompt';
 
 /** One fixed point of the story: what happens, what rides on it, and what it closes off for good. */
 export interface StoryAnchor {
@@ -36,21 +40,62 @@ export interface StoryBookends {
     spine: SpineEntry[];
 }
 
-export const BOOKENDS_SEQUENCE_COUNT = 8;
-/** The sequence that ends on the midpoint. */
-export const BOOKENDS_MIDPOINT_SEQUENCE = 4;
+/** Where the fixed points of a form sit, and the order its sequences are anchored in. */
+export interface BookendsShape {
+    /** How many sequences the form has. The last one ends on the closing scene. */
+    count: number;
+    /**
+     * The first sequence that is anchored: it opens on the first turn. The ones before it are the
+     * status quo, given room to build the world and held to nothing but stopping where the first
+     * turn begins.
+     */
+    first: number;
+    /** The sequence that ends on the midpoint. */
+    midpoint: number;
+    /**
+     * The order sequences are anchored in: both ends, the midpoint, then inward. Each round is one
+     * model call that sees every anchor fixed before it.
+     */
+    rounds: number[][];
+}
 
 /**
- * The first sequence that is anchored. The one before it is the status quo: it is given room to
- * build the world and is held to nothing but stopping where the first turn begins.
+ * The fixed points of a form. The first turn opens the form's `inciting` sequence, or the one
+ * after its `status_quo` sequence, or the second; the midpoint closes its `midpoint` sequence, or
+ * the middle one.
  */
-export const BOOKENDS_FIRST_SEQUENCE = 2;
+export function bookendsShape(form: StoryForm): BookendsShape {
+    const count = formSequenceCount(form);
+    const role = (name: string) => formSequences(form).find((seq) => seq.role === name)?.number;
+    const statusQuo = role('status_quo');
+    const first = Math.min(count, role('inciting') ?? (statusQuo ? statusQuo + 1 : 2));
+    const midpoint = Math.min(
+        count,
+        Math.max(first, role('midpoint') ?? Math.ceil((first + count) / 2) - 1)
+    );
 
-/**
- * The order sequences are anchored in: both ends, the midpoint, then inward. Each round is one
- * model call that sees every anchor fixed before it.
- */
-export const BOOKEND_ROUNDS: number[][] = [[8, 2], [4], [7, 3], [6, 5]];
+    const rounds: number[][] = [first === count ? [count] : [count, first]];
+    if (midpoint !== first && midpoint !== count) rounds.push([midpoint]);
+    const rest: number[] = [];
+    for (let n = first + 1; n < count; n++) if (n !== midpoint) rest.push(n);
+    while (rest.length > 0) {
+        const late = rest.pop() as number;
+        const early = rest.shift();
+        rounds.push(early === undefined ? [late] : [late, early]);
+    }
+    return { count, first, midpoint, rounds };
+}
+
+/** The fixed points as the bookends planners are told them. */
+export function formatFixedPointsXml(shape: BookendsShape): string {
+    const statusQuo = sequenceRangeLabel(1, shape.first - 1);
+    return `<fixed_points>
+  <status_quo>${statusQuo === 'none' ? 'No sequence. The book opens on the first turn.' : statusQuo}</status_quo>
+  <first_turn>Opens Sequence ${shape.first}</first_turn>
+  <midpoint>Closes Sequence ${shape.midpoint}</midpoint>
+  <closing_scene>Closes Sequence ${shape.count}</closing_scene>
+</fixed_points>`;
+}
 
 function parseAnchor(block: string): StoryAnchor {
     return {
@@ -142,9 +187,14 @@ export function formatSpineXml(spine: SpineEntry[]): string {
 export function actPlannerBookendsBlock(story: unknown): string {
     const bookends = storyBookends(story);
     if (!bookends) return '';
+    const shape = bookendsShape(formOf(story as object));
+    const statusQuo =
+        shape.first > 1
+            ? `${sequenceRangeLabel(1, shape.first - 1)} ${shape.first > 2 ? 'are' : 'is'} given to the status quo, at its own pace, so the reader knows the world and what there is to lose before anything breaks; <first_turn> then opens Sequence ${shape.first}.`
+            : `<first_turn> opens Sequence ${shape.first}.`;
     return `${formatDestinationXml(bookends.destination)}
 
-DESTINATION DIRECTIVE: The three events in <story_destination> are already decided. Act I gives Sequence 1 to the status quo, at its own pace, so the reader knows the world and what there is to lose before anything breaks; <first_turn> then opens Sequence ${BOOKENDS_FIRST_SEQUENCE}. Act II turns on <midpoint>, and Act III ends on <closing_scene>. From <first_turn> on, build every act toward the next of them. What is at stake must be larger at <midpoint> than at <first_turn>, and larger again at <closing_scene>: name in each <act_mandate> what the act adds to what can be lost.
+DESTINATION DIRECTIVE: The three events in <story_destination> are already decided. ${statusQuo} Sequence ${shape.midpoint} ends on <midpoint>, and the final act ends on <closing_scene>. From <first_turn> on, build every act toward the next of them. What is at stake must be larger at <midpoint> than at <first_turn>, and larger again at <closing_scene>: name in each <act_mandate> what the act adds to what can be lost.
 
 `;
 }
@@ -154,14 +204,24 @@ export function sequencePlannerBookendsBlock(story: unknown): string {
     const bookends = storyBookends(story);
     if (!bookends) return '';
     const spine = formatSpineXml(bookends.spine);
+    const shape = bookendsShape(formOf(story as object));
+    const statusQuoRange = sequenceRangeLabel(1, shape.first - 1);
     return `${formatDestinationXml(bookends.destination)}
 ${spine ? `\n${spine}\n` : ''}
+<bookends_directive>
 BOOKENDS DIRECTIVE: The story's ends were planned before its middle and are fixed.${
         spine
-            ? ` For every sequence in <sequence_spine>, <starting_state> MUST begin from its <opens> and <ending_hook> MUST land on its <closes>. Do not move, soften or reorder these events; plan what happens between them.`
+            ? ` For every sequence in <sequence_spine>, <starting_state> MUST begin from its <opens> and <ending_hook> MUST land on its <closes>. Plan what happens between them without moving, softening, or reordering these anchors.`
             : ''
-    } Sequence ${BOOKENDS_FIRST_SEQUENCE} opens on <first_turn>, Sequence ${BOOKENDS_MIDPOINT_SEQUENCE} ends on <midpoint>, and Sequence ${BOOKENDS_SEQUENCE_COUNT} ends on <closing_scene>. From Sequence ${BOOKENDS_FIRST_SEQUENCE} on, no sequence may leave the stakes where the one before it left them: each must raise what can be lost or close off a way back.
-STATUS QUO DIRECTIVE: Sequence 1 is not anchored and is not in a hurry. Give it to the world before it breaks: the place, the work, the routines, the relationships, and what the protagonist has to lose. Nothing from <first_turn> onward happens in it. Its <ending_hook> stops on the threshold of <first_turn> without staging it.
+    } Sequence ${shape.first} opens on <first_turn>, Sequence ${shape.midpoint} ends on <midpoint>, and Sequence ${shape.count} ends on <closing_scene>. From Sequence ${shape.first} on, each sequence raises what can be lost or closes off a way back.
+</bookends_directive>${
+        shape.first > 1
+            ? `
+<status_quo_directive>
+STATUS QUO DIRECTIVE: ${statusQuoRange} ${shape.first > 2 ? 'are' : 'is'} not anchored—unhurried ordinary life before <first_turn> that takes precedence over any default disruption cue in <story_form> or <sequence_form_guide>: devote ${statusQuoRange} to the world, work, routines, relationships, and what the lead has to lose. Reserve everything from <first_turn> onward for Sequence ${shape.first}; the <ending_hook> of Sequence ${shape.first - 1} stops right on the threshold of <first_turn> without staging it.
+</status_quo_directive>`
+            : ''
+    }
 
 `;
 }
@@ -188,12 +248,13 @@ export function scenePlannerBookendsBlock(story: unknown, sequenceNumber: number
     if (!bookends) return '';
     const { destination, spine } = bookends;
     const own = spine.find((entry) => entry.number === sequenceNumber);
-    if (!own && sequenceNumber < BOOKENDS_FIRST_SEQUENCE) return statusQuoSceneBlock(destination);
-    const isLast = sequenceNumber >= BOOKENDS_SEQUENCE_COUNT;
-    const beforeMidpoint = sequenceNumber <= BOOKENDS_MIDPOINT_SEQUENCE;
+    const shape = bookendsShape(formOf(story as object));
+    if (!own && sequenceNumber < shape.first) return statusQuoSceneBlock(destination);
+    const isLast = sequenceNumber >= shape.count;
+    const beforeMidpoint = sequenceNumber <= shape.midpoint;
     const next = beforeMidpoint ? destination.midpoint : destination.closing;
     const nextName = beforeMidpoint ? 'the midpoint' : 'the closing scene';
-    const landsOnNext = sequenceNumber === BOOKENDS_MIDPOINT_SEQUENCE || isLast;
+    const landsOnNext = sequenceNumber === shape.midpoint || isLast;
 
     return `<story_heading>
   <closing_scene_of_the_book>${escapeXml(destination.closing.event)}</closing_scene_of_the_book>
@@ -213,13 +274,9 @@ export function scenePlannerBookendsBlock(story: unknown, sequenceNumber: number
 </story_heading>
 
 BOOKENDS DIRECTIVE:
-1. Plan the ends of this sequence first. Before the first scene, write:
-<sequence_anchors>
-  <exit_anchor>One sentence: the event the final scene of this sequence ends on${own ? ', which must be <this_sequence><closes>' : ''}.</exit_anchor>
-  <entry_anchor>One sentence: the event the first scene of this sequence opens on${own ? ', which must be <this_sequence><opens>' : ''}.</entry_anchor>
-</sequence_anchors>
-2. Then write the scenes in story order, each one a step from <entry_anchor> toward <exit_anchor>. A scene that could be removed without making <exit_anchor> harder to reach does not belong.
-3. End every scene's <goal> with one clause that names how the scene moves the story toward ${nextName}. Keep <value_shift> in its usual "Start State -> End State" form, and make the End State name what can now be lost that could not be lost before the scene.
+1. Plan from the exit back to the entry before writing the scenes: fix the final scene's ending event first${own ? ' (which must land on <this_sequence><closes>)' : ''}, then fix the first scene's opening event${own ? ' (which must open on <this_sequence><opens>)' : ''}. Do NOT emit extra wrapper tags outside <scenes>.
+2. Write the scenes inside <scenes> in story order, each one a necessary causal step from the sequence's opening event toward its exit event. A scene that could be removed without making the exit harder to reach does not belong.
+3. End every scene's <goal> with one clause that names how the scene moves the story toward ${nextName}. Keep <stakes_shift> in its usual "Start State -> End State" form, and make the End State name what can now be lost that could not be lost before the scene.
 4. ${
         landsOnNext
             ? `This sequence ends on ${nextName}: its final scene stages that event in full.`

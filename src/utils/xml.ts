@@ -28,6 +28,20 @@ export function decodeXmlEntities(str: unknown): string {
         .replace(/&amp(?![a-zA-Z0-9#])/g, '&');
 }
 
+/**
+ * Reads a quote-matched XML attribute value from an attribute string, preserving
+ * apostrophes inside double-quoted values and double quotes inside single-quoted values.
+ */
+export function readXmlAttr(attrStr: string, attrName: string): string {
+    if (!attrStr || !attrName) return '';
+    const escaped = attrName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const doubleQuoted = new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*"([^"]*)"`, 'i').exec(attrStr);
+    if (doubleQuoted) return decodeXmlEntities(doubleQuoted[1].trim());
+    const singleQuoted = new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*'([^']*)'`, 'i').exec(attrStr);
+    if (singleQuoted) return decodeXmlEntities(singleQuoted[1].trim());
+    return '';
+}
+
 /** Strips XML tags and normalizes whitespace for clean plain-text display. */
 export function stripXmlTags(str: unknown): string {
     if (!str || typeof str !== 'string') return '';

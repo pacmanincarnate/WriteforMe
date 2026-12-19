@@ -98,9 +98,9 @@ Cliffhangers are allowed. The book's own question still has to be answered.
 
 - `src/domain/series/`: pure logic (`threads`, `secrets`, `plan`, `contract`, `sequel`,
   `sceneReport`, `prompts`).
-- `src/prompts/tiers/series.ts`: system prompts for the Series Architect, the contract auditor
+- `src/prompts/tiers/seriesPrompts.ts`: system prompts for the Series Architect, the contract auditor
   and the recap (`SERIES_PROMPTS`).
-- `src/pipeline/series.ts` and `src/pipeline/sequel.ts`: the model calls and `startNextBook`.
+- `src/pipeline/seriesPipeline.ts` and `src/pipeline/sequelPipeline.ts`: the model calls and `startNextBook`.
 - `src/views/dashboard/DashboardSeriesPanel.tsx`: the Series Plan card.
 - Tests: `tests/unit/domain-series.test.ts`, `pipeline-series.test.ts`,
   `views-series-panel.test.tsx`.

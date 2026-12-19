@@ -10,6 +10,7 @@ export const LOCAL_PORTS = ports as {
     readonly web: number;
     readonly mcpBridge: number;
     readonly koboldcpp: number;
+    readonly basalt: number;
     readonly codexBridge: number;
     readonly claudeBridge: number;
     readonly audioStudioBridge: number;
@@ -20,6 +21,7 @@ export const LOCAL_PORTS = ports as {
 export const DEFAULT_SERVICE_URLS = {
     web: `http://localhost:${LOCAL_PORTS.web}`,
     koboldcpp: `http://localhost:${LOCAL_PORTS.koboldcpp}`,
+    basalt: `http://localhost:${LOCAL_PORTS.basalt}`,
     codexBridge: `http://localhost:${LOCAL_PORTS.codexBridge}`,
     claudeBridge: `http://localhost:${LOCAL_PORTS.claudeBridge}`,
     audioStudioBridge: `http://127.0.0.1:${LOCAL_PORTS.audioStudioBridge}`,

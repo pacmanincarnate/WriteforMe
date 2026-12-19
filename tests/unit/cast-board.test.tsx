@@ -207,11 +207,11 @@ describe('in the scene-writing prompt', () => {
         const board = placeOnSide(boardFromTemplate('heist') as CastBoard, 'c1', 0);
         board.sides[0].stance = 'One last job, then out.';
         const withBoard = buildProseContext({ storyToUse: story(board) as never, seq: 0, s: 0, activeCast: web() as never });
-        expect(withBoard).toContain('<stands_with>The crew: One last job, then out.</stands_with>');
-        expect(withBoard.match(/<stands_with>/g)).toHaveLength(1);
+        expect(withBoard).toContain('Allegiance: The crew: One last job, then out.');
+        expect(withBoard.match(/Allegiance:/g)).toHaveLength(1);
         expect(cacheOrderProblems(withBoard)).toEqual([]);
         const without = buildProseContext({ storyToUse: story(undefined) as never, seq: 0, s: 0, activeCast: web() as never });
-        expect(without).not.toContain('<stands_with>');
+        expect(without).not.toContain('Allegiance:');
     });
 });
 

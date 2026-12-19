@@ -6,6 +6,7 @@ export type ProviderId =
     | 'nanogpt'
     | 'anthropic'
     | 'koboldcpp'
+    | 'basalt'
     | 'codex'
     | 'claude';
 
@@ -23,9 +24,9 @@ export function isCliBridgeProvider(provider: unknown): provider is CliBridgePro
     return provider === 'codex' || provider === 'claude';
 }
 
-/** A provider that runs on this computer (KoboldCPP or a CLI bridge) rather than a cloud API. */
+/** A provider that runs on this computer (KoboldCPP, Basalt, or a CLI bridge) rather than a cloud API. */
 export function isLocalProvider(provider: unknown): boolean {
-    return provider === 'koboldcpp' || isCliBridgeProvider(provider);
+    return provider === 'koboldcpp' || provider === 'basalt' || isCliBridgeProvider(provider);
 }
 export type ModelRole = 'all' | 'dev' | 'review' | 'prose';
 export type ImageProviderId = 'gemini' | 'openrouter' | 'openai' | 'comfyui' | string;

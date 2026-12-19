@@ -12,7 +12,7 @@ import {
 import { shortenCastRoles } from '@/domain/cast';
 import { ensureEpistemicGraph, type ContinuityStoryState } from '@/domain/continuity';
 import { computeStoryProgressMetrics } from '@/domain/story';
-import { migrateStoryToSequences } from './migration';
+import { migrateStoryToSequences } from './sequenceMigration';
 
 type StoredStory = Record<string, unknown>;
 

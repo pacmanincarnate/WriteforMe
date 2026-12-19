@@ -1,18 +1,80 @@
 export type WritingMode = 'novel' | 'full_cast' | 'audio_drama' | 'screenplay' | 'short_story' | string;
 
+export interface ActKnot {
+    threads_involved?: string;
+    collision: string;
+    irreversible_cost: string;
+    description?: string;
+    interaction?: string;
+}
+
+export interface ActSetupPayoffItem {
+    kind: 'plant' | 'payoff';
+    target_id?: string;
+    detail: string;
+    benign_cover?: string;
+    expectation_vs_reality?: string;
+}
+
+export interface ActRelationshipShift {
+    from: string;
+    to: string;
+    target_dynamic: string;
+    catalyst?: string;
+}
+
+export interface ActThreadPosition {
+    thread_id: string;
+    state: string;
+}
+
+export interface ActEndHandoff {
+    point_of_no_return: string;
+    thread_positions: ActThreadPosition[];
+}
+
 export interface Act {
     number: number;
     title: string;
     description?: string;
     act_mandate?: string;
+    opposition_and_counterpressure?: string;
+    world_building_developments?: string;
+    knots?: ActKnot[];
+    setups_and_payoffs?: ActSetupPayoffItem[];
+    relationship_shifts?: ActRelationshipShift[];
+    act_end_handoff?: ActEndHandoff;
     [key: string]: unknown;
+}
+
+export interface SequenceThreadStoryline {
+    thread_id: string;
+    storyline_advancement: string;
+    weaving_interaction: string;
 }
 
 export interface Sequence {
     number: number;
     parent_act?: number;
     title: string;
+    sequence_function?: string;
     dramatic_question?: string;
+    tactical_question?: string;
+    starting_state?: string;
+    canonical_locations?: string[];
+    description?: string;
+    summary?: string;
+    sequence_objective?: string;
+    threads_advanced?: string[];
+    thread_storylines?: SequenceThreadStoryline[];
+    opposition_move?: string;
+    setups_and_payoffs?: ActSetupPayoffItem[];
+    relationship_shifts?: ActRelationshipShift[];
+    characters_in_focus?: string[];
+    four_corner_movement?: string;
+    sequence_climax?: string;
+    ending_hook?: string;
+    next_sequence_boundary_guard?: string;
     function?: string;
     scenes?: SceneBlueprint[];
     [key: string]: unknown;
@@ -51,6 +113,15 @@ export interface CastTimelineEntry {
     source?: 'user' | 'init' | 'archivist';
 }
 
+/** A short standing summary of a character's older story events. See docs/CHARACTER_HISTORY.md. */
+export interface CastEventsDigest {
+    text: string;
+    /** Coordinate of the last story event folded into `text`; later events are listed after it. */
+    through: string;
+    /** How many events `text` stands for. */
+    count: number;
+}
+
 export interface CastDetails {
     deep_profile?: string;
     appearance?: string;
@@ -58,6 +129,7 @@ export interface CastDetails {
     story_events?: string;
     history_entries?: CastTimelineEntry[];
     story_event_entries?: CastTimelineEntry[];
+    story_events_digest?: CastEventsDigest;
     aliases?: unknown[];
     [key: string]: unknown;
 }
@@ -131,6 +203,7 @@ export interface SecretEntry {
     id?: string;
     title?: string;
     truth?: string;
+    climax_impact?: string;
     status?: string;
     reveal_anchor?: {
         act_number?: number;
@@ -169,6 +242,12 @@ export interface StoryMemorySceneEntry {
     title: string;
     synopsis: string;
     updatedAt: number;
+    /** How much the scene matters to the whole story, 1 to 10, as the Archivist rated it. */
+    importance?: number;
+    /** Who was in the scene, from its blueprint. */
+    characters?: string[];
+    /** Where it happened, from its blueprint. */
+    place?: string;
 }
 
 export interface StoryMemory {
@@ -192,10 +271,28 @@ export interface Story {
     story_so_far?: string;
     story_memory?: StoryMemory;
     author_note?: string;
+    /** Central thematic thesis of the story (set by the Story Architect / Concept step). */
+    core_thematic_argument?: string;
+    /** The established setting, rules, and opening equilibrium (set by the Concept step). */
+    status_quo?: string;
+    heart_of_the_dilemma?: string;
+    synthesized_authorial_persona?: string;
+    genre_pacing_and_dialogue_rules?: string;
+    strict_anti_patterns?: string;
+    inciting_incident?: string;
+    starting_value_state?: string;
+    ending_value_state?: string;
+    major_surprises_and_twists?: string;
+    counterforce_engine?: string;
+    foundational_payoffs?: string;
     style?: {
         genre?: string;
         mood?: string;
         writing_guide?: string;
+        focalizer_bias?: string;
+        thematic_lexicon?: string;
+        syntactic_rhythm?: string;
+        anti_patterns?: string;
         /** One of `NARRATION_POV_OPTIONS`. */
         pov?: string;
         /** One of `NARRATION_TENSE_OPTIONS`. */
@@ -226,6 +323,13 @@ export interface Story {
     secret_vault?: SecretEntry[];
     epistemic_graph?: Record<string, unknown> | null;
     length_control?: Record<string, unknown>;
+    /**
+     * The story's shape. Absent on stories made before story forms: read it with `formOf(story)`,
+     * which answers the default form for them.
+     */
+    form?: import('./storyForm').StoryForm;
+    /** `auto` when the writer left the form to the outline: it is picked before the acts are planned. */
+    form_choice?: 'auto';
     timestamp?: number;
     /** Present only on books that belong to a series. */
     series?: import('./series').SeriesInfo;

@@ -9,7 +9,7 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
-import { actForSequence, parseActNumber } from '@/domain/story';
+import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import type { ProseEntry, Sequence } from '@/types';
 import { buildStoryExportFilename, formatSceneScopeTag } from './exportFilename';
 
@@ -118,7 +118,7 @@ export function buildAudioDramaTxtScript(story: StoryExportInput): AudioDramaTxt
         const actSequences = seqList.filter((seq) => {
             const pAct = parseActNumber(
                 seq.parent_act,
-                actForSequence(Number(seq.number) || seq.origIdx + 1)
+                actForSequence(Number(seq.number) || seq.origIdx + 1, formOf(story))
             );
             return pAct === actNum;
         });

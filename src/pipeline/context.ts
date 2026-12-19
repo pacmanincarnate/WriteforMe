@@ -106,11 +106,14 @@ export interface PipelineRuntimeContext {
     setSelectedSequence?: (seqIdx: number | null) => void;
     setSelectedScene?: (sceneIdx: number | null) => void;
 
-    /** `options.goTo` names the view where the author acts on the message; see docs/TOASTS.md. */
+    /**
+     * `options.goTo` names the view where the author acts on the message; see docs/TOASTS.md.
+     * `actionLabel` with `onAction` puts one button on the toast, e.g. Undo.
+     */
     showToast: (
         message: string,
         variant?: 'success' | 'error' | 'info' | 'warning',
-        options?: { goTo?: string; durationMs?: number }
+        options?: { goTo?: string; durationMs?: number; actionLabel?: string; onAction?: () => void }
     ) => void;
     logPipelineValidation: (
         stageName: string,
@@ -185,6 +188,8 @@ export interface PipelineRuntimeContext {
         inputSerialRotation?: string;
         /** Content dial preset for the new story: 'restrained', 'mature', 'unflinching' or ''. */
         inputContentPreset?: string;
+        /** Id of the story form picked from the bank; '' or absent is the default form. */
+        inputStoryForm?: string;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;
@@ -221,6 +226,7 @@ export interface PipelineRuntimeContext {
         nanoGptKey?: string;
         anthropicKey?: string;
         koboldUrl?: string;
+        basaltUrl?: string;
         codexUrl?: string;
         claudeUrl?: string;
         openRouterMaxTokens?: number;
@@ -280,45 +286,45 @@ export interface PipelineRuntimeContext {
     }) => void | Promise<unknown>;
 }
 
-export function asRecord(val: unknown): PipelineRecord {
-    return val && typeof val === 'object' && !Array.isArray(val)
-        ? (val as PipelineRecord)
+export function asRecord(value: unknown): PipelineRecord {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as PipelineRecord)
         : {};
 }
 
-export function asOptionalRecord(val: unknown): PipelineRecord | null {
-    return val && typeof val === 'object' && !Array.isArray(val)
-        ? (val as PipelineRecord)
+export function asOptionalRecord(value: unknown): PipelineRecord | null {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as PipelineRecord)
         : null;
 }
 
-export function asArray<T = unknown>(val: unknown): T[] {
-    return Array.isArray(val) ? (val as T[]) : [];
+export function asArray<T = unknown>(value: unknown): T[] {
+    return Array.isArray(value) ? (value as T[]) : [];
 }
 
-export function asString(val: unknown, fallback = ''): string {
-    if (typeof val === 'string') return val;
-    if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+export function asString(value: unknown, fallback = ''): string {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
     return fallback;
 }
 
-export function asNumber(val: unknown, fallback = 0): number {
-    if (typeof val === 'number' && !Number.isNaN(val)) return val;
-    if (typeof val === 'string') {
-        const parsed = Number(val);
+export function asNumber(value: unknown, fallback = 0): number {
+    if (typeof value === 'number' && !Number.isNaN(value)) return value;
+    if (typeof value === 'string') {
+        const parsed = Number(value);
         if (!Number.isNaN(parsed)) return parsed;
     }
     return fallback;
 }
 
-export function asStringArray(val: unknown): string[] {
-    if (Array.isArray(val)) {
-        return val
+export function asStringArray(value: unknown): string[] {
+    if (Array.isArray(value)) {
+        return value
             .map((item) => (typeof item === 'string' ? item.trim() : asString(item).trim()))
             .filter(Boolean);
     }
-    if (typeof val === 'string') {
-        return val
+    if (typeof value === 'string') {
+        return value
             .split(/[,;\n]+/)
             .map((s) => s.trim())
             .filter(Boolean);

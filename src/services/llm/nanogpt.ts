@@ -13,7 +13,7 @@ import {
     type LlmChatMessage,
     type OpenAICompatibleFullResult,
     type OpenAIToolCall
-} from './types';
+} from './llmTypes';
 import { modelStopSignal } from './stop';
 
 interface NanoGPTApiResponse {

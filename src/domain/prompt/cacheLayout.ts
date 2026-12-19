@@ -91,24 +91,112 @@ const CHANGES: Record<CacheTier, string> = {
 
 /** The sections of the scene-writing prompt, by their opening tag, and how often each changes. */
 export const PROSE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    author_voice: 'story',
+    genre_and_pacing: 'story',
+    story_boundaries: 'story',
+    world_primer: 'story',
+    character_sheets: 'cast',
+    character_interviews: 'cast',
+    scene_cast: 'cast',
+    story_so_far: 'scene',
+    serial_context: 'scene',
+    series_threads_in_play: 'scene',
+    ending_contract: 'scene',
+    relevant_lore: 'scene',
+    story_state: 'scene',
+    earlier_scene_index: 'scene',
+    previous_scene_ending: 'scene',
+    scene_brief: 'scene',
+    story_position: 'scene',
+    scene_style: 'scene',
+    dialogue_guidance: 'scene',
+    overused_wording: 'scene',
+    writing_anchor: 'scene',
+    recent_review_notes: 'call',
+    prior_draft_context: 'call',
+    fresh_rewrite_mandate: 'call',
+    user_directive: 'call'
+};
+
+/** The sections of the Story Arc Agent prompt, by opening tag, in cache-friendly order. */
+export const ARC_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    overall_story_information: 'story',
+    author_direction: 'story',
     synthesized_authorial_persona: 'story',
     genre_pacing_and_dialogue_rules: 'story',
     strict_anti_patterns: 'story',
+    genre_classification: 'story',
+    tone_and_atmosphere: 'story',
+    writing_style_description: 'story',
     world_primer: 'story',
-    content_limits: 'story',
-    canonical_character_interview_voice: 'cast',
-    active_characters_profiles: 'cast',
+    relevant_lore: 'story',
+    series_planning: 'story',
+    story_form: 'story',
+    cast_list: 'cast',
+    character_relationships: 'cast',
+    output_format_description: 'call',
+    generated_story_arc: 'call'
+};
+
+/** The sections of the Sequence Agent prompt, by opening tag, in cache-friendly order. */
+export const SEQUENCE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    overall_story_information: 'story',
+    story_boundaries: 'story',
+    genre_classification: 'story',
+    tone_and_atmosphere: 'story',
+    world_primer: 'story',
+    relevant_lore: 'story',
+    series_planning: 'story',
+    story_destination: 'story',
+    sequence_spine: 'story',
+    sequences_locked_by_author: 'story',
+    story_form: 'story',
+    active_character_profiles: 'cast',
+    character_relationships: 'cast',
+    story_arc: 'cast',
+    narrative_threads: 'cast',
+    act_descriptions: 'scene',
+    secret_briefing: 'scene',
+    sequence_form_guide: 'scene',
+    sequences_already_planned: 'scene',
+    output_format_description: 'call',
+    generated_sequences: 'call'
+};
+
+/** The sections of the Scene Agent prompt, by opening tag, in cache-friendly order. */
+export const SCENE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    overall_story_information: 'story',
+    story_boundaries: 'story',
+    genre_classification: 'story',
+    tone_and_atmosphere: 'story',
+    world_primer: 'story',
+    narrative_threads: 'story',
+    scene_styles_catalog: 'story',
+    cast_roster: 'cast',
+    character_relationships: 'cast',
     story_so_far: 'scene',
-    relationship_friction_matrix: 'scene',
-    lore_context: 'scene',
-    previous_context: 'scene',
-    scene_blueprint: 'scene',
-    dialogue_pacing_target: 'scene',
-    phrase_habits: 'scene',
-    character_lines: 'scene',
-    current_scene_prior_draft_context: 'call',
-    mandatory_full_rewrite_mandate: 'call',
-    directive_requirement: 'call'
+    character_states: 'scene',
+    continuity_ledger: 'scene',
+    previous_sequence: 'scene',
+    upcoming_sequence_boundary: 'scene',
+    active_act_function: 'scene',
+    active_sequence_craft: 'scene',
+    active_sequence_function: 'scene',
+    act_end_handoff: 'scene',
+    author_fixed_point: 'scene',
+    relevant_lore: 'scene',
+    secret_briefing: 'scene',
+    what_characters_know_and_suspect: 'scene',
+    serial_episodes: 'scene',
+    series_thread_directives: 'scene',
+    series_threads_in_play: 'scene',
+    ending_contract: 'scene',
+    story_heading: 'scene',
+    optional_story_sparks: 'scene',
+    sequence_assignment: 'scene',
+    scene_count_target: 'scene',
+    output_format_description: 'call',
+    generated_scenes: 'call'
 };
 
 /**
@@ -120,7 +208,11 @@ export function cacheOrderProblems(
     tiers: Readonly<Record<string, CacheTier>> = PROSE_SECTION_TIERS
 ): string[] {
     const found = Object.entries(tiers)
-        .map(([tag, tier]) => ({ tag, tier, at: prompt.indexOf(`<${tag}>`) }))
+        .map(([tag, tier]) => ({
+            tag,
+            tier,
+            at: new RegExp(`<${tag}(?=[\\s>])`).exec(prompt)?.index ?? -1
+        }))
         .filter((section) => section.at >= 0)
         .sort((a, b) => a.at - b.at);
     const problems: string[] = [];

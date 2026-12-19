@@ -8,9 +8,10 @@ import {
     wantsCharacterLines
 } from '@/domain/cast';
 import { cacheOrderProblems, takeCachePoint } from '@/domain/prompt/cacheLayout';
-import { gatherCharacterLines } from '@/pipeline/characterLines';
+import { gatherCharacterLines } from '@/pipeline/characterLinesPipeline';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { buildProseContext } from '@/pipeline/proseContext';
+import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { ModelStopError } from '@/services/llm';
 import { normalizeFeatureOptions, useFeatureOptionsStore } from '@/stores';
 
@@ -69,17 +70,17 @@ describe('which scenes and who', () => {
 });
 
 describe('what a character is told', () => {
-    it('holds who they are and where they are, and nothing of how the scene goes', () => {
+    it('holds who they are and where they are, and nothing of how the scene goes or TTS voice profiles', () => {
         const brief = characterBrief({
             member: cast()[2],
-            voice: 'Clipped, dry.',
             scene,
             others: ['Dov Hale', 'Pell'],
             views: { 'Dov Hale': 'Old friend. She thinks he is hiding something.', Pell: '' }
         });
         expect(brief).toContain('Name: Mara Vance');
         expect(brief).toContain('What you want most: To keep the harbor.');
-        expect(brief).toContain('<your_voice>\nClipped, dry.\n</your_voice>');
+        expect(brief).not.toContain('<your_voice>');
+        expect(SAFEGUARD_PROMPTS.characterLines).not.toContain('<your_voice>');
         expect(brief).toContain('Where: The harbor office at dusk');
         expect(brief).toContain('What is on your mind: She wants to be wrong about him.');
         expect(brief).toContain('Who is here with you: Dov Hale, Pell');
@@ -91,7 +92,7 @@ describe('what a character is told', () => {
     });
 
     it('gives someone who is not the point of view the other heart', () => {
-        const brief = characterBrief({ member: cast()[1], voice: '', scene, others: ['Mara Vance'], views: {} });
+        const brief = characterBrief({ member: cast()[1], scene, others: ['Mara Vance'], views: {} });
         expect(brief).toContain('What is on your mind: He wants her to stop looking.');
         expect(brief).not.toContain('<your_voice>');
         expect(brief).not.toContain('<how_you_see_them>');

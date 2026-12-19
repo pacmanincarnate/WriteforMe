@@ -1,36 +1,53 @@
 /**
  * @module views/settings/SettingsFeatureOptions
- * Switches for optional pipeline safeguards, shown in the Pipeline tab. They read and write the
+ * Optional pipeline safeguards, shown in the Pipeline tab: checks on the Off / Flag / Auto-Fix
+ * scale first, then plain switches. They read and write the
  * feature options store directly, so they need no props from the shell.
  */
 
 import React from 'react';
-import { Switch } from '@/components/common';
-import { AUTO_APPROVE_LORE_LABEL } from '@/config';
+import { ChoiceBar, Switch } from '@/components/common';
+import { AUTO_APPROVE_LORE_LABEL, VIEW_LABELS } from '@/config';
 import { CHARACTER_LINES_CHOICES, isCharacterLinesMode } from '@/domain/cast';
+import { CHECK_MODE_CHOICES, type CheckMode } from '@/domain/checks/checkMode';
 import { useFeatureOptionsStore, type FeatureOptions } from '@/stores';
 
-type BooleanOption = {
-    [K in keyof FeatureOptions]: FeatureOptions[K] extends boolean ? K : never;
+type OptionOfType<T> = {
+    [K in keyof FeatureOptions]: FeatureOptions[K] extends T ? K : never;
 }[keyof FeatureOptions];
 
-/** `inverted`: the switch shows on when the stored option is off. */
-const TOGGLES: Array<{ key: BooleanOption; title: string; help: string; inverted?: boolean }> = [
+const LOG = VIEW_LABELS.logs;
+
+/** One line per state that does something: what the check does with what it finds. Off needs none. */
+const CHECKS: Array<{ key: OptionOfType<CheckMode>; title: string; help: Record<Exclude<CheckMode, 'off'>, string> }> = [
     {
         key: 'secretLeakCheck',
         title: 'Secret Leak Check',
-        help: 'After a scene is written, one extra call reads it for a secret told before its planned reveal, and rewrites only the passages that give it away. Runs only while the story has unrevealed secrets. Adds a call per scene.'
-    },
-    {
-        key: 'phraseHabitWatch',
-        title: 'Repeated Phrase Watch',
-        help: 'Before a scene is written, the last six scenes are read in code for wording used in three or more of them, and the writer is told not to use it again. No extra model call.'
+        help: {
+            flag: `A secret told before its reveal is noted in the ${LOG}. Adds a call per scene.`,
+            fix: 'A secret told before its reveal is rewritten out of the passage. Adds a call per scene.'
+        }
     },
     {
         key: 'deadCharacterCheck',
         title: 'Dead Character Check',
-        help: 'After a scene is written, it is read in code for the name of anyone the story holds dead. Only if one is named, and the scene\u2019s plan did not ask for them, one extra call checks the paragraphs that name them and rewrites any sentence that has them alive. A scene that names no one dead costs nothing.'
+        help: {
+            flag: `A scene that names someone dead is noted in the ${LOG}. No extra call.`,
+            fix: 'A sentence that has a dead character alive is rewritten. Adds a call only when one is named.'
+        }
     },
+    {
+        key: 'phraseHabitWatch',
+        title: 'Repeated Phrase Watch',
+        help: {
+            flag: `Wording used in three or more recent scenes is noted in the ${LOG}. No extra call.`,
+            fix: 'The writer is told not to reuse wording from three or more recent scenes. No extra call.'
+        }
+    }
+];
+
+/** `inverted`: the switch shows on when the stored option is off. */
+const TOGGLES: Array<{ key: OptionOfType<boolean>; title: string; help: string; inverted?: boolean }> = [
     {
         key: 'reviewNewLore',
         inverted: true,
@@ -49,6 +66,25 @@ export const SettingsFeatureOptions: React.FC = () => {
     const setOption = useFeatureOptionsStore((s) => s.setOption);
     return (
         <>
+            {CHECKS.map(({ key, title, help }) => {
+                const mode = options[key];
+                return (
+                    <div key={key} className="p-4 bg-inset border border-edge-strong rounded-xl space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                            <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
+                                {title}
+                            </span>
+                            <ChoiceBar
+                                name={title}
+                                value={mode}
+                                options={CHECK_MODE_CHOICES}
+                                onChange={(next) => setOption(key, next)}
+                            />
+                        </div>
+                        {mode !== 'off' && <p className="text-xs text-ink-500">{help[mode]}</p>}
+                    </div>
+                );
+            })}
             {TOGGLES.map(({ key, title, help, inverted }) => {
                 const on = inverted ? !options[key] : options[key];
                 return (

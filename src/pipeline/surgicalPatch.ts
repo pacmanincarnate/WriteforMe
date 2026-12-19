@@ -53,7 +53,7 @@ export interface ApplySurgicalEditsWithRetryParams {
 
 export interface ApplySurgicalProsePatchParams {
     story: PipelineStory;
-    seqIdx: number;
+    sequenceIndex: number;
     sceneIdx: number;
     instructions: string;
     allowLargeChange?: boolean;
@@ -148,14 +148,14 @@ export async function applySurgicalProsePatch(
     ctx: PipelineRuntimeContext,
     {
         story,
-        seqIdx,
+        sequenceIndex,
         sceneIdx,
         instructions,
         allowLargeChange,
         logName = 'Surgical Prose Editor'
     }: ApplySurgicalProsePatchParams
 ): Promise<ApplySurgicalProsePatchResult> {
-    const sId = `${seqIdx}-${sceneIdx}`;
+    const sId = `${sequenceIndex}-${sceneIdx}`;
     const proseMap = asRecord(story.prose);
     const proseObj = asRecord(proseMap[sId]);
     const currentProse = asString(proseObj.final);
@@ -210,12 +210,12 @@ BEGIN SURGICAL PROSE EDIT`;
 /** Runs an on-demand AI Slop Audit + Surgical Clean pass on the active scene prose. */
 export async function handleRunManualSlopClean(
     ctx: PipelineRuntimeContext,
-    seqIdx: number,
+    sequenceIndex: number,
     sceneIdx: number
 ): Promise<void> {
     if (ctx.getIsRunningManualSlopClean?.()) return;
     const story = ctx.getStory();
-    const sId = `${seqIdx}-${sceneIdx}`;
+    const sId = `${sequenceIndex}-${sceneIdx}`;
     const proseObj = asOptionalRecord(asRecord(story.prose)[sId]);
     const currentProse = asString(proseObj?.final) || asString(proseObj?.draft);
     if (!currentProse.trim()) {
@@ -223,7 +223,7 @@ export async function handleRunManualSlopClean(
         return;
     }
 
-    await markRestorePoint(ctx, `Before cleaning Scene ${seqIdx + 1}.${sceneIdx + 1}`, story);
+    await markRestorePoint(ctx, `Before cleaning Scene ${sequenceIndex + 1}.${sceneIdx + 1}`, story);
     ctx.setIsRunningManualSlopClean?.(true);
     try {
         const isAudioMode =

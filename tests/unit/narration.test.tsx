@@ -4,12 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { STORAGE_KEYS } from '@/config';
 import {
     buildGenreToneStyleBlocks,
+    buildInterviewNarrationGuidance,
     narrationSpecLines,
     narrationSummary,
     readRememberedNarration,
     rememberNarration,
     storyNarration
 } from '@/domain/story';
+import { extractPersonalizedReferenceTextFromInterview } from '@/domain/audio';
 import { NarrationPicker } from '@/views/dashboard/NarrationPicker';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,6 +49,22 @@ describe('narration: point of view and tense', () => {
         expect(readRememberedNarration()).toEqual({ pov: 'First Person', tense: 'Past Tense' });
         localStorage.setItem(STORAGE_KEYS.narrationDefaults, '{broken');
         expect(readRememberedNarration()).toEqual({});
+    });
+
+    it('matches interview examples to story POV and tense while keeping spoken quotes extractable', () => {
+        const combos = [
+            { pov: 'First Person', tense: 'Past Tense', snippet: '"I didn\'t look up', expectedVerb: 'I rubbed my thumb' },
+            { pov: 'First Person', tense: 'Present Tense', snippet: 'I don\'t look up', expectedVerb: 'I rub my thumb' },
+            { pov: 'Third Person, Close', tense: 'Past Tense', snippet: 'Martin didn\'t look up', expectedVerb: 'He rubbed his thumb' },
+            { pov: 'Third Person, Close', tense: 'Present Tense', snippet: 'Martin doesn\'t look up', expectedVerb: 'He rubs his thumb' }
+        ];
+        for (const c of combos) {
+            const g = buildInterviewNarrationGuidance({ pov: c.pov, tense: c.tense });
+            expect(g.xmlBlock).toContain('<interview_voice_format>');
+            expect(g.xmlBlock).toContain(c.expectedVerb);
+            const refText = extractPersonalizedReferenceTextFromInterview(g.xmlBlock);
+            expect(refText.length).toBeGreaterThan(20);
+        }
     });
 });
 

@@ -6,7 +6,7 @@
  */
 
 import type { SlopConfig, SlopPack, SlopSeverity } from '@/types';
-import { AI_SLOP_REGISTRY, DEFAULT_SLOP_CONFIG } from './registry';
+import { AI_SLOP_REGISTRY, DEFAULT_SLOP_CONFIG } from './slopDefaultConfig';
 
 const SEVERITIES: readonly SlopSeverity[] = ['hard', 'flag', 'off'];
 

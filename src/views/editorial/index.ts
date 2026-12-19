@@ -1,2 +1,2 @@
-export * from './types';
+export * from './editorialTypes';
 export * from './EditorialView';

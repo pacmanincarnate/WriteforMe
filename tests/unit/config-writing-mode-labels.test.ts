@@ -17,7 +17,7 @@ describe('writing mode labels', () => {
 
     it('is rendered from the constant, not retyped, where the mode is chosen', () => {
         for (const file of [
-            'src/views/dashboard/DashboardView.tsx',
+            'src/views/dashboard/DashboardStorySoFar.tsx',
             'src/views/setup/SetupView.tsx'
         ]) {
             const source = readFileSync(file, 'utf8');

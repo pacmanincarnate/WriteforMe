@@ -4,7 +4,11 @@
  */
 
 export * from './board';
-export * from './canonicalCast';
+export * from './castAliasDiscovery';
+export * from './castFieldLocks';
+export * from './castTimeline';
+export * from './castConsolidation';
+export * from './eventsDigest';
 export * from './characterLines';
 export * from './checks';
 export * from './role';

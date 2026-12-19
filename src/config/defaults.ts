@@ -11,7 +11,8 @@ export const DEFAULT_LLM_MODELS = {
     codex: 'gpt-5.6-luna',
     claude: 'sonnet',
     anthropic: 'claude-opus-5-5',
-    koboldcpp: 'koboldcpp'
+    koboldcpp: 'koboldcpp',
+    basalt: 'basalt'
 } as const;
 
 export const DEFAULT_SAVED_MODELS: readonly string[] = [DEFAULT_LLM_MODELS.openrouter];
@@ -21,6 +22,7 @@ export const DEFAULT_EMBEDDING_MODELS = {
     openrouter: 'qwen/qwen3-embedding-8b',
     nanogpt: 'text-embedding-3-small',
     koboldcpp: 'default',
+    basalt: 'default',
     codex: 'local',
     /** The desktop app's built-in model; ids are in desktop/lib/embedding.cjs. */
     llamacpp: 'embeddinggemma-2'

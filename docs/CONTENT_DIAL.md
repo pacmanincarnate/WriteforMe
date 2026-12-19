@@ -61,7 +61,7 @@ A story with no dial sends nothing, so existing stories are written exactly as b
 ## Where the code is
 
 - `src/domain/story/contentDial.ts`: levels, topics, the stored dial and the prompt block.
-- `src/domain/story/structure.ts` (`getAuthorNoteXml`): where the block joins the prompts.
+- `src/domain/story/storyStructure.ts` (`getAuthorNoteXml`): where the block joins the prompts.
 - `src/views/dashboard/ContentDialPanel.tsx`: the panel.
 - `tests/unit/content-dial.test.tsx`
 

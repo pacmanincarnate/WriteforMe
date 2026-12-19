@@ -8,7 +8,7 @@ import {
     isSecretRevealScene,
     normalizeSecretVault
 } from '@/domain/story';
-import { getDynamicBannedPhrases } from '@/domain/validation';
+import { detectOverusedSingleWords } from '@/domain/slop';
 import {
     buildDirectiveReviewContext,
     buildStoryArcGeneratorPrompt,
@@ -322,20 +322,28 @@ describe('pipeline context audit regressions', () => {
         expect(prompt).toContain('scorched manifest');
     });
 
-    it('excludes LoreItem.topic proper nouns from dynamic banned phrases and derives query_archivist sceneCoord', () => {
+    it('excludes LoreItem.topic proper nouns from overused word detection and derives search_story_record sceneCoord', async () => {
         const loreItems = [{ id: 'l1', topic: 'Vespera', detail: 'Tidal lantern guild.' }];
-        const recentProse =
-            'Vespera bells tolled across the harbor. Vespera bells rang twice. Vespera bells echoed loudly. Vespera bells shook the timber.';
+        const recentScenes = [
+            'Vespera lanterns flickered across the harbor.',
+            'Vespera bells rang twice.',
+            'Vespera dockhands waited by the pier.',
+            'Vespera lanterns shook in the gale.'
+        ];
         const dynamicExclusions = [
             'Elena Vance',
             ...loreItems.map((l) => String(l.topic || '')).filter(Boolean)
         ];
 
-        const withoutTopicExclusion = getDynamicBannedPhrases(recentProse, ['Elena Vance']);
-        expect(withoutTopicExclusion.map((w) => w.toLowerCase())).toContain('vespera bells');
+        const withoutTopicExclusion = detectOverusedSingleWords(recentScenes, {
+            ignoreWords: ['Elena Vance']
+        });
+        expect(withoutTopicExclusion.map((w) => w.word)).toContain('vespera');
 
-        const withTopicExclusion = getDynamicBannedPhrases(recentProse, dynamicExclusions);
-        expect(withTopicExclusion.map((w) => w.toLowerCase())).not.toContain('vespera bells');
+        const withTopicExclusion = detectOverusedSingleWords(recentScenes, {
+            ignoreWords: dynamicExclusions
+        });
+        expect(withTopicExclusion.map((w) => w.word)).not.toContain('vespera');
 
         const story: PipelineStory = {
             id: 'story_archivist_tool',
@@ -370,21 +378,18 @@ describe('pipeline context audit regressions', () => {
             emotional_charge: 0.3
         });
 
-        const toolResult = executeLocalTool(
-            'query_archivist',
+        const toolResult = (await executeLocalTool(
+            'search_story_record',
             { query: 'cipher key' },
             {
-                story,
+                story: story as never,
                 sequenceData: { number: 4 },
                 sceneNumber: 2,
                 currentScene: { pov_character: 'Elena Vance', title: 'Undated Bridge Scene' },
                 activeCast: [{ name: 'Elena Vance', id: 'c1' }]
             }
-        );
-        const truth = toolResult.historical_ground_truth as {
-            focalized_character_beliefs?: Array<{ claim: string }>;
-        };
-        const matches = truth?.focalized_character_beliefs || [];
+        )) as { epistemic_notes?: Array<{ claim: string }> };
+        const matches = toolResult.epistemic_notes || [];
         expect(matches.some((m) => m.claim.includes('Berth 5'))).toBe(true);
     });
 });

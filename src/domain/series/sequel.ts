@@ -7,7 +7,7 @@
 import type { CastMember, PreviousBookSummary, SeriesInfo, Story } from '@/types';
 import { normalizeSeriesPlan } from './plan';
 import { carrySecretsToSequel } from './secrets';
-import { isThreadOpen, normalizeOpenThreads } from './threads';
+import { isThreadOpen, normalizeOpenThreads } from './seriesThreads';
 
 type AnyRecord = Record<string, unknown>;
 type CastLike = CastMember & AnyRecord;

@@ -1,4 +1,4 @@
-import type { NameBanks } from './types';
+import type { NameBanks } from './nameTypes';
 
 /**
  * The name banks are about 1.5 MB of JSON, so they load on demand as their own chunk.

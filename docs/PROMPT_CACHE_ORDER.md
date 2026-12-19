@@ -9,10 +9,10 @@ machine is most of the wait. So the rule is: **what changes least goes first.**
 
 | Tier | Changes | In the scene-writing prompt |
 | --- | --- | --- |
-| story | only when the story settings change | authorial persona, genre rules, anti-patterns, style, author note, world primer |
-| cast | only when the people in the scene change | character voices, character profiles |
-| scene | with every scene | story so far, relationship matrix, active state, lore, previous scene, blueprint, pacing targets |
-| call | with every call | the draft being revised, the critique, a rewrite or directive instruction |
+| story | only when the story settings change | `<author_voice>`, `<genre_and_pacing>`, `<story_boundaries>`, `<world_primer>` |
+| cast | only when the people in the scene change | `<character_sheets>`, `<character_interviews>`, `<scene_cast>` |
+| scene | with every scene | `<story_so_far>`, serial/series blocks, `<relevant_lore>`, `<story_state>`, `<earlier_scene_index>`, `<previous_scene_ending>`, `<scene_brief>`, `<story_position>`, `<scene_style>`, `<dialogue_guidance>`, `<overused_wording>`, `<writing_anchor>` |
+| call | with every call | `<recent_review_notes>`, `<prior_draft_context>`, `<fresh_rewrite_mandate>`, `<user_directive>` |
 
 The scene-writing prompt was already close to this order. One thing moved: the character voices and
 profiles now come **before** the story so far, because consecutive scenes often share a cast while
@@ -39,7 +39,7 @@ anything is sent or logged, in the two places every prompt passes through
 - **OpenAI, Gemini, DeepSeek, nano-GPT, KoboldCPP** cache by matching the start of the prompt by
   themselves. They are not told anything; they benefit from the order alone.
 
-Any other prompt builder can use the same mark: put `CACHE_POINT` where the repeated part ends.
+Any other prompt builder can use the same mark: put `CACHE_POINT` where the repeated part ends. The Story Arc Agent (`ARC_SECTION_TIERS` in `src/domain/prompt/cacheLayout.ts`), the Sequence Agent (`SEQUENCE_SECTION_TIERS` in `src/domain/story/sequencePromptContext.ts`), and the Scene Agent (`SCENE_SECTION_TIERS` in `src/domain/story/scenePromptContext.ts` — opening with Stage 1 story foundation: `<overall_story_information>`, `<story_boundaries>`, `<genre_classification>`, `<tone_and_atmosphere>`, `<world_primer>`, `<narrative_threads>`, `<scene_styles_catalog>`) all place `CACHE_POINT` at the end of their shared context so Generator, Reviewer, and Structural Surgical Editor reuse the same cached prefix letter for letter.
 
 ## Prompts without a mark
 

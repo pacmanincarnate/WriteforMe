@@ -4,7 +4,7 @@
  */
 
 import { RAG_LIMITS } from '@/config';
-import { STOP_WORDS, expandQueryLocally, type GraphManager } from '@/domain/lore';
+import { expandQueryLocally, searchTokens, type GraphManager } from '@/domain/lore';
 import type { LoreItem } from '@/types';
 import type { EmbeddingService } from './embeddingService';
 import type { VectorStore } from './vectorStore';
@@ -56,9 +56,7 @@ export function searchLoreLexical(
         if (extra) expandedQuery = `${query} ${extra}`;
     }
 
-    const stopWordsSet = STOP_WORDS;
-    const queryTokens = (expandedQuery.toLowerCase().match(/[a-z0-9]+(?:[-'][a-z0-9]+)*/g) || [])
-        .filter((tok) => tok.length > 2 && !stopWordsSet.has(tok));
+    const queryTokens = searchTokens(expandedQuery);
     if (queryTokens.length === 0) return [];
 
     // 3. Document pre-processing and corpus statistics
@@ -71,15 +69,9 @@ export function searchLoreLexical(
             ? item.related_to.join(' ').toLowerCase()
             : '';
 
-        const topicTokens: string[] = (
-            topicStr.match(/[a-z0-9]+(?:[-'][a-z0-9]+)*/g) ?? []
-        ).filter((t: string) => !stopWordsSet.has(t));
-        const detailTokens: string[] = (
-            detailStr.match(/[a-z0-9]+(?:[-'][a-z0-9]+)*/g) ?? []
-        ).filter((t: string) => !stopWordsSet.has(t));
-        const relatedTokens: string[] = (
-            relatedStr.match(/[a-z0-9]+(?:[-'][a-z0-9]+)*/g) ?? []
-        ).filter((t: string) => !stopWordsSet.has(t));
+        const topicTokens = searchTokens(topicStr);
+        const detailTokens = searchTokens(detailStr);
+        const relatedTokens = searchTokens(relatedStr);
 
         const docLen = topicTokens.length + detailTokens.length + relatedTokens.length;
         totalLength += docLen;
@@ -182,9 +174,70 @@ export function searchLoreLexical(
     return ranked.slice(0, limit);
 }
 
+/** Lower-cased topic, or the id when a result has none: what makes two results the same entry. */
+function entryKey(result: LoreRetrievalResult): string {
+    const topic = result.metadata?.topic;
+    return typeof topic === 'string' && topic.trim() ? topic.trim().toLowerCase() : result.id;
+}
+
+/** True when the query names this entry's topic outright. */
+function namesTopic(queryLower: string, result: LoreRetrievalResult): boolean {
+    const topic = result.metadata?.topic;
+    if (typeof topic !== 'string') return false;
+    const clean = topic.trim().toLowerCase();
+    return clean.length > 3 && queryLower.includes(clean);
+}
+
 /**
- * Retrieves relevant lore via vector similarity search (when configured), falling back to
- * Okapi BM25 lexical ranking, and augmenting with immediate `GraphManager` neighbors.
+ * Merges the meaning search and the word search into one ranked list (reciprocal rank fusion).
+ *
+ * An entry gets in when the meaning search scores it at or above `threshold`, when both searches
+ * find it and the meaning score is within `hybridNearMiss` of the threshold, or when the query
+ * names its topic. Entries both searches found rank higher.
+ */
+export function fuseLoreResults(
+    query: string,
+    byMeaning: LoreRetrievalResult[],
+    byWords: LoreRetrievalResult[],
+    threshold: number,
+    limit: number = RAG_LIMITS.loreResults
+): LoreRetrievalResult[] {
+    const queryLower = query.toLowerCase();
+    const k = RAG_LIMITS.rrfK;
+    const merged = new Map<string, { result: LoreRetrievalResult; score: number; admitted: boolean }>();
+
+    const wordRank = new Map<string, number>();
+    byWords.forEach((r, i) => {
+        if (!wordRank.has(entryKey(r))) wordRank.set(entryKey(r), i);
+    });
+
+    byMeaning.forEach((r, i) => {
+        const key = entryKey(r);
+        if (merged.has(key)) return;
+        const inWords = wordRank.has(key);
+        merged.set(key, {
+            result: { ...r, metadata: { ...r.metadata, retrieval_mode: inWords ? 'hybrid' : 'vector' } },
+            score: 1 / (k + i) + (inWords ? 1 / (k + wordRank.get(key)!) : 0),
+            admitted: r.score >= threshold || inWords || namesTopic(queryLower, r)
+        });
+    });
+
+    byWords.forEach((r, i) => {
+        const key = entryKey(r);
+        if (merged.has(key)) return;
+        merged.set(key, { result: r, score: 1 / (k + i), admitted: namesTopic(queryLower, r) });
+    });
+
+    return [...merged.values()]
+        .filter((m) => m.admitted)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit)
+        .map((m) => m.result);
+}
+
+/**
+ * Retrieves relevant lore by meaning (vector search, when configured) and by exact words (BM25)
+ * together, then adds a capped number of `GraphManager` neighbors of the results.
  */
 export async function retrieveLoreContext(
     query: string,
@@ -194,9 +247,9 @@ export async function retrieveLoreContext(
     loreList: ReadonlyArray<Partial<LoreItem>> | null = null
 ): Promise<LoreRetrievalResult[]> {
     const effectiveLoreList = loreList || deps.fallbackLoreList || [];
-    let results: LoreRetrievalResult[] = [];
+    let byMeaning: LoreRetrievalResult[] = [];
 
-    // 1. Attempt Vector Search if service is configured and store is available
+    // 1. Meaning: the vector search, down to a near miss so the word search can vouch for it
     if (deps.embeddingService && deps.embeddingService.isConfigured() && deps.vectorStore) {
         try {
             let searchKey = query;
@@ -207,28 +260,38 @@ export async function retrieveLoreContext(
 
             const queryVector = await deps.embeddingService.getEmbedding(searchKey, 'query');
             if (queryVector && queryVector.length > 0) {
-                results = await deps.vectorStore.search<Record<string, unknown>>(
+                byMeaning = await deps.vectorStore.search<Record<string, unknown>>(
                     queryVector,
-                    3,
-                    threshold,
+                    RAG_LIMITS.hybridPool,
+                    Math.max(0, threshold - RAG_LIMITS.hybridNearMiss),
                     filterFn
                 );
             }
         } catch (e) {
-            console.warn('[retrieveContext] Vector search failed, falling back to BM25 lexical search:', e);
+            console.warn('[retrieveContext] Vector search failed, using the word search alone:', e);
         }
     }
 
-    // 2. Fall back to client-side BM25 lexical ranking if vector search returned 0 results or failed
-    if (!results || results.length === 0) {
-        results = searchLoreLexical(query, effectiveLoreList, {
-            filterFn,
-            limit: 3,
-            threshold: 0.05
-        });
-    }
+    // 2. Words: with no vector results the word search stands alone, as it always did
+    const results =
+        byMeaning.length === 0
+            ? searchLoreLexical(query, effectiveLoreList, {
+                  filterFn,
+                  limit: RAG_LIMITS.loreResults,
+                  threshold: 0.05
+              })
+            : fuseLoreResults(
+                  query,
+                  byMeaning,
+                  searchLoreLexical(query, effectiveLoreList, {
+                      filterFn,
+                      limit: RAG_LIMITS.hybridPool,
+                      threshold: 0.05
+                  }),
+                  threshold
+              );
 
-    // 3. Graph Traversal (Immediate Neighbors of Top Results)
+    // 3. Related topics of the results, best result first, up to the cap
     const augmentedResults: LoreRetrievalResult[] = [...results];
     const processedTopics = new Set(
         results
@@ -237,29 +300,30 @@ export async function retrieveLoreContext(
     );
 
     if (deps.graphManager) {
+        let added = 0;
         for (const res of results) {
             const topic = res.metadata?.topic;
             if (typeof topic !== 'string' || !topic) continue;
             const neighbors = deps.graphManager.getNeighbors(topic) || [];
             for (const neighborTopic of neighbors) {
-                if (!processedTopics.has(neighborTopic)) {
-                    const neighborItem = effectiveLoreList.find(
-                        (l) => l && l.topic === neighborTopic
-                    );
-                    if (neighborItem) {
-                        augmentedResults.push({
-                            id: neighborItem.id || `lore_graph_${neighborTopic}`,
-                            text: `${neighborItem.topic}: ${neighborItem.detail}`,
-                            score: 1.0,
-                            metadata: {
-                                ...neighborItem,
-                                topic: neighborItem.topic,
-                                relation: `Graph Neighbor of ${topic}`
-                            }
-                        });
-                        processedTopics.add(neighborTopic);
+                if (added >= RAG_LIMITS.loreNeighbors) break;
+                if (processedTopics.has(neighborTopic)) continue;
+                const neighborItem = effectiveLoreList.find((l) => l && l.topic === neighborTopic);
+                if (!neighborItem) continue;
+                const meta = neighborItem as Record<string, unknown>;
+                if (filterFn && !filterFn(meta)) continue;
+                augmentedResults.push({
+                    id: neighborItem.id || `lore_graph_${neighborTopic}`,
+                    text: `${neighborItem.topic}: ${neighborItem.detail}`,
+                    score: 1.0,
+                    metadata: {
+                        ...neighborItem,
+                        topic: neighborItem.topic,
+                        relation: `Graph Neighbor of ${topic}`
                     }
-                }
+                });
+                processedTopics.add(neighborTopic);
+                added++;
             }
         }
     }

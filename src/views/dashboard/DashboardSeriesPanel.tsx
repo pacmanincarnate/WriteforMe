@@ -18,7 +18,7 @@ import {
 } from '@/domain/series';
 import type { BookPlan, OpenThread, OpenThreadStatus, SeriesInfo, SeriesPlan, Story, ThreadIntent } from '@/types';
 import { isListValue, listLines } from '@/utils';
-import type { DashboardOpenFormOptions, DashboardRequestConfirmOptions, DashboardStory } from './types';
+import type { DashboardOpenFormOptions, DashboardRequestConfirmOptions, DashboardStory } from './dashboardTypes';
 
 export interface StartNextBookFormInput {
     title?: string;

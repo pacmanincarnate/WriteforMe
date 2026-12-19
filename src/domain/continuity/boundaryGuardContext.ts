@@ -1,0 +1,137 @@
+/**
+ * @module domain/continuity/boundaryGuardContext
+ * Anti-preemption and terminal handoff guard metadata for the Writing and Auditing Agents.
+ */
+
+import type { Story } from '@/types';
+import { formatSceneCharactersList, getSequenceScenesList } from './sceneTextHelpers';
+import { isPreCatalystSequenceOneScene } from './scenePlannerContext';
+
+export interface UpcomingBoundaryGuardResult {
+    xmlBlock: string;
+    auditSummary: string;
+    isSequenceBoundary: boolean;
+}
+
+/** Builds anti-preemption and terminal handoff guard metadata for the Writing and Auditing Agents. */
+export function buildUpcomingBoundaryGuardInfo({
+    storyToUse = {},
+    seq = 0,
+    s = 0,
+    scene = {},
+    sequenceData = null,
+    scenesList = []
+}: {
+    storyToUse?: Partial<Story> & Record<string, unknown>;
+    seq?: number;
+    s?: number;
+    scene?: Record<string, unknown>;
+    sequenceData?: Record<string, unknown> | null;
+    scenesList?: Array<Record<string, unknown>>;
+} = {}): UpcomingBoundaryGuardResult {
+    const effectiveScenes =
+        Array.isArray(scenesList) && scenesList.length > 0
+            ? scenesList
+            : getSequenceScenesList(storyToUse, seq);
+    const effectiveSeqData =
+        sequenceData ||
+        ((storyToUse.sequences || [])[seq] as Record<string, unknown> | undefined) || {
+            number: seq + 1
+        };
+    const seqNum = Number(effectiveSeqData.number || seq + 1);
+    const nextSceneInSeq = s + 1 < effectiveScenes.length ? effectiveScenes[s + 1] : null;
+
+    if (nextSceneInSeq) {
+        const nextNum = nextSceneInSeq.number || `${seqNum}.${s + 2}`;
+        const nextChars = formatSceneCharactersList(nextSceneInSeq) || 'Unspecified';
+        const nextEvents =
+            nextSceneInSeq.scene_events ||
+            nextSceneInSeq.objective ||
+            nextSceneInSeq.goal ||
+            nextSceneInSeq.description ||
+            '';
+        const exitTarget =
+            scene.exit_hook ||
+            scene.exit_conditions ||
+            `Lead directly into Scene ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}").`;
+        const gateSeq1 = isPreCatalystSequenceOneScene({
+            storyToUse,
+            seq,
+            s,
+            effectiveScenes,
+            effectiveSeqData
+        });
+        const upcomingEventsLine = gateSeq1
+            ? `- Sequence 1 Context Gate: [Future scene plot turns are intentionally masked for this early Sequence 1 scene so attention gravity does not rush the opening status quo. Focus 100% on dramatizing THIS scene's own everyday micro-arc, demonstrated equilibrium, and exit hook without foreshadowing or staging later disruptions.]`
+            : `- Reserved Upcoming Events / Premise: ${nextEvents}`;
+        const xmlBlock = `<upcoming_boundary_and_handoff_guard>
+[NEXT SCENE WITHIN SEQUENCE ${seqNum} — ANTI-PREEMPTION & HANDOFF TARGET]:
+- Upcoming Scene: ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}")
+- Upcoming Scene Setting: ${nextSceneInSeq.setting || 'Established next location'}
+- Upcoming POV / Cast: POV ${nextSceneInSeq.pov_character || 'Unspecified'} | Present: ${nextChars}
+- Upcoming Transition Jump: ${nextSceneInSeq.transition_jump || 'Direct continuation'}
+- Upcoming Entrance Conditions: ${nextSceneInSeq.entrance_conditions || 'Standard entrance'}
+${upcomingEventsLine}
+
+MANDATORY PROSE BOUNDARY RULES:
+1. ANTI-PREEMPTION: Do NOT dramatize, resolve, or prematurely trigger events, discoveries, or character introductions reserved for Upcoming Scene ${nextNum}.
+2. TERMINAL HANDOFF ALIGNMENT: Conclude this scene on its planned exit hook (${exitTarget}) so the characters end in a location and situational state compatible with Scene ${nextNum}.
+</upcoming_boundary_and_handoff_guard>`;
+        const auditEventsText = gateSeq1
+            ? '[Masked for Sequence 1 status-quo context gate]'
+            : String(nextEvents).slice(0, 250);
+        const auditSummary = `Next Scene ${nextNum} ("${nextSceneInSeq.title || 'Next Scene'}"): Setting="${nextSceneInSeq.setting || ''}", Cast="${nextChars}", Entrance="${nextSceneInSeq.entrance_conditions || ''}", Reserved Events="${auditEventsText}". Required Exit Hook: "${exitTarget}".`;
+        return { xmlBlock, auditSummary, isSequenceBoundary: false };
+    }
+
+    const sequencesArr = Array.isArray(storyToUse.sequences)
+        ? (storyToUse.sequences as Array<Record<string, unknown>>)
+        : [];
+    const nextSeq = seq + 1 < sequencesArr.length ? sequencesArr[seq + 1] : null;
+    if (nextSeq) {
+        const nextSeqNum = Number(nextSeq.number || seq + 2);
+        const nextSeqScenes = getSequenceScenesList(storyToUse, seq + 1);
+        const firstNextScene = nextSeqScenes.length > 0 ? nextSeqScenes[0] : null;
+        const nextSeqFocus = Array.isArray(nextSeq.characters_in_focus)
+            ? nextSeq.characters_in_focus.join(', ')
+            : String(nextSeq.characters_in_focus || '');
+        const exitTarget =
+            scene.exit_hook ||
+            scene.exit_conditions ||
+            effectiveSeqData.ending_hook ||
+            `Position cast for Sequence ${nextSeqNum}.`;
+        const boundaryGuard = String(effectiveSeqData.next_sequence_boundary_guard || '');
+
+        const firstSceneSnippet = firstNextScene
+            ? `\n- Next Sequence Opening Scene (${firstNextScene.number || `${nextSeqNum}.1`}: "${firstNextScene.title || 'Untitled'}"):\n  * Setting: ${firstNextScene.setting || 'Unspecified'}\n  * Characters Present: ${formatSceneCharactersList(firstNextScene) || 'Unspecified'}\n  * Entrance Conditions: ${firstNextScene.entrance_conditions || 'Unspecified'}\n  * Planned Events: ${firstNextScene.scene_events || firstNextScene.objective || firstNextScene.description || ''}`
+            : '';
+
+        const xmlBlock = `<upcoming_boundary_and_handoff_guard>
+[CRITICAL SEQUENCE BOUNDARY HANDOFF — FINAL SCENE OF SEQUENCE ${seqNum} LEADING INTO SEQUENCE ${nextSeqNum}]:
+You are drafting the FINAL scene of Sequence ${seqNum}. Sequence ${nextSeqNum} begins immediately after this scene concludes.
+- Next Sequence: Sequence ${nextSeqNum} — "${nextSeq.title || ''}" (${nextSeq.sequence_function || ''})
+- Next Sequence Objective: ${nextSeq.sequence_objective || ''}
+- Next Sequence Dramatic Question: ${nextSeq.dramatic_question || ''}
+- Next Sequence Required Starting State: ${nextSeq.starting_state || effectiveSeqData.ending_hook || 'Starts immediately after Sequence ' + seqNum}
+- Next Sequence Characters in Focus: ${nextSeqFocus || 'Unspecified'}
+- Next Sequence Summary: ${nextSeq.description || ''}
+${boundaryGuard ? `- Explicit Sequence Boundary Guard: ${boundaryGuard}\n` : ''}${firstSceneSnippet}
+
+MANDATORY SEQUENCE BOUNDARY RULES:
+1. STRICT SEQUENCE BOUNDARY ANTI-PREEMPTION: You are STRICTLY FORBIDDEN from encroaching upon Sequence ${nextSeqNum}'s plot events, prematurely arriving at destination encounters reserved for Sequence ${nextSeqNum}, or introducing characters whose first introduction belongs to Sequence ${nextSeqNum}.
+2. MANDATORY SPATIAL & CAUSAL EXIT POSITIONING: By the final paragraph of this scene, you MUST leave the characters in the exact physical location, cast grouping, and unresolved hook (${exitTarget}) required for Sequence ${nextSeqNum} to open seamlessly without spatial teleportation or plot contradiction.
+</upcoming_boundary_and_handoff_guard>`;
+        const auditSummary = `SEQUENCE BOUNDARY (Final scene of Seq ${seqNum} -> Seq ${nextSeqNum} "${nextSeq.title || ''}"): Next starting_state="${nextSeq.starting_state || effectiveSeqData.ending_hook || ''}". Boundary Guard="${boundaryGuard}". ${firstNextScene ? `Scene ${nextSeqNum}.1 Setting="${firstNextScene.setting || ''}", Cast="${formatSceneCharactersList(firstNextScene)}", Events="${String(firstNextScene.scene_events || firstNextScene.objective || '').slice(0, 220)}". ` : `NextSeqDesc="${String(nextSeq.sequence_objective || nextSeq.description || '').slice(0, 240)}". `}Required Exit Hook: "${exitTarget}".`;
+        return { xmlBlock, auditSummary, isSequenceBoundary: true };
+    }
+
+    const xmlBlock = `<upcoming_boundary_and_handoff_guard>
+[FINAL SCENE OF THE NOVEL]:
+This is the closing scene of Sequence ${seqNum} and the novel. Bring the scene to its resolved exit hook (${scene.exit_hook || effectiveSeqData.ending_hook || 'Closing resolution'}).
+</upcoming_boundary_and_handoff_guard>`;
+    return {
+        xmlBlock,
+        auditSummary: `Final scene of novel (Seq ${seqNum}). Exit hook: ${scene.exit_hook || effectiveSeqData.ending_hook || 'Closing resolution'}`,
+        isSequenceBoundary: false
+    };
+}

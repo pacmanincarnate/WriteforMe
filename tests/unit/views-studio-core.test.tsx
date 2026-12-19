@@ -40,11 +40,12 @@ describe('Phase 5D: Extracted core Studio views', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders SetupView and wires concept/bookType/archetype and start callbacks', () => {
+    it('renders SetupView and wires concept/bookType/storyIdeas and start callbacks', () => {
         const setInputTitle = vi.fn();
+        const setInputConcept = vi.fn();
+        const setInputAuthorNote = vi.fn();
         const setInputBookType = vi.fn();
         const setInputCustomWords = vi.fn();
-        const setArchetypeOptions = vi.fn();
         const initStory = vi.fn();
         const handleAutopilot = vi.fn();
 
@@ -53,17 +54,15 @@ describe('Phase 5D: Extracted core Studio views', () => {
                 inputTitle="Glass Harbor"
                 setInputTitle={setInputTitle}
                 inputConcept="A cartographer maps disappearing islands."
-                setInputConcept={vi.fn()}
+                setInputConcept={setInputConcept}
                 inputAuthorNote=""
-                setInputAuthorNote={vi.fn()}
+                setInputAuthorNote={setInputAuthorNote}
                 inputBookType="popular"
                 setInputBookType={setInputBookType}
                 inputCustomWords={80000}
                 setInputCustomWords={setInputCustomWords}
                 inputWritingMode="novel"
                 setInputWritingMode={vi.fn()}
-                archetypeOptions={[{ id: 1, value: 'Concept A', label: 'Concept A' }]}
-                setArchetypeOptions={setArchetypeOptions}
                 importedLoreFiles={[]}
                 importingLore={false}
                 isDraggingSetupLore={false}
@@ -83,17 +82,24 @@ describe('Phase 5D: Extracted core Studio views', () => {
         expect(container.textContent).toContain('New Story');
         const selects = container.querySelectorAll('select');
         act(() => {
-            (selects[0] as HTMLSelectElement).value = 'random';
+            (selects[0] as HTMLSelectElement).value = 'novella';
             selects[0].dispatchEvent(new Event('change', { bubbles: true }));
-        });
-        expect(setArchetypeOptions).toHaveBeenCalledTimes(1);
-
-        act(() => {
-            (selects[1] as HTMLSelectElement).value = 'novella';
-            selects[1].dispatchEvent(new Event('change', { bubbles: true }));
         });
         expect(setInputBookType).toHaveBeenCalledWith('novella');
         expect(setInputCustomWords).toHaveBeenCalled();
+
+        const ideaTrigger = container.querySelector('[data-testid="story-idea-trigger"]') as HTMLButtonElement;
+        act(() => {
+            ideaTrigger.click();
+        });
+        const firstCard = document.querySelector('[data-testid="story-idea-card"]') as HTMLButtonElement;
+        expect(firstCard).not.toBeNull();
+        act(() => {
+            firstCard.click();
+        });
+        expect(setInputTitle).toHaveBeenCalledTimes(1);
+        expect(setInputConcept).toHaveBeenCalledTimes(1);
+        expect(setInputAuthorNote).toHaveBeenCalledTimes(1);
 
         const initBtn = Array.from(container.querySelectorAll('button')).find((b) =>
             b.textContent?.includes('Initialize Story')

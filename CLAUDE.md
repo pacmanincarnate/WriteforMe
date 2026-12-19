@@ -6,7 +6,7 @@ Browser app that drafts a novel through a pipeline of LLM steps. React, TypeScri
 
 Every screen is opened by three people: the writer using it, the developer changing it, and the agent editing it next. A change that helps one by costing another is not done.
 
-- **Writer:** each place has one name. The sidebar item, the page title and any link to it read the same. Names come from `VIEW_LABELS` in `src/config/models.ts`; render the constant, do not retype it.
+- **Writer:** each place has one name. The sidebar item, the page title and any link to it read the same. Names come from `VIEW_LABELS` in `src/config/modelPresets.ts`; render the constant, do not retype it.
 - **Writer:** no caption that only explains the layout. Section headings over a self-evident group, eyebrows that restate the heading under them, and subtitles that describe the page are removed, not reworded. If a screen needs a caption, fix the screen.
 - **Developer and agent:** a file you cannot read in one sitting is a cost to both. Do not grow `src/App.tsx` or any view past its current size; move logic into `src/hooks`, `src/domain` or `src/pipeline` and test it there.
 
@@ -37,6 +37,7 @@ Details are in `docs/TESTING.md`. Lint runs with `--max-warnings=0`.
 ## Rules that tests enforce
 
 - `tests/unit/shell-boundary-budget.test.ts` caps `handOff(` in `App.tsx`. Lower the budget when you remove one; never raise it.
+- `tests/unit/writing-prompt-invariants.test.ts` and `tests/unit/writing-tools-contract.test.ts` enforce the Writing Agent 4-tier XML schema, zero `vocal_cadence` leakage, zero-contradiction rules, Author's-Desk tool contracts, and zero retired identifiers in `src/`.
 - No `as any`, `@ts-ignore` or `@ts-nocheck` in the shell.
 - Nothing rolls off the page. `npm run test:overflow` opens every screen with long names at desktop, tablet and phone widths; a new screen goes in its `SCREENS` list. See `docs/TESTING.md`.
 - Sizes are in rem and breakpoints are container queries, so Interface Size (Settings > Appearance) scales everything. No `text-[10px]`, no width media queries, no `window.innerWidth` for layout: see `docs/APPEARANCE_SIZE.md`.

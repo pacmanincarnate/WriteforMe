@@ -36,6 +36,8 @@ export default tseslint.config(
             ]
         },
         rules: {
+            // Phase 8 lock: enforce the 500-line modularization ceiling as an error.
+            'max-lines': ['error', { max: 500, skipBlankLines: false, skipComments: false }],
             'import-x/no-cycle': ['error', { maxDepth: 10 }],
             'boundaries/dependencies': [
                 'error',

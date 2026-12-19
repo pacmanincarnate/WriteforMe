@@ -1,4 +1,4 @@
-export * from './types';
+export * from './dashboardTypes';
 export * from './DashboardFolioSidebar';
 export * from './DashboardEpistemicPanel';
 export * from './DashboardView';

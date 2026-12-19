@@ -98,4 +98,23 @@ describe('stop.js', () => {
         ]);
         expect(planStops(processes, listeners, options)).toEqual([{ label: 'Claude bridge', pid: 71 }]);
     });
+
+    it('stops a unified single-terminal launch.js window once for both server.js and audio-studio-bridge.js', () => {
+        const processes: Proc[] = [
+            { pid: 100, ppid: 1, name: 'cmd.exe', commandLine: 'C:\\WINDOWS\\system32\\cmd.exe /c "D:\\EllipsisProse\\Launch EllipsisProse.bat"' },
+            { pid: 101, ppid: 100, name: 'node.exe', commandLine: 'node "D:\\EllipsisProse\\launch.js"' },
+            { pid: 102, ppid: 101, name: 'node.exe', commandLine: 'node "D:\\EllipsisProse\\server.js"' },
+            { pid: 103, ppid: 101, name: 'node.exe', commandLine: 'node "D:\\EllipsisProse\\audio-studio-bridge.js" --port 5020' },
+            { pid: 104, ppid: 103, name: 'audiocpp_server.exe', commandLine: 'audiocpp_server.exe --port 8080' }
+        ];
+        const listeners = [
+            { port: 3000, pid: 102 },
+            { port: 5020, pid: 103 }
+        ];
+
+        expect(planStops(processes, listeners, options)).toEqual([
+            { label: 'Web server', pid: 100 }
+        ]);
+        expect(describeTree(processes, 100)).toEqual(['Audio.cpp']);
+    });
 });

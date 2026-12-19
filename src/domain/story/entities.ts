@@ -4,6 +4,7 @@
  * and prompt block formatting for characters, arcs, and friction pairs.
  */
 
+import { isCollectiveOrBackgroundName, stripCharacterStageDirections } from './characterNameSanitizer';
 import type { CastMember, Story } from '@/types';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { decodeXmlEntities, extractTag, safeEscapeRegex } from '@/utils';
@@ -204,6 +205,11 @@ export function resolveCharacter(
         if (found) return found;
     }
 
+    const stripped = stripCharacterStageDirections(str);
+    if (stripped && stripped !== str) {
+        return resolveCharacter(stripped, cast);
+    }
+
     return null;
 }
 
@@ -218,8 +224,13 @@ export function ensureCharacter(
     const resolved = resolveCharacter(identifier, cast);
     if (resolved) return resolved;
 
-    const nameStr = String(identifier).trim();
-    if (!nameStr) return null;
+    const rawName = String(identifier).trim();
+    if (!rawName || isCollectiveOrBackgroundName(rawName)) return null;
+    const nameStr = stripCharacterStageDirections(rawName);
+    if (!nameStr || isCollectiveOrBackgroundName(nameStr)) return null;
+
+    const resolvedClean = resolveCharacter(nameStr, cast);
+    if (resolvedClean) return resolvedClean;
 
     const slug = nameStr
         .toLowerCase()
@@ -364,14 +375,40 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
     };
 }
 
+/** Maps a numeric trust score (1–10 or 0–100) to plain editorial language. */
+export function describeTrustLevel(trust: unknown): string {
+    const raw = Number(trust);
+    if (!Number.isFinite(raw)) return 'Guarded';
+    const normalized = raw > 10 ? raw / 10 : raw;
+    if (normalized <= 1.5) return 'Hostile';
+    if (normalized <= 3) return 'Distrustful';
+    if (normalized <= 4.5) return 'Wary';
+    if (normalized <= 5.5) return 'Guarded';
+    if (normalized <= 7) return 'Cordial';
+    if (normalized <= 8.5) return 'Warm';
+    return 'Deeply Trusted';
+}
+
+export interface RelationshipBlockOptions {
+    proseMode?: boolean;
+    povMode?: 'first' | 'close_third' | 'omniscient';
+    povName?: string;
+}
+
 /** Builds `<pair>` XML friction blocks for all non-minor cast pairs in a scene. */
 export function buildRelationshipFrictionBlock(
     cast: CastMember[] | null | undefined,
-    relationships: Record<string, Record<string, unknown>> = {}
+    relationships: Record<string, Record<string, unknown>> = {},
+    options: RelationshipBlockOptions = {}
 ): string {
     if (!cast || !Array.isArray(cast) || cast.length < 2) {
-        return '  <no_relationship_friction>Solo character present; internal psychological conflict dominates.</no_relationship_friction>';
+        return options.proseMode
+            ? ''
+            : '  <no_relationship_friction>Solo character present; internal psychological conflict dominates.</no_relationship_friction>';
     }
+
+    const { proseMode = false, povMode = 'close_third', povName = '' } = options;
+    const povLower = String(povName || '').trim().toLowerCase();
 
     const frictionLines: string[] = [];
     for (let i = 0; i < cast.length; i++) {
@@ -417,23 +454,41 @@ export function buildRelationshipFrictionBlock(
 
             const rawHiddenTension =
                 typeof rel.hidden_tension === 'string' ? rel.hidden_tension.trim() : '';
+            const isNonPovSource =
+                proseMode &&
+                povMode !== 'omniscient' &&
+                Boolean(povLower) &&
+                String(charA.name || '').trim().toLowerCase() !== povLower;
             const hasHiddenTension =
+                !isNonPovSource &&
                 rawHiddenTension.length > 0 &&
                 !/^(?:none|null|n\/a|resolved)$/i.test(rawHiddenTension);
             const hasTrustLevel =
                 rel.trust_level !== undefined && rel.trust_level !== null && rel.trust_level !== '';
 
-            const pairLines = [
-                `  <pair source="${charA.name}" target="${charB.name}">`,
-                `    <surface_dynamic>${surfaceDynamic}</surface_dynamic>`,
-                ...(hasHiddenTension ? [`    <hidden_tension>${rawHiddenTension}</hidden_tension>`] : []),
-                ...(hasTrustLevel ? [`    <trust_level>${rel.trust_level}/10</trust_level>`] : []),
-                `  </pair>`
-            ];
-            frictionLines.push(pairLines.join('\n'));
+            if (proseMode) {
+                const parts = [
+                    `${charA.name} toward ${charB.name}: ${surfaceDynamic}`,
+                    ...(hasTrustLevel ? [`Trust: ${describeTrustLevel(rel.trust_level)}`] : []),
+                    ...(hasHiddenTension ? [`Private tension: ${rawHiddenTension}`] : [])
+                ];
+                frictionLines.push(`- ${parts.join(' | ')}`);
+            } else {
+                const pairLines = [
+                    `  <pair source="${charA.name}" target="${charB.name}">`,
+                    `    <surface_dynamic>${surfaceDynamic}</surface_dynamic>`,
+                    ...(hasHiddenTension ? [`    <hidden_tension>${rawHiddenTension}</hidden_tension>`] : []),
+                    ...(hasTrustLevel ? [`    <trust_level>${rel.trust_level}/10</trust_level>`] : []),
+                    `  </pair>`
+                ];
+                frictionLines.push(pairLines.join('\n'));
+            }
         }
     }
 
+    if (proseMode) {
+        return frictionLines.join('\n');
+    }
     return frictionLines.length > 0
         ? frictionLines.join('\n')
         : '  <no_relationship_friction>No active dynamics recorded.</no_relationship_friction>';

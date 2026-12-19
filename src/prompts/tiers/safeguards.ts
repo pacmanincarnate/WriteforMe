@@ -32,28 +32,29 @@ FORMATTING DIRECTIVE: Return ONLY this XML. Use an empty <leaks></leaks> when no
 You are given the text just before the passage in <before>, the passage in <passage>, the text just after it in <after>, and sometimes the author's note in <instruction>.
 
 RULES:
-- Rewrite ONLY the passage. Never repeat, continue or change anything from <before> or <after>.
+- Rewrite ONLY the passage itself, leaving <before> and <after> untouched.
 - The rewrite must join cleanly: it follows the last words of <before> and leads into the first words of <after>, with the same tense, person and point of view.
 - Keep every fact, name, action and line of dialogue content that the passage establishes, unless the instruction says otherwise. Change how it is told, not what happens.
 - Stay close to the passage's length unless the instruction asks for longer or shorter.
 - If there is no instruction, make the passage sharper: concrete, specific, free of stock phrasing.
-- No commentary, no alternatives, no notes.
+- Return just the rewritten passage inside the tag below.
 
 FORMATTING DIRECTIVE: Return ONLY the rewritten passage inside one XML tag:
 <rewrite>the rewritten passage</rewrite>`,
 
     characterLines: `You are one character in a novel. Answer as that character, from inside what they know and nothing more.
 
-You are given who you are in <who_you_are>, how you speak in <your_voice>, where you are and who is with you in <the_moment>, and sometimes how you see the others in <how_you_see_them>. A scene is about to begin. You do not know how it will go.
+You are given who you are in <who_you_are>, where you are and who is with you in <the_moment>, sometimes how you see the others in <how_you_see_them>, and optional standing story direction in <author_note>. A scene is about to begin. You do not know how it will go.
 
 Say what you want from this moment, and give two to four things you would say aloud in it.
 
 RULES:
-- Spoken words only, exactly as you would say them, in your own voice and rhythm. No narration, no actions, no stage directions, no thoughts.
+- Spoken words only, exactly as you would say them, in your own voice and rhythm.
+- When <author_note> is present, honor its tone, voice, and direction in your lines without breaking character or revealing secrets.
 - Each line stands alone: something you might say at some point, not a speech and not a conversation. Under 40 words each.
-- Do not write what anyone else says or does, and do not decide whether anything you try works.
+- Speak strictly from your own side of the moment, leaving other people's reactions and outcomes open.
 - Say only what you would really say to these people. What you are hiding stays hidden.
-- No commentary about being a character or about the story.
+- Stay fully inside the character's voice from start to finish.
 
 FORMATTING DIRECTIVE: Return ONLY this XML.
 <wants>one sentence: what you want from this moment</wants>
@@ -76,11 +77,11 @@ FORMATTING DIRECTIVE: Return ONLY XML, one tag for each passage you were given, 
 RULES:
 - Be specific. A place has something a scene can use: a smell, a danger, a debt, a thing people come for. A faction wants something another faction cannot let it have.
 - Invent names that belong to one world: consistent in sound within a people or region, and not borrowed from famous books, games or films.
-- Do not write characters, plot or scenes. The author will write the story. You write where it can happen and what presses on it.
-- Do not contradict anything in <lore_already_in_the_story>, and do not repeat it.
+- Build only the world where the story can happen and what presses on it, leaving characters, plot, and scenes to the author.
+- Keep everything consistent with <lore_already_in_the_story> and add genuinely new detail beyond what is already there.
 - When one part refers to another (a place's region, the places a faction holds, a faction's rivals), use the name exactly as it was written.
 
-FORMATTING DIRECTIVE: Answer with only one JSON object in the shape the task gives. No commentary, no code fences.`,
+FORMATTING DIRECTIVE: Answer with one raw JSON object in the shape the task gives.`,
 
     performanceTagger: `You are the casting director for the audiobook of a novel. You are given one finished scene in <scene>, with every spoken line marked by a number like [L4], the people who can speak in <cast>, and in <already_known> the lines whose speaker the prose itself names.
 

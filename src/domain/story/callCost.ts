@@ -2,7 +2,7 @@
  * @module domain/story/callCost
  * What one model call cost, worked out from its token counts and a price per million tokens.
  * Pure: where the price comes from (a provider's own bill, its catalog, or the built-in list)
- * is decided in `services/llm/callCost`.
+ * is decided in `services/llm/llmCallCost`.
  */
 
 import { MODEL_PRICES, type ModelPrice, type ProviderPriceList } from '@/config/pricing';

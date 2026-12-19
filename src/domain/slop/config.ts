@@ -12,7 +12,7 @@ import {
     DEFAULT_SLOP_CONFIG,
     cloneJsonSafe,
     getAllDefaultItemLowerSet
-} from './registry';
+} from './slopDefaultConfig';
 
 export interface StoryGrandfatherSet {
     exactLower: Set<string>;
@@ -38,6 +38,9 @@ export function normalizeSlopConfig(
         if (typeof rawConfig.enableSlopAudit === 'boolean') base.enableSlopAudit = rawConfig.enableSlopAudit;
         if (typeof rawConfig.enableUpstreamNameAudit === 'boolean') {
             base.enableUpstreamNameAudit = rawConfig.enableUpstreamNameAudit;
+        }
+        if (typeof rawConfig.upstreamNameAuditFlagOnly === 'boolean') {
+            base.upstreamNameAuditFlagOnly = rawConfig.upstreamNameAuditFlagOnly;
         }
         if (typeof rawConfig.enableNameBank === 'boolean') base.enableNameBank = rawConfig.enableNameBank;
         if (rawConfig.emDashMode === 'off' || rawConfig.emDashMode === 'density' || rawConfig.emDashMode === 'strict') {

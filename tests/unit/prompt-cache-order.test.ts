@@ -54,10 +54,10 @@ describe('the cache point', () => {
 
 describe('cache order', () => {
     it('accepts slow-changing sections first and names one that is out of place', () => {
-        expect(cacheOrderProblems('<world_primer>a</world_primer><story_so_far>b</story_so_far><scene_blueprint>c')).toEqual([]);
-        const problems = cacheOrderProblems('<story_so_far>b</story_so_far><active_characters_profiles>c');
+        expect(cacheOrderProblems('<world_primer>a</world_primer><story_so_far>b</story_so_far><scene_brief>c')).toEqual([]);
+        const problems = cacheOrderProblems('<story_so_far>b</story_so_far><scene_cast>c');
         expect(problems).toHaveLength(1);
-        expect(problems[0]).toContain('<active_characters_profiles> changes only when the people in the scene change');
+        expect(problems[0]).toContain('<scene_cast> changes only when the people in the scene change');
         expect(problems[0]).toContain('comes after <story_so_far>, which changes with every scene');
         expect(cacheOrderProblems('no sections here')).toEqual([]);
     });
@@ -84,9 +84,9 @@ describe('the scene-writing prompt', () => {
     it('is in cache order, with the cast ahead of the story so far', () => {
         const prompt = build();
         expect(cacheOrderProblems(prompt)).toEqual([]);
-        expect(prompt.indexOf('<active_characters_profiles>')).toBeGreaterThan(-1);
-        expect(prompt.indexOf('<active_characters_profiles>')).toBeLessThan(prompt.indexOf('<story_so_far>'));
-        expect(prompt.indexOf('<story_so_far>')).toBeLessThan(prompt.indexOf('<scene_blueprint>'));
+        expect(prompt.indexOf('<scene_cast>')).toBeGreaterThan(-1);
+        expect(prompt.indexOf('<scene_cast>')).toBeLessThan(prompt.indexOf('<story_so_far>'));
+        expect(prompt.indexOf('<story_so_far>')).toBeLessThan(prompt.indexOf('<scene_brief>'));
     });
 
     it('repeats its start, letter for letter, when the same scene is revised', () => {
@@ -99,9 +99,9 @@ describe('the scene-writing prompt', () => {
         const at = draft.cacheSplitIndex as number;
         expect(revision.prompt.slice(0, at)).toBe(draft.prompt.slice(0, at));
         // Everything that changes with the call is after the mark.
-        expect(revision.prompt.indexOf('<current_scene_prior_draft_context>')).toBeGreaterThanOrEqual(at);
-        expect(revision.prompt.indexOf('<directive_requirement>')).toBeGreaterThan(at);
-        expect(revision.prompt.indexOf('<scene_blueprint>')).toBeLessThan(at);
+        expect(revision.prompt.indexOf('<prior_draft_context>')).toBeGreaterThanOrEqual(at);
+        expect(revision.prompt.indexOf('<user_directive>')).toBeGreaterThan(at);
+        expect(revision.prompt.indexOf('<scene_brief>')).toBeLessThan(at);
     });
 
 });

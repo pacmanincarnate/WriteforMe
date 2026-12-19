@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { History, RotateCcw, Trash2 } from '@/components';
 import { restorePointAge, type RestorePointMeta } from '@/domain/story';
 import { restorePointStore, storyStore } from '@/services/storage';
-import type { SettingsShowToastFn, SettingsStory } from './types';
+import type { SettingsShowToastFn, SettingsStory } from './settingsTypes';
 
 export interface SettingsRestorePointsProps {
     story: SettingsStory;

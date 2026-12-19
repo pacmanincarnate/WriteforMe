@@ -4,7 +4,7 @@
  * plan are given, so every prompt for a standalone story or a plain series book is unchanged.
  */
 
-import type { EpisodePlan, SerialState } from './types';
+import type { EpisodePlan, SerialState } from './serialTypes';
 
 /** The rules a plan carries when no wording is given. The app passes the editable wording instead. */
 export const DEFAULT_SERIAL_RULES = `Move only the listed threads; others may be mentioned but not changed. A closed thread pays off on the page, not off stage.

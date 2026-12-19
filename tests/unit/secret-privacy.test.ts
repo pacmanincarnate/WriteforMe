@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NARRATIVE_MODES } from '@/config';
+import { computeSequenceLengthPlan } from '@/domain/story';
+import { buildSceneSharedContext } from '@/domain/story/scenePromptContext';
 import { buildProseContext, type CallAiFn, type PipelineRuntimeContext, type PipelineStory } from '@/pipeline';
 import { checkSceneForSecretLeaks, parseSecretLeaks, unrevealedSecretsAt } from '@/pipeline/secretLeak';
 import {
@@ -116,6 +119,68 @@ describe('secret privacy: the character state block', () => {
     });
 });
 
+describe('secret privacy: the Scene Agent prompt', () => {
+    it('never leaks an unrevealed secret before its reveal sequence, and exposes it only on the reveal sequence', () => {
+        const story = {
+            id: 'sec-scene-1',
+            concept: 'Harbor audit.',
+            cast: [
+                { id: 'C1', name: 'Tom Reyes', role: 'Clerk' },
+                { id: 'C2', name: 'Mara Quillon', role: 'Inspector', core_flaw: 'Withholds trust' }
+            ],
+            relationships: {
+                'Mara Quillon->Tom Reyes': { current: 'Guarded', hidden_tension: REWORDED, trust_level: 3 }
+            },
+            acts: [{ number: 1, title: 'Harbor', act_mandate: `Inspect docks. ${TRUTH}` }],
+            sequences: [
+                { number: 1, parent_act: 1, title: 'Arrivals', description: `Routine tally. ${REWORDED}` },
+                { number: 2, parent_act: 1, title: 'Next Seq', description: `Deepening audit. ${TRUTH}` },
+                { number: 3, parent_act: 1, title: 'Reveal Seq', description: 'The ledger comes to light.' }
+            ],
+            secret_vault: [
+                {
+                    id: 'SEC1',
+                    status: 'hidden',
+                    truth: TRUTH,
+                    title: 'The Forged Ledger',
+                    public_cover_story: 'Water damage ruined the night tally.',
+                    known_by: ['Mara Quillon'],
+                    concealed_from: ['Tom Reyes'],
+                    reveal_anchor: { act_number: 1, sequence_number: 3 },
+                    clue_schedule: [
+                        { sequence_number: 1, behavioral_directive: 'Ink smudge on cuff', benign_reason: 'Refilled pen' }
+                    ]
+                }
+            ]
+        };
+        const preRevealPrompt = buildSceneSharedContext({
+            story: story as never,
+            seqIdx: 0,
+            currentSequence: story.sequences[0] as never,
+            currentSeqNum: 1,
+            allNarrativeModes: NARRATIVE_MODES,
+            lengthPlan: computeSequenceLengthPlan(story as never, 0),
+            sequenceLoreBlock: ''
+        });
+        expect(preRevealPrompt).not.toContain(SENTINEL);
+        expect(preRevealPrompt).not.toContain('The Forged Ledger');
+        expect(preRevealPrompt).toContain('<active_cover_realities>');
+        expect(preRevealPrompt).toContain('Ink smudge on cuff');
+
+        const revealPrompt = buildSceneSharedContext({
+            story: story as never,
+            seqIdx: 2,
+            currentSequence: story.sequences[2] as never,
+            currentSeqNum: 3,
+            allNarrativeModes: NARRATIVE_MODES,
+            lengthPlan: computeSequenceLengthPlan(story as never, 2),
+            sequenceLoreBlock: ''
+        });
+        expect(revealPrompt).toContain('<reveals_due_now>');
+        expect(revealPrompt).toContain(SENTINEL);
+    });
+});
+
 describe('leak judge', () => {
     afterEach(() => useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS } }));
 
@@ -151,7 +216,7 @@ describe('leak judge', () => {
         const callAI = vi.fn(async () => '<leaks></leaks>');
         const none = await checkSceneForSecretLeaks(makeCtx(callAI), { story: {}, sequenceNumber: 1, prose: PROSE });
         expect(none.checked).toBe(false);
-        useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS, secretLeakCheck: false } });
+        useFeatureOptionsStore.setState({ options: { ...DEFAULT_FEATURE_OPTIONS, secretLeakCheck: 'off' } });
         const off = await checkSceneForSecretLeaks(makeCtx(callAI), { story, sequenceNumber: 1, prose: PROSE });
         expect(off.checked).toBe(false);
         expect(callAI).not.toHaveBeenCalled();
@@ -164,7 +229,7 @@ describe('leak judge', () => {
         const prompt = String((callAI.mock.calls as unknown as string[][])[0][0]);
         expect(prompt).toContain(TRUTH);
         expect(prompt).toContain('cooked the books');
-        expect(result).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true });
+        expect(result).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true, flagOnly: false });
     });
 
     it('rewrites only the leaking passage', async () => {
@@ -187,7 +252,7 @@ describe('leak judge', () => {
             throw new Error('model down');
         });
         const failed = await checkSceneForSecretLeaks(makeCtx(failing), { story, sequenceNumber: 1, prose: PROSE });
-        expect(failed).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true });
+        expect(failed).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true, flagOnly: false });
 
         const quote = 'She cooked the books so nobody would look for that cargo';
         const noFix = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>

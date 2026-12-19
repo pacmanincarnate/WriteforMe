@@ -24,6 +24,11 @@ describe('audio.cpp speech requests', () => {
 
     it('still send it as instruct', () => {
         const senders = sources.filter(({ text }) => /^\s*instruct:/m.test(text)).map(({ file }) => file);
-        expect(senders.sort()).toEqual(['masterVoices.ts', 'studioPipeline.ts', 'synthesizer.ts']);
+        expect(senders.sort()).toEqual([
+            'audioCppTtsBackend.ts',
+            'drama3BreezeFallback.ts',
+            'masterVoiceSynthesizer.ts',
+            'studioChunkSynthesis.ts'
+        ]);
     });
 });

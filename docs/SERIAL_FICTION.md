@@ -11,7 +11,7 @@ plain series book straight to the series code, so their prompts and saved files 
 
 | Serial idea | Where it lives |
 | --- | --- |
-| An arc | One book of the series: one story document with `series.book_number` as the arc number, planned with the usual 3 acts and 8 sequences |
+| An arc | One book of the series: one story document with `series.book_number` as the arc number, planned with the acts and sequences of its story form |
 | The arc's main plot | The book's own A-story (`threads[0]`). The series ending contract already closes it |
 | Long-running and side threads | The series ledger, `Story.open_threads`. There is one ledger, not two |
 | What the serial adds per thread | `Story.serial.thread_meta[id]`: scope, the episode it opened and last moved, how often it moved, whether it is parked |
@@ -26,7 +26,7 @@ pays off in this arc, is a side thread. Everything else the Series Architect pla
 
 Scenes are planned one sequence at a time, so episodes are laid over sequences. Each sequence holds
 `episodesPerSequence` episodes (default 2, range 1 to 3) and its scenes are split evenly between
-them, in order. An arc of 8 sequences is therefore 16 episodes, known before a scene is planned,
+them, in order. An arc of 8 sequences (the default form) is therefore 16 episodes, known before a scene is planned,
 which is what lets the scheduler tell an arc's opening from its wrap-up and its finale. Episode
 numbers run on across arcs.
 
@@ -78,7 +78,7 @@ numbers run on across arcs.
 | `threads.ts`, `cast.ts` | Ledger helpers, cast rotation, `reassignThreadsOf` for a character who dies or retires |
 | `story.ts` | The join to a story: episodes over sequences, roster sync, planning, prompts, scene reports, the next arc, the dashboard summary |
 | `promptBlock.ts` | The `<serial_context>` block |
-| `src/prompts/tiers/serial.ts` | The editable instruction wording |
+| `src/prompts/tiers/serialPrompts.ts` | The editable instruction wording |
 | `storyTime.ts` | `checkArcTimeFits` for flashback and parallel arcs |
 
 ## In the app
@@ -92,7 +92,7 @@ numbers run on across arcs.
 A serial has no model call of its own, so there is no "serial architect" prompt. The episode plan is
 worked out by the app and rides along in the scene planner, Writer and Archivist prompts. The fixed
 instructions that travel with it are editable under Settings, Prompts, in the "Serial fiction" group
-(`SERIAL_PROMPTS` in `src/prompts/tiers/serial.ts`): the episode planner, the episode writer and the
+(`SERIAL_PROMPTS` in `src/prompts/tiers/serialPrompts.ts`): the episode planner, the episode writer and the
 thread tracking wording. The plan itself is not editable text.
 
 ## Not built yet

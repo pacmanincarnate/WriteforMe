@@ -30,6 +30,8 @@ export interface ReaderDialogProps {
      * when the key was used, so the reader neither closes nor steps.
      */
     onKeyFirst?: (key: string) => boolean;
+    /** A few controls, not a page to read: on a wide screen the panel is as tall as they are. */
+    compact?: boolean;
     /** A fixed row under the header, e.g. tabs. */
     bar?: React.ReactNode;
     /** A fixed row at the bottom for the reader's actions. */
@@ -40,7 +42,7 @@ export interface ReaderDialogProps {
 }
 
 export const READER_ICON_BUTTON =
-    'w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors disabled:opacity-30 disabled:pointer-events-none';
+    'w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors disabled:opacity-30 disabled:pointer-events-none';
 
 const isTyping = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
@@ -59,6 +61,7 @@ export function ReaderDialog({
     hasPrevious = true,
     hasNext = true,
     onKeyFirst,
+    compact = false,
     bar,
     footer,
     overlay,
@@ -81,7 +84,10 @@ export function ReaderDialog({
             const outside =
                 target && target !== document.body && !rootRef.current?.contains(target);
             if (outside || e.defaultPrevented) return;
-            if (e.key !== 'Tab' && (isTyping(target) || onKeyFirst?.(e.key))) return;
+            // Escape still closes from a menu; a text field keeps it for itself.
+            const escapeFromMenu = e.key === 'Escape' && target?.tagName === 'SELECT';
+            if (e.key !== 'Tab' && !escapeFromMenu && (isTyping(target) || onKeyFirst?.(e.key)))
+                return;
             // Tab stays inside the dialog: the page behind it is not reachable while it is open.
             if (e.key === 'Tab' && rootRef.current) {
                 const stops = Array.from(
@@ -120,7 +126,11 @@ export function ReaderDialog({
         >
             {/* Only the panel moves. A blurred, animated backdrop redraws the whole page behind it
                 on every frame, which made opening stutter on a long outline. */}
-            <div className="animate-fade-in bg-surface w-full h-full md:max-w-5xl md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden">
+            <div
+                className={`animate-fade-in bg-surface w-full h-full md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden ${
+                    compact ? 'md:h-auto md:max-h-full md:max-w-xl' : 'md:max-w-5xl'
+                }`}
+            >
                 <header className="flex items-center gap-3 px-4 md:px-6 py-3 border-b border-edge">
                     {lead}
                     <div className="min-w-0 flex-1">

@@ -26,7 +26,19 @@ describe('public window contract (src/compat/testApi.ts)', () => {
     }, 60000);
 
     it('lists exactly the globals the golden suite uses', () => {
-        const used = windowNamesUsedBy(['tests/e2e/golden_suite.mjs', 'tests/e2e/liveLlm.mjs', 'tests/e2e/fixtures/mockLlm.js']);
+        const suitesDir = path.resolve(process.cwd(), 'tests/e2e/suites');
+        const suiteFiles = fs
+            .readdirSync(suitesDir)
+            .filter((file) => file.endsWith('.mjs'))
+            .map((file) => `tests/e2e/suites/${file}`);
+        const used = windowNamesUsedBy([
+            'tests/e2e/golden_suite.mjs',
+            'tests/e2e/lib/cdpSession.mjs',
+            'tests/e2e/lib/seedFixture.mjs',
+            ...suiteFiles,
+            'tests/e2e/liveLlm.mjs',
+            'tests/e2e/fixtures/mockLlm.js'
+        ]);
         // A failure here means the suite started (or stopped) using a window global: add it to
         // (or remove it from) src/compat/testApi.ts so the dependency stays visible.
         expect(used).toEqual([...PUBLIC_WINDOW_CONTRACT].sort());

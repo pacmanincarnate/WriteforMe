@@ -74,7 +74,7 @@ export function scrubSecretFromText(text: string, secret: ScrubbableSecret, opti
     let out = String(text || '');
     const truth = String(secret?.truth || '').trim();
     if (!out) return out;
-    if (options.titlePlaceholder && secret?.title) {
+    if (options.titlePlaceholder !== undefined && secret?.title) {
         out = out.replace(new RegExp(safeEscapeRegex(secret.title), 'gi'), options.titlePlaceholder);
     }
     if (truth.length <= (options.minTruthLength ?? 5)) return out;
@@ -82,7 +82,7 @@ export function scrubSecretFromText(text: string, secret: ScrubbableSecret, opti
     const telling = tellingWords(truth, options.ignoreWords);
     if (telling.length < 2) return out;
     return out.replace(SENTENCE, (sentence) => {
-        if (sentence.includes(options.placeholder) || !sentenceTellsSecret(sentence, telling)) return sentence;
+        if ((options.placeholder && sentence.includes(options.placeholder)) || !sentenceTellsSecret(sentence, telling)) return sentence;
         const lead = sentence.match(/^\s*/)?.[0] || '';
         return `${lead}${options.placeholder}`;
     });

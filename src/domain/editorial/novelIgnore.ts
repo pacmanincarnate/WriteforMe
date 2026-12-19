@@ -6,7 +6,7 @@
  */
 
 import { normalizeIntentionalOverrides } from '@/domain/story';
-import { compileAestheticConstitution } from './nlpTelemetry';
+import { compileAestheticConstitution } from './aestheticConstitution';
 import type { EditorialStoryInput } from './xmlNormalization';
 
 export interface NovelIgnoreRuleDraft {
@@ -56,10 +56,10 @@ export function addNovelIgnoreRule<T extends HarnessStory>(story: T, draft: Nove
     ]);
 }
 
-/** Removes the rule at `idx`. */
-export function removeNovelIgnoreRule<T extends HarnessStory>(story: T, idx: number): T {
+/** Removes the rule at `ruleIndex`. */
+export function removeNovelIgnoreRule<T extends HarnessStory>(story: T, ruleIndex: number): T {
     return withRules(
         story,
-        getNovelIgnoreRules(story).filter((_, i) => i !== idx)
+        getNovelIgnoreRules(story).filter((_, i) => i !== ruleIndex)
     );
 }

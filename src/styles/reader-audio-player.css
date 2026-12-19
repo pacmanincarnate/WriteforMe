@@ -1,0 +1,189 @@
+        /* ── Multimodal Audio-Visual Sync (Kindle / Apple Books Minimal Highlight) ── */
+        .reader-text {
+            padding-left: 10px;
+        }
+
+        ::highlight(reader-karaoke) {
+            background-color: rgba(184, 146, 74, 0.08);
+            color: inherit;
+            text-decoration: underline;
+            text-decoration-color: rgba(184, 146, 74, 0.58);
+            text-decoration-thickness: 1.5px;
+            text-underline-offset: 4px;
+        }
+
+        .reader-theme-sepia ::highlight(reader-karaoke) {
+            background-color: rgba(164, 120, 52, 0.09);
+            text-decoration-color: rgba(164, 120, 52, 0.62);
+        }
+
+        .reader-theme-dark ::highlight(reader-karaoke) {
+            background-color: rgba(217, 185, 128, 0.10);
+            color: inherit;
+            text-decoration-color: rgba(217, 185, 128, 0.65);
+        }
+
+        .reader-theme-oled ::highlight(reader-karaoke) {
+            background-color: rgba(229, 195, 141, 0.12);
+            color: inherit;
+            text-decoration-color: rgba(229, 195, 141, 0.72);
+        }
+
+        .reader-active-cue-block {
+            position: relative;
+        }
+
+        .reader-active-cue-block::before {
+            content: '';
+            position: absolute;
+            left: -8px;
+            top: 0.18em;
+            bottom: 0.18em;
+            width: 2.5px;
+            border-radius: 9999px;
+            background-color: rgba(184, 146, 74, 0.65);
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+        }
+
+        .reader-theme-dark .reader-active-cue-block::before,
+        .reader-theme-oled .reader-active-cue-block::before {
+            background-color: rgba(217, 185, 128, 0.72);
+        }
+
+        .reader-karaoke-highlight {
+            background-color: rgba(184, 146, 74, 0.08) !important;
+            text-decoration: underline;
+            text-decoration-color: rgba(184, 146, 74, 0.58);
+            text-decoration-thickness: 1.5px;
+            text-underline-offset: 4px;
+            border-radius: 3px;
+            transition: background-color 0.25s ease;
+        }
+
+        .reader-theme-dark .reader-karaoke-highlight,
+        .reader-theme-oled .reader-karaoke-highlight {
+            background-color: rgba(217, 185, 128, 0.11) !important;
+            text-decoration-color: rgba(217, 185, 128, 0.68);
+        }
+
+        /* ── Reader TTS Floating Mini-Player (Apple Glass Capsule) ── */
+        .reader-tts-floating-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            margin-left: auto;
+            margin-right: auto;
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 3.85rem);
+            z-index: 35;
+            max-width: calc(100% - 1.5rem);
+            width: 36rem;
+            background: rgba(250, 248, 245, 0.84);
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid rgba(28, 25, 23, 0.09);
+            border-top-color: rgba(255, 255, 255, 0.65);
+            box-shadow: 0 12px 32px -8px rgba(28, 25, 23, 0.16), 0 4px 12px -4px rgba(28, 25, 23, 0.08);
+            transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .reader-theme-sepia .reader-tts-floating-bar {
+            background: rgba(245, 238, 219, 0.86);
+            border-color: rgba(56, 46, 36, 0.11);
+            border-top-color: rgba(255, 252, 244, 0.55);
+        }
+
+        .reader-theme-dark .reader-tts-floating-bar {
+            background: rgba(28, 28, 32, 0.82);
+            border-color: rgba(255, 255, 255, 0.10);
+            border-top-color: rgba(255, 255, 255, 0.18);
+            box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.52);
+        }
+
+        .reader-theme-oled .reader-tts-floating-bar {
+            background: rgba(14, 14, 16, 0.88);
+            border-color: rgba(255, 255, 255, 0.12);
+            border-top-color: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.72);
+        }
+
+        @media (prefers-reduced-transparency: reduce) {
+            .reader-tts-floating-bar {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                background: #FAF8F5 !important;
+            }
+            .reader-theme-sepia .reader-tts-floating-bar { background: #F5EEDB !important; }
+            .reader-theme-dark .reader-tts-floating-bar { background: #1C1C20 !important; }
+            .reader-theme-oled .reader-tts-floating-bar { background: #0E0E10 !important; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            :root:not([data-motion='full']) .reader-tts-floating-bar {
+                transition: opacity 180ms ease !important;
+                transform: none !important;
+            }
+        }
+
+        @container app (max-width: 40rem) {
+            .reader-tts-floating-bar {
+                width: calc(100% - 1.25rem);
+                bottom: calc(env(safe-area-inset-bottom, 0px) + 3.5rem);
+            }
+        }
+
+        .reader-tts-pulse {
+            animation: readerTtsPulse 1.8s ease-in-out infinite;
+        }
+
+        @keyframes readerTtsPulse {
+
+            0%,
+            100% {
+                opacity: 0.9;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.55;
+                transform: scale(0.96);
+            }
+        }
+
+        .reader-tts-wave-bar {
+            display: inline-block;
+            width: 2.5px;
+            background-color: currentColor;
+            border-radius: 9999px;
+            animation: readerTtsWave 1s ease-in-out infinite alternate;
+        }
+
+        .reader-tts-wave-bar:nth-child(1) {
+            height: 6px;
+            animation-delay: 0.1s;
+        }
+
+        .reader-tts-wave-bar:nth-child(2) {
+            height: 14px;
+            animation-delay: 0.35s;
+        }
+
+        .reader-tts-wave-bar:nth-child(3) {
+            height: 9px;
+            animation-delay: 0.2s;
+        }
+
+        .reader-tts-wave-bar:nth-child(4) {
+            height: 12px;
+            animation-delay: 0.45s;
+        }
+
+        @keyframes readerTtsWave {
+            0% {
+                transform: scaleY(0.4);
+            }
+
+            100% {
+                transform: scaleY(1.2);
+            }
+        }

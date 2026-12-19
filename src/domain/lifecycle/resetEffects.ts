@@ -4,7 +4,7 @@
  * images to forget.
  */
 
-import type { RollbackFlags } from './rollback';
+import type { RollbackFlags } from './rollbackStageConfig';
 
 const VIEWS_NEEDING_SCENES = ['writer', 'chapter_dashboard', 'reader'];
 const VIEWS_NEEDING_SEQUENCES = ['sequence_dashboard', 'chapter_dashboard', 'writer', 'reader'];

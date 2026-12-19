@@ -1,0 +1,187 @@
+/**
+ * @module domain/continuity/worldUpdateCastSync
+ * Cast synchronization for post-scene world updates: timeline appends, field-lock-aware
+ * goal updates, new-character merge/synthesis, and voice profile backfill.
+ */
+
+import {
+    cleanCharacterNameFromVoiceProfile,
+    getDeterministicVoiceSeed,
+    isValidVoiceDesignProfile,
+    synthesizeVoiceDesignProfile,
+    type AudioStoryLike
+} from '@/domain/audio';
+import {
+    isCastFieldLocked,
+    upsertCastTimelineEntry
+} from '@/domain/cast';
+import { findCastMember } from './entityIds';
+import type {
+    CastUpdateDelta,
+    NewCharacterDelta,
+    WorldUpdateStoryState
+} from './worldUpdateTypes';
+
+export function syncWorldUpdateCast<TStory extends WorldUpdateStoryState>(
+    baseStory: TStory,
+    updates: { cast_updates?: CastUpdateDelta[]; new_characters?: NewCharacterDelta[] },
+    sceneCoord: string
+): NewCharacterDelta[] {
+    const newCast: NewCharacterDelta[] = [...(baseStory.cast || [])];
+if (updates.cast_updates) {
+    updates.cast_updates.forEach((up) => {
+        let idx = newCast.findIndex((c) => c.name === up.name);
+        if (idx === -1 && up.name) {
+            const matched = findCastMember(up.name, newCast);
+            if (matched) idx = newCast.indexOf(matched);
+        }
+        if (idx !== -1) {
+            const char = { ...newCast[idx] };
+            if (!char.details) {
+                char.details = { history: '', story_events: '' };
+            } else {
+                char.details = { ...char.details };
+            }
+            if (up.append_history) {
+                char.details = upsertCastTimelineEntry(
+                    char.details,
+                    'history',
+                    sceneCoord,
+                    up.append_history,
+                    'archivist'
+                );
+            }
+            if (up.append_story_events) {
+                char.details = upsertCastTimelineEntry(
+                    char.details,
+                    'story_events',
+                    sceneCoord,
+                    up.append_story_events,
+                    'archivist'
+                );
+            }
+            const isGoalsUserEdited = Boolean(
+                isCastFieldLocked(baseStory, { ...char, name: char.name || '' }, 'core_desire', idx) ||
+                    baseStory.user_edited?.[`cast.${idx}.goals`] ||
+                    baseStory.user_edited?.[`cast.${char.name}.goals`]
+            );
+            if (up.update_goals && !isGoalsUserEdited) {
+                (char as Record<string, unknown>).core_desire = up.update_goals;
+            }
+            newCast[idx] = char;
+        }
+    });
+}
+
+if (updates.new_characters) {
+    updates.new_characters.forEach((nc) => {
+        const matchedExisting = nc.name ? findCastMember(nc.name, newCast) : undefined;
+        if (matchedExisting) {
+            const existingIdx = newCast.indexOf(matchedExisting);
+            if (existingIdx !== -1) {
+                const existing = newCast[existingIdx];
+                const merged: NewCharacterDelta = { ...existing };
+                const incomingName = typeof nc.name === 'string' ? nc.name.trim() : '';
+                const existingAliases = Array.isArray(existing.aliases)
+                    ? existing.aliases.filter(
+                          (a): a is string => typeof a === 'string' && a.trim().length > 0
+                      )
+                    : [];
+                if (
+                    incomingName &&
+                    incomingName.toLowerCase() !==
+                        String(existing.name || '').trim().toLowerCase() &&
+                    !existingAliases.some(
+                        (a) => a.toLowerCase() === incomingName.toLowerCase()
+                    )
+                ) {
+                    merged.aliases = [...existingAliases, incomingName];
+                }
+                let existingDetails: NonNullable<NewCharacterDelta['details']> = existing.details
+                    ? { ...existing.details }
+                    : { history: '', story_events: '' };
+                const incomingHistory = nc.details?.history || nc.description || '';
+                if (incomingHistory && !existingDetails.history) {
+                    existingDetails.history = incomingHistory;
+                } else if (incomingHistory) {
+                    existingDetails = upsertCastTimelineEntry(
+                        existingDetails,
+                        'history',
+                        sceneCoord,
+                        incomingHistory,
+                        'archivist'
+                    );
+                }
+                if (nc.details?.story_events && !existingDetails.story_events) {
+                    existingDetails.story_events = nc.details.story_events;
+                }
+                merged.details = existingDetails;
+                if (!merged.core_flaw && nc.core_flaw) {
+                    merged.core_flaw = nc.core_flaw;
+                }
+                if (!merged.core_desire && nc.core_desire) {
+                    merged.core_desire = nc.core_desire;
+                }
+                newCast[existingIdx] = merged;
+                return;
+            }
+        }
+
+        const newChar: NewCharacterDelta = { ...nc };
+        if (!newChar.id) {
+            newChar.id =
+                'C_' +
+                (newChar.name ? newChar.name.replace(/\s+/g, '_') : 'char') +
+                '_' +
+                Date.now() +
+                '_' +
+                Math.random().toString(36).substr(2, 5);
+        }
+        if (!newChar.role) newChar.role = 'Supporting Character';
+        if (!newChar.details) {
+            newChar.details = {
+                history: nc.description || '',
+                story_events: ''
+            };
+        } else if (typeof newChar.details === 'object') {
+            const restDetails: Record<string, unknown> = { ...newChar.details };
+            for (const retiredKey of ['goals', 'evolution', 'relationships', 'extra_notes']) {
+                delete restDetails[retiredKey];
+            }
+            newChar.details = {
+                ...restDetails,
+                history: newChar.details.history || nc.description || '',
+                story_events: newChar.details.story_events || ''
+            };
+        }
+        if (!newChar.core_flaw) {
+            newChar.core_flaw = 'Unspecified flaw';
+        }
+        if (!newChar.core_desire) {
+            newChar.core_desire = 'Unspecified desire';
+        }
+        const rawNewCadence = cleanCharacterNameFromVoiceProfile(newChar.vocal_cadence || '', [
+            newChar.name || ''
+        ]);
+        const castAugmentedStory = {
+            ...baseStory,
+            cast: newCast
+        } as unknown as AudioStoryLike;
+        newChar.vocal_cadence = isValidVoiceDesignProfile(rawNewCadence)
+            ? rawNewCadence
+            : synthesizeVoiceDesignProfile(
+                  newChar,
+                  newChar.name || '',
+                  castAugmentedStory
+              );
+        if (!newChar.voice_seed) {
+            newChar.voice_seed = getDeterministicVoiceSeed(
+                newChar,
+                baseStory as unknown as AudioStoryLike
+            );
+        }
+        if (!newCast.find((c) => c.name === newChar.name)) newCast.push(newChar);
+    });
+}
+    return newCast;
+}

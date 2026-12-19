@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
     APP_VERSION,
-    ARCH_CONCEPTS,
-    ARCH_GENRES,
-    ARCH_STYLES,
     BANNED_CHARACTER_NAMES,
+    PREMISE_AUTHORS,
+    PREMISE_GENRES,
+    PREMISE_HOOKS,
+    PREMISE_MOODS,
+    PREMISE_THEMES,
     DEFAULT_API_TIMEOUT_SEC,
     DEFAULT_AUDIO_DRAMA_SETTINGS,
     DEFAULT_BANNED_PHRASES,
@@ -24,7 +26,6 @@ import {
     NARRATIVE_MODES,
     NARRATIVE_MODE_CATEGORIES,
     NARRATIVE_MODE_ICONS,
-    NARRATIVE_MODE_SHARED_GUARDRAILS,
     NARRATIVE_SEQUENCES,
     PIPELINE_STEPS_META,
     PIPELINE_STEP_SPEC,
@@ -33,11 +34,8 @@ import {
     TTS_PIPELINE_TIERS,
     VIEW_LABELS,
     appendImageStylePrompt,
-    formatActFunctionGuideXml,
     formatActiveActAndSequenceXml,
     formatModalityHand,
-    formatSequenceCraftGuideXml,
-    generateRandomArchetypes,
     getPipelineStepInfo,
     groupNarrativeModesForSelect,
     inferNarrativeModeForScene,
@@ -143,7 +141,11 @@ describe('Config Banks & Audio Settings Migration', () => {
             const def = NARRATIVE_MODES[id];
             expect(NARRATIVE_MODE_CATEGORIES).toContain(def.category);
             expect(def.context.trim().length).toBeGreaterThan(20);
-            expect(def.prompt.trim().length).toBeGreaterThan(80);
+            if (id === 'BASELINE_NEUTRAL') {
+                expect(def.prompt).toBe('');
+            } else {
+                expect(def.prompt.trim().length).toBeGreaterThan(80);
+            }
             expect(NARRATIVE_MODE_ICONS[id]).toBeTruthy();
         }
         for (const boundaryId of [
@@ -186,13 +188,19 @@ describe('Config Banks & Audio Settings Migration', () => {
         const hand = formatModalityHand(['SUBTEXTUAL_EVASION', 'CUSTOM_MODE']);
         expect(hand).toContain('[Interpersonal Dynamics: Subtextual Evasion]');
         expect(hand).toContain('[Structural Movement: CUSTOM_MODE]');
+
+        const proseHand = formatModalityHand(['SUBTEXTUAL_EVASION', 'CUSTOM_MODE'], { proseMode: true });
+        expect(proseHand).toContain('- Subtextual Evasion:');
+        expect(proseHand).not.toContain('[Interpersonal Dynamics:');
+        expect(proseHand).not.toContain('[Structural Movement:');
     });
 
-    it('maps pipeline step names, archetypes, banned defaults, and view labels', () => {
-        expect(ARCH_GENRES.length).toBeGreaterThanOrEqual(40);
-        expect(ARCH_STYLES.length).toBeGreaterThanOrEqual(24);
-        expect(ARCH_CONCEPTS.length).toBeGreaterThanOrEqual(50);
-        expect(generateRandomArchetypes(5)).toHaveLength(5);
+    it('maps pipeline step names, premise taxonomy, banned defaults, and view labels', () => {
+        expect(PREMISE_GENRES).toHaveLength(14);
+        expect(PREMISE_THEMES).toHaveLength(9);
+        expect(PREMISE_MOODS).toHaveLength(32);
+        expect(PREMISE_AUTHORS.length).toBeGreaterThanOrEqual(260);
+        expect(PREMISE_HOOKS.length).toBeGreaterThanOrEqual(100);
 
         expect(DEFAULT_BANNED_PHRASES).toContain('ozone');
         expect(BANNED_CHARACTER_NAMES).toContain('Elara');
@@ -240,7 +248,7 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(resolveStoredApiTimeout('2', null)).toEqual({ value: 300, didMigrate: false });
     });
 
-    it('defines 4 Act Functions, 8 Sequence Craft lenses, refined Canon Guardrail #2, and dynamic Act 2A/2B routing', () => {
+    it('defines 4 Act Functions, 8 Sequence Craft lenses, and dynamic Act 2A/2B routing', () => {
         expect(Object.keys(NARRATIVE_ACTS)).toEqual(['ACT_1', 'ACT_2A', 'ACT_2B', 'ACT_3']);
         expect(Object.keys(NARRATIVE_SEQUENCES)).toEqual([
             'SEQUENCE_1',
@@ -262,8 +270,6 @@ describe('Config Banks & Audio Settings Migration', () => {
             expect(seq.context.trim().length).toBeGreaterThan(30);
             expect(seq.prompt.trim().length).toBeGreaterThan(100);
         }
-        expect(NARRATIVE_MODE_SHARED_GUARDRAILS).toContain('minor, setting-authentic sensory and everyday details');
-
         const eightSeqs = [1, 1, 2, 2, 2, 2, 3, 3].map((parent_act, i) => ({
             number: i + 1,
             parent_act
@@ -321,8 +327,6 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(layeredXml).toContain('ACT_2A');
         expect(layeredXml).toContain('<active_sequence_craft>');
         expect(layeredXml).toContain('Scene 2 of 5');
-        expect(formatActFunctionGuideXml()).toContain('<act_function_craft_guide>');
-        expect(formatSequenceCraftGuideXml()).toContain('<sequence_craft_elevation_guide>');
     });
 
     it('provides the 14 curated image style presets across 4 categories and joins prompts cleanly', () => {

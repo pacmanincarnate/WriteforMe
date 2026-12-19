@@ -1,4 +1,4 @@
-export type { DrawnName, NameBanks, NamePronouns } from './types';
+export type { DrawnName, NameBanks, NamePronouns } from './nameTypes';
 export { getNameBanks, loadNameBanks, setNameBanksForTests } from './banks';
 export { pick, unit } from './seeded';
 export { inventedWordsOf, isCoinedFamilyWord, isCoinedWord, isInventedName, isKnownName } from './invented';

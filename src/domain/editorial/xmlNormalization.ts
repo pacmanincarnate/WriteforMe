@@ -195,9 +195,9 @@ export const HARNESS_SOMATIC_PATTERNS: HarnessSomaticPattern[] = [
 ];
 
 /** Escapes XML attribute and text content safely for Editorial Harness XML artifacts. */
-export function escapeHarnessXml(str: unknown): string {
-    if (str === null || str === undefined) return '';
-    return String(str)
+export function escapeHarnessXml(rawText: unknown): string {
+    if (rawText === null || rawText === undefined) return '';
+    return String(rawText)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -290,12 +290,12 @@ export function normalizePreservingNewlines(text: unknown): string {
 
 /** Normalizes scene prose into `<SceneDocument>` XML with paragraph & sentence coordinates. */
 export function normalizeSceneToXml(
-    seqIdx: number,
+    sequenceIndex: number,
     sceneIdx: number,
     proseText: unknown,
     story: EditorialStoryInput = {}
 ): NormalizedSceneDocument {
-    const sceneCoord = `sc_${seqIdx}_${sceneIdx}`;
+    const sceneCoord = `sc_${sequenceIndex}_${sceneIdx}`;
     const rawProse = String(proseText || '')
         .replace(/\r\n/g, '\n')
         .trim();
@@ -314,12 +314,12 @@ export function normalizeSceneToXml(
         : [];
     const castList = Array.isArray(story?.cast) ? story.cast : [];
     const sceneMap = (story?.scenes || {}) as Record<string, Array<Record<string, unknown>>>;
-    const sceneObj = (sceneMap[`${seqIdx}`] || sceneMap[String(seqIdx)] || [])[sceneIdx] || {};
+    const sceneObj = (sceneMap[`${sequenceIndex}`] || sceneMap[String(sequenceIndex)] || [])[sceneIdx] || {};
     const povChar = String(sceneObj.pov_character || castList[0]?.name || 'Omniscient');
 
     const parsedParagraphs: NormalizedParagraph[] = [];
     const xmlLines: string[] = [
-        `<SceneDocument id="${sceneCoord}" seq_idx="${seqIdx}" scene_idx="${sceneIdx}" title="${escapeHarnessXml(sceneObj.title || `Scene ${seqIdx + 1}.${sceneIdx + 1}`)}" pov="${escapeHarnessXml(povChar)}">`
+        `<SceneDocument id="${sceneCoord}" seq_idx="${sequenceIndex}" scene_idx="${sceneIdx}" title="${escapeHarnessXml(sceneObj.title || `Scene ${sequenceIndex + 1}.${sceneIdx + 1}`)}" pov="${escapeHarnessXml(povChar)}">`
     ];
 
     let lastSpeaker: string | null = null;
@@ -360,8 +360,8 @@ export function normalizeSceneToXml(
     xmlLines.push('</SceneDocument>');
     return {
         sceneId: sceneCoord,
-        proseKey: `${seqIdx}-${sceneIdx}`,
-        seqIdx,
+        proseKey: `${sequenceIndex}-${sceneIdx}`,
+        seqIdx: sequenceIndex,
         sceneIdx,
         pov: povChar,
         xml: xmlLines.join('\n'),

@@ -39,7 +39,7 @@ reader knowing a truth. Clues, hints and the cover story are not leaks, and the 
   passages, and a warning toast names the scene.
 - No call is made when the story has no unrevealed secret at that point.
 
-Turn it off under **Settings, Pipeline, Secret Leak Check**. The judge's wording is the "Secret leak judge" prompt
+Set it to Off or Flag (leaks are logged, not rewritten) under **Settings, Pipeline, Secret Leak Check**. The judge's wording is the "Secret leak judge" prompt
 under Settings, Prompts.
 
 Code: `src/pipeline/secretLeak.ts`, called from `writeSceneProse` between the polish pass and the slop gate.
@@ -48,5 +48,6 @@ Code: `src/pipeline/secretLeak.ts`, called from `writeSceneProse` between the po
 
 - The scrub can replace a sentence that shares the truth's words without telling it. It errs toward hiding.
 - The judge has not been run against a real model. How often it flags planted clues is unknown.
-- Only the Writer's inputs and output are covered. Planner prompts see secrets by design.
 - Series secrets with a later reveal book rely on the same vault status and are covered the same way.
+- **Sequence Agent blind-until-reveal batching:** When active secrets exist, `planSequenceBatches` splits sequence planning into pre-reveal and reveal batches (`src/domain/story/sequencePromptContext.ts`). Pre-reveal batches receive only `<cover_reality>` and scheduled `<seed_to_plant>` directives (never `<truth>`), and `validateStructuralOutput('Sequence Agent', ...)` runs `textTellsSecret` on every pre-reveal sequence to catch leaks before review.
+- **Scene Agent blind-until-reveal briefing & clamping:** `buildSceneSharedContext` (`src/domain/story/scenePromptContext.ts`) gives pre-reveal sequences only `<active_cover_realities>` and `<seeds_due_this_sequence>`, scrubs `<upcoming_sequence_boundary>`, `<previous_sequence>`, `<character_states>`, `<continuity_ledger>`, and `<what_characters_know_and_suspect>`, clamps any pre-reveal `<knowledge_shifts>` below reveal thresholds in `parseSceneBlueprintBlock`, and runs deterministic `textTellsSecret` + reveal-coverage checks in `validateSceneStructuralOutput`.

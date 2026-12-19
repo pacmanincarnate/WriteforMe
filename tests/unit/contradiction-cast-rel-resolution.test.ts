@@ -168,7 +168,7 @@ describe('resolveRelationshipEndpoints and relationship_updates hygiene', () => 
 
 describe('Archivist prompt schema and cast/relationship instructions', () => {
     const pipelineSource = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts'),
+        path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
         'utf8'
     );
     const startIdx = pipelineSource.indexOf('const archivistPrompt =');

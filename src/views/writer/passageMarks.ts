@@ -2,7 +2,7 @@
  * @module views/writer/passageMarks
  * Marks on the rendered scene for PassageSelectionPopover: the passage in hand while a panel is
  * open, and the new words once a change has been saved. Drawn with the CSS Custom Highlight API,
- * so the scene's own markup is never touched. Colours are in src/styles/reader.css.
+ * so the scene's own markup is never touched. Colours are in src/styles/reader-marks.css.
  */
 
 import { locateRendered, passageChangedSpans } from '@/domain/editing';

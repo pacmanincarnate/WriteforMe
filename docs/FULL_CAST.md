@@ -74,6 +74,6 @@ entry; the rest of the scene keeps its casting.
 ## Where the code is
 
 - `src/domain/audio/performanceSheet.ts`: splitter, rules, answer reader, script renderer.
-- `src/pipeline/performanceSheet.ts`: the tagger call and the Direct Voices action.
+- `src/pipeline/performanceSheetPipeline.ts`: the tagger call and the Direct Voices action.
 - `src/pipeline/prosePipeline.ts`: Phase 4D, where a new scene is tagged.
 - `tests/unit/performance-sheet.test.ts`

@@ -73,13 +73,13 @@ export interface CharacterBriefScene {
 
 export interface CharacterBriefInput {
     member: SpeakingCastMember;
-    /** How they speak, as the voice profile describes it. */
-    voice: string;
     scene: CharacterBriefScene;
     /** Names of the other people present. */
     others: string[];
     /** How this character sees each other person present, by name. */
     views: Record<string, string>;
+    /** Optional standing author direction for the story. */
+    authorNote?: string;
 }
 
 /**
@@ -87,7 +87,7 @@ export interface CharacterBriefInput {
  * there. It leaves out what the scene is planned to do, how it turns and how it ends, since they
  * cannot know that.
  */
-export function characterBrief({ member, voice, scene, others, views }: CharacterBriefInput): string {
+export function characterBrief({ member, scene, others, views, authorNote }: CharacterBriefInput): string {
     const name = text(member.name);
     const details = member.details || {};
     const profile = text(details.deep_profile) || text(details.history);
@@ -109,12 +109,13 @@ export function characterBrief({ member, voice, scene, others, views }: Characte
         others.length > 0 ? `Who is here with you: ${others.join(', ')}` : ''
     ].filter(Boolean);
     const seen = others.filter((other) => text(views[other])).map((other) => `${other}: ${text(views[other])}`);
+    const cleanNote = text(authorNote);
 
     return (
         `<who_you_are>\n${who.join('\n')}\n</who_you_are>\n\n` +
-        `${voice ? `<your_voice>\n${voice}\n</your_voice>\n\n` : ''}` +
         `<the_moment>\n${moment.join('\n') || 'A scene is about to begin.'}\n</the_moment>` +
-        `${seen.length > 0 ? `\n\n<how_you_see_them>\n${seen.join('\n')}\n</how_you_see_them>` : ''}`
+        `${seen.length > 0 ? `\n\n<how_you_see_them>\n${seen.join('\n')}\n</how_you_see_them>` : ''}` +
+        `${cleanNote ? `\n\n<author_note>\n${cleanNote}\n</author_note>` : ''}`
     );
 }
 

@@ -7,7 +7,7 @@
 import { Layers } from '@/components';
 import { summarizeSerial } from '@/domain/serial';
 import type { SerialThread, Story } from '@/types';
-import type { DashboardStory } from './types';
+import type { DashboardStory } from './dashboardTypes';
 
 const PHASE_LABELS: Record<string, string> = {
     opening: 'Opening',

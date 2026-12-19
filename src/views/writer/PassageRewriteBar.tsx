@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { Loader2, RotateCcw, Wand2 } from '@/components';
-import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewrite';
+import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewritePipeline';
 import { countWords } from '@/utils';
 
 export interface PassageRewriteBarProps {

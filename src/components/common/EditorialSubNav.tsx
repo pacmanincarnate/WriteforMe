@@ -6,6 +6,7 @@
 import { VIEW_LABELS } from '@/config';
 import {
     Activity,
+    Columns3,
     Feather,
     Globe,
     Heart,
@@ -52,6 +53,7 @@ export function EditorialSubNav({
     );
     const isManuscriptGroup = [
         'structure',
+        'board',
         'sequence_dashboard',
         'chapter_dashboard',
         'writer',
@@ -122,6 +124,14 @@ export function EditorialSubNav({
                 icon: Layers,
                 badge: null,
                 tooltip: 'Acts, sequence architecture, and pacing outline'
+            },
+            {
+                id: 'board',
+                label: VIEW_LABELS.board,
+                shortLabel: 'Board',
+                icon: Columns3,
+                badge: null,
+                tooltip: 'Every scene as a card, by sequence and plot thread'
             },
             {
                 id: 'writer',

@@ -4,8 +4,7 @@
  */
 
 import { AlignJustify, AlignLeft, Check, SlidersHorizontal, X } from '@/components/icons';
-import { READER_TEXT_SIZE, READER_TEXT_SIZE_LABEL } from '@/config';
-import type { ReaderSettings } from './types';
+import { READER_TEXT_SIZE, READER_TEXT_SIZE_LABEL, type ReaderSettings } from '@/config';
 
 export interface ReaderAppearanceDrawerProps {
     isOpen: boolean;

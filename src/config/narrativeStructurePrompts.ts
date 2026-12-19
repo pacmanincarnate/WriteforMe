@@ -1,8 +1,8 @@
 /**
  * @module config/narrativeStructurePrompts
- * Macro 4-Act Function (NARRATIVE_ACTS) and Meso 8-Sequence Craft Elevation
- * (NARRATIVE_SEQUENCES) specifications, automatic 3-Act-to-4-Act routing,
- * and XML formatting helpers for layered prompt injection.
+ * Macro act functions (NARRATIVE_ACTS) and sequence craft elevation (NARRATIVE_SEQUENCES)
+ * specifications, routing of a sequence to its act function, and the XML block for the scene
+ * in hand. The guides for a whole story form are in `src/domain/story/formPrompt.ts`.
  */
 
 export type NarrativeActId = 'ACT_1' | 'ACT_2A' | 'ACT_2B' | 'ACT_3';
@@ -264,8 +264,8 @@ export function resolveNarrativeActForSequence(
 }
 
 /**
- * Resolves the 8-Sequence Craft Elevation definition (`SEQUENCE_1`..`SEQUENCE_8`) for a
- * sequence at `seqIdx`, handling both canonical 8-sequence novels and custom sequence counts.
+ * Resolves the Craft Elevation definition (`SEQUENCE_1`..`SEQUENCE_8`) for a
+ * sequence at `seqIdx`, handling both stories with one sequence per craft slot and stories of any other length.
  */
 export function resolveNarrativeSequenceForIndex(
     seqIdx: number,
@@ -348,39 +348,49 @@ ${seqDef.prompt}
 </active_sequence_craft>`;
 }
 
-/** Formats the complete 4-Act Function catalog for Act Architect & Act Reviewer prompts. */
-export function formatActFunctionGuideXml(): string {
-    const body = (Object.values(NARRATIVE_ACTS) as NarrativeActDefinition[])
-        .map(
-            (act) => `  <act_function id="${act.id}" act_number="${act.actNumber}" scope="${act.sequenceScope}" title="${act.title}">
-    <primary_job>${act.primaryJob}</primary_job>
-    <pacing_stakes_rule>${act.pacingStakesRule}</pacing_stakes_rule>
-    <short_description>${act.context}</short_description>
-    <craft_directives>${act.prompt}</craft_directives>
-  </act_function>`
-        )
-        .join('\n');
+/**
+ * Concise structural `<active_act_function>` and `<active_sequence_craft>` blocks for the
+ * Scene Agent (omits prose-level essays and negative pitfall framing).
+ */
+export function formatScenePlannerActAndSequenceXml(
+    actDef: NarrativeActDefinition,
+    seqDef: NarrativeSequenceDefinition
+): string {
+    return `<active_act_function>
+Act ${actDef.actNumber}: ${actDef.title} (${actDef.sequenceScope})
+Primary Job: ${actDef.primaryJob}
+Pacing & Stakes Rule: ${actDef.pacingStakesRule}
+Overview: ${actDef.context}
+</active_act_function>
 
-    return `<act_function_craft_guide>
-  <!-- 3-Act Schema Mapping: Act 1 = ACT_1 (Seq 1–2); Act 2 = ACT_2A pre-Midpoint (Seq 3–4) + ACT_2B post-Midpoint (Seq 5–6); Act 3 = ACT_3 (Seq 7–8) -->
-${body}
-</act_function_craft_guide>`;
+<active_sequence_craft>
+Sequence Craft (${seqDef.title})
+Focus: ${seqDef.context}
+Key Craft Elevation: ${seqDef.keyCraftElevation}
+</active_sequence_craft>`;
 }
 
-/** Formats the complete 8-Sequence Craft Elevation catalog for Sequence Planner & Reviewer prompts. */
-export function formatSequenceCraftGuideXml(): string {
-    const body = (Object.values(NARRATIVE_SEQUENCES) as NarrativeSequenceDefinition[])
-        .map(
-            (seq) => `  <sequence_craft id="${seq.id}" number="${seq.sequenceNumber}" parent_act="${seq.parentActId}" title="${seq.title}">
-    <ai_pitfall_addressed>${seq.aiPitfallAddressed}</ai_pitfall_addressed>
-    <key_craft_elevation>${seq.keyCraftElevation}</key_craft_elevation>
-    <short_description>${seq.context}</short_description>
-    <craft_directives>${seq.prompt}</craft_directives>
-  </sequence_craft>`
-        )
-        .join('\n');
+/**
+ * Concise 3-4 line `<story_position>` condensation for the Writer and Style Polish passes
+ * (<= 750 chars), keeping full act/sequence essays reserved for upstream Planners.
+ */
+export function formatWriterStoryPositionXml(
+    actDef: NarrativeActDefinition,
+    seqDef: NarrativeSequenceDefinition,
+    scenePos?: { sceneIndex: number; totalScenes: number; totalSequences?: number; formLabel?: string }
+): string {
+    const hasPos = Boolean(scenePos && scenePos.totalScenes > 0);
+    const sceneLabel = hasPos
+        ? ` — Scene ${scenePos!.sceneIndex + 1} of ${scenePos!.totalScenes}`
+        : '';
+    const seqTotalLabel = scenePos?.totalSequences ? ` of ${scenePos.totalSequences}` : '';
+    const formPrefix = scenePos?.formLabel ? `${scenePos.formLabel} · ` : '';
 
-    return `<sequence_craft_elevation_guide>
-${body}
-</sequence_craft_elevation_guide>`;
+    const lines = [
+        `${formPrefix}Act ${actDef.actNumber} (${actDef.title}) · Sequence ${seqDef.sequenceNumber}${seqTotalLabel} (${seqDef.title})${sceneLabel}`,
+        `Act Purpose: ${actDef.primaryJob}`,
+        `Sequence Focus: ${seqDef.context}`,
+        `Pacing Cue: ${actDef.pacingStakesRule}`
+    ];
+    return `<story_position>\n${lines.join('\n')}\n</story_position>`;
 }

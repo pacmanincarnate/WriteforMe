@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    _parseSurgicalEditXmlBlocks,
+    parseSurgicalEditXmlBlocks,
     applyParsedEdits,
     applyStructuralEdits,
     applySurgicalEditsDetailed,
@@ -34,7 +34,6 @@ import {
     ensureStoryArcOutputCompleteness,
     extractReviewStatus,
     findFlatValueShiftScenes,
-    getDynamicBannedPhrases,
     parseIssuesFromReview,
     parseValenceState,
     parseWritingOutput,
@@ -103,7 +102,7 @@ describe('Editing Domain: surgicalEdits', () => {
   </edit>
 </surgical_edits>`;
 
-        const parsed = _parseSurgicalEditXmlBlocks(xml);
+        const parsed = parseSurgicalEditXmlBlocks(xml);
         expect(parsed).toHaveLength(2);
         const parsedReport = applyParsedEdits(prose, parsed);
         expect(parsedReport.applied).toHaveLength(2);
@@ -283,10 +282,7 @@ describe('Validation Domain: structuralValidator, completenessNormalizers, prose
         expect(seq.rawOutput).toContain('Arrival');
     });
 
-    it('analyzes prose quality, dynamic banned phrases, rolling dialogue, output parsing, and prompt cache ordering', () => {
-        const repetitive = 'The amber lantern flickered. Cold iron echoed. The amber lantern flickered again over the amber lantern.';
-        expect(getDynamicBannedPhrases(repetitive)).toContain('amber lantern');
-
+    it('analyzes prose quality, rolling dialogue, output parsing, and prompt cache ordering', () => {
         const rolling = computeRollingDialogueStatus(
             '"Stay quiet," Elena whispered. "Check the lock."',
             [{ wordCount: 200, dialogueWords: 80 }]

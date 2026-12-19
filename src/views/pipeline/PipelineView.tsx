@@ -15,7 +15,7 @@ import {
 import { PipelineAudioMode } from './PipelineAudioMode';
 import { PipelineGraphMode } from './PipelineGraphMode';
 import { PipelineNovelMode } from './PipelineNovelMode';
-import type { PipelineNextUp, PipelineViewProps } from './types';
+import type { PipelineNextUp, PipelineViewProps } from './pipelineTypes';
 
 export const PipelineView: React.FC<PipelineViewProps> = ({
     view,

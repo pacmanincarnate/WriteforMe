@@ -216,8 +216,8 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
         expect(blockResolved).not.toContain('<hidden_tension>');
     });
 
-    it('Archivist prompt schema in continuityPipeline.ts includes trust_level and hidden_tension in relationship_updates', () => {
-        const pipelinePath = path.resolve(process.cwd(), 'src/pipeline/continuityPipeline.ts');
+    it('Archivist prompt schema in continuityArchivist.ts includes trust_level and hidden_tension in relationship_updates', () => {
+        const pipelinePath = path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts');
         const source = fs.readFileSync(pipelinePath, 'utf8');
         const schemaMatch = source.match(/"relationship_updates"\s*:\s*\[\s*\{[\s\S]*?\}\s*\]/);
         expect(schemaMatch).not.toBeNull();

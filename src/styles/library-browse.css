@@ -1,0 +1,231 @@
+        /* ═══ Literary Magazine Library (Folio Bianca) ═══ */
+        .lib-magazine-root {
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 24px 8px 80px;
+            box-sizing: border-box;
+        }
+
+        @container app (min-width: 48rem) {
+            .lib-magazine-root {
+                padding: 32px 16px 96px;
+            }
+        }
+
+        /* Header */
+        .lib-header {
+            margin-bottom: 36px;
+        }
+
+        .lib-header-top {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .lib-title {
+            font-size: clamp(30px, 4.5vw, 40px);
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.03em;
+            line-height: 1.05;
+        }
+
+        .lib-count {
+            font-size: 0.8125rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+            letter-spacing: 0.01em;
+        }
+
+        .lib-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .lib-new-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 20px;
+            border-radius: 980px;
+            background: var(--btn-bg);
+            color: var(--btn-ink);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            letter-spacing: 0.005em;
+            border: 1px solid transparent;
+            transition: background 160ms ease, transform 140ms var(--ease-snappy);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .lib-new-btn:hover {
+            background: var(--btn-bg-hover);
+        }
+
+        .lib-import-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 4px;
+            color: var(--text-muted);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: color 160ms ease;
+        }
+
+        .lib-import-btn:hover {
+            color: var(--text-primary, var(--ink-900));
+        }
+
+        .lib-new-btn:active {
+            transform: scale(0.96) !important;
+        }
+
+        /* Search */
+        .lib-search-wrap {
+            position: relative;
+            max-width: 320px;
+            width: 100%;
+        }
+
+        .lib-search-icon {
+            position: absolute;
+            left: 0;
+            top: 11px;
+            color: var(--ink-400);
+            pointer-events: none;
+        }
+
+        .lib-search-input {
+            width: 100%;
+            padding: 10px 32px 10px 24px;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid var(--edge-bold);
+            font-size: 0.875rem;
+            color: var(--text-primary);
+            outline: none;
+            transition: border-color 200ms ease;
+        }
+
+        .lib-search-input::placeholder {
+            color: var(--ink-400);
+        }
+
+        .lib-search-input:focus {
+            border-bottom-color: var(--accent-gold);
+        }
+
+        .lib-search-clear {
+            position: absolute;
+            right: 0;
+            top: 10px;
+            color: var(--text-muted);
+            padding: 2px;
+            transition: color 140ms ease;
+        }
+
+        .lib-search-clear:hover {
+            color: var(--text-primary);
+        }
+
+        /* Empty state */
+        .lib-empty {
+            text-align: center;
+            padding: 96px 0 64px;
+        }
+
+        .lib-empty-title {
+            font-size: 1.625rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+            margin-bottom: 10px;
+        }
+
+        .lib-empty-desc {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            max-width: 340px;
+            margin: 0 auto 36px;
+            line-height: 1.6;
+        }
+
+        .lib-empty-actions {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .lib-empty-primary {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 28px;
+            border-radius: 980px;
+            background: var(--btn-bg);
+            color: var(--btn-ink);
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: background 160ms ease, transform 140ms var(--ease-snappy);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        }
+
+        .lib-empty-primary:hover {
+            background: var(--btn-bg-hover);
+        }
+
+        .lib-empty-primary:active {
+            transform: scale(0.96) !important;
+        }
+
+        .lib-empty-secondary {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 28px;
+            border-radius: 980px;
+            border: 1px solid var(--lib-secondary-edge);
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-snappy);
+            background: rgb(var(--surface-rgb));
+        }
+
+        .lib-empty-secondary:hover {
+            color: var(--text-primary);
+            border-color: var(--lib-secondary-edge-hover);
+        }
+
+        .lib-empty-secondary:active {
+            transform: scale(0.96) !important;
+        }
+
+        /* No results */
+        .lib-no-results {
+            text-align: center;
+            padding: 80px 0;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+        }
+
+        .lib-clear-link {
+            color: var(--text-secondary);
+            font-size: 0.8125rem;
+            margin-top: 12px;
+            display: inline-block;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            transition: color 140ms ease;
+        }
+
+        .lib-clear-link:hover {
+            color: var(--text-primary);
+        }

@@ -13,7 +13,7 @@ import type {
     GeminiPart,
     LlmCallOptions,
     LlmToolDefinition
-} from './types';
+} from './llmTypes';
 import { modelStopSignal } from './stop';
 
 interface GeminiApiResponse {
@@ -113,7 +113,14 @@ export async function callGemini(
             contents,
             systemInstruction: { parts: [{ text: systemPrompt }] },
             generationConfig,
-            ...(hasTools ? { tools: [{ functionDeclarations }] } : {})
+            ...(hasTools
+                ? {
+                      tools: [{ functionDeclarations }],
+                      ...(options.tool_choice === 'none'
+                          ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } }
+                          : {})
+                  }
+                : {})
         };
 
         const response = await fetchWithTimeout(

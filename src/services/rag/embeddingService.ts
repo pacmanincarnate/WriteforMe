@@ -13,7 +13,7 @@ import {
     RETRY_LIMITS,
     TIMEOUTS_MS
 } from '@/config';
-import { fetchWithTimeout } from '@/services/http';
+import { fetchWithTimeout, resolveBasaltRequestUrl } from '@/services/http';
 import { withCloudActivity, withLocalGpuLease } from '@/services/vram';
 import { embedLocally, isLocalEmbeddingAvailable } from './localEmbedding';
 
@@ -22,6 +22,7 @@ export type EmbeddingProvider =
     | 'openrouter'
     | 'nanogpt'
     | 'koboldcpp'
+    | 'basalt'
     | 'codex'
     | 'llamacpp'
     | string;
@@ -120,6 +121,7 @@ export class EmbeddingService {
     public provider: EmbeddingProvider;
     public baseUrl: string;
     public codexUrl: string;
+    public basaltUrl: string;
     /** The built-in model's id; part of the index fingerprint, so a new model re-indexes. */
     public localModel: string;
 
@@ -128,18 +130,25 @@ export class EmbeddingService {
         provider: EmbeddingProvider = 'gemini',
         baseUrl: string = DEFAULT_SERVICE_URLS.koboldcpp,
         codexUrl: string = DEFAULT_SERVICE_URLS.codexBridge,
-        localModel: string = DEFAULT_EMBEDDING_MODELS.llamacpp
+        localModel: string = DEFAULT_EMBEDDING_MODELS.llamacpp,
+        basaltUrl: string = DEFAULT_SERVICE_URLS.basalt
     ) {
         this.apiKey = apiKey;
         this.provider = provider;
         this.baseUrl = baseUrl;
         this.codexUrl = codexUrl;
         this.localModel = localModel || DEFAULT_EMBEDDING_MODELS.llamacpp;
+        this.basaltUrl = basaltUrl || DEFAULT_SERVICE_URLS.basalt;
     }
 
     isConfigured(): boolean {
         if (this.provider === 'llamacpp') return isLocalEmbeddingAvailable();
-        return this.provider === 'koboldcpp' || this.provider === 'codex' || Boolean(this.apiKey);
+        return (
+            this.provider === 'koboldcpp' ||
+            this.provider === 'basalt' ||
+            this.provider === 'codex' ||
+            Boolean(this.apiKey)
+        );
     }
 
     getProviderLabel(): string {
@@ -160,6 +169,8 @@ export class EmbeddingService {
             return withCloudActivity(() => this.getNanoGPTEmbedding(text));
         } else if (this.provider === 'koboldcpp') {
             return this.getKoboldCPPEmbedding(text);
+        } else if (this.provider === 'basalt') {
+            return this.getBasaltEmbedding(text);
         } else if (this.provider === 'codex') {
             return withCloudActivity(() => this.getCodexEmbedding(text));
         } else {
@@ -306,6 +317,32 @@ export class EmbeddingService {
             throw new Error(
                 `Codex Bridge Embedding Failed: ${response.status} - ${err}. Run "npm run codex-bridge" (with "npm install" done once for local embeddings).`
             );
+        }
+        const data = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
+        return data.data?.[0]?.embedding ?? null;
+    }
+
+    async getBasaltEmbedding(text: string): Promise<number[] | null> {
+        const cleanUrl = (
+            this.basaltUrl && String(this.basaltUrl).trim()
+                ? String(this.basaltUrl).trim()
+                : DEFAULT_SERVICE_URLS.basalt
+        )
+            .replace(/\/+$/, '')
+            .replace(/\/v1\/?$/i, '');
+        const requestUrl = await resolveBasaltRequestUrl(cleanUrl, '/v1/embeddings');
+        const response = await this.fetchWithBackoff(
+            requestUrl,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: DEFAULT_EMBEDDING_MODELS.basalt, input: text })
+            },
+            TIMEOUTS_MS.embedding
+        );
+        if (!response.ok) {
+            const err = await response.text();
+            throw new Error(`Basalt Embedding Failed: ${response.status} - ${err}`);
         }
         const data = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
         return data.data?.[0]?.embedding ?? null;
