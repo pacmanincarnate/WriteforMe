@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LLM_MODELS, DEFAULT_SERVICE_URLS } from '@/config';
-import { isLocalCall } from '@/domain/story/usageSummary';
+import { isLocalCall, usagePartsOf } from '@/domain/story/usageSummary';
+import { reconcileBasaltModelId } from '@/hooks/useProviderCatalogFetchers';
 import { dispatchAI, type PromptLogEntry } from '@/pipeline';
 import {
     callKoboldCPP,
+    extractLocalCacheUsage,
     fetchBasaltCatalog,
     getDefaultModelForProvider,
     getEffectiveModelConfig
@@ -231,5 +233,224 @@ describe('Basalt / local OpenAI-compatible provider', () => {
         expect(text).toBe('Local prose.');
         expect(sent).toHaveLength(1);
         expect(sent[0].body.model).toBe('qwen4');
+    });
+
+    it('retries with the currently loaded Basalt model when a stale model ID returns 404 on a single-model server', async () => {
+        const sentModels: string[] = [];
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+                const url = String(input);
+                if (url === 'http://localhost:8080/v1/models') {
+                    return json({ data: [{ id: 'Qwen4-30B-A3B' }] });
+                }
+                if (url === 'http://localhost:8080/v1/chat/completions') {
+                    const body = JSON.parse(String(init?.body || '{}')) as { model?: string };
+                    sentModels.push(String(body.model || ''));
+                    if (body.model === 'Qwen4-35B-A3B') {
+                        return json(
+                            { error: { message: "The model 'Qwen4-35B-A3B' does not exist" } },
+                            404
+                        );
+                    }
+                    return json({
+                        model: body.model,
+                        choices: [{ finish_reason: 'stop', message: { content: 'Recovered prose.' } }],
+                        usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 }
+                    });
+                }
+                return json({}, 404);
+            })
+        );
+
+        let reportedModel = '';
+        try {
+            const text = await callKoboldCPP(
+                'http://localhost:8080',
+                'Qwen4-35B-A3B',
+                'Write a line.',
+                'System',
+                false,
+                {
+                    provider: 'basalt',
+                    onSuccess: (info) => {
+                        reportedModel = info.modelUsed || '';
+                    }
+                }
+            );
+            expect(text).toBe('Recovered prose.');
+            expect(sentModels).toEqual(['Qwen4-35B-A3B', 'Qwen4-30B-A3B']);
+            expect(reportedModel).toBe('Qwen4-30B-A3B');
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('lists available models on a 404 when a multi-model Basalt server has multiple models loaded', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url === 'http://localhost:8080/v1/models') {
+                    return json({ data: [{ id: 'qwen4-a' }, { id: 'qwen4-b' }] });
+                }
+                if (url === 'http://localhost:8080/v1/chat/completions') {
+                    return json(
+                        { error: { message: "The model 'Qwen4-35B-A3B' does not exist" } },
+                        404
+                    );
+                }
+                return json({}, 404);
+            })
+        );
+
+        await expect(
+            callKoboldCPP(
+                'http://localhost:8080',
+                'Qwen4-35B-A3B',
+                'Write a line.',
+                'System',
+                false,
+                { provider: 'basalt' }
+            )
+        ).rejects.toThrow(/qwen4-a, qwen4-b/);
+    });
+
+    it('reconciles stale persisted Basalt model IDs when the loaded model changes', () => {
+        const available = new Set(['Qwen4-30B-A3B']);
+
+        // Replaces stale model ID from a previous Basalt session when the role targets Basalt.
+        expect(reconcileBasaltModelId('Qwen4-35B-A3B', available, 'Qwen4-30B-A3B')).toBe(
+            'Qwen4-30B-A3B'
+        );
+        expect(reconcileBasaltModelId('basalt', available, 'Qwen4-30B-A3B')).toBe('Qwen4-30B-A3B');
+        expect(reconcileBasaltModelId('', available, 'Qwen4-30B-A3B')).toBe('Qwen4-30B-A3B');
+
+        // Preserves empty role overrides so review/prose continue inheriting Primary.
+        expect(
+            reconcileBasaltModelId('', available, 'Qwen4-30B-A3B', {
+                allowEmpty: true,
+                providerActive: true
+            })
+        ).toBe('');
+
+        // Updates explicit role overrides targeting Basalt when their stored model is gone.
+        expect(
+            reconcileBasaltModelId('Qwen4-35B-A3B', available, 'Qwen4-30B-A3B', {
+                allowEmpty: true,
+                providerActive: true
+            })
+        ).toBe('Qwen4-30B-A3B');
+
+        // Leaves non-Basalt role models untouched.
+        expect(
+            reconcileBasaltModelId('gemini-2.5-pro', available, 'Qwen4-30B-A3B', {
+                providerActive: false
+            })
+        ).toBe('gemini-2.5-pro');
+
+        // Preserves a still-available selection on a multi-model server.
+        const multi = new Set(['qwen4-a', 'qwen4-b']);
+        expect(reconcileBasaltModelId('qwen4-b', multi, 'qwen4-a')).toBe('qwen4-b');
+    });
+
+    it('extracts cached tokens from OpenAI details, llama.cpp timings.cache_n, and prompt_progress', () => {
+        expect(
+            extractLocalCacheUsage({
+                usage: { prompt_tokens_details: { cached_tokens: 4200, cache_write_tokens: 300 } }
+            })
+        ).toEqual({ cachedTokens: 4200, cacheWriteTokens: 300 });
+
+        // Older llama-server builds may report cached_tokens: 0 while populating timings.cache_n.
+        expect(
+            extractLocalCacheUsage({
+                usage: { prompt_tokens_details: { cached_tokens: 0 } },
+                timings: { cache_n: 3100, prompt_n: 200 }
+            })
+        ).toEqual({ cachedTokens: 3100, cacheWriteTokens: 0 });
+
+        expect(
+            extractLocalCacheUsage({
+                usage: { prompt_cache_hit_tokens: 1500 }
+            })
+        ).toEqual({ cachedTokens: 1500, cacheWriteTokens: 0 });
+
+        expect(
+            extractLocalCacheUsage({
+                prompt_progress: { cache: 900, total: 1200 }
+            })
+        ).toEqual({ cachedTokens: 900, cacheWriteTokens: 0 });
+
+        expect(extractLocalCacheUsage({})).toEqual({ cachedTokens: 0, cacheWriteTokens: 0 });
+    });
+
+    it('reports local cache hits through callKoboldCPP (both standard and returnFullData) and dispatchAI', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.endsWith('/v1/chat/completions')) {
+                    return json({
+                        model: 'qwen4',
+                        choices: [{ finish_reason: 'stop', message: { content: 'Cached local prose.' } }],
+                        usage: {
+                            prompt_tokens: 10000,
+                            completion_tokens: 500,
+                            total_tokens: 10500,
+                            prompt_tokens_details: { cached_tokens: 7500 }
+                        }
+                    });
+                }
+                return json({}, 404);
+            })
+        );
+
+        let fullDataCached: number | undefined;
+        await callKoboldCPP('http://localhost:8080', 'qwen4', 'Draft', 'System', false, {
+            provider: 'basalt',
+            returnFullData: true,
+            onSuccess: (info) => {
+                fullDataCached = info.cachedTokens;
+            }
+        });
+        expect(fullDataCached).toBe(7500);
+
+        const logs: PromptLogEntry[] = [];
+        const setPromptLog = (updater: (prev: PromptLogEntry[]) => PromptLogEntry[]): void => {
+            const next = updater(logs);
+            logs.splice(0, logs.length, ...next);
+        };
+
+        await dispatchAI(
+            {
+                prompt: 'Draft beat',
+                systemPrompt: 'System',
+                isJson: false,
+                logName: 'Writing Agent Scene 1',
+                modelRoleOrSize: 'prose'
+            },
+            {
+                modelSettings: { apiProvider: 'basalt', devProvider: 'basalt', basaltModel: 'qwen4' },
+                thinkingSettings: {},
+                basaltUrl: 'http://localhost:8080'
+            },
+            {
+                setCurrentPipelineStep: vi.fn(),
+                setPromptLog,
+                showToast: vi.fn(),
+                sleepFn: async () => {}
+            }
+        );
+
+        expect(logs[0]?.promptTokens).toBe(10000);
+        expect(logs[0]?.cachedTokens).toBe(7500);
+        expect(usagePartsOf(logs[0]!)).toEqual({
+            input: 2500,
+            cacheWrite: 0,
+            cacheRead: 7500,
+            thinking: 0,
+            output: 500
+        });
     });
 });

@@ -222,6 +222,18 @@ describe('log usage views', () => {
         expect(text('log-entry-cache-write')).toBe('Cache write: 1,000 (10%)');
         act(() => root.render(<LogCacheTokens entry={claude({ cachedTokens: 0, cacheWriteTokens: null })} />));
         expect(container.textContent).toBe('');
+
+        act(() =>
+            root.render(
+                <LogCacheTokens
+                    entry={{ provider: 'basalt', promptTokens: 8000, cachedTokens: 6000, cacheWriteTokens: 0 }}
+                />
+            )
+        );
+        expect(text('log-entry-cache-read')).toBe('Cache read: 6,000 (75%)');
+        expect(container.querySelector('[data-testid="log-entry-cache-read"]')?.getAttribute('title')).toMatch(
+            /local KV cache/i
+        );
     });
 
     const toggle = (): void => click('[data-testid="log-usage-toggle"]');
