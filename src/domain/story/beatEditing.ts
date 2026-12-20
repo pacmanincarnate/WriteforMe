@@ -43,7 +43,6 @@ export const STALE_TRACKED_SCENE_FIELDS = [
     'character_voice_directives',
     'characters_present',
     'epistemic_friction_level',
-    'activation_contexts',
     'target_epistemic_deltas',
     'plot_commitments',
     'relationship_changes'

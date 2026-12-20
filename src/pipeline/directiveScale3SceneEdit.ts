@@ -72,8 +72,7 @@ export async function runScale3SceneEditAction(
                 'sensory_palette',
                 'scene_pacing_tempo',
                 'character_voice_directives',
-                'epistemic_friction_level',
-                'activation_contexts'
+                'epistemic_friction_level'
             ].forEach((field) => {
                 if (details[field] !== undefined) scene[field] = details[field];
             });

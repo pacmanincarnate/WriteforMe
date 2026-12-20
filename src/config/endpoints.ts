@@ -31,7 +31,6 @@ export const DEFAULT_SERVICE_URLS = {
 } as const;
 
 export const CLOUD_API_URLS = {
-    geminiBase: 'https://generativelanguage.googleapis.com/v1beta',
     geminiModels: 'https://generativelanguage.googleapis.com/v1beta/models',
     geminiInteractions: 'https://generativelanguage.googleapis.com/v1beta/interactions',
     geminiApiKeysPage: 'https://aistudio.google.com/app/apikey',
@@ -49,12 +48,10 @@ export const CLOUD_API_URLS = {
     nanoGptSearch: 'https://nano-gpt.com/api/explore/search',
     nanoGptEmbeddings: 'https://nano-gpt.com/api/v1/embeddings',
     nanoGptHomePage: 'https://nano-gpt.com',
-    anthropicBase: 'https://api.anthropic.com',
     anthropicMessages: 'https://api.anthropic.com/v1/messages',
     anthropicKeysPage: 'https://console.anthropic.com/settings/keys',
     openAiImages: 'https://api.openai.com/v1/images/generations',
     openAiImageEdits: 'https://api.openai.com/v1/images/edits',
-    openAiKeysPage: 'https://platform.openai.com/api-keys',
     githubApiRepos: 'https://api.github.com/repos'
 } as const;
 
@@ -69,7 +66,6 @@ export const CDN_URLS = {
     transformersJs: 'https://esm.sh/@huggingface/transformers@3.3.3',
     transformersWasmPath: 'https://esm.sh/@huggingface/transformers@3.3.3/dist/',
     kokoroJs: 'https://esm.sh/kokoro-js@1.2.0',
-    kokoroModelBase: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main',
     kokoroModelQuantized:
         'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx',
     kokoroVoicesBase:

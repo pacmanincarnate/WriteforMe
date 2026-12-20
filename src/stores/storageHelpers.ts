@@ -105,12 +105,3 @@ export function removeStorageKey(key: string): void {
         // Ignore storage restrictions
     }
 }
-
-export function writeSessionJson(key: string, value: unknown): void {
-    if (typeof sessionStorage === 'undefined') return;
-    try {
-        sessionStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // Ignore session storage restrictions
-    }
-}

@@ -212,11 +212,6 @@ export function computePacingRanges(
             max: plan.rangeMax,
             justification: plan.justification
         },
-        beats_per_scene: {
-            min: 1,
-            max: 1,
-            justification: 'Beats deprecated; pacing governed by dynamic scene length controller.'
-        },
         _lengthPlan: plan
     };
 }

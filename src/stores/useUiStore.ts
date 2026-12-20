@@ -261,10 +261,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
         writeStorageValue(STORAGE_KEYS.matrixView, mode);
     },
 
-    setToast: (toast) => {
-        set({ toast });
-    },
-
     showToast: (message, type = 'success', options = null) => {
         const { goTo, ...opts }: ShowToastOptions =
             options && typeof options === 'object' ? options : {};
@@ -302,14 +298,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     clearActionToasts: () => {
         dismissedActionViews.clear();
         if (get().actionToasts.length > 0) set({ actionToasts: [] });
-    },
-
-    setConfirmModalState: (nextOrUpdater) => {
-        const next =
-            typeof nextOrUpdater === 'function'
-                ? nextOrUpdater(get().confirmModalState)
-                : nextOrUpdater;
-        set({ confirmModalState: next });
     },
 
     requestConfirm: ({
@@ -359,14 +347,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
                 }
             });
         }),
-
-    setFormModalState: (nextOrUpdater) => {
-        const next =
-            typeof nextOrUpdater === 'function'
-                ? nextOrUpdater(get().formModalState)
-                : nextOrUpdater;
-        set({ formModalState: next });
-    },
 
     openFormModal: ({
         title,

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildScenePlannerContinuityBlock, buildSequencePromptContext } from '@/domain/continuity';
-import { buildRelationshipFrictionBlock } from '@/domain/story';
+import { buildScenePlannerContinuityBlock } from '@/domain/continuity';
+import {
+    buildRelationshipFrictionBlock,
+    buildSequenceSharedContext,
+    formOf,
+    formSequenceCount
+} from '@/domain/story';
 import { buildStoryArcGeneratorPrompt, generateScenes, type CallAiFn } from '@/pipeline';
 import type { CastMember } from '@/types';
 import { countOccurrences, makeFixtureStory, makeRuntimeContext } from './helpers/promptSingleInjectionFixtures';
@@ -27,13 +32,15 @@ describe('prompt single-injection deduplication: planning', () => {
 
     it('2. Sequence Planner scopes continuity_ledger by sequence/activeCast and avoids repeating corner_role in character_psychological_arcs', () => {
         const story = makeFixtureStory();
-        const prompt = buildSequencePromptContext(
-            story as Parameters<typeof buildSequencePromptContext>[0],
-            story.relationships as Record<string, Record<string, unknown>>,
-            story.acts as Array<Record<string, unknown>>,
-            1,
-            null
-        );
+        const form = formOf(story as Parameters<typeof formOf>[0]);
+        const prompt = buildSequenceSharedContext({
+            story: story as Record<string, unknown>,
+            form,
+            batch: { from: 1, to: formSequenceCount(form) },
+            relevantLore: null,
+            actsOverride: story.acts as Array<Record<string, unknown>>,
+            relationshipsOverride: story.relationships as Record<string, Record<string, unknown>>
+        });
 
         expect(prompt).not.toContain('<continuity_ledger>');
         expect(prompt).not.toContain('FUTURE_LEDGER_ENTRY_SEQ_5');

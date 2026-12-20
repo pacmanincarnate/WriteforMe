@@ -182,7 +182,6 @@ export function parseDirectivePlan(planText: string): DirectivePlan {
                 'entrance_conditions',
                 'exit_conditions',
                 'epistemic_friction_level',
-                'activation_contexts',
                 'plot_commitments'
             ].forEach((field) => setIfPresent(field));
 

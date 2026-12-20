@@ -47,18 +47,6 @@ export function isSeriesStory(story: Partial<Story> | null | undefined): story i
     return Boolean(story && story.series && typeof story.series === 'object' && story.series.id);
 }
 
-export function emptySeriesPlan(): SeriesPlan {
-    return {
-        series_question: '',
-        series_thematic_argument: '',
-        long_arcs: [],
-        endgame_note: '',
-        books: [],
-        secrets: [],
-        revisions: []
-    };
-}
-
 function normalizeBookPlan(raw: unknown, fallbackNumber: number): BookPlan | null {
     if (!raw || typeof raw !== 'object') return null;
     const b = raw as Record<string, unknown>;

@@ -29,7 +29,6 @@ export interface ParsedActItem {
 export interface ParsedActsPayload {
     acts: ParsedActItem[];
     thread_statuses: Array<{ id: string; status: string }>;
-    relationship_shifts: Array<{ from: string; to: string; new_feeling: string }>;
 }
 
 function parseKnots(actData: string): ActKnot[] {
@@ -194,7 +193,6 @@ export function parseActsXmlFromResponse(
 
     return {
         acts: parsedActs,
-        thread_statuses: [],
-        relationship_shifts: []
+        thread_statuses: []
     };
 }

@@ -29,15 +29,6 @@ export function isLocalProvider(provider: unknown): boolean {
     return provider === 'koboldcpp' || provider === 'basalt' || isCliBridgeProvider(provider);
 }
 export type ModelRole = 'all' | 'dev' | 'review' | 'prose';
-export type ImageProviderId = 'gemini' | 'openrouter' | 'openai' | 'comfyui' | string;
-
-export interface ProviderModelConfig {
-    provider: ProviderId;
-    model?: string;
-    role?: ModelRole;
-    apiKey?: string;
-    baseUrl?: string;
-}
 
 export interface ModelDescriptor {
     id: string;
