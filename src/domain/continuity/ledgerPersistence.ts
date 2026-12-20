@@ -34,9 +34,6 @@ const TRANSIENT_DETAIL_PATTERN =
 const INTRINSIC_OBJECT_PATTERN =
     /\b(engraved|inscribed|made\s+of|heirloom|serial\s+number|monogrammed|forged\s+from|carved\s+with)\b/i;
 
-const OBJECT_PLACEMENT_PATTERN =
-    /\b(location|position|setup|sits|sitting|lies|lying|placed|left\s+on|hidden|propped|resting|pocket|nightstand|counter|table|floor|bed|hand|carries|holding|tucked|dropped)\b/i;
-
 const CONSUMABLE_OBJECT_PATTERN =
     /\b(omelet|coffee(?!\s+table)|tea(?!\s+table)|water\s+glass|glass\s+of|mug|plate|bowl|meal|drink|snack|food)\b/i;
 
@@ -66,9 +63,7 @@ export function classifyFactPersistence(
         return 'scene';
     }
     if (cat === 'object' && !INTRINSIC_OBJECT_PATTERN.test(combined)) {
-        if (OBJECT_PLACEMENT_PATTERN.test(combined)) {
-            return CONSUMABLE_OBJECT_PATTERN.test(combined) ? 'scene' : 'sequence';
-        }
+        return CONSUMABLE_OBJECT_PATTERN.test(combined) ? 'scene' : 'sequence';
     }
     if (PERMANENT_CATEGORY_SET.has(cat)) {
         return 'permanent';

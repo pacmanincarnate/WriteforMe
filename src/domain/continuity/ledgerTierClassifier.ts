@@ -20,6 +20,7 @@ export interface LedgerTierContext {
     targetScn: number | null;
     targetSeq: number | null;
     activeCharacters: Set<string>;
+    povTokens?: Set<string>;
     sceneSettings: Set<string>;
     activeItems: Set<string>;
 }
@@ -28,8 +29,16 @@ export function classifyLedgerTiers(
     chronologicallyActive: Array<Record<string, unknown> | string>,
     ctx: LedgerTierContext
 ): LedgerTierBuckets {
-    const { storyState, ledger, targetScn, targetSeq, activeCharacters, sceneSettings, activeItems } =
-        ctx;
+    const {
+        storyState,
+        ledger,
+        targetScn,
+        targetSeq,
+        activeCharacters,
+        povTokens,
+        sceneSettings,
+        activeItems
+    } = ctx;
     const tier1: Array<Record<string, unknown>> = [];
     const tier2: Array<Record<string, unknown>> = [];
     const tier3: Array<Record<string, unknown>> = [];
@@ -60,22 +69,32 @@ chronologicallyActive.forEach((rawEntry) => {
     ).toLowerCase();
     const fromCh = String(isStringEntry ? '' : e.from_character || '').toLowerCase();
     const toCh = String(isStringEntry ? '' : e.to_character || '').toLowerCase();
+    const relEntities = !isStringEntry && Array.isArray(e.related_entities)
+        ? (e.related_entities as unknown[]).map((r) => String(r || '').trim().toLowerCase()).filter(Boolean)
+        : [];
     const srcScene = String(isStringEntry ? '' : e.source_scene || e.scene_introduced || '').toLowerCase();
+    const isPlaceCat =
+        cat === 'place' || cat === 'location' || cat === 'setting' || cat === 'environment';
 
     let isTier1 = false;
-    for (const ch of activeCharacters) {
-        if (!ch || ch.length < 1 || STOPWORDS.has(ch)) continue;
-        if (
-            entId === ch ||
-            tokenMatch(entId, ch) ||
-            tokenMatch(tag, ch) ||
-            tokenMatch(fromCh, ch) ||
-            tokenMatch(toCh, ch) ||
-            tokenMatch(key, ch) ||
-            tokenMatch(val, ch)
-        ) {
-            isTier1 = true;
-            break;
+    if (!isPlaceCat) {
+        for (const ch of activeCharacters) {
+            if (!ch || ch.length < 1 || STOPWORDS.has(ch)) continue;
+            const isPovToken = Boolean(povTokens && povTokens.has(ch));
+            const matchesRelated = relEntities.some((re) => re === ch || tokenMatch(re, ch));
+            if (
+                entId === ch ||
+                matchesRelated ||
+                tokenMatch(entId, ch) ||
+                tokenMatch(tag, ch) ||
+                tokenMatch(fromCh, ch) ||
+                tokenMatch(toCh, ch) ||
+                tokenMatch(key, ch) ||
+                (!isPovToken && tokenMatch(val, ch))
+            ) {
+                isTier1 = true;
+                break;
+            }
         }
     }
     if (!isTier1) {
@@ -121,6 +140,11 @@ chronologicallyActive.forEach((rawEntry) => {
 
     if (isTier1) {
         tier1.push(e);
+        return;
+    }
+
+    // Off-site Place entries stay dormant until a scene's setting matches them.
+    if (isPlaceCat && sceneSettings.size > 0) {
         return;
     }
 

@@ -9,7 +9,7 @@ import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audi
 import { buildUpcomingBoundaryGuardInfo } from '@/domain/continuity';
 import { isSeriesStory } from '@/domain/series';
 import { storyNarration, type SceneWordTarget } from '@/domain/story';
-import { parseWritingOutput, validateStructuralOutput } from '@/domain/validation';
+import { parseWritingOutput, stripLeadingSceneHeader, validateStructuralOutput } from '@/domain/validation';
 import { AUDIO_DRAMA_SYNTAX_CONTRACT_CARD, PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import { callAgenticLoop, resolveRole } from '@/services/llm';
 import { CLI_BRIDGE_DEFAULT_URLS, isLocalProvider, type SlopConfig, type Story } from '@/types';
@@ -394,17 +394,10 @@ BEGIN PROSE CRITIQUE REVIEW`;
             finalProseText = finalProseText.substring(0, coTMatch).trim();
         }
 
-        let startIdx = 0;
-        const lines = finalProseText.split('\n');
-        while (startIdx < lines.length) {
-            const trimmedLine = lines[startIdx].trim();
-            if (trimmedLine.startsWith('#') || trimmedLine === '') startIdx++;
-            else break;
-        }
-        finalProseText = lines.slice(startIdx).join('\n').replace(/^---\s*/, '').trim();
-
         if (isAudioDramaStory || isAudioDramaScriptText(finalProseText)) {
             finalProseText = normalizeAudioDramaScript(finalProseText);
+        } else {
+            finalProseText = stripLeadingSceneHeader(finalProseText, asString(scene.title));
         }
         if (rawDraft && (isAudioDramaStory || isAudioDramaScriptText(rawDraft))) {
             rawDraft = normalizeAudioDramaScript(rawDraft);

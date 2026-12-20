@@ -228,3 +228,36 @@ export async function auditTier01Entities(args: {
         slopConfig
     };
 }
+
+/**
+ * Strips primary canonical street addresses when mistakenly attached to "next door" /
+ * "neighbor" / "across the street" clauses in `<strict_anti_patterns>`.
+ */
+export function sanitizeDuplicateNeighborAddress(
+    strictAntiPatterns: string,
+    statusQuo: string,
+    boundaries = ''
+): string {
+    const raw = String(strictAntiPatterns || '').trim();
+    if (!raw) return raw;
+    const sourceText = `${statusQuo || ''}\n${boundaries || ''}`;
+    const addrRegex =
+        /\b(\d{1,5}\s+[A-Z][A-Za-z0-9'.-]+(?:\s+[A-Z][A-Za-z0-9'.-]+){0,2}\s+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Lane|Ln\.?|Drive|Dr\.?|Court|Ct\.?|Way|Place|Pl\.?))\b/g;
+    const primaryAddresses = new Set<string>();
+    let m: RegExpExecArray | null;
+    while ((m = addrRegex.exec(sourceText)) !== null) {
+        if (m[1]) primaryAddresses.add(m[1].trim());
+    }
+    if (primaryAddresses.size === 0) return raw;
+
+    let cleaned = raw;
+    for (const addr of primaryAddresses) {
+        const esc = addr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const neighborAddrRe = new RegExp(
+            `(\\b(?:next\\s+door|neighbor(?:ing)?|across\\s+the\\s+street|down\\s+the\\s+(?:street|block)))\\s+(?:at|on)\\s+${esc}\\b`,
+            'gi'
+        );
+        cleaned = cleaned.replace(neighborAddrRe, '$1');
+    }
+    return cleaned.replace(/\s{2,}/g, ' ').trim();
+}

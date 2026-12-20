@@ -115,14 +115,19 @@ export async function spawnNewCharacters(
                   briefName,
                   { ...currentStory, cast: updatedCast } as AudioStoryLike
               );
+        const splitRole = splitCharacterRole(brief.role || 'Minor Character');
         const newChar: CastMember & Record<string, unknown> = {
             id: brief.id || `C_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
             name: briefName,
-            ...splitCharacterRole(brief.role || 'Minor Character'),
+            ...splitRole,
+            summary:
+                splitRole.summary ||
+                `${briefName} (${splitRole.role || 'Supporting'}): driven by ${brief.core_desire || 'an immediate personal stake'}, guarded by ${brief.core_flaw || 'quiet caution'}.`,
             core_flaw: brief.core_flaw || 'Unspecified',
             core_desire: brief.core_desire || 'Unspecified',
             vocal_cadence: validBriefCadence,
             voice_seed: computeSpawnedCharacterVoiceSeed(briefName, currentStory),
+            spawned_dynamically: true,
             details: {
                 history: `Introduced dynamically in ${spawningContext || 'the narrative'}.`,
                 goals: brief.core_desire || 'Quiet yearning yet to unfold',

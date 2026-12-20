@@ -14,7 +14,8 @@ import {
     formatStoryFormXml,
     formatWritingModeLabel,
     isAudioDramaStory,
-    isStoryForm
+    isStoryForm,
+    storyNarration
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
 import type { LoreItem, Story } from '@/types';
@@ -69,7 +70,9 @@ export async function runTier01ConceptCall(args: {
     const writingMode = asString(baselineStory.writing_mode) || 'novel';
     const isAudioDrama = isAudioDramaStory(baselineStory);
     const modeLabel = formatWritingModeLabel(writingMode);
+    const { pov: lockedPov, tense: lockedTense } = storyNarration(baselineStory.style);
     const storyScaleBlock = `<story_scale>Target length: ~${wordTarget.toLocaleString()} words (${bookTypeLabel}). Format: ${modeLabel}.</story_scale>`;
+    const narrationLockBlock = `<narration_lock>POV: ${lockedPov} | Tense: ${lockedTense}</narration_lock>`;
     const audioDramaBlock = formatAudioDramaPlanningBlock(baselineStory, 'concept');
 
     const trimmedAuthorNote = (authorNoteToUse || '').trim();
@@ -87,7 +90,7 @@ export async function runTier01ConceptCall(args: {
         : '';
 
     // Series blocks are empty strings for a standalone story; never include story.title.
-    let finalPrompt = `${storyScaleBlock}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}\n\n${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>${authorDirBlock}${writerPickedFormBlock}`;
+    let finalPrompt = `${storyScaleBlock}\n${narrationLockBlock}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}\n\n${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>${authorDirBlock}${writerPickedFormBlock}`;
     const primer =
         loreTextToUse && loreTextToUse.trim().length > 0
             ? await distillLore(ctx, loreTextToUse, { storyId: newStoryId })
@@ -148,10 +151,10 @@ Output Schema:
   }</synthesized_authorial_persona>
   <genre_pacing_and_dialogue_rules>${
       isAudioDrama
-          ? '3–5 practical acoustic-theater rules covering spoken-dialogue propulsion (75%–90% dialogue), concise Narrator staging, 2–4 voice scenes, and emotional stakes.'
-          : '3–5 practical editorial rules for dialogue balance, forward momentum, scene pace, and emotional stakes.'
+          ? '3–5 practical acoustic-theater rules covering spoken-dialogue propulsion (75%–90% dialogue), concise Narrator staging, 2–4 voice scenes, and emotional stakes. Harmonize with <author_note> when present.'
+          : '3–5 practical editorial rules for dialogue balance, forward momentum, scene pace, and emotional stakes. Harmonize strictly with <author_note> when present (never add pacing cool-downs or wardrobe delays that contradict it).'
   }</genre_pacing_and_dialogue_rules>
-  <strict_anti_patterns>5–8 concrete story-specific negative guardrails paired with affirmative alternatives protecting human agency and genre tone.</strict_anti_patterns>
+  <strict_anti_patterns>5–8 concrete behavioral/craft guardrails paired with affirmative alternatives protecting human agency and genre tone. Do not hardcode future scene timestamps, street addresses, or per-chapter tic quotas.</strict_anti_patterns>
   <genre_classification>
     <primary_engine>Primary narrative engine and synthesized sub-genre (without diluting contrasting tones).</primary_engine>
     <played_straight>One genre convention this story will honor faithfully.</played_straight>
@@ -163,12 +166,12 @@ Output Schema:
     <sensory_directive>${
         isAudioDrama
             ? 'How the acoustic lens captures ambient soundscapes, vocal proximity, and audible physical movement across action, quiet beats, and dialogue.'
-            : 'How the narrative lens filters physical detail and shifts across action, reflection, and dialogue.'
+            : 'How the narrative lens filters physical detail and shifts across action, reflection, and dialogue, strictly obeying <narration_lock>.'
     }</sensory_directive>
   </tone_and_atmosphere>
   <writing_style_description>
     <focalizer_bias>How the protagonist's assumptions and blind spots color what the narrative camera notices.</focalizer_bias>
-    <thematic_lexicon>The lived-in vocabulary and imagery native to this world.</thematic_lexicon>
+    <thematic_lexicon>Sensory domains, register, and lived-in world vocabulary categories native to this setting (not a repetitive checklist of specific props).</thematic_lexicon>
     <syntactic_rhythm>${
         isAudioDrama
             ? 'Natural spoken breath-units and contrasting speaker cadences so listeners distinguish every voice by ear.'

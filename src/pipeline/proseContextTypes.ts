@@ -129,4 +129,5 @@ export interface CanonicalInterviewsBlockOptions {
     includeMandate?: boolean;
     povName?: string;
     povMode?: 'first' | 'close_third' | 'omniscient';
+    interviewFilter?: (member: ProseContextCastMember) => boolean;
 }

@@ -22,8 +22,9 @@ export async function runPostAcceptLore(
     activeSceneNum: number,
     tierName?: string
 ): Promise<void> {
-    // Prose scenes are already archived by Continuity Archivist (with lore_updates), so skip duplicate Lore Extraction.
-    if (tierName === 'Writing Agent') return;
+    // Prose scenes are archived by Continuity Archivist, and Scene Blueprints are outlines
+    // (mining outlines creates domestic prop/habit clutter in story.lore).
+    if (tierName === 'Writing Agent' || tierName === 'Scene Agent') return;
     const provider = ctx.getApiProvider();
     if (provider === 'koboldcpp' || provider === 'ollama') {
         await triggerLoreExtraction(ctx, acceptedText, activeActNum, activeSceneNum);

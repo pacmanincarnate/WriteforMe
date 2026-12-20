@@ -7,7 +7,7 @@ import {
     formatModalityHand,
     formatWriterStoryPositionXml
 } from '@/config';
-import { normalizeCastBoard } from '@/domain/cast';
+import { normalizeCastBoard, shouldIncludeCharacterInterview } from '@/domain/cast';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import {
     buildEarlierSceneIndexContent,
@@ -102,7 +102,14 @@ export function buildProseContext({
         includeSheets: true,
         includeMandate: true,
         povName,
-        povMode: voiceBlocks.povMode
+        povMode: voiceBlocks.povMode,
+        interviewFilter: (ch) =>
+            shouldIncludeCharacterInterview(
+                storyToUse as Record<string, unknown>,
+                ch as Record<string, unknown>,
+                seq,
+                s
+            )
     }).trim();
     const castBoard = normalizeCastBoard(storyToUse.cast_board);
     const sceneCastXml = buildActiveCharacterProfilesBlock(

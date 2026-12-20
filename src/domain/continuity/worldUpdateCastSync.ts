@@ -127,7 +127,7 @@ if (updates.new_characters) {
             }
         }
 
-        const newChar: NewCharacterDelta = { ...nc };
+        const newChar: NewCharacterDelta = { ...nc, spawned_dynamically: true };
         if (!newChar.id) {
             newChar.id =
                 'C_' +

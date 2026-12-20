@@ -233,6 +233,62 @@ export function analyzeProseQuality(
     };
 }
 
+/**
+ * Strips leaked leading scene/chapter headers (e.g., `# Scene 2.6`, `**Scene 2.6: "Boots"**`,
+ * standalone scene title lines, and immediately following `---` dividers) from prose.
+ * Preserves Audio Drama `Speaker: ` lines intact.
+ */
+export function stripLeadingSceneHeader(prose: string, sceneTitle = ''): string {
+    const raw = String(prose || '').trim();
+    if (!raw) return '';
+    if (isAudioDramaScriptText(raw)) return raw;
+
+    const lines = raw.split('\n');
+    const cleanTitle = String(sceneTitle || '')
+        .trim()
+        .replace(/^[*_"'“”]+|[*_"'“”]+$/g, '')
+        .toLowerCase();
+    const headerRe =
+        /^[*_~]{0,3}(?:Scene|Chapter|Sequence|Act|Part)\s+(?:\d+(?:\.\d+)*|[IVXLCDM]+)(?:\s*[:—–-].*)?[*_~]{0,3}$/i;
+    const dividerRe = /^[-*_]{3,}\s*$/;
+
+    let idx = 0;
+    let strippedHeader = false;
+    while (idx < lines.length) {
+        const trimmed = lines[idx].trim();
+        if (!trimmed) {
+            idx++;
+            continue;
+        }
+        if (/^[A-Z][A-Za-z0-9 .'-]{0,30}:\s/.test(trimmed) && !headerRe.test(trimmed)) {
+            break;
+        }
+        if (/^#{1,6}\s+/.test(trimmed) || headerRe.test(trimmed)) {
+            strippedHeader = true;
+            idx++;
+            continue;
+        }
+        const normalizedLine = trimmed
+            .replace(/^[*_~"'“”]+|[*_~"'“”]+$/g, '')
+            .replace(/^(?:Scene|Chapter|Sequence)\s+[\d.]+\s*[:—–-]\s*/i, '')
+            .replace(/^[*_~"'“”]+|[*_~"'“”]+$/g, '')
+            .trim()
+            .toLowerCase();
+        if (cleanTitle && cleanTitle.length >= 3 && normalizedLine === cleanTitle) {
+            strippedHeader = true;
+            idx++;
+            continue;
+        }
+        if (strippedHeader && dividerRe.test(trimmed)) {
+            idx++;
+            continue;
+        }
+        break;
+    }
+
+    return lines.slice(idx).join('\n').trim();
+}
+
 /** Extracts clean scene prose from `<prose_text>` XML fences and normalizes Audio Drama scripts. */
 export function parseWritingOutput(text: unknown): { prose: string } {
     if (!text || typeof text !== 'string') return { prose: '' };
@@ -265,6 +321,8 @@ export function parseWritingOutput(text: unknown): { prose: string } {
 
     if (rawProse && isAudioDramaScriptText(rawProse)) {
         rawProse = normalizeAudioDramaScript(rawProse);
+    } else if (rawProse) {
+        rawProse = stripLeadingSceneHeader(rawProse);
     }
 
     return { prose: rawProse };

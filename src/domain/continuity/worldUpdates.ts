@@ -13,6 +13,7 @@ import { syncWorldUpdateCharacterStates } from './worldUpdateStates';
 import type { WorldUpdatesPayload, WorldUpdateStoryState } from './worldUpdateTypes';
 
 export * from './worldUpdateTypes';
+export { areNearDuplicateLedgerKeys } from './worldUpdateLedgerSync';
 
 /** Applies post-scene Archivist world updates immutably onto a story snapshot. */
 export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(

@@ -31,6 +31,9 @@ import {
     type PipelineStory
 } from './context';
 import { ingestLore, ingestLoreBatch, type IngestedLoreResult } from './loreIngestion';
+const PERSONAL_TRIVIA_LORE_PREFIX =
+    /^(?:biographical\s+detail|personal\s+(?:habit|object|detail|item)|character\s+(?:habit|trivia|detail))/i;
+
 /** Forces a clean RAG vector store rebuild from canonical `story.lore`. */
 export async function rebuildRagIndex(ctx: PipelineRuntimeContext): Promise<void> {
     const currentStatus = ctx.getRagStatus();
@@ -126,11 +129,11 @@ export async function handleWorldUpdates(
         let novelCount = 0;
         for (const item of updates.lore_updates) {
             const topic = asString(item?.topic).trim();
-            if (!topic) continue;
+            if (!topic || PERSONAL_TRIVIA_LORE_PREFIX.test(topic)) continue;
             const intentional = (item as Record<string, unknown>)?.is_intentional_change === true;
             if (!intentional) {
                 if (isNearDuplicateLoreTopic(topic, keptTopics)) continue;
-                if (novelCount >= 5) continue;
+                if (novelCount >= 3) continue;
                 novelCount++;
             }
             keptTopics.push(topic);
@@ -306,6 +309,7 @@ BEGIN EXTRACTING WORLD LORE
                     })
                     .filter((up) => {
                         if (!up.topic || !up.detail) return false;
+                        if (PERSONAL_TRIVIA_LORE_PREFIX.test(up.topic)) return false;
                         if (
                             unrevealedSecrets.some((sec) =>
                                 textTellsSecret(`${up.topic}: ${up.detail}`, asString(sec.truth), castNames)
@@ -317,7 +321,7 @@ BEGIN EXTRACTING WORLD LORE
                         seenBatch.push(up.topic);
                         return true;
                     })
-                    .slice(0, 5);
+                    .slice(0, 3);
 
                 if (loreUpdates.length > 0) {
                     ctx.showToast(
