@@ -105,11 +105,41 @@ export function buildDirectiveStructureOverview(
             vocal_cadence: c.vocal_cadence
         })),
         relationships: story.relationships || {},
-        lore: asArray<Record<string, unknown>>(story.lore).map((l) => ({
-            topic: l.topic,
-            detail: asString(l.detail).slice(0, 200)
-        })),
-        continuity_ledger: story.continuity_ledger || [],
+        lore: (() => {
+            const mem = story.memory as import('@/types').UnifiedStoryMemory | undefined;
+            if (mem?.version === 1) {
+                return mem.canon_entries
+                    .filter((c) => c.status === 'active')
+                    .map((c) => ({ topic: c.topic || c.category, detail: c.statement.slice(0, 200) }));
+            }
+            return asArray<Record<string, unknown>>(story.lore).map((l) => ({
+                topic: l.topic,
+                detail: asString(l.detail).slice(0, 200)
+            }));
+        })(),
+        continuity_facts: (() => {
+            const mem = story.memory as import('@/types').UnifiedStoryMemory | undefined;
+            if (mem?.version === 1) {
+                return [
+                    ...mem.state_slots
+                        .filter((s) => s.valid_until_coord === null && !s.hidden_from_context)
+                        .map((s) => ({
+                            id: s.id,
+                            entity: mem.entities[s.entity_id]?.canonical_name || s.entity_id,
+                            slot: s.slot_key,
+                            value: s.value
+                        })),
+                    ...mem.pinned_flags
+                        .filter((f) => f.resolved_at_coord === null)
+                        .map((f) => ({
+                            id: f.id,
+                            entity: mem.entities[f.entity_id]?.canonical_name || f.entity_id,
+                            statement: f.statement
+                        }))
+                ];
+            }
+            return story.continuity_ledger || [];
+        })(),
         cascade_scene_changes: cascadeSceneChanges,
         acts: asArray<Record<string, unknown>>(story.acts).map((act, actIdx) => {
             const actNum = parseActNumber(

@@ -16,7 +16,7 @@ import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandi
 import type { PipelineRuntimeContext } from '@/pipeline';
 import {
     distillLore as orchestrateDistillLore, ingestLore as orchestrateIngestLore,
-    ingestLoreBatch as orchestrateIngestLoreBatch, rebuildRagIndex as orchestrateRebuildRagIndex,
+    ingestLoreBatch as orchestrateIngestLoreBatch,
     triggerLoreExtraction as orchestrateTriggerLoreExtraction, handleWorldUpdates as orchestrateHandleWorldUpdates,
     retroactivelyInjectClue as orchestrateRetroactivelyInjectClue, generateCharacterProfile as orchestrateGenerateCharacterProfile,
     runAgentWithEscalation as orchestrateRunAgentWithEscalation, initStory as orchestrateInitStory,
@@ -33,9 +33,11 @@ import {
     revertAllHarnessTransactions as orchestrateRevertAllHarnessTransactions, handleAutopilot as orchestrateHandleAutopilot,
     runContinuousAutopilotStep as orchestrateRunContinuousAutopilotStep, rebuildStorySoFar as orchestrateRebuildStorySoFar
 } from '@/pipeline';
+import { ensureWorldPrimerCompiled } from '@/pipeline/worldPrimerCompiler';
+import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore, updateStoryRecordById } from '@/services/storage';
 import { useUiStore } from '@/stores';
-import type { Story } from '@/types';
+import type { Story, UnifiedStoryMemory } from '@/types';
 import type { UseAudioDomainResult } from './useAudioDomain';
 import { useAutopilotLoop } from './useContinuousAutopilot';
 import type { UseGenerationStatusResult } from './useGenerationStatus';
@@ -328,8 +330,35 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     // Batch Ingest (for Init or Import)
     const ingestLoreBatch = (loreList: CtxArgs<typeof orchestrateIngestLoreBatch>[0], options: CtxArgs<typeof orchestrateIngestLoreBatch>[1] = {}) => orchestrateIngestLoreBatch(getPipelineCtx(), loreList, options);
 
-    const rebuildRagIndex = () => orchestrateRebuildRagIndex(getPipelineCtx());
-    useLocalEmbeddingReindex(rebuildRagIndex, embeddingProvider === 'llamacpp');
+    const syncStoryCanon = async (targetStory: Story = storyRef.current || story, opts: { clearStory?: boolean; compilePrimer?: boolean } = {}) => {
+        const sid = String(targetStory?.id || '');
+        const mem = targetStory?.memory as UnifiedStoryMemory | undefined;
+        if (!sid || !mem || mem.version !== 1) return;
+        const vec = vectorStore.current;
+        const emb = embeddingService.current;
+        if (opts.clearStory && vec) await vec.clearStory(sid);
+        if (vec && emb?.isConfigured()) {
+            setRagStatus('indexing');
+            try {
+                await syncCanonEmbeddings(sid, mem.canon_entries, mem.entities, emb, vec);
+            } finally {
+                setRagStatus('idle');
+            }
+        }
+        if (opts.compilePrimer) await ensureWorldPrimerCompiled(getPipelineCtx(), targetStory as never);
+    };
+    const rebuildRagIndex = async () => {
+        setIsRebuildingRag(true);
+        try {
+            await syncStoryCanon(storyRef.current || story, { clearStory: true, compilePrimer: true });
+            showToast('Memory search index rebuilt for this story.', 'success');
+        } catch (err) {
+            showToast(`Rebuild failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setIsRebuildingRag(false);
+        }
+    };
+    useLocalEmbeddingReindex(() => void syncStoryCanon(storyRef.current || story), embeddingProvider === 'llamacpp');
 
     // ============================================================================
     // TIER 6.5: LORE EXTRACTION AGENT
@@ -431,7 +460,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         runAutonomousEditorialHarness, executeSingleHarnessTransaction, revertHarnessTransaction,
         revertAllHarnessTransactions, runAgentWithEscalation, initStory, startNextBook,
         generateStoryArc, fillEmptyScenes, generateActsAndSequences, ingestLore, ingestLoreBatch,
-        rebuildRagIndex, triggerLoreExtraction, handleWorldUpdates, handleResetStoryStage,
+        syncStoryCanon, rebuildRagIndex, triggerLoreExtraction, handleWorldUpdates, handleResetStoryStage,
         handleDeleteStory, handleExport, handleExportAudioDramaTxt, handleExportEpub,
         handleExportMarkdown, handleExportPdf, handleImport, generateCharacterProfile,
         handleCascadeSceneToProse, rebuildStorySoFar, generateSequences, generateScenes,

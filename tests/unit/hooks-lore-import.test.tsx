@@ -187,30 +187,33 @@ describe('useLoreImport', () => {
         expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
     });
 
-    it('adds documents to an existing story: chunks, indexes, appends and saves', async () => {
+    it('adds documents to an existing story: chunks, appends user_canon to story.memory, and saves', async () => {
         const h = mount({ ingestResult: [] });
         mocks.extractTextFromFile.mockResolvedValue('The harbour town of Vey keeps a ledger of tides. '.repeat(20));
         const event = { target: { files: [file('World Bible.docx')], value: 'x' as string | null } };
         await act(() => h.api().handlePostGenLoreImport(event));
         expect(event.target.value).toBeNull();
-        const [combined, opts] = h.ingests[0];
-        expect(opts).toEqual({ clearExisting: true, fingerprintProcessed: true });
-        expect(combined[0]).toEqual({ topic: 'existing' });
-        expect(combined.length).toBeGreaterThan(1);
-        expect(combined[1]).toMatchObject({ description: 'Imported from World Bible.docx', docTitle: 'World Bible' });
-        expect(h.box.story.lore).toBe(combined);
+        const [chunks, opts] = h.ingests[0];
+        expect(opts).toEqual({ clearExisting: false, fingerprintProcessed: false });
+        expect(chunks.length).toBeGreaterThan(0);
+        const mem = (h.box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+        expect(mem?.canon_entries[0]).toMatchObject({ topic: 'existing', authority: 'user_canon' });
+        expect(mem?.canon_entries.length).toBeGreaterThan(1);
+        expect(mem?.canon_entries[1]).toMatchObject({ doc_title: 'World Bible', authority: 'user_canon' });
         expect(mocks.saveStory).toHaveBeenCalledWith('s1', h.box.story);
         expect(h.loading).toEqual([true, false]);
         expect(h.toasts[0]).toEqual(["Reading and parsing 'World Bible.docx'...", 'info']);
-        expect(h.toasts[1][0]).toMatch(/^Successfully ingested 1 document \(\d+ RAG segments\) into World Lore!$/);
+        expect(h.toasts[1][0]).toMatch(/^Successfully ingested 1 document \(\d+ segments\) into World & Archives!$/);
     });
 
-    it('uses the processed list when indexing returns one', async () => {
+    it('preserves existing canon entries and appends new user_canon entries functionally', async () => {
         const processed = [{ topic: 'deduplicated' }];
         const h = mount({ ingestResult: processed });
         mocks.extractTextFromFile.mockResolvedValue('Some lore text that is long enough to keep.');
         await act(() => h.api().handlePostGenLoreImport(file('a.txt')));
-        expect(h.box.story.lore).toBe(processed);
+        const mem = (h.box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+        expect(mem?.canon_entries.some((c) => c.topic === 'existing')).toBe(true);
+        expect(mem?.canon_entries.length).toBe(2);
     });
 
     it('skips unreadable documents and stops when nothing was readable', async () => {

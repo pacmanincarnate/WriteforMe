@@ -187,12 +187,12 @@ describe('hooks', () => {
             return null;
         });
         act(() => handleDeleteLore?.(0));
-        expect(confirms[0].title).toBe('Delete Lore Item?');
+        expect(confirms[0].title).toBe('Delete Canon Entry?');
         expect(box.story.lore).toEqual(['a', 'b']);
         act(() => {
             void confirms[0].onConfirm();
         });
         expect(box.story.lore).toEqual(['b']);
-        expect(toasts).toEqual([['Lore item deleted.', 'info']]);
+        expect(toasts).toEqual([['Entry deleted.', 'info']]);
     });
 });

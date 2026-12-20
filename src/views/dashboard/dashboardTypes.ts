@@ -170,6 +170,7 @@ export interface DashboardStory {
     threads?: DashboardThreadItem[];
     character_arcs?: DashboardCharacterArc[];
     continuity_ledger?: DashboardContinuityFact[];
+    memory?: import('@/types').UnifiedStoryMemory;
     secret_vault?: DashboardSecretEntry[];
     lore?: unknown[];
     epistemic_graph?: {

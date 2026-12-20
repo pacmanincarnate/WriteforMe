@@ -156,15 +156,17 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         expect(res?.item).toBe('brass key');
         const next = getStorySnapshot() as {
             prose: Record<string, { final: string }>;
-            continuity_ledger: Array<{ key: string; category: string; entity_id: string }>;
+            memory?: import('@/types').UnifiedStoryMemory;
         };
         expect(next.prose['0-0'].final).toContain('slipped the brass key inside');
-        expect(next.continuity_ledger).toHaveLength(1);
-        expect(next.continuity_ledger[0]).toMatchObject({
-            key: 'Nadia: brass key',
-            category: 'Discovery',
-            entity_id: 'Nadia'
-        });
+        expect(next.memory?.version).toBe(1);
+        expect(next.memory?.pinned_flags).toHaveLength(1);
+        expect(next.memory?.pinned_flags[0].statement).toContain('Nadia acquires brass key');
+        expect(
+            Object.values(next.memory?.entities || {}).some(
+                (e) => e.primitive === 'object' && e.canonical_name === 'brass key'
+            )
+        ).toBe(true);
     });
 
     it('runArchivistForScene merges JSON updates onto story state', async () => {

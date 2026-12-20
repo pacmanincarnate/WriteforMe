@@ -64,7 +64,13 @@ export function EditorialSubNav({
     if (!isFolioGroup && !isManuscriptGroup) return null;
 
     const castCount = Array.isArray(story?.cast) ? story.cast.length : 0;
-    const loreCount = Array.isArray(story?.lore) ? story.lore.length : 0;
+    const subMem = (story as { memory?: import('@/types').UnifiedStoryMemory } | null | undefined)?.memory;
+    const loreCount =
+        subMem?.version === 1
+            ? subMem.canon_entries.filter((c) => c.status === 'active').length
+            : Array.isArray(story?.lore)
+              ? story.lore.length
+              : 0;
 
     let items: SubNavItem[] = [];
     if (isFolioGroup) {

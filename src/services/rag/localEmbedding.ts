@@ -164,23 +164,21 @@ export function onLocalEmbeddingNeedsIndex(listener: () => void): () => void {
     };
 }
 
-let lastAsked = '';
+let lastReadyModelId = '';
 
 /**
- * Call when `modelId` has started. If the lore index was built with something else, it asks
- * subscribers to rebuild it (once per index state), so switching model never leaves the old
- * model's vectors behind.
+ * Call when `modelId` has started. Notifies subscribers whenever a different local
+ * embedding model becomes ready so per-story incremental canon sync re-embeds
+ * only entries stamped with a different model.
  */
 export function markLocalEmbeddingReady(modelId: string): void {
-    let fingerprint: string;
-    try {
-        fingerprint = localStorage.getItem(STORAGE_KEYS.ragFingerprint) || '';
-    } catch {
-        return;
-    }
-    if (fingerprint.includes(`|llamacpp|${modelId}|`)) return;
-    const asked = `${modelId}\u0000${fingerprint}`;
-    if (asked === lastAsked) return;
-    lastAsked = asked;
+    const clean = String(modelId || '').trim();
+    if (!clean || clean === lastReadyModelId) return;
+    lastReadyModelId = clean;
     for (const listener of readyListeners) listener();
+}
+
+/** Test seam: resets the last notified ready model ID. */
+export function resetLocalEmbeddingReadyState(): void {
+    lastReadyModelId = '';
 }

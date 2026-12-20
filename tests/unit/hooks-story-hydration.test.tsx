@@ -221,7 +221,7 @@ describe('persistence hooks', () => {
             skip: { current: options.skipId ?? null }
         };
         const calls: string[] = [];
-        const ingests: Array<[unknown[], Record<string, unknown>]> = [];
+        const vecCalls: Array<{ op: 'getByStory' | 'add' | 'deleteById'; id?: string; storyId?: string }> = [];
         const store = {
             loadStory: vi.fn(async (id: string) => {
                 if (options.loadFails) throw new Error('idb');
@@ -234,9 +234,27 @@ describe('persistence hooks', () => {
         };
         const late: StoryHydrationLateDeps = {
             setWorldPrimer: (p) => calls.push(`primer:${String(p)}`),
-            vectorStore: { current: {} },
-            embeddingService: { current: { isConfigured: () => !!options.embeddings, getProviderLabel: () => 'test' } },
-            ingestLoreBatch: async (lore, opts) => void ingests.push([lore, opts]),
+            vectorStore: {
+                current: {
+                    getByStory: vi.fn(async (storyId: string) => {
+                        vecCalls.push({ op: 'getByStory', storyId });
+                        return [];
+                    }),
+                    add: vi.fn(async (rec: { id?: string }) => {
+                        vecCalls.push({ op: 'add', id: rec?.id });
+                    }),
+                    deleteById: vi.fn(async (id: string) => {
+                        vecCalls.push({ op: 'deleteById', id });
+                    })
+                }
+            },
+            embeddingService: {
+                current: {
+                    isConfigured: () => !!options.embeddings,
+                    getProviderLabel: () => 'test',
+                    getEmbedding: vi.fn(async () => [1, 0])
+                } as unknown as StoryHydrationLateDeps['embeddingService']['current']
+            },
             refreshLibrary: () => calls.push('refreshLibrary'),
             setView: (v) => calls.push(`view:${v}`),
             view: options.view ?? 'dashboard'
@@ -262,7 +280,7 @@ describe('persistence hooks', () => {
         const root = createRoot(document.createElement('div'));
         roots.push(root);
         const render = () => act(async () => root.render(<Probe />));
-        return { state, refs, calls, ingests, store, render };
+        return { state, refs, calls, vecCalls, store, render };
     }
 
     it('loads the active story, marks it hydrated and remembers the id', async () => {
@@ -338,22 +356,22 @@ describe('persistence hooks', () => {
         expect(h.refs.hasHydrated.current).toBe(false);
     });
 
-    it('indexes lore after loading only when embeddings are configured and the index is stale', async () => {
+    it('indexes canon entries after loading only when embeddings are configured', async () => {
         vi.useFakeTimers();
         const configured = mountHydration({ stored: [written('a')], embeddings: true });
         await configured.render();
         await act(async () => {
             await vi.advanceTimersByTimeAsync(1);
         });
-        expect(configured.ingests).toHaveLength(1);
-        expect(configured.ingests[0][1]).toMatchObject({ clearExisting: true, deduplicate: false, storyId: 'a', status: 'indexing', throwOnError: true });
+        expect(configured.vecCalls.some((c) => c.op === 'getByStory' && c.storyId === 'a')).toBe(true);
+        expect(configured.vecCalls.filter((c) => c.op === 'add')).toHaveLength(1);
 
         const unconfigured = mountHydration({ stored: [written('a')], embeddings: false });
         await unconfigured.render();
         await act(async () => {
             await vi.advanceTimersByTimeAsync(1);
         });
-        expect(unconfigured.ingests).toEqual([]);
+        expect(unconfigured.vecCalls.filter((c) => c.op === 'add')).toEqual([]);
     });
 
     it('decides when autosave may write', () => {

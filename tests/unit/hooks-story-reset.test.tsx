@@ -218,7 +218,6 @@ describe('useStoryReset', () => {
         expect(storage.imageStore.deleteImagesByPrefix.mock.calls.map((c) => c[0])).toEqual(['scene_s1_', 'beat_s1_']);
         expect(h.loaded()).toEqual({ cover: 'c', portraits: { char_a: 'p' } });
         expect(localStorage.getItem('ellipsisprose_reading_progress_s1')).toBeNull();
-        expect(localStorage.getItem('ellipsisprose_rag_fingerprint')).toBeNull();
         expect(h.calls).toEqual([
             'autopilot:false',
             'setStory:s1',
@@ -226,7 +225,6 @@ describe('useStoryReset', () => {
             'prefetchClear',
             'clearTts:s1',
             'feedbackLedger:{}',
-            'graph:1',
             'vectorsClear',
             'refreshLibrary'
         ]);
@@ -250,13 +248,12 @@ describe('useStoryReset', () => {
         expect(reader.calls).not.toContain('selectedScene:null');
     });
 
-    it('re-indexes surviving lore when embeddings are configured', async () => {
+    it('clears story vectors cleanly on reset without requiring legacy ingestLoreBatch', async () => {
         const h = mount({ embeddings: true });
         h.api().handleResetStoryStage('prose');
         await h.confirm();
-        expect(h.ingested).toHaveLength(1);
-        expect(h.ingested[0][0]).toBe(h.storyRef.current.lore);
-        expect(h.ingested[0][1]).toEqual({ clearExisting: true, deduplicate: false, storyId: 's1', fingerprintProcessed: false });
+        expect(h.calls).toContain('vectorsClear');
+        expect(h.ingested).toHaveLength(0);
     });
 
     it('resets a story passed in explicitly instead of the open one', async () => {

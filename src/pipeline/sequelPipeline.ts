@@ -8,7 +8,8 @@
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { carrySerialToNextArc } from '@/domain/serial';
 import { buildSequelSeed, createSeriesOpener, isSeriesStory } from '@/domain/series';
-import type { Story } from '@/types';
+import { syncCanonEmbeddings } from '@/services/rag';
+import type { Story, UnifiedStoryMemory } from '@/types';
 import { asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { activateCreatedStory, initStory } from './initStory';
 import { generateBookRecap } from './seriesPipeline';
@@ -60,6 +61,16 @@ export async function startNextBook(
     if (serial) seed.serial = serial;
 
     await activateCreatedStory(ctx, newStoryId, seed);
+    const seedMem = seed.memory as UnifiedStoryMemory | undefined;
+    const embedder = ctx.getEmbeddingService?.();
+    const vecStore = ctx.getVectorStore?.();
+    if (seedMem?.version === 1 && embedder?.isConfigured() && vecStore) {
+        try {
+            await syncCanonEmbeddings(newStoryId, seedMem.canon_entries, seedMem.entities, embedder, vecStore);
+        } catch (err) {
+            console.warn('[startNextBook] Canon embedding sync skipped:', err);
+        }
+    }
     ctx.setWorldPrimer(asString(seed.world_primer) || null);
     ctx.refreshLibrary?.().catch((err) => {
         console.warn('Failed refreshing library after starting the next book:', err);

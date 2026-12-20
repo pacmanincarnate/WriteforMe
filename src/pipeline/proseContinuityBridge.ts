@@ -6,14 +6,20 @@
  */
 
 import { type NarrativeModeDefinition } from '@/config';
+import { ensureStoryMemory, type ContinuityStoryState } from '@/domain/continuity';
 import {
-    ensureStoryMemory,
-    formatContinuityLedgerForPrompt,
-    type ContinuityStoryState
-} from '@/domain/continuity';
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { parseActNumber } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
+import type { CastMember, UnifiedStoryMemory } from '@/types';
 import { extractTag, tokenMatch } from '@/utils';
 import {
     asArray,
@@ -218,17 +224,42 @@ export async function runProseContinuityBridge(args: {
         });
 
         const bridgeCharStatesBlock = `<living_character_states>\n${bridgeStateEntries.length > 0 ? bridgeStateEntries.join('\n') : 'No tracked character state snapshots recorded yet.'}\n</living_character_states>`;
-        const rawBridgeLedger = formatContinuityLedgerForPrompt(
-            storyToUse as ContinuityStoryState,
-            {
-                sequence: seq + 1,
-                scene: s + 1,
-                act: asString(sequenceData.parent_act),
-                sceneObj: scene
-            }
+        const bridgeMem: UnifiedStoryMemory =
+            (storyToUse.memory as UnifiedStoryMemory | undefined)?.version === 1
+                ? (storyToUse.memory as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...storyToUse } as LegacyMigratableStory);
+        const bridgeTrans = parseTransition(extractSceneTransitionText(scene));
+        const { effectiveStoryDay: bridgeDay } = computeEffectiveStoryDay(
+            bridgeMem.world_clock?.story_day ?? 0,
+            bridgeTrans
         );
+        const bridgeResolved = resolveBlueprintEntities(
+            bridgeMem,
+            asArray<CastMember>(storyToUse.cast),
+            scene as never
+        );
+        const bridgePull = runDeterministicPull(bridgeMem, bridgeResolved, {
+            targetCoord: `${seq + 1}.${s + 1}`,
+            effectiveStoryDay: bridgeDay,
+            isContinuous: bridgeTrans.isContinuous,
+            storyState: storyToUse as ContinuityStoryState
+        });
+        const bridgeFactLines: string[] = [
+            ...bridgePull.handoffBullets.map((b) => `- [Handoff] ${b}`),
+            ...bridgePull.stateFacts.map(
+                (sl) =>
+                    `- ${bridgeMem.entities[sl.entity_id]?.canonical_name || sl.entity_id} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
+            ),
+            ...bridgePull.custodyFacts.map(
+                ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
+            ),
+            ...bridgePull.pinnedFlags.map(
+                (f) => `- ${bridgeMem.entities[f.entity_id]?.canonical_name || f.entity_id}: ${f.statement}`
+            )
+        ];
+        const rawBridgeLedger = bridgeFactLines.join('\n');
         const bridgeLedgerBlock = rawBridgeLedger
-            ? `<continuity_ledger>\n${rawBridgeLedger}\n</continuity_ledger>`
+            ? `<story_state>\n${rawBridgeLedger}\n</story_state>`
             : '';
         const prevSeqForBridge =
             s === 0 && seq > 0 && Array.isArray(storyToUse.sequences)

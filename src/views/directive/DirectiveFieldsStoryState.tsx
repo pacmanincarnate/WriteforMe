@@ -214,12 +214,23 @@ export function DirectiveFieldsStoryState({
                                             />
                                             {act.action_type === 'MODIFY_LORE' &&
                                                 renderEntityPicker(
-                                                    (story.lore || []).map((l) => ({
-                                                        value: l.topic,
-                                                        label: l.topic
-                                                    })),
+                                                    (() => {
+                                                        const mem = (story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                                                        if (mem?.version === 1) {
+                                                            return mem.canon_entries
+                                                                .filter((c) => c.status === 'active')
+                                                                .map((c) => ({
+                                                                    value: c.topic || c.category,
+                                                                    label: c.topic || c.category
+                                                                }));
+                                                        }
+                                                        return (story.lore || []).map((l) => ({
+                                                            value: l.topic,
+                                                            label: l.topic
+                                                        }));
+                                                    })(),
                                                     (val) => onUpdateDetail(actIdx, 'topic', val),
-                                                    'Pick lore topic',
+                                                    'Pick canon topic',
                                                     isExecutingDirective
                                                 )}
                                         </div>

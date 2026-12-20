@@ -111,7 +111,7 @@ describe('useLoreBrowser', () => {
         const h = mount(undefined);
         expect(h.current()).toMatchObject({ filteredLore: [], paginatedLore: [], totalLorePages: 1 });
         h.rerender(lore);
-        expect(h.current().filteredLore).toBe(lore);
+        expect(h.current().filteredLore).toEqual(lore);
     });
 
     it('tracks the two drop-zone drag flags separately', () => {

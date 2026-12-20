@@ -144,7 +144,7 @@ export const PipelineNovelStepCards: React.FC<PipelineNovelStepCardsProps> = ({
                                 </div>
                                 <p className="text-xs text-ink-600 mb-2.5">
                                     {novelProgress.castCount > 0
-                                        ? `${novelProgress.castCount} cast member(s) (${novelProgress.interviewedCount} interviewed), ${Object.keys(story.relationships || {}).length} dynamic axes & ${(story.lore || []).length} world archives.`
+                                        ? `${novelProgress.castCount} cast member(s) (${novelProgress.interviewedCount} interviewed), ${Object.keys(story.relationships || {}).length} dynamic axes & ${((story as { memory?: import('@/types').UnifiedStoryMemory }).memory?.version === 1 ? (story as { memory: import('@/types').UnifiedStoryMemory }).memory.canon_entries.filter((c) => c.status === 'active').length : (story.lore || []).length)} world archives.`
                                         : 'Cast development, four-corner role allocation, voice profiles, and world archives.'}
                                 </p>
                                 <div className="w-full h-1 bg-mist-200 rounded-full overflow-hidden mb-2.5">
@@ -157,7 +157,7 @@ export const PipelineNovelStepCards: React.FC<PipelineNovelStepCardsProps> = ({
                                 </div>
                                 <div className="flex items-center justify-between text-xs pt-2 border-t border-edge-subtle/50">
                                     <span className="text-ink-400 font-mono text-[0.6875rem]">
-                                        {(story.lore || []).length} Lore Archives
+                                        {((story as { memory?: import('@/types').UnifiedStoryMemory }).memory?.version === 1 ? (story as { memory: import('@/types').UnifiedStoryMemory }).memory.canon_entries.filter((c) => c.status === 'active').length : (story.lore || []).length)} World Archives
                                     </span>
                                     <button
                                         type="button"

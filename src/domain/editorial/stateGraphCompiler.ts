@@ -3,7 +3,9 @@
  * Stage 1C unified NarrativeStateGraph compiler across acts, scenes, cast, GESM, vault, and lore.
  */
 
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { getActiveClueDirectivesForScene, getSecretRevealDirectiveForScene } from '@/domain/story';
+import type { UnifiedStoryMemory } from '@/types';
 import { escapeHarnessXml, getDraftedStoryScenesList, type EditorialStoryInput } from './xmlNormalization';
 import type { FullManuscriptTelemetryReport } from './nlpTelemetryTypes';
 
@@ -251,17 +253,36 @@ export function compileNarrativeStateGraph(
         };
     });
 
-    const loreContracts = (story?.lore || []).slice(0, 30).map((l, lIdx) => ({
-        id: `lore_${lIdx + 1}`,
-        topic: String(l.topic || l.title || `World Rule ${lIdx + 1}`),
-        invariant: String(l.detail || l.text || '').slice(0, 280)
-    }));
-    const continuityLedgerItems = (story?.continuity_ledger || []).map((item, idx) => ({
-        id: String(item.id || `ledger_${idx + 1}`),
-        category: String(item.category || 'Object'),
-        name: String(item.name || item.title || `Item ${idx + 1}`),
-        state: String(item.current_state || item.status || item.description || 'Active')
-    }));
+    const mem: UnifiedStoryMemory =
+        story?.memory?.version === 1
+            ? story.memory
+            : migrateLegacyStoryToUnifiedMemory({ ...(story || {}) } as LegacyMigratableStory);
+    const loreContracts = mem.canon_entries
+        .filter((c) => c.status === 'active')
+        .slice(0, 30)
+        .map((c) => ({
+            id: c.id,
+            topic: c.topic || c.category,
+            invariant: c.statement.slice(0, 280)
+        }));
+    const continuityLedgerItems = [
+        ...mem.state_slots
+            .filter((s) => s.valid_until_coord === null && !s.hidden_from_context)
+            .map((s) => ({
+                id: s.id,
+                category: 'state_slot',
+                name: `${mem.entities[s.entity_id]?.canonical_name || s.entity_id}.${s.slot_key}`,
+                state: s.detail_note ? `${s.value} (${s.detail_note})` : s.value
+            })),
+        ...mem.pinned_flags
+            .filter((f) => f.resolved_at_coord === null)
+            .map((f) => ({
+                id: f.id,
+                category: 'pinned_flag',
+                name: mem.entities[f.entity_id]?.canonical_name || f.entity_id,
+                state: f.statement
+            }))
+    ];
 
     const threadsLedger = (story?.threads || []).map((th, tIdx) => {
         const mentions: Array<{ sceneId: string; wordOffset: number }> = [];

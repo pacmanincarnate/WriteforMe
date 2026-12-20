@@ -18,9 +18,10 @@ import { handOff } from '@/compat/shellBoundary';
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { clearDirectivePlanResults } from '@/domain/story';
 import { GraphManager } from '@/domain/lore';
-import { EmbeddingService, VectorStore, retrieveLoreContext } from '@/services/rag';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import { EmbeddingService, VectorStore, hybridSearchCanon, retrieveLoreContext } from '@/services/rag';
 import { usePipelineStore, useUiStore } from '@/stores';
-import type { Story } from '@/types';
+import type { Story, UnifiedStoryMemory } from '@/types';
 import { useDirectivePlanEditors } from './useDirectivePlanEditors';
 import { useDirectiveWorkspaceState } from './useDirectiveWorkspaceState';
 import { useEditorialHarnessState } from './useEditorialHarnessState';
@@ -161,16 +162,44 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
         );
     publishAppGlobal('retrieveContext', retrieveContext);
 
-    // RAG Inspector Handler
+    // Memory Search (RAG Inspector) Handler backed by pre-fusion hybrid canon search
     const handleRagTest = async () => {
         if (!ragTestQuery.trim()) return;
         setRagTestLoading(true);
         try {
-            // Test retrieval NO FILTER
-            const results = await retrieveContext(ragTestQuery, 0.0); // 0.0 threshold to see everything
-            setRagTestResults(results);
+            const rawMem = story?.memory as UnifiedStoryMemory | undefined;
+            const mem: UnifiedStoryMemory =
+                rawMem?.version === 1
+                    ? rawMem
+                    : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+            const res = await hybridSearchCanon({
+                storyId: String(story?.id || ''),
+                query: ragTestQuery,
+                entries: mem.canon_entries,
+                entityMap: mem.entities,
+                embedder: embeddingService.current,
+                vectorStore: vectorStore.current,
+                storyState: story as never,
+                minDenseScore: 0.0,
+                minBm25Score: 0.1,
+                limit: 12
+            });
+            setRagTestResults(
+                res.hits.map((h) => ({
+                    score: Math.min(1, h.denseScore ?? (h.bm25Score !== null ? h.bm25Score / (h.bm25Score + 4) : h.rrfScore * 30)),
+                    text: h.entry.statement,
+                    metadata: {
+                        topic: h.entry.topic || h.entry.category,
+                        category: h.entry.category,
+                        authority: h.entry.authority,
+                        scope: h.entry.scope,
+                        ...(h.denseScore !== null ? { denseScore: Number(h.denseScore.toFixed(3)) } : {}),
+                        ...(h.bm25Score !== null ? { bm25Score: Number(h.bm25Score.toFixed(3)) } : {})
+                    }
+                }))
+            );
         } catch (e) {
-            alert("RAG Test Failed: " + (e as Error).message);
+            alert("Memory Search Failed: " + (e as Error).message);
         } finally {
             setRagTestLoading(false);
         }

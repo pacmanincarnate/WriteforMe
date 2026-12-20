@@ -13,7 +13,6 @@ import {
     type WorldPowers
 } from '@/domain/lore';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
-import * as lorePipeline from '@/pipeline/lorePipeline';
 import { buildWorldFromPitch } from '@/pipeline/worldBuilderPipeline';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { ModelStopError } from '@/services/llm';
@@ -192,34 +191,28 @@ describe('building the world', () => {
         return { ctx, callAI, steps, story: () => current };
     };
 
-    it('asks for three parts in order, ingests lore directly via ingestLoreBatch, and saves generated_world', async () => {
-        const ingestSpy = vi
-            .spyOn(lorePipeline, 'ingestLoreBatch')
-            .mockImplementation(async (_ctx, items) => items.map((item) => ({ ...item, id: `lore_${item.topic}`, is_merged: false })));
-        try {
-            const world = run([land(), powers(), past()], undefined, true);
-            const result = await buildWorldFromPitch(world.ctx, { pitch: 'A drowned archipelago.', size: 'small' });
-            expect(result).toMatchObject({ ok: true, written: 14, added: 14 });
-            expect(world.callAI.mock.calls.map((c) => c[3])).toEqual(['World Builder: land', 'World Builder: powers', 'World Builder: past']);
-            expect(world.callAI.mock.calls.every((c) => c[1] === SAFEGUARD_PROMPTS.worldBuilder && c[2] === true && c[4] === 'structure')).toBe(true);
-            expect(String(world.callAI.mock.calls[0][0])).toContain('Title: Tidewrack');
-            expect(String(world.callAI.mock.calls[2][0])).toContain('- Causeway Wardens: Tax every crossing.');
-            expect(world.steps[0]).toBe('Building the world: the land…');
-            expect(world.steps[world.steps.length - 1]).toBe('');
-            expect(ingestSpy).toHaveBeenCalledTimes(1);
-            expect(ingestSpy.mock.calls[0][1]).toHaveLength(14);
-            expect(ingestSpy.mock.calls[0][2]).toMatchObject({ clearExisting: false, storyId: 'story-1' });
-            const storyLore = world.story().lore as Array<Record<string, unknown>>;
-            expect(storyLore).toHaveLength(15);
-            expect(storyLore[1]).toMatchObject({ topic: 'Region: The Shoals' });
-            expect(world.story().generated_world).toMatchObject({
-                pitch: 'A drowned archipelago.',
-                size: 'small',
-                draft: { land: expect.any(Object), powers: expect.any(Object), past: expect.any(Object) }
-            });
-        } finally {
-            ingestSpy.mockRestore();
-        }
+    it('asks for three parts in order, writes typed entities and user_canon entries to story.memory, and saves generated_world', async () => {
+        const world = run([land(), powers(), past()], undefined, true);
+        const result = await buildWorldFromPitch(world.ctx, { pitch: 'A drowned archipelago.', size: 'small' });
+        expect(result).toMatchObject({ ok: true, written: 14, added: 14 });
+        expect(world.callAI.mock.calls.map((c) => c[3])).toEqual(['World Builder: land', 'World Builder: powers', 'World Builder: past']);
+        expect(world.callAI.mock.calls.every((c) => c[1] === SAFEGUARD_PROMPTS.worldBuilder && c[2] === true && c[4] === 'structure')).toBe(true);
+        expect(String(world.callAI.mock.calls[0][0])).toContain('Title: Tidewrack');
+        expect(String(world.callAI.mock.calls[2][0])).toContain('- Causeway Wardens: Tax every crossing.');
+        expect(world.steps[0]).toBe('Building the world: the land…');
+        expect(world.steps[world.steps.length - 1]).toBe('');
+        const mem = world.story().memory as import('@/types').UnifiedStoryMemory;
+        expect(mem.version).toBe(1);
+        expect(mem.canon_entries).toHaveLength(15);
+        expect(mem.canon_entries[1]).toMatchObject({ topic: 'Region: The Shoals', authority: 'user_canon' });
+        const entities = Object.values(mem.entities);
+        expect(entities.some((e) => e.primitive === 'place' && e.canonical_name === 'The Shoals')).toBe(true);
+        expect(entities.some((e) => e.primitive === 'group' && e.canonical_name === 'Causeway Wardens')).toBe(true);
+        expect(world.story().generated_world).toMatchObject({
+            pitch: 'A drowned archipelago.',
+            size: 'small',
+            draft: { land: expect.any(Object), powers: expect.any(Object), past: expect.any(Object) }
+        });
     });
 
     it('asks again with the problems, once, and gives up without adding anything', async () => {

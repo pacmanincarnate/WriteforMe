@@ -912,7 +912,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
     "mentionedTags": [
       "active_state",
       "audit_status",
-      "continuity_ledger",
+      "continuity_facts",
       "exit_hook",
       "focalized_epistemic_projection",
       "previous_scene_handoff_context",
@@ -921,6 +921,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "replace",
       "scene_blueprint_constraints",
       "search",
+      "story_state",
       "surgical_patch",
       "upcoming_boundary_guard",
       "verified_character_locations_and_states",

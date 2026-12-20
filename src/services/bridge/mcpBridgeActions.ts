@@ -8,6 +8,7 @@
 import { STORAGE_KEYS, TIMEOUTS_MS } from '@/config';
 import { countStoryWords } from '@/domain/story';
 import { migrateStoryToSequences } from '@/domain/lifecycle';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { safeLocalStorageSet } from '@/utils';
 import { BRIDGE_PROVIDERS } from './mcpBridgeTypes';
 import type {
@@ -344,15 +345,13 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                 }
 
                 const migrated = migrateStoryToSequences(targetData) as Record<string, unknown>;
+                migrateLegacyStoryToUnifiedMemory(migrated as LegacyMigratableStory);
                 const after = deps.getActions();
                 after.setActiveStoryId(storyId);
                 after.setStory({
                     relationships: {},
                     graph_edges: [],
                     ...migrated,
-                    continuity_ledger: Array.isArray(migrated?.continuity_ledger)
-                        ? migrated.continuity_ledger
-                        : [],
                     secret_vault: Array.isArray(migrated?.secret_vault) ? migrated.secret_vault : [],
                     id: storyId
                 });

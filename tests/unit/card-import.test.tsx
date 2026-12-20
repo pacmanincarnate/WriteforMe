@@ -281,8 +281,9 @@ describe('in the app', () => {
         await act(async () => {
             await api.handleLorebookImport(jsonFile('ilse.json', V2));
         });
-        expect(ingests[0]).toHaveLength(3);
-        expect((box.story.lore || []).map((l) => (l as { topic: string }).topic)).toEqual([
+        expect(ingests[0]).toHaveLength(2);
+        const mem = (box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+        expect(mem?.canon_entries.map((c) => c.topic)).toEqual([
             'existing',
             'The Marrow',
             'Pilots tie a knot for every…'

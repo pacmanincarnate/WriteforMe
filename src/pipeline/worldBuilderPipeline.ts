@@ -6,6 +6,7 @@
  * document ingestion at story initiation), and saved on `story.generated_world` for Overview.
  */
 
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
     WORLD_PART_LABELS,
     WORLD_PARTS,
@@ -19,11 +20,18 @@ import {
     type WorldPart,
     type WorldSize
 } from '@/domain/lore';
+import {
+    migrateLegacyStoryToUnifiedMemory,
+    resolveOrCreateEntity,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
+import { syncCanonEmbeddings } from '@/services/rag';
+import type { CanonEntry, UnifiedStoryMemory } from '@/types';
 import type { PipelineRuntimeContext } from './context';
-import { asArray, asString } from './context';
-import { ingestLoreBatch } from './lorePipeline';
+import { asString } from './context';
+import { ensureWorldPrimerCompiled } from './worldPrimerCompiler';
 
 export interface WorldBuildRequest {
     pitch: string;
@@ -40,6 +48,9 @@ export async function buildWorldFromPitch(ctx: PipelineRuntimeContext, request: 
     const size: WorldSize = request.size && request.size in WORLD_SIZES ? (request.size as WorldSize) : 'medium';
 
     const story = ctx.getStory() || {};
+    const existingMem = (story.memory as UnifiedStoryMemory | undefined)?.version === 1
+        ? (story.memory as UnifiedStoryMemory)
+        : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
     const context = {
         pitch,
         size,
@@ -48,7 +59,10 @@ export async function buildWorldFromPitch(ctx: PipelineRuntimeContext, request: 
             asString(story.genre) ? `Genre: ${asString(story.genre)}` : '',
             asString(story.tone) ? `Tone: ${asString(story.tone)}` : ''
         ].filter(Boolean),
-        knownTopics: asArray<Record<string, unknown>>(story.lore).map((item) => asString(item?.topic).trim()).filter(Boolean)
+        knownTopics: existingMem.canon_entries
+            .filter((c) => c.status === 'active')
+            .map((c) => asString(c.topic).trim())
+            .filter(Boolean)
     };
 
     const draft: WorldDraft = {};
@@ -93,56 +107,107 @@ export async function buildWorldFromPitch(ctx: PipelineRuntimeContext, request: 
     }
 
     const lore = worldDraftLore(draft);
-    const existingTopicsBeforeIngest = new Set(
-        asArray<Record<string, unknown>>(story.lore).map((item) => asString(item?.topic).trim().toLowerCase()).filter(Boolean)
-    );
-    const newLoreItems = lore.filter((item) => {
-        const key = item.topic.trim().toLowerCase();
-        if (!key || existingTopicsBeforeIngest.has(key)) return false;
-        existingTopicsBeforeIngest.add(key);
-        return true;
-    });
-
-    let processedLore: Array<Record<string, unknown>> = newLoreItems.map((item) => ({ ...item }));
-    const canIngestBatch =
-        newLoreItems.length > 0 &&
-        typeof ctx.getEmbeddingService === 'function' &&
-        typeof ctx.setRagStatus === 'function' &&
-        typeof ctx.getRagIndexRevision === 'function';
-    if (canIngestBatch) {
-        ctx.setLoadingStep('Indexing built world lore…');
-        try {
-            const indexed = await ingestLoreBatch(ctx, newLoreItems, {
-                clearExisting: false,
-                storyId: asString(story.id) || undefined
-            });
-            if (Array.isArray(indexed) && indexed.length > 0) {
-                processedLore = indexed as unknown as Array<Record<string, unknown>>;
-            }
-        } catch (err) {
-            console.warn('[buildWorldFromPitch] Failed to ingest world lore batch; saving raw lore entries:', err);
-        } finally {
-            ctx.setLoadingStep('');
-        }
-    }
-
     let added = 0;
     const createdAt = new Date().toISOString();
-    ctx.setStory((prev) => {
-        const prevLore = asArray<Record<string, unknown>>(prev.lore);
+    const updatedStory = ctx.setStory((prev) => {
+        const rawPrevMem = prev.memory as UnifiedStoryMemory | undefined;
+        const nextMem: UnifiedStoryMemory =
+            rawPrevMem?.version === 1
+                ? (JSON.parse(JSON.stringify(rawPrevMem)) as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+
+        // Emit typed place trees (regions -> places) and group entities (peoples/factions)
+        const regionIds = new Map<string, string>();
+        for (const region of draft.land?.regions || []) {
+            const res = resolveOrCreateEntity(
+                nextMem,
+                { primitive: 'place', subtype: 'region', canonical_name: region.name },
+                '0.0',
+                { maxCreations: 200 }
+            );
+            if (res.id) regionIds.set(region.name.toLowerCase(), res.id);
+        }
+        const entityByName = new Map<string, string>(regionIds);
+        for (const place of draft.land?.places || []) {
+            const parentId = place.region ? regionIds.get(place.region.toLowerCase()) || null : null;
+            const res = resolveOrCreateEntity(
+                nextMem,
+                {
+                    primitive: 'place',
+                    subtype: 'settlement',
+                    canonical_name: place.name,
+                    parent_place_id: parentId
+                },
+                '0.0',
+                { maxCreations: 200 }
+            );
+            if (res.id) entityByName.set(place.name.toLowerCase(), res.id);
+        }
+        for (const people of draft.powers?.peoples || []) {
+            const res = resolveOrCreateEntity(
+                nextMem,
+                { primitive: 'group', subtype: 'family', canonical_name: people.name },
+                '0.0',
+                { maxCreations: 200 }
+            );
+            if (res.id) entityByName.set(people.name.toLowerCase(), res.id);
+        }
+        for (const faction of draft.powers?.factions || []) {
+            const res = resolveOrCreateEntity(
+                nextMem,
+                { primitive: 'group', subtype: 'faction', canonical_name: faction.name },
+                '0.0',
+                { maxCreations: 200 }
+            );
+            if (res.id) entityByName.set(faction.name.toLowerCase(), res.id);
+        }
+
         const seenTopics = new Set(
-            prevLore.map((item) => asString(item?.topic).trim().toLowerCase()).filter(Boolean)
+            nextMem.canon_entries
+                .filter((c) => c.status === 'active')
+                .map((c) => asString(c.topic).trim().toLowerCase())
+                .filter(Boolean)
         );
-        const uniqueNew = processedLore.filter((item) => {
-            const topicKey = asString(item?.topic).trim().toLowerCase();
-            if (!topicKey || seenTopics.has(topicKey)) return false;
+        const nowStamp = Date.now().toString(36);
+        lore.forEach((item, idx) => {
+            const topicKey = item.topic.trim().toLowerCase();
+            if (!topicKey || seenTopics.has(topicKey)) return;
             seenTopics.add(topicKey);
-            return true;
+            const colonIdx = item.topic.indexOf(':');
+            const prefix = colonIdx > 0 ? item.topic.slice(0, colonIdx).trim().toLowerCase() : '';
+            const entityName = colonIdx > 0 ? item.topic.slice(colonIdx + 1).trim().toLowerCase() : '';
+            const linkedId = entityByName.get(entityName);
+            const category =
+                prefix === 'region' || prefix === 'place'
+                    ? 'geography'
+                    : prefix === 'faction'
+                      ? 'faction'
+                      : prefix === 'people'
+                        ? 'culture'
+                        : prefix === 'history'
+                          ? 'history'
+                          : 'world_rule';
+            const entry: CanonEntry = {
+                id: `canon_wb_${nowStamp}_${idx}`,
+                topic: item.topic,
+                statement: item.detail,
+                entity_ids: linkedId ? [linkedId] : [WORLD_SINGLETON_ID],
+                category,
+                scope: prefix === 'place' ? 'local' : prefix === 'region' ? 'regional' : 'global',
+                authority: 'user_canon',
+                salience: 0.85,
+                created_coord: '0.0',
+                valid_from_coord: '0.0',
+                parent_canon_id: null,
+                status: 'active'
+            };
+            nextMem.canon_entries.push(entry);
+            added++;
         });
-        added = uniqueNew.length;
+
         return {
             ...prev,
-            lore: [...prevLore, ...uniqueNew],
+            memory: nextMem,
             generated_world: {
                 pitch,
                 size,
@@ -151,5 +216,24 @@ export async function buildWorldFromPitch(ctx: PipelineRuntimeContext, request: 
             }
         };
     });
+
+    const targetStory = updatedStory || ctx.getStory() || {};
+    const targetId = asString(targetStory.id);
+    const targetMem = targetStory.memory as UnifiedStoryMemory | undefined;
+    const embedder = ctx.getEmbeddingService?.();
+    const vecStore = ctx.getVectorStore?.();
+    if (targetId && targetMem?.version === 1 && embedder?.isConfigured() && vecStore) {
+        ctx.setLoadingStep('Indexing built world canon…');
+        try {
+            await syncCanonEmbeddings(targetId, targetMem.canon_entries, targetMem.entities, embedder, vecStore);
+        } catch (err) {
+            console.warn('[buildWorldFromPitch] Canon embedding sync skipped:', err);
+        } finally {
+            ctx.setLoadingStep('');
+        }
+    }
+    if (targetMem?.version === 1 && added > 0) {
+        await ensureWorldPrimerCompiled(ctx, targetStory);
+    }
     return { ok: true, draft, written: lore.length, added };
 }

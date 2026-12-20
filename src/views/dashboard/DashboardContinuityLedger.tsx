@@ -1,30 +1,32 @@
 /**
  * @module views/dashboard/DashboardContinuityLedger
- * Continuity Ledger (canonical facts) card with legacy-valence cleanup and the
+ * World State & Pinned Flags card backed by `story.memory` plus the
  * Pronunciation list card.
  */
 
-import {
-    FoldedSection,
-    Edit3,
-    Plus,
-    Sparkles,
-    Trash2
-} from '@/components';
-import { isLegacyValenceEntry } from '@/domain/story';
+import { FoldedSection, Edit3, Plus, Trash2 } from '@/components';
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { pronunciationSummary } from '@/domain/audio';
+import {
+    commitPinnedFlag,
+    migrateLegacyStoryToUnifiedMemory,
+    resolvePinnedFlag,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import type { UnifiedStoryMemory } from '@/types';
 import { PronunciationList } from './PronunciationList';
 import type { DashboardViewProps } from './dashboardTypes';
 
 type DashboardContinuityLedgerProps = Pick<
     DashboardViewProps,
-    | 'story'
-    | 'setStory'
-    | 'openEditModal'
-    | 'openFormModal'
-    | 'requestConfirm'
-    | 'showToast'
+    'story' | 'setStory' | 'openEditModal' | 'openFormModal' | 'requestConfirm' | 'showToast'
 >;
+
+function cloneMemory(prev: Record<string, unknown>): UnifiedStoryMemory {
+    const raw = prev.memory as UnifiedStoryMemory | undefined;
+    if (raw?.version === 1) return JSON.parse(JSON.stringify(raw)) as UnifiedStoryMemory;
+    return migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+}
 
 export function DashboardContinuityLedger({
     story,
@@ -34,276 +36,193 @@ export function DashboardContinuityLedger({
     requestConfirm,
     showToast
 }: DashboardContinuityLedgerProps) {
+    const rawMem = (story as { memory?: UnifiedStoryMemory }).memory;
+    const mem: UnifiedStoryMemory =
+        rawMem?.version === 1
+            ? rawMem
+            : migrateLegacyStoryToUnifiedMemory({ ...(story as Record<string, unknown>) } as LegacyMigratableStory);
+
+    const activeSlots = mem.state_slots.filter(
+        (s) => s.valid_until_coord === null && !s.hidden_from_context
+    );
+    const activeFlags = mem.pinned_flags.filter((f) => f.resolved_at_coord === null);
+    const summary = `Day ${mem.world_clock?.story_day ?? 0} · ${activeFlags.length} pinned · ${activeSlots.length} state${
+        activeSlots.length === 1 ? '' : 's'
+    }`;
+
+    const handleAddFlag = () => {
+        openFormModal({
+            title: 'Pin World Constraint',
+            subtitle: 'Add a binding oath, deadline, or permanent physical constraint that passive time cannot erase.',
+            submitLabel: 'Pin Fact',
+            fields: [
+                {
+                    key: 'statement',
+                    label: 'Constraint / Fact',
+                    placeholder: 'e.g. Brass vault key is sealed inside the north chimney.',
+                    type: 'textarea',
+                    rows: 3,
+                    required: true
+                }
+            ],
+            onSubmit: (data) => {
+                const statement = String(data.statement || '').trim();
+                if (!statement) return;
+                setStory((prev) => {
+                    const nextMem = cloneMemory(prev as Record<string, unknown>);
+                    commitPinnedFlag(nextMem, { entity_id: WORLD_SINGLETON_ID, statement }, nextMem.world_clock?.last_coord || '0.0');
+                    return { ...prev, memory: nextMem };
+                });
+                showToast('Pinned fact to World State.', 'success');
+            }
+        });
+    };
+
+    const handleClearFlags = () => {
+        requestConfirm({
+            title: 'Clear Pinned Flags?',
+            message: 'Resolve all active pinned flags for this story? State slots and canon entries stay intact.',
+            confirmLabel: 'Clear Flags',
+            danger: true,
+            onConfirm: () => {
+                setStory((prev) => {
+                    const nextMem = cloneMemory(prev as Record<string, unknown>);
+                    const coord = nextMem.world_clock?.last_coord || '0.0';
+                    nextMem.pinned_flags.forEach((f) => {
+                        if (f.resolved_at_coord === null) resolvePinnedFlag(nextMem, f.id, coord);
+                    });
+                    return { ...prev, memory: nextMem };
+                });
+                showToast('Active pinned flags resolved.', 'info');
+            }
+        });
+    };
+
     return (
         <>
-                    {/* Continuity Ledger (Canonical Facts) Card */}
-                    <FoldedSection
-                        title="Established facts"
-                        summary={`${story.continuity_ledger?.length || 0} facts`}
-                    >
-                        <div className="flex flex-col sm:flex-row justify-end sm:items-center gap-3">
-                            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                                {story.continuity_ledger &&
-                                    story.continuity_ledger.some((entry) =>
-                                        isLegacyValenceEntry(entry)
-                                    ) && (
-                                        <button
-                                            onClick={() => {
-                                                setStory((prev) => ({
-                                                    ...prev,
-                                                    continuity_ledger: (
-                                                        prev.continuity_ledger || []
-                                                    ).filter((e) => e && !isLegacyValenceEntry(e))
-                                                }));
-                                                showToast(
-                                                    'Pruned redundant valence shift entries from ledger.',
-                                                    'info'
-                                                );
-                                            }}
-                                            className="text-xs bg-ember-tint hover:bg-ember-tint-strong text-ember-800 border border-ember-edge font-bold px-3 py-2 rounded-xl flex items-center gap-1 transition-all shadow-2xs"
-                                            title="Remove redundant emotional arc / valence shift items"
-                                        >
-                                            <Sparkles size={13} /> Clean Redundancies
-                                        </button>
-                                    )}
-                                {story.continuity_ledger && story.continuity_ledger.length > 0 && (
-                                    <button
-                                        onClick={() => {
-                                            requestConfirm({
-                                                title: 'Clear Continuity Ledger?',
-                                                message:
-                                                    "Are you sure you want to clear all facts from this story's continuity ledger? This action cannot be undone.",
-                                                confirmLabel: 'Clear Ledger',
-                                                danger: true,
-                                                onConfirm: () => {
-                                                    setStory((prev) => ({
-                                                        ...prev,
-                                                        continuity_ledger: []
-                                                    }));
-                                                    showToast(
-                                                        'Continuity ledger cleared for this story.',
-                                                        'info'
-                                                    );
-                                                }
-                                            });
-                                        }}
-                                        className="text-xs bg-blush-tint hover:bg-blush-tint-strong text-blush-700 border border-blush-edge font-bold px-3 py-2 rounded-xl flex items-center gap-1 transition-all shadow-2xs"
-                                        title="Clear all facts for this story"
-                                    >
-                                        <Trash2 size={13} /> Clear All
-                                    </button>
-                                )}
-                                <button
-                                    onClick={() => {
-                                        openFormModal({
-                                            title: 'Record Continuity Fact',
-                                            subtitle:
-                                                'Add a concrete fact, object, agreement, or trait to maintain story continuity.',
-                                            submitLabel: 'Add Fact',
-                                            fields: [
-                                                {
-                                                    key: 'key',
-                                                    label: 'Fact Key',
-                                                    placeholder:
-                                                        'e.g. Silas Hair Color, Vault Key Location, 48-Hour Truce',
-                                                    type: 'text',
-                                                    required: true
-                                                },
-                                                {
-                                                    key: 'category',
-                                                    label: 'Category',
-                                                    type: 'select',
-                                                    defaultValue: 'Appearance',
-                                                    options: [
-                                                        'Appearance',
-                                                        'Object',
-                                                        'Place',
-                                                        'Opinion',
-                                                        'Agreement',
-                                                        'Lore',
-                                                        'Setting',
-                                                        'Character',
-                                                        'Other'
-                                                    ]
-                                                },
-                                                {
-                                                    key: 'value',
-                                                    label: 'Fact Detail',
-                                                    placeholder:
-                                                        'e.g. Silas has silver-streaked black hair and a scarred right eyebrow.',
-                                                    type: 'textarea',
-                                                    rows: 3,
-                                                    required: true
-                                                }
-                                            ],
-                                            onSubmit: (data) => {
-                                                if (
-                                                    !data.key ||
-                                                    !data.key.trim() ||
-                                                    !data.value ||
-                                                    !data.value.trim()
-                                                )
-                                                    return;
-                                                const key = data.key.trim();
-                                                const value = data.value.trim();
-                                                const category = data.category || 'Appearance';
-
-                                                setStory((prev) => ({
-                                                    ...prev,
-                                                    continuity_ledger: [
-                                                        ...(prev?.continuity_ledger || []),
-                                                        {
-                                                            key,
-                                                            value,
-                                                            category,
-                                                            source_scene: 'Manual Input',
-                                                            status: 'active',
-                                                            created_at: Date.now()
-                                                        }
-                                                    ]
-                                                }));
-                                                showToast(`Added hard fact "${key}"`, 'success');
-                                            }
-                                        });
-                                    }}
-                                    className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-3.5 py-2 rounded-xl flex items-center gap-1 transition-all shadow-sm"
-                                >
-                                    <Plus size={14} /> Add Fact
-                                </button>
-                            </div>
-                        </div>
-
-                        {!story.continuity_ledger || story.continuity_ledger.length === 0 ? (
-                            <div className="text-center py-8 text-ink-400 text-xs italic border border-dashed border-edge-strong rounded-xl bg-mist-50">
-                                No continuity facts recorded yet. Facts introduced in scenes (hair
-                                color, objects, places, opinions, agreements) will automatically
-                                appear here.
-                            </div>
-                        ) : (
-                            <div className="space-y-3">
-                                {story.continuity_ledger.map((fact, idx) => {
-                                    const cat = (fact.category || 'Fact').toLowerCase();
-                                    let badgeClass = 'bg-mist-200/80 text-ink-700 border-edge-300';
-                                    if (cat === 'appearance')
-                                        badgeClass =
-                                            'bg-plum-tint-strong text-plum-800 border-plum-edge';
-                                    else if (cat === 'object')
-                                        badgeClass =
-                                            'bg-ember-tint-strong text-ember-800 border-ember-edge';
-                                    else if (cat === 'place')
-                                        badgeClass =
-                                            'bg-sage-tint-strong text-sage-800 border-sage-edge';
-                                    else if (cat === 'opinion')
-                                        badgeClass = 'bg-blue-100 text-blue-800 border-azure-edge';
-                                    else if (cat === 'agreement')
-                                        badgeClass =
-                                            'bg-iris-tint-strong text-iris-800 border-iris-edge';
-                                    else if (cat === 'lore')
-                                        badgeClass =
-                                            'bg-lagoon-tint-strong text-lagoon-800 border-lagoon-edge';
-                                    else if (cat === 'relationship')
-                                        badgeClass =
-                                            'bg-blush-tint-strong text-blush-800 border-blush-edge';
-
-                                    return (
-                                        <div
-                                            key={idx}
-                                            className="p-4 sm:p-5 bg-inset rounded-xl border border-edge-strong space-y-2 group hover:border-gold-edge transition-all"
-                                        >
-                                            <div className="flex justify-between items-start pb-2 border-b border-edge-strong">
-                                                <div className="flex items-center gap-2.5 flex-wrap">
-                                                    <span
-                                                        className={`text-xs font-bold uppercase px-2 py-0.5 rounded-md font-mono border ${badgeClass}`}
-                                                    >
-                                                        {fact.category || 'Fact'}
-                                                    </span>
-                                                    <h4 className="font-bold text-xs text-ink-900 font-serif">
-                                                        {fact.key}
-                                                    </h4>
-                                                    {fact.source_scene && (
-                                                        <span className="text-xs font-mono text-ink-400">
-                                                            ({fact.source_scene})
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 flex gap-1 transition-opacity">
-                                                    <button
-                                                        onClick={() => {
-                                                            openEditModal(
-                                                                `Ledger Fact: ${fact.key}`,
-                                                                fact.value,
-                                                                (newVal) => {
-                                                                    setStory((prev) => {
-                                                                        const newLedger = [
-                                                                            ...(prev.continuity_ledger ||
-                                                                                [])
-                                                                        ];
-                                                                        newLedger[idx] = {
-                                                                            ...newLedger[idx],
-                                                                            value: newVal
-                                                                        };
-                                                                        return {
-                                                                            ...prev,
-                                                                            continuity_ledger:
-                                                                                newLedger
-                                                                        };
-                                                                    });
-                                                                }
-                                                            );
-                                                        }}
-                                                        className="p-1 hover:bg-mist-200 rounded text-ink-500 hover:text-ink-900 transition-colors"
-                                                        title="Edit Value"
-                                                    >
-                                                        <Edit3 size={12} />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            requestConfirm({
-                                                                title: `Delete canonical fact "${fact.key}"?`,
-                                                                message:
-                                                                    'This will remove the fact from your continuity ledger and story memory.',
-                                                                confirmLabel: 'Delete Fact',
-                                                                danger: true,
-                                                                onConfirm: () => {
-                                                                    setStory((prev) => {
-                                                                        const newLedger = (
-                                                                            prev.continuity_ledger ||
-                                                                            []
-                                                                        ).filter(
-                                                                            (_, i) => i !== idx
-                                                                        );
-                                                                        return {
-                                                                            ...prev,
-                                                                            continuity_ledger:
-                                                                                newLedger
-                                                                        };
-                                                                    });
-                                                                }
-                                                            });
-                                                        }}
-                                                        className="p-1 hover:bg-mist-200 rounded text-ink-500 hover:text-blush-600 transition-colors"
-                                                        title="Delete Fact"
-                                                    >
-                                                        <Trash2 size={12} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <p className="text-xs text-ink-700 leading-relaxed font-serif whitespace-pre-wrap">
-                                                {fact.value}
-                                            </p>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+            <FoldedSection title="World State & Pinned Flags" summary={summary}>
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                    <span className="text-xs font-mono text-ink-500">
+                        Story clock: Day {mem.world_clock?.story_day ?? 0}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {activeFlags.length > 0 && (
+                            <button
+                                onClick={handleClearFlags}
+                                className="text-xs bg-blush-tint hover:bg-blush-tint-strong text-blush-700 border border-blush-edge font-bold px-3 py-2 rounded-xl flex items-center gap-1 transition-all shadow-2xs"
+                                title="Resolve all active pinned flags"
+                            >
+                                <Trash2 size={13} /> Clear Pinned
+                            </button>
                         )}
-                    </FoldedSection>
+                        <button
+                            onClick={handleAddFlag}
+                            className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-3.5 py-2 rounded-xl flex items-center gap-1 transition-all shadow-sm"
+                        >
+                            <Plus size={14} /> Pin Fact
+                        </button>
+                    </div>
+                </div>
 
-                    <FoldedSection title="Pronunciation" summary={pronunciationSummary(story.pronunciations)}>
-                        <PronunciationList
-                            list={story.pronunciations}
-                            onChange={(pronunciations) => setStory((prev) => ({ ...prev, pronunciations }))}
-                        />
-                    </FoldedSection>
+                {activeSlots.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-2">
+                        {activeSlots.map((slot) => {
+                            const entName = mem.entities[slot.entity_id]?.canonical_name || slot.entity_id;
+                            return (
+                                <span
+                                    key={slot.id}
+                                    className="text-xs font-mono bg-inset border border-edge-strong rounded-lg px-2.5 py-1 text-ink-800"
+                                >
+                                    <span className="font-bold">{entName}</span>.{slot.slot_key}:{' '}
+                                    <span className="text-gold-ink">{slot.value}</span>
+                                </span>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {activeFlags.length === 0 ? (
+                    <div className="text-center py-8 text-ink-400 text-xs italic border border-dashed border-edge-strong rounded-xl bg-mist-50">
+                        No pinned flags yet. Commitments, deadlines, and non-slot constraints appear here.
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        {activeFlags.map((flag) => {
+                            const entName = mem.entities[flag.entity_id]?.canonical_name || flag.entity_id;
+                            return (
+                                <div
+                                    key={flag.id}
+                                    className="p-4 bg-inset rounded-xl border border-edge-strong space-y-1.5 group hover:border-gold-edge transition-all"
+                                >
+                                    <div className="flex justify-between items-start gap-2">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-md font-mono border bg-gold-tint text-gold-ink border-gold-edge">
+                                                {entName}
+                                            </span>
+                                            {flag.created_coord && flag.created_coord !== '0.0' && (
+                                                <span className="text-xs font-mono text-ink-400">
+                                                    (Scene {flag.created_coord})
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 flex gap-1 transition-opacity">
+                                            <button
+                                                onClick={() =>
+                                                    openEditModal('Pinned Flag', flag.statement, (newVal) => {
+                                                        const clean = String(newVal || '').trim();
+                                                        if (!clean) return;
+                                                        setStory((prev) => {
+                                                            const nextMem = cloneMemory(prev as Record<string, unknown>);
+                                                            const target = nextMem.pinned_flags.find((f) => f.id === flag.id);
+                                                            if (target) target.statement = clean;
+                                                            return { ...prev, memory: nextMem };
+                                                        });
+                                                    })
+                                                }
+                                                className="p-1 hover:bg-mist-200 rounded text-ink-500 hover:text-ink-900 transition-colors"
+                                                title="Edit Flag"
+                                            >
+                                                <Edit3 size={12} />
+                                            </button>
+                                            <button
+                                                onClick={() =>
+                                                    requestConfirm({
+                                                        title: 'Resolve pinned flag?',
+                                                        message: 'Mark this pinned flag as resolved so it leaves active context.',
+                                                        confirmLabel: 'Resolve',
+                                                        danger: true,
+                                                        onConfirm: () => {
+                                                            setStory((prev) => {
+                                                                const nextMem = cloneMemory(prev as Record<string, unknown>);
+                                                                resolvePinnedFlag(nextMem, flag.id, nextMem.world_clock?.last_coord || flag.created_coord);
+                                                                return { ...prev, memory: nextMem };
+                                                            });
+                                                        }
+                                                    })
+                                                }
+                                                className="p-1 hover:bg-mist-200 rounded text-ink-500 hover:text-blush-600 transition-colors"
+                                                title="Resolve Flag"
+                                            >
+                                                <Trash2 size={12} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p className="text-xs text-ink-700 leading-relaxed font-serif whitespace-pre-wrap">
+                                        {flag.statement}
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </FoldedSection>
+
+            <FoldedSection title="Pronunciation" summary={pronunciationSummary(story.pronunciations)}>
+                <PronunciationList
+                    list={story.pronunciations}
+                    onChange={(pronunciations) => setStory((prev) => ({ ...prev, pronunciations }))}
+                />
+            </FoldedSection>
         </>
     );
 }

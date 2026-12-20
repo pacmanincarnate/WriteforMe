@@ -214,7 +214,32 @@ export async function buildStoryEpubBlob(
     ctx.playOrder++;
 
     const castList = Array.isArray(story.cast) ? (story.cast as EpubCastEntity[]) : [];
-    const ledgerList = Array.isArray(story.continuity_ledger) ? story.continuity_ledger : [];
+    const mem = (story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+    const ledgerList =
+        mem?.version === 1
+            ? [
+                  ...mem.canon_entries
+                      .filter((c) => c.status === 'active')
+                      .map((c) => ({
+                          id: c.id,
+                          key: c.topic || c.category,
+                          value: c.statement,
+                          category: `Lore (${c.category})`,
+                          status: 'active'
+                      })),
+                  ...mem.pinned_flags
+                      .filter((f) => f.resolved_at_coord === null)
+                      .map((f) => ({
+                          id: f.id,
+                          key: mem.entities[f.entity_id]?.canonical_name || f.entity_id,
+                          value: f.statement,
+                          category: 'State',
+                          status: 'active'
+                      }))
+              ]
+            : Array.isArray(story.continuity_ledger)
+              ? story.continuity_ledger
+              : [];
     const { linkableItems, searchTerms } = buildLinkableIndex(castList, ledgerList);
     const { linkFirstUsesInHtml, firstUseCitations } = createFirstUseLinker(searchTerms);
 

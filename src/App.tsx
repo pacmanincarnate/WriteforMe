@@ -42,8 +42,8 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             // ignore rules, lore import/browse, outline expansion and epistemic editors.
             const storyDomain = useStoryDomain({
                 setLoading, setLoadingStep, setWorldPrimer,
-                // Declared further down; read when a lore import runs.
-                ingestLoreBatch: (lore, options) => ingestLoreBatch(handOff(lore), options),
+                // Declared further down; read when a canon import runs.
+                syncStoryCanon: (target) => syncStoryCanon(target as typeof story, { compilePrimer: true }),
                 // Declared further down; read when a library story opens in the reader.
                 enterReaderMode: () => enterReaderMode()
             });
@@ -77,7 +77,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 hasHydratedStoryRef: hasHydratedStory,
                 skipNextIdbHydrationIdRef,
                 // Declared further down; read when the load runs.
-                getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, ingestLoreBatch: handOff(ingestLoreBatch), refreshLibrary, setView, view })
+                getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, refreshLibrary, setView, view })
             });
 
             // Pipeline-domain composer (Phase 7a): model catalog, relationship matrix,
@@ -240,7 +240,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             });
             const {
                 initStory, generateStoryArc,
-                generateActsAndSequences, ingestLoreBatch,
+                generateActsAndSequences, syncStoryCanon,
                 generateSequences,
                 generateScenes, writeSceneProse,
                 handleAutopilot, runContinuousAutopilotStep,

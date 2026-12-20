@@ -109,12 +109,30 @@ export function InspectorView({
                             key={i}
                             className="bg-surface rounded-2xl border border-edge p-5 shadow-sm space-y-3"
                         >
-                            <div className="flex justify-between items-start">
-                                <div className="text-xs font-bold text-sage-800 bg-sage-tint border border-sage-edge px-2.5 py-0.5 rounded-full font-mono">
-                                    Score: {(res.score * 100).toFixed(1)}%
+                            <div className="flex justify-between items-start gap-2 flex-wrap">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="text-xs font-bold text-sage-800 bg-sage-tint border border-sage-edge px-2.5 py-0.5 rounded-full font-mono">
+                                        Score: {(res.score * 100).toFixed(1)}%
+                                    </div>
+                                    {typeof res.metadata.authority === 'string' && (
+                                        <span
+                                            className={`text-xs font-mono px-2 py-0.5 rounded-full border ${
+                                                res.metadata.authority === 'user_canon'
+                                                    ? 'bg-gold-tint border-gold-edge text-gold-ink'
+                                                    : 'bg-inset border-edge-strong text-ink-600'
+                                            }`}
+                                        >
+                                            {res.metadata.authority === 'user_canon' ? 'User Canon' : 'Prose-Derived'}
+                                        </span>
+                                    )}
+                                    {typeof res.metadata.category === 'string' && (
+                                        <span className="text-xs font-mono text-ink-500 uppercase">
+                                            {res.metadata.category}
+                                        </span>
+                                    )}
                                 </div>
                                 <div className="text-xs text-ink-500 font-mono">
-                                    Topic: {res.metadata.topic}
+                                    Topic: {res.metadata.topic || 'Canon'}
                                 </div>
                             </div>
                             <p className="text-ink-800 text-xs leading-relaxed font-serif">

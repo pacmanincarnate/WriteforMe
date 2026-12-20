@@ -14,15 +14,17 @@
  * arrow thunks so the composer graph stays acyclic.
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { handOff } from '@/compat/shellBoundary';
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { setLiveStoryProviderForAudio } from '@/domain/audio';
 import { createDefaultStoryTemplate, prepareLibraryStorySelection } from '@/domain/lifecycle';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import type { CallAiFn } from '@/pipeline';
 import { exportSceneAudioDramaTxt, type StoryExportInput } from '@/services/export';
 import { storyStore } from '@/services/storage';
 import { useUiStore } from '@/stores';
+import type { UnifiedStoryMemory } from '@/types';
 import { useActiveStory } from './useActiveStory';
 import { useCustomNarrativeModes } from './useCustomNarrativeModes';
 import { useEpistemicEditors } from './useEpistemicEditors';
@@ -40,11 +42,8 @@ export interface UseStoryDomainParams {
     setLoadingStep: (step: string) => void;
     /** The distilled world primer is stale once lore sources change. */
     setWorldPrimer: (primer: string | null) => void;
-    /**
-     * Late-bound ingest handler (the app declares it below this call site).
-     * Read when invoked, never at construction.
-     */
-    ingestLoreBatch: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown[] | null | undefined>;
+    /** Late-bound per-story canon embedding sync & auto-primer trigger. */
+    syncStoryCanon?: (story: Record<string, unknown>) => Promise<unknown>;
     /**
      * Late-bound reader-mode entry (the reader composer is built below this
      * call site). Read when a library story is opened in the reader.
@@ -98,10 +97,20 @@ export function useStoryDomain(params: UseStoryDomainParams) {
         showToast,
         setLoading: params.setLoading,
         setLoadingStep: params.setLoadingStep,
-        ingestLoreBatch: params.ingestLoreBatch
+        syncStoryCanon: params.syncStoryCanon
     });
 
-    const loreBrowser = useLoreBrowser(story?.lore);
+    const browsableCanon = useMemo(() => {
+        const rawMem = (story as { memory?: UnifiedStoryMemory }).memory;
+        const mem =
+            rawMem?.version === 1
+                ? rawMem
+                : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+        return mem.canon_entries
+            .filter((c) => c.status === 'active')
+            .map((c) => ({ ...c, detail: c.statement }));
+    }, [story]);
+    const loreBrowser = useLoreBrowser(browsableCanon);
 
     const outlineExpansion = useOutlineExpansion({ story });
 
