@@ -5,9 +5,10 @@
  */
 
 import { PRICES_CHECKED_ON } from '@/config';
-import { costOfLogEntry, formatCallCost } from '@/domain/story';
+import { costOfLogEntry, formatCallCost, isLocalCall } from '@/domain/story';
 
 interface CountedEntry {
+    provider?: string;
     promptTokens?: number | null;
     cachedTokens?: number | null;
     cacheWriteTokens?: number | null;
@@ -37,6 +38,7 @@ export function LogCost({ entry }: { entry: CountedEntry }) {
 }
 
 const CACHE_READ = 'Input the provider had already stored and read back, billed at a fraction of the input price';
+const CACHE_READ_LOCAL = 'Input already in the local KV cache and reused without reprocessing';
 const CACHE_WRITE = 'Input stored for later calls to read back. Claude bills this above the input price.';
 
 const shareOf = (part: number, whole: number | null | undefined): string =>
@@ -52,7 +54,7 @@ export function LogCacheTokens({ entry }: { entry: CountedEntry }) {
             {read > 0 && (
                 <div
                     className="flex items-center gap-1 text-sage-800 font-bold bg-sage-tint px-2 py-0.5 rounded-md border border-sage-edge whitespace-nowrap"
-                    title={CACHE_READ}
+                    title={isLocalCall(entry) ? CACHE_READ_LOCAL : CACHE_READ}
                     data-testid="log-entry-cache-read"
                 >
                     Cache read:{' '}

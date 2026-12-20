@@ -25,6 +25,24 @@ import {
 import { safeSessionStorageSet } from '@/utils';
 import type { UseProviderCatalogFetchersParams } from './useModelCatalogTypes';
 
+/**
+ * Reconciles a persisted model ID against the models currently served by Basalt.
+ * Replaces the `'basalt'` placeholder, stale IDs no longer served by Basalt when the
+ * role targets Basalt, and empty values when `allowEmpty` is false.
+ */
+export function reconcileBasaltModelId(
+    prev: string,
+    availableIds: ReadonlySet<string>,
+    loadedId: string,
+    options: { allowEmpty?: boolean; providerActive?: boolean } = {}
+): string {
+    const { allowEmpty = false, providerActive = true } = options;
+    if (!prev) return allowEmpty ? prev : loadedId;
+    if (prev === DEFAULT_LLM_MODELS.basalt) return loadedId;
+    if (providerActive && !availableIds.has(prev)) return loadedId;
+    return prev;
+}
+
 /** Fetches and refreshes every provider catalog; dependency arrays are verbatim from the original hook. */
 export function useProviderCatalogFetchers({
     imageApiKey,
@@ -41,6 +59,10 @@ export function useProviderCatalogFetchers({
     catalogState
 }: UseProviderCatalogFetchersParams) {
     const {
+        apiProvider,
+        devProvider,
+        reviewProvider,
+        proseProvider,
         apiKey,
         openRouterKey,
         nanoGptKey,
@@ -258,12 +280,30 @@ export function useProviderCatalogFetchers({
         setBasaltStatus(result.status);
         const loadedId = result.status.online ? result.models[0]?.id : undefined;
         if (loadedId) {
-            setBasaltModel((prev) => (!prev || prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
-            setDevModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
-            setReviewModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
-            setProseModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
+            const availableIds = new Set(result.models.map((m) => m.id));
+            const effectiveDevProvider = devProvider || apiProvider;
+            const effectiveReviewProvider = reviewProvider || effectiveDevProvider;
+            const effectiveProseProvider = proseProvider || effectiveDevProvider;
+            setBasaltModel((prev) => reconcileBasaltModelId(prev, availableIds, loadedId));
+            setDevModel((prev) =>
+                reconcileBasaltModelId(prev, availableIds, loadedId, {
+                    providerActive: effectiveDevProvider === 'basalt'
+                })
+            );
+            setReviewModel((prev) =>
+                reconcileBasaltModelId(prev, availableIds, loadedId, {
+                    allowEmpty: true,
+                    providerActive: effectiveReviewProvider === 'basalt'
+                })
+            );
+            setProseModel((prev) =>
+                reconcileBasaltModelId(prev, availableIds, loadedId, {
+                    allowEmpty: true,
+                    providerActive: effectiveProseProvider === 'basalt'
+                })
+            );
         }
-    }, [basaltUrl]);
+    }, [apiProvider, basaltUrl, devProvider, proseProvider, reviewProvider]);
 
     const refreshComfyInfo = useCallback(async (opts?: { startIfNeeded?: boolean }): Promise<void> => {
         const refreshId = ++comfyRefreshId.current;

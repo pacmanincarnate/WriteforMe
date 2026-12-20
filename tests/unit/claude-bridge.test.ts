@@ -41,7 +41,7 @@ interface ClaudeBridgeModule {
     validateChatBody(body: unknown): string | null;
     parseClaudeOutput(stdout: string): {
         content?: string;
-        usage?: Record<string, number>;
+        usage?: Record<string, unknown>;
         error?: string;
     };
     parseLoginStatus(output: string | null): { loggedIn: boolean; method: string };
@@ -156,7 +156,12 @@ describe('claude-bridge: request and output handling', () => {
         );
         expect(ok).toEqual({
             content: 'prose',
-            usage: { prompt_tokens: 17, completion_tokens: 4, total_tokens: 21 }
+            usage: {
+                prompt_tokens: 17,
+                completion_tokens: 4,
+                total_tokens: 21,
+                prompt_tokens_details: { cached_tokens: 5, cache_write_tokens: 10 }
+            }
         });
 
         const viaArray = bridge.parseClaudeOutput(

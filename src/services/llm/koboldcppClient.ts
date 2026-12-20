@@ -39,12 +39,58 @@ interface KoboldApiResponse {
         prompt_tokens?: number;
         completion_tokens?: number;
         reasoning_tokens?: number;
+        cached_tokens?: number;
+        prompt_cache_hit_tokens?: number;
+        cache_read_input_tokens?: number;
+        cache_creation_input_tokens?: number;
+        prompt_tokens_details?: {
+            cached_tokens?: number;
+            cache_write_tokens?: number;
+        };
         completion_tokens_details?: { reasoning_tokens?: number };
+    };
+    timings?: {
+        cache_n?: number;
+        prompt_n?: number;
+    };
+    prompt_progress?: {
+        cache?: number;
+        total?: number;
     };
 }
 
-/** Resolves the first loaded model ID from a Basalt server when only the `'basalt'` placeholder is configured. */
-async function resolveBasaltLoadedModel(cleanBaseUrl: string): Promise<string | undefined> {
+const positiveInt = (value: unknown): number => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+};
+
+/**
+ * Extracts prompt cache-hit and cache-write counts from local OpenAI-compatible responses
+ * (Basalt, llama.cpp `llama-server`, LM Studio, vLLM, SGLang, KoboldCPP-compatible servers,
+ * and the local Claude Code CLI bridge).
+ */
+export function extractLocalCacheUsage(data: KoboldApiResponse): {
+    cachedTokens: number;
+    cacheWriteTokens: number;
+} {
+    const usage = data.usage || {};
+    const cachedTokens =
+        positiveInt(usage.prompt_tokens_details?.cached_tokens) ||
+        positiveInt(usage.cache_read_input_tokens) ||
+        positiveInt(usage.cached_tokens) ||
+        positiveInt(usage.prompt_cache_hit_tokens) ||
+        positiveInt(data.timings?.cache_n) ||
+        positiveInt(data.prompt_progress?.cache) ||
+        0;
+    const cacheWriteTokens =
+        positiveInt(usage.prompt_tokens_details?.cache_write_tokens) ||
+        positiveInt(usage.cache_creation_input_tokens) ||
+        0;
+    return { cachedTokens, cacheWriteTokens };
+}
+
+/** Queries a Basalt server's `/v1/models` endpoint and returns all non-empty loaded model IDs. */
+async function resolveBasaltLoadedModels(cleanBaseUrl: string): Promise<string[]> {
     try {
         const modelsUrl = await resolveBasaltRequestUrl(cleanBaseUrl, '/v1/models');
         const res = await fetchWithTimeout(
@@ -52,12 +98,14 @@ async function resolveBasaltLoadedModel(cleanBaseUrl: string): Promise<string | 
             { method: 'GET', headers: { Accept: 'application/json' } },
             3000
         );
-        if (!res.ok) return undefined;
+        if (!res.ok) return [];
         const data = (await res.json()) as { data?: Array<{ id?: string }> };
-        const firstId = data?.data?.find((m) => typeof m?.id === 'string' && m.id.trim())?.id?.trim();
-        return firstId || undefined;
+        if (!Array.isArray(data?.data)) return [];
+        return data.data
+            .map((m) => (typeof m?.id === 'string' ? m.id.trim() : ''))
+            .filter(Boolean);
     } catch {
-        return undefined;
+        return [];
     }
 }
 
@@ -94,11 +142,11 @@ export async function callKoboldCPP(
                 isJsonOrOptions,
                 optionsOrUndefined
             );
-        const modelId =
+        let modelId =
             opts.provider === 'basalt' && (!rawModelId || rawModelId === DEFAULT_LLM_MODELS.basalt)
-                ? (await resolveBasaltLoadedModel(cleanBaseUrl)) || rawModelId
+                ? (await resolveBasaltLoadedModels(cleanBaseUrl))[0] || rawModelId
                 : rawModelId;
-        const payload = buildKoboldRequestPayload({ opts, systemPrompt, prompt, isJson, modelId });
+        let payload = buildKoboldRequestPayload({ opts, systemPrompt, prompt, isJson, modelId });
         let response: Response;
         const isDirectOpenAiLocal = isCliBridgeProvider(opts.provider) || opts.provider === 'basalt';
         const providerLabel = opts.provider === 'basalt' ? 'Basalt' : 'KoboldCPP';
@@ -137,48 +185,85 @@ export async function callKoboldCPP(
             if (isDirectOpenAiLocal) return;
             void fetch(`${cleanBaseUrl}/api/extra/abort`, { method: 'POST' }).catch(() => {});
         });
-        try {
-            response = useLocalGpuLease
-                ? await withLocalGpuLease('llm', { koboldUrl: cleanBaseUrl }, executeKoboldFetch)
-                : isCliBridgeProvider(opts.provider)
-                  ? await withCloudActivity(executeKoboldFetch)
-                  : await executeKoboldFetch();
-        } catch (fetchErr) {
-            forgetStop();
-            if (isModelStop(fetchErr)) throw fetchErr;
-            const errName = fetchErr instanceof Error ? fetchErr.name : '';
-            const errMessage = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-            if (errName === 'AbortError') {
-                throw new Error(
-                    `${providerLabel} request timed out after ${koboldTimeout / 1000} seconds.`,
-                    { cause: fetchErr }
-                );
+        const runFetch = async (): Promise<Response> => {
+            try {
+                return useLocalGpuLease
+                    ? await withLocalGpuLease('llm', { koboldUrl: cleanBaseUrl }, executeKoboldFetch)
+                    : isCliBridgeProvider(opts.provider)
+                      ? await withCloudActivity(executeKoboldFetch)
+                      : await executeKoboldFetch();
+            } catch (fetchErr) {
+                forgetStop();
+                if (isModelStop(fetchErr)) throw fetchErr;
+                const errName = fetchErr instanceof Error ? fetchErr.name : '';
+                const errMessage = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+                if (errName === 'AbortError') {
+                    throw new Error(
+                        `${providerLabel} request timed out after ${koboldTimeout / 1000} seconds.`,
+                        { cause: fetchErr }
+                    );
+                }
+                if (
+                    errMessage.includes('Failed to fetch') ||
+                    errMessage.includes('NetworkError') ||
+                    errMessage.includes('ECONNREFUSED') ||
+                    errName === 'TypeError'
+                ) {
+                    throw new Error(
+                        `Could not connect to ${providerLabel} at ${cleanBaseUrl}. Please ensure ${providerLabel} is running locally.`,
+                        { cause: fetchErr }
+                    );
+                }
+                throw fetchErr;
             }
+        };
+        response = await runFetch();
+
+        let basaltAvailableModels: string[] = [];
+        if (!response.ok && opts.provider === 'basalt' && response.status === 404) {
+            basaltAvailableModels = await resolveBasaltLoadedModels(cleanBaseUrl);
             if (
-                errMessage.includes('Failed to fetch') ||
-                errMessage.includes('NetworkError') ||
-                errMessage.includes('ECONNREFUSED') ||
-                errName === 'TypeError'
+                basaltAvailableModels.length === 1 &&
+                basaltAvailableModels[0] !== modelId
             ) {
-                throw new Error(
-                    `Could not connect to ${providerLabel} at ${cleanBaseUrl}. Please ensure ${providerLabel} is running locally.`,
-                    { cause: fetchErr }
+                const loadedModel = basaltAvailableModels[0];
+                console.warn(
+                    `[Basalt] Configured model '${modelId || ''}' returned 404; retrying with currently loaded model '${loadedModel}'.`
                 );
+                modelId = loadedModel;
+                payload = buildKoboldRequestPayload({ opts, systemPrompt, prompt, isJson, modelId });
+                response = await runFetch();
+                basaltAvailableModels = [];
             }
-            throw fetchErr;
         }
         forgetStop();
 
         if (!response.ok) {
             const errText = await response.text();
+            const availableSuffix =
+                opts.provider === 'basalt' &&
+                response.status === 404 &&
+                basaltAvailableModels.length > 0 &&
+                (!modelId || !basaltAvailableModels.includes(modelId))
+                    ? ` Available models on Basalt: ${basaltAvailableModels.join(', ')}. Open Settings > Models and click Refresh to select one.`
+                    : '';
+            const appendAvailable = (detail: string): string => {
+                if (!availableSuffix) return detail;
+                const trimmed = detail.trimEnd();
+                const sep = /[.!?]$/.test(trimmed) ? '' : '.';
+                return `${trimmed}${sep}${availableSuffix}`;
+            };
             try {
                 const errJson = JSON.parse(errText) as { error?: { message?: string } };
                 throw new Error(
-                    `${providerLabel} Error (${response.status}): ${errJson.error?.message || errText}`
+                    `${providerLabel} Error (${response.status}): ${appendAvailable(errJson.error?.message || errText)}`
                 );
             } catch (e) {
                 if (e instanceof Error && e.message.startsWith(`${providerLabel} Error`)) throw e;
-                throw new Error(`${providerLabel} Error (${response.status}): ${errText}`, { cause: e });
+                throw new Error(
+                    `${providerLabel} Error (${response.status}): ${appendAvailable(errText)}`,
+                    { cause: e }
+                );
             }
         }
 
@@ -228,6 +313,8 @@ export async function callKoboldCPP(
                         : 'koboldcpp')
                 : data.model || modelId || opts.provider || 'codex';
 
+        const { cachedTokens, cacheWriteTokens } = extractLocalCacheUsage(data);
+
         if (toolCalls.length > 0 || opts.returnFullData) {
             if (opts.onSuccess) {
                 const usage = data.usage || {};
@@ -235,6 +322,8 @@ export async function callKoboldCPP(
                     modelUsed: actualKoboldReportedModel,
                     tokensUsed: usage.total_tokens || null,
                     promptTokens: usage.prompt_tokens || null,
+                    cachedTokens,
+                    cacheWriteTokens,
                     responseTokens: usage.completion_tokens || null,
                     thinkingTokens: usage.completion_tokens_details?.reasoning_tokens || 0,
                     reasoningTokensUsed: usage.completion_tokens_details?.reasoning_tokens || 0,
@@ -300,6 +389,8 @@ export async function callKoboldCPP(
                         ? promptToks + respToks + thinkingToks
                         : null),
                 promptTokens: promptToks,
+                cachedTokens,
+                cacheWriteTokens,
                 responseTokens: respToks,
                 thinkingTokens: thinkingToks,
                 reasoningTokensUsed: thinkingToks,

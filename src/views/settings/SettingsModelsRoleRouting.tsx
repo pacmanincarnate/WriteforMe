@@ -176,7 +176,9 @@ export function SettingsModelsRoleRouting({
                                                     setReviewModel(km);
                                                 }
                                                 if (
-                                                    (id === 'claude' || id === 'anthropic') &&
+                                                    (id === 'claude' ||
+                                                        id === 'anthropic' ||
+                                                        id === 'basalt') &&
                                                     reviewProvider !== id
                                                 ) {
                                                     setReviewModel('');
@@ -280,7 +282,9 @@ export function SettingsModelsRoleRouting({
                                                     setProseModel(km);
                                                 }
                                                 if (
-                                                    (id === 'claude' || id === 'anthropic') &&
+                                                    (id === 'claude' ||
+                                                        id === 'anthropic' ||
+                                                        id === 'basalt') &&
                                                     proseProvider !== id
                                                 ) {
                                                     setProseModel('');

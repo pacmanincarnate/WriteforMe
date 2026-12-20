@@ -123,6 +123,8 @@ provider's prompt cache) and `cacheWriteTokens` (stored for later calls):
 | Anthropic | `cache_read_input_tokens` | `cache_creation_input_tokens` |
 | OpenRouter, nano-GPT (OpenAI, DeepSeek and others) | `prompt_tokens_details.cached_tokens` | `prompt_tokens_details.cache_write_tokens` |
 | Gemini | `cachedContentTokenCount` | none: implicit caching has no write step |
+| Local servers (Basalt, llama.cpp `llama-server`, LM Studio, vLLM, KoboldCPP-compatible) | `prompt_tokens_details.cached_tokens`, `timings.cache_n`, `cached_tokens`, `prompt_cache_hit_tokens`, or `prompt_progress.cache` | `prompt_tokens_details.cache_write_tokens` when reported |
+| Claude Code CLI bridge | `prompt_tokens_details.cached_tokens` (from `cache_read_input_tokens`) | `prompt_tokens_details.cache_write_tokens` (from `cache_creation_input_tokens`) |
 
 A call showing neither is normal. Claude only caches a marked part of at least 512 to 4096
 tokens (it depends on the model), and only the system prompt and the scene-writing prompt are
