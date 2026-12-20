@@ -5,17 +5,21 @@
  */
 
 import { formatWriterStoryPositionXml, type NarrativeModeDefinition } from '@/config';
-import { getSequenceScenesList } from '@/domain/continuity';
+import {
+    compileActiveState,
+    getSequenceScenesList,
+    type ContinuityStoryState
+} from '@/domain/continuity';
 import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
 import { formOf, sceneCraftFor, storySequenceCount } from '@/domain/story';
+import { analyzeProseQuality, stripLeadingSceneHeader } from '@/domain/validation';
 import { PROMPTS } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
-import type { SlopConfig, Story } from '@/types';
+import type { CastMember, SlopConfig, Story } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asOptionalRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { checkSceneForTheDead } from './deadCheck';
 import {
-    buildCanonicalInterviewsBlock,
     buildStoryVoiceBlocks,
     phraseHabitInputs,
     sanitizeActiveCast,
@@ -64,16 +68,13 @@ export async function runProseQualityPasses(args: {
     } = args;
     let finalProseText = args.finalProseText;
 
-    // PHASE 4B: Style & Sensory Polish Pass
+    // PHASE 4B: Style & Sensory Polish Pass (gated when draft already passes slop & rhythm checks)
     if (enableStylePolish && finalProseText && finalProseText.length > 200 && !isAudioDramaStory) {
         try {
             const draftWordCount = finalProseText.split(/\s+/).length;
             const minAllowedWords = Math.round(draftWordCount * 0.9);
             const maxAllowedWords = Math.round(draftWordCount * 1.1);
 
-            ctx.setLoadingStep(
-                'Style & Sensory Polish: Elevating sentence melody, texture & voice...'
-            );
             const prePolishSlopAudit =
                 slopConfig?.enableSlopAudit !== false
                     ? scanTextForSlop(finalProseText, {
@@ -83,25 +84,60 @@ export async function runProseQualityPasses(args: {
                           isAudioDrama: false
                       })
                     : null;
-            const prePolishSlopBlock = prePolishSlopAudit?.summary?.hasActionableItems
-                ? `<detected_slop_audit>\nThe following AI-slop defects, scene-closing tells, or clustered cliché patterns were detected in the draft below. Resolve hard defects and trailing scene-closers completely, and rework repeated fallbacks naturally:\n${formatSlopAuditForPrompt(prePolishSlopAudit, { maxItems: 12, includeSentences: true })}\n</detected_slop_audit>\n\n`
-                : '';
-
-            const polishSeqNum = Number(sequenceData?.number || seq + 1) || 1;
-            const sanitizedPolishCast = sanitizeActiveCast(
-                activeCast as unknown as ProseContextCastMember[],
-                unrevealedSecretsAt(
-                    storyToUse as unknown as ProseContextStoryInput,
-                    polishSeqNum
-                )
-            );
-            const storyVoice = buildStoryVoiceBlocks(storyToUse as unknown as ProseContextStoryInput);
-            const canonicalInterviews = buildCanonicalInterviewsBlock(sanitizedPolishCast, {
-                includeSheets: false,
-                includeMandate: false,
-                povName: asString(scene.pov_character),
-                povMode: storyVoice.povMode
+            const prePolishMetrics = analyzeProseQuality(finalProseText, bannedPhrases, {
+                slopConfig,
+                story: storyToUse as Partial<Story>,
+                isAudioDrama: false
             });
+            const needsStylePolish =
+                Boolean(dInst?.trim()) ||
+                Boolean(prePolishSlopAudit?.summary?.hasActionableItems) ||
+                prePolishMetrics.adverbDensity > 1.2 ||
+                (prePolishMetrics.wordCount >= 120 && prePolishMetrics.rhythmVariance < 5.0);
+
+            if (!needsStylePolish) {
+                ctx.logPipelineValidation(
+                    `Style & Sensory Polish Pass (Sequence ${seq + 1}, Scene ${s + 1})`,
+                    true,
+                    `Draft already clean (0 actionable slop hits, adverb density ${prePolishMetrics.adverbDensity}%, rhythm variance ${prePolishMetrics.rhythmVariance}); skipped full rewrite.`,
+                    null,
+                    {
+                        tierName: 'Style & Sensory Polish Agent',
+                        type: 'prose_polish_skip',
+                        actionTaken: 'Kept clean draft directly without rewrite.'
+                    }
+                );
+            } else {
+                ctx.setLoadingStep(
+                    'Style & Sensory Polish: Elevating sentence melody, texture & voice...'
+                );
+                const prePolishSlopBlock = prePolishSlopAudit?.summary?.hasActionableItems
+                    ? `<detected_slop_audit>\nThe following AI-slop defects, scene-closing tells, or clustered cliché patterns were detected in the draft below. Resolve hard defects and trailing scene-closers completely, and rework repeated fallbacks naturally:\n${formatSlopAuditForPrompt(prePolishSlopAudit, { maxItems: 12, includeSentences: true })}\n</detected_slop_audit>\n\n`
+                    : '';
+
+                const polishSeqNum = Number(sequenceData?.number || seq + 1) || 1;
+                const sanitizedPolishCast = sanitizeActiveCast(
+                    activeCast as unknown as ProseContextCastMember[],
+                    unrevealedSecretsAt(
+                        storyToUse as unknown as ProseContextStoryInput,
+                        polishSeqNum
+                    )
+                );
+                const storyVoice = buildStoryVoiceBlocks(storyToUse as unknown as ProseContextStoryInput);
+                const storyStateXml = compileActiveState(
+                    storyToUse as unknown as ContinuityStoryState,
+                    scene,
+                    sanitizedPolishCast as unknown as Array<CastMember | string>,
+                    {
+                        sequence: polishSeqNum,
+                        scene: s + 1,
+                        act: sequenceData?.parent_act,
+                        includeRecentEvents: false,
+                        proseMode: true,
+                        povMode: storyVoice.povMode,
+                        povName: asString(scene.pov_character)
+                    }
+                ).trim();
 
             const modeRec = narrativeModeObj as unknown as Record<string, unknown>;
             const modeName = asString(modeRec?.name);
@@ -137,8 +173,7 @@ export async function runProseQualityPasses(args: {
 
 ${storyVoice.genreAndPacingXml}
 ${storyVoice.storyBoundariesXml ? `\n${storyVoice.storyBoundariesXml}\n` : ''}
-${canonicalInterviews}
-${polishStoryPositionXml}
+${storyStateXml ? `${storyStateXml}\n` : ''}${polishStoryPositionXml}
 
 ${polishSceneStyleXml}<scene_brief>
 Setting: ${asString(scene.setting || scene.setting_anchor) || 'Established in scene'}
@@ -175,7 +210,10 @@ ${
                 'Style & Sensory Polish Agent (Phase 4B)',
                 'prose'
             );
-            const extractedPolished = extractTag(polishOutput, 'polished_prose');
+            const extractedPolishedRaw = extractTag(polishOutput, 'polished_prose');
+            const extractedPolished = extractedPolishedRaw
+                ? stripLeadingSceneHeader(extractedPolishedRaw, asString(scene.title))
+                : '';
             if (extractedPolished && extractedPolished.trim().length > 50) {
                 const polishedWordCount = extractedPolished.trim().split(/\s+/).length;
                 if (
@@ -207,6 +245,7 @@ ${
                         }
                     );
                 }
+            }
             }
         } catch (polishErr) {
             console.warn(

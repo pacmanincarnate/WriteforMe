@@ -206,7 +206,7 @@ ${characterSheetBlock(charObj)}
 ${buildGenreToneBlocks(asRecord(storyCtx.style))}
 ${interviewGuidance.xmlBlock}`;
 
-    const prompt = `${contextBlock}\n\n${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${charName}. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}${loreInstruction} ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
+    const prompt = `${contextBlock}\n\n${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${charName}, anchored strictly to their established history and <status_quo> baseline (never foreshadowing unrevealed secrets or future plot turns). Aim for roughly 800–1,000 words of rich, voice-driven spoken answers. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}${loreInstruction} ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 

@@ -71,15 +71,15 @@ describe('prompt single-injection deduplication: writing & polish', () => {
         expect(JSON.stringify(offScene)).not.toContain('vocal_cadence');
     });
 
-    it('7. Phase 4B Style Polish masks secret-vault phrases via sanitizeActiveCast + buildCanonicalInterviewsBlock', async () => {
+    it('7. Phase 4B Style Polish omits <character_interviews>, includes secret-scrubbed <story_state>, and gates clean varied drafts', async () => {
         const story = makeFixtureStory();
-        // Put the unrevealed secret inside Caleb's deep_profile and also verify mask replacement.
         const caleb = story.cast?.[1] as Record<string, unknown> & { details?: Record<string, unknown> };
         if (caleb?.details) {
             caleb.details.deep_profile =
                 'PUBLIC_NOTE_BEFORE_SECRET. SECRET_SENTINEL_CALEB_SIGNED_THE_FORGED_LIEN_IN_OCTOBER.';
         }
 
+        // Monotonous identical sentences (rhythmVariance === 0) trigger Phase 4B Polish.
         const longDraft = Array.from(
             { length: 45 },
             () => 'Nora held the brass lantern steady while saltwater lapped the lower cedar step.'
@@ -98,7 +98,35 @@ describe('prompt single-injection deduplication: writing & polish', () => {
         await writeSceneProse(ctx, 1, 0, '', false, story);
 
         expect(capturedPolishPrompt).not.toBe('');
+        expect(capturedPolishPrompt).not.toContain('<character_interviews>');
+        expect(capturedPolishPrompt).not.toContain('PUBLIC_NOTE_BEFORE_SECRET');
         expect(capturedPolishPrompt).not.toContain('SECRET_SENTINEL_CALEB_SIGNED_THE_FORGED_LIEN_IN_OCTOBER');
-        expect(capturedPolishPrompt).toContain('PUBLIC_MASK_CALEB_JUST_A_CARPENTER_PASSING_THROUGH');
+        expect(capturedPolishPrompt).not.toContain('SECRET_PROP_CALEB_FORGED_THE_BOATYARD_LIEN');
+        expect(capturedPolishPrompt).not.toContain('FUTURE_LEDGER_ENTRY_SEQ_5');
+        expect(capturedPolishPrompt).toContain('<story_state>');
+        expect(capturedPolishPrompt).toContain('Brass Storm Lantern');
+
+        // Clean draft with healthy sentence-length variance and distinct wording skips Phase 4B Style Polish.
+        const variedCleanDraft = [
+            'Nora set the lantern on the cedar sill.',
+            'Saltwater crept along the lower plank while Caleb stood watching the dark tide rise past the outer piling in steady swells.',
+            'A hinge groaned overhead.',
+            'She pulled the tin box from behind the joist, wiped the rust off the lid with her thumb, and counted two iron keys inside.',
+            'Caleb did not reach for them.',
+            'Instead he leaned his shoulder against the doorframe, listening to the wind rattle the loose storm shutters above the pantry stairs.',
+            'The harbor bell struck once.',
+            'Both of them waited until the echo faded over the causeway before stepping toward the cellar steps.'
+        ].join(' ');
+        let polishCalledForClean = false;
+        const callAiClean: CallAiFn = vi.fn(async (_prompt, _sys, _json, label) => {
+            if (String(label).includes('Style & Sensory Polish')) {
+                polishCalledForClean = true;
+                return `<polished_prose>${variedCleanDraft}</polished_prose>`;
+            }
+            return `<prose_text>${variedCleanDraft}</prose_text>`;
+        });
+        const cleanCtx = makeRuntimeContext(story, callAiClean);
+        await writeSceneProse(cleanCtx, 1, 0, '', false, story);
+        expect(polishCalledForClean).toBe(false);
     });
 });

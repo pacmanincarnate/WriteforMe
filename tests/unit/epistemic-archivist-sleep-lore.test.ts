@@ -268,9 +268,9 @@ describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Consolidated Lore', 
                     { topic: 'Rule: The Curfew Bell', detail: 'Intra-batch near duplicate.' },
                     { topic: 'Faction: Harbor Guild', detail: 'Controls the docks.' },
                     { topic: 'Tradition: Lantern Walk', detail: 'Held each autumn.' },
-                    { topic: 'Magic: Salt Ward', detail: 'Blocks sea spirits.' },
-                    { topic: 'History: 1920 Flood', detail: 'Fifth novel item.' },
-                    { topic: 'Architecture: Iron Pier', detail: 'Sixth novel item (should be capped).' }
+                    { topic: 'Magic: Salt Ward', detail: 'Third novel item.' },
+                    { topic: 'History: 1920 Flood', detail: 'Fourth novel item (should be capped).' },
+                    { topic: 'Architecture: Iron Pier', detail: 'Fifth novel item (should be capped).' }
                 ]
             },
             1,
@@ -286,9 +286,7 @@ describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Consolidated Lore', 
             'Geography: Ford Avenue Diner',
             'Rule: Curfew Bell',
             'Faction: Harbor Guild',
-            'Tradition: Lantern Walk',
-            'Magic: Salt Ward',
-            'History: 1920 Flood'
+            'Tradition: Lantern Walk'
         ]);
 
         const intentional = await handleWorldUpdates(

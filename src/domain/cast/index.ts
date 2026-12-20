@@ -14,3 +14,4 @@ export * from './checks';
 export * from './role';
 export * from './templateData';
 export * from './guessGenre';
+export * from './walkOnGate';

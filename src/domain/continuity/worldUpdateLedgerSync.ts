@@ -5,8 +5,51 @@
  */
 
 import { isLegacyValenceEntry } from '@/domain/story';
+import { STOPWORDS } from '@/utils';
 import { canonicalizeTrackingSlot, classifyFactPersistence } from './ledger';
 import type { WorldUpdatesPayload } from './worldUpdateTypes';
+
+function normalizedLedgerKeyTokens(key: string, entityId = ''): string[] {
+    const entTokens = new Set(
+        String(entityId || '')
+            .toLowerCase()
+            .replace(/^char_/, '')
+            .split(/[^a-z0-9]+/)
+            .filter((t) => t.length >= 2)
+    );
+    return String(key || '')
+        .toLowerCase()
+        .replace(/['’]s\b/g, '')
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 3 && !STOPWORDS.has(t) && !entTokens.has(t));
+}
+
+/**
+ * True when two continuity keys in the same category refer to the same underlying fact
+ * despite wording order differences (e.g. "Darren Desk Photo of Kayla" vs "Kayla Photo at Eight on Desk").
+ */
+export function areNearDuplicateLedgerKeys(
+    keyA: string,
+    keyB: string,
+    entityA = '',
+    entityB = ''
+): boolean {
+    const a = normalizedLedgerKeyTokens(keyA, entityA);
+    const b = normalizedLedgerKeyTokens(keyB, entityB);
+    if (a.length === 0 || b.length === 0) return false;
+    const setA = new Set(a);
+    const setB = new Set(b);
+    let intersection = 0;
+    for (const tok of setA) {
+        if (setB.has(tok)) intersection++;
+    }
+    if (intersection === 0) return false;
+    const union = setA.size + setB.size - intersection;
+    const jaccard = union > 0 ? intersection / union : 0;
+    if (jaccard >= 0.6) return true;
+    const minSize = Math.min(setA.size, setB.size);
+    return minSize >= 2 && intersection === minSize;
+}
 
 export function syncWorldUpdateLedger(
     baseLedger: Array<Record<string, unknown>>,
@@ -77,8 +120,14 @@ if (Array.isArray(cFacts) && cFacts.length > 0) {
                     (e.persistence === 'permanent' || !e.persistence) &&
                     ((e.tracking_tag && e.tracking_tag === tag) ||
                         (typeof e.key === 'string' &&
-                            e.key.toLowerCase() === key.toLowerCase() &&
-                            String(e.category || '').toLowerCase() === category.toLowerCase()))
+                            String(e.category || '').toLowerCase() === category.toLowerCase() &&
+                            (e.key.toLowerCase() === key.toLowerCase() ||
+                                areNearDuplicateLedgerKeys(
+                                    e.key,
+                                    key,
+                                    String(e.entity_id || ''),
+                                    entityId
+                                ))))
             );
             if (existingPermIdx !== -1 && cf.is_intentional_change !== true) {
                 // Earliest-established-fact wins unless explicitly marked as an intentional change
@@ -104,9 +153,17 @@ if (Array.isArray(cFacts) && cFacts.length > 0) {
                 const sameTag = Boolean(e.tracking_tag && e.tracking_tag === tag);
                 const sameKey =
                     typeof e.key === 'string' &&
-                    e.key.toLowerCase() === key.toLowerCase() &&
                     String(e.category || '').toLowerCase() === category.toLowerCase() &&
-                    String(e.entity_id || '').toLowerCase() === entityId.toLowerCase();
+                    (e.key.toLowerCase() === key.toLowerCase() ||
+                        areNearDuplicateLedgerKeys(
+                            e.key,
+                            key,
+                            String(e.entity_id || ''),
+                            entityId
+                        )) &&
+                    (!entityId ||
+                        !e.entity_id ||
+                        String(e.entity_id || '').toLowerCase() === entityId.toLowerCase());
 
                 if (sameSlot || sameTag || sameKey) {
                     newLedger[i] = {

@@ -176,7 +176,7 @@ ${char.why_it_makes_sense ? `<why_it_makes_sense>${asString(char.why_it_makes_se
 ${buildGenreToneBlocks({ genre_raw: genre, tone_raw: toneAtmosphere })}
 ${interviewGuidance.xmlBlock}
 
-${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${char.name}. ${loreInstruction} ${interviewGuidance.instructionLine}</instruction>
+${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${char.name} at the pre-Scene 1.1 <status_quo> baseline (before any inciting plot events, trips, or calls from <user_concept> occur). Aim for roughly 800–1,000 words of rich, voice-driven spoken answers. ${loreInstruction} ${interviewGuidance.instructionLine}</instruction>
 
 <output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.

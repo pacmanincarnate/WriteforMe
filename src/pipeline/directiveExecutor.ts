@@ -11,6 +11,7 @@ import { type AppliedSurgicalEdit } from '@/domain/editing';
 import { isActionBlockedByProtection, type DirectiveActionInput } from '@/domain/story';
 import type { Story } from '@/types';
 import {
+    asArray,
     asOptionalRecord,
     asRecord,
     asString,
@@ -18,6 +19,10 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import {
+    resolveDirectiveSceneIndex,
+    type SceneLayoutMutation
+} from './directiveSceneTarget';
 import { markRestorePoint } from './restorePoint';
 import {
     reviewDirectiveConsistency,
@@ -65,6 +70,7 @@ export async function executeDirectivePlan(
         const results: DirectiveActionExecutionResult[] = [];
         const touchedProseScenes = new Set<string>();
         let lastProseActions = new Map<string, number>();
+        const seqLayoutMutations = new Map<number, SceneLayoutMutation[]>();
 
         // Keep prior edit undo targets attached to their scenes as later structural actions shift keys.
         const rekeyResultScenes = (mapKey: (key: string) => string | null): void => {
@@ -171,13 +177,23 @@ export async function executeDirectivePlan(
                     rawSeqTarget !== undefined && rawSeqTarget !== null
                         ? parseInt(String(rawSeqTarget), 10)
                         : 0;
-                const sceneIdx =
+                const rawSceneIdx =
                     action.target_scene_idx !== null && action.target_scene_idx !== undefined
                         ? parseInt(String(action.target_scene_idx), 10)
                         : 0;
                 const sceneKey = `${seqIdx}`;
-                const sId = `${seqIdx}-${sceneIdx}`;
                 const details = asRecord(action.details);
+                const liveSeqScenes = asArray<Record<string, unknown>>(
+                    asRecord(currentStory.scenes)[sceneKey]
+                );
+                const sceneIdx = resolveDirectiveSceneIndex(
+                    liveSeqScenes,
+                    action as DirectiveActionItem & Record<string, unknown>,
+                    details,
+                    rawSceneIdx,
+                    seqLayoutMutations.get(seqIdx) || []
+                );
+                const sId = `${seqIdx}-${sceneIdx}`;
                 const proseEntry = asOptionalRecord(asRecord(currentStory.prose)[sId]);
                 const proseBeforeAction = asString(proseEntry?.final);
 
@@ -215,6 +231,24 @@ export async function executeDirectivePlan(
                 resultMessage = outcome.resultMessage || '';
                 appliedEditsForAction = outcome.appliedEditsForAction;
                 cascadeInstructions = outcome.cascadeInstructions || '';
+
+                if (
+                    action.action_type === 'ADD_SCENE' ||
+                    action.action_type === 'DELETE_SCENE' ||
+                    action.action_type === 'MOVE_SCENE'
+                ) {
+                    const list = seqLayoutMutations.get(seqIdx) || [];
+                    list.push({
+                        type:
+                            action.action_type === 'ADD_SCENE'
+                                ? 'add'
+                                : action.action_type === 'DELETE_SCENE'
+                                  ? 'delete'
+                                  : 'move',
+                        at: sceneIdx
+                    });
+                    seqLayoutMutations.set(seqIdx, list);
+                }
 
                 // Clear stale flag if prose actions completed directly on sId
                 const postProseMap = asRecord(currentStory.prose);

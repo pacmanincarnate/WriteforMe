@@ -5,7 +5,7 @@
  */
 
 import { getDeterministicVoiceSeed, type AudioStoryLike } from '@/domain/audio';
-import { isCastFieldLocked } from '@/domain/cast';
+import { isCastFieldLocked, shouldIncludeCharacterInterview } from '@/domain/cast';
 import { getSceneActiveCast, type ActiveCastMember } from '@/domain/story';
 import type { CastMember, SceneBlueprint } from '@/types';
 import { safeJsonStringify } from '@/utils';
@@ -233,7 +233,13 @@ export async function prepareSceneDraftInputs(args: {
 
     for (const ch of activeCast) {
         const chDetails = asOptionalRecord(ch?.details);
-        if (ch && ch.name && ch.name !== 'Narrator' && !chDetails?.deep_profile) {
+        if (
+            ch &&
+            ch.name &&
+            ch.name !== 'Narrator' &&
+            !chDetails?.deep_profile &&
+            shouldIncludeCharacterInterview(storyToUse as Record<string, unknown>, ch, seq, s)
+        ) {
             ctx.setLoadingStep(`Pre-fetching profile for ${ch.name}...`);
             await getCharacterDetails(ctx, ch.name, mutableCast);
             castWasUpdated = true;

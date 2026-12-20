@@ -304,12 +304,29 @@ export function formatContinuityLedgerForPrompt(
         return chronologicallyActive.map(formatEntryLine).join('\n');
     }
 
+    const povTokens = new Set<string>();
+    const addPovToken = (raw: unknown): void => {
+        const clean = String(raw || '').trim().toLowerCase();
+        if (!clean || STOPWORDS.has(clean)) return;
+        povTokens.add(clean);
+        clean.split(/\s+/).forEach((part) => {
+            if (part.length >= 2 && !STOPWORDS.has(part)) povTokens.add(part);
+        });
+    };
+    if (targetSceneObj?.pov_character) {
+        addPovToken(targetSceneObj.pov_character);
+    } else if (Array.isArray(storyState.cast) && storyState.cast[0]) {
+        const c0 = storyState.cast[0];
+        addPovToken(typeof c0 === 'string' ? c0 : (c0 as { name?: unknown }).name);
+    }
+
     const { tier1, tier2, tier3 } = classifyLedgerTiers(chronologicallyActive, {
         storyState,
         ledger,
         targetScn,
         targetSeq,
         activeCharacters,
+        povTokens,
         sceneSettings,
         activeItems
     });
@@ -412,9 +429,54 @@ export function formatContinuityLedgerForPrompt(
         }
     }
 
-    const tier1Lines = orderedTier1.map(formatEntryLine);
-    const tier2Lines = stableChronoSort(tier2).map(formatEntryLine);
-    const tier3Lines = stableChronoSort(tier3).map(formatEntryLine);
+    const categoryPriority = (e: Record<string, unknown>): number => {
+        const cat = String(e.category || '').trim().toLowerCase();
+        if (cat === 'agreement' || cat === 'promise' || cat === 'directive') return 5;
+        if (cat === 'condition' || cat === 'physical_state' || cat === 'injury') return 4;
+        if (cat === 'attire') return 3;
+        if (cat === 'object' || cat === 'item') return 2;
+        if (cat === 'place' || cat === 'location' || cat === 'setting') return 1;
+        return 0;
+    };
+    const capByRecencyAndPriority = (
+        arr: Array<Record<string, unknown>>,
+        limit: number,
+        prioritizeCategory: boolean
+    ): Array<Record<string, unknown>> => {
+        if (arr.length <= limit) return arr;
+        const ranked = arr
+            .map((item, idx) => ({ item, idx }))
+            .sort((a, b) => {
+                if (prioritizeCategory) {
+                    const pa = categoryPriority(a.item);
+                    const pb = categoryPriority(b.item);
+                    if (pa !== pb) return pb - pa;
+                }
+                const ca = Number(a.item?.created_at) || 0;
+                const cb = Number(b.item?.created_at) || 0;
+                if (ca !== cb) return cb - ca;
+                return b.idx - a.idx;
+            })
+            .slice(0, limit)
+            .sort((a, b) => a.idx - b.idx);
+        return ranked.map((x) => x.item);
+    };
+
+    const MAX_SCENE_LEDGER_LINES = 24;
+    const cappedTier3 = capByRecencyAndPriority(stableChronoSort(tier3), 6, false);
+    const remainingAfterT3 = Math.max(0, MAX_SCENE_LEDGER_LINES - cappedTier3.length);
+    const tier1Budget = Math.min(14, remainingAfterT3);
+    const cappedTier1 = capByRecencyAndPriority(orderedTier1, tier1Budget, true);
+    const remainingAfterT1 = Math.max(0, MAX_SCENE_LEDGER_LINES - cappedTier3.length - cappedTier1.length);
+    const cappedTier2 = capByRecencyAndPriority(
+        stableChronoSort(tier2),
+        Math.min(6, remainingAfterT1),
+        false
+    );
+
+    const tier1Lines = cappedTier1.map(formatEntryLine);
+    const tier2Lines = cappedTier2.map(formatEntryLine);
+    const tier3Lines = cappedTier3.map(formatEntryLine);
 
     if (tier1Lines.length === 0 && tier2Lines.length === 0 && tier3Lines.length === 0) {
         return 'No active continuity items.';

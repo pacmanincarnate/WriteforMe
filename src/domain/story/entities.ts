@@ -243,7 +243,8 @@ export function ensureCharacter(
         role: 'Supporting Character',
         core_flaw: 'Unspecified flaw',
         core_desire: 'Unspecified desire',
-        vocal_cadence: 'Standard'
+        vocal_cadence: 'Standard',
+        spawned_dynamically: true
     };
     if (Array.isArray(cast)) {
         cast.push(newChar);

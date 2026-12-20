@@ -22,7 +22,7 @@ describe('Phase 4: Cache Prefix, Lore Cap, Search Tool & Minor Schema Drift', ()
         expect(list).toContain('Topic 150: Detail 150');
     });
 
-    it('detects near-duplicate lore topics and caps Lore Extraction at 5 entries', async () => {
+    it('detects near-duplicate lore topics and caps Lore Extraction at 3 entries', async () => {
         expect(
             isNearDuplicateLoreTopic("Character Detail: Roy White's Electric Mower", [
                 'Character Detail: Roy White Electric Mower'
@@ -57,7 +57,7 @@ describe('Phase 4: Cache Prefix, Lore Cap, Search Tool & Minor Schema Drift', ()
         } as unknown as PipelineRuntimeContext;
 
         await triggerLoreExtraction(ctx, 'A long scene payload.', 1, 1);
-        expect(capturedLoreUpdates.length).toBe(5);
+        expect(capturedLoreUpdates.length).toBe(3);
         expect(
             (capturedLoreUpdates as Array<{ topic: string }>).some((l) =>
                 l.topic.includes('Ford Avenue Diner')

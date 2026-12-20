@@ -27,6 +27,8 @@ import { runAgentWithEscalation } from './escalation';
 import { generateAndInsertBridgeScene } from './proseBridgeGenerator';
 import { applyRevisedBlueprintFields } from './prosePreDraftSetup';
 
+export const MAX_BRIDGES_PER_SEQUENCE = 1;
+
 export async function runProseContinuityBridge(args: {
     ctx: PipelineRuntimeContext;
     storyToUse: PipelineStory;
@@ -325,7 +327,19 @@ Exit Hook: ${asString(scene.exit_hook)}
         );
         const rawGapDetected =
             Boolean(gapDetectedMatch) && gapDetectedMatch?.[1]?.toLowerCase() === 'true';
-        const gapDetected = rawGapDetected && !prevWasBridge && !isManualOrForceRewrite;
+        const existingBridgesInSeq = scenesList.filter((sc) =>
+            Boolean(sc?.is_bridge_scene)
+        ).length;
+        const gapDetected =
+            rawGapDetected &&
+            !prevWasBridge &&
+            existingBridgesInSeq < MAX_BRIDGES_PER_SEQUENCE &&
+            !isManualOrForceRewrite;
+        if (rawGapDetected && existingBridgesInSeq >= MAX_BRIDGES_PER_SEQUENCE) {
+            console.log(
+                `[Continuity Bridge] Sequence ${seq + 1} already has ${existingBridgesInSeq} bridge scene(s); reconciling in-place via <revised_blueprint>.`
+            );
+        }
 
         if (gapDetected) {
             const bridgeResult = await generateAndInsertBridgeScene({

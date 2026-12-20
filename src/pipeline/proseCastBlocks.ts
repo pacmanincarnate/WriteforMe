@@ -49,6 +49,9 @@ function formatCharacterCard(
 
     const lines = [`- ${ch.name || 'Character'} (${roleLabel})`];
     if (stands) lines.push(`  Allegiance: ${stands}`);
+    if (typeof ch.summary === 'string' && ch.summary.trim()) {
+        lines.push(`  Summary: ${ch.summary.trim()}`);
+    }
     if (appearance) lines.push(`  Appearance: ${appearance}`);
     if (dramaticRole && dramaticRole.toLowerCase() !== roleLabel.toLowerCase()) {
         lines.push(`  Dramatic Role: ${dramaticRole}`);
@@ -124,7 +127,8 @@ export function buildCanonicalInterviewsBlock(
         includeSheets = true,
         includeMandate = true,
         povName = '',
-        povMode = 'close_third'
+        povMode = 'close_third',
+        interviewFilter
     } = options;
 
     const validCast = (sanitizedActiveCast || []).filter((ch): ch is ProseContextCastMember => Boolean(ch));
@@ -139,6 +143,7 @@ export function buildCanonicalInterviewsBlock(
             : validCast;
 
     const interviews = orderedCast
+        .filter((ch) => !interviewFilter || interviewFilter(ch))
         .map((ch) => {
             const rawInterview =
                 ch.details?.deep_profile ||

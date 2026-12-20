@@ -27,6 +27,30 @@ export interface StoryVoiceBlocks {
 }
 
 /**
+ * Strips explicit grammatical-tense base declarations from Tier 0.1 directives when they
+ * contradict the story's locked tense so `<genre_and_pacing>` never fights `<author_voice>`.
+ */
+export function sanitizeConflictingTenseInDirective(text: string, lockedTense: string): string {
+    const raw = String(text || '').trim();
+    if (!raw || !lockedTense) return raw;
+    const isPresent = /\bpresent\b/i.test(lockedTense);
+    const isPast = !isPresent && /\bpast\b/i.test(lockedTense);
+    if (!isPresent && !isPast) return raw;
+
+    const conflicting = isPresent ? 'past' : 'present';
+    const re = new RegExp(
+        `(?:,\\s*|\\s+and\\s+|\\b(?:in|written\\s+in|using)\\s+)?\\b${conflicting}[\\s-]+tense\\b(?:\\s+narration)?`,
+        'gi'
+    );
+    return raw
+        .replace(re, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\s+([,.;:—–-])/g, '$1')
+        .replace(/([,.;:])\s*([,.;:])/g, '$1')
+        .trim();
+}
+
+/**
  * Shared builder for `<author_voice>`, `<genre_and_pacing>`, and `<story_boundaries>`
  * reused by both `buildProseContext` and Phase 4B Style Polish so voice & boundaries stay aligned.
  */
@@ -51,8 +75,10 @@ export function buildStoryVoiceBlocks(storyToUse: ProseContextStoryInput = {}): 
     const focalizerBias =
         parsedStyle.focalizerBias ||
         "Let descriptions reflect the focal character's attention, habits, and blind spots.";
-    const syntacticRhythm =
-        parsedStyle.syntacticRhythm || 'Vary sentence cadence to match the scene’s natural tension.';
+    const syntacticRhythm = sanitizeConflictingTenseInDirective(
+        parsedStyle.syntacticRhythm || 'Vary sentence cadence to match the scene’s natural tension.',
+        tense
+    );
     const thematicLexicon = parsedStyle.thematicLexicon ? `\nVocabulary & Imagery: ${parsedStyle.thematicLexicon}` : '';
     const antiPatterns =
         parsedStyle.antiPatterns ||
@@ -76,9 +102,10 @@ Perspective & Rhythm: ${focalizerBias} ${syntacticRhythm}${thematicLexicon}
     const toneLine =
         parsedTone.authorialTriangulation ||
         (styleObj.mood ? stripXmlTags(styleObj.mood) : 'Evocative and grounded');
-    const sensoryLine =
-        parsedTone.sensoryDirective ||
-        'Anchor the scene in concrete, lived-in sensory details.';
+    const sensoryLine = sanitizeConflictingTenseInDirective(
+        parsedTone.sensoryDirective || 'Anchor the scene in concrete, lived-in sensory details.',
+        tense
+    );
 
     const genreExtra = [
         parsedGenre.playedStraight ? `Conventions honored: ${parsedGenre.playedStraight}` : '',
