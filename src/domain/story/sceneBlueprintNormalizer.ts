@@ -389,7 +389,6 @@ export function normalizeSceneBlueprint(
         characters_present: castFields.characters_present,
         cast_ids: castFields.cast_ids,
         epistemic_friction_level: String(restScene.epistemic_friction_level || '').trim(),
-        activation_contexts: parseStrList(restScene.activation_contexts),
         target_epistemic_deltas: normalizeDeltas(restScene.target_epistemic_deltas),
         plot_commitments: parseCommitmentList(
             restScene.plot_commitments ?? restScene.story_commitments

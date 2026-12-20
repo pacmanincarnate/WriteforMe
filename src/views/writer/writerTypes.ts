@@ -80,7 +80,6 @@ export interface WriterSceneRecord extends SceneBlueprint {
     scene_pacing_tempo?: string;
     character_voice_directives?: string;
     epistemic_friction_level?: string;
-    activation_contexts?: string[] | string;
     target_epistemic_deltas?: Array<Partial<WriterTargetEpistemicDelta>>;
     active_thread_ids?: string[];
     thread_storylines?: Array<{ thread_id: string; scene_storyline: string }>;

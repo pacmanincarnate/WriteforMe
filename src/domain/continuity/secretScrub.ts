@@ -88,11 +88,6 @@ export function scrubSecretFromText(text: string, secret: ScrubbableSecret, opti
     });
 }
 
-/** `text` with every one of `secrets` taken out. */
-export function scrubSecretsFromText(text: string, secrets: readonly ScrubbableSecret[], options: ScrubOptions): string {
-    return (secrets || []).reduce((out, secret) => scrubSecretFromText(out, secret, options), String(text || ''));
-}
-
 /** Whether any sentence of `text` still tells `truth`, exactly or by its telling words. */
 export function textTellsSecret(text: string, truth: string, ignoreWords: readonly string[] = []): boolean {
     const source = String(text || '');

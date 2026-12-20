@@ -1,23 +1,3 @@
-export type PipelineStepId = string;
-
-export interface PipelineStep {
-    id: PipelineStepId;
-    label: string;
-    shortLabel?: string;
-    tier?: string;
-    description?: string;
-    [key: string]: unknown;
-}
-
-export interface PipelineStepSpec {
-    [stepId: string]: {
-        label?: string;
-        tier?: string;
-        phase?: string;
-        [key: string]: unknown;
-    };
-}
-
 export interface ReviewIssue {
     severity: string;
     category: string;
@@ -44,8 +24,6 @@ export interface SurgicalEditReport {
     failed: Array<Record<string, unknown>>;
     summary?: string;
 }
-
-export type RollbackStage = 'tts' | 'prose' | 'scenes' | 'sequences' | 'acts';
 
 export interface PromptLogErrorRecord {
     attempt: number;

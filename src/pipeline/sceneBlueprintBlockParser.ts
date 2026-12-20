@@ -214,9 +214,6 @@ export function parseSceneBlueprintBlock(
             ? upperFriction
             : 'MODERATE';
 
-    const activationContexts =
-        getField('activation_contexts', ['activation context', 'contexts', 'context']) || '';
-
     const surfaceActivity =
         getFieldAny(
             ['physical_activity', 'surface_activity'],
@@ -344,7 +341,6 @@ export function parseSceneBlueprintBlock(
                 value_shift: parsedValueShift,
                 exit_hook: exitHook,
                 epistemic_friction_level: epistemicFrictionLevel,
-                activation_contexts: activationContexts,
                 target_epistemic_deltas: parsedDeltas,
                 surface_activity: surfaceActivity,
                 micro_conflict_and_tactic: microConflictAndTactic,

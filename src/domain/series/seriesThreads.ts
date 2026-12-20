@@ -297,16 +297,6 @@ export function validateThreadCoverage(
     return issues;
 }
 
-/** Threads scheduled before `currentSeq` that the page has not touched in this book. */
-export function detectStaleThreads(threads: OpenThread[] | undefined, bookNumber: number, currentSeq: number): OpenThread[] {
-    return (threads || []).filter((t) => {
-        if (!isThreadOpen(t) || !t.intent || t.intent === 'defer') return false;
-        const due = (t.planned_sequences || []).filter((s) => s < currentSeq);
-        if (due.length === 0) return false;
-        return !(t.touches || []).some((x) => x.book === bookNumber && x.scene !== 'plan');
-    });
-}
-
 /** The ledger as prompt text. Planners get everything; prose gets a line per thread. */
 export function formatThreadLedgerForPrompt(threads: OpenThread[] | undefined, detail: 'full' | 'brief' = 'full'): string {
     const list = (threads || []).filter(isThreadOpen);

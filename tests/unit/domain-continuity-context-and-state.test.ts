@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     buildScenePlannerContinuityBlock,
-    buildSequencePromptContext,
     buildUpcomingBoundaryGuardInfo,
     compileActiveState,
     extractProseTextTail,
@@ -13,12 +12,21 @@ import {
     runContinuityAuditor,
     type ContinuityStoryState
 } from '@/domain/continuity';
+import { buildSequenceSharedContext, formOf, formSequenceCount } from '@/domain/story';
 import { makeSampleStoryState } from './helpers/continuityTestFixtures';
 
 describe('Continuity Domain: contextBuilders and activeState', () => {
     it('builds sequence, scene planner, boundary guard, beat history, cast profile, and archivist context', () => {
         const story = makeSampleStoryState();
-        const seqCtx = buildSequencePromptContext(story, {}, story.acts as Array<Record<string, unknown>>, 1, []);
+        const storyForm = formOf(story as Parameters<typeof formOf>[0]);
+        const seqCtx = buildSequenceSharedContext({
+            story: story as Record<string, unknown>,
+            form: storyForm,
+            batch: { from: 1, to: formSequenceCount(storyForm) },
+            relevantLore: [],
+            actsOverride: story.acts as Array<Record<string, unknown>>,
+            relationshipsOverride: {}
+        });
         expect(seqCtx).not.toContain('<continuity_ledger>');
         expect(seqCtx).toContain('<story_scale>');
 
@@ -150,13 +158,15 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
             }
         };
 
-        const seqContext = buildSequencePromptContext(
-            storyToUse,
-            {},
-            storyToUse.acts as Array<Record<string, unknown>>,
-            1,
-            []
-        );
+        const formToUse = formOf(storyToUse as Parameters<typeof formOf>[0]);
+        const seqContext = buildSequenceSharedContext({
+            story: storyToUse as Record<string, unknown>,
+            form: formToUse,
+            batch: { from: 1, to: formSequenceCount(formToUse) },
+            relevantLore: [],
+            actsOverride: storyToUse.acts as Array<Record<string, unknown>>,
+            relationshipsOverride: {}
+        });
         expect(seqContext).toContain('<sequence_form_guide');
         expect(seqContext).toContain('Sequence 1');
 

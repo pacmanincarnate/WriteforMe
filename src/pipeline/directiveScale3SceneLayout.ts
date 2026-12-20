@@ -109,7 +109,6 @@ export async function runScale3SceneLayoutAction(
             character_voice_directives: asString(details.character_voice_directives),
             epistemic_friction_level:
                 asString(details.epistemic_friction_level) || 'MODERATE',
-            activation_contexts: asString(details.activation_contexts),
             entrance_conditions: asString(details.entrance_conditions),
             exit_conditions: asString(details.exit_conditions),
             scene_type:

@@ -64,14 +64,10 @@ export interface AudioDramaSettings {
     musicModelId: string;
     /** Loudness of the music between lines, in dBFS. */
     musicVolumeDb: number;
-    targetLufsDialogue: number;
-    targetLufsNarration: number;
-    truePeakLimitDb: number;
     geminiApiKey: string;
     geminiModel: string;
     openRouterApiKey: string;
     openRouterModel: string;
-    autoFallbackToBrowser: boolean;
     [key: string]: unknown;
 }
 
@@ -215,14 +211,10 @@ export const DEFAULT_AUDIO_DRAMA_SETTINGS: AudioDramaSettings = {
     backgroundMusic: false,
     musicModelId: 'ace-step',
     musicVolumeDb: -30,
-    targetLufsDialogue: -18.0,
-    targetLufsNarration: -16.5,
-    truePeakLimitDb: -1.5,
     geminiApiKey: '',
     geminiModel: DEFAULT_TTS_MODELS.geminiTts,
     openRouterApiKey: '',
-    openRouterModel: 'elevenlabs/eleven-v4',
-    autoFallbackToBrowser: true
+    openRouterModel: 'elevenlabs/eleven-v4'
 };
 
 /**

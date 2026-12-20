@@ -43,10 +43,6 @@ function proseText(entry: unknown): string {
     return '';
 }
 
-export function manuscriptFileStem(story: ManuscriptStory): string {
-    return buildStoryExportStem(story, { format: 'md', increment: false });
-}
-
 /** The written scenes in reading order, grouped by sequence. A sequence with nothing written is left out. */
 export function manuscriptChapters(story: ManuscriptStory): ManuscriptChapter[] {
     const chapters: ManuscriptChapter[] = [];

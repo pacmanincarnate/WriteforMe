@@ -10,7 +10,6 @@ import { ensureJSZip, type JSZipArchive } from './loaders';
 
 export const CARD_FILE_LIMIT_BYTES = 50 * 1024 * 1024;
 export const CARD_FILE_ACCEPT = '.json,.png,.charx';
-export const LOREBOOK_FILE_ACCEPT = '.json,.lorebook';
 
 export interface OpenedCard {
     card: ImportedCard;

@@ -135,7 +135,6 @@ export interface UiStoreActions {
     setLibrarySortBy: (sortBy: string) => void;
     setLibrarySearchQuery: (query: string) => void;
     setMatrixView: (mode: 'grid' | 'list') => void;
-    setToast: (toast: ToastState | null) => void;
     /**
      * Shows a toast and schedules its dismissal; a newer toast replaces the current one.
      * With `options.goTo` the toast waits in `actionToasts` instead and does not time out.
@@ -149,13 +148,7 @@ export interface UiStoreActions {
     openActionToast: (goTo: string) => void;
     /** Drops every waiting toast; they belong to the story that was open. */
     clearActionToasts: () => void;
-    setConfirmModalState: (
-        nextOrUpdater: ConfirmModalState | ((prev: ConfirmModalState) => ConfirmModalState)
-    ) => void;
     requestConfirm: (opts: RequestConfirmOptions) => Promise<boolean | 'secondary'>;
-    setFormModalState: (
-        nextOrUpdater: FormModalState | ((prev: FormModalState) => FormModalState)
-    ) => void;
     openFormModal: (opts: OpenFormModalOptions) => Promise<Record<string, unknown> | null>;
     hydrateFromStorage: () => void;
 }

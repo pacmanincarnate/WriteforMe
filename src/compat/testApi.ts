@@ -84,8 +84,6 @@ export const EXTERNAL_CONTRACT_GLOBALS = [
 ] as const;
 
 export type TestApiModuleGlobal = (typeof TEST_API_MODULE_GLOBALS)[number];
-export type TestApiAppGlobal = (typeof TEST_API_APP_GLOBALS)[number];
-export type ExternalContractGlobal = (typeof EXTERNAL_CONTRACT_GLOBALS)[number];
 
 /** Every `window.*` name the app must provide (or honour) for code outside `src/`. */
 export const PUBLIC_WINDOW_CONTRACT: readonly string[] = [
