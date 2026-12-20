@@ -10,3 +10,5 @@ export * from './stateStore';
 export * from './settingResolver';
 export * from './deterministicPull';
 export * from './contextBudgeter';
+export * from './rollbackEngine';
+export * from './legacyMigration';

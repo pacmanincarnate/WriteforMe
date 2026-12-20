@@ -3,11 +3,8 @@
  * Cast/arc/vault/ledger synchronization into the GESM graph with active-edge deduplication.
  */
 
-import {
-    formatSceneCoord,
-    parseSceneCoordinates,
-    type ContinuityStoryState
-} from './ledger';
+import { formatSceneCoord, parseSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { normalizeEntityId, repairEntityIds, resolveEntityId } from './entityIds';
 import {
     deduplicateActiveBeliefEdges,
@@ -55,7 +52,21 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
         }
     });
 
-    const toId = (rawIdOrName: unknown) => resolveEntityId(rawIdOrName, castList);
+    const toId = (rawIdOrName: unknown) => resolveEntityId(rawIdOrName, castList, storyState.memory);
+    if (storyState.memory?.entities) {
+        Object.values(storyState.memory.entities).forEach((memEnt) => {
+            if (!memEnt || memEnt.merged_into_id || memEnt.primitive === 'character_ref') return;
+            if (!entities[memEnt.id]) {
+                entities[memEnt.id] = {
+                    id: memEnt.id,
+                    name: memEnt.canonical_name,
+                    type: memEnt.primitive,
+                    status: 'active',
+                    attributes: { subtype: memEnt.subtype, aliases: memEnt.aliases }
+                };
+            }
+        });
+    }
     ({ holds, secondOrder } = repairEntityIds(
         { entities, propositions, holds, secondOrder, cascadeLog: graph.cascade_log },
         castList

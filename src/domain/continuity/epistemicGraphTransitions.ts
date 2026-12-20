@@ -5,7 +5,8 @@
  */
 
 import { STOPWORDS } from '@/utils';
-import { isBeliefActiveAt, type ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates, isBeliefActiveAt } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { resolveEntityId } from './entityIds';
 import type {
     EpistemicBeliefEdge,
@@ -66,6 +67,75 @@ export function rollbackEpistemicStateForScene(
         epistemicGraph.cascade_log = epistemicGraph.cascade_log.filter(
             (entry) => entry.scene !== sceneCoord
         );
+    }
+
+    if (epistemicGraph.propositions && typeof epistemicGraph.propositions === 'object') {
+        for (const [propId, prop] of Object.entries(epistemicGraph.propositions)) {
+            if (!prop) continue;
+            if (
+                (propId.startsWith('prop_emergent_') || propId.startsWith('prop_inferred_')) &&
+                prop.world_valid_from_scene === sceneCoord
+            ) {
+                delete epistemicGraph.propositions[propId];
+            }
+        }
+    }
+}
+
+/**
+ * Truncates GESM edges, cascade logs, and emergent/inferred propositions at or after `sceneCoord`
+ * using chronological coordinate comparison (`compareSceneCoordinates`), and reopens invalidated edges.
+ */
+export function truncateEpistemicStateFromCoord(
+    epistemicGraph: EpistemicGraph | null | undefined,
+    sceneCoord: string,
+    storyState: ContinuityStoryState = {}
+): void {
+    if (!epistemicGraph || !sceneCoord || sceneCoord === '0.0') return;
+    const isAtOrAfter = (coord: unknown): boolean => {
+        if (coord === null || coord === undefined || coord === '' || coord === '0.0') return false;
+        return compareSceneCoordinates(coord, sceneCoord, storyState) >= 0;
+    };
+
+    if (Array.isArray(epistemicGraph.holds_belief_edges)) {
+        epistemicGraph.holds_belief_edges = epistemicGraph.holds_belief_edges.filter(
+            (e) => !isAtOrAfter(e.acquired_at_scene)
+        );
+        epistemicGraph.holds_belief_edges.forEach((e) => {
+            if (isAtOrAfter(e.invalidated_at_scene)) {
+                e.invalidated_at_scene = null;
+            }
+        });
+    }
+
+    if (Array.isArray(epistemicGraph.second_order_edges)) {
+        epistemicGraph.second_order_edges = epistemicGraph.second_order_edges.filter(
+            (e) => !isAtOrAfter(e.acquired_at_scene)
+        );
+        epistemicGraph.second_order_edges.forEach((e) => {
+            if (isAtOrAfter(e.invalidated_at_scene)) {
+                e.invalidated_at_scene = null;
+                e.archived = false;
+            }
+        });
+    }
+
+    if (Array.isArray(epistemicGraph.cascade_log)) {
+        epistemicGraph.cascade_log = epistemicGraph.cascade_log.filter(
+            (entry) => !isAtOrAfter(entry.scene)
+        );
+    }
+
+    if (epistemicGraph.propositions && typeof epistemicGraph.propositions === 'object') {
+        for (const [propId, prop] of Object.entries(epistemicGraph.propositions)) {
+            if (!prop) continue;
+            if (
+                (propId.startsWith('prop_emergent_') || propId.startsWith('prop_inferred_')) &&
+                isAtOrAfter(prop.world_valid_from_scene)
+            ) {
+                delete epistemicGraph.propositions[propId];
+            }
+        }
     }
 }
 

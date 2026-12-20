@@ -26,6 +26,7 @@ import {
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { repairCharacterStates } from '@/domain/continuity/characterStates';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { migrateLoreTitles } from '@/domain/lore';
 import { normalizeSerialFields } from '@/domain/serial';
 import { normalizeSeriesFields } from '@/domain/series/plan';
@@ -424,6 +425,8 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
                     'opinion'
         );
     }
+
+    migrateLegacyStoryToUnifiedMemory(story as unknown as LegacyMigratableStory);
 
     return story as unknown as TStory;
 }

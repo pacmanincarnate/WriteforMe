@@ -15,6 +15,17 @@ export type CanonAuthority = 'user_canon' | 'prose_derived';
 
 export type CanonScope = 'global' | 'regional' | 'local' | 'entity';
 
+export type CanonCategory =
+    | 'world_rule'
+    | 'geography'
+    | 'faction'
+    | 'history'
+    | 'culture'
+    | 'system'
+    | 'entity_trait'
+    | 'imported_doc'
+    | 'general';
+
 export type TimelineMode = 'linear' | 'flashback' | 'parallel';
 
 export interface TrackedEntity {

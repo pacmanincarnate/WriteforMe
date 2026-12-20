@@ -5,6 +5,7 @@
 
 import { computePacingRanges } from '@/domain/story';
 import { createEmptyStoryMemory, ensureEpistemicGraph, type ContinuityStoryState } from '@/domain/continuity';
+import { resetMemoryToBaseline } from '@/domain/memory';
 import {
     cleanRelationshipsForRollback,
     cleanScenesForProseRollback,
@@ -155,6 +156,7 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
         prose: {},
         story_so_far: '',
         story_memory: createEmptyStoryMemory(),
+        memory: resetMemoryToBaseline(sourceStory.memory, preservedCast),
         editorial_harness: null,
         continuity_ledger: [],
         user_edited: nextUserEdited,

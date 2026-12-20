@@ -1,0 +1,251 @@
+/**
+ * @module domain/memory/legacyMigration
+ * Deterministic, idempotent auto-migration from legacy `story.lore`,
+ * `story.continuity_ledger`, and `story.epistemic_graph` into `story.memory`.
+ */
+
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
+import { formatSceneCoord, parseSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
+import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
+import type {
+    CanonCategory,
+    CanonEntry,
+    CanonScope,
+    LegacyStoryFields,
+    UnifiedStoryMemory
+} from '@/types/memory';
+import { resolveOrCreateEntity } from './entityCollisionGuard';
+import {
+    commitPinnedFlag,
+    createEmptyUnifiedMemory,
+    ensureCharacterRefEntity
+} from './stateStore';
+
+export type LegacyMigratableStory = ContinuityStoryState &
+    LegacyStoryFields & {
+        memory?: UnifiedStoryMemory;
+    };
+
+function inferCanonScope(topic: string, category: string, description: string): CanonScope {
+    const joined = `${topic} ${category} ${description}`.toLowerCase();
+    if (
+        joined.includes('status quo') ||
+        joined.includes('world bible') ||
+        joined.includes('rule') ||
+        joined.includes('axiom') ||
+        joined.includes('magic') ||
+        joined.includes('law') ||
+        joined.includes('system') ||
+        joined.includes('imported')
+    ) {
+        return 'global';
+    }
+    if (joined.includes('region') || joined.includes('city') || joined.includes('kingdom')) {
+        return 'regional';
+    }
+    if (joined.includes('place') || joined.includes('room') || joined.includes('building')) {
+        return 'local';
+    }
+    return 'global';
+}
+
+function inferCanonCategory(topic: string, rawCategory: string): CanonCategory | string {
+    const text = `${rawCategory} ${topic}`.toLowerCase();
+    if (/rule|law|axiom|taboo/.test(text)) return 'world_rule';
+    if (/magic|tech|system|physics/.test(text)) return 'system';
+    if (/faction|guild|agency|institution|syndicate|order/.test(text)) return 'faction';
+    if (/history|past|war|treaty|origin/.test(text)) return 'history';
+    if (/culture|tradition|custom|religion|language/.test(text)) return 'culture';
+    if (/geography|place|location|region|city|harbor|building/.test(text)) return 'geography';
+    if (rawCategory.trim()) return rawCategory.trim().toLowerCase().replace(/\s+/g, '_');
+    return 'general';
+}
+
+function legacyLoreCoord(item: Record<string, unknown>, story: LegacyMigratableStory): string {
+    const act = Number(item.valid_from_act || 0);
+    const scn = Number(item.valid_from_scene || 0);
+    if (act <= 1 && scn <= 1) return '0.0';
+    const seqForAct = (story.sequences || []).find((s) => Number(s.parent_act) === act);
+    const seqNum = Number(seqForAct?.number || act || 1);
+    return formatSceneCoord(seqNum, Math.max(1, scn));
+}
+
+function inferLegacyEntityPrimitive(
+    category: string
+): 'place' | 'object' | 'group' | 'world' {
+    const c = category.toLowerCase();
+    if (/place|location|setting|geography|room|building/.test(c)) return 'place';
+    if (/object|item|weapon|key|artifact|document/.test(c)) return 'object';
+    if (/faction|group|guild|agency/.test(c)) return 'group';
+    return 'world';
+}
+
+function hashStableId(prefix: string, seed: string, index: number): string {
+    let h = 5381;
+    for (let i = 0; i < seed.length; i++) {
+        h = ((h << 5) + h + seed.charCodeAt(i)) | 0;
+    }
+    return `${prefix}_${(h >>> 0).toString(36)}_${index}`;
+}
+
+/**
+ * Idempotently migrates a legacy story (`lore`, `continuity_ledger`, `epistemic_graph`)
+ * into `story.memory`. Safe to invoke repeatedly during hydration or tests.
+ */
+export function migrateLegacyStoryToUnifiedMemory(
+    story: LegacyMigratableStory | null | undefined
+): UnifiedStoryMemory {
+    if (!story || typeof story !== 'object') return createEmptyUnifiedMemory();
+
+    const alreadyInitialized = Boolean(story.memory && story.memory.version === 1);
+    const memory: UnifiedStoryMemory = alreadyInitialized
+        ? story.memory!
+        : createEmptyUnifiedMemory();
+
+    if (!memory.entities[WORLD_SINGLETON_ID]) {
+        memory.entities[WORLD_SINGLETON_ID] = {
+            id: WORLD_SINGLETON_ID,
+            primitive: 'world',
+            subtype: 'global',
+            canonical_name: 'World',
+            aliases: [],
+            created_coord: '0.0',
+            merged_into_id: null
+        };
+    }
+
+    // Always keep character_ref links aligned with story.cast
+    const castList = Array.isArray(story.cast) ? story.cast : [];
+    for (const member of castList) {
+        if (member && member.name) {
+            ensureCharacterRefEntity(memory, member, '0.0');
+        }
+    }
+
+    if (alreadyInitialized) {
+        story.memory = memory;
+        return memory;
+    }
+
+    // 1. Migrate legacy `story.lore` -> `user_canon` CanonEntry records
+    const loreList = Array.isArray(story.lore) ? story.lore : [];
+    loreList.forEach((raw, idx) => {
+        if (!raw || typeof raw !== 'object') return;
+        const item = raw as Record<string, unknown>;
+        const topic = String(item.topic || item.title || '').trim();
+        const statement = String(item.detail || item.content || item.text || '').trim();
+        if (!statement && !topic) return;
+        const description = String(item.description || '').trim();
+        const rawCategory = String(item.category || '').trim();
+        const coord = legacyLoreCoord(item, story);
+        const entryId =
+            typeof item.id === 'string' && item.id.trim()
+                ? item.id.trim()
+                : hashStableId('canon_leg', `${topic}|${statement}`, idx);
+        const entry: CanonEntry = {
+            id: entryId,
+            ...(topic ? { topic } : {}),
+            statement: statement || topic,
+            entity_ids: [WORLD_SINGLETON_ID],
+            category: inferCanonCategory(topic, rawCategory),
+            scope: inferCanonScope(topic, rawCategory, description),
+            authority: 'user_canon',
+            salience: topic === 'Status Quo Setting' || topic === 'World Bible Setting' ? 0.95 : 0.75,
+            created_coord: coord,
+            valid_from_coord: coord,
+            parent_canon_id: null,
+            status: 'active',
+            ...(typeof item.docTitle === 'string' && item.docTitle ? { doc_title: item.docTitle } : {}),
+            ...(typeof item.sectionTitle === 'string' && item.sectionTitle
+                ? { section_title: item.sectionTitle }
+                : {})
+        };
+        memory.canon_entries.push(entry);
+    });
+
+    // 2. Migrate unresolved non-opinion `story.continuity_ledger` entries
+    const ledger = Array.isArray(story.continuity_ledger) ? story.continuity_ledger : [];
+    ledger.forEach((raw, idx) => {
+        if (!raw || typeof raw !== 'object') return;
+        const entry = raw as Record<string, unknown>;
+        if (entry.status === 'resolved' || entry.resolved_at_scene) return;
+        const cat = String(entry.category || '').trim().toLowerCase();
+        if (cat === 'opinion') return;
+
+        const key = String(entry.key || entry.subject || entry.name || '').trim();
+        const value = String(entry.value || entry.detail || entry.fact || entry.description || '').trim();
+        if (!key && !value) return;
+
+        const parsed = parseSceneCoordinates(entry.source_scene || entry, story);
+        const coord =
+            parsed.sequence > 0 ? formatSceneCoord(parsed.sequence, parsed.scene || 1) : '0.0';
+        const persistence = String(entry.persistence || '').toLowerCase();
+
+        if (persistence === 'permanent' && /rule|lore|axiom|law|place|setting|geography/.test(cat)) {
+            memory.canon_entries.push({
+                id: hashStableId('canon_ldg', `${key}|${value}`, idx),
+                ...(key ? { topic: key } : {}),
+                statement: value || key,
+                entity_ids: [WORLD_SINGLETON_ID],
+                category: inferCanonCategory(key, cat),
+                scope: cat.includes('place') ? 'local' : 'global',
+                authority: 'prose_derived',
+                salience: 0.65,
+                created_coord: coord,
+                valid_from_coord: coord,
+                parent_canon_id: null,
+                status: 'active'
+            });
+            return;
+        }
+
+        const primitive = inferLegacyEntityPrimitive(cat);
+        let entityId = WORLD_SINGLETON_ID;
+        if (primitive !== 'world' && key) {
+            const res = resolveOrCreateEntity(
+                memory,
+                { primitive, canonical_name: key },
+                coord
+            );
+            if (res.id) entityId = res.id;
+        }
+        commitPinnedFlag(
+            memory,
+            {
+                entity_id: entityId,
+                statement: key && value && value !== key ? `${key}: ${value}` : value || key
+            },
+            coord
+        );
+    });
+
+    // 3. Sync existing non-character GESM entities into memory.entities
+    const graph = story.epistemic_graph as EpistemicGraph | null | undefined;
+    if (graph?.entities && typeof graph.entities === 'object') {
+        for (const [id, gEnt] of Object.entries(graph.entities)) {
+            if (!gEnt || id === 'meta_reader' || memory.entities[id]) continue;
+            if (gEnt.type === 'character' || id.startsWith('char_')) continue;
+            const prim =
+                gEnt.type === 'place' || gEnt.type === 'location'
+                    ? 'place'
+                    : gEnt.type === 'group' || gEnt.type === 'faction'
+                      ? 'group'
+                      : gEnt.type === 'connector'
+                        ? 'connector'
+                        : 'object';
+            resolveOrCreateEntity(
+                memory,
+                {
+                    id,
+                    primitive: prim,
+                    canonical_name: gEnt.name || id
+                },
+                '0.0'
+            );
+        }
+    }
+
+    story.memory = memory;
+    return memory;
+}
