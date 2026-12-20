@@ -23,7 +23,12 @@ type Embedder = Pick<EmbeddingService, 'isConfigured' | 'getEmbedding' | 'getPro
 
 let sharedStore: VectorStore | null = null;
 function defaultStore(): VectorStore {
-    if (!sharedStore) sharedStore = new VectorStore(IDB_DATABASES.sceneVector.name);
+    if (!sharedStore) {
+        sharedStore = new VectorStore(
+            IDB_DATABASES.sceneVector.name,
+            IDB_DATABASES.sceneVector.version
+        );
+    }
     return sharedStore;
 }
 

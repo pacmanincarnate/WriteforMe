@@ -33,6 +33,7 @@ export interface EraseAllStores {
     imageStore: Clearable;
     audioStore?: Clearable | null;
     vectorStore?: Clearable | null;
+    sceneVectorStore?: Clearable | null;
 }
 
 /** localStorage keys that point at the open story and selection; removed by a factory reset. */
@@ -73,6 +74,13 @@ export async function eraseAllStoredData(
             await stores.vectorStore.clear();
         } catch (err) {
             console.warn('Failed to clear RAG vector store:', err);
+        }
+    }
+    if (stores.sceneVectorStore) {
+        try {
+            await stores.sceneVectorStore.clear();
+        } catch (err) {
+            console.warn('Failed to clear scene vector store:', err);
         }
     }
 }

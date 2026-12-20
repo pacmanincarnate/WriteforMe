@@ -165,7 +165,7 @@ export const IDB_DATABASES = {
     },
     vector: {
         name: 'EllipsisVectorStore',
-        version: 1,
+        version: 2,
         stores: { vectors: 'vectors' }
     },
     /** Embeddings of scene notes, for scene recall. Same shape as `vector`; never cleared with lore. */
