@@ -5,7 +5,11 @@
 
 import { computePacingRanges } from '@/domain/story';
 import { createEmptyStoryMemory, ensureEpistemicGraph, type ContinuityStoryState } from '@/domain/continuity';
-import { resetMemoryToBaseline } from '@/domain/memory';
+import {
+    migrateLegacyStoryToUnifiedMemory,
+    resetMemoryToBaseline,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import {
     cleanRelationshipsForRollback,
     cleanScenesForProseRollback,
@@ -156,7 +160,12 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
         prose: {},
         story_so_far: '',
         story_memory: createEmptyStoryMemory(),
-        memory: resetMemoryToBaseline(sourceStory.memory, preservedCast),
+        memory: resetMemoryToBaseline(
+            sourceStory.memory?.version === 1
+                ? sourceStory.memory
+                : migrateLegacyStoryToUnifiedMemory({ ...sourceStory, lore: preservedLore } as LegacyMigratableStory),
+            preservedCast
+        ),
         editorial_harness: null,
         user_edited: nextUserEdited,
         epistemic_graph: null

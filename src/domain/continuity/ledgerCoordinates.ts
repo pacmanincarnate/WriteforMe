@@ -5,7 +5,8 @@
  */
 
 import { parseNum } from '@/utils';
-import { actForSequence, formOf } from '@/domain/story';
+import { formOf } from '@/domain/story/form';
+import { actForSequence } from '@/domain/story/storySequenceReindex';
 import type { BeliefEdgeLike, ContinuityStoryState, SceneCoordinates } from './ledgerTypes';
 
 /** Parses heterogeneous scene coordinate inputs into `{ act, sequence, scene }`. */
