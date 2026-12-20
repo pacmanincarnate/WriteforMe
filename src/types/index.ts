@@ -6,3 +6,4 @@ export * from './slop';
 export * from './series';
 export * from './serial';
 export * from './storyForm';
+export * from './memory';

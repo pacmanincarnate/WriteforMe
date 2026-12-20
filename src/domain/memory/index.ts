@@ -1,0 +1,12 @@
+/**
+ * @module domain/memory
+ * Pure Unified Memory, State & Canon engine (no IndexedDB, no LLM calls, no `window`).
+ */
+
+export * from './clockParser';
+export * from './entityRegistry';
+export * from './entityCollisionGuard';
+export * from './stateStore';
+export * from './settingResolver';
+export * from './deterministicPull';
+export * from './contextBudgeter';
