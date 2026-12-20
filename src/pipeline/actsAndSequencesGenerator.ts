@@ -110,7 +110,9 @@ export async function generateActsAndSequences(
             ...prev,
             acts: actsData,
             thread_statuses:
-                actResult.parsedData.thread_statuses || prev.thread_statuses || []
+                asArray(actResult.parsedData.thread_statuses).length > 0
+                    ? actResult.parsedData.thread_statuses
+                    : prev.thread_statuses || []
         }));
 
         if (!isAutopilot || !ctx.isAutopilotProtectedView?.()) {
