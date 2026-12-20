@@ -1,0 +1,375 @@
+/**
+ * @module pipeline/postSceneExtraction
+ * Two-call cache-shared post-scene extractor (`Archivist (1/2)` & `Archivist (2/2)`).
+ * Both calls share the exact immutable `PROMPTS.postSceneMemorySystem` and a
+ * byte-identical frozen context prefix ending in `CACHE_POINT`, placing pass-specific
+ * task instructions strictly AFTER `CACHE_POINT` so the KV prefix cache hits 100%.
+ */
+
+import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import {
+    formatArchivistBlueprintContext,
+    formatKnownCharacterBackstoryForArchivist,
+    normalizeEntityId,
+    selectActivePropositionsForPrompt,
+    type CastUpdateDelta,
+    type ContinuityStoryState,
+    type NewCharacterDelta,
+    type RelationshipUpdateDelta
+} from '@/domain/continuity';
+import {
+    filterRegistryForGenres,
+    formatActiveRegistryForPrompt,
+    queryActivePinnedFlagsAt,
+    queryActiveSlotsAt
+} from '@/domain/memory';
+import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
+import { formatLongformContinuityAddendum, type SerialSceneReport } from '@/domain/serial';
+import type { SeriesSceneReport } from '@/domain/series';
+import type { ActiveCastMember } from '@/domain/story';
+import { PROMPTS } from '@/prompts';
+import type { EntityPrimitive, Story, TrackedEntity, UnifiedStoryMemory } from '@/types';
+import { extractTag } from '@/utils';
+import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
+
+export interface PostSceneNarrativePayload {
+    scene_synopsis?: string;
+    scene_importance?: number | string;
+    cast_updates?: CastUpdateDelta[];
+    new_characters?: NewCharacterDelta[];
+    character_state_updates?: Array<{
+        name?: string;
+        character_name?: string;
+        character?: string;
+        physical_state?: string;
+        emotional_state?: string;
+        unresolved_tension?: string;
+        location?: string;
+    }>;
+    relationship_updates?: RelationshipUpdateDelta[];
+    epistemic_transitions?: Array<Record<string, unknown>>;
+    open_thread_updates?: SeriesSceneReport['open_thread_updates'];
+    new_thread_candidates?: SeriesSceneReport['new_thread_candidates'];
+    secret_events?: SeriesSceneReport['secret_events'];
+    serial_thread_notes?: SerialSceneReport['serial_thread_notes'];
+}
+
+export interface PostSceneWorldPayload {
+    continuity_handoff?: string[];
+    entity_creations?: Array<{
+        temp_id?: string;
+        primitive?: EntityPrimitive;
+        subtype?: string;
+        canonical_name?: string;
+        aliases?: string[];
+        parent_place_id?: string | null;
+        connects_place_ids?: string[] | null;
+        attached_to?: string | null;
+    }>;
+    alias_additions?: Array<{ entity_id?: string; alias?: string }>;
+    slot_updates?: Array<{
+        entity_id?: string;
+        slot_key?: string;
+        value?: string;
+        detail_note?: string;
+        quote_evidence?: string;
+    }>;
+    pinned_flag_creations?: Array<{
+        entity_id?: string;
+        statement?: string;
+        quote_evidence?: string;
+    }>;
+    resolved_pinned_flag_ids?: string[];
+    emergent_canon?: Array<{
+        category?: string;
+        topic?: string;
+        statement?: string;
+        entity_ids?: string[];
+        scope?: 'global' | 'regional' | 'local';
+        quote_evidence?: string;
+    }>;
+}
+
+export interface PostSceneExtractionResult {
+    narrative: PostSceneNarrativePayload | null;
+    world: PostSceneWorldPayload | null;
+    frozenPrefix: string;
+    call1Prompt: string;
+    call2Prompt: string;
+    preScannedEntityIds: string[];
+}
+
+/** Robust JSON parser handling optional `<archived_facts>` / `<response>` tags and code fences. */
+export function parseArchivistJson<T>(raw: string | null | undefined): T | null {
+    if (!raw || typeof raw !== 'string') return null;
+    const tagged = extractTag(raw, 'archived_facts') || extractTag(raw, 'response');
+    if (tagged) {
+        try {
+            return JSON.parse(tagged.trim()) as T;
+        } catch {
+            // Fall through to brace extraction
+        }
+    }
+    try {
+        const cleaned = raw
+            .replace(/^```json\s*/i, '')
+            .replace(/^```\s*/i, '')
+            .replace(/```\s*$/i, '')
+            .trim();
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+            return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+        }
+    } catch {
+        return null;
+    }
+    return null;
+}
+
+/** Zero-LLM entity pre-scan matching active cast + prose mentions against live `memory.entities`. */
+export function preScanEntitiesForScene(
+    memory: UnifiedStoryMemory,
+    proseText: string,
+    activeCast: ReadonlyArray<{ id?: string; name?: string }>,
+    settingId: string | null
+): TrackedEntity[] {
+    const lowerProse = String(proseText || '').toLowerCase();
+    const matched = new Map<string, TrackedEntity>();
+
+    const add = (ent: TrackedEntity | undefined) => {
+        if (!ent || ent.merged_into_id) return;
+        matched.set(ent.id, ent);
+    };
+
+    add(memory.entities[WORLD_SINGLETON_ID]);
+    if (settingId) {
+        let cur: string | null | undefined = settingId;
+        const seen = new Set<string>();
+        while (cur && !seen.has(cur)) {
+            seen.add(cur);
+            const ent: TrackedEntity | undefined = memory.entities[cur];
+            add(ent);
+            cur = ent?.parent_place_id;
+        }
+    }
+
+    const castIds = new Set(
+        activeCast.map((c) => normalizeEntityId(c.id || c.name || '')).filter(Boolean)
+    );
+    const castNames = new Set(
+        activeCast.map((c) => String(c.name || '').trim().toLowerCase()).filter(Boolean)
+    );
+
+    for (const ent of Object.values(memory.entities)) {
+        if (!ent || ent.merged_into_id) continue;
+        if (ent.primitive === 'character_ref') {
+            if (
+                castIds.has(ent.id) ||
+                castNames.has(ent.canonical_name.toLowerCase()) ||
+                (lowerProse && ent.canonical_name.length >= 3 && lowerProse.includes(ent.canonical_name.toLowerCase()))
+            ) {
+                add(ent);
+            }
+            continue;
+        }
+        if (ent.primitive === 'world') continue;
+        const labels = [ent.canonical_name, ...ent.aliases];
+        if (labels.some((lbl) => lbl.length >= 3 && lowerProse.includes(lbl.toLowerCase()))) {
+            add(ent);
+        }
+    }
+
+    return Array.from(matched.values()).slice(0, MEMORY_LIMITS.maxKnownEntitiesForExtractor);
+}
+
+/** Builds the byte-identical frozen context prefix shared by Call 1 and Call 2. */
+export function buildPostSceneFrozenPrefix(args: {
+    storyState: PipelineStory;
+    memory: UnifiedStoryMemory;
+    scene: Record<string, unknown>;
+    proseText: string;
+    activeCast: ActiveCastMember[];
+    sceneCoord: string;
+    effectiveStoryDay: number;
+    isContinuous: boolean;
+    settingId: string | null;
+}): { frozenPrefix: string; preScannedEntityIds: string[] } {
+    const {
+        storyState,
+        memory,
+        scene,
+        proseText,
+        activeCast,
+        sceneCoord,
+        effectiveStoryDay,
+        isContinuous,
+        settingId
+    } = args;
+
+    const castList = asArray<Record<string, unknown>>(storyState.cast);
+    const propOwnerMap = new Map<string, string>();
+    for (const member of castList) {
+        const displayName = asString(member?.name);
+        if (!displayName) continue;
+        propOwnerMap.set(normalizeEntityId(displayName), displayName);
+        const rawId = asString(member?.id);
+        if (rawId) propOwnerMap.set(normalizeEntityId(rawId), displayName);
+    }
+
+    const epGraph = asRecord(storyState.epistemic_graph);
+    const activePropsLines =
+        epGraph && epGraph.propositions
+            ? selectActivePropositionsForPrompt(epGraph as never, activeCast, {
+                  limit: 25,
+                  includeRootLies: true
+              }).map((p) => {
+                  if (p.predicate === 'HOLDS_ROOT_LIE' || p.predicate === 'NEEDS_TRUTH') {
+                      const owner = propOwnerMap.get(normalizeEntityId(p.subject_id)) || p.subject_id;
+                      const kind = p.predicate === 'HOLDS_ROOT_LIE' ? 'Root Lie' : 'Needs Truth';
+                      return `- ${p.id} [${kind} — Owner-only: ${owner}]: "${p.claim_text}" (Truth: ${p.objective_truth})`;
+                  }
+                  return `- ${p.id}: "${p.claim_text}" (Truth: ${p.objective_truth})`;
+              })
+            : [];
+
+    const preScanned = preScanEntitiesForScene(memory, proseText, activeCast, settingId);
+    const preScannedIds = preScanned.map((e) => e.id);
+    const entityLines = preScanned.map((e) => {
+        const aliasTag = e.aliases.length > 0 ? ` (aliases: ${e.aliases.join(', ')})` : '';
+        const attachTag = e.attached_to ? ` [attached_to: ${e.attached_to}]` : '';
+        const parentTag = e.parent_place_id ? ` [in: ${e.parent_place_id}]` : '';
+        return `- ${e.id} [${e.primitive}/${e.subtype}]: ${e.canonical_name}${aliasTag}${parentTag}${attachTag}`;
+    });
+
+    const activeSlots = queryActiveSlotsAt(
+        memory,
+        preScannedIds,
+        effectiveStoryDay,
+        isContinuous,
+        sceneCoord,
+        storyState as ContinuityStoryState
+    );
+    const slotLines = activeSlots.map(
+        (s) => `- ${s.entity_id}.${s.slot_key} = ${s.value}${s.detail_note ? ` (${s.detail_note})` : ''}`
+    );
+
+    const activeFlags = queryActivePinnedFlagsAt(
+        memory,
+        preScannedIds,
+        sceneCoord,
+        storyState as ContinuityStoryState
+    );
+    const flagLines = activeFlags.map((f) => `- [${f.id}] (${f.entity_id}): ${f.statement}`);
+
+    const preScannedSet = new Set(preScannedIds);
+    const relevantCanon = memory.canon_entries
+        .filter((c) => c.status === 'active')
+        .sort((a, b) => {
+            const aHit = a.entity_ids.some((id) => preScannedSet.has(id)) ? 1 : 0;
+            const bHit = b.entity_ids.some((id) => preScannedSet.has(id)) ? 1 : 0;
+            if (aHit !== bHit) return bHit - aHit;
+            if (a.authority !== b.authority) return a.authority === 'user_canon' ? -1 : 1;
+            return (b.salience || 0) - (a.salience || 0);
+        })
+        .slice(0, MEMORY_LIMITS.maxExistingCanonForExtractor)
+        .map((c) => `- [${c.id}] (${c.category}, ${c.authority}): ${c.topic ? `${c.topic}: ` : ''}${c.statement}`);
+
+    const genreRaw = asString(asRecord(storyState.style).genre || storyState.genre);
+    const registryText = formatActiveRegistryForPrompt(filterRegistryForGenres(genreRaw));
+    const knownBackstory = formatKnownCharacterBackstoryForArchivist(activeCast);
+    const blueprint = formatArchivistBlueprintContext(scene);
+    const targetDeltas = asArray(scene.target_epistemic_deltas);
+
+    const blocks: string[] = [
+        `<scene_coord>${sceneCoord}</scene_coord>`,
+        `<cast_list>\n${activeCast.map((c) => c.name).join(', ') || 'None'}\n</cast_list>`
+    ];
+    if (knownBackstory) blocks.push(knownBackstory);
+    if (activePropsLines.length > 0) {
+        blocks.push(`<active_epistemic_propositions>\n${activePropsLines.join('\n')}\n</active_epistemic_propositions>`);
+    }
+    if (entityLines.length > 0) {
+        blocks.push(`<known_entities>\n${entityLines.join('\n')}\n</known_entities>`);
+    }
+    if (slotLines.length > 0) {
+        blocks.push(`<active_state_slots>\n${slotLines.join('\n')}\n</active_state_slots>`);
+    }
+    if (flagLines.length > 0) {
+        blocks.push(`<active_pinned_flags>\n${flagLines.join('\n')}\n</active_pinned_flags>`);
+    }
+    if (relevantCanon.length > 0) {
+        blocks.push(`<existing_canon>\n${relevantCanon.join('\n')}\n</existing_canon>`);
+    }
+    blocks.push(`<active_registry>\n${registryText}\n</active_registry>`);
+    if (blueprint) blocks.push(blueprint);
+    if (targetDeltas.length > 0) {
+        blocks.push(`<target_epistemic_deltas>\n${JSON.stringify(targetDeltas, null, 2)}\n</target_epistemic_deltas>`);
+    }
+    blocks.push(`<scene_text>\n${proseText}\n</scene_text>`);
+
+    return {
+        frozenPrefix: blocks.join('\n\n'),
+        preScannedEntityIds: preScannedIds
+    };
+}
+
+/** Runs Call 1 (`Archivist (1/2)`) then Call 2 (`Archivist (2/2)`) sequentially over the shared KV prefix. */
+export async function extractPostSceneMemoryDeltas(args: {
+    ctx: PipelineRuntimeContext;
+    storyState: PipelineStory;
+    memory: UnifiedStoryMemory;
+    scene: Record<string, unknown>;
+    proseText: string;
+    activeCast: ActiveCastMember[];
+    sceneCoord: string;
+    effectiveStoryDay: number;
+    isContinuous: boolean;
+    settingId: string | null;
+}): Promise<PostSceneExtractionResult> {
+    const { ctx, storyState } = args;
+    const { frozenPrefix, preScannedEntityIds } = buildPostSceneFrozenPrefix(args);
+    const longformAddendum = formatLongformContinuityAddendum(storyState as Partial<Story>).trim();
+
+    const call1Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneNarrativeTask}${
+        longformAddendum ? `\n\n${longformAddendum}` : ''
+    }`;
+    const call2Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneWorldTask}`;
+
+    let narrative: PostSceneNarrativePayload | null = null;
+    try {
+        const raw1 = await ctx.callAI(
+            call1Prompt,
+            PROMPTS.postSceneMemorySystem,
+            false,
+            'Archivist (1/2)',
+            'review'
+        );
+        narrative = parseArchivistJson<PostSceneNarrativePayload>(raw1);
+    } catch (err) {
+        console.warn('[postSceneExtraction] Call 1 (narrative) failed:', err);
+    }
+
+    let world: PostSceneWorldPayload | null = null;
+    try {
+        const raw2 = await ctx.callAI(
+            call2Prompt,
+            PROMPTS.postSceneMemorySystem,
+            false,
+            'Archivist (2/2)',
+            'review'
+        );
+        world = parseArchivistJson<PostSceneWorldPayload>(raw2);
+    } catch (err) {
+        console.warn('[postSceneExtraction] Call 2 (world) failed:', err);
+    }
+
+    return {
+        narrative,
+        world,
+        frozenPrefix,
+        call1Prompt,
+        call2Prompt,
+        preScannedEntityIds
+    };
+}

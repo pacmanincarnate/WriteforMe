@@ -3,7 +3,10 @@
  */
 
 
+import { POST_SCENE_MEMORY_PROMPTS } from './postSceneMemoryPrompts';
+
 export const CONTINUITY_PROMPTS = {
+    ...POST_SCENE_MEMORY_PROMPTS,
     castEventsDigestAgent: `You are the Character Record Keeper. You keep one character's standing record of what has happened to them in the novel so far, so the record stays short however long the book runs.
 
 <record_guidelines>

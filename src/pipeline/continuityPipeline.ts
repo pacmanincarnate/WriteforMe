@@ -16,6 +16,7 @@ export {
     type RepairBannedEntitiesResult
 } from './continuityBannedEntityRepair';
 export { runArchivistForScene } from './continuityArchivist';
+export { runPostSceneMemoryUpdate } from './postSceneCommit';
 export {
     computeSpawnedCharacterVoiceSeed,
     generateCharacterProfile,

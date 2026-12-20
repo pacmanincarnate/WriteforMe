@@ -1,0 +1,214 @@
+/**
+ * @module pipeline/postSceneCanonGate
+ * Autonomous Canon Conflict Gate + entity reference resolver for post-scene commit.
+ * Enforces secret scrubbing, exact / >=0.96 cosine dedup, 0.80–0.95 (or Jaccard >=0.72)
+ * LLM collision classification, inviolable `user_canon`, and incremental embedding sync.
+ */
+
+import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import { textTellsSecret } from '@/domain/continuity';
+import { followMergedEntityId } from '@/domain/memory';
+import { PROMPTS } from '@/prompts';
+import {
+    formatCanonForEmbedding,
+    syncCanonEmbeddings,
+    type CanonVectorMeta
+} from '@/services/rag';
+import type { CanonEntry, UnifiedStoryMemory } from '@/types';
+import { asString, type PipelineRuntimeContext } from './context';
+import { parseArchivistJson, type PostSceneWorldPayload } from './postSceneExtraction';
+
+/** Computes token Jaccard overlap for fallback collision detection when embeddings are inactive. */
+export function jaccardOverlap(a: string, b: string): number {
+    const tok = (s: string) =>
+        new Set(
+            s
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 3)
+        );
+    const sa = tok(a);
+    const sb = tok(b);
+    if (sa.size === 0 || sb.size === 0) return 0;
+    let shared = 0;
+    for (const w of sa) {
+        if (sb.has(w)) shared++;
+    }
+    return shared / (sa.size + sb.size - shared);
+}
+
+/** Resolves a `temp_id`, canonical entity ID, name, or alias through `merged_into_id`. */
+export function resolveEntityRef(
+    memory: UnifiedStoryMemory,
+    rawId: string | null | undefined,
+    tempIdMap: ReadonlyMap<string, string>
+): string | null {
+    const raw = String(rawId || '').trim();
+    if (!raw) return null;
+    if (tempIdMap.has(raw)) return followMergedEntityId(memory, tempIdMap.get(raw)!);
+    if (memory.entities[raw]) return followMergedEntityId(memory, raw);
+    const lower = raw.toLowerCase();
+    const byName = Object.values(memory.entities).find(
+        (e) =>
+            !e.merged_into_id &&
+            (e.canonical_name.toLowerCase() === lower ||
+                e.aliases.some((a) => a.toLowerCase() === lower))
+    );
+    return byName ? followMergedEntityId(memory, byName.id) : null;
+}
+
+/** Filters, deduplicates, classifies, and commits emergent prose-derived canon entries. */
+export async function applyCanonConflictGate(args: {
+    ctx: PipelineRuntimeContext;
+    storyId: string;
+    memory: UnifiedStoryMemory;
+    candidates: NonNullable<PostSceneWorldPayload['emergent_canon']>;
+    tempIdMap: ReadonlyMap<string, string>;
+    sceneCoord: string;
+    unrevealedSecrets: ReadonlyArray<{ truth?: string; title?: string }>;
+    castNames: readonly string[];
+}): Promise<void> {
+    const { ctx, storyId, memory, candidates, tempIdMap, sceneCoord, unrevealedSecrets, castNames } = args;
+    const embedder = ctx.getEmbeddingService?.() ?? null;
+    const vectorStore = ctx.getVectorStore?.() ?? null;
+    const useEmbeddings = Boolean(storyId && embedder?.isConfigured() && vectorStore);
+
+    for (const cand of candidates.slice(0, MEMORY_LIMITS.maxEmergentCanonPerScene)) {
+        const statement = asString(cand.statement).trim();
+        if (statement.length < 8) continue;
+        const topic = asString(cand.topic).trim();
+        const combined = topic ? `${topic}: ${statement}` : statement;
+
+        if (unrevealedSecrets.some((sec) => sec.truth && textTellsSecret(combined, sec.truth, castNames))) {
+            continue;
+        }
+
+        const resolvedIds = (cand.entity_ids || [])
+            .map((raw) => resolveEntityRef(memory, raw, tempIdMap))
+            .filter((id): id is string => Boolean(id));
+        const entityIds = resolvedIds.length > 0 ? Array.from(new Set(resolvedIds)) : [WORLD_SINGLETON_ID];
+
+        const activeEntries = memory.canon_entries.filter((c) => c.status === 'active');
+        const activeById = new Map(activeEntries.map((c) => [c.id, c]));
+        const normStmt = statement.toLowerCase().replace(/\s+/g, ' ');
+
+        const exactDup = activeEntries.find(
+            (e) => e.statement.toLowerCase().replace(/\s+/g, ' ') === normStmt
+        );
+        if (exactDup) {
+            exactDup.salience = Math.min(1, (exactDup.salience || 0.5) + 0.05);
+            continue;
+        }
+
+        let match: CanonEntry | null = null;
+        let matchScore = 0;
+
+        if (useEmbeddings && embedder && vectorStore) {
+            try {
+                const probeText = formatCanonForEmbedding(
+                    { category: cand.category || 'general', entity_ids: entityIds, topic, statement },
+                    memory.entities
+                );
+                const vec = await embedder.getEmbedding(probeText, 'document');
+                if (vec && vec.length > 0) {
+                    const top = await vectorStore.search<CanonVectorMeta>(
+                        vec,
+                        3,
+                        MEMORY_LIMITS.canonCollisionCosineLow,
+                        (meta) => meta?.kind === 'canon' && activeById.has(meta.canonId),
+                        storyId
+                    );
+                    if (top[0]) {
+                        match = activeById.get(top[0].metadata.canonId) || null;
+                        matchScore = top[0].score;
+                    }
+                }
+            } catch (err) {
+                console.warn('[postSceneCanonGate] Canon similarity probe skipped:', err);
+            }
+        } else {
+            for (const existing of activeEntries) {
+                const ov = jaccardOverlap(statement, existing.statement);
+                if (ov >= 0.72 && ov > matchScore) {
+                    match = existing;
+                    matchScore = ov;
+                }
+            }
+        }
+
+        if (match && useEmbeddings && matchScore >= MEMORY_LIMITS.canonDuplicateCosine) {
+            match.salience = Math.min(1, (match.salience || 0.5) + 0.05);
+            continue;
+        }
+
+        let parentCanonId: string | null = null;
+        let finalStatement = statement;
+
+        if (match) {
+            let verdict: 'DUPLICATE' | 'REFINEMENT' | 'CONTRADICTION' = 'DUPLICATE';
+            let mergedStmt: string | undefined;
+            try {
+                const gatePrompt = `<existing_canon authority="${match.authority}">\n${match.topic ? `${match.topic}: ` : ''}${match.statement}\n</existing_canon>\n<candidate_canon>\n${combined}\n</candidate_canon>`;
+                const raw = await ctx.callAI(
+                    gatePrompt,
+                    PROMPTS.canonCollisionClassifier,
+                    false,
+                    'Archivist Canon Gate',
+                    'review'
+                );
+                const parsed = parseArchivistJson<{ classification?: string; merged_statement?: string }>(raw);
+                const cls = String(parsed?.classification || '').toUpperCase();
+                if (cls === 'REFINEMENT' || cls === 'CONTRADICTION' || cls === 'DUPLICATE') {
+                    verdict = cls;
+                    mergedStmt = asString(parsed?.merged_statement).trim() || undefined;
+                }
+            } catch (err) {
+                console.warn('[postSceneCanonGate] Canon gate classifier failed, dropping ambiguous candidate:', err);
+                continue;
+            }
+
+            if (verdict === 'DUPLICATE') {
+                match.salience = Math.min(1, (match.salience || 0.5) + 0.05);
+                continue;
+            }
+            if (verdict === 'CONTRADICTION') {
+                console.warn(
+                    `[postSceneCanonGate] Rejected contradicting emergent canon against "${match.topic || match.id}": ${statement}`
+                );
+                ctx.showToast?.(`Canon conflict rejected against "${match.topic || 'existing canon'}".`, 'warning');
+                continue;
+            }
+            // REFINEMENT: user_canon is strictly inviolable; prose_derived gets superseded cleanly.
+            parentCanonId = match.id;
+            if (match.authority === 'prose_derived') {
+                match.status = 'superseded';
+                if (mergedStmt) finalStatement = mergedStmt;
+            }
+        }
+
+        const entryId = `canon_sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        memory.canon_entries.push({
+            id: entryId,
+            ...(topic ? { topic } : {}),
+            statement: finalStatement,
+            entity_ids: entityIds,
+            category: asString(cand.category) || 'general',
+            scope: cand.scope || 'global',
+            authority: 'prose_derived',
+            salience: 0.55,
+            created_coord: sceneCoord,
+            valid_from_coord: sceneCoord,
+            parent_canon_id: parentCanonId,
+            status: 'active',
+            ...(cand.quote_evidence ? { quote_evidence: cand.quote_evidence.trim() } : {})
+        });
+    }
+
+    if (useEmbeddings && embedder && vectorStore) {
+        try {
+            await syncCanonEmbeddings(storyId, memory.canon_entries, memory.entities, embedder, vectorStore);
+        } catch (err) {
+            console.warn('[postSceneCanonGate] Post-scene canon embedding sync skipped:', err);
+        }
+    }
+}

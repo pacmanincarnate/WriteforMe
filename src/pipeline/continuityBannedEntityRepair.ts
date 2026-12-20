@@ -42,7 +42,11 @@ export function cascadeStringFields(
         return obj;
     }
     if (Array.isArray(obj)) {
-        return obj.map((item) => cascadeStringFields(item, renameMap, replaceFn));
+        return obj.map((item) =>
+            typeof item === 'string'
+                ? replaceFn(item, renameMap)
+                : cascadeStringFields(item, renameMap, replaceFn)
+        );
     }
     const copy: Record<string, unknown> = {};
     const record = obj as Record<string, unknown>;

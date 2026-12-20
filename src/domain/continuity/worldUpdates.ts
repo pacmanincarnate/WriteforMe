@@ -7,13 +7,17 @@
 import { rollbackCastTimelineToCoord, type CastTimelineStoryState } from '@/domain/cast';
 import { parseSceneCoordinates, type ContinuityStoryState } from './ledger';
 import { syncWorldUpdateCast } from './worldUpdateCastSync';
-import { syncWorldUpdateLore, syncWorldUpdateRelationships } from './worldUpdateLoreRels';
+import { syncWorldUpdateLore } from './worldUpdateLoreRels';
+import { syncWorldUpdateRelationships } from './worldUpdateRelationships';
 import { syncWorldUpdateLedger } from './worldUpdateLedgerSync';
 import { syncWorldUpdateCharacterStates } from './worldUpdateStates';
 import type { WorldUpdatesPayload, WorldUpdateStoryState } from './worldUpdateTypes';
 
 export * from './worldUpdateTypes';
 export { areNearDuplicateLedgerKeys } from './worldUpdateLedgerSync';
+export { syncWorldUpdateCast } from './worldUpdateCastSync';
+export { syncWorldUpdateCharacterStates } from './worldUpdateStates';
+export { syncWorldUpdateRelationships } from './worldUpdateRelationships';
 
 /** Applies post-scene Archivist world updates immutably onto a story snapshot. */
 export function applyWorldUpdates<TStory extends WorldUpdateStoryState>(

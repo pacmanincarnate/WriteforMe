@@ -165,21 +165,21 @@ describe('Pipeline data capture, persistence, and downstream handoff invariants'
             getEnableReview: () => false,
             getFeedbackLedger: () => ({}),
             setFeedbackLedger: () => {},
-            callAI: vi.fn(async (prompt: string) => {
-                if (prompt.includes('BEGIN EXTRACTING SCENE ARCHIVE FACTS')) {
+            callAI: vi.fn(async (prompt: string, _sys?: string, _schema?: boolean, label?: string) => {
+                if (label === 'Archivist (1/2)' || prompt.includes('BEGIN EXTRACTING SCENE ARCHIVE FACTS')) {
                     return JSON.stringify({
                         scene_synopsis: 'Mara Vance confronted Corso at the pier and seized the ledger.',
                         scene_importance: 7,
                         cast_updates: [],
                         new_characters: [],
-                        lore_updates: [{ topic: 'Rule: Pier Curfew', detail: 'Gates lock at midnight.' }],
-                        continuity_facts: [],
-                        resolved_facts: [],
-                        relationship_updates: [],
                         character_state_updates: [],
+                        relationship_updates: [],
                         epistemic_transitions: [],
                         open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Ledger seized.' }]
                     });
+                }
+                if (label === 'Archivist (2/2)') {
+                    return JSON.stringify({ continuity_handoff: [], emergent_canon: [] });
                 }
                 return '<response><compressed_sequence_summary>Mara seized the ledger at the pier.</compressed_sequence_summary></response>';
             })

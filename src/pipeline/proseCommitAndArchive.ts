@@ -36,7 +36,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { runArchivistForScene } from './continuityPipeline';
+import { runPostSceneMemoryUpdate } from './continuityPipeline';
 import { syncStorySoFarAfterScene } from './storySoFar';
 
 export async function commitAndArchiveSceneProse(args: {
@@ -178,7 +178,7 @@ export async function commitAndArchiveSceneProse(args: {
         };
     });
 
-    let archivedStory = await runArchivistForScene(ctx, preArchivistStory, seq, s);
+    let archivedStory = await runPostSceneMemoryUpdate(ctx, preArchivistStory, seq, s);
 
     if (isFullCastStory(archivedStory) && finalProseText) {
         archivedStory = ensureAudioDramaVoicesRegistered(
@@ -347,6 +347,7 @@ export async function commitAndArchiveSceneProse(args: {
                 ...asRecord(prev.relationships),
                 ...asRecord(archivedStory.relationships)
             },
+            ...(archivedStory.memory !== undefined ? { memory: archivedStory.memory } : {}),
             continuity_ledger: archivedStory.continuity_ledger || prev.continuity_ledger || [],
             epistemic_graph: archivedStory.epistemic_graph || prev.epistemic_graph,
             secret_vault: (() => {
