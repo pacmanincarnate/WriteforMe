@@ -71,7 +71,7 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
         isAuditioningVoice, stopAllAudioPlayback, testAuditionCharacterVoice
     } = props.audioDomain;
     const {
-        executeSingleHarnessTransaction, handleAutopilot, handleBuildWorld, handleImport, ingestLore, initStory,
+        executeSingleHarnessTransaction, handleAutopilot, handleBuildWorld, handleImport, initStory,
         rebuildRagIndex, revertAllHarnessTransactions, revertHarnessTransaction, runAutonomousEditorialHarness,
         syncStoryCanon
     } = props.orchestrationDomain;
@@ -174,7 +174,6 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     handlePostGenLoreImport={handlePostGenLoreImport}
                     handleLorebookImport={handleLorebookImport}
                     buildWorld={handleBuildWorld}
-                    ingestLore={ingestLore}
                     syncStoryCanon={syncStoryCanon}
                     handleDeleteLore={handleDeleteLore}
                     openEditModal={openEditModal}

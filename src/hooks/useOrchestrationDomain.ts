@@ -10,14 +10,11 @@
 
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBoundary';
-import { applyWorldUpdates } from '@/domain/continuity';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandidatePlaceNames } from '@/domain/slop';
 import type { PipelineRuntimeContext } from '@/pipeline';
 import {
-    distillLore as orchestrateDistillLore, ingestLore as orchestrateIngestLore,
-    ingestLoreBatch as orchestrateIngestLoreBatch,
-    triggerLoreExtraction as orchestrateTriggerLoreExtraction, handleWorldUpdates as orchestrateHandleWorldUpdates,
+    distillLore as orchestrateDistillLore,
     retroactivelyInjectClue as orchestrateRetroactivelyInjectClue, generateCharacterProfile as orchestrateGenerateCharacterProfile,
     runAgentWithEscalation as orchestrateRunAgentWithEscalation, initStory as orchestrateInitStory,
     startNextBook as orchestrateStartNextBook, generateStoryArc as orchestrateGenerateStoryArc,
@@ -81,7 +78,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     const {
         apiProvider, enableReview, enableStylePolish, enableAudioDramaDirectionPass,
         callAI, ragStatusRef, setRagStatus, isRebuildingRagRef, setIsRebuildingRag,
-        vectorStore, graphManager, embeddingService, ragIndexRevision,
+        vectorStore, embeddingService, ragIndexRevision,
         apiKey, openRouterKey, nanoGptKey, anthropicKey, koboldUrl, basaltUrl, codexUrl, claudeUrl, openRouterMaxTokens,
         directiveInput, directivePlan, setDirectivePlan, setDirectivePlanHistory,
         isPlanningDirective, setIsPlanningDirective, setDirectivePlanPhase,
@@ -91,8 +88,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         verifyDirectiveEdits, editorialScopeSceneId, editorialUseDeepLLM,
         enableEditorialHarnessAutopilot, setIsRunningEditorialHarness,
         setEditorialHarnessPhase, setEditorialHarnessProgress,
-        getModelSettingsSnapshot, getEffectiveModelConfig, embeddingProvider,
-        retrieveContext
+        getModelSettingsSnapshot, getEffectiveModelConfig, embeddingProvider
     } = params.pipelineDomain;
     const {
         slopConfig, bannedPhrases, enableNarrativeLenses,
@@ -168,14 +164,11 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         logPipelineValidation,
         logPipelineError,
         getVectorStore: () => vectorStore.current,
-        getGraphManager: () => graphManager.current,
         getEmbeddingService: () => embeddingService.current,
         getRagIndexRevision: () => ragIndexRevision.current,
         bumpRagIndexRevision: () => { ragIndexRevision.current += 1; return ragIndexRevision.current; },
         getLoreImportVersion: () => loreImportVersionRef.current,
-        retrieveContext: (...args: Parameters<typeof retrieveContext>) => retrieveContext(...args),
         callAI: (...args) => callAI(...args),
-        applyWorldUpdates: typeof applyWorldUpdates === 'function' ? applyWorldUpdates : undefined,
         auditEntityNamesAndPlaces,
         applyCascadingNameReplacements,
         extractCandidatePlaceNames,
@@ -324,12 +317,6 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     const fillEmptyScenes = () => orchestrateFillEmptyScenes(getPipelineCtx());
     const generateActsAndSequences = (currentStory: CtxArgs<typeof orchestrateGenerateActsAndSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateActsAndSequences>[1] = false) => orchestrateGenerateActsAndSequences(getPipelineCtx(), currentStory, isAutopilot);
 
-    // Single Item Ingest with Redundancy Check (3-Tier Lore Merger - A4)
-    const ingestLore = (item: CtxArgs<typeof orchestrateIngestLore>[0], rebuild: CtxArgs<typeof orchestrateIngestLore>[1] = null) => orchestrateIngestLore(getPipelineCtx(), item, rebuild);
-
-    // Batch Ingest (for Init or Import)
-    const ingestLoreBatch = (loreList: CtxArgs<typeof orchestrateIngestLoreBatch>[0], options: CtxArgs<typeof orchestrateIngestLoreBatch>[1] = {}) => orchestrateIngestLoreBatch(getPipelineCtx(), loreList, options);
-
     const syncStoryCanon = async (targetStory: Story = storyRef.current || story, opts: { clearStory?: boolean; compilePrimer?: boolean } = {}) => {
         const sid = String(targetStory?.id || '');
         const mem = targetStory?.memory as UnifiedStoryMemory | undefined;
@@ -360,16 +347,6 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     };
     useLocalEmbeddingReindex(() => void syncStoryCanon(storyRef.current || story), embeddingProvider === 'llamacpp');
 
-    // ============================================================================
-    // TIER 6.5: LORE EXTRACTION AGENT
-    // Associated Prompt: PROMPTS.loreExtraction
-    // ============================================================================
-    const triggerLoreExtraction = (payload: CtxArgs<typeof orchestrateTriggerLoreExtraction>[0], activeActNum: CtxArgs<typeof orchestrateTriggerLoreExtraction>[1] = 1, activeSceneNum: CtxArgs<typeof orchestrateTriggerLoreExtraction>[2] = 1) => orchestrateTriggerLoreExtraction(getPipelineCtx(), payload, activeActNum, activeSceneNum);
-
-    const handleWorldUpdates = (updates: CtxArgs<typeof orchestrateHandleWorldUpdates>[0], activeActNum: CtxArgs<typeof orchestrateHandleWorldUpdates>[1] = 1, activeSceneNum: CtxArgs<typeof orchestrateHandleWorldUpdates>[2] = 1, targetStory: CtxArgs<typeof orchestrateHandleWorldUpdates>[3] = null, sceneObj: CtxArgs<typeof orchestrateHandleWorldUpdates>[4] = null) => orchestrateHandleWorldUpdates(getPipelineCtx(), updates, activeActNum, activeSceneNum, targetStory, sceneObj);
-    publishAppGlobal('handleWorldUpdates', handleWorldUpdates);
-    publishAppGlobal('applyWorldUpdates', applyWorldUpdates);
-
     // Stage reset and factory reset (Phase 6E-3).
     const { handleResetStoryStage, handleDeleteStory } = useStoryReset({
         story: storyFor<ResetStory>(story), storyRef: storyRefFor<ResetStory>(storyRef), setStory: setStoryFor<(next: ResetStory) => unknown>(setStory), setActiveStoryId, requestConfirm, showToast,
@@ -377,7 +354,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         setLoadedImages: handOff(setLoadedImages), setFeedbackLedger: handOff(setFeedbackLedger),
         setSelectedAct, setSelectedSequence, setSelectedScene, setActiveActTab, setCollapsedActs,
         view, viewRef, setView,
-        graphManager: handOff(graphManager), vectorStore, embeddingService, ingestLoreBatch: handOff(ingestLoreBatch),
+        vectorStore, embeddingService,
         refreshLibrary, setLibraryStories, setLibraryCovers, clearSetupDraft
     });
     publishAppGlobal('handleResetStoryStage', handleResetStoryStage);
@@ -425,7 +402,6 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     publishAppGlobal('generateActsAndSequences', generateActsAndSequences);
     publishAppGlobal('generateCharacterProfile', generateCharacterProfile);
     publishAppGlobal('generateScenes', generateScenes);
-    publishAppGlobal('triggerLoreExtraction', triggerLoreExtraction);
 
     const handleAutopilot = (options: CtxArgs<typeof orchestrateHandleAutopilot>[0] = {}) => orchestrateHandleAutopilot(getPipelineCtx(), options);
 
@@ -459,8 +435,8 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         handleRewritePassage, handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
         runAutonomousEditorialHarness, executeSingleHarnessTransaction, revertHarnessTransaction,
         revertAllHarnessTransactions, runAgentWithEscalation, initStory, startNextBook,
-        generateStoryArc, fillEmptyScenes, generateActsAndSequences, ingestLore, ingestLoreBatch,
-        syncStoryCanon, rebuildRagIndex, triggerLoreExtraction, handleWorldUpdates, handleResetStoryStage,
+        generateStoryArc, fillEmptyScenes, generateActsAndSequences,
+        syncStoryCanon, rebuildRagIndex, handleResetStoryStage,
         handleDeleteStory, handleExport, handleExportAudioDramaTxt, handleExportEpub,
         handleExportMarkdown, handleExportPdf, handleImport, generateCharacterProfile,
         handleCascadeSceneToProse, rebuildStorySoFar, generateSequences, generateScenes,

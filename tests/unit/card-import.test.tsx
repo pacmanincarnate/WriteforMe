@@ -253,7 +253,7 @@ describe('in the app', () => {
     it('adds a lorebook to the story lore and indexes it', async () => {
         type TestStory = { id?: string; lore?: unknown[] };
         const toasts: Array<[string, string | undefined]> = [];
-        const ingests: unknown[][] = [];
+        const synced: unknown[] = [];
         const box: { story: TestStory } = { story: { lore: [{ topic: 'existing' }] } };
         let latest: UseLoreImportResult | null = null;
         function Probe(): null {
@@ -266,9 +266,8 @@ describe('in the app', () => {
                 showToast: (m, v) => toasts.push([m, v]),
                 setLoading: () => {},
                 setLoadingStep: () => {},
-                ingestLoreBatch: async (lore) => {
-                    ingests.push(lore);
-                    return null;
+                syncStoryCanon: async (s) => {
+                    synced.push(s);
                 }
             });
             return null;
@@ -281,7 +280,7 @@ describe('in the app', () => {
         await act(async () => {
             await api.handleLorebookImport(jsonFile('ilse.json', V2));
         });
-        expect(ingests[0]).toHaveLength(2);
+        expect(synced).toHaveLength(1);
         const mem = (box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
         expect(mem?.canon_entries.map((c) => c.topic)).toEqual([
             'existing',

@@ -9,7 +9,7 @@ import { extractReviewStatus, type ExtractedReviewStatus } from '@/domain/valida
 import { PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
 import { asString, type PipelineRuntimeContext, type PipelineStory } from './context';
-import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
+import { clearFeedbackForTier } from './escalationAcceptance';
 import type { EscalationCharacterBrief } from './escalationTypes';
 
 export async function runReviewerAttempt(args: {
@@ -45,8 +45,6 @@ export async function runReviewerAttempt(args: {
         reviewerSystemPrompt,
         currentStory,
         enableNarrativeLenses,
-        activeActNum,
-        activeSceneNum,
         spawnBriefs
     } = args;
     ctx.setLoadingStep(`Reviewing ${tierName}${chunkPrefix} output (Attempt ${attempt}/3)...`);
@@ -113,7 +111,6 @@ export async function runReviewerAttempt(args: {
             }
         );
         clearFeedbackForTier(ctx, tierName);
-        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
         return { accepted: true };
     }
 
@@ -140,7 +137,6 @@ export async function runReviewerAttempt(args: {
     if (reviewFlagOnly) {
         ctx.showToast(`${tierName} review flagged ${reasons.length || 1} issue(s). Accepted as written.`, 'warning');
         clearFeedbackForTier(ctx, tierName);
-        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
         return { accepted: true };
     }
 

@@ -317,7 +317,6 @@ describe('Phase 5D: Extracted core Studio views', () => {
                 isRebuildingRag={false}
                 rebuildRagIndex={rebuildRagIndex}
                 handlePostGenLoreImport={vi.fn()}
-                ingestLore={vi.fn()}
                 handleDeleteLore={vi.fn()}
                 openEditModal={vi.fn()}
                 openFormModal={vi.fn()}

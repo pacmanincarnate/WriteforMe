@@ -47,8 +47,6 @@ export interface UseLoreImportParams<TStory extends LoreStory = LoreStory> {
     showToast: (message: string, variant?: ToastVariant) => void;
     setLoading: (loading: boolean) => void;
     setLoadingStep: (step: string) => void;
-    /** Indexes lore into vector memory; returns the processed list (may be empty). */
-    ingestLoreBatch?: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown[] | null | undefined>;
     /** Incrementally syncs per-story canon embeddings & auto-primer after import. */
     syncStoryCanon?: (story: TStory) => Promise<unknown>;
 }
@@ -94,7 +92,6 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
     showToast,
     setLoading,
     setLoadingStep,
-    ingestLoreBatch,
     syncStoryCanon
 }: UseLoreImportParams<TStory>): UseLoreImportResult {
     const [importedLoreFiles, setImportedLoreFiles] = useState<ImportedLoreFile[]>(readStoredDraft);
@@ -267,8 +264,6 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
 
             if (syncStoryCanon && savedUpdated) {
                 await syncStoryCanon(savedUpdated);
-            } else if (ingestLoreBatch) {
-                await ingestLoreBatch(newChunks, { clearExisting: false, fingerprintProcessed: false });
             }
 
             showToast(
@@ -337,8 +332,6 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
             });
             if (syncStoryCanon && savedUpdated) {
                 await syncStoryCanon(savedUpdated);
-            } else if (ingestLoreBatch) {
-                await ingestLoreBatch(items, { clearExisting: false, fingerprintProcessed: false });
             }
             const left = book.skipped > 0 ? ` ${book.skipped} switched-off or empty ${book.skipped === 1 ? 'entry was' : 'entries were'} left out.` : '';
             showToast(

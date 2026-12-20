@@ -138,7 +138,7 @@ export function buildDirectiveStructureOverview(
                         }))
                 ];
             }
-            return story.continuity_ledger || [];
+            return [];
         })(),
         cascade_scene_changes: cascadeSceneChanges,
         acts: asArray<Record<string, unknown>>(story.acts).map((act, actIdx) => {

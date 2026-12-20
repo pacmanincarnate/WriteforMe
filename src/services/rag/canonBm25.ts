@@ -121,17 +121,31 @@ export function searchCanonBm25(
     return scored.slice(0, options.limit ?? 8);
 }
 
+export interface SearchLoreLexicalOptions<T = Record<string, unknown>> {
+    limit?: number;
+    threshold?: number;
+    filterFn?: ((item: T) => boolean) | null;
+}
+
 /**
  * Calibrated fixed-BM25 lexical search compatible with `sceneRecall.ts` and `window.searchLoreLexical`.
+ * Accepts either a numeric limit (plus threshold) or an options object `{ limit, threshold, filterFn }`.
  * Uses monotonic saturation `bm25 / (bm25 + 4)` instead of dividing by batch `maxScore`.
  */
 export function searchLoreLexicalFixed<T extends Record<string, unknown>>(
     query: string,
     items: readonly T[],
-    limit = 5,
-    threshold = 0.05
+    optionsOrLimit: number | SearchLoreLexicalOptions<T> = 5,
+    thresholdArg = 0.05
 ): Array<{ id: string; text: string; metadata: T; score: number }> {
-    const entries: CanonEntry[] = items.map((item, idx) => {
+    const opts: SearchLoreLexicalOptions<T> =
+        typeof optionsOrLimit === 'object' && optionsOrLimit !== null
+            ? optionsOrLimit
+            : { limit: optionsOrLimit, threshold: thresholdArg };
+    const limit = typeof opts.limit === 'number' ? opts.limit : 5;
+    const threshold = typeof opts.threshold === 'number' ? opts.threshold : 0.05;
+    const filteredItems = opts.filterFn ? items.filter((item) => opts.filterFn!(item)) : items;
+    const entries: CanonEntry[] = filteredItems.map((item, idx) => {
         const topic = String(item.topic || item.title || '').trim();
         const statement = String(item.detail || item.content || item.text || '').trim();
         return {
@@ -148,13 +162,13 @@ export function searchLoreLexicalFixed<T extends Record<string, unknown>>(
         };
     });
     const hits = searchCanonBm25(query, entries, {}, {
-        minBm25Score: 0.6,
+        minBm25Score: threshold === 0 ? 0.0001 : 0.6,
         limit: Math.max(1, limit)
     });
     return hits
         .map((h) => {
             const idx = Number(h.entry.id);
-            const rawItem = items[idx];
+            const rawItem = filteredItems[idx];
             const score = h.bm25Score / (h.bm25Score + 4);
             return {
                 id: String((rawItem as { id?: unknown }).id || `lexical_${idx}`),

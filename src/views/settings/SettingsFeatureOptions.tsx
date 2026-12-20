@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { ChoiceBar, Switch } from '@/components/common';
-import { AUTO_APPROVE_LORE_LABEL, VIEW_LABELS } from '@/config';
+import { VIEW_LABELS } from '@/config';
 import { CHARACTER_LINES_CHOICES, isCharacterLinesMode } from '@/domain/cast';
 import { CHECK_MODE_CHOICES, type CheckMode } from '@/domain/checks/checkMode';
 import { useFeatureOptionsStore, type FeatureOptions } from '@/stores';
@@ -48,12 +48,6 @@ const CHECKS: Array<{ key: OptionOfType<CheckMode>; title: string; help: Record<
 
 /** `inverted`: the switch shows on when the stored option is off. */
 const TOGGLES: Array<{ key: OptionOfType<boolean>; title: string; help: string; inverted?: boolean }> = [
-    {
-        key: 'reviewNewLore',
-        inverted: true,
-        title: AUTO_APPROVE_LORE_LABEL,
-        help: 'While writing, the model picks up new world facts. With this on, they go straight into the story\u2019s lore. With it off, each one waits on the World page until you approve or dismiss it, and is not used in later scenes while it waits.'
-    },
     {
         key: 'bookendsOutline',
         title: 'Bookends Outline',

@@ -254,9 +254,6 @@ export async function generateActsAndSequences(
                         ? prev.thread_statuses
                         : actResult.parsedData.thread_statuses || [],
                 generation_ranges: parsedPacing,
-                continuity_ledger: Array.isArray(prev.continuity_ledger)
-                    ? prev.continuity_ledger
-                    : [],
                 story_so_far:
                     hasDraftedProseInStory || userEditedStorySoFar
                         ? asString(prev.story_so_far)

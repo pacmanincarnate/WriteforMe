@@ -107,7 +107,6 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
     styleAndSensoryPolish: ['Style polish', 'The polish pass over a drafted scene.'],
     surgicalProseEditor: ['Surgical editor', 'Makes targeted edits to prose without rewriting the scene.'],
     sequenceCompressorAgent: ['Sequence summary', 'Compresses a finished sequence into the running story-so-far summary.'],
-    archivist: ['Archivist', 'Records what a finished scene changed: cast, lore, knowledge.'],
     postSceneMemorySystem: ['Memory archivist system prompt', 'Shared system prompt for the two-call post-scene memory extractor.'],
     postSceneNarrativeTask: ['Memory archivist narrative pass', 'Call 1 instructions: synopsis, cast updates, relationships, character states, and epistemic beliefs.'],
     postSceneWorldTask: ['Memory archivist world pass', 'Call 2 instructions: entities, objective state slots, custody, handoff bullets, and emergent canon.'],

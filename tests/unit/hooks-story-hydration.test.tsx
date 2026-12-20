@@ -73,17 +73,21 @@ describe('story hydration (pure)', () => {
         const { story, worldPrimer, migrated } = hydrateStoredStory(stored, 'resolved');
         expect(story.id).toBe('resolved');
         expect(worldPrimer).toBe('primer');
-        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, secret_vault: [] });
+        expect((story.memory as { version: number; canon_entries: unknown[] }).version).toBe(1);
+        expect((story.memory as { canon_entries: unknown[] }).canon_entries).toHaveLength(1);
+        expect(story.continuity_ledger).toBeUndefined();
         expect((story.epistemic_graph as { propositions: unknown }).propositions).toBeDefined();
         expect((story.scenes as Record<string, Array<{ valence: number }>>)['0'][0].valence).toBe(3);
         expect(Array.isArray(migrated.lore)).toBe(true);
     });
 
-    it('keeps stored relationships and ledgers, and defaults a missing primer to null', () => {
-        const stored = { ...written('a'), relationships: { r: 1 }, continuity_ledger: [{ e: 1 }], secret_vault: 'corrupt' };
+    it('keeps stored relationships and migrates legacy ledgers into unified memory, defaulting a missing primer to null', () => {
+        const stored = { ...written('a'), relationships: { r: 1 }, continuity_ledger: [{ key: 'Gate', value: 'Locked' }], secret_vault: 'corrupt' };
         const { story, worldPrimer } = hydrateStoredStory(stored, 'a');
         expect(story.relationships).toEqual({ r: 1 });
-        expect(story.continuity_ledger).toEqual([{ e: 1 }]);
+        expect((story.memory as { pinned_flags: Array<{ statement: string }> }).pinned_flags[0]?.statement).toContain('Gate: Locked');
+        expect(story.continuity_ledger).toBeUndefined();
         expect(story.secret_vault).toEqual([]);
         expect(worldPrimer).toBeNull();
     });
@@ -98,7 +102,9 @@ describe('story hydration (pure)', () => {
 
     it('prepares a library selection without building a graph or primer', () => {
         const story = prepareLibraryStorySelection(written('a'), 'picked');
-        expect(story).toMatchObject({ id: 'picked', relationships: {}, continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ id: 'picked', relationships: {}, secret_vault: [] });
+        expect((story.memory as { version: number }).version).toBe(1);
+        expect(story.continuity_ledger).toBeUndefined();
         expect('world_primer' in story).toBe(false);
     });
 

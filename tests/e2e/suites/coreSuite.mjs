@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep, waitForAppMount } from '../lib/cdpSession.mjs';
-import { buildSeedFixtureScript, EXPECTED_PROMPT_KEYS } from '../lib/seedFixture.mjs';
+import { buildSeedFixtureScript, EXPECTED_LEGACY_PROMPT_KEYS, EXPECTED_MODERN_PROMPT_KEYS } from '../lib/seedFixture.mjs';
 import { runPersistenceEditorSuite } from './persistenceEditorSuite.mjs';
 
-export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUrl, screenshotDir, results }) {
+export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUrl, screenshotDir, results, isLegacy = false }) {
     const assert = (name, cond, detail = '') => {
         if (cond) {
             results.passed.push(name);
@@ -19,8 +19,9 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
     const mountState = await waitForAppMount(cdp, baseUrl);
     assert('App mounts into #root (>2000 bytes)', mountState.rootLen > 2000, `len=${mountState.rootLen}`);
 
+    const expectedKeys = isLegacy ? EXPECTED_LEGACY_PROMPT_KEYS : EXPECTED_MODERN_PROMPT_KEYS;
     const promptCheck = await cdp.eval(`(() => {
-        const expected = ${JSON.stringify(EXPECTED_PROMPT_KEYS)};
+        const expected = ${JSON.stringify(expectedKeys)};
         const keys = Object.keys(window.PROMPTS || {});
         const missing = expected.filter(k => !keys.includes(k));
         return { count: keys.length, missing };
@@ -267,8 +268,7 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
         const g = window.ensureEpistemicGraph(testStory);
         await window.commitEpistemicSceneDeltas(testStory, [], '1.1');
         const activeState = window.compileActiveState(testStory, testStory.scenes['0'][0], testStory.cast);
-        const ledger = window.formatContinuityLedgerForPrompt(testStory, { act: 1, scene: 1 });
-        out.gesmOk = Boolean(g && activeState && typeof ledger === 'string');
+        out.gesmOk = Boolean(g && activeState);
 
         // Validators, Surgical Edits, Length Control, Rollback
         const valRes = window.validateStructuralOutput('Act Agent', {
@@ -289,7 +289,8 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
         const scnTarget = window.computeSceneWordTarget({ book_type: 'novel', sequences: testStory.sequences, scenes: testStory.scenes }, 0, 0);
         out.lengthTargetOk = (seqPlan?.sequenceBudget > 0) && (scnTarget?.targetWords > 0);
         const rolled = window.buildRolledBackStoryState(testStory, 'acts');
-        out.rollbackOk = Array.isArray(rolled?.nextStory?.acts) && rolled.nextStory.acts.length === 0 && rolled.nextStory.lore.length === 1;
+        const keptLore = rolled?.nextStory?.memory?.canon_entries?.length ?? rolled?.nextStory?.lore?.length ?? 0;
+        out.rollbackOk = Array.isArray(rolled?.nextStory?.acts) && rolled.nextStory.acts.length === 0 && keptLore === 1;
 
         // Audio Drama & Voice Resolution
         const scriptSample = 'Narrator: The bell rang.\\nMaren: [quietly] Who lit the lamp?\\nTomas: (sighs)\\nMaren: *Never mind the tide.*';

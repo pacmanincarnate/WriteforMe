@@ -78,7 +78,6 @@ export interface LoreViewProps {
     handlePostGenLoreImport: (files: File[]) => void | Promise<void>;
     handleLorebookImport?: (file: File) => void | Promise<void>;
     buildWorld?: WorldBuilderPanelProps['buildWorld'];
-    ingestLore?: (item: LoreItemRecord) => Promise<LoreItemRecord | null | undefined>;
     syncStoryCanon?: (story: never, opts?: { clearStory?: boolean; compilePrimer?: boolean }) => Promise<unknown>;
     handleDeleteLore: (idOrIndex: number | string) => void | Promise<void>;
     openEditModal: (title: string, currentVal: string, onSave: (val: string) => void) => void;

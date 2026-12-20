@@ -4,7 +4,7 @@
  * with fallback to completed sequence scenes.
  */
 
-import type { ContinuityStoryState } from './ledger';
+import type { ContinuityStoryState } from './ledgerTypes';
 
 export interface RecentSceneMemoryEntry {
     scene_id: string;

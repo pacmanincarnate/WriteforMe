@@ -12,9 +12,9 @@ import {
 import { requiredTagsOf } from '@/prompts/overrides';
 
 describe('Prompt Registry & Protocol Builders', () => {
-    it('exports all 67 canonical prompt keys with non-empty strings', () => {
+    it('exports all 65 canonical prompt keys with non-empty strings', () => {
         const keys = Object.keys(PROMPTS);
-        expect(keys).toHaveLength(67);
+        expect(keys).toHaveLength(65);
         for (const key of keys) {
             const val = PROMPTS[key as keyof typeof PROMPTS];
             expect(typeof val).toBe('string');

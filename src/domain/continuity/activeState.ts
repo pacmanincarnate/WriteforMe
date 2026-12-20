@@ -75,18 +75,6 @@ export function compileActiveState(
         if (!nLower) return false;
         return charNames.some((cn) => cn.toLowerCase() === nLower);
     };
-    const ledgerPlaceKeys = new Set(
-        (storyState.continuity_ledger || [])
-            .filter(
-                (e) =>
-                    e &&
-                    e.status !== 'resolved' &&
-                    /^(?:place|location|setting|environment)$/i.test(String(e.category || ''))
-            )
-            .map((e) => String(e.key || e.subject || e.name || '').trim().toLowerCase())
-            .filter(Boolean)
-    );
-
     const connectedEntityNames = new Set<string>();
     Object.entries(storyState.relationships || {}).forEach(([relKey]) => {
         const parts = relKey.split('->');
@@ -103,17 +91,6 @@ export function compileActiveState(
         if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
         const topLower = l.topic.trim().toLowerCase();
         const cat = String(l.category || l.type || '').toLowerCase();
-        const isLoc =
-            topLower.includes('location') ||
-            topLower.includes('setting') ||
-            topLower.includes('place') ||
-            topLower.includes('vault') ||
-            topLower.includes('bunker') ||
-            topLower.includes('station') ||
-            topLower.includes('room') ||
-            topLower.includes('city') ||
-            cat.includes('place') ||
-            cat.includes('location');
         const isItem =
             topLower.includes('item') ||
             topLower.includes('object') ||
@@ -123,7 +100,6 @@ export function compileActiveState(
             cat.includes('object') ||
             cat.includes('item');
         if (isItem) return;
-        if (isLoc && ledgerPlaceKeys.has(topLower)) return;
         if (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) {
             connectedEntityNames.add(topLower);
         }
@@ -289,7 +265,7 @@ export function compileActiveState(
     }
     const continuityLedgerText =
         physicalLines.length > 0 ? physicalLines.join('\n') : 'No active continuity items.';
-    const continuityLedgerSnippet = `<continuity_ledger>\n${continuityLedgerText}\n</continuity_ledger>\n`;
+    const continuityLedgerSnippet = `<story_state>\n${continuityLedgerText}\n</story_state>\n`;
 
     let epistemicProjectionSnippet = '';
     let epistemicDirectivesSnippet = '';

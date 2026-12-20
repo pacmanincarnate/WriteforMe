@@ -6,7 +6,7 @@ import {
     compressCompletedSequence,
     generateBookRecap,
     runAgentWithEscalation,
-    runArchivistForScene,
+    runPostSceneMemoryUpdate,
     runSeriesArchitect,
     startNextBook,
     type CallAiFn,
@@ -60,12 +60,10 @@ function makeCtx(initial: PipelineStory, callAI: CallAiFn) {
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => 0,
         bumpRagIndexRevision: () => 1,
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI
     } as unknown as PipelineRuntimeContext;
     return { ctx, toasts, getStory: () => story };
@@ -104,24 +102,26 @@ describe('series pipeline steps', () => {
     it('keeps the continuity prompt of a standalone story free of series text', async () => {
         const callAI = vi.fn<CallAiFn>(async () => JSON.stringify({ cast_updates: [] }));
         const { ctx } = makeCtx(sceneStory, callAI);
-        await runArchivistForScene(ctx, sceneStory, 0, 0);
+        await runPostSceneMemoryUpdate(ctx, sceneStory, 0, 0);
         const prompt = String(callAI.mock.calls[0][0]);
         expect(prompt).not.toContain('series_tracking');
-        expect(prompt).toContain('</output_format_description>\n\n<current_lore_topics>');
+        expect(prompt).toContain('<scene_coord>1.1</scene_coord>');
     });
 
     it('tracks threads scene by scene and lets the model open one', async () => {
         const story: PipelineStory = { ...sceneStory, target_word_count: 80000, series: seriesHeader(), open_threads: [thread()] };
-        const callAI = vi.fn<CallAiFn>(async () =>
-            JSON.stringify({
-                cast_updates: [],
-                open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Nadia now holds the ledger.' }],
-                new_thread_candidates: [{ title: 'The dockmaster knew', promise: 'Who warned him?', kind: 'mystery' }],
-                secret_events: []
-            })
+        const callAI = vi.fn<CallAiFn>(async (_p, _s, _j, label) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({
+                      cast_updates: [],
+                      open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Nadia now holds the ledger.' }],
+                      new_thread_candidates: [{ title: 'The dockmaster knew', promise: 'Who warned him?', kind: 'mystery' }],
+                      secret_events: []
+                  })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const { ctx, toasts } = makeCtx(story, callAI);
-        const merged = await runArchivistForScene(ctx, story, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, story, 0, 0);
         expect(String(callAI.mock.calls[0][0])).toContain('<series_tracking>');
         const threads = merged.open_threads as OpenThread[];
         expect(threads.map((t) => [t.id, t.status, t.source])).toEqual([
@@ -134,11 +134,13 @@ describe('series pipeline steps', () => {
 
     it('records a contract warning when a scene closes a thread that must stay open', async () => {
         const story: PipelineStory = { ...sceneStory, series: seriesHeader(), open_threads: [thread()] };
-        const callAI = vi.fn<CallAiFn>(async () =>
-            JSON.stringify({ open_thread_updates: [{ id: 'S1', change: 'resolved', note: 'The thief confesses.' }] })
+        const callAI = vi.fn<CallAiFn>(async (_p, _s, _j, label) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({ open_thread_updates: [{ id: 'S1', change: 'resolved', note: 'The thief confesses.' }] })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const { ctx, toasts } = makeCtx(story, callAI);
-        const merged = await runArchivistForScene(ctx, story, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, story, 0, 0);
         const series = merged.series as SeriesInfo;
         expect(series.contract_violations).toHaveLength(1);
         expect(series.contract_violations?.[0]).toMatchObject({ rule: 'must_stay_open', subject: 'S1' });

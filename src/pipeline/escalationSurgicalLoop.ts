@@ -10,7 +10,7 @@ import { extractReviewStatus, parseIssuesFromReview, type ReviewIssueItem } from
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import { asRecord, asString, extractErrorMessage, type PipelineRuntimeContext, type PipelineStory } from './context';
-import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
+import { clearFeedbackForTier } from './escalationAcceptance';
 import { applySurgicalEditsWithRetry } from './surgicalPatch';
 import type { EscalationCharacterBrief, SurgicalLoopOutcome } from './escalationTypes';
 
@@ -52,8 +52,6 @@ export async function runWritingSurgicalLoop<TParsed>(args: {
         effectiveParser,
         lastGenOutput,
         lastParsedData,
-        activeActNum,
-        activeSceneNum,
         spawnBriefs
     } = args;
     let outLastGenOutput = lastGenOutput;
@@ -206,13 +204,6 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                         }
                     );
                     clearFeedbackForTier(ctx, tierName);
-                    await runPostAcceptLore(
-                        ctx,
-                        patchedOutput,
-                        activeActNum,
-                        activeSceneNum,
-                        tierName
-                    );
                     console.groupEnd();
                     console.groupEnd();
                     return { accepted: true, genOutput: patchedOutput, parsedData: innerParsed };

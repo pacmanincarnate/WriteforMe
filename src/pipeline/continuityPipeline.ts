@@ -1,7 +1,7 @@
 /**
  * @module pipeline/continuityPipeline
  * Continuity pipeline barrel: Retroactive State Injection (RSI) & secret clue
- * seeding, upstream entity name repair, Tier 6.4 Scene Archivist, and Tier 0.2
+ * seeding, upstream entity name repair, post-scene memory update, and Tier 0.2
  * Character Profile/Interview orchestration.
  */
 
@@ -15,7 +15,6 @@ export {
     type RepairBannedEntitiesParams,
     type RepairBannedEntitiesResult
 } from './continuityBannedEntityRepair';
-export { runArchivistForScene } from './continuityArchivist';
 export { runPostSceneMemoryUpdate } from './postSceneCommit';
 export {
     computeSpawnedCharacterVoiceSeed,

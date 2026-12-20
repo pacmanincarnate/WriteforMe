@@ -96,10 +96,9 @@ describe('useLoreImport', () => {
                 showToast: (m, v) => toasts.push([m, v]),
                 setLoading: (v) => loading.push(v),
                 setLoadingStep: (s) => steps.push(s),
-                ingestLoreBatch: async (lore, opts) => {
-                    ingests.push([lore, opts]);
+                syncStoryCanon: async (story) => {
+                    ingests.push([[story], { sync: true }]);
                     if (options.ingestFails) throw new Error('embeddings offline');
-                    return options.ingestResult;
                 }
             });
             return null;
@@ -193,9 +192,7 @@ describe('useLoreImport', () => {
         const event = { target: { files: [file('World Bible.docx')], value: 'x' as string | null } };
         await act(() => h.api().handlePostGenLoreImport(event));
         expect(event.target.value).toBeNull();
-        const [chunks, opts] = h.ingests[0];
-        expect(opts).toEqual({ clearExisting: false, fingerprintProcessed: false });
-        expect(chunks.length).toBeGreaterThan(0);
+        expect(h.ingests).toHaveLength(1);
         const mem = (h.box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
         expect(mem?.canon_entries[0]).toMatchObject({ topic: 'existing', authority: 'user_canon' });
         expect(mem?.canon_entries.length).toBeGreaterThan(1);

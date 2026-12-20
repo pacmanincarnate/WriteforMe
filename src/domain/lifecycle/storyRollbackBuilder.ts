@@ -158,7 +158,6 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
         story_memory: createEmptyStoryMemory(),
         memory: resetMemoryToBaseline(sourceStory.memory, preservedCast),
         editorial_harness: null,
-        continuity_ledger: [],
         user_edited: nextUserEdited,
         epistemic_graph: null
     } as TStory;

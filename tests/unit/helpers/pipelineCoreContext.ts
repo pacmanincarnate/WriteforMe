@@ -83,7 +83,6 @@ function makeTestContext(
             errors.push({ stageName, errorMsg });
         },
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -91,7 +90,6 @@ function makeTestContext(
             return ragRev;
         },
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI: callAiImpl
     };
 

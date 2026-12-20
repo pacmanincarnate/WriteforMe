@@ -325,7 +325,7 @@ ${causalEdges.map((e) => `    <CausalEdge id="${escapeHarnessXml(e.id)}" type="$
   <EntityStateRegistry>
 ${characterEntities.map((ce) => `    <CharacterEntity id="${escapeHarnessXml(ce.id)}" name="${escapeHarnessXml(ce.name)}" role="${escapeHarnessXml(ce.role)}">\n      <VoiceSignatureContract avg_turn_words="${ce.voiceSignatureContract.avg_dialogue_turn_words}" contraction_rate="${ce.voiceSignatureContract.contraction_rate}" question_ratio="${ce.voiceSignatureContract.question_ratio}" latinate_ratio="${ce.voiceSignatureContract.latinate_ratio}" />\n      <EpistemicLedger belief_count="${ce.epistemicBeliefs.length}" />\n    </CharacterEntity>`).join('\n')}
   </EntityStateRegistry>
-  <LoreAndWorldContracts lore_count="${loreContracts.length}" continuity_ledger_count="${continuityLedgerItems.length}" />
+  <LoreAndWorldContracts lore_count="${loreContracts.length}" story_state_count="${continuityLedgerItems.length}" />
   <ThematicAndMotifLedger core_thesis="${escapeHarnessXml(story?.core_thematic_argument || story?.themes || '')}" thread_count="${threadsLedger.length}" />
 </NarrativeStateGraph>`;
 

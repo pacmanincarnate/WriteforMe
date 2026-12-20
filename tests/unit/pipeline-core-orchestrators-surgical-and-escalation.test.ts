@@ -5,7 +5,7 @@ import {
     distillLore,
     repairBannedEntitiesWithAI,
     runAgentWithEscalation,
-    runArchivistForScene,
+    runPostSceneMemoryUpdate,
     type PipelineStory
 } from '@/pipeline';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
@@ -169,7 +169,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         ).toBe(true);
     });
 
-    it('runArchivistForScene merges JSON updates onto story state', async () => {
+    it('runPostSceneMemoryUpdate merges JSON updates onto story state', async () => {
         const archivistJson = JSON.stringify({
             cast_updates: [
                 {
@@ -187,7 +187,9 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
                 }
             ]
         });
-        const callAI = vi.fn(async () => archivistJson);
+        const callAI = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>
+            label === 'Archivist (1/2)' ? archivistJson : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
+        );
         const initial: PipelineStory = {
             id: 'story_arch',
             cast: [{ id: 'C1', name: 'Nadia Okafor', role: 'Protagonist', details: {} }],
@@ -202,7 +204,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         };
         const { ctx } = makeTestContext(initial, callAI);
 
-        const merged = await runArchivistForScene(ctx, initial, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, initial, 0, 0);
         const charStates = merged.character_states as Record<
             string,
             { emotional_state: string; location: string }

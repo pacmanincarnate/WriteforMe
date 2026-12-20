@@ -2,7 +2,8 @@
  * @module pipeline/worldBuilderPipeline
  * "Build a world from a pitch": three model calls, one for each part of the world, each checked
  * in code before the next is asked for. A refused part is asked for once more with its problems
- * listed. The finished world is converted to lore items, indexed via `ingestLoreBatch` (mirroring
+ * listed. The finished world is converted to typed entities and `user_canon` entries and synced
+ * via `syncCanonEmbeddings`.
  * document ingestion at story initiation), and saved on `story.generated_world` for Overview.
  */
 

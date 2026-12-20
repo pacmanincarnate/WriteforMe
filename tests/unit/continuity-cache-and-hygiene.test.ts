@@ -2,11 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-    applyWorldUpdates,
     buildScenePlannerContinuityBlock,
-    canonicalizeTrackingSlot,
-    classifyFactPersistence,
-    formatKnownCharacterBackstoryForArchivist,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { migrateStoryToSequences } from '@/domain/lifecycle';
@@ -24,24 +20,14 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
         expect(reviewReturnMatch).not.toBeNull();
     });
 
-    it('#3: Archivist lore_updates schema restricts topics to worldbuilding and excludes Character Appearance/Object', () => {
-        const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
-            'utf8'
-        );
-        expect(pipelineSrc).toContain('Worldbuilding Category ONLY');
-        expect(pipelineSrc).not.toContain(
-            'Category (e.g. History, Lore, Magic, Object, Rule, Character Appearance)'
-        );
-
-        const archivistPrompt = String((PROMPTS as Record<string, unknown>).archivist || '');
-        expect(archivistPrompt).toContain('Worldbuilding Category ONLY');
-        expect(archivistPrompt).not.toContain('character opinions/suspicions');
-        expect(archivistPrompt).not.toContain('"category": "Opinion"');
-        expect(archivistPrompt).not.toContain('"goals": "their core yearning and motivation"');
+    it('#3: Post-scene world prompt restricts emergent_canon to systemic worldbuilding and omits legacy single-call schema', () => {
+        const worldPrompt = String(PROMPTS.postSceneWorldTask || '');
+        expect(worldPrompt).toContain('emergent_canon');
+        expect(worldPrompt).toContain('ZERO DEMAND BIAS');
+        expect((PROMPTS as Record<string, unknown>).archivist).toBeUndefined();
     });
 
-    it('#4: buildScenePlannerContinuityBlock scopes continuity_ledger to sequence active cast instead of full cast', () => {
+    it('#4: buildScenePlannerContinuityBlock scopes story_state to sequence active cast instead of full cast', () => {
         const story: ContinuityStoryState = {
             cast: [
                 { id: 'c1', name: 'Maren Vance', role: 'Protagonist' },
@@ -85,9 +71,10 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
 
         expect(block).toContain('Maren carries a brass storm lantern.');
         expect(block).not.toContain('Offscreen Clara locked her vault');
+        expect(block).toContain('<story_state>');
     });
 
-    it('#6: migrateStoryToSequences migrates legacy Opinion ledger entries into epistemic_graph and prunes them from continuity_ledger', () => {
+    it('#6: migrateStoryToSequences migrates legacy Opinion ledger entries into epistemic_graph and removes legacy continuity_ledger', () => {
         const legacyStory = {
             id: 'story_opinions',
             title: 'Legacy Opinions',
@@ -114,12 +101,17 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
         };
 
         const migrated = migrateStoryToSequences(legacyStory) as Record<string, unknown>;
-        const ledger = migrated.continuity_ledger as Array<Record<string, unknown>>;
-        expect(ledger).toHaveLength(1);
-        expect(ledger[0].key).toBe('Harbor Pier 4 Gate');
+        expect(migrated.continuity_ledger).toBeUndefined();
+        const mem = migrated.memory as {
+            version: number;
+            canon_entries: Array<{ topic?: string; statement: string }>;
+        };
+        expect(mem.version).toBe(1);
         expect(
-            ledger.some((e) => String(e.category || '').toLowerCase() === 'opinion')
-        ).toBe(false);
+            mem.canon_entries.some(
+                (c) => (c.topic || '').includes('Harbor Pier 4 Gate') || c.statement.includes('east iron gate')
+            )
+        ).toBe(true);
 
         const graph = migrated.epistemic_graph as {
             propositions?: Record<string, { predicate?: string; claim_text?: string }>;
@@ -136,153 +128,5 @@ describe('Continuity cache & hygiene improvements (#1, #3, #4, #6)', () => {
                 (e) => e.proposition_id === 'prop_opinion_maren_suspicion_of_julian'
             )
         ).toBe(true);
-    });
-
-    it('#6: applyWorldUpdates drops stray Opinion continuity_facts instead of re-adding them to continuity_ledger', () => {
-        const base = {
-            cast: [{ id: 'c1', name: 'Maren Vance', role: 'Protagonist' }],
-            continuity_ledger: []
-        };
-        const updated = applyWorldUpdates(
-            base,
-            {
-                continuity_facts: [
-                    {
-                        category: 'Opinion',
-                        key: 'Maren Doubt',
-                        detail: 'Maren doubts the captain.',
-                        character: 'Maren Vance'
-                    },
-                    {
-                        category: 'Place',
-                        key: 'Pier 4',
-                        detail: 'Slippery limestone steps.'
-                    }
-                ]
-            },
-            [],
-            1,
-            '1.2'
-        );
-
-        const nextLedger = updated.continuity_ledger as Array<Record<string, unknown>>;
-        expect(nextLedger).toHaveLength(1);
-        expect(nextLedger[0].key).toBe('Pier 4');
-    });
-
-    it('#5: classifies movable Object placements as transient sequence/scene while preserving intrinsic permanent Objects', () => {
-        expect(
-            classifyFactPersistence(
-                'Object',
-                "Darren's Phone Location",
-                'Darren phone lies face down on the glass coffee table'
-            )
-        ).toBe('sequence');
-        expect(
-            classifyFactPersistence(
-                'Object',
-                'Water Glass Location',
-                'A water glass sits half-full on the counter'
-            )
-        ).toBe('scene');
-        expect(
-            classifyFactPersistence(
-                'Object',
-                'Harbor Vault Key',
-                'Heavy brass key engraved with the old breakwater crest'
-            )
-        ).toBe('permanent');
-    });
-
-    it('#5: canonicalizeTrackingSlot unifies entity-scoped object variants without false-merging distinct objects or owners', () => {
-        const slot1 = canonicalizeTrackingSlot('Object', 'Megan', "Megan's Phone Setup", 'sequence');
-        const slot2 = canonicalizeTrackingSlot('Object', 'Megan', "Megan's Smartphone Location", 'sequence');
-        const slot3 = canonicalizeTrackingSlot('Object', 'Megan', 'Megan Hidden Phone', 'sequence');
-        const darrenKeys = canonicalizeTrackingSlot('Object', 'Darren', "Darren's Keys Location", 'sequence');
-        const gretaPhone = canonicalizeTrackingSlot('Object', 'Greta', "Greta's Phone Location", 'sequence');
-
-        expect(slot1).toBe('entity:megan:slot:object:phone');
-        expect(slot2).toBe(slot1);
-        expect(slot3).toBe(slot1);
-        expect(darrenKeys).toBe('entity:darren:slot:object:keys');
-        expect(gretaPhone).toBe('entity:greta:slot:object:phone');
-        expect(darrenKeys).not.toBe(slot1);
-        expect(gretaPhone).not.toBe(slot1);
-    });
-
-    it('#5: applyWorldUpdates supersedes prior movable object slot without touching distinct objects', () => {
-        const step1 = applyWorldUpdates(
-            { cast: [{ id: 'c1', name: 'Darren', role: 'Protagonist' }], continuity_ledger: [] },
-            {
-                continuity_facts: [
-                    {
-                        category: 'Object',
-                        key: "Darren's Phone Location",
-                        detail: 'Phone sits on the glass coffee table.',
-                        character: 'Darren'
-                    },
-                    {
-                        category: 'Object',
-                        key: "Darren's Keys Location",
-                        detail: 'Keys rest in the porcelain hallway bowl.',
-                        character: 'Darren'
-                    }
-                ]
-            },
-            [],
-            1,
-            '1.2'
-        );
-        const step2 = applyWorldUpdates(
-            step1,
-            {
-                continuity_facts: [
-                    {
-                        category: 'Object',
-                        key: "Darren's Cell Phone",
-                        detail: 'Phone is charging on the nightstand.',
-                        character: 'Darren'
-                    }
-                ]
-            },
-            [],
-            1,
-            '1.3'
-        );
-
-        const ledger = step2.continuity_ledger as Array<Record<string, unknown>>;
-        const oldPhone = ledger.find((e) => e.key === "Darren's Phone Location");
-        const newPhone = ledger.find((e) => e.key === "Darren's Cell Phone");
-        const keys = ledger.find((e) => e.key === "Darren's Keys Location");
-
-        expect(oldPhone?.status).toBe('resolved');
-        expect(newPhone?.status).toBe('active');
-        expect(keys?.status).toBe('active');
-    });
-
-    it('#5: formatKnownCharacterBackstoryForArchivist formats capped active-cast history and is wired into Archivist prompts', () => {
-        const longHistory = 'Grew up repairing diving helmets on Pier Four. '.repeat(20);
-        const block = formatKnownCharacterBackstoryForArchivist(
-            [
-                { name: 'Maren Vance', details: { history: longHistory } },
-                { name: 'Julian Vale', details: { history: '' } }
-            ],
-            120
-        );
-        expect(block).toContain('<known_character_backstory>');
-        expect(block).toContain('- Maren Vance:');
-        expect(block).toContain('…');
-        expect(block).not.toContain('Julian Vale');
-        expect(formatKnownCharacterBackstoryForArchivist([{ name: 'Empty', details: {} }])).toBe('');
-
-        const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
-            'utf8'
-        );
-        expect(pipelineSrc).toContain('formatKnownCharacterBackstoryForArchivist');
-        expect(pipelineSrc).toContain('<known_character_backstory>');
-        expect(String((PROMPTS as Record<string, unknown>).archivist || '')).toContain(
-            '<known_character_backstory>'
-        );
     });
 });

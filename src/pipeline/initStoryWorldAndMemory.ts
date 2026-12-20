@@ -1,17 +1,20 @@
 /**
  * @module pipeline/initStoryWorldAndMemory
- * TIER 1.1 Story Arc seeding and final Status Quo lore ingestion, RAG fingerprint
- * persistence, and final story commit.
+ * TIER 1.1 Story Arc seeding, final Status Quo canon commitment, per-story
+ * canon embedding sync, and final story commit.
  */
 
-import { STORAGE_KEYS } from '@/config';
-import { computeLoreFingerprint } from '@/domain/lore';
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import {
+    migrateLegacyStoryToUnifiedMemory,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { applySeriesAfterArc } from './seriesPipeline';
 import { isSeriesStory, keepSeriesVaultEntries } from '@/domain/series';
 import { formOf, formatLoreForPrompt, parseStoryArcXml } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { CastMember, LoreItem, Story } from '@/types';
-import { safeLocalStorageSet } from '@/utils';
+import { syncCanonEmbeddings } from '@/services/rag';
+import type { CanonEntry, CastMember, LoreItem, Story, UnifiedStoryMemory } from '@/types';
 import {
     asArray,
     asRecord,
@@ -21,7 +24,6 @@ import {
 } from './context';
 import { buildStoryArcGeneratorPrompt, buildStoryArcReviewerPrompt } from './arcAndActs';
 import { runAgentWithEscalation } from './escalation';
-import { ingestLore } from './lorePipeline';
 import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import type { RelationshipEntry } from './initStoryConceptAudit';
 
@@ -167,7 +169,7 @@ export async function runInitStoryArc(args: {
     return { storyState: initialStoryState, storyArcGenerated };
 }
 
-/** Ingests Status Quo lore, records the RAG fingerprint, commits final story state, and notifies user. */
+/** Commits Status Quo and carried canon entries into `story.memory`, syncs per-story embeddings, and notifies user. */
 export async function finalizeInitStoryWorld(args: {
     ctx: PipelineRuntimeContext;
     activeStoryId: string;
@@ -202,36 +204,73 @@ export async function finalizeInitStoryWorld(args: {
     };
     const currentStory = ctx.getStory();
     const isActiveStoryForRag = !currentStory?.id || currentStory.id === activeStoryId;
-    const processedStatusQuo = isActiveStoryForRag
-        ? await ingestLore(ctx, statusQuoItem)
-        : statusQuoItem;
-    const finalLore = [processedStatusQuo || statusQuoItem, ...uploadedLoreChunks, ...carriedSeriesLore];
-    const embService = ctx.getEmbeddingService();
-    if (isActiveStoryForRag && embService?.isConfigured()) {
-        safeLocalStorageSet(
-            STORAGE_KEYS.ragFingerprint,
-            computeLoreFingerprint(
-                activeStoryId,
-                finalLore as LoreItem[],
-                embService.getProviderLabel()
-            )
-        );
-    }
+    const finalLore = [statusQuoItem, ...uploadedLoreChunks, ...carriedSeriesLore];
 
     const finalStory =
-        (await ctx.updateStoryById(activeStoryId, (prev) => ({
-            ...prev,
-            lore: finalLore,
-            world_primer: primer || prev.world_primer || null,
-            cast: asArray(prev.cast).length > 0 ? prev.cast : startingCast,
-            relationships:
-                Object.keys(asRecord(prev.relationships)).length > 0
-                    ? prev.relationships
-                    : relationships,
-            continuity_ledger: Array.isArray(prev.continuity_ledger)
-                ? prev.continuity_ledger
-                : []
-        }))) || initialStoryState;
+        (await ctx.updateStoryById(activeStoryId, (prev) => {
+            const prevMem =
+                (prev.memory as UnifiedStoryMemory | undefined)?.version === 1
+                    ? (JSON.parse(JSON.stringify(prev.memory)) as UnifiedStoryMemory)
+                    : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+            const seen = new Set(
+                prevMem.canon_entries.map(
+                    (c) => `${(c.topic || '').trim().toLowerCase()}::${c.statement.trim().toLowerCase()}`
+                )
+            );
+            finalLore.forEach((raw, idx) => {
+                if (!raw || typeof raw !== 'object') return;
+                const item = raw as Record<string, unknown>;
+                const topic = String(item.topic || item.title || '').trim();
+                const statement = String(item.detail || item.content || item.text || '').trim();
+                if (!topic && !statement) return;
+                const key = `${topic.toLowerCase()}::${(statement || topic).toLowerCase()}`;
+                if (seen.has(key)) return;
+                seen.add(key);
+                const isStatusQuo = topic === 'Status Quo Setting' || topic === 'World Bible Setting';
+                const entry: CanonEntry = {
+                    id:
+                        typeof item.id === 'string' && item.id.trim()
+                            ? item.id.trim()
+                            : `canon_init_${Date.now().toString(36)}_${idx}`,
+                    ...(topic ? { topic } : {}),
+                    statement: statement || topic,
+                    entity_ids: [WORLD_SINGLETON_ID],
+                    category: isStatusQuo ? 'world_rule' : String(item.category || 'general'),
+                    scope: 'global',
+                    authority: 'user_canon',
+                    salience: isStatusQuo ? 0.95 : 0.8,
+                    created_coord: '0.0',
+                    valid_from_coord: '0.0',
+                    parent_canon_id: null,
+                    status: 'active'
+                };
+                prevMem.canon_entries.push(entry);
+            });
+            return {
+                ...prev,
+                lore: finalLore,
+                memory: prevMem,
+                world_primer: primer || prev.world_primer || null,
+                cast: asArray(prev.cast).length > 0 ? prev.cast : startingCast,
+                relationships:
+                    Object.keys(asRecord(prev.relationships)).length > 0
+                        ? prev.relationships
+                        : relationships
+            };
+        })) || initialStoryState;
+
+    const embService = ctx.getEmbeddingService();
+    const vecStore = ctx.getVectorStore();
+    const finalMem = finalStory?.memory as UnifiedStoryMemory | undefined;
+    if (isActiveStoryForRag && embService?.isConfigured() && vecStore && finalMem?.version === 1) {
+        await syncCanonEmbeddings(
+            activeStoryId,
+            finalMem.canon_entries,
+            finalMem.entities,
+            embService,
+            vecStore
+        ).catch((err) => console.warn('[RAG] init canon sync warning:', err));
+    }
 
     if (finalStory?.world_primer && (!currentStory?.id || currentStory.id === activeStoryId)) {
         ctx.setWorldPrimer(asString(finalStory.world_primer));

@@ -84,7 +84,6 @@ export function hydrateStoredStory(stored: StoredStory, id: string): HydratedSto
         relationships: {},
         ...migrated,
         world_primer: worldPrimer,
-        continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),
         epistemic_graph: ensureEpistemicGraph(migrated as ContinuityStoryState),
         id
@@ -111,7 +110,6 @@ export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
         relationships: {},
         ...migrated,
         world_primer: worldPrimer,
-        continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),
         epistemic_graph: ensureEpistemicGraph((record.data || migrated) as ContinuityStoryState),
         id: record.id
@@ -133,7 +131,6 @@ export function prepareLibraryStorySelection(data: StoredStory, id: string): Sto
     const storyOut: StoredStory = {
         relationships: {},
         ...migrated,
-        continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),
         id
     };

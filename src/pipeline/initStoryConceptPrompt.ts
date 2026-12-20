@@ -4,7 +4,13 @@
  * prompt + AI call (with returning-cast series lead validation retry).
  */
 
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { buildUploadLoreChunks } from '@/domain/lore';
+import {
+    createEmptyUnifiedMemory,
+    migrateLegacyStoryToUnifiedMemory,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { formatSerialCastBlock } from '@/domain/serial';
 import { formatSeriesConceptRules, formatSeriesContext } from '@/domain/series';
 import {
@@ -18,7 +24,8 @@ import {
     storyNarration
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { Story } from '@/types';
+import { syncCanonEmbeddings } from '@/services/rag';
+import type { CanonEntry, Story, UnifiedStoryMemory } from '@/types';
 import { decodeXmlEntities, extractTag, extractTagList } from '@/utils';
 import {
     asArray,
@@ -27,7 +34,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { distillLore, ingestLoreBatch } from './lorePipeline';
+import { distillLore } from './loreDistillation';
 import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import { buildConceptNameBankBlock } from './nameBank';
 import { isSequelStory } from './storySetupBuilder';
@@ -97,28 +104,84 @@ export async function runTier01ConceptCall(args: {
             ? await distillLore(ctx, loreTextToUse, { storyId: newStoryId })
             : null;
     let indexedUploadedChunks: Array<Record<string, unknown>> = [];
+    let uploadedMemory: UnifiedStoryMemory | undefined;
     if (loreTextToUse && loreTextToUse.trim().length > 0) {
         const baselineLore = asArray<Record<string, unknown>>(baselineStory.lore);
         const rawChunks =
             baselineLore.length > 0 ? baselineLore : buildUploadLoreChunks(loreTextToUse);
-        indexedUploadedChunks = await ingestLoreBatch(ctx, rawChunks, {
-            clearExisting: true,
-            storyId: newStoryId
+        indexedUploadedChunks = rawChunks;
+        const baseMem =
+            (baselineStory.memory as UnifiedStoryMemory | undefined)?.version === 1
+                ? (JSON.parse(JSON.stringify(baselineStory.memory)) as UnifiedStoryMemory)
+                : createEmptyUnifiedMemory();
+        const existingKeys = new Set(
+            baseMem.canon_entries.map((c) => `${(c.topic || '').toLowerCase()}::${c.statement.toLowerCase()}`)
+        );
+        rawChunks.forEach((chunk, idx) => {
+            const topic = String(chunk.topic || chunk.title || '').trim();
+            const statement = String(chunk.detail || chunk.content || chunk.text || '').trim();
+            if (!statement && !topic) return;
+            const key = `${topic.toLowerCase()}::${(statement || topic).toLowerCase()}`;
+            if (existingKeys.has(key)) return;
+            existingKeys.add(key);
+            const entry: CanonEntry = {
+                id:
+                    typeof chunk.id === 'string' && chunk.id.trim()
+                        ? chunk.id.trim()
+                        : `canon_up_${Date.now().toString(36)}_${idx}`,
+                ...(topic ? { topic } : {}),
+                statement: statement || topic,
+                entity_ids: [WORLD_SINGLETON_ID],
+                category: String(chunk.category || 'general'),
+                scope: 'global',
+                authority: 'user_canon',
+                salience: 0.8,
+                created_coord: '0.0',
+                valid_from_coord: '0.0',
+                parent_canon_id: null,
+                status: 'active',
+                ...(typeof chunk.docTitle === 'string' && chunk.docTitle ? { doc_title: chunk.docTitle } : {}),
+                ...(typeof chunk.sectionTitle === 'string' && chunk.sectionTitle
+                    ? { section_title: chunk.sectionTitle }
+                    : {})
+            };
+            baseMem.canon_entries.push(entry);
         });
-        if (!indexedUploadedChunks || indexedUploadedChunks.length === 0) {
-            indexedUploadedChunks = rawChunks;
+        uploadedMemory = baseMem;
+        const embService = ctx.getEmbeddingService();
+        const vecStore = ctx.getVectorStore();
+        if (embService?.isConfigured() && vecStore) {
+            await syncCanonEmbeddings(
+                newStoryId,
+                baseMem.canon_entries,
+                baseMem.entities,
+                embService,
+                vecStore
+            ).catch((err) => console.warn('[RAG] upload canon sync warning:', err));
         }
-        await ctx.updateStoryById(newStoryId, (prev) => ({
-            ...prev,
-            world_primer: primer || prev.world_primer || null,
-            lore: indexedUploadedChunks
-        }));
+        await ctx.updateStoryById(newStoryId, (prev) => {
+            const prevMem =
+                (prev.memory as UnifiedStoryMemory | undefined)?.version === 1
+                    ? (prev.memory as UnifiedStoryMemory)
+                    : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+            const mergedIds = new Set(prevMem.canon_entries.map((c) => c.id));
+            const nextEntries = [...prevMem.canon_entries];
+            for (const c of baseMem.canon_entries) {
+                if (!mergedIds.has(c.id)) nextEntries.push(c);
+            }
+            return {
+                ...prev,
+                world_primer: primer || prev.world_primer || null,
+                lore: indexedUploadedChunks,
+                memory: { ...prevMem, canon_entries: nextEntries }
+            };
+        });
     }
     if (primer) {
         finalPrompt += `\n\n<world_primer>${primer}</world_primer>`;
         const relevantChunks = await retrievePlannerCanon(
             ctx,
-            { id: newStoryId, lore: indexedUploadedChunks },
+            { id: newStoryId, memory: uploadedMemory, lore: indexedUploadedChunks },
             `Concept: ${conceptToUse} Themes and Tone`,
             { limit: 4 }
         );

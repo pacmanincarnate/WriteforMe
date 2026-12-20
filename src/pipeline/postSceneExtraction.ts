@@ -9,7 +9,6 @@
 import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
     formatArchivistBlueprintContext,
-    formatKnownCharacterBackstoryForArchivist,
     normalizeEntityId,
     selectActivePropositionsForPrompt,
     type CastUpdateDelta,
@@ -181,6 +180,27 @@ export function preScanEntitiesForScene(
     }
 
     return Array.from(matched.values()).slice(0, MEMORY_LIMITS.maxKnownEntitiesForExtractor);
+}
+
+/** Formats capped active-cast backstory so Call 1 only appends genuinely new pre-story history. */
+function formatKnownCharacterBackstoryForArchivist(
+    activeCast: ReadonlyArray<{ name?: string; details?: { history?: string } }>,
+    maxCharsPerChar = 280
+): string {
+    const lines: string[] = [];
+    for (const member of activeCast) {
+        const name = String(member?.name || '').trim();
+        const history = String(member?.details?.history || '').trim().replace(/\s+/g, ' ');
+        if (!name || !history) continue;
+        const clipped =
+            history.length > maxCharsPerChar
+                ? `${history.slice(0, maxCharsPerChar).trimEnd()}…`
+                : history;
+        lines.push(`- ${name}: ${clipped}`);
+    }
+    return lines.length > 0
+        ? `<known_character_backstory>\n${lines.join('\n')}\n</known_character_backstory>`
+        : '';
 }
 
 /** Builds the byte-identical frozen context prefix shared by Call 1 and Call 2. */

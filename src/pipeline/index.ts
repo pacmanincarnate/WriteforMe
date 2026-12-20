@@ -5,7 +5,7 @@ export * from './context';
 export * from './surgicalPatch';
 export * from './voiceDirector';
 export * from './performanceSheetPipeline';
-export * from './lorePipeline';
+export * from './loreDistillation';
 export * from './continuityPipeline';
 export * from './escalation';
 export * from './storySoFar';

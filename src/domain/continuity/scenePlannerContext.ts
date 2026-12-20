@@ -264,9 +264,9 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
             : 'No updated character states recorded yet; baseline story bible status applies.'
     }\n</character_states>`;
 
-    const continuityLedgerXml = `<continuity_ledger>\n${
-        ledgerText || 'No active continuity ledger items yet.'
-    }\n</continuity_ledger>`;
+    const continuityLedgerXml = `<story_state>\n${
+        ledgerText || 'No active story state items yet.'
+    }\n</story_state>`;
 
     return {
         storySoFarXml,

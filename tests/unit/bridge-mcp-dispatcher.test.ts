@@ -262,9 +262,10 @@ describe('bridge dispatcher: write actions', () => {
             title: 'Second',
             relationships: {},
             graph_edges: [],
-            continuity_ledger: [],
             secret_vault: []
         });
+        expect((next as { continuity_ledger?: unknown }).continuity_ledger).toBeUndefined();
+        expect((next as { memory?: { version: number } }).memory?.version).toBe(1);
         expect(actions.setView).toHaveBeenCalledWith('dashboard');
     });
 

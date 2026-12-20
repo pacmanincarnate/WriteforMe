@@ -133,7 +133,7 @@ describe('Pipeline data capture, persistence, and downstream handoff invariants'
         expect(bridgeOut.previousSceneProseText).not.toContain('melted the original copperplate');
     });
 
-    it('preserves open_threads, series, serial, and pending_lore from Archivist on commitAndArchiveSceneProse', async () => {
+    it('preserves open_threads, series, and serial from Archivist on commitAndArchiveSceneProse', async () => {
         const saveSpy = vi.spyOn(storyStore, 'saveStory').mockResolvedValue(undefined as never);
         let state: PipelineStory = {
             id: 'commit-1',
@@ -185,9 +185,8 @@ describe('Pipeline data capture, persistence, and downstream handoff invariants'
             })
         } as unknown as PipelineRuntimeContext;
 
-        // Simulate series/serial/pending_lore returned by runArchivistForScene by attaching them on state via series.id
+        // Simulate series/serial attached on state
         state.series = { id: 'series_1', title: 'Harbor', book_number: 1, total_books: 3, previous_books: [], returning_cast: [] };
-        state.pending_lore = [{ id: 'pl_1', topic: 'Old Pending', detail: 'Pending fact', act: 1, scene: 1 }];
 
         const committed = await commitAndArchiveSceneProse({
             ctx,
@@ -217,10 +216,8 @@ describe('Pipeline data capture, persistence, and downstream handoff invariants'
         });
 
         const committedThreads = committed.open_threads as Array<{ last_note?: string }>;
-        const committedPending = committed.pending_lore as Array<unknown>;
         const committedSeries = committed.series as { book_number?: number };
         expect(committedThreads[0]?.last_note).toContain('Ledger seized.');
-        expect(committedPending.length).toBe(1);
         expect(committedSeries.book_number).toBe(1);
         saveSpy.mockRestore();
     });

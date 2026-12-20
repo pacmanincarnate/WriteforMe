@@ -4,14 +4,7 @@ import {
     isWalkOnCharacter,
     shouldIncludeCharacterInterview
 } from '@/domain/cast';
-import {
-    applyWorldUpdates,
-    areNearDuplicateLedgerKeys,
-    classifyFactPersistence,
-    formatContinuityLedgerForPrompt
-} from '@/domain/continuity';
 import { stripLeadingSceneHeader } from '@/domain/validation';
-import { runPostAcceptLore } from '@/pipeline/escalationAcceptance';
 import { executeDirectivePlan } from '@/pipeline/directiveExecutor';
 import { resolveDirectiveSceneIndex } from '@/pipeline/directiveSceneTarget';
 import { sanitizeDuplicateNeighborAddress } from '@/pipeline/initStoryConceptAudit';
@@ -249,104 +242,5 @@ describe('Workstream 5: Multi-Action Directive Indexing & Bridge Cap', () => {
         expect(bridgeGeneratorCalled).toBe(false);
         expect(bridgeRes.scenesList.length).toBe(2);
         expect(bridgeRes.scene.setting).toBe('Kitchen to Porch');
-    });
-});
-
-describe('Workstream 6: Tandem Memory, Lore Filtering & Ledger Bounds', () => {
-    it('deduplicates near-duplicate ledger keys, gates Place facts by setting, and caps scene ledger output', async () => {
-        expect(
-            areNearDuplicateLedgerKeys('Darren Desk Photo of Kayla', 'Kayla Photo at Eight on Desk', 'Darren', '')
-        ).toBe(true);
-        expect(classifyFactPersistence('Object', 'Wine Bottle', 'twenty-dollar Price Chopper bottle')).toBe('sequence');
-
-        const updated = applyWorldUpdates(
-            {
-                cast: [],
-                lore: [],
-                relationships: {},
-                continuity_ledger: [
-                    {
-                        key: 'Darren Desk Photo of Kayla',
-                        value: 'Photo of Kayla at eight on his desk.',
-                        category: 'Object',
-                        persistence: 'permanent',
-                        valid_from_sequence: 1,
-                        valid_from_scene: 1,
-                        status: 'active'
-                    }
-                ]
-            },
-            {
-                continuity_facts: [
-                    {
-                        category: 'Object',
-                        key: 'Kayla Photo at Eight on Desk',
-                        detail: 'Duplicate photo wording.',
-                        persistence: 'permanent'
-                    }
-                ]
-            },
-            [],
-            1,
-            '1.2'
-        );
-        expect(updated.continuity_ledger?.length).toBe(1);
-
-        // Location-gating & protagonist free-text protection + 24-line cap
-        const manyEntries = Array.from({ length: 30 }, (_, i) => ({
-            key: `Agreement Item ${i + 1}`,
-            value: `Darren agreed to term ${i + 1}`,
-            category: 'Agreement',
-            entity_id: 'Darren Walsh',
-            persistence: 'permanent',
-            valid_from_sequence: 1,
-            valid_from_scene: 1,
-            created_at: 1000 + i,
-            status: 'active'
-        }));
-        const formatted = formatContinuityLedgerForPrompt(
-            {
-                cast: [{ id: 'c1', name: 'Darren Walsh', role: 'Protagonist' }],
-                continuity_ledger: [
-                    {
-                        key: 'Lowell High Office Layout',
-                        value: 'Darren keeps a backwards chair in his office.',
-                        category: 'Place',
-                        persistence: 'permanent',
-                        valid_from_sequence: 1,
-                        valid_from_scene: 1,
-                        status: 'active'
-                    },
-                    {
-                        key: 'Unrelated Note Mentioning Darren',
-                        value: 'Darren drove past the canal on Tuesday.',
-                        category: 'Fact',
-                        persistence: 'permanent',
-                        valid_from_sequence: 1,
-                        valid_from_scene: 1,
-                        status: 'active'
-                    },
-                    ...manyEntries
-                ]
-            },
-            {
-                sequence: 1,
-                scene: 2,
-                sceneObj: {
-                    pov_character: 'Darren Walsh',
-                    setting: '22 Kirk Street Basement Den',
-                    characters_present: ['Darren Walsh']
-                }
-            }
-        );
-        expect(formatted).not.toContain('Lowell High Office Layout');
-        expect(formatted).not.toContain('Unrelated Note Mentioning Darren');
-        const bulletCount = formatted.split('\n').filter((l) => l.startsWith('- ')).length;
-        expect(bulletCount).toBeLessThanOrEqual(24);
-
-        // runPostAcceptLore skips Scene Agent
-        const loreCtx = makeRuntimeContext({}, vi.fn(async () => '') as never);
-        await runPostAcceptLore(loreCtx, '<scenes>...</scenes>', 1, 1, 'Scene Agent');
-        expect(loreCtx.callAI).not.toHaveBeenCalled();
     });
 });

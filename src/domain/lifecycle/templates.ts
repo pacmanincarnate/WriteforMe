@@ -35,7 +35,6 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     scenes: Record<string, unknown[]>;
     beats: Record<string, unknown[]>;
     prose: Record<string, unknown>;
-    continuity_ledger: unknown[];
     relationships: Record<string, unknown>;
     secret_vault: unknown[];
     epistemic_graph: EpistemicGraph;
@@ -76,7 +75,6 @@ export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTe
         scenes: {},
         beats: {},
         prose: {},
-        continuity_ledger: [],
         relationships: {},
         secret_vault: [],
         epistemic_graph: initEpistemicGraph(),

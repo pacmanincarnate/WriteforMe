@@ -369,8 +369,7 @@ export function validatePromptCacheOrder(promptText: unknown): PromptCacheOrderV
         '<world_primer>',
         '<lore_context>',
         '<relevant_lore>',
-        '<story_state>',
-        '<continuity_ledger>'
+        '<story_state>'
     ];
     const dynamicMarkers = [
         '<recent_review_notes>',

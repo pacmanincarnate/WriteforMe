@@ -434,7 +434,8 @@ describe('Writing Agent Prompt Invariants (Anti-Regression Firewall)', () => {
 
     it('9. ensures zero retired tool or helper identifiers remain anywhere in src/', () => {
         const retiredPattern =
-            /\b(?:evaluate_draft|commit_scene_prose|inspect_character_state|query_story_lore|inspect_previous_scene_exit|inspect_current_scene_draft|query_archivist|roll_narrative_oracle|getDynamicBannedPhrases|insertTargetWordCount|calculateTargetWordCount|DYNAMIC_STYLE_WARNINGS|NARRATIVE_MODE_SHARED_GUARDRAILS|targetPacingMode|recentProseCombined)\b/;
+            /\b(?:evaluate_draft|commit_scene_prose|inspect_character_state|query_story_lore|inspect_previous_scene_exit|inspect_current_scene_draft|query_archivist|roll_narrative_oracle|getDynamicBannedPhrases|insertTargetWordCount|calculateTargetWordCount|DYNAMIC_STYLE_WARNINGS|NARRATIVE_MODE_SHARED_GUARDRAILS|targetPacingMode|recentProseCombined|GraphManager|triggerLoreExtraction|runPostAcceptLore|runArchivistForScene|handleWorldUpdates|LoreProposalsPanel|pending_lore|reviewNewLore)\b/;
+        const legacyBoundaryFiles = new Set(['legacyMigration.ts', 'storyImport.ts', 'documentExtractorDispatch.ts']);
 
         const srcDir = path.resolve(process.cwd(), 'src');
         const walk = (dir: string): string[] => {
@@ -449,6 +450,7 @@ describe('Writing Agent Prompt Invariants (Anti-Regression Firewall)', () => {
 
         const hits: string[] = [];
         for (const file of walk(srcDir)) {
+            if (legacyBoundaryFiles.has(path.basename(file))) continue;
             const content = fs.readFileSync(file, 'utf8');
             const m = retiredPattern.exec(content);
             if (m) hits.push(`${path.relative(process.cwd(), file)}: ${m[0]}`);

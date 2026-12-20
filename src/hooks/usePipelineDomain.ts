@@ -15,11 +15,9 @@
 import { useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { handOff } from '@/compat/shellBoundary';
-import { publishAppGlobal } from '@/compat/windowBridge';
 import { clearDirectivePlanResults } from '@/domain/story';
-import { GraphManager } from '@/domain/lore';
 import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
-import { EmbeddingService, VectorStore, hybridSearchCanon, retrieveLoreContext } from '@/services/rag';
+import { EmbeddingService, VectorStore, hybridSearchCanon } from '@/services/rag';
 import { usePipelineStore, useUiStore } from '@/stores';
 import type { Story, UnifiedStoryMemory } from '@/types';
 import { useDirectivePlanEditors } from './useDirectivePlanEditors';
@@ -30,8 +28,6 @@ import { useModelCatalog } from './useModelCatalog';
 import { useRagPanelState } from './usePanelState';
 import { useRelationshipMatrix } from './useRelationshipMatrix';
 import type { UseStoryDomainResult } from './useStoryDomain';
-
-type RetrieveArgs = Parameters<typeof retrieveLoreContext>;
 
 export interface UsePipelineDomainParams {
     story: Story;
@@ -100,8 +96,6 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
     // constructed (and discarded) a fresh instance, including an IndexedDB open, per render.
     const vectorStore = useRef<VectorStore | null>(null);
     if (!vectorStore.current) vectorStore.current = new VectorStore();
-    const graphManager = useRef<GraphManager | null>(null);
-    if (!graphManager.current) graphManager.current = new GraphManager();
     const embeddingService = useRef<EmbeddingService | null>(null);
     const ragIndexRevision = useRef(0);
 
@@ -113,13 +107,6 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
     isRebuildingRagRef.current = rag.isRebuildingRag;
 
     const { ragTestQuery, setRagTestLoading, setRagTestResults } = rag;
-
-    // Build Graph on Load/Change
-    useEffect(() => {
-        if (story.lore) {
-            graphManager.current?.buildGraph(story.lore);
-        }
-    }, [story.lore]);
 
     // Instantiate/Update Embedding Service
     const { apiKey, openRouterKey, nanoGptKey, koboldUrl, basaltUrl, codexUrl, embeddingProvider } = catalog;
@@ -145,22 +132,6 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
             basaltUrl
         );
     }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, basaltUrl, codexUrl, embeddingProvider, localEmbeddingModel]);
-
-    // RAG Retrieval Engine with BM25 Lexical Fallback & Knowledge Graph Traversal (delegated to src/services/rag)
-    const retrieveContext = (query: RetrieveArgs[0], threshold: RetrieveArgs[2] = 0.5, filterFn: RetrieveArgs[3] = null, loreList: RetrieveArgs[4] = null) =>
-        retrieveLoreContext(
-            query,
-            {
-                embeddingService: embeddingService.current,
-                vectorStore: vectorStore.current,
-                graphManager: graphManager.current,
-                fallbackLoreList: (story && story.lore) || []
-            },
-            threshold,
-            filterFn,
-            loreList
-        );
-    publishAppGlobal('retrieveContext', retrieveContext);
 
     // Memory Search (RAG Inspector) Handler backed by pre-fusion hybrid canon search
     const handleRagTest = async () => {
@@ -248,12 +219,10 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
         setMatrixView,
         localEmbeddingModel,
         vectorStore,
-        graphManager,
         embeddingService,
         ragIndexRevision,
         ragStatusRef,
         isRebuildingRagRef,
-        retrieveContext,
         handleRagTest,
         restorePreviousDirectivePlan,
         handleUpdateActionField,

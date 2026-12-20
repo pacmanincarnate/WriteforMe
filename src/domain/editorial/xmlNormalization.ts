@@ -90,7 +90,6 @@ export interface EditorialStoryInput {
     prose?: Record<string, string | { final?: string; draft?: string; [key: string]: unknown }>;
     secret_vault?: Array<Record<string, unknown>>;
     lore?: Array<Record<string, unknown>>;
-    continuity_ledger?: Array<Record<string, unknown>>;
     memory?: UnifiedStoryMemory;
     threads?: Array<Record<string, unknown>>;
     epistemic_graph?: Record<string, unknown> | null;

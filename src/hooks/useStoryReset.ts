@@ -68,10 +68,8 @@ export interface UseStoryResetParams<TStory extends ResetStory = ResetStory> {
     setView: (view: string) => void;
 
     /** World-memory indexes rebuilt from the canon that survives a reset. */
-    graphManager?: MutableRefObject<{ buildGraph: (lore: unknown[]) => void } | null>;
     vectorStore?: MutableRefObject<{ clear: () => Promise<unknown>; clearStory?: (storyId: string) => Promise<unknown> } | null>;
     embeddingService?: MutableRefObject<{ isConfigured: () => boolean; getEmbedding?: unknown; getProviderLabel?: () => string } | null>;
-    ingestLoreBatch?: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown>;
 
     refreshLibrary: () => Promise<void>;
     setLibraryStories: (stories: never[]) => void;

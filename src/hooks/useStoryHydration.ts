@@ -31,7 +31,6 @@ export interface StoryHydrationLateDeps {
     setWorldPrimer: (primer: string | null) => void;
     vectorStore: MutableRefObject<unknown>;
     embeddingService: MutableRefObject<{ isConfigured: () => boolean; getProviderLabel: () => string } | null>;
-    ingestLoreBatch?: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown>;
     refreshLibrary: () => unknown;
     setView: (view: string) => void;
     view: string;
@@ -53,7 +52,6 @@ export interface UseStoryHydrationParams {
 }
 
 export const ACTIVE_STORY_STORAGE_KEY = STORAGE_KEYS.activeStoryId;
-export const RAG_FINGERPRINT_STORAGE_KEY = STORAGE_KEYS.ragFingerprint;
 
 export function useStoryHydration({
     activeStoryId,

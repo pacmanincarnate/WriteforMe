@@ -5,14 +5,13 @@ import {
     runEpistemicSleepCycle,
     type ContinuityStoryState
 } from '@/domain/continuity';
-import { runArchivistForScene } from '@/pipeline/continuityArchivist';
-import { runPostAcceptLore } from '@/pipeline/escalationAcceptance';
-import { handleWorldUpdates } from '@/pipeline/loreRagRebuild';
+import { runPostSceneMemoryUpdate } from '@/pipeline/postSceneCommit';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
+import type { UnifiedStoryMemory } from '@/types';
 
-describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Consolidated Lore', () => {
+describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Unified Canon Gate', () => {
     it('labels HOLDS_ROOT_LIE and NEEDS_TRUTH propositions with Owner-only character names in Archivist prompt', async () => {
-        let capturedPrompt = '';
+        const capturedPrompts: string[] = [];
         const graph = ensureEpistemicGraph({});
         graph.propositions = {
             prop_core_lie_alice: {
@@ -84,33 +83,42 @@ describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Consolidated Lore', 
             setStory: vi.fn((fn: (prev: Record<string, unknown>) => Record<string, unknown>) => fn(storyState)),
             setLoadingStep: vi.fn(),
             showToast: vi.fn(),
-            callAI: vi.fn(async (prompt: string) => {
-                capturedPrompt = prompt;
+            callAI: vi.fn(async (prompt: string, _sys: string, _json: boolean, label?: string) => {
+                capturedPrompts.push(prompt);
+                if (label === 'Archivist (1/2)') {
+                    return JSON.stringify({
+                        scene_synopsis: 'Alice and Bob talked.',
+                        scene_importance: 5,
+                        cast_updates: [],
+                        new_characters: [],
+                        character_state_updates: [],
+                        relationship_updates: [],
+                        epistemic_transitions: []
+                    });
+                }
                 return JSON.stringify({
-                    scene_synopsis: 'Alice and Bob talked.',
-                    scene_importance: 5,
-                    cast_updates: [],
-                    lore_updates: [],
-                    continuity_facts: [],
-                    relationship_updates: [],
-                    epistemic_transitions: []
+                    continuity_handoff: [],
+                    entity_creations: [],
+                    slot_updates: [],
+                    pinned_flag_creations: [],
+                    emergent_canon: []
                 });
             }),
-            retrieveContext: vi.fn(async () => []),
-            bumpRagIndexRevision: vi.fn(() => 1),
             getEmbeddingService: vi.fn(() => null),
+            getVectorStore: vi.fn(() => null),
             getSlopConfig: vi.fn(() => ({}))
         } as unknown as PipelineRuntimeContext;
 
-        await runArchivistForScene(ctx, storyState, 0, 0);
+        await runPostSceneMemoryUpdate(ctx, storyState, 0, 0);
 
-        expect(capturedPrompt).toContain(
+        const combined = capturedPrompts.join('\n');
+        expect(combined).toContain(
             '[Root Lie — Owner-only: Alice]: "She believes vulnerability invites betrayal." (Truth: FALSE)'
         );
-        expect(capturedPrompt).toContain(
+        expect(combined).toContain(
             '- prop_needs_truth_alice [Needs Truth — Owner-only: Alice]: "Trusting allies is worth the risk." (Truth: TRUE)'
         );
-        expect(capturedPrompt).toContain('- prop_emergent_key: "Bob hid the cellar key." (Truth: TRUE)');
+        expect(combined).toContain('- prop_emergent_key: "Bob hid the cellar key." (Truth: TRUE)');
     });
 
     it('prioritizes emergent intersections over root lies and skips already-consolidated pairs in Sleep Cycle', async () => {
@@ -222,7 +230,6 @@ describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Consolidated Lore', 
         expect(aiSpy).toHaveBeenCalledTimes(1);
         expect(graph.cascade_log[0].source_prop_ids).toEqual(['prop_emergent_old', 'prop_new']);
 
-        // Next scene with only the root-lie pair left should still run once, then skip both once consolidated
         const secondRun = await runEpistemicSleepCycle(storyState, 'alice', ['prop_new'], '1.3', aiSpy);
         expect(secondRun).not.toBeNull();
         expect(aiSpy).toHaveBeenCalledTimes(2);
@@ -232,84 +239,51 @@ describe('PR 2: Archivist Root-Lie Ownership, Sleep Cycle & Consolidated Lore', 
         expect(aiSpy).toHaveBeenCalledTimes(2);
     });
 
-    it('skips triggerLoreExtraction for Writing Agent and deduplicates Archivist lore_updates', async () => {
-        const callAI = vi.fn(async () => '<extracted_lore>NONE</extracted_lore>');
+    it('commits novel emergent_canon via runPostSceneMemoryUpdate without duplicating existing user_canon', async () => {
+        const storyState = {
+            id: 's1',
+            cast: [{ name: 'Alice' }],
+            sequences: [{ number: 1, parent_act: 1 }],
+            scenes: { '0': [{ scene_number: 1, title: 'Diner', pov_character: 'Alice', characters_present: ['Alice'] }] },
+            prose: { '0-0': { final: 'Alice waited at Ford Avenue Diner as the curfew bell rang.' } },
+            lore: [{ topic: 'Geography: Ford Avenue Diner', detail: '24-hour diner.' }]
+        };
         const ctx = {
-            getApiProvider: () => 'koboldcpp',
-            getStory: () => ({
-                status_quo: 'Small town.',
-                lore: [{ topic: 'Geography: Ford Avenue Diner', detail: '24-hour diner.' }]
-            }),
-            setStory: vi.fn((fn: (prev: Record<string, unknown>) => Record<string, unknown>) =>
-                fn({ lore: [{ topic: 'Geography: Ford Avenue Diner', detail: '24-hour diner.' }] })
-            ),
-            setRagStatus: vi.fn(),
+            getStory: () => storyState,
+            setStory: vi.fn((fn: (prev: Record<string, unknown>) => Record<string, unknown>) => fn(storyState)),
             setLoadingStep: vi.fn(),
             showToast: vi.fn(),
-            retrieveContext: vi.fn(async () => []),
-            bumpRagIndexRevision: vi.fn(() => 1),
             getEmbeddingService: vi.fn(() => null),
             getVectorStore: vi.fn(() => null),
-            callAI
+            getSlopConfig: vi.fn(() => ({})),
+            callAI: vi.fn(async (_p: string, _s: string, _j: boolean, label?: string) => {
+                if (label === 'Archivist (1/2)') {
+                    return JSON.stringify({ scene_synopsis: 'Alice waited.', scene_importance: 4 });
+                }
+                return JSON.stringify({
+                    continuity_handoff: [],
+                    emergent_canon: [
+                        {
+                            category: 'geography',
+                            topic: 'Geography: Ford Avenue Diner',
+                            statement: '24-hour diner.',
+                            scope: 'local'
+                        },
+                        {
+                            category: 'world_rule',
+                            topic: 'Rule: Curfew Bell',
+                            statement: 'Rings at 9pm across the harbor.',
+                            scope: 'global'
+                        }
+                    ]
+                });
+            })
         } as unknown as PipelineRuntimeContext;
 
-        await runPostAcceptLore(ctx, '<prose_text>Scene prose</prose_text>', 1, 1, 'Writing Agent');
-        expect(callAI).not.toHaveBeenCalled();
-
-        await runPostAcceptLore(ctx, '<sequences><sequence>...</sequence></sequences>', 1, 1, 'Sequence Agent');
-        expect(callAI).toHaveBeenCalledTimes(1);
-
-        const updated = await handleWorldUpdates(
-            ctx,
-            {
-                lore_updates: [
-                    { topic: 'Geography: Ford Avenue Diner', detail: 'Duplicate existing lore.' },
-                    { topic: 'Rule: Curfew Bell', detail: 'Rings at 9pm.' },
-                    { topic: 'Rule: The Curfew Bell', detail: 'Intra-batch near duplicate.' },
-                    { topic: 'Faction: Harbor Guild', detail: 'Controls the docks.' },
-                    { topic: 'Tradition: Lantern Walk', detail: 'Held each autumn.' },
-                    { topic: 'Magic: Salt Ward', detail: 'Third novel item.' },
-                    { topic: 'History: 1920 Flood', detail: 'Fourth novel item (should be capped).' },
-                    { topic: 'Architecture: Iron Pier', detail: 'Fifth novel item (should be capped).' }
-                ]
-            },
-            1,
-            2,
-            {
-                id: 's1',
-                lore: [{ topic: 'Geography: Ford Avenue Diner', detail: '24-hour diner.' }]
-            }
-        );
-
-        const loreTopics = ((updated?.lore as Array<{ topic?: string }>) || []).map((l) => l.topic);
-        expect(loreTopics).toEqual([
-            'Geography: Ford Avenue Diner',
-            'Rule: Curfew Bell',
-            'Faction: Harbor Guild',
-            'Tradition: Lantern Walk'
-        ]);
-
-        const intentional = await handleWorldUpdates(
-            ctx,
-            {
-                lore_updates: [
-                    {
-                        topic: 'Geography: Ford Avenue Diner',
-                        detail: 'Burned down in the riot.',
-                        is_intentional_change: true
-                    } as unknown as { topic: string; detail: string }
-                ]
-            },
-            1,
-            3,
-            {
-                id: 's1',
-                lore: [{ topic: 'Geography: Ford Avenue Diner', detail: '24-hour diner.' }]
-            }
-        );
-        const intentionalEntry = ((intentional?.lore as Array<{ topic?: string; detail?: string }>) || []).find(
-            (l) => l.topic === 'Geography: Ford Avenue Diner'
-        );
-        expect(intentionalEntry?.detail).toBe('Burned down in the riot.');
+        const updated = await runPostSceneMemoryUpdate(ctx, storyState, 0, 0);
+        const mem = updated.memory as UnifiedStoryMemory;
+        const topics = mem.canon_entries.filter((c) => c.status === 'active').map((c) => c.topic);
+        expect(topics).toContain('Geography: Ford Avenue Diner');
+        expect(topics).toContain('Rule: Curfew Bell');
     });
 });

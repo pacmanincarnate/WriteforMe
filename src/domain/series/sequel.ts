@@ -102,7 +102,7 @@ function carryMemory(
     const srcMem: UnifiedStoryMemory =
         source.memory?.version === 1
             ? (JSON.parse(JSON.stringify(source.memory)) as UnifiedStoryMemory)
-            : source.lore?.length || (Array.isArray(source.continuity_ledger) && source.continuity_ledger.length)
+            : source.lore?.length
               ? migrateLegacyStoryToUnifiedMemory({ ...source } as LegacyMigratableStory)
               : createEmptyUnifiedMemory();
 

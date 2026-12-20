@@ -1,7 +1,12 @@
 import 'fake-indexeddb/auto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyWorldUpdates, type WorldUpdateStoryState } from '@/domain/continuity';
+import {
+    syncWorldUpdateCast,
+    syncWorldUpdateCharacterStates,
+    syncWorldUpdateRelationships,
+    type WorldUpdateStoryState
+} from '@/domain/continuity';
 import {
     appendPersistedMandate,
     canonicalizeModalityHand,
@@ -101,49 +106,46 @@ describe('Phase 5B: directive helpers, world updates, and prose context', () => 
     });
 
     it('applies world updates while honoring user_edited locks and compiles 4-tier prose context', () => {
-        const updatedStory = applyWorldUpdates<WorldUpdateStoryState>(
-            {
-                cast: [
-                    {
-                        id: 'c1',
-                        name: 'Maren Vance',
-                        role: 'Lead',
-                        details: { history: 'Harbor clerk', goals: 'User locked goal', story_events: '' }
-                    }
-                ],
-                user_edited: { 'cast.0.goals': true },
-                lore: [{ topic: 'Fog Bell', detail: 'Rings at ebb tide' }],
-                continuity_ledger: [
-                    { key: 'Valence (1.1)', value: 'shift', category: 'Valence Shift' }
-                ],
-                relationships: {}
-            },
-            {
-                cast_updates: [
-                    {
-                        name: 'Maren Vance',
-                        append_history: 'Found stamped crate',
-                        update_goals: 'Overwritten goal'
-                    }
-                ],
-                new_characters: [{ name: 'Tamsin Grey', role: 'Smuggler' }],
-                relationship_updates: [
-                    { from: 'Maren Vance', to: 'Tamsin Grey', new_feeling: 'Wary', trigger: 'Ledger trade' }
-                ],
-                continuity_facts: [{ key: 'Pier Lantern', value: 'Broken glass on east post', category: 'Object' }],
-                character_state_updates: [{ name: 'Maren Vance', emotional_state: 'Alert', location: 'East Pier' }]
-            },
-            [{ topic: 'East Pier', detail: 'Abandoned timber wharf' }],
-            1,
-            '1.1'
-        );
+        const baseStory: WorldUpdateStoryState = {
+            cast: [
+                {
+                    id: 'c1',
+                    name: 'Maren Vance',
+                    role: 'Lead',
+                    details: { history: 'Harbor clerk', goals: 'User locked goal', story_events: '' }
+                }
+            ],
+            user_edited: { 'cast.0.goals': true },
+            lore: [{ topic: 'Fog Bell', detail: 'Rings at ebb tide' }],
+            relationships: {}
+        };
+        const payload = {
+            cast_updates: [
+                {
+                    name: 'Maren Vance',
+                    append_history: 'Found stamped crate',
+                    update_goals: 'Overwritten goal'
+                }
+            ],
+            new_characters: [{ name: 'Tamsin Grey', role: 'Smuggler' }],
+            relationship_updates: [
+                { from: 'Maren Vance', to: 'Tamsin Grey', new_feeling: 'Wary', trigger: 'Ledger trade' }
+            ],
+            character_state_updates: [{ name: 'Maren Vance', emotional_state: 'Alert', location: 'East Pier' }]
+        };
+        const nextCast = syncWorldUpdateCast(baseStory, payload, '1.1');
+        const updatedStory: WorldUpdateStoryState = {
+            ...baseStory,
+            cast: nextCast,
+            relationships: syncWorldUpdateRelationships(baseStory, payload.relationship_updates, nextCast, 1, '1.1'),
+            character_states: syncWorldUpdateCharacterStates(baseStory, payload, nextCast, '1.1')
+        };
 
         expect(updatedStory.cast?.[0]?.core_desire).toBeUndefined();
         expect(updatedStory.cast?.[0]?.details?.goals).toBe('User locked goal');
         expect(updatedStory.cast?.[0]?.details?.history).toContain('Found stamped crate');
         expect(updatedStory.cast).toHaveLength(2);
-        expect(updatedStory.continuity_ledger).toHaveLength(1);
-        expect(updatedStory.continuity_ledger?.[0]?.key).toBe('Pier Lantern');
+        expect(updatedStory.relationships?.['Maren Vance->Tamsin Grey']?.current).toBe('Wary');
         expect(updatedStory.character_states?.['Maren Vance']?.location).toBe('East Pier');
 
         const ctx = buildProseContext({

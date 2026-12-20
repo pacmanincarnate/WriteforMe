@@ -1,4 +1,5 @@
-export * from './ledger';
+export * from './ledgerTypes';
+export * from './ledgerCoordinates';
 export * from './epistemicGraph';
 export * from './contextBuilders';
 export * from './activeState';

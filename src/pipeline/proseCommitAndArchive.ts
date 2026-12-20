@@ -348,7 +348,6 @@ export async function commitAndArchiveSceneProse(args: {
                 ...asRecord(archivedStory.relationships)
             },
             ...(archivedStory.memory !== undefined ? { memory: archivedStory.memory } : {}),
-            continuity_ledger: archivedStory.continuity_ledger || prev.continuity_ledger || [],
             epistemic_graph: archivedStory.epistemic_graph || prev.epistemic_graph,
             secret_vault: (() => {
                 const archVault = asArray<Record<string, unknown>>(archivedStory.secret_vault);
@@ -375,10 +374,7 @@ export async function commitAndArchiveSceneProse(args: {
                 ? { open_threads: archivedStory.open_threads }
                 : {}),
             ...(archivedStory.series !== undefined ? { series: archivedStory.series } : {}),
-            ...(archivedStory.serial !== undefined ? { serial: archivedStory.serial } : {}),
-            ...(archivedStory.pending_lore !== undefined
-                ? { pending_lore: archivedStory.pending_lore }
-                : {})
+            ...(archivedStory.serial !== undefined ? { serial: archivedStory.serial } : {})
         };
     });
 

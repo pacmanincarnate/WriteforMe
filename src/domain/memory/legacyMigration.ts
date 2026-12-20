@@ -5,14 +5,19 @@
  */
 
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import { normalizeEntityId } from '@/domain/continuity/entityIds';
 import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
+import {
+    deduplicateActiveBeliefEdges,
+    initEpistemicGraph,
+    normalizeEpistemicGraphShape
+} from '@/domain/continuity/epistemicGraphUtils';
 import { formatSceneCoord, parseSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import type {
     CanonCategory,
     CanonEntry,
     CanonScope,
-    LegacyStoryFields,
     UnifiedStoryMemory
 } from '@/types/memory';
 import { resolveOrCreateEntity } from './entityCollisionGuard';
@@ -21,6 +26,12 @@ import {
     createEmptyUnifiedMemory,
     ensureCharacterRefEntity
 } from './stateStore';
+
+export interface LegacyStoryFields {
+    lore?: Array<Record<string, unknown>>;
+    continuity_ledger?: Array<Record<string, unknown>>;
+    pending_lore?: Array<Record<string, unknown>>;
+}
 
 export type LegacyMigratableStory = ContinuityStoryState &
     LegacyStoryFields & {
@@ -197,8 +208,80 @@ export function migrateLegacyStoryToUnifiedMemory(
         memory.canon_entries.push(entry);
     });
 
-    // 2. Migrate unresolved non-opinion `story.continuity_ledger` entries
+    // 2. Migrate unresolved `story.continuity_ledger` entries (opinions -> GESM, facts -> slots/flags/canon)
     const ledger = Array.isArray(story.continuity_ledger) ? story.continuity_ledger : [];
+    const opinionEntries = ledger.filter(
+        (raw) =>
+            raw &&
+            typeof raw === 'object' &&
+            (raw as Record<string, unknown>).status !== 'resolved' &&
+            !(raw as Record<string, unknown>).resolved_at_scene &&
+            String((raw as Record<string, unknown>).category || '').trim().toLowerCase() === 'opinion'
+    ) as Array<Record<string, unknown>>;
+    if (opinionEntries.length > 0) {
+        const graph = initEpistemicGraph(story);
+        const propositions = graph.propositions || {};
+        const holds = Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
+        const toId = (raw: unknown): string => normalizeEntityId(String(raw || 'entity_world'));
+        opinionEntries.forEach((entry, lIdx) => {
+            const claimText = String(entry.value ?? entry.detail ?? entry.description ?? '').trim();
+            if (!claimText) return;
+            const rawHolder =
+                entry.character ||
+                entry.entity_id ||
+                entry.from_character ||
+                castList[0]?.name ||
+                'Protagonist';
+            const holderId = toId(rawHolder);
+            const slug = String(entry.key || `op_${lIdx}`)
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_|_$/g, '')
+                .slice(0, 36);
+            const propOpId = `prop_opinion_${slug}`;
+            const parsedCoord = parseSceneCoordinates(entry.source_scene || entry, story);
+            const acquiredCoord =
+                parsedCoord && parsedCoord.sequence > 0
+                    ? formatSceneCoord(parsedCoord.sequence, parsedCoord.scene || 1)
+                    : '0.0';
+            if (!propositions[propOpId]) {
+                propositions[propOpId] = {
+                    id: propOpId,
+                    subject_id: holderId,
+                    predicate: 'HOLDS_OPINION',
+                    object_id: entry.to_character ? toId(entry.to_character) : 'entity_world',
+                    claim_text: claimText,
+                    benign_behavioral_tell: '',
+                    benign_cover_interpretation: '',
+                    objective_truth: 'UNRESOLVED',
+                    world_valid_from_scene: acquiredCoord,
+                    world_valid_to_scene: null,
+                    activation_context: ['INTERPERSONAL_CONFLICT', 'DIALOGUE'],
+                    tell_seeded_scenes: []
+                };
+            }
+            if (!holds.some((e) => e.holder_id === holderId && e.proposition_id === propOpId)) {
+                holds.push({
+                    id: `hb_opinion_${slug}_${holderId}`,
+                    holder_id: holderId,
+                    proposition_id: propOpId,
+                    stance: 'BELIEVES_TRUE',
+                    confidence: 0.8,
+                    source_type: 'INFERRED',
+                    source_agent_id: null,
+                    acquired_at_scene: acquiredCoord,
+                    invalidated_at_scene: null,
+                    emotional_charge: 0.6
+                });
+            }
+        });
+        graph.propositions = propositions;
+        graph.holds_belief_edges = holds;
+        normalizeEpistemicGraphShape(graph);
+        deduplicateActiveBeliefEdges(graph, story);
+        story.epistemic_graph = graph;
+    }
+
     ledger.forEach((raw, idx) => {
         if (!raw || typeof raw !== 'object') return;
         const entry = raw as Record<string, unknown>;
@@ -285,5 +368,7 @@ export function migrateLegacyStoryToUnifiedMemory(
     }
 
     story.memory = memory;
+    delete story.continuity_ledger;
+    delete story.pending_lore;
     return memory;
 }

@@ -132,9 +132,3 @@ export interface SlotUpdateInput {
     quote_evidence?: string;
     expires_on_break?: boolean;
 }
-
-export interface LegacyStoryFields {
-    lore?: Array<Record<string, unknown>>;
-    continuity_ledger?: Array<Record<string, unknown>>;
-    pending_lore?: Array<Record<string, unknown>>;
-}

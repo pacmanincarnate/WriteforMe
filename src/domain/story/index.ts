@@ -2,7 +2,6 @@ export * from './actPromptContext';
 export * from './audioDramaPlanning';
 export * from './sequencePromptContext';
 export * from './clues';
-export * from './loreTopics';
 export * from './secretMatching';
 export * from './entities';
 export * from './bookLengthSpecs';
