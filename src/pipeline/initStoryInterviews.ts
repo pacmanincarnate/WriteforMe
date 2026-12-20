@@ -32,7 +32,7 @@ import {
     humanizeCornerRoleLabel
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import { isLocalProvider, type CastMember, type LoreItem, type SlopConfig, type Story } from '@/types';
+import { isLocalProvider, type CastMember, type SlopConfig, type Story } from '@/types';
 import { decodeXmlEntities, extractTag } from '@/utils';
 import {
     asArray,
@@ -43,6 +43,7 @@ import {
     type PipelineStory
 } from './context';
 import { repairBannedEntitiesWithAI } from './continuityPipeline';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 
 /** Runs Tier 0.2 character interviews (sequential on local endpoints, staggered elsewhere). */
 export async function runTier02Interviews(args: {
@@ -108,11 +109,11 @@ export async function runTier02Interviews(args: {
             `Interviewing starting cast: ${char.name} (${completedInterviews}/${total} done)...`
         );
 
-        const charLoreDocs = await ctx.retrieveContext(
+        const charLoreDocs = await retrievePlannerCanon(
+            ctx,
+            { ...initialStoryState, lore: indexedUploadedChunks },
             `Character: ${char.name} (${char.role})`,
-            0.6,
-            null,
-            indexedUploadedChunks as unknown as LoreItem[]
+            { limit: 6 }
         );
         const charLoreBlocks = formatLoreForPrompt(primer, charLoreDocs);
 

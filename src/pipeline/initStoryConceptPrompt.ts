@@ -18,7 +18,7 @@ import {
     storyNarration
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { LoreItem, Story } from '@/types';
+import type { Story } from '@/types';
 import { decodeXmlEntities, extractTag, extractTagList } from '@/utils';
 import {
     asArray,
@@ -28,6 +28,7 @@ import {
     type PipelineStory
 } from './context';
 import { distillLore, ingestLoreBatch } from './lorePipeline';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import { buildConceptNameBankBlock } from './nameBank';
 import { isSequelStory } from './storySetupBuilder';
 
@@ -115,11 +116,11 @@ export async function runTier01ConceptCall(args: {
     }
     if (primer) {
         finalPrompt += `\n\n<world_primer>${primer}</world_primer>`;
-        const relevantChunks = await ctx.retrieveContext(
+        const relevantChunks = await retrievePlannerCanon(
+            ctx,
+            { id: newStoryId, lore: indexedUploadedChunks },
             `Concept: ${conceptToUse} Themes and Tone`,
-            0.6,
-            null,
-            indexedUploadedChunks as unknown as LoreItem[]
+            { limit: 4 }
         );
         if (relevantChunks.length > 0) {
             finalPrompt += `\n\n<relevant_lore>${relevantChunks.map((c) => c.text).join('\n')}</relevant_lore>`;

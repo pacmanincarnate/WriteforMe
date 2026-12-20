@@ -315,6 +315,29 @@ export function parseSceneBlueprintBlock(
         );
     }
 
+    const transitionFromPrev =
+        getFieldAny(
+            ['transition_from_prev', 'opening_bridge', 'transition_jump'],
+            ['transition from prev', 'opening bridge', 'transition']
+        ) || '';
+
+    const factRequests: Array<{ query: string; entities?: string[] }> = [];
+    const factReqBlockMatch = block.match(/<fact_requests(?:\s+[^>]*)?>([\s\S]*?)<\/fact_requests>/i);
+    if (factReqBlockMatch && factReqBlockMatch[1]) {
+        for (const reqMatch of factReqBlockMatch[1].matchAll(
+            /<request(?:\s+[^>]*)?entities=["']([^"']*)["'][^>]*>([\s\S]*?)<\/request>|<request[^>]*>([\s\S]*?)<\/request>/gi
+        )) {
+            const rawEntities = (reqMatch[1] || '').trim();
+            const qText = decodeXmlEntities((reqMatch[2] || reqMatch[3] || '').trim());
+            if (!qText) continue;
+            const entities = rawEntities
+                ? rawEntities.split(/[,;]+/).map((e) => e.trim()).filter(Boolean)
+                : undefined;
+            factRequests.push(entities && entities.length > 0 ? { query: qText, entities } : { query: qText });
+            if (factRequests.length >= 4) break;
+        }
+    }
+
     return (
         normalizeSceneBlueprint(
             {
@@ -326,6 +349,8 @@ export function parseSceneBlueprintBlock(
                 pov_character: pov,
                 setting,
                 transition_jump: transitionJump,
+                ...(transitionFromPrev ? { transition_from_prev: transitionFromPrev } : {}),
+                ...(factRequests.length > 0 ? { fact_requests: factRequests } : {}),
                 entrance_conditions: entranceConditions,
                 exit_conditions: exitConditions,
                 scene_events: sceneEvents,

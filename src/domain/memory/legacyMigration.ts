@@ -81,6 +81,39 @@ function inferLegacyEntityPrimitive(
     return 'world';
 }
 
+function resolveLegacyOwnerCharId(
+    entry: Record<string, unknown>,
+    castList: ReadonlyArray<{ id?: string; name?: string }>,
+    memory: UnifiedStoryMemory
+): string | null {
+    const candidates: string[] = [];
+    for (const raw of [entry.entity_id, entry.character, entry.owner]) {
+        if (typeof raw === 'string' && raw.trim()) candidates.push(raw.trim());
+    }
+    if (Array.isArray(entry.related_entities)) {
+        for (const raw of entry.related_entities) {
+            if (typeof raw === 'string' && raw.trim()) candidates.push(raw.trim());
+        }
+    }
+    for (const cand of candidates) {
+        const lower = cand.toLowerCase();
+        const castMatch = castList.find(
+            (m) =>
+                m &&
+                ((m.name && m.name.trim().toLowerCase() === lower) ||
+                    (m.id && m.id.trim().toLowerCase() === lower))
+        );
+        if (castMatch?.name) {
+            const ref = ensureCharacterRefEntity(memory, { id: castMatch.id, name: castMatch.name }, '0.0');
+            return ref.id;
+        }
+        if (memory.entities[cand] && memory.entities[cand].primitive === 'character_ref') {
+            return cand;
+        }
+    }
+    return null;
+}
+
 function hashStableId(prefix: string, seed: string, index: number): string {
     let h = 5381;
     for (let i = 0; i < seed.length; i++) {
@@ -201,11 +234,16 @@ export function migrateLegacyStoryToUnifiedMemory(
         }
 
         const primitive = inferLegacyEntityPrimitive(cat);
-        let entityId = WORLD_SINGLETON_ID;
+        const ownerCharId = resolveLegacyOwnerCharId(entry, castList, memory);
+        let entityId = ownerCharId || WORLD_SINGLETON_ID;
         if (primitive !== 'world' && key) {
             const res = resolveOrCreateEntity(
                 memory,
-                { primitive, canonical_name: key },
+                {
+                    primitive,
+                    canonical_name: key,
+                    ...(primitive === 'object' && ownerCharId ? { attached_to: ownerCharId } : {})
+                },
                 coord
             );
             if (res.id) entityId = res.id;

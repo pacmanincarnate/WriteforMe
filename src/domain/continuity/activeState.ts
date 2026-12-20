@@ -8,8 +8,17 @@ import type { CastMember } from '@/types';
 import { isSerializationPlaceholder, tokenMatch } from '@/utils';
 import { buildRelationshipFrictionBlock, resolveCharacter } from '@/domain/story/entities';
 import { scrubSecretFromText } from './secretScrub';
-import { formatContinuityLedgerForPrompt, formatSceneCoord, parseSceneCoordinates } from './ledger';
-import type { ContinuityStoryState } from './ledger';
+import { formatSceneCoord, parseSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
+import {
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { compileEpistemicAsymmetryAndIrony, projectFocalizedSubgraph } from './epistemicGraph';
 import { queryRecentSceneMemory } from './sceneMemoryQuery';
 
@@ -237,15 +246,49 @@ export function compileActiveState(
     }
     const characterStatesSnippet = `<verified_character_locations_and_states>\n${stateLines.length > 0 ? stateLines.join('\n') : 'No tracked character location/state snapshots recorded yet.'}\n</verified_character_locations_and_states>\n`;
 
-    let continuityLedgerText = 'No active continuity items.';
-    const formattedLedger = formatContinuityLedgerForPrompt(storyState, {
-        ...(scopeOpts || {}),
-        sceneObj: scene,
-        activeCast
+    const rawSceneNumStr = scene && scene.number ? String(scene.number).trim() : '';
+    const sceneCoord =
+        rawSceneNumStr && rawSceneNumStr.includes('.')
+            ? rawSceneNumStr
+            : formatSceneCoord(
+                  scopeOpts.sequence || 1,
+                  scopeOpts.scene || (Number(rawSceneNumStr) > 0 ? Number(rawSceneNumStr) : 1)
+              );
+    const memory =
+        storyState.memory?.version === 1
+            ? storyState.memory
+            : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
+    const parsedTrans = parseTransition(extractSceneTransitionText(scene));
+    const { effectiveStoryDay } = computeEffectiveStoryDay(
+        memory.world_clock?.story_day ?? 0,
+        parsedTrans,
+        scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
+    );
+    const resolvedEntities = resolveBlueprintEntities(memory, castPool, scene as never);
+    const pull = runDeterministicPull(memory, resolvedEntities, {
+        targetCoord: sceneCoord,
+        effectiveStoryDay,
+        isContinuous: parsedTrans.isContinuous,
+        storyState
     });
-    if (formattedLedger && String(formattedLedger).trim()) {
-        continuityLedgerText = String(formattedLedger).trim();
+    const physicalLines: string[] = [];
+    if (pull.handoffBullets.length > 0) {
+        physicalLines.push(...pull.handoffBullets.map((b) => `- [Handoff] ${maskSecretText(b)}`));
     }
+    for (const slot of pull.stateFacts) {
+        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
+        const note = slot.detail_note ? ` (${maskSecretText(slot.detail_note)})` : '';
+        physicalLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${note}`);
+    }
+    for (const { object, holderName } of pull.custodyFacts) {
+        physicalLines.push(`- ${object.canonical_name}: held/located at ${holderName}`);
+    }
+    for (const flag of pull.pinnedFlags) {
+        const entName = memory.entities[flag.entity_id]?.canonical_name || flag.entity_id;
+        physicalLines.push(`- ${entName}: ${maskSecretText(flag.statement)}`);
+    }
+    const continuityLedgerText =
+        physicalLines.length > 0 ? physicalLines.join('\n') : 'No active continuity items.';
     const continuityLedgerSnippet = `<continuity_ledger>\n${continuityLedgerText}\n</continuity_ledger>\n`;
 
     let epistemicProjectionSnippet = '';

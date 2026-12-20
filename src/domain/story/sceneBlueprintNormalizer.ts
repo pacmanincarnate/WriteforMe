@@ -403,6 +403,12 @@ export function normalizeSceneBlueprint(
         ...(sanitizedBridgeSnapshot !== undefined
             ? { bridged_to_scene_snapshot: sanitizedBridgeSnapshot }
             : {}),
+        ...(typeof restScene.transition_from_prev === 'string' && restScene.transition_from_prev.trim()
+            ? { transition_from_prev: restScene.transition_from_prev.trim() }
+            : {}),
+        ...(Array.isArray(restScene.fact_requests) && restScene.fact_requests.length > 0
+            ? { fact_requests: restScene.fact_requests as SceneBlueprint['fact_requests'] }
+            : {}),
         user_edited: Boolean(restScene.user_edited),
         is_bridge_scene: Boolean(restScene.is_bridge_scene)
     };

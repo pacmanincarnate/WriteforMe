@@ -22,6 +22,7 @@ import {
 import { buildStoryArcGeneratorPrompt, buildStoryArcReviewerPrompt } from './arcAndActs';
 import { runAgentWithEscalation } from './escalation';
 import { ingestLore } from './lorePipeline';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import type { RelationshipEntry } from './initStoryConceptAudit';
 
 /** Runs Tier 1.1 Story Arc Planner and persists arc/threads/vault (preserving series layers). */
@@ -69,11 +70,11 @@ export async function runInitStoryArc(args: {
     try {
         const pillarsBlock = `${authorialPersona ? `<synthesized_authorial_persona>\n${authorialPersona}\n</synthesized_authorial_persona>\n\n` : ''}${genreRules ? `<genre_pacing_and_dialogue_rules>\n${genreRules}\n</genre_pacing_and_dialogue_rules>\n\n` : ''}${strictAntiPatterns ? `<strict_anti_patterns>\n${strictAntiPatterns}\n</strict_anti_patterns>\n\n` : ''}`;
 
-        const arcLoreDocs = await ctx.retrieveContext(
+        const arcLoreDocs = await retrievePlannerCanon(
+            ctx,
+            { ...initialStoryState, lore: indexedUploadedChunks },
             `Story Arc Conflict Themes: ${conceptToUse}`,
-            0.6,
-            null,
-            indexedUploadedChunks as unknown as LoreItem[]
+            { limit: 6 }
         );
         const arcLoreBlocks = formatLoreForPrompt(primer, arcLoreDocs);
 
