@@ -17,6 +17,7 @@ import { extractTag, safeJsonStringify } from '@/utils';
 import { asArray, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA } from './directiveReview';
 import { runAgentWithEscalation } from './escalation';
+import { searchCanonForTool } from './sceneMemoryAssembly';
 import { auditTextAgainstContract } from './seriesPipeline';
 
 export async function runSceneDraftingStep(args: {
@@ -135,18 +136,11 @@ export async function runSceneDraftingStep(args: {
         customBannedPhrases,
         ignoreWords,
         semanticLoreSearch: async (query: string, topK = 4) => {
-            const hits = await ctx.retrieveContext(
-                query,
-                0.55,
-                (meta) =>
-                    !meta.valid_from_act ||
-                    Number(meta.valid_from_act) <= Number(sequenceData.parent_act || 1),
-                asArray(storyToUse.lore)
-            );
-            return hits.slice(0, topK).map((h) => ({
-                title: asString(h.metadata?.topic) || 'World Note',
-                content: h.text,
-                category: asString(h.metadata?.category) || undefined
+            const hits = await searchCanonForTool(ctx, storyToUse, query, topK);
+            return hits.map((h) => ({
+                title: h.topic || 'World Note',
+                content: h.detail,
+                category: h.authority
             }));
         }
     };

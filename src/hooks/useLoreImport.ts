@@ -20,9 +20,16 @@ import {
     updateImportedLoreFile,
     type ImportedLoreFile
 } from '@/domain/lore';
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { lorebookToLoreItems } from '@/domain/imports';
+import {
+    linkTextToEntityIds,
+    migrateLegacyStoryToUnifiedMemory,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { extractTextFromFile, openLorebookFile } from '@/services/documents';
 import { storyStore } from '@/services/storage';
+import type { CanonEntry, UnifiedStoryMemory } from '@/types';
 import { safeLocalStorageSet } from '@/utils';
 
 export const DRAFT_LORE_FILES_STORAGE_KEY = STORAGE_KEYS.draftLoreFiles;
@@ -30,7 +37,7 @@ export const DRAFT_LORE_FILES_STORAGE_KEY = STORAGE_KEYS.draftLoreFiles;
 const MAX_PERSISTED_DRAFT_CHARS = 1500000;
 
 type ToastVariant = 'success' | 'error' | 'info' | 'warning' | 'warn';
-type LoreStory = { id?: string; lore?: unknown[] };
+type LoreStory = { id?: string; lore?: unknown[]; memory?: UnifiedStoryMemory };
 type FileLike = File & { name?: string; size?: number };
 type FileInputEvent = { target: { files?: ArrayLike<FileLike> | null; value: string | null } };
 type FilesInput = FileInputEvent | ArrayLike<FileLike> | FileLike | null | undefined;
@@ -44,8 +51,11 @@ export interface UseLoreImportParams<TStory extends LoreStory = LoreStory> {
     showToast: (message: string, variant?: ToastVariant) => void;
     setLoading: (loading: boolean) => void;
     setLoadingStep: (step: string) => void;
-    /** Indexes lore into vector memory; returns the processed list (may be empty). */
-    ingestLoreBatch: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown[] | null | undefined>;
+    /** Incrementally syncs per-story canon embeddings & auto-primer after import. */
+    syncStoryCanon?: (
+        story: TStory,
+        opts?: { clearStory?: boolean; compilePrimer?: boolean; forcePrimerWhenEmpty?: boolean }
+    ) => Promise<unknown>;
 }
 
 export interface UseLoreImportResult {
@@ -84,13 +94,12 @@ function readStoredDraft(): ImportedLoreFile[] {
 }
 
 export function useLoreImport<TStory extends LoreStory = LoreStory>({
-    story,
     setStory,
     setWorldPrimer,
     showToast,
     setLoading,
     setLoadingStep,
-    ingestLoreBatch
+    syncStoryCanon
 }: UseLoreImportParams<TStory>): UseLoreImportResult {
     const [importedLoreFiles, setImportedLoreFiles] = useState<ImportedLoreFile[]>(readStoredDraft);
     const [importingLore, setImportingLore] = useState(false);
@@ -217,16 +226,46 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
                 return;
             }
 
-            setLoadingStep(`Indexing ${totalChunksAdded} segments into RAG vector store...`);
-            const combinedList = [...(story.lore || []), ...newChunks];
-            const processedList = await ingestLoreBatch(combinedList, {
-                clearExisting: true,
-                fingerprintProcessed: true
+            const stamp = Date.now().toString(36);
+            const newEntries: CanonEntry[] = newChunks.map((raw, idx) => {
+                const c = (raw || {}) as Record<string, unknown>;
+                const topic = String(c.topic || c.title || `Imported Segment ${idx + 1}`).trim();
+                const statement = String(c.detail || c.text || c.content || '').trim();
+                return {
+                    id: `canon_imp_${stamp}_${idx}`,
+                    topic,
+                    statement: statement || topic,
+                    entity_ids: [WORLD_SINGLETON_ID],
+                    category: 'general',
+                    scope: 'global',
+                    authority: 'user_canon',
+                    salience: 0.75,
+                    created_coord: '0.0',
+                    valid_from_coord: '0.0',
+                    parent_canon_id: null,
+                    status: 'active',
+                    ...(typeof c.docTitle === 'string' && c.docTitle ? { doc_title: c.docTitle } : {}),
+                    ...(typeof c.sectionTitle === 'string' && c.sectionTitle ? { section_title: c.sectionTitle } : {})
+                };
             });
 
-            const finalLore = processedList && processedList.length > 0 ? processedList : combinedList;
+            let savedUpdated: TStory | null = null;
             setStory((prev) => {
-                const updated = { ...prev, lore: finalLore };
+                const rawMem = prev.memory as UnifiedStoryMemory | undefined;
+                const baseMem: UnifiedStoryMemory =
+                    rawMem?.version === 1
+                        ? rawMem
+                        : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+                const linkedEntries = newEntries.map((entry) => ({
+                    ...entry,
+                    entity_ids: linkTextToEntityIds(baseMem, `${entry.topic || ''} ${entry.statement}`)
+                }));
+                const nextMem: UnifiedStoryMemory = {
+                    ...baseMem,
+                    canon_entries: [...baseMem.canon_entries, ...linkedEntries]
+                };
+                const updated = { ...prev, memory: nextMem } as TStory;
+                savedUpdated = updated;
                 if (updated.id) {
                     storyStore
                         .saveStory(updated.id, updated as Record<string, unknown>)
@@ -235,8 +274,12 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
                 return updated;
             });
 
+            if (syncStoryCanon && savedUpdated) {
+                await syncStoryCanon(savedUpdated, { compilePrimer: true, forcePrimerWhenEmpty: true });
+            }
+
             showToast(
-                `Successfully ingested ${files.length} document${files.length === 1 ? '' : 's'} (${totalChunksAdded} RAG segments) into World Lore!`,
+                `Successfully ingested ${files.length} document${files.length === 1 ? '' : 's'} (${totalChunksAdded} segments) into World & Archives!`,
                 'success'
             );
         } catch (err) {
@@ -259,15 +302,44 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
                 showToast(`"${book.name}" has no entries that are switched on and have text.`, 'warn');
                 return;
             }
-            setLoadingStep(`Indexing ${items.length} lorebook entries into RAG vector store...`);
-            const combinedList = [...(story.lore || []), ...items];
-            const processedList = await ingestLoreBatch(combinedList, {
-                clearExisting: true,
-                fingerprintProcessed: true
+            const stamp = Date.now().toString(36);
+            const newEntries: CanonEntry[] = items.map((raw, idx) => {
+                const c = (raw || {}) as Record<string, unknown>;
+                const topic = String(c.topic || c.title || `Lorebook Entry ${idx + 1}`).trim();
+                const statement = String(c.detail || c.text || c.content || '').trim();
+                return {
+                    id: `canon_lb_${stamp}_${idx}`,
+                    topic,
+                    statement: statement || topic,
+                    entity_ids: [WORLD_SINGLETON_ID],
+                    category: 'general',
+                    scope: 'global',
+                    authority: 'user_canon',
+                    salience: 0.78,
+                    created_coord: '0.0',
+                    valid_from_coord: '0.0',
+                    parent_canon_id: null,
+                    status: 'active',
+                    doc_title: book.name
+                };
             });
-            const finalLore = processedList && processedList.length > 0 ? processedList : combinedList;
+            let savedUpdated: TStory | null = null;
             setStory((prev) => {
-                const updated = { ...prev, lore: finalLore };
+                const rawMem = prev.memory as UnifiedStoryMemory | undefined;
+                const baseMem: UnifiedStoryMemory =
+                    rawMem?.version === 1
+                        ? rawMem
+                        : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+                const linkedEntries = newEntries.map((entry) => ({
+                    ...entry,
+                    entity_ids: linkTextToEntityIds(baseMem, `${entry.topic || ''} ${entry.statement}`)
+                }));
+                const nextMem: UnifiedStoryMemory = {
+                    ...baseMem,
+                    canon_entries: [...baseMem.canon_entries, ...linkedEntries]
+                };
+                const updated = { ...prev, memory: nextMem } as TStory;
+                savedUpdated = updated;
                 if (updated.id) {
                     storyStore
                         .saveStory(updated.id, updated as Record<string, unknown>)
@@ -275,6 +347,9 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
                 }
                 return updated;
             });
+            if (syncStoryCanon && savedUpdated) {
+                await syncStoryCanon(savedUpdated, { compilePrimer: true, forcePrimerWhenEmpty: true });
+            }
             const left = book.skipped > 0 ? ` ${book.skipped} switched-off or empty ${book.skipped === 1 ? 'entry was' : 'entries were'} left out.` : '';
             showToast(
                 `Imported ${items.length} ${items.length === 1 ? 'entry' : 'entries'} from "${book.name}" (${book.format}).${left}`,

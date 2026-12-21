@@ -26,8 +26,6 @@ export interface FeatureOptions {
     deadCharacterCheck: CheckMode;
     /** Reviewers report what they find and repair nothing. Only read while Pipeline Review Agents is on. */
     reviewFlagOnly: boolean;
-    /** Hold lore the model adds by itself for the author to approve, instead of adding it at once. */
-    reviewNewLore: boolean;
     /** Ask the main characters in a scene for their own lines before it is written: 'off', 'key' or 'all'. */
     characterLines: CharacterLinesMode;
     /** Outline the next story from its ends inward instead of front to back. See `docs/BOOKENDS.md`. */
@@ -45,7 +43,6 @@ export const DEFAULT_FEATURE_OPTIONS: FeatureOptions = {
     phraseHabitWatch: 'fix',
     deadCharacterCheck: 'fix',
     reviewFlagOnly: false,
-    reviewNewLore: false,
     characterLines: 'off',
     bookendsOutline: false,
     autopilotPauseAt: 'never',

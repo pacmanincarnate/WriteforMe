@@ -3,7 +3,6 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CharacterCard, characterReaderSections } from '@/components';
-import { formatCanonicalWorldFactsForArchivist } from '@/domain/continuity';
 import { buildProseContext, sanitizeActiveCast } from '@/pipeline';
 import { makeTestStory } from './helpers/characterUtilizationFixtures';
 
@@ -87,46 +86,6 @@ describe('Task 3: details.appearance Utilization & Scrubbing', () => {
         expect(sanitizedAppearance).toContain('Wears a brass signet ring');
         expect(sanitizedAppearance).not.toContain('altered the harbor ballast ledger');
         expect(sanitizedAppearance).not.toContain('sink the rival barge');
-    });
-
-    it('3. formatCanonicalWorldFactsForArchivist() prepends [Physical Canon] appearance and deduplicates against continuity_ledger', () => {
-        const cast = [
-            {
-                id: 'c_mara',
-                name: 'Mara Vance',
-                details: {
-                    appearance: 'Salt-bleached braid and oilskin coat.'
-                }
-            },
-            {
-                id: 'c_tobias',
-                name: 'Tobias Wren',
-                details: {
-                    appearance: 'Silver pocket watch on a frayed chain.'
-                }
-            }
-        ];
-
-        const block = formatCanonicalWorldFactsForArchivist(
-            {
-                continuity_ledger: [
-                    {
-                        category: 'Appearance',
-                        key: 'Tobias Wren Appearance',
-                        value: 'Silver pocket watch on a frayed chain.',
-                        persistence: 'permanent'
-                    }
-                ]
-            },
-            cast
-        );
-
-        expect(block).toContain(
-            '- [Physical Canon] Mara Vance Appearance: Salt-bleached braid and oilskin coat.'
-        );
-        const tobiasMatches =
-            block.match(/Silver pocket watch on a frayed chain\./g) || [];
-        expect(tobiasMatches).toHaveLength(1);
     });
 
     it('4. CharacterCard renders Physical Appearance and wires onEdit("details.appearance", ...); characterReaderSections includes it in profile when non-empty', () => {

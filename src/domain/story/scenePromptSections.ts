@@ -9,7 +9,7 @@ import { ensureEpistemicGraph } from '@/domain/continuity/epistemicGraph';
 import { normalizeEntityId } from '@/domain/continuity/entityIds';
 import { selectActivePropositionsForPrompt } from '@/domain/continuity/epistemicPropositionSelection';
 import { textTellsSecret } from '@/domain/continuity/secretScrub';
-import type { ContinuityStoryState } from '@/domain/continuity/ledger';
+import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
 import { fairPlayLedgerForVaultSecret, isHiddenThisBook } from '@/domain/series';
 import type { ActSetupPayoffItem, CastMember, Story, StoryForm } from '@/types';

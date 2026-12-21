@@ -21,6 +21,7 @@ import {
     type SceneEditableStory
 } from '@/domain/story';
 import { addStoryAllowlistTerm, removeStoryAllowlistTerm } from '@/domain/slop';
+import { cloneUnifiedMemory, shiftMemoryCoordsAfterSceneDelete } from '@/domain/memory';
 import { storyStore as defaultStoryStore } from '@/services/storage';
 
 export type EditorStory = SceneEditableStory & { id?: string; slop_allowlist?: unknown };
@@ -78,8 +79,8 @@ export interface UseStoryEditorsResult<TStory extends EditorStory = EditorStory>
     /** Lets the slop audit ignore a term in this story only. */
     handleAddStoryAllowlistItem: (term: unknown) => void;
     handleRemoveStoryAllowlistItem: (term: unknown) => void;
-    /** Asks for confirmation, then removes the lore item at `index` from world memory. */
-    handleDeleteLore: (index: number) => void;
+    /** Removes a canon entry by ID or legacy lore item by numeric index. */
+    handleDeleteLore: (idOrIndex: number | string) => void;
 }
 
 export function useStoryEditors<TStory extends EditorStory = EditorStory>({
@@ -186,7 +187,20 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
             confirmLabel: 'Delete Scene',
             danger: true,
             onConfirm: () => {
-                setStory((prev) => removeSceneAt(prev, sIdx, sceneIdx));
+                setStory((prev) => {
+                    const next = removeSceneAt(prev, sIdx, sceneIdx);
+                    const rawMem = (prev as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                    if (rawMem?.version !== 1) return next;
+                    const cloned = {
+                        ...next,
+                        memory: cloneUnifiedMemory(rawMem),
+                        epistemic_graph: (prev as { epistemic_graph?: Record<string, unknown> | null }).epistemic_graph
+                            ? JSON.parse(JSON.stringify((prev as { epistemic_graph?: Record<string, unknown> | null }).epistemic_graph))
+                            : null
+                    };
+                    shiftMemoryCoordsAfterSceneDelete(cloned as never, sIdx, sceneIdx);
+                    return cloned;
+                });
                 showToast(`Deleted Scene "${label}"`);
             }
         });
@@ -276,15 +290,31 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
         });
     };
 
-    const handleDeleteLore = (index: number): void => {
+    const handleDeleteLore = (idOrIndex: number | string): void => {
         requestConfirm({
-            title: 'Delete Lore Item?',
-            message: 'Are you sure you want to delete this lore item from world memory?',
-            confirmLabel: 'Delete Lore',
+            title: 'Delete Canon Entry?',
+            message: 'Are you sure you want to delete this entry from World & Archives?',
+            confirmLabel: 'Delete Entry',
             danger: true,
             onConfirm: () => {
-                setStory((prev) => removeLoreAt(prev as TStory & { lore?: unknown[] }, index));
-                showToast('Lore item deleted.', 'info');
+                if (typeof idOrIndex === 'string') {
+                    setStory((prev) => {
+                        const mem = (prev as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                        if (!mem || mem.version !== 1) return prev;
+                        const updated = {
+                            ...prev,
+                            memory: {
+                                ...mem,
+                                canon_entries: mem.canon_entries.filter((c) => c.id !== idOrIndex)
+                            }
+                        };
+                        persist(updated, 'Failed saving canon deletion:');
+                        return updated;
+                    });
+                } else {
+                    setStory((prev) => removeLoreAt(prev as TStory & { lore?: unknown[] }, idOrIndex));
+                }
+                showToast('Entry deleted.', 'info');
             }
         });
     };

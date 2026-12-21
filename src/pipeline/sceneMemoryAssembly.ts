@@ -1,0 +1,260 @@
+/**
+ * @module pipeline/sceneMemoryAssembly
+ * Stages 1–5 zero-LLM pre-draft memory context assembler + planner-mode canon search helper.
+ * Compiles scrubbed subsections placed inside existing Tier 3 `<story_state>` and `<relevant_lore>`.
+ */
+
+import { scrubSecretFromText } from '@/domain/continuity';
+import {
+    assembleContextPacket,
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type DeterministicPullResult,
+    type LegacyMigratableStory,
+    type ResolvedSceneEntities
+} from '@/domain/memory';
+import {
+    hybridSearchCanon,
+    resolveFactRequests,
+    runKeywordFallbackSweep,
+    searchCanonForPlanner,
+    syncCanonEmbeddings
+} from '@/services/rag';
+import type { CanonEntry, CastMember, FactRequest, SceneBlueprint, UnifiedStoryMemory } from '@/types';
+import { asArray, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
+import { unrevealedSecretsAt } from './proseCastSanitization';
+
+export interface AssembledSceneMemory {
+    storyStateMemoryBlock: string;
+    relevantLoreContent: string;
+    resolvedEntities: ResolvedSceneEntities;
+    pull: DeterministicPullResult;
+    effectiveStoryDay: number;
+    isContinuous: boolean;
+}
+
+/** Ensures a read-only `UnifiedStoryMemory` snapshot without mutating unexpected legacy fixtures. */
+export function getStoryMemoryForRead(story: PipelineStory | Record<string, unknown>): UnifiedStoryMemory {
+    const existing = (story as { memory?: UnifiedStoryMemory }).memory;
+    if (existing && existing.version === 1) return existing;
+    const copy = { ...(story as Record<string, unknown>) } as LegacyMigratableStory;
+    return migrateLegacyStoryToUnifiedMemory(copy);
+}
+
+function scrubWithSecrets(
+    text: string,
+    secrets: ReadonlyArray<{ truth?: string; title?: string }>,
+    castNames: readonly string[]
+): string {
+    if (!text || secrets.length === 0) return text;
+    let out = text;
+    for (const sec of secrets) {
+        out = scrubSecretFromText(out, sec, {
+            placeholder: '[Withheld until reveal]',
+            ignoreWords: castNames
+        });
+    }
+    return out;
+}
+
+/** Orchestrates Stages 1 -> 5 pre-draft context assembly for scene drafting. */
+export async function assembleSceneMemoryContext(args: {
+    ctx: PipelineRuntimeContext;
+    story: PipelineStory;
+    scene: SceneBlueprint & Record<string, unknown>;
+    sequenceData: Record<string, unknown>;
+    previousScene?: (SceneBlueprint & Record<string, unknown>) | null;
+    seqIdx: number;
+    sceneIdx: number;
+}): Promise<AssembledSceneMemory> {
+    const { ctx, story, scene, sequenceData, previousScene, seqIdx, sceneIdx } = args;
+    const memory = getStoryMemoryForRead(story);
+    const storyId = asString(story.id);
+    const seqNum = Number(sequenceData?.number || seqIdx + 1 || 1);
+    const targetCoord = `${seqNum}.${sceneIdx + 1}`;
+    const prevCoord =
+        previousScene && typeof previousScene.number === 'string' && previousScene.number.includes('.')
+            ? previousScene.number
+            : null;
+    const cast = asArray<CastMember>(story.cast);
+    const castNames = cast.map((c) => asString(c.name)).filter(Boolean);
+
+    // Stage 1: Deterministic transition clock & continuous handoff flag
+    const transition = parseTransition(extractSceneTransitionText(scene));
+    const { effectiveStoryDay } = computeEffectiveStoryDay(
+        memory.world_clock?.story_day ?? 0,
+        transition,
+        scene.timeline_mode
+    );
+
+    // Stage 2: Deterministic graph pull
+    const prevResolved = previousScene
+        ? resolveBlueprintEntities(memory, cast, previousScene)
+        : null;
+    const resolvedEntities = resolveBlueprintEntities(memory, cast, scene, prevResolved?.settingId);
+    const pull = runDeterministicPull(memory, resolvedEntities, {
+        targetCoord,
+        effectiveStoryDay,
+        isContinuous: transition.isContinuous,
+        prevCoord,
+        storyState: story as never
+    });
+
+    const embedder = ctx.getEmbeddingService?.() ?? null;
+    const vectorStore = ctx.getVectorStore?.() ?? null;
+
+    if (storyId && embedder?.isConfigured() && vectorStore && memory.canon_entries.length > 0) {
+        try {
+            await syncCanonEmbeddings(storyId, memory.canon_entries, memory.entities, embedder, vectorStore, {
+                maxBatch: 16
+            });
+        } catch (err) {
+            console.warn('[sceneMemoryAssembly] Lazy canon embedding sync skipped:', err);
+        }
+    }
+
+    // Stage 3: Top-down blueprint `fact_requests` with Safe Miss Guard
+    const factRequests = asArray<FactRequest>(scene.fact_requests);
+    const stage3 =
+        factRequests.length > 0
+            ? await resolveFactRequests({
+                  storyId,
+                  requests: factRequests,
+                  entries: memory.canon_entries,
+                  entityMap: memory.entities,
+                  embedder,
+                  vectorStore,
+                  targetCoord,
+                  storyState: story as never,
+                  excludeIds: pull.seenCanonIds
+              })
+            : { requestedHits: [] as CanonEntry[], verifyViaToolHints: [] as string[], unestablishedSafeToInvent: [] as string[] };
+
+    const afterStage3Seen = new Set<string>([
+        ...pull.seenCanonIds,
+        ...stage3.requestedHits.map((c) => c.id)
+    ]);
+
+    // Stage 4: Strict deduplicated keyword/entity fallback sweep
+    const beatText = [
+        asString(scene.title),
+        asString(scene.objective || scene.goal),
+        asString(scene.scene_events),
+        asString(scene.setting),
+        asString(scene.staging_and_atmosphere || scene.atmospheric_overview),
+        asString(scene.immediate_friction),
+        asString(scene.turning_point || scene.the_hinge_moment)
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+    const fallbackSweepHits = await runKeywordFallbackSweep({
+        storyId,
+        beatText,
+        entries: memory.canon_entries,
+        entityMap: memory.entities,
+        embedder,
+        vectorStore,
+        targetCoord,
+        storyState: story as never,
+        excludeIds: afterStage3Seen
+    });
+
+    // Stage 5: Priority-ordered packing + secret scrubbing
+    const packet = assembleContextPacket({
+        memory,
+        pull,
+        requestedHits: stage3.requestedHits,
+        verifyViaToolHints: stage3.verifyViaToolHints,
+        unestablishedSafeToInvent: stage3.unestablishedSafeToInvent,
+        fallbackSweepHits
+    });
+
+    const unrevealed = unrevealedSecretsAt(story as never, seqNum);
+    return {
+        storyStateMemoryBlock: scrubWithSecrets(packet.storyStateBlock, unrevealed, castNames),
+        relevantLoreContent: scrubWithSecrets(packet.relevantLoreBlock, unrevealed, castNames),
+        resolvedEntities,
+        pull,
+        effectiveStoryDay,
+        isContinuous: transition.isContinuous
+    };
+}
+
+/** Planner-mode unified canon retrieval helper used across Concept, Arc, Act, Sequence, Scene, and Spawn steps. */
+export async function retrievePlannerCanon(
+    ctx: PipelineRuntimeContext,
+    story: PipelineStory | Record<string, unknown>,
+    query: string,
+    options: {
+        targetCoord?: string;
+        limit?: number;
+        excludeGlobalStatusQuo?: boolean;
+        extraFallbackEntries?: CanonEntry[];
+    } = {}
+): Promise<Array<{ id: string; topic: string; detail: string; text: string; authority: string }>> {
+    const memory = getStoryMemoryForRead(story);
+    const entries = options.extraFallbackEntries
+        ? [...memory.canon_entries, ...options.extraFallbackEntries]
+        : memory.canon_entries;
+    const storyId = asString((story as { id?: unknown }).id);
+    const embedder = ctx.getEmbeddingService?.() ?? null;
+    const vectorStore = ctx.getVectorStore?.() ?? null;
+
+    if (entries.length === 0) return [];
+
+    if (storyId && embedder?.isConfigured() && vectorStore) {
+        try {
+            await syncCanonEmbeddings(storyId, entries, memory.entities, embedder, vectorStore, {
+                maxBatch: 16
+            });
+        } catch {
+            // Fall through to BM25-only planner search
+        }
+    }
+
+    return searchCanonForPlanner({
+        storyId,
+        query,
+        entries,
+        entityMap: memory.entities,
+        embedder,
+        vectorStore,
+        targetCoord: options.targetCoord,
+        storyState: story as never,
+        limit: options.limit ?? 6,
+        excludeGlobalStatusQuo: options.excludeGlobalStatusQuo
+    });
+}
+
+/** Helper used by Author's Desk `lookup_world_bible` tool backed by `hybridSearchCanon`. */
+export async function searchCanonForTool(
+    ctx: PipelineRuntimeContext,
+    story: PipelineStory | Record<string, unknown>,
+    query: string,
+    maxResults = 4
+): Promise<Array<{ topic: string; detail: string; authority: string }>> {
+    const memory = getStoryMemoryForRead(story);
+    const storyId = asString((story as { id?: unknown }).id);
+    const res = await hybridSearchCanon({
+        storyId,
+        query,
+        entries: memory.canon_entries,
+        entityMap: memory.entities,
+        embedder: ctx.getEmbeddingService?.() ?? null,
+        vectorStore: ctx.getVectorStore?.() ?? null,
+        storyState: story as never,
+        minDenseScore: 0.55,
+        minBm25Score: 1.0,
+        limit: maxResults
+    });
+    return res.hits.map((h) => ({
+        topic: h.entry.topic || h.entry.category,
+        detail: h.entry.statement,
+        authority: h.entry.authority
+    }));
+}

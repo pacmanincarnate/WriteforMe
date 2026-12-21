@@ -109,8 +109,8 @@ ${prevCastStr ? `Previous Scene Characters: ${prevCastStr}\n` : ''}Previous Scen
             ? 'Carefully audit <scene_draft> strictly against <active_state>, <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard> across all 5 continuity vectors.\nOutput <surgical_patch> blocks for any continuity violation, or <audit_status>PASS</audit_status> if continuity is intact.'
             : `Carefully audit the scene draft strictly against <active_state>, <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard>. Check all 5 continuity vectors:
 1. Spatial & Entrance Continuity: Opening location and physical transitions match the previous scene's ending, <verified_character_locations_and_states>, and <scene_blueprint_constraints> (Setting, Transition Jump, Entrance Conditions) with zero unexplained teleportation.
-2. Character Introduction & Prior Interaction Continuity: Never re-introduce as a stranger or erase prior interactions with any character already met in <previous_scene_handoff_context>, <recent_event_chronology>, or <continuity_ledger>.
-3. Physical & Prop Continuity: Injuries, held items, objects left behind, clothing, and physical status strictly obey <active_state> and <continuity_ledger>.
+2. Character Introduction & Prior Interaction Continuity: Never re-introduce as a stranger or erase prior interactions with any character already met in <previous_scene_handoff_context>, <recent_event_chronology>, or <story_state>.
+3. Physical & Prop Continuity: Injuries, held items, objects left behind, clothing, and physical status strictly obey <active_state> and <story_state>.
 4. Relational & Epistemic Continuity: Interpersonal trust/hostility and concealed knowledge strictly obey <relational_ground_truth>, <focalized_epistemic_projection>, and prior interactions.
 5. Terminal Exit & Anti-Preemption Continuity: Scene ending obeys <exit_hook> and delivers characters in a state compatible with <upcoming_boundary_guard> without prematurely dramatizing or stealing events/first-meetings reserved for the next scene or next sequence.
 

@@ -12,7 +12,6 @@ export interface SceneCoordinates {
 }
 
 export interface ContinuityStoryState extends Partial<Story> {
-    continuity_ledger?: Array<Record<string, unknown>>;
     epistemic_graph?: Record<string, unknown> | null;
     [key: string]: unknown;
 }

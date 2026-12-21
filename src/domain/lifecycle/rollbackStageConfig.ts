@@ -3,7 +3,7 @@
  * Story reset stage configuration, rollback interfaces, and stage metadata.
  */
 
-import type { Act, CastMember, LoreItem, Relationship, SecretEntry, Sequence } from '@/types';
+import type { Act, CastMember, LoreItem, Relationship, SecretEntry, Sequence, UnifiedStoryMemory } from '@/types';
 import type { ContinuityStoryState } from '@/domain/continuity';
 
 export type StoryResetStageKey = 'tts' | 'prose' | 'scenes' | 'sequences' | 'acts';
@@ -43,6 +43,7 @@ export interface RollbackStoryState
         'relationships' | 'secret_vault' | 'scenes' | 'sequences' | 'acts' | 'cast' | 'lore' | 'user_edited'
     > {
     status_quo?: string;
+    memory?: UnifiedStoryMemory;
     cast?: RollbackCastMember[];
     lore?: RollbackLoreItem[];
     character_arcs?: RollbackCharacterArc[];

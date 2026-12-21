@@ -375,8 +375,7 @@ export function resolveAgentMaxTokens({
         logName.includes('Conceptual') ||
         logName.includes('Character') ||
         logName.includes('Archivist') ||
-        logName.includes('Directive') ||
-        logName.includes('Lore Merger');
+        logName.includes('Directive');
 
     if (isOpenRouter) {
         const limits = getOpenRouterModelLimits(currentModel);

@@ -6,7 +6,7 @@ import {
     compressCompletedSequence,
     generateBookRecap,
     runAgentWithEscalation,
-    runArchivistForScene,
+    runPostSceneMemoryUpdate,
     runSeriesArchitect,
     startNextBook,
     type CallAiFn,
@@ -60,12 +60,10 @@ function makeCtx(initial: PipelineStory, callAI: CallAiFn) {
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => 0,
         bumpRagIndexRevision: () => 1,
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI
     } as unknown as PipelineRuntimeContext;
     return { ctx, toasts, getStory: () => story };
@@ -104,24 +102,26 @@ describe('series pipeline steps', () => {
     it('keeps the continuity prompt of a standalone story free of series text', async () => {
         const callAI = vi.fn<CallAiFn>(async () => JSON.stringify({ cast_updates: [] }));
         const { ctx } = makeCtx(sceneStory, callAI);
-        await runArchivistForScene(ctx, sceneStory, 0, 0);
+        await runPostSceneMemoryUpdate(ctx, sceneStory, 0, 0);
         const prompt = String(callAI.mock.calls[0][0]);
         expect(prompt).not.toContain('series_tracking');
-        expect(prompt).toContain('</output_format_description>\n\n<current_lore_topics>');
+        expect(prompt).toContain('<scene_coord>1.1</scene_coord>');
     });
 
     it('tracks threads scene by scene and lets the model open one', async () => {
         const story: PipelineStory = { ...sceneStory, target_word_count: 80000, series: seriesHeader(), open_threads: [thread()] };
-        const callAI = vi.fn<CallAiFn>(async () =>
-            JSON.stringify({
-                cast_updates: [],
-                open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Nadia now holds the ledger.' }],
-                new_thread_candidates: [{ title: 'The dockmaster knew', promise: 'Who warned him?', kind: 'mystery' }],
-                secret_events: []
-            })
+        const callAI = vi.fn<CallAiFn>(async (_p, _s, _j, label) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({
+                      cast_updates: [],
+                      open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Nadia now holds the ledger.' }],
+                      new_thread_candidates: [{ title: 'The dockmaster knew', promise: 'Who warned him?', kind: 'mystery' }],
+                      secret_events: []
+                  })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const { ctx, toasts } = makeCtx(story, callAI);
-        const merged = await runArchivistForScene(ctx, story, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, story, 0, 0);
         expect(String(callAI.mock.calls[0][0])).toContain('<series_tracking>');
         const threads = merged.open_threads as OpenThread[];
         expect(threads.map((t) => [t.id, t.status, t.source])).toEqual([
@@ -134,11 +134,13 @@ describe('series pipeline steps', () => {
 
     it('records a contract warning when a scene closes a thread that must stay open', async () => {
         const story: PipelineStory = { ...sceneStory, series: seriesHeader(), open_threads: [thread()] };
-        const callAI = vi.fn<CallAiFn>(async () =>
-            JSON.stringify({ open_thread_updates: [{ id: 'S1', change: 'resolved', note: 'The thief confesses.' }] })
+        const callAI = vi.fn<CallAiFn>(async (_p, _s, _j, label) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({ open_thread_updates: [{ id: 'S1', change: 'resolved', note: 'The thief confesses.' }] })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const { ctx, toasts } = makeCtx(story, callAI);
-        const merged = await runArchivistForScene(ctx, story, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, story, 0, 0);
         const series = merged.series as SeriesInfo;
         expect(series.contract_violations).toHaveLength(1);
         expect(series.contract_violations?.[0]).toMatchObject({ rule: 'must_stay_open', subject: 'S1' });
@@ -281,5 +283,71 @@ describe('series pipeline steps', () => {
         expect(getStory().id).toBe(book2.id);
         const saved = (await storyStore.loadStory(String(book2.id))) as PipelineStory | null;
         expect((saved?.series as SeriesInfo | undefined)?.id).toBe(series.id);
+    });
+
+    it('carries forward time-immune open state slots and rebuilds active_heads in sequels', async () => {
+        const source: PipelineStory = {
+            id: 'story_b1_slots',
+            title: 'Iron Gate',
+            concept: 'A city under siege.',
+            story_so_far: 'The gate broke.',
+            cast: [{ id: 'c1', name: 'Nadia Okafor', role: 'Lead', corner_role: 'MAIN_CHARACTER' }],
+            prose: { '0-0': { final: 'The gate shattered.' } },
+            secret_vault: [],
+            memory: {
+                version: 1,
+                entities: {
+                    world_main: { id: 'world_main', primitive: 'world', subtype: 'global', canonical_name: 'World', aliases: [], created_coord: '0.0', merged_into_id: null },
+                    place_gate: { id: 'place_gate', primitive: 'place', subtype: 'building', canonical_name: 'Iron Gate', aliases: [], created_coord: '1.1', merged_into_id: null }
+                },
+                active_heads: { 'place_gate::access_state': 'slot_perm', 'place_gate::crowd_density': 'slot_temp' },
+                state_slots: [
+                    {
+                        id: 'slot_perm',
+                        entity_id: 'place_gate',
+                        slot_key: 'access_state',
+                        value: 'destroyed',
+                        created_coord: '1.2',
+                        valid_from_coord: '1.2',
+                        valid_until_coord: null,
+                        valid_from_day: 2,
+                        expires_at_day: null,
+                        expires_on_break: false,
+                        hidden_from_context: false
+                    },
+                    {
+                        id: 'slot_temp',
+                        entity_id: 'place_gate',
+                        slot_key: 'crowd_density',
+                        value: 'crowded',
+                        created_coord: '1.2',
+                        valid_from_coord: '1.2',
+                        valid_until_coord: null,
+                        valid_from_day: 2,
+                        expires_at_day: 3,
+                        expires_on_break: false,
+                        hidden_from_context: false
+                    }
+                ],
+                pinned_flags: [],
+                canon_entries: [],
+                scene_handoffs: [],
+                world_clock: { story_day: 2, last_coord: '1.2' }
+            }
+        };
+        const { ctx } = makeCtx(source, vi.fn<CallAiFn>(async () => ''));
+        const book2 = (await startNextBook(ctx, { title: 'Iron Gate II', concept: 'Aftermath.' })) as PipelineStory;
+        const mem2 = book2.memory as import('@/types').UnifiedStoryMemory;
+        expect(mem2.state_slots).toHaveLength(1);
+        expect(mem2.state_slots[0]).toMatchObject({
+            id: 'slot_perm',
+            entity_id: 'place_gate',
+            value: 'destroyed',
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            valid_from_day: 0,
+            expires_at_day: null
+        });
+        expect(mem2.active_heads).toEqual({ 'place_gate::access_state': 'slot_perm' });
     });
 });

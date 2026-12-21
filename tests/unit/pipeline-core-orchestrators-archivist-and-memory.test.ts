@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     rebuildStorySoFar,
-    runArchivistForScene,
+    runPostSceneMemoryUpdate,
     syncStorySoFarAfterScene,
     type PipelineStory
 } from '@/pipeline';
@@ -9,14 +9,16 @@ import type { StoryMemory } from '@/types';
 import { makeTestContext } from './helpers/pipelineCoreContext';
 
 describe('pipeline core orchestrators: archivist & story memory', () => {
-    it('runArchivistForScene records scene_synopsis into story_memory and overwrites rewrites without duplication', async () => {
+    it('runPostSceneMemoryUpdate records scene_synopsis into story_memory and overwrites rewrites without duplication', async () => {
         let rewrite = false;
-        const callAI = vi.fn(async () =>
-            JSON.stringify({
-                scene_synopsis: rewrite
-                    ? 'Nadia Okafor burned the forged ledger at the pier and fled before the bells rang.'
-                    : 'Nadia Okafor recovered the damp ledger from the customs locker and spotted Tomas watching.'
-            })
+        const callAI = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({
+                      scene_synopsis: rewrite
+                          ? 'Nadia Okafor burned the forged ledger at the pier and fled before the bells rang.'
+                          : 'Nadia Okafor recovered the damp ledger from the customs locker and spotted Tomas watching.'
+                  })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const initial: PipelineStory = {
             id: 'story_arch_mem',
@@ -35,14 +37,14 @@ describe('pipeline core orchestrators: archivist & story memory', () => {
         };
         const { ctx } = makeTestContext(initial, callAI);
 
-        const firstPass = await runArchivistForScene(ctx, initial, 0, 0);
+        const firstPass = await runPostSceneMemoryUpdate(ctx, initial, 0, 0);
         expect((firstPass.story_memory as StoryMemory).scenes['0-0'].synopsis).toContain(
             'recovered the damp ledger'
         );
         expect(firstPass.story_so_far).toContain('recovered the damp ledger');
 
         rewrite = true;
-        const secondPass = await runArchivistForScene(ctx, firstPass, 0, 0);
+        const secondPass = await runPostSceneMemoryUpdate(ctx, firstPass, 0, 0);
         expect((secondPass.story_memory as StoryMemory).scenes['0-0'].synopsis).toContain(
             'burned the forged ledger'
         );
@@ -50,7 +52,7 @@ describe('pipeline core orchestrators: archivist & story memory', () => {
         expect(secondPass.story_so_far).toContain('burned the forged ledger');
     });
 
-    it('runArchivistForScene falls back to deterministic blueprint delta when Archivist returns empty JSON', async () => {
+    it('runPostSceneMemoryUpdate falls back to deterministic blueprint delta when Archivist returns empty JSON', async () => {
         const callAI = vi.fn(async () => '{}');
         const initial: PipelineStory = {
             id: 'story_arch_fallback',
@@ -75,7 +77,7 @@ describe('pipeline core orchestrators: archivist & story memory', () => {
         };
         const { ctx } = makeTestContext(initial, callAI);
 
-        const merged = await runArchivistForScene(ctx, initial, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, initial, 0, 0);
         const mem = merged.story_memory as StoryMemory;
         expect(mem.scenes['0-0'].synopsis).toContain('Inspect the cracked sea wall');
         expect(merged.story_so_far).toContain('Low Tide');

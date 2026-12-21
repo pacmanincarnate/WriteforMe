@@ -11,6 +11,7 @@ import {
 } from '@/config';
 import { shortenCastRoles } from '@/domain/cast';
 import { ensureEpistemicGraph, type ContinuityStoryState } from '@/domain/continuity';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { computeStoryProgressMetrics } from '@/domain/story';
 import { migrateStoryToSequences } from './sequenceMigration';
 
@@ -79,18 +80,19 @@ export function hydrateStoredStory(stored: StoredStory, id: string): HydratedSto
     if (Array.isArray(migrated?.cast)) migrated.cast = shortenCastRoles(migrated.cast);
     backfillSceneDefaults(migrated);
     const worldPrimer = stored.world_primer || migrated?.world_primer || null;
+    const storyOut: StoredStory = {
+        relationships: {},
+        ...migrated,
+        world_primer: worldPrimer,
+        secret_vault: listOrEmpty(migrated?.secret_vault),
+        epistemic_graph: ensureEpistemicGraph(migrated as ContinuityStoryState),
+        id
+    };
+    migrateLegacyStoryToUnifiedMemory(storyOut as unknown as LegacyMigratableStory);
     return {
         migrated,
         worldPrimer,
-        story: {
-            relationships: {},
-            ...migrated,
-            world_primer: worldPrimer,
-            continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
-            secret_vault: listOrEmpty(migrated?.secret_vault),
-            epistemic_graph: ensureEpistemicGraph(migrated as ContinuityStoryState),
-            id
-        }
+        story: storyOut
     };
 }
 
@@ -104,18 +106,19 @@ export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
     const migrated = migrateStoryToSequences(data);
     if (Array.isArray(migrated?.cast)) migrated.cast = shortenCastRoles(migrated.cast);
     const worldPrimer = record.data?.world_primer || migrated?.world_primer || null;
+    const storyOut: StoredStory = {
+        relationships: {},
+        ...migrated,
+        world_primer: worldPrimer,
+        secret_vault: listOrEmpty(migrated?.secret_vault),
+        epistemic_graph: ensureEpistemicGraph((record.data || migrated) as ContinuityStoryState),
+        id: record.id
+    };
+    migrateLegacyStoryToUnifiedMemory(storyOut as unknown as LegacyMigratableStory);
     return {
         migrated,
         worldPrimer,
-        story: {
-            relationships: {},
-            ...migrated,
-            world_primer: worldPrimer,
-            continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
-            secret_vault: listOrEmpty(migrated?.secret_vault),
-            epistemic_graph: ensureEpistemicGraph((record.data || migrated) as ContinuityStoryState),
-            id: record.id
-        }
+        story: storyOut
     };
 }
 
@@ -125,13 +128,14 @@ export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
  */
 export function prepareLibraryStorySelection(data: StoredStory, id: string): StoredStory {
     const migrated = migrateStoryToSequences(data);
-    return {
+    const storyOut: StoredStory = {
         relationships: {},
         ...migrated,
-        continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),
         id
     };
+    migrateLegacyStoryToUnifiedMemory(storyOut as unknown as LegacyMigratableStory);
+    return storyOut;
 }
 
 const hasProgress = (data: StoredStory | null | undefined): boolean =>

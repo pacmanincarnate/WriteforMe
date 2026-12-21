@@ -19,7 +19,7 @@ import {
     parseStructuredTone,
     readRememberedNarration
 } from '@/domain/story';
-import { stripXmlTags } from '@/utils';
+import { extractTag, stripXmlTags } from '@/utils';
 import {
     asArray,
     asRecord,
@@ -380,6 +380,15 @@ export async function initStory(
         });
         initialStoryState = arcRes.storyState;
 
+        const rawTrackingSlots = extractTag(conceptOutput, 'tracking_slots');
+        const trackingSlots = rawTrackingSlots
+            ? rawTrackingSlots
+                  .split(/[,;\s\n]+/)
+                  .map((s) => s.trim().toLowerCase())
+                  .filter(Boolean)
+            : undefined;
+        const initialSeason = extractTag(conceptOutput, 'initial_season')?.trim() || undefined;
+
         return await finalizeInitStoryWorld({
             ctx,
             activeStoryId,
@@ -391,7 +400,9 @@ export async function initStory(
             uploadedLoreChunks,
             carriedSeriesLore,
             startingCast,
-            relationships
+            relationships,
+            trackingSlots,
+            initialSeason
         });
     } catch (e) {
         // A Stop press is not a failure: leave quietly.

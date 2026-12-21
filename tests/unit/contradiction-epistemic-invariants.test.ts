@@ -8,8 +8,8 @@ import {
 } from '@/domain/continuity';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
 import {
-    runArchivistForScene,
     generateScenes,
+    runPostSceneMemoryUpdate,
     type CallAiFn,
     type PipelineRuntimeContext,
     type PipelineStory
@@ -77,7 +77,6 @@ function makeMinimalCtx(
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -85,7 +84,6 @@ function makeMinimalCtx(
             return ragRev;
         },
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI
     };
 }
@@ -407,22 +405,25 @@ describe('Epistemic Single-Active-Edge Invariant & Scoped Proposition Selection'
         expect(rootItems.every((p) => p.subject_id === 'c_alice')).toBe(true);
     });
 
-    it('runArchivistForScene includes emergent ESTABLISHED_FACT in <active_epistemic_propositions> when 16+ root lies/truths exist', async () => {
+    it('runPostSceneMemoryUpdate includes emergent ESTABLISHED_FACT in <active_epistemic_propositions> when 16+ root lies/truths exist', async () => {
         const story = buildStoryWithManyRootLiesAndEmergentFact();
         let capturedPrompt = '';
-        const callAI = vi.fn(async (prompt: string) => {
-            capturedPrompt = prompt;
-            return JSON.stringify({
-                scene_synopsis: 'Alice Vance recovered the brass vault key from beneath the archive floorboards.',
-                cast_updates: [],
-                new_characters: [],
-                character_state_updates: [],
-                epistemic_transitions: []
-            });
+        const callAI = vi.fn(async (prompt: string, _sys: string, _j?: boolean, label?: string) => {
+            if (label === 'Archivist (1/2)') {
+                capturedPrompt = prompt;
+                return JSON.stringify({
+                    scene_synopsis: 'Alice Vance recovered the brass vault key from beneath the archive floorboards.',
+                    cast_updates: [],
+                    new_characters: [],
+                    character_state_updates: [],
+                    epistemic_transitions: []
+                });
+            }
+            return JSON.stringify({ continuity_handoff: [], emergent_canon: [] });
         });
         const ctx = makeMinimalCtx(story, callAI as unknown as Parameters<typeof makeMinimalCtx>[1]);
 
-        await runArchivistForScene(ctx, story, 0, 0);
+        await runPostSceneMemoryUpdate(ctx, story, 0, 0);
 
         expect(capturedPrompt).toContain('<active_epistemic_propositions>');
         expect(capturedPrompt).toContain('EMERGENT_FACT_ALICE_FOUND_THE_BRASS_VAULT_KEY');

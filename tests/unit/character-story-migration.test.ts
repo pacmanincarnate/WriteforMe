@@ -330,7 +330,12 @@ describe('Canonical Story Migration: migrateStoryToSequences', () => {
         };
 
         const migrated = migrateStoryToSequences(legacy) as unknown as {
-            continuity_ledger: Array<{ key: string; persistence?: string }>;
+            continuity_ledger?: unknown;
+            memory: {
+                version: number;
+                pinned_flags: Array<{ statement: string }>;
+                canon_entries: Array<{ topic?: string; statement: string }>;
+            };
             epistemic_graph: {
                 holds_belief_edges: Array<{
                     id: string;
@@ -342,10 +347,10 @@ describe('Canonical Story Migration: migrateStoryToSequences', () => {
             };
         };
 
-        const shirt = migrated.continuity_ledger.find((e) => e.key === 'Shirt');
-        const birthplace = migrated.continuity_ledger.find((e) => e.key === 'Birthplace');
-        expect(shirt?.persistence).toBe('scene');
-        expect(birthplace?.persistence).toBe('permanent');
+        expect(migrated.continuity_ledger).toBeUndefined();
+        expect(migrated.memory.version).toBe(1);
+        expect(migrated.memory.pinned_flags.some((f) => f.statement.includes('Shirt'))).toBe(true);
+        expect(migrated.memory.pinned_flags.some((f) => f.statement.includes('Birthplace'))).toBe(true);
 
         const activeAlibiEdges = migrated.epistemic_graph.holds_belief_edges.filter(
             (e) => e.holder_id === 'c1' && e.proposition_id === 'prop_alibi' && !e.invalidated_at_scene

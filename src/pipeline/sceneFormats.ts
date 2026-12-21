@@ -49,8 +49,14 @@ Output Schema:
       <scene_style>EXACT_STYLE_ID</scene_style>
       <pov_character>${leadName}</pov_character>
       <characters_present>${leadName}, ${secondName}</characters_present>
-      <setting>Canonical location and time grounding</setting>
+      <setting>Canonical location and time grounding (reuse established place names)</setting>
+      <setting_id><!-- Optional: canonical place ID when known (e.g. place_harbor) --></setting_id>
       <opening_bridge>Explicit time/place/cast bridge from the prior scene or Sequence ${prevSeq} ending</opening_bridge>
+      <transition_from_prev><!-- Optional short clock cue: e.g. "moments later", "next morning", "three days later", "meanwhile" --></transition_from_prev>
+      <fact_requests>
+        <!-- Optional: 0-4 short world-bible questions to verify before drafting -->
+        <request entities="Place or Faction">Short factual lookup</request>
+      </fact_requests>
       <opening_state>Exact physical positions, held items, injuries, and prior-interaction awareness as the scene opens</opening_state>
       <staging_and_atmosphere>One concise paragraph (3–5 sentences) grounding spatial layout, usable props/obstacles, ambient life, and mood.</staging_and_atmosphere>
       <goal>What the POV character enters wanting</goal>

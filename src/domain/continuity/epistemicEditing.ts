@@ -13,7 +13,8 @@ import {
     type EpistemicGraph,
     type EpistemicProposition
 } from './epistemicGraph';
-import { compareSceneCoordinates, type ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 
 /** Fields of the proposition form; everything is optional and defaulted on save. */
 export interface PropositionDraft {

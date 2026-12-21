@@ -7,7 +7,8 @@
  */
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { STORAGE_KEYS } from '@/config';
+import { syncCanonEmbeddings } from '@/services/rag';
+import type { UnifiedStoryMemory } from '@/types';
 import {
     STORY_RESET_STAGES,
     buildRolledBackStoryState,
@@ -66,11 +67,9 @@ export interface UseStoryResetParams<TStory extends ResetStory = ResetStory> {
     viewRef?: MutableRefObject<string>;
     setView: (view: string) => void;
 
-    /** World-memory indexes rebuilt from the lore that survives a reset. */
-    graphManager?: MutableRefObject<{ buildGraph: (lore: unknown[]) => void } | null>;
-    vectorStore?: MutableRefObject<{ clear: () => Promise<unknown> } | null>;
-    embeddingService?: MutableRefObject<{ isConfigured: () => boolean } | null>;
-    ingestLoreBatch: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown>;
+    /** World-memory indexes rebuilt from the canon that survives a reset. */
+    vectorStore?: MutableRefObject<{ clear: () => Promise<unknown>; clearStory?: (storyId: string) => Promise<unknown> } | null>;
+    embeddingService?: MutableRefObject<{ isConfigured: () => boolean; getEmbedding?: unknown; getProviderLabel?: () => string } | null>;
 
     refreshLibrary: () => Promise<void>;
     setLibraryStories: (stories: never[]) => void;
@@ -167,22 +166,30 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
         const nextView = viewAfterStageReset(params.viewRef?.current || params.view, flags);
         if (nextView) params.setView(nextView);
 
-        // Rebuild world memory from the lore that survived.
-        params.graphManager?.current?.buildGraph(nextStory.lore || []);
-        removeStorageKey(STORAGE_KEYS.ragFingerprint);
+        // Rebuild per-story vector memory from the canon that survived.
         const vectors = params.vectorStore?.current;
-        if (vectors) {
+        const embedder = params.embeddingService?.current;
+        const nextMem = (nextStory as { memory?: UnifiedStoryMemory }).memory;
+        if (vectors && nextStory.id) {
             try {
-                await vectors.clear();
-                if (nextStory.lore && nextStory.lore.length > 0 && params.embeddingService?.current?.isConfigured()) {
-                    params
-                        .ingestLoreBatch(nextStory.lore, {
-                            clearExisting: true,
-                            deduplicate: false,
-                            storyId: nextStory.id,
-                            fingerprintProcessed: false
-                        })
-                        .catch((err) => console.warn('[handleResetStoryStage] Async RAG rebuild warning:', err));
+                if (typeof vectors.clearStory === 'function') {
+                    await vectors.clearStory(nextStory.id);
+                } else {
+                    await vectors.clear();
+                }
+                if (
+                    nextMem?.version === 1 &&
+                    nextMem.canon_entries.length > 0 &&
+                    embedder?.isConfigured() &&
+                    typeof embedder.getEmbedding === 'function'
+                ) {
+                    syncCanonEmbeddings(
+                        nextStory.id,
+                        nextMem.canon_entries,
+                        nextMem.entities,
+                        embedder as never,
+                        vectors as never
+                    ).catch((err) => console.warn('[handleResetStoryStage] Async canon sync warning:', err));
                 }
             } catch (ragErr) {
                 console.warn('[handleResetStoryStage] Vector store cleanup warning:', ragErr);

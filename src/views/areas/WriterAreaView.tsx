@@ -43,7 +43,7 @@ export function WriterAreaView(props: WriterAreaViewProps) {
         isExportingSceneAudio, isRegeneratingSceneAudio, playSceneAudio, stopAllAudioPlayback
     } = props.audioDomain;
     const {
-        handleAutoGenerateScene, handleCascadeSceneToProse, handleDirectSceneVoices, handleRewritePassage,
+        handleAutoGenerateScene, handleCascadeSceneToProse, handleDirectSceneVoices, handleRearchiveSceneMemory, handleRewritePassage,
         handleRunManualSlopClean, runAutonomousEditorialHarness
     } = props.orchestrationDomain;
     const { isDirectingVoices, loading } = props.generation;
@@ -108,6 +108,7 @@ export function WriterAreaView(props: WriterAreaViewProps) {
             handleDownloadSceneAudio={handleDownloadSceneAudio}
             handleRegenerateSceneAudio={handleRegenerateSceneAudio}
             handleDirectSceneVoices={handleDirectSceneVoices}
+            handleRearchiveSceneMemory={handleRearchiveSceneMemory}
             handleAddBeat={handleAddBeat}
             handleBeatChange={handleBeatChange}
             handleDeleteBeat={handleDeleteBeat}

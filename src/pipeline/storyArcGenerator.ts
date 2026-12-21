@@ -13,7 +13,7 @@ import {
 import { isSeriesStory, keepSeriesVaultEntries } from '@/domain/series';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
-import type { CastMember, LoreItem, Story } from '@/types';
+import type { CastMember, Story } from '@/types';
 import {
     asArray,
     asRecord,
@@ -23,6 +23,7 @@ import {
     type PipelineStory
 } from './context';
 import { runAgentWithEscalation } from './escalation';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import { applySeriesAfterArc } from './seriesPipeline';
 import { buildStoryArcGeneratorPrompt, buildStoryArcReviewerPrompt } from './storyArcPromptsBuilder';
 
@@ -60,11 +61,10 @@ export async function generateStoryArc(
         const antiPatterns = asString(storyToUse.strict_anti_patterns);
         const pillarsBlock = `${persona ? `<synthesized_authorial_persona>\n${persona}\n</synthesized_authorial_persona>\n\n` : ''}${genreRules ? `<genre_pacing_and_dialogue_rules>\n${genreRules}\n</genre_pacing_and_dialogue_rules>\n\n` : ''}${antiPatterns ? `<strict_anti_patterns>\n${antiPatterns}\n</strict_anti_patterns>\n\n` : ''}`;
 
-        const arcLoreDocs = await ctx.retrieveContext(
-            `Story Arc Conflict Themes: ${conceptToUse}`,
-            0.6,
-            null,
-            asArray<LoreItem>(storyToUse.lore)
+        const arcLoreDocs = await retrievePlannerCanon(
+            ctx,
+            storyToUse,
+            `Story Arc Conflict Themes: ${conceptToUse}`
         );
         const arcLoreBlocks = formatLoreForPrompt(
             asString(storyToUse.world_primer) || null,

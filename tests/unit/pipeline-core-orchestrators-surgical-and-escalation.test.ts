@@ -5,7 +5,7 @@ import {
     distillLore,
     repairBannedEntitiesWithAI,
     runAgentWithEscalation,
-    runArchivistForScene,
+    runPostSceneMemoryUpdate,
     type PipelineStory
 } from '@/pipeline';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
@@ -156,18 +156,20 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         expect(res?.item).toBe('brass key');
         const next = getStorySnapshot() as {
             prose: Record<string, { final: string }>;
-            continuity_ledger: Array<{ key: string; category: string; entity_id: string }>;
+            memory?: import('@/types').UnifiedStoryMemory;
         };
         expect(next.prose['0-0'].final).toContain('slipped the brass key inside');
-        expect(next.continuity_ledger).toHaveLength(1);
-        expect(next.continuity_ledger[0]).toMatchObject({
-            key: 'Nadia: brass key',
-            category: 'Discovery',
-            entity_id: 'Nadia'
-        });
+        expect(next.memory?.version).toBe(1);
+        expect(next.memory?.pinned_flags).toHaveLength(1);
+        expect(next.memory?.pinned_flags[0].statement).toContain('Nadia acquires brass key');
+        expect(
+            Object.values(next.memory?.entities || {}).some(
+                (e) => e.primitive === 'object' && e.canonical_name === 'brass key'
+            )
+        ).toBe(true);
     });
 
-    it('runArchivistForScene merges JSON updates onto story state', async () => {
+    it('runPostSceneMemoryUpdate merges JSON updates onto story state', async () => {
         const archivistJson = JSON.stringify({
             cast_updates: [
                 {
@@ -185,7 +187,9 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
                 }
             ]
         });
-        const callAI = vi.fn(async () => archivistJson);
+        const callAI = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>
+            label === 'Archivist (1/2)' ? archivistJson : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
+        );
         const initial: PipelineStory = {
             id: 'story_arch',
             cast: [{ id: 'C1', name: 'Nadia Okafor', role: 'Protagonist', details: {} }],
@@ -200,7 +204,7 @@ describe('pipeline core orchestrators (Phase 6A)', () => {
         };
         const { ctx } = makeTestContext(initial, callAI);
 
-        const merged = await runArchivistForScene(ctx, initial, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, initial, 0, 0);
         const charStates = merged.character_states as Record<
             string,
             { emotional_state: string; location: string }

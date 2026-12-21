@@ -18,9 +18,10 @@ import {
     sanitizeScenePlotDelta,
     upsertSceneMemoryDelta
 } from '@/domain/continuity';
+import { sweepDuplicateEntitiesAtSequenceBoundary } from '@/domain/memory';
 import { formOf, parseActNumber } from '@/domain/story';
 import { storyStore } from '@/services/storage';
-import type { StoryMemory } from '@/types';
+import type { StoryMemory, UnifiedStoryMemory } from '@/types';
 import { countWords } from '@/utils';
 import {
     asArray,
@@ -122,6 +123,15 @@ export async function syncStorySoFarAfterScene(
             }
             workingStory = { ...workingStory, story_memory: memory };
         }
+        const unifiedMem = workingStory.memory as UnifiedStoryMemory | undefined;
+        if (unifiedMem && unifiedMem.version === 1) {
+            sweepDuplicateEntitiesAtSequenceBoundary(
+                unifiedMem,
+                workingStory.epistemic_graph as {
+                    propositions?: Record<string, { subject_id: string; object_id: string }>;
+                } | null
+            );
+        }
     }
 
     const pendingActs = findCompletedUnsummarizedActs(workingStory, memory);
@@ -146,11 +156,22 @@ export async function syncStorySoFarAfterScene(
             };
             workingStory = { ...workingStory, story_memory: memory };
         }
+        const unifiedMem = workingStory.memory as UnifiedStoryMemory | undefined;
+        if (unifiedMem && unifiedMem.version === 1) {
+            sweepDuplicateEntitiesAtSequenceBoundary(
+                unifiedMem,
+                workingStory.epistemic_graph as {
+                    propositions?: Record<string, { subject_id: string; object_id: string }>;
+                } | null
+            );
+        }
     }
 
     const renderedSoFar = renderStorySoFar(memory, workingStory);
     const committedStory = ctx.setStory((prev) => ({
         ...prev,
+        ...(workingStory.memory !== undefined ? { memory: workingStory.memory } : {}),
+        ...(workingStory.epistemic_graph !== undefined ? { epistemic_graph: workingStory.epistemic_graph } : {}),
         story_memory: memory,
         story_so_far: renderedSoFar
     }));

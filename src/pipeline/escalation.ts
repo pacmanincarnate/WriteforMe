@@ -13,7 +13,7 @@ import {
 } from '@/domain/validation';
 import { throwIfModelStopped } from '@/services/llm';
 import { asArray, asRecord, type PipelineRuntimeContext } from './context';
-import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
+import { clearFeedbackForTier } from './escalationAcceptance';
 import { extractNewCharacterBriefs, spawnNewCharacters } from './escalationCharacterSpawn';
 import { handleEscalationExhausted } from './escalationIntervention';
 import { runReviewerAttempt } from './escalationReviewGate';
@@ -306,7 +306,6 @@ async function runEscalation<TParsed = Record<string, unknown>>(
                 }
             );
             clearFeedbackForTier(ctx, tierName);
-            await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
             console.groupEnd();
             return { genOutput, parsedData, spawnedBriefs };
         }

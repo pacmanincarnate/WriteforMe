@@ -73,17 +73,21 @@ describe('story hydration (pure)', () => {
         const { story, worldPrimer, migrated } = hydrateStoredStory(stored, 'resolved');
         expect(story.id).toBe('resolved');
         expect(worldPrimer).toBe('primer');
-        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ world_primer: 'primer', relationships: {}, secret_vault: [] });
+        expect((story.memory as { version: number; canon_entries: unknown[] }).version).toBe(1);
+        expect((story.memory as { canon_entries: unknown[] }).canon_entries).toHaveLength(1);
+        expect(story.continuity_ledger).toBeUndefined();
         expect((story.epistemic_graph as { propositions: unknown }).propositions).toBeDefined();
         expect((story.scenes as Record<string, Array<{ valence: number }>>)['0'][0].valence).toBe(3);
         expect(Array.isArray(migrated.lore)).toBe(true);
     });
 
-    it('keeps stored relationships and ledgers, and defaults a missing primer to null', () => {
-        const stored = { ...written('a'), relationships: { r: 1 }, continuity_ledger: [{ e: 1 }], secret_vault: 'corrupt' };
+    it('keeps stored relationships and migrates legacy ledgers into unified memory, defaulting a missing primer to null', () => {
+        const stored = { ...written('a'), relationships: { r: 1 }, continuity_ledger: [{ key: 'Gate', value: 'Locked' }], secret_vault: 'corrupt' };
         const { story, worldPrimer } = hydrateStoredStory(stored, 'a');
         expect(story.relationships).toEqual({ r: 1 });
-        expect(story.continuity_ledger).toEqual([{ e: 1 }]);
+        expect((story.memory as { pinned_flags: Array<{ statement: string }> }).pinned_flags[0]?.statement).toContain('Gate: Locked');
+        expect(story.continuity_ledger).toBeUndefined();
         expect(story.secret_vault).toEqual([]);
         expect(worldPrimer).toBeNull();
     });
@@ -98,7 +102,9 @@ describe('story hydration (pure)', () => {
 
     it('prepares a library selection without building a graph or primer', () => {
         const story = prepareLibraryStorySelection(written('a'), 'picked');
-        expect(story).toMatchObject({ id: 'picked', relationships: {}, continuity_ledger: [], secret_vault: [] });
+        expect(story).toMatchObject({ id: 'picked', relationships: {}, secret_vault: [] });
+        expect((story.memory as { version: number }).version).toBe(1);
+        expect(story.continuity_ledger).toBeUndefined();
         expect('world_primer' in story).toBe(false);
     });
 
@@ -221,7 +227,7 @@ describe('persistence hooks', () => {
             skip: { current: options.skipId ?? null }
         };
         const calls: string[] = [];
-        const ingests: Array<[unknown[], Record<string, unknown>]> = [];
+        const vecCalls: Array<{ op: 'getByStory' | 'add' | 'deleteById'; id?: string; storyId?: string }> = [];
         const store = {
             loadStory: vi.fn(async (id: string) => {
                 if (options.loadFails) throw new Error('idb');
@@ -234,9 +240,27 @@ describe('persistence hooks', () => {
         };
         const late: StoryHydrationLateDeps = {
             setWorldPrimer: (p) => calls.push(`primer:${String(p)}`),
-            vectorStore: { current: {} },
-            embeddingService: { current: { isConfigured: () => !!options.embeddings, getProviderLabel: () => 'test' } },
-            ingestLoreBatch: async (lore, opts) => void ingests.push([lore, opts]),
+            vectorStore: {
+                current: {
+                    getByStory: vi.fn(async (storyId: string) => {
+                        vecCalls.push({ op: 'getByStory', storyId });
+                        return [];
+                    }),
+                    add: vi.fn(async (rec: { id?: string }) => {
+                        vecCalls.push({ op: 'add', id: rec?.id });
+                    }),
+                    deleteById: vi.fn(async (id: string) => {
+                        vecCalls.push({ op: 'deleteById', id });
+                    })
+                }
+            },
+            embeddingService: {
+                current: {
+                    isConfigured: () => !!options.embeddings,
+                    getProviderLabel: () => 'test',
+                    getEmbedding: vi.fn(async () => [1, 0])
+                } as unknown as StoryHydrationLateDeps['embeddingService']['current']
+            },
             refreshLibrary: () => calls.push('refreshLibrary'),
             setView: (v) => calls.push(`view:${v}`),
             view: options.view ?? 'dashboard'
@@ -262,7 +286,7 @@ describe('persistence hooks', () => {
         const root = createRoot(document.createElement('div'));
         roots.push(root);
         const render = () => act(async () => root.render(<Probe />));
-        return { state, refs, calls, ingests, store, render };
+        return { state, refs, calls, vecCalls, store, render };
     }
 
     it('loads the active story, marks it hydrated and remembers the id', async () => {
@@ -338,22 +362,22 @@ describe('persistence hooks', () => {
         expect(h.refs.hasHydrated.current).toBe(false);
     });
 
-    it('indexes lore after loading only when embeddings are configured and the index is stale', async () => {
+    it('indexes canon entries after loading only when embeddings are configured', async () => {
         vi.useFakeTimers();
         const configured = mountHydration({ stored: [written('a')], embeddings: true });
         await configured.render();
         await act(async () => {
             await vi.advanceTimersByTimeAsync(1);
         });
-        expect(configured.ingests).toHaveLength(1);
-        expect(configured.ingests[0][1]).toMatchObject({ clearExisting: true, deduplicate: false, storyId: 'a', status: 'indexing', throwOnError: true });
+        expect(configured.vecCalls.some((c) => c.op === 'getByStory' && c.storyId === 'a')).toBe(true);
+        expect(configured.vecCalls.filter((c) => c.op === 'add')).toHaveLength(1);
 
         const unconfigured = mountHydration({ stored: [written('a')], embeddings: false });
         await unconfigured.render();
         await act(async () => {
             await vi.advanceTimersByTimeAsync(1);
         });
-        expect(unconfigured.ingests).toEqual([]);
+        expect(unconfigured.vecCalls.filter((c) => c.op === 'add')).toEqual([]);
     });
 
     it('decides when autosave may write', () => {

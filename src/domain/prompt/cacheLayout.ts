@@ -176,7 +176,7 @@ export const SCENE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     character_relationships: 'cast',
     story_so_far: 'scene',
     character_states: 'scene',
-    continuity_ledger: 'scene',
+    story_state: 'scene',
     previous_sequence: 'scene',
     upcoming_sequence_boundary: 'scene',
     active_act_function: 'scene',

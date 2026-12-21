@@ -39,7 +39,6 @@ export interface LegacyChapterInput {
 
 export interface MigratedStory extends Partial<Omit<Story, 'scenes' | 'beats' | 'prose' | 'cast' | 'lore' | 'sequences'>> {
     chapters?: Record<string, LegacyChapterInput[]> | LegacyChapterInput[][];
-    continuity_ledger?: Array<Record<string, unknown>>;
     knowledge_graph?: { nodes: unknown[]; edges: unknown[] };
     event_log?: unknown[];
     lore?: Array<Record<string, unknown>>;

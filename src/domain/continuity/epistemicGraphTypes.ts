@@ -3,7 +3,7 @@
  * GESM graph, entity, proposition, belief-edge, and focalized projection type contracts.
  */
 
-import type { BeliefEdgeLike } from './ledger';
+import type { BeliefEdgeLike } from './ledgerTypes';
 
 export interface EpistemicEntity {
     id: string;
@@ -26,6 +26,8 @@ export interface EpistemicProposition {
     world_valid_from_scene: string;
     world_valid_to_scene: string | null;
     secret_id?: string;
+    linked_slot_id?: string;
+    linked_canon_id?: string;
     activation_context: string[];
     tell_seeded_scenes: string[];
 }

@@ -105,7 +105,6 @@ function makeStructureTestContext(
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -113,7 +112,6 @@ function makeStructureTestContext(
             return ragRev;
         },
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI: callAiImpl
     };
 

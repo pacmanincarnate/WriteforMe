@@ -1,0 +1,164 @@
+/**
+ * @module types/memory
+ * Pure TypeScript interfaces for the Unified Memory, State & Canon subsystem.
+ */
+
+export type EntityPrimitive =
+    | 'world'
+    | 'place'
+    | 'connector'
+    | 'object'
+    | 'group'
+    | 'character_ref';
+
+export type CanonAuthority = 'user_canon' | 'prose_derived';
+
+export type CanonScope = 'global' | 'regional' | 'local' | 'entity';
+
+export type CanonCategory =
+    | 'world_rule'
+    | 'geography'
+    | 'faction'
+    | 'history'
+    | 'culture'
+    | 'system'
+    | 'entity_trait'
+    | 'imported_doc'
+    | 'general';
+
+export type TimelineMode = 'linear' | 'flashback' | 'parallel';
+
+export interface TrackedEntity {
+    id: string;
+    primitive: EntityPrimitive;
+    subtype: string;
+    canonical_name: string;
+    aliases: string[];
+    parent_place_id?: string | null;
+    connects_place_ids?: string[] | null;
+    attached_to?: string | null;
+    created_coord: string;
+    merged_into_id?: string | null;
+}
+
+export interface TemporalSlotRecord {
+    id: string;
+    entity_id: string;
+    slot_key: string;
+    value: string;
+    detail_note?: string;
+    quote_evidence?: string;
+    created_coord: string;
+    valid_from_coord: string;
+    valid_until_coord: string | null;
+    valid_from_day: number;
+    expires_at_day: number | null;
+    expires_on_break: boolean;
+    hidden_from_context: boolean;
+    superseded_by_id?: string | null;
+}
+
+export interface PinnedFlagRecord {
+    id: string;
+    entity_id: string;
+    statement: string;
+    quote_evidence?: string;
+    created_coord: string;
+    resolved_at_coord: string | null;
+}
+
+export interface CustodyTransferRecord {
+    id: string;
+    object_id: string;
+    from_holder_id: string | null;
+    to_holder_id: string;
+    created_coord: string;
+    valid_from_coord: string;
+    valid_until_coord: string | null;
+    quote_evidence?: string;
+}
+
+export interface AliasRecord {
+    id: string;
+    entity_id: string;
+    alias: string;
+    created_coord: string;
+}
+
+export interface CanonChronology {
+    era?: string;
+    /** Negative for past events relative to story start (e.g. -40 = "40 years ago"). */
+    year_offset?: number;
+    date_label?: string;
+    order_hint?: number;
+}
+
+export interface CanonEntry {
+    id: string;
+    topic?: string;
+    statement: string;
+    entity_ids: string[];
+    category: string;
+    scope: CanonScope;
+    authority: CanonAuthority;
+    salience: number;
+    created_coord: string;
+    valid_from_coord?: string;
+    parent_canon_id?: string | null;
+    status: 'active' | 'superseded';
+    doc_title?: string;
+    section_title?: string;
+    chronology?: CanonChronology;
+}
+
+export interface SceneHandoffRecord {
+    coord: string;
+    story_day: number;
+    bullets: string[];
+}
+
+export interface FactRequest {
+    query: string;
+    entities?: string[];
+}
+
+export interface WorldClockState {
+    story_day: number;
+    last_coord: string;
+}
+
+export interface UnifiedStoryMemory {
+    version: 1;
+    entities: Record<string, TrackedEntity>;
+    /** Maps `${entity_id}::${slot_key}` -> active `TemporalSlotRecord.id`. */
+    active_heads: Record<string, string>;
+    state_slots: TemporalSlotRecord[];
+    pinned_flags: PinnedFlagRecord[];
+    canon_entries: CanonEntry[];
+    scene_handoffs: SceneHandoffRecord[];
+    custody_transfers?: CustodyTransferRecord[];
+    alias_records?: AliasRecord[];
+    selected_slot_keys?: string[];
+    world_clock: WorldClockState;
+}
+
+export interface EntityCandidateInput {
+    id?: string;
+    temp_id?: string;
+    primitive: EntityPrimitive;
+    subtype?: string;
+    canonical_name: string;
+    aliases?: string[];
+    parent_place_id?: string | null;
+    connects_place_ids?: string[] | null;
+    attached_to?: string | null;
+}
+
+export interface SlotUpdateInput {
+    entity_id: string;
+    slot_key: string;
+    value: string;
+    detail_note?: string;
+    quote_evidence?: string;
+    expires_on_break?: boolean;
+}

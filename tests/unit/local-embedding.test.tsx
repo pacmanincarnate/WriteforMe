@@ -9,6 +9,7 @@ import {
     isLocalEmbeddingAvailable,
     resetKoboldEmbeddingProbeCache,
     resetLocalEmbeddingProbe,
+    resetLocalEmbeddingReadyState,
     setLocalEmbeddingModel
 } from '@/services/rag';
 import { resetVaultDetectorForTests } from '@/services/storage';
@@ -84,6 +85,7 @@ afterEach(() => {
     delete window.ellipsisDesktopBackends;
     resetKoboldEmbeddingProbeCache();
     resetLocalEmbeddingProbe();
+    resetLocalEmbeddingReadyState();
     resetVaultDetectorForTests();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -214,9 +216,8 @@ describe('useLocalEmbeddingReindex', () => {
         return null;
     }
 
-    it('rebuilds the lore index once a model it was not built with is running', async () => {
+    it('notifies subscribers once when each newly chosen model is ready', async () => {
         const bridge = installBridge(status({ state: 'ready' }));
-        localStorage.setItem(STORAGE_KEYS.ragFingerprint, 'story_1|gemini|gemini-embedding-001|4|abc');
         const rebuild = vi.fn();
         act(() => root.render(<Harness rebuild={rebuild} active />));
         await flush();
@@ -227,13 +228,17 @@ describe('useLocalEmbeddingReindex', () => {
         await flush();
         expect(rebuild).toHaveBeenCalledTimes(1);
 
-        // The index now matches: switching away and back does not rebuild it again.
-        localStorage.setItem(STORAGE_KEYS.ragFingerprint, 'story_1|llamacpp|qwen3-embedding-0.6b|4|abc');
+        // Same model finishing again does not re-trigger.
+        bridge.finish();
+        await flush();
+        expect(rebuild).toHaveBeenCalledTimes(1);
+
+        // Switching to a different model notifies subscribers so incremental sync re-stamps entries.
         act(() => setLocalEmbeddingModel('qwen3-embedding-0.6b'));
         await flush();
         bridge.finish();
         await flush();
-        expect(rebuild).toHaveBeenCalledTimes(1);
+        expect(rebuild).toHaveBeenCalledTimes(2);
     });
 
     it('does nothing while another provider is chosen', async () => {

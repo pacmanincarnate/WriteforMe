@@ -83,7 +83,8 @@ export function buildProseContext({
     recentReviewNotes = '',
     suppressPriorDraftContext = false,
     overusedWordingXml = '',
-    lengthMandateBlock = ''
+    lengthMandateBlock = '',
+    precomputedMemoryPull = null
 }: BuildProseContextParams = {}): string {
     void actData;
     const seqObj = (sequenceData || {}) as Partial<Sequence> & Record<string, unknown>;
@@ -150,6 +151,10 @@ export function buildProseContext({
             ? `<relevant_lore>\n${rawLoreText}\n</relevant_lore>`
             : '';
 
+    const prevCoordForState =
+        previousScene && typeof previousScene.number === 'string' && previousScene.number.includes('.')
+            ? previousScene.number
+            : null;
     const storyStateXml = compileActiveState(
         storyToUse as unknown as ContinuityStoryState,
         scene,
@@ -161,7 +166,10 @@ export function buildProseContext({
             includeRecentEvents: false,
             proseMode: true,
             povMode: voiceBlocks.povMode,
-            povName
+            povName,
+            previousScene,
+            prevCoord: prevCoordForState,
+            precomputedPull: precomputedMemoryPull
         }
     ).trim();
 

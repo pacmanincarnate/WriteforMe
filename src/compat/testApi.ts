@@ -38,7 +38,6 @@ export const TEST_API_MODULE_GLOBALS = [
     'extractDocumentText',
     'extractReviewStatus',
     'extractTag',
-    'formatContinuityLedgerForPrompt',
     'formatReaderProse',
     'getDeterministicVoiceSeed',
     'getVoiceDescriptionForCharacter',

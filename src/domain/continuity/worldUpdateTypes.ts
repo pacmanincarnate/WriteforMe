@@ -5,7 +5,7 @@
 
 import type { CastTimelineEntry } from '@/types';
 import type { VoiceCastMember } from '@/domain/audio';
-import type { FactPersistence } from './ledger';
+import type { FactPersistence } from './ledgerTypes';
 
 export interface CastUpdateDelta {
     name?: string;
@@ -111,7 +111,6 @@ export interface WorldUpdateStoryState extends Record<string, unknown> {
     cast?: NewCharacterDelta[];
     lore?: ProcessedLoreEntry[];
     relationships?: Record<string, RelationshipRecord>;
-    continuity_ledger?: Array<Record<string, unknown>>;
     character_states?: Record<string, CharacterStateEntry>;
     user_edited?: Record<string, boolean | undefined>;
 }

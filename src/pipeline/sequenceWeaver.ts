@@ -6,7 +6,6 @@
 import { isModelStop } from '@/services/llm';
 import { createEmptyStoryMemory } from '@/domain/continuity';
 import {
-    filterActLoreItems,
     formOf,
     formatLoreForPrompt,
     normalizeSequences,
@@ -14,7 +13,6 @@ import {
     storySequenceCount
 } from '@/domain/story';
 import { storyStore } from '@/services/storage';
-import type { LoreItem } from '@/types';
 import {
     asArray,
     asString,
@@ -23,6 +21,7 @@ import {
     type PipelineStory
 } from './context';
 import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookendPipeline';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import { planFormSequences } from './sequencePlanning';
 
 /** TIER 3.1 & 3.2 Standalone Sequence Weaver (re-weaves sequences onto existing Acts). */
@@ -63,16 +62,9 @@ export async function generateSequences(
             .filter(Boolean)
             .join(' ');
         const seqLoreQuery = `Sequence Architecture Objectives: ${asString(storyToUse.concept)} ${asString(storyToUse.heart_of_the_dilemma)} ${asString(storyToUse.core_thematic_argument)} ${threadSummary} ${actWorldDevs}`.trim();
-        const filteredSeqLore = filterActLoreItems(asArray<LoreItem>(storyToUse.lore));
-        const seqLoreDocs = await ctx.retrieveContext(
-            seqLoreQuery,
-            0.6,
-            (meta) => {
-                const topic = asString(meta?.topic).toLowerCase();
-                return topic !== 'status quo setting' && topic !== 'world bible setting';
-            },
-            filteredSeqLore
-        );
+        const seqLoreDocs = await retrievePlannerCanon(ctx, storyToUse, seqLoreQuery, {
+            excludeGlobalStatusQuo: true
+        });
         const seqLoreBlocks = formatLoreForPrompt(
             asString(storyToUse.world_primer) || null,
             seqLoreDocs

@@ -4,7 +4,7 @@ import { createSeriesOpener } from '@/domain/series';
 import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
 import {
     buildProseContext,
-    runArchivistForScene,
+    runPostSceneMemoryUpdate,
     startNextBook,
     type CallAiFn,
     type PipelineRuntimeContext,
@@ -56,12 +56,10 @@ function makeCtx(initial: PipelineStory, callAI: CallAiFn) {
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => 0,
         bumpRagIndexRevision: () => 1,
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI
     } as unknown as PipelineRuntimeContext;
     return { ctx, toasts, getStory: () => story };
@@ -102,19 +100,21 @@ const serialStory: PipelineStory = {
 
 describe('serial pipeline steps', () => {
     it('asks the continuity pass for serial notes and folds the scene into the serial state', async () => {
-        const callAI = vi.fn<CallAiFn>(async () =>
-            JSON.stringify({
-                cast_updates: [],
-                open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Nadia now holds the ledger.' }],
-                new_thread_candidates: [
-                    { title: 'The dockmaster knew', promise: 'Who warned him?', owners: ['Nadia Okafor'] },
-                    { title: 'A debt to the pilots', promise: 'Will she pay?', owners: ['Nadia Okafor'] }
-                ],
-                serial_thread_notes: []
-            })
+        const callAI = vi.fn<CallAiFn>(async (_p, _s, _j, label) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({
+                      cast_updates: [],
+                      open_thread_updates: [{ id: 'S1', change: 'advanced', note: 'Nadia now holds the ledger.' }],
+                      new_thread_candidates: [
+                          { title: 'The dockmaster knew', promise: 'Who warned him?', owners: ['Nadia Okafor'] },
+                          { title: 'A debt to the pilots', promise: 'Will she pay?', owners: ['Nadia Okafor'] }
+                      ],
+                      serial_thread_notes: []
+                  })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const { ctx, toasts } = makeCtx(serialStory, callAI);
-        const merged = await runArchivistForScene(ctx, serialStory, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, serialStory, 0, 0);
         const prompt = String(callAI.mock.calls[0][0]);
         expect(prompt).toContain('<series_tracking>');
         expect(prompt).toContain('<serial_tracking>');
@@ -133,11 +133,13 @@ describe('serial pipeline steps', () => {
     it('does not report a side thread closing as a breach of the ending contract', async () => {
         const side: OpenThread = { ...spine, id: 'S2', title: 'The dockmaster knew', source: 'model' };
         const story: PipelineStory = { ...serialStory, open_threads: [spine, side] };
-        const callAI = vi.fn<CallAiFn>(async () =>
-            JSON.stringify({ open_thread_updates: [{ id: 'S2', change: 'resolved', note: 'He confesses.' }] })
+        const callAI = vi.fn<CallAiFn>(async (_p, _s, _j, label) =>
+            label === 'Archivist (1/2)'
+                ? JSON.stringify({ open_thread_updates: [{ id: 'S2', change: 'resolved', note: 'He confesses.' }] })
+                : JSON.stringify({ continuity_handoff: [], emergent_canon: [] })
         );
         const { ctx, toasts } = makeCtx(story, callAI);
-        const merged = await runArchivistForScene(ctx, story, 0, 0);
+        const merged = await runPostSceneMemoryUpdate(ctx, story, 0, 0);
         expect((merged.series as SeriesInfo).contract_violations || []).toEqual([]);
         expect(toasts.some((t) => t.startsWith('Series ending contract'))).toBe(false);
         expect((merged.serial as SerialInfo).thread_meta.S2.closed_episode).toBe(1);

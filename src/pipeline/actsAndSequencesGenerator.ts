@@ -7,14 +7,15 @@ import { isModelStop } from '@/services/llm';
 import { createEmptyStoryMemory } from '@/domain/continuity';
 import {
     computePacingRanges,
-    filterActLoreItems,
     formActCount,
     formOf,
     normalizeSequences,
     storySequenceCount
 } from '@/domain/story';
+import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore } from '@/services/storage';
-import type { CastMember, LoreItem } from '@/types';
+import type { CastMember, UnifiedStoryMemory } from '@/types';
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
     asArray,
     asOptionalRecord,
@@ -26,6 +27,7 @@ import {
 } from './context';
 import { bookendsWanted, clearBookends, planDestination, planSpine } from './bookendPipeline';
 import { runActPlannerTier } from './actPlannerTier';
+import { getStoryMemoryForRead, retrievePlannerCanon } from './sceneMemoryAssembly';
 import { planFormSequences } from './sequencePlanning';
 import { chooseStoryForm } from './storyFormChoice';
 
@@ -73,16 +75,9 @@ export async function generateActsAndSequences(
         const cast = asArray<CastMember & Record<string, unknown>>(storyToUse.cast);
         const threadSummary = threads.map((t) => asString(t.name)).filter(Boolean).join(' ');
         const actLoreQuery = `Act Structure Milestones: ${asString(storyToUse.concept)} ${asString(storyToUse.heart_of_the_dilemma)} ${asString(storyToUse.core_thematic_argument)} ${threadSummary}`.trim();
-        const filteredLore = filterActLoreItems(asArray<LoreItem>(storyToUse.lore));
-        const actLoreDocs = await ctx.retrieveContext(
-            actLoreQuery,
-            0.6,
-            (meta) => {
-                const topic = asString(meta?.topic).toLowerCase();
-                return topic !== 'status quo setting' && topic !== 'world bible setting';
-            },
-            filteredLore
-        );
+        const actLoreDocs = await retrievePlannerCanon(ctx, storyToUse, actLoreQuery, {
+            excludeGlobalStatusQuo: true
+        });
         const { formatLoreForPrompt } = await import('@/domain/story');
         const actLoreBlocks = formatLoreForPrompt(
             asString(storyToUse.world_primer) || null,
@@ -145,16 +140,9 @@ export async function generateActsAndSequences(
             .filter(Boolean)
             .join(' ');
         const seqLoreQuery = `Sequence Architecture Objectives: ${asString(liveForSeq.concept)} ${asString(liveForSeq.heart_of_the_dilemma)} ${asString(liveForSeq.core_thematic_argument)} ${threadSummary} ${actWorldDevs}`.trim();
-        const filteredSeqLore = filterActLoreItems(asArray<LoreItem>(liveForSeq.lore));
-        const seqLoreDocs = await ctx.retrieveContext(
-            seqLoreQuery,
-            0.6,
-            (meta) => {
-                const topic = asString(meta?.topic).toLowerCase();
-                return topic !== 'status quo setting' && topic !== 'world bible setting';
-            },
-            filteredSeqLore
-        );
+        const seqLoreDocs = await retrievePlannerCanon(ctx, liveForSeq, seqLoreQuery, {
+            excludeGlobalStatusQuo: true
+        });
         const seqLoreBlocks = formatLoreForPrompt(
             asString(liveForSeq.world_primer) || null,
             seqLoreDocs
@@ -178,49 +166,51 @@ export async function generateActsAndSequences(
         });
         ctx.setLoadingStep('Archiving world lore...');
 
-        const worldBibleEntry = {
-            topic: 'Status Quo Setting',
-            detail: asString(storyToUse.status_quo),
-            valid_from_act: 1,
-            valid_from_scene: 1
+        const statusQuoText = asString(storyToUse.status_quo);
+        const updatedMemory: UnifiedStoryMemory = {
+            ...getStoryMemoryForRead(ctx.getStory() || storyToUse),
+            canon_entries: [...getStoryMemoryForRead(ctx.getStory() || storyToUse).canon_entries]
         };
-        const existingWorldBible = asArray<Record<string, unknown>>(storyToUse.lore).find(
-            (l) => l && (l.topic === 'Status Quo Setting' || l.topic === 'World Bible Setting')
-        );
-        let persistedWorldBible: Record<string, unknown> | null = existingWorldBible || null;
+        if (statusQuoText) {
+            const sqIdx = updatedMemory.canon_entries.findIndex(
+                (c) =>
+                    c.authority === 'user_canon' &&
+                    (c.topic === 'Status Quo Setting' || c.topic === 'World Bible Setting')
+            );
+            const sqEntry = {
+                id: sqIdx >= 0 ? updatedMemory.canon_entries[sqIdx].id : 'canon_status_quo',
+                topic: 'Status Quo Setting',
+                statement: statusQuoText,
+                entity_ids: [WORLD_SINGLETON_ID],
+                category: 'world_rule',
+                scope: 'global' as const,
+                authority: 'user_canon' as const,
+                salience: 0.95,
+                created_coord: '0.0',
+                valid_from_coord: '0.0',
+                status: 'active' as const
+            };
+            if (sqIdx >= 0) updatedMemory.canon_entries[sqIdx] = sqEntry;
+            else updatedMemory.canon_entries.unshift(sqEntry);
 
-        if (
-            worldBibleEntry.detail &&
-            (!existingWorldBible || existingWorldBible.detail !== worldBibleEntry.detail)
-        ) {
             try {
                 ctx.setRagStatus('indexing_batch');
-                const wbText = `${worldBibleEntry.topic}: ${worldBibleEntry.detail}`;
-                const embService = ctx.getEmbeddingService();
-                const vecStore = ctx.getVectorStore();
-                const emb = embService ? await embService.getEmbedding(wbText) : null;
-                if (emb && vecStore) {
-                    await vecStore.add('lore_world_bible_setting', wbText, emb, {
-                        topic: worldBibleEntry.topic,
-                        valid_from_act: 1,
-                        valid_from_scene: 1,
-                        category: 'General',
-                        detail: worldBibleEntry.detail
-                    });
-                    persistedWorldBible = worldBibleEntry;
-                } else if (!existingWorldBible) {
-                    persistedWorldBible = worldBibleEntry;
-                }
-            } catch (e) {
-                console.warn(
-                    '[generateActsAndSequences] World Bible vector archival failed; will retry on next regeneration:',
-                    e
+                await syncCanonEmbeddings(
+                    asString(storyToUse.id),
+                    [sqEntry],
+                    updatedMemory.entities,
+                    ctx.getEmbeddingService?.() ?? null,
+                    ctx.getVectorStore?.() ?? null
                 );
-                if (!existingWorldBible) persistedWorldBible = worldBibleEntry;
+            } catch (e) {
+                console.warn('[generateActsAndSequences] Status quo canon embedding skipped:', e);
             } finally {
                 ctx.setRagStatus('ready');
             }
         }
+        const persistedWorldBible: Record<string, unknown> | null = statusQuoText
+            ? { topic: 'Status Quo Setting', detail: statusQuoText, valid_from_act: 1, valid_from_scene: 1 }
+            : null;
 
         const currentForPacing = ctx.getStory() || storyToUse;
         const parsedPacing = computePacingRanges(
@@ -245,6 +235,7 @@ export async function generateActsAndSequences(
                 ...prev,
                 acts: asArray(prev.acts).length > 0 ? prev.acts : actsData,
                 sequences: normalizedSequences,
+                memory: updatedMemory,
                 relationships: prev.relationships || nextRels,
                 lore:
                     persistedWorldBible && persistedWorldBible.detail
@@ -263,9 +254,6 @@ export async function generateActsAndSequences(
                         ? prev.thread_statuses
                         : actResult.parsedData.thread_statuses || [],
                 generation_ranges: parsedPacing,
-                continuity_ledger: Array.isArray(prev.continuity_ledger)
-                    ? prev.continuity_ledger
-                    : [],
                 story_so_far:
                     hasDraftedProseInStory || userEditedStorySoFar
                         ? asString(prev.story_so_far)

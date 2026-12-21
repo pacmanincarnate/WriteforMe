@@ -11,14 +11,26 @@ import {
     renderCastTimelineText
 } from '@/domain/cast';
 import {
-    compareSceneCoordinates,
     projectFocalizedSubgraph,
     queryRecentSceneMemory
 } from '@/domain/continuity';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import {
+    followMergedEntityId,
+    migrateLegacyStoryToUnifiedMemory,
+    queryActivePinnedFlagsAt,
+    queryActiveSlotsAt,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { describeTrustLevel } from '@/domain/story';
-import type { CastTimelineEntry } from '@/types';
+import type { CastTimelineEntry, UnifiedStoryMemory } from '@/types';
 import type { LocalToolExecContext } from './writingToolExecContext';
+
+function readMemory(ctx: LocalToolExecContext): UnifiedStoryMemory {
+    const existing = ctx.story.memory as UnifiedStoryMemory | undefined;
+    if (existing?.version === 1) return existing;
+    return migrateLegacyStoryToUnifiedMemory({ ...ctx.story } as LegacyMigratableStory);
+}
 
 export function redactToolSecrets(text: string, ctx: LocalToolExecContext): string {
     let out = String(text || '');
@@ -172,10 +184,55 @@ export function handleLookupCharacterDossier(
         }
     }
 
+    const memory = readMemory(ctx);
+    const charRef = Object.values(memory.entities).find(
+        (e) =>
+            !e.merged_into_id &&
+            e.primitive === 'character_ref' &&
+            (e.canonical_name.toLowerCase() === name.toLowerCase() || (cId && e.id === cId))
+    );
+    const targetCoord = ctx.resolvedCoord || memory.world_clock?.last_coord || '1.1';
+    const charEntityIds = charRef ? [charRef.id] : [];
+    const physicalSlots =
+        charEntityIds.length > 0
+            ? queryActiveSlotsAt(
+                  memory,
+                  charEntityIds,
+                  memory.world_clock?.story_day ?? 0,
+                  true,
+                  targetCoord,
+                  ctx.story
+              ).map((s) => ({
+                  slot: s.slot_key,
+                  value: s.value,
+                  ...(s.detail_note ? { note: redactToolSecrets(s.detail_note, ctx) } : {})
+              }))
+            : [];
+    const custodyItems = charRef
+        ? Object.values(memory.entities)
+              .filter(
+                  (e) =>
+                      !e.merged_into_id &&
+                      e.primitive === 'object' &&
+                      e.attached_to &&
+                      followMergedEntityId(memory, e.attached_to) === charRef.id
+              )
+              .map((o) => redactToolSecrets(o.canonical_name, ctx))
+        : [];
+    const pinnedFlags =
+        charEntityIds.length > 0
+            ? queryActivePinnedFlagsAt(memory, charEntityIds, targetCoord, ctx.story)
+                  .filter((f) => f.entity_id !== 'world_main')
+                  .map((f) => redactToolSecrets(f.statement, ctx))
+            : [];
+
     return {
         ok: true,
         dossier: baseOverview,
         ...(sanitizedState ? { current_state: sanitizedState } : {}),
+        ...(physicalSlots.length > 0 ? { physical_slots: physicalSlots } : {}),
+        ...(custodyItems.length > 0 ? { custody_items: custodyItems } : {}),
+        ...(pinnedFlags.length > 0 ? { pinned_facts: pinnedFlags } : {}),
         ...(relationships.length > 0 ? { relationships } : {}),
         ...(recentEvents ? { recent_events: recentEvents } : {})
     };
@@ -217,28 +274,37 @@ export function handleSearchStoryRecord(
         return hits > 0 ? hits / queryTokens.length : 0;
     };
 
-    const ledgerMatches = (ctx.story.continuity_ledger || [])
-        .filter((e) => {
-            if (
-                e.source_scene &&
-                ctx.resolvedCoord &&
-                compareSceneCoordinates(e.source_scene, ctx.resolvedCoord, ctx.story) >= 0
-            ) {
-                return false;
-            }
-            return true;
-        })
-        .map((e) => ({
-            entry: e,
-            score: scoreRecord(`${e.key || ''} ${e.value || ''} ${e.category || ''}`)
-        }))
-        .filter((item) => item.score > 0)
+    const memory = readMemory(ctx);
+    const targetCoord = ctx.resolvedCoord || '999.999';
+    const allEntityIds = Object.keys(memory.entities).filter((id) => !memory.entities[id]?.merged_into_id);
+    const activeSlots = queryActiveSlotsAt(
+        memory,
+        allEntityIds,
+        memory.world_clock?.story_day ?? 0,
+        true,
+        targetCoord,
+        ctx.story
+    );
+    const activeFlags = queryActivePinnedFlagsAt(memory, allEntityIds, targetCoord, ctx.story);
+    const factCandidates: Array<{ key: string; value: string; category: string; score: number }> = [];
+    for (const s of activeSlots) {
+        const entName = memory.entities[s.entity_id]?.canonical_name || s.entity_id;
+        const val = s.detail_note ? `${s.value} (${s.detail_note})` : s.value;
+        const score = scoreRecord(`${entName} ${s.slot_key} ${val}`);
+        if (score > 0) factCandidates.push({ key: `${entName}.${s.slot_key}`, value: val, category: 'state_slot', score });
+    }
+    for (const f of activeFlags) {
+        const entName = memory.entities[f.entity_id]?.canonical_name || f.entity_id;
+        const score = scoreRecord(`${entName} ${f.statement}`);
+        if (score > 0) factCandidates.push({ key: entName, value: f.statement, category: 'pinned_flag', score });
+    }
+    const ledgerMatches = factCandidates
         .sort((a, b) => b.score - a.score)
         .slice(0, 5)
-        .map(({ entry: e }) => ({
-            key: e.key,
-            value: redactToolSecrets(String(e.value || ''), ctx),
-            category: e.category
+        .map(({ key, value, category }) => ({
+            key,
+            value: redactToolSecrets(value, ctx),
+            category
         }));
 
     const projection = projectFocalizedSubgraph(ctx.story, {

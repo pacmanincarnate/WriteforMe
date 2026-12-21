@@ -302,7 +302,7 @@ describe('saving a scene the author changed', () => {
     it('replaces the text, keeps the rest of the entry and clears the stale flag', () => {
         const story = { id: 's', prose: { '0-0': { final: 'old', draft: 'd', stale: true }, '0-1': 'other' } };
         const next = withSceneProseEdited(story, '0-0', 'new');
-        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true, before_edits: 'old' });
+        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true, before_edits: 'old', memory_stale: true });
         expect(next.prose['0-1']).toBe('other');
         expect(story.prose['0-0']).toEqual({ final: 'old', draft: 'd', stale: true });
     });

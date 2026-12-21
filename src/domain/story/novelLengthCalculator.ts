@@ -285,7 +285,13 @@ export function computeStoryProgressMetrics(
     const sequenceCount = Array.isArray(storyData.sequences) ? storyData.sequences.length : 0;
     const actCount = Array.isArray(storyData.acts) ? storyData.acts.length : 0;
     const castCount = Array.isArray(storyData.cast) ? storyData.cast.length : 0;
-    const loreCount = Array.isArray(storyData.lore) ? storyData.lore.length : 0;
+    const mem = (storyData as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+    const loreCount =
+        mem?.version === 1
+            ? mem.canon_entries.filter((c) => c.status === 'active').length
+            : Array.isArray(storyData.lore)
+              ? storyData.lore.length
+              : 0;
     const title = String(storyData.title || '').trim();
     const hasConcept = Boolean(
         String(storyData.concept || '').trim() ||

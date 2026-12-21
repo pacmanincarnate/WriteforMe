@@ -4,7 +4,7 @@
  * denormalization back to prose, sentence splitting, speaker inference, and story scene enumeration.
  */
 
-import type { CastMember } from '@/types';
+import type { CastMember, UnifiedStoryMemory } from '@/types';
 import { decodeXmlEntities, escapeRegExp } from '@/utils';
 import { isAudioDramaScriptText } from '@/domain/audio';
 import { resolveCharacter } from '@/domain/story';
@@ -90,7 +90,7 @@ export interface EditorialStoryInput {
     prose?: Record<string, string | { final?: string; draft?: string; [key: string]: unknown }>;
     secret_vault?: Array<Record<string, unknown>>;
     lore?: Array<Record<string, unknown>>;
-    continuity_ledger?: Array<Record<string, unknown>>;
+    memory?: UnifiedStoryMemory;
     threads?: Array<Record<string, unknown>>;
     epistemic_graph?: Record<string, unknown> | null;
     settings?: { bannedPhrases?: string[]; [key: string]: unknown };

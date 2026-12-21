@@ -19,8 +19,9 @@ import {
     pickRecoverableStory,
     pickStartupFallbackStory
 } from '@/domain/lifecycle';
-import { computeLoreFingerprint } from '@/domain/lore';
+import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore } from '@/services/storage';
+import type { UnifiedStoryMemory } from '@/types';
 import { safeLocalStorageSet } from '@/utils';
 
 type StoredStory = Record<string, unknown>;
@@ -30,7 +31,6 @@ export interface StoryHydrationLateDeps {
     setWorldPrimer: (primer: string | null) => void;
     vectorStore: MutableRefObject<unknown>;
     embeddingService: MutableRefObject<{ isConfigured: () => boolean; getProviderLabel: () => string } | null>;
-    ingestLoreBatch: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown>;
     refreshLibrary: () => unknown;
     setView: (view: string) => void;
     view: string;
@@ -52,7 +52,6 @@ export interface UseStoryHydrationParams {
 }
 
 export const ACTIVE_STORY_STORAGE_KEY = STORAGE_KEYS.activeStoryId;
-export const RAG_FINGERPRINT_STORAGE_KEY = STORAGE_KEYS.ragFingerprint;
 
 export function useStoryHydration({
     activeStoryId,
@@ -85,33 +84,25 @@ export function useStoryHydration({
         hasHydratedStoryRef.current = false;
         const deps = getLateDeps();
 
-        /** Indexes the story's lore for retrieval unless the index already matches it. */
-        const scheduleLoreSync = (storyId: string, lore: unknown[]): void => {
+        /** Lazily syncs per-story canon embeddings via hash-stamped records (no global clear). */
+        const scheduleLoreSync = (storyId: string, memory: UnifiedStoryMemory | undefined): void => {
+            if (!memory || memory.version !== 1 || memory.canon_entries.length === 0) return;
             loreSyncTimer = setTimeout(async () => {
                 if (!isMounted) return;
                 try {
                     const service = deps.embeddingService.current;
-                    const fingerprint = computeLoreFingerprint(
+                    const vecStore = deps.vectorStore.current;
+                    if (!service?.isConfigured() || !vecStore) return;
+                    await syncCanonEmbeddings(
                         storyId,
-                        lore as Parameters<typeof computeLoreFingerprint>[1],
-                        service?.getProviderLabel() as string
+                        memory.canon_entries,
+                        memory.entities,
+                        service as never,
+                        vecStore as never,
+                        { isCurrent: () => isMounted }
                     );
-                    if (fingerprint === localStorage.getItem(RAG_FINGERPRINT_STORAGE_KEY)) {
-                        console.info(`[RAG] index up to date for story ${storyId}`);
-                    } else if (!service?.isConfigured()) {
-                        console.info('[RAG] skipping lore index: no embedding credentials configured');
-                    } else {
-                        await deps.ingestLoreBatch(lore, {
-                            clearExisting: true,
-                            deduplicate: false,
-                            storyId,
-                            isCurrent: () => isMounted,
-                            status: 'indexing',
-                            throwOnError: true
-                        });
-                    }
                 } catch (loreSyncErr) {
-                    console.warn('[RAG] lore sync stopped:', loreSyncErr);
+                    console.warn('[RAG] canon sync stopped:', loreSyncErr);
                 }
             }, 0);
         };
@@ -149,10 +140,10 @@ export function useStoryHydration({
                     hasHydratedStoryRef.current = true;
                     console.log(`Loaded active story '${resolvedId}' from storage.`);
 
-                    // Defer lore indexing until hydration has returned and the story can render.
-                    const lore = hydrated.migrated?.lore;
-                    if (Array.isArray(lore) && deps.vectorStore.current) {
-                        scheduleLoreSync(resolvedId, lore);
+                    // Defer canon embedding sync until hydration has returned and the story can render.
+                    const hydratedMem = (hydrated.story as { memory?: UnifiedStoryMemory }).memory;
+                    if (hydratedMem?.version === 1 && deps.vectorStore.current) {
+                        scheduleLoreSync(resolvedId, hydratedMem);
                     }
 
                     if (deps.view === 'library') deps.refreshLibrary();
@@ -168,6 +159,10 @@ export function useStoryHydration({
                         setStory(hydrated.story);
                         deps.setWorldPrimer(hydrated.worldPrimer as string | null);
                         hasHydratedStoryRef.current = true;
+                        const fallbackMem = (hydrated.story as { memory?: UnifiedStoryMemory }).memory;
+                        if (fallbackMem?.version === 1 && deps.vectorStore.current) {
+                            scheduleLoreSync(fallback.id, fallbackMem);
+                        }
                     } else {
                         const defaultStory = createDefaultStoryTemplate('story_default') as unknown as StoredStory;
                         await store.saveStory('story_default', defaultStory);

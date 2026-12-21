@@ -150,6 +150,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
     handleDownloadSceneAudio,
     handleRegenerateSceneAudio,
     handleDirectSceneVoices,
+    handleRearchiveSceneMemory,
     handleAddBeat,
     handleBeatChange,
     handleDeleteBeat,
@@ -253,6 +254,7 @@ export const WriterView: React.FC<WriterViewProps> = ({
                     handleDownloadSceneAudio={handleDownloadSceneAudio}
                     handleRegenerateSceneAudio={handleRegenerateSceneAudio}
                     handleDirectSceneVoices={handleDirectSceneVoices}
+                    handleRearchiveSceneMemory={handleRearchiveSceneMemory}
                     generateSceneImage={generateSceneImage}
                     copyFullScene={copyFullScene}
                     enterReaderMode={enterReaderMode}

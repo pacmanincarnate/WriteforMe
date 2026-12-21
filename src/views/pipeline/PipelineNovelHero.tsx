@@ -153,7 +153,12 @@ export const PipelineNovelHero: React.FC<PipelineNovelHeroProps> = ({
                                 {novelProgress.castCount} Cast
                             </div>
                             <div className="text-[0.6875rem] text-ink-500 font-mono">
-                                {novelProgress.interviewedCount} profiled · {(story.lore || []).length} lore
+                                {novelProgress.interviewedCount} profiled · {(() => {
+                                    const mem = (story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                                    return mem?.version === 1
+                                        ? mem.canon_entries.filter((c) => c.status === 'active').length
+                                        : (story.lore || []).length;
+                                })()} lore
                             </div>
                         </div>
                     </div>

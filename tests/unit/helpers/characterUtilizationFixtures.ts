@@ -69,7 +69,6 @@ function makeRuntimeContext(
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -77,7 +76,6 @@ function makeRuntimeContext(
             return ragRev;
         },
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI: callAiImpl
     };
 }

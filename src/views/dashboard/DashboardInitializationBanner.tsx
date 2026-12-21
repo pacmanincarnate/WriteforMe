@@ -44,7 +44,13 @@ export function DashboardInitializationBanner({
                                 Boolean(c.voice_sample || c.details?.deep_profile)
                             ).length;
                             const hasLoreSource =
-                                (story.lore || []).length > 0 || Boolean(story.world_primer);
+                                (() => {
+                                    const mem = (story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                                    const count = mem?.version === 1
+                                        ? mem.canon_entries.filter((c) => c.status === 'active').length
+                                        : (story.lore || []).length;
+                                    return count > 0 || Boolean(story.world_primer);
+                                })();
                             const isLoreDone =
                                 !hasLoreSource ||
                                 Boolean(story.world_primer) ||

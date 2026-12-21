@@ -28,24 +28,40 @@ export interface UseLoreBrowserResult<T extends BrowsableLoreEntry> {
     setIsDraggingLoreTab: Setter<boolean>;
 }
 
-export function useLoreBrowser<T extends BrowsableLoreEntry>(lore: T[] | null | undefined): UseLoreBrowserResult<T> {
+export function useLoreBrowser<T extends BrowsableLoreEntry & { statement?: string; category?: string; authority?: string }>(lore: T[] | null | undefined): UseLoreBrowserResult<T> {
     const [isDraggingSetupLore, setIsDraggingSetupLore] = useState(false);
     const [isDraggingLoreTab, setIsDraggingLoreTab] = useState(false);
     const [loreSearch, setLoreSearch] = useState('');
     const [lorePage, setLorePage] = useState(1);
 
-    const filteredLore = useMemo(() => filterLoreEntries(lore, loreSearch), [lore, loreSearch]);
+    const normalizedLore = useMemo(
+        () =>
+            (lore || []).map((entry) =>
+                entry && typeof entry === 'object' && entry.detail === undefined && typeof entry.statement === 'string'
+                    ? { ...entry, detail: entry.statement }
+                    : entry
+            ),
+        [lore]
+    );
+    const filteredLore = useMemo(() => filterLoreEntries(normalizedLore, loreSearch), [normalizedLore, loreSearch]);
     const totalLorePages = countLorePages(filteredLore.length, LORE_PAGE_SIZE);
-    const paginatedLore = useMemo(() => sliceLorePage(filteredLore, lorePage, LORE_PAGE_SIZE), [filteredLore, lorePage]);
+    const safePage = Math.min(Math.max(1, lorePage), Math.max(1, totalLorePages));
+    const paginatedLore = useMemo(() => sliceLorePage(filteredLore, safePage, LORE_PAGE_SIZE), [filteredLore, safePage]);
 
     useEffect(() => {
         setLorePage(1);
     }, [loreSearch]);
 
+    useEffect(() => {
+        if (lorePage > Math.max(1, totalLorePages)) {
+            setLorePage(Math.max(1, totalLorePages));
+        }
+    }, [lorePage, totalLorePages]);
+
     return {
         loreSearch,
         setLoreSearch,
-        lorePage,
+        lorePage: safePage,
         setLorePage,
         lorePageSize: LORE_PAGE_SIZE,
         filteredLore,

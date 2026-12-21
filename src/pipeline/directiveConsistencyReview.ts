@@ -12,7 +12,7 @@ import {
 } from '@/domain/editing';
 import { PROMPTS } from '@/prompts';
 import { escapeXml } from '@/utils';
-import { runArchivistForScene } from './continuityPipeline';
+import { runPostSceneMemoryUpdate } from './continuityPipeline';
 import {
     asArray,
     asOptionalRecord,
@@ -104,7 +104,7 @@ export async function verifyAndArchiveDirectiveScene(
     }
 
     if (!review.issues.some((issue) => issue.severity === 'CRITICAL')) {
-        const archived = await runArchivistForScene(ctx, workingStory, seqIdx, sceneIdx);
+        const archived = await runPostSceneMemoryUpdate(ctx, workingStory, seqIdx, sceneIdx);
         const synced = await syncStorySoFarAfterScene(ctx, archived, seqIdx, sceneIdx, {
             isAutopilot: true
         });

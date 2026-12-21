@@ -14,7 +14,7 @@ import {
 } from '@/domain/validation';
 import { PROMPTS } from '@/prompts';
 import { extractErrorMessage, type PipelineRuntimeContext } from './context';
-import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
+import { clearFeedbackForTier } from './escalationAcceptance';
 import { applySurgicalEditsWithRetry } from './surgicalPatch';
 import type { EscalationCharacterBrief, SurgicalLoopOutcome } from './escalationTypes';
 
@@ -54,8 +54,6 @@ export async function runStructuralSurgicalLoop<TParsed>(args: {
         effectiveParser,
         lastGenOutput,
         lastParsedData,
-        activeActNum,
-        activeSceneNum,
         spawnBriefs
     } = args;
     let outLastGenOutput = lastGenOutput;
@@ -212,13 +210,6 @@ ${innerCritique ? `\n<critique_analysis>\n${innerCritique}\n</critique_analysis>
                         }
                     );
                     clearFeedbackForTier(ctx, tierName);
-                    await runPostAcceptLore(
-                        ctx,
-                        patchedOutput,
-                        activeActNum,
-                        activeSceneNum,
-                        tierName
-                    );
                     console.groupEnd();
                     console.groupEnd();
                     return { accepted: true, genOutput: patchedOutput, parsedData: innerParsed };

@@ -7,7 +7,7 @@
 
 import { sampleSequencePlanningSparks, type NarrativeModeDefinition } from '@/config';
 import { buildSceneContinuityParts } from '@/domain/continuity/scenePlannerContext';
-import type { ContinuityStoryState } from '@/domain/continuity/ledger';
+import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { formatLongformSceneDirectives, type SerialSequencePlan } from '@/domain/serial';
 import { isHiddenThisBook } from '@/domain/series';

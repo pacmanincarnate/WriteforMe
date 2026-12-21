@@ -3,6 +3,8 @@
  * 11 read-only manuscript inspection tools for Autonomous Investigation workers.
  */
 
+import { searchTokens } from '@/domain/lore/searchTokens';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { escapeRegExp } from '@/utils';
 import { getDraftedStoryScenesList, type EditorialStoryInput } from './xmlNormalization';
 import type { FullManuscriptTelemetryReport } from './nlpTelemetryTypes';
@@ -63,9 +65,47 @@ export function createHarnessInspectionTools(
             return JSON.stringify(threads, null, 2);
         },
         query_lore_contract: ({ query = '' }: { query?: string } = {}) => {
-            const q = String(query || '').toLowerCase();
+            const q = String(query || '').trim();
+            if (story?.memory?.version === 1 || story?.lore?.length) {
+                const mem =
+                    story?.memory?.version === 1
+                        ? story.memory
+                        : migrateLegacyStoryToUnifiedMemory({ ...(story || {}) } as LegacyMigratableStory);
+                const active = mem.canon_entries.filter((c) => c.status === 'active');
+                if (!q) {
+                    return JSON.stringify(
+                        active.slice(0, 8).map((c) => ({ id: c.id, topic: c.topic || c.category, invariant: c.statement.slice(0, 280) })),
+                        null,
+                        2
+                    );
+                }
+                const tokens = searchTokens(q);
+                const ql = q.toLowerCase();
+                const scored = active
+                    .map((c) => {
+                        const topic = String(c.topic || c.category || '').toLowerCase();
+                        const stmt = String(c.statement || '').toLowerCase();
+                        let score = 0;
+                        if (topic.includes(ql)) score += 3;
+                        if (stmt.includes(ql)) score += 2;
+                        for (const tok of tokens) {
+                            if (topic.includes(tok)) score += 1.5;
+                            if (stmt.includes(tok)) score += 1;
+                        }
+                        return { entry: c, score };
+                    })
+                    .filter((item) => item.score > 0)
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 8);
+                return JSON.stringify(
+                    scored.map(({ entry: c }) => ({ id: c.id, topic: c.topic || c.category, invariant: c.statement.slice(0, 280) })),
+                    null,
+                    2
+                );
+            }
+            const ql = q.toLowerCase();
             const matches = (nsg?.loreContracts || []).filter(
-                (l) => !q || l.topic.toLowerCase().includes(q) || l.invariant.toLowerCase().includes(q)
+                (l) => !ql || l.topic.toLowerCase().includes(ql) || l.invariant.toLowerCase().includes(ql)
             );
             return JSON.stringify(matches.slice(0, 8), null, 2);
         },

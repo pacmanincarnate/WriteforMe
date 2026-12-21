@@ -41,7 +41,7 @@ describe('editable prompts: the list', () => {
         const prompts = listEditablePrompts({});
         const keys = prompts.map((p) => p.key);
         expect(new Set(keys).size).toBe(keys.length);
-        expect(keys).toEqual(expect.arrayContaining(['writingAgent', 'conceptualDevelopment', 'storyArc', 'archivist', 'seriesArchitect']));
+        expect(keys).toEqual(expect.arrayContaining(['writingAgent', 'conceptualDevelopment', 'storyArc', 'postSceneMemorySystem', 'seriesArchitect']));
         // Aliases follow the prompt they stand for; they are not edited on their own.
         expect(keys).not.toContain('writing');
         expect(keys).not.toContain('characterDeveloper');
@@ -130,18 +130,18 @@ describe('editable prompts: saving and applying', () => {
     });
 
     it('saving the default wording removes the override', () => {
-        const overrides = mustSave({}, 'archivist', `${DEFAULTS.archivist}\nExtra.`);
-        expect(viewPrompt('archivist', overrides)?.customized).toBe(true);
-        expect(mustSave(overrides, 'archivist', DEFAULTS.archivist)).toEqual({});
+        const overrides = mustSave({}, 'postSceneMemorySystem', `${DEFAULTS.postSceneMemorySystem}\nExtra.`);
+        expect(viewPrompt('postSceneMemorySystem', overrides)?.customized).toBe(true);
+        expect(mustSave(overrides, 'postSceneMemorySystem', DEFAULTS.postSceneMemorySystem)).toEqual({});
     });
 
     it('keeps a wording through a changed default and flags it', () => {
-        const stored = { archivist: { text: `${DEFAULTS.archivist}\nMine.`, defaultHash: 'old', updatedAt: 5 } };
-        const view = viewPrompt('archivist', stored)!;
+        const stored = { postSceneMemorySystem: { text: `${DEFAULTS.postSceneMemorySystem}\nMine.`, defaultHash: 'old', updatedAt: 5 } };
+        const view = viewPrompt('postSceneMemorySystem', stored)!;
         expect(view.outdated).toBe(true);
         expect(view.problem).toBeNull();
         applyPromptOverrides(stored);
-        expect(PROMPTS.archivist).toBe(stored.archivist.text);
+        expect(PROMPTS.postSceneMemorySystem).toBe(stored.postSceneMemorySystem.text);
     });
 
     it('falls back to the default when a stored wording no longer has a tag the new default needs', () => {
@@ -153,21 +153,21 @@ describe('editable prompts: saving and applying', () => {
     });
 
     it('applies stored overrides when the stores hydrate, after the disk vault filled storage', () => {
-        const wording = `${DEFAULTS.archivist}\nFrom disk.`;
-        localStorage.setItem(PROMPT_OVERRIDES_STORAGE_KEY, JSON.stringify(mustSave({}, 'archivist', wording)));
-        expect(PROMPTS.archivist).toBe(DEFAULTS.archivist);
+        const wording = `${DEFAULTS.postSceneMemorySystem}\nFrom disk.`;
+        localStorage.setItem(PROMPT_OVERRIDES_STORAGE_KEY, JSON.stringify(mustSave({}, 'postSceneMemorySystem', wording)));
+        expect(PROMPTS.postSceneMemorySystem).toBe(DEFAULTS.postSceneMemorySystem);
         hydrateAllStoresFromStorage();
-        expect(PROMPTS.archivist).toBe(wording);
+        expect(PROMPTS.postSceneMemorySystem).toBe(wording);
     });
 
     it('stores a fingerprint of the default, not the whole text', () => {
-        const overrides = mustSave({}, 'archivist', `${DEFAULTS.archivist}\nMine.`);
-        expect(overrides.archivist.defaultHash.length).toBeLessThan(40);
-        expect(viewPrompt('archivist', overrides)?.outdated).toBe(false);
+        const overrides = mustSave({}, 'postSceneMemorySystem', `${DEFAULTS.postSceneMemorySystem}\nMine.`);
+        expect(overrides.postSceneMemorySystem.defaultHash.length).toBeLessThan(40);
+        expect(viewPrompt('postSceneMemorySystem', overrides)?.outdated).toBe(false);
     });
 
     it('reads stored overrides and drops junk', () => {
-        const good = { archivist: { text: 'x <a></a>', defaultHash: 'd', updatedAt: 3 } };
+        const good = { postSceneMemorySystem: { text: 'x <a></a>', defaultHash: 'd', updatedAt: 3 } };
         expect(parsePromptOverrides(JSON.stringify({ ...good, nope: { text: 'y' }, storyArc: { text: '' }, actAgent: 7 }))).toEqual(good);
         expect(parsePromptOverrides('not json')).toEqual({});
         expect(parsePromptOverrides(null)).toEqual({});
@@ -191,11 +191,11 @@ describe('editable prompts: export and import', () => {
     });
 
     it('merges: replaces the same prompt, leaves the others', () => {
-        const mine = mustSave({}, 'archivist', `${DEFAULTS.archivist}\nKeep it short.`);
+        const mine = mustSave({}, 'postSceneMemorySystem', `${DEFAULTS.postSceneMemorySystem}\nKeep it short.`);
         const file = exportPromptOverrides(mustSave({}, 'entityNameRepair', wording));
         const result = importPromptOverrides(mine, file);
         if (!result.ok) throw new Error(result.error);
-        expect(Object.keys(result.overrides).sort()).toEqual(['archivist', 'entityNameRepair']);
+        expect(Object.keys(result.overrides).sort()).toEqual(['entityNameRepair', 'postSceneMemorySystem']);
         expect(result.report.replaced).toEqual([]);
 
         const again = importPromptOverrides(mustSave({}, 'entityNameRepair', `${wording} Or Q.`), file);
@@ -320,10 +320,10 @@ describe('Settings, Prompts tab', () => {
         const input = container.querySelector('input[type="search"]') as HTMLInputElement;
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
         act(() => {
-            setter.call(input, 'archivist');
+            setter.call(input, 'memory archivist');
             input.dispatchEvent(new Event('input', { bubbles: true }));
         });
-        expect(button('Archivist')).toBeTruthy();
+        expect(button('Memory archivist system prompt')).toBeTruthy();
         expect(button('The Writer')).toBeUndefined();
     });
 

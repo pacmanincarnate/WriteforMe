@@ -8,9 +8,9 @@ import { getActiveClueDirectivesForScene, getSecretRevealDirectiveForScene } fro
 import {
     compareSceneCoordinates,
     isBeliefActiveAt,
-    parseSceneCoordinates,
-    type ContinuityStoryState
-} from './ledger';
+    parseSceneCoordinates
+} from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { resolveEntityId } from './entityIds';
 import { ensureEpistemicGraph } from './epistemicGraphSync';
 import { resolveEntityDisplayName } from './epistemicGraphUtils';

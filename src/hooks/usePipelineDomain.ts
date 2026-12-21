@@ -15,12 +15,11 @@
 import { useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { handOff } from '@/compat/shellBoundary';
-import { publishAppGlobal } from '@/compat/windowBridge';
 import { clearDirectivePlanResults } from '@/domain/story';
-import { GraphManager } from '@/domain/lore';
-import { EmbeddingService, VectorStore, retrieveLoreContext } from '@/services/rag';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import { EmbeddingService, VectorStore, hybridSearchCanon } from '@/services/rag';
 import { usePipelineStore, useUiStore } from '@/stores';
-import type { Story } from '@/types';
+import type { Story, UnifiedStoryMemory } from '@/types';
 import { useDirectivePlanEditors } from './useDirectivePlanEditors';
 import { useDirectiveWorkspaceState } from './useDirectiveWorkspaceState';
 import { useEditorialHarnessState } from './useEditorialHarnessState';
@@ -29,8 +28,6 @@ import { useModelCatalog } from './useModelCatalog';
 import { useRagPanelState } from './usePanelState';
 import { useRelationshipMatrix } from './useRelationshipMatrix';
 import type { UseStoryDomainResult } from './useStoryDomain';
-
-type RetrieveArgs = Parameters<typeof retrieveLoreContext>;
 
 export interface UsePipelineDomainParams {
     story: Story;
@@ -99,8 +96,6 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
     // constructed (and discarded) a fresh instance, including an IndexedDB open, per render.
     const vectorStore = useRef<VectorStore | null>(null);
     if (!vectorStore.current) vectorStore.current = new VectorStore();
-    const graphManager = useRef<GraphManager | null>(null);
-    if (!graphManager.current) graphManager.current = new GraphManager();
     const embeddingService = useRef<EmbeddingService | null>(null);
     const ragIndexRevision = useRef(0);
 
@@ -112,13 +107,6 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
     isRebuildingRagRef.current = rag.isRebuildingRag;
 
     const { ragTestQuery, setRagTestLoading, setRagTestResults } = rag;
-
-    // Build Graph on Load/Change
-    useEffect(() => {
-        if (story.lore) {
-            graphManager.current?.buildGraph(story.lore);
-        }
-    }, [story.lore]);
 
     // Instantiate/Update Embedding Service
     const { apiKey, openRouterKey, nanoGptKey, koboldUrl, basaltUrl, codexUrl, embeddingProvider } = catalog;
@@ -145,32 +133,44 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
         );
     }, [apiKey, openRouterKey, nanoGptKey, koboldUrl, basaltUrl, codexUrl, embeddingProvider, localEmbeddingModel]);
 
-    // RAG Retrieval Engine with BM25 Lexical Fallback & Knowledge Graph Traversal (delegated to src/services/rag)
-    const retrieveContext = (query: RetrieveArgs[0], threshold: RetrieveArgs[2] = 0.5, filterFn: RetrieveArgs[3] = null, loreList: RetrieveArgs[4] = null) =>
-        retrieveLoreContext(
-            query,
-            {
-                embeddingService: embeddingService.current,
-                vectorStore: vectorStore.current,
-                graphManager: graphManager.current,
-                fallbackLoreList: (story && story.lore) || []
-            },
-            threshold,
-            filterFn,
-            loreList
-        );
-    publishAppGlobal('retrieveContext', retrieveContext);
-
-    // RAG Inspector Handler
+    // Memory Search (RAG Inspector) Handler backed by pre-fusion hybrid canon search
     const handleRagTest = async () => {
         if (!ragTestQuery.trim()) return;
         setRagTestLoading(true);
         try {
-            // Test retrieval NO FILTER
-            const results = await retrieveContext(ragTestQuery, 0.0); // 0.0 threshold to see everything
-            setRagTestResults(results);
+            const rawMem = story?.memory as UnifiedStoryMemory | undefined;
+            const mem: UnifiedStoryMemory =
+                rawMem?.version === 1
+                    ? rawMem
+                    : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+            const res = await hybridSearchCanon({
+                storyId: String(story?.id || ''),
+                query: ragTestQuery,
+                entries: mem.canon_entries,
+                entityMap: mem.entities,
+                embedder: embeddingService.current,
+                vectorStore: vectorStore.current,
+                storyState: story as never,
+                minDenseScore: 0.0,
+                minBm25Score: 0.1,
+                limit: 12
+            });
+            setRagTestResults(
+                res.hits.map((h) => ({
+                    score: Math.min(1, h.denseScore ?? (h.bm25Score !== null ? h.bm25Score / (h.bm25Score + 4) : h.rrfScore * 30)),
+                    text: h.entry.statement,
+                    metadata: {
+                        topic: h.entry.topic || h.entry.category,
+                        category: h.entry.category,
+                        authority: h.entry.authority,
+                        scope: h.entry.scope,
+                        ...(h.denseScore !== null ? { denseScore: Number(h.denseScore.toFixed(3)) } : {}),
+                        ...(h.bm25Score !== null ? { bm25Score: Number(h.bm25Score.toFixed(3)) } : {})
+                    }
+                }))
+            );
         } catch (e) {
-            alert("RAG Test Failed: " + (e as Error).message);
+            alert("Memory Search Failed: " + (e as Error).message);
         } finally {
             setRagTestLoading(false);
         }
@@ -219,12 +219,10 @@ export function usePipelineDomain(params: UsePipelineDomainParams) {
         setMatrixView,
         localEmbeddingModel,
         vectorStore,
-        graphManager,
         embeddingService,
         ragIndexRevision,
         ragStatusRef,
         isRebuildingRagRef,
-        retrieveContext,
         handleRagTest,
         restorePreviousDirectivePlan,
         handleUpdateActionField,

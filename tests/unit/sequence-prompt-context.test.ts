@@ -392,7 +392,7 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
             0,
             firstSeq
         );
-        expect(continuity).toContain('<continuity_ledger>');
+        expect(continuity).toContain('<story_state>');
 
         const ctx = {
             getStory: () => story,

@@ -18,7 +18,6 @@ import {
     type AudioStoryLike
 } from '@/domain/audio';
 import {
-    classifyFactPersistence,
     createEmptyStoryMemory,
     ensureEpistemicGraph,
     ensureStoryMemory,
@@ -26,6 +25,7 @@ import {
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { repairCharacterStates } from '@/domain/continuity/characterStates';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { migrateLoreTitles } from '@/domain/lore';
 import { normalizeSerialFields } from '@/domain/serial';
 import { normalizeSeriesFields } from '@/domain/series/plan';
@@ -88,33 +88,6 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     }
     delete (story as Record<string, unknown>).narrator_voice_profile;
 
-    story.continuity_ledger = Array.isArray(story.continuity_ledger)
-        ? story.continuity_ledger.map((entry) => {
-              if (!entry || typeof entry !== 'object') return entry;
-              const existingPersistence =
-                  typeof entry.persistence === 'string' ? entry.persistence.trim() : '';
-              if (existingPersistence) return entry;
-              const hasFactFields =
-                  entry.category !== undefined ||
-                  entry.key !== undefined ||
-                  entry.subject !== undefined ||
-                  entry.name !== undefined ||
-                  entry.detail !== undefined ||
-                  entry.value !== undefined ||
-                  entry.fact !== undefined ||
-                  entry.description !== undefined;
-              if (!hasFactFields) return entry;
-              const category = String(entry.category || 'Fact');
-              const key = String(entry.key || entry.subject || entry.name || 'Fact');
-              const detail = String(
-                  entry.detail || entry.value || entry.fact || entry.description || ''
-              );
-              return {
-                  ...entry,
-                  persistence: classifyFactPersistence(category, key, detail)
-              };
-          })
-        : [];
     if (Array.isArray(story.lore)) {
         story.lore = migrateLoreTitles(story.lore);
     }
@@ -400,29 +373,9 @@ export function migrateStoryToSequences<TStory>(storyData: TStory): TStory {
     normalizeSeriesFields(story as Record<string, unknown>);
     normalizeSerialFields(story as Record<string, unknown>);
 
-    const hasLegacyOpinions =
-        Array.isArray(story.continuity_ledger) &&
-        story.continuity_ledger.some(
-            (e) =>
-                e &&
-                typeof e === 'object' &&
-                String((e as Record<string, unknown>).category || '').trim().toLowerCase() ===
-                    'opinion'
-        );
-    if (
-        (story.epistemic_graph && typeof story.epistemic_graph === 'object') ||
-        hasLegacyOpinions
-    ) {
+    migrateLegacyStoryToUnifiedMemory(story as unknown as LegacyMigratableStory);
+    if (story.epistemic_graph && typeof story.epistemic_graph === 'object') {
         story.epistemic_graph = ensureEpistemicGraph(story as unknown as ContinuityStoryState);
-    }
-    if (hasLegacyOpinions && Array.isArray(story.continuity_ledger)) {
-        story.continuity_ledger = story.continuity_ledger.filter(
-            (e) =>
-                !e ||
-                typeof e !== 'object' ||
-                String((e as Record<string, unknown>).category || '').trim().toLowerCase() !==
-                    'opinion'
-        );
     }
 
     return story as unknown as TStory;

@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GraphManager } from '@/domain/lore';
 import { ensureJSZip } from '@/services/documents';
 import {
     buildAudioDramaTxtScript,
@@ -10,7 +9,7 @@ import {
     parseStoryImportFile,
     persistImportedStory
 } from '@/services/export';
-import { retrieveLoreContext, searchLoreLexical } from '@/services/rag';
+import { hybridSearchCanon, searchLoreLexical } from '@/services/rag';
 import {
     imageStore,
     storyStore,
@@ -223,7 +222,7 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         expect(restoredSequence?.blob.size).toBe(5);
     });
 
-    it('ranks lore via BM25 lexical search and augments results via vector fallback and GraphManager', async () => {
+    it('ranks lore via BM25 lexical search and falls back cleanly in hybridSearchCanon when embeddings fail', async () => {
         const lore = [
             {
                 id: 'l1',
@@ -254,29 +253,39 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         expect(filtered[0]?.metadata.topic).toBe('Sunken Lantern');
         expect(filtered.every((item) => item.metadata.topic !== 'Future Vault')).toBe(true);
 
-        const graphManager = new GraphManager();
-        graphManager.buildGraph(lore);
-
-        const retrieved = await retrieveLoreContext(
-            'Sunken Lantern',
-            {
-                embeddingService: {
-                    isConfigured: () => true,
-                    getEmbedding: async () => {
-                        throw new Error('embedding offline');
-                    }
-                },
-                vectorStore: {
-                    search: async () => []
-                },
-                graphManager,
-                fallbackLoreList: lore
+        const retrieved = await hybridSearchCanon({
+            storyId: 's1',
+            query: 'Sunken Lantern breakwater beacon',
+            entries: lore.map((l) => ({
+                id: l.id,
+                topic: l.topic,
+                statement: l.detail,
+                entity_ids: ['world_main'],
+                category: 'general',
+                scope: 'global',
+                authority: 'user_canon',
+                salience: 0.8,
+                created_coord: '0.0',
+                status: 'active'
+            })),
+            embedder: {
+                isConfigured: () => true,
+                getProviderLabel: () => 'test',
+                getEmbedding: async () => {
+                    throw new Error('embedding offline');
+                }
             },
-            0.5
-        );
+            vectorStore: {
+                add: async () => {},
+                getByStory: async () => [],
+                deleteById: async () => {},
+                search: async () => [],
+                checkRedundancy: async () => null
+            },
+            limit: 3
+        });
 
-        const topics = retrieved.map((r) => r.metadata.topic);
+        const topics = retrieved.hits.map((r) => r.entry.topic);
         expect(topics).toContain('Sunken Lantern');
-        expect(topics).toContain('Tide Guild');
     });
 });

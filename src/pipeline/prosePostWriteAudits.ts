@@ -217,7 +217,8 @@ ${auditLines}
                     sequence: Number(sequenceData?.number || 1),
                     scene: s + 1,
                     act: asString(sequenceData?.parent_act),
-                    includeRecentEvents: true
+                    includeRecentEvents: true,
+                    previousScene: (previousScene as Record<string, unknown>) || null
                 }
             );
             const upcomingBoundaryForAudit = buildUpcomingBoundaryGuardInfo({

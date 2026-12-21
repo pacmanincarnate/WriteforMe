@@ -104,6 +104,10 @@ export interface SceneBlueprint {
     synopsis?: string;
     prose?: string;
     dominant_narrative_mode?: string;
+    transition_from_prev?: string;
+    setting_id?: string;
+    fact_requests?: import('./memory').FactRequest[];
+    timeline_mode?: import('./memory').TimelineMode;
     [key: string]: unknown;
 }
 
@@ -171,6 +175,7 @@ export interface ProseEntry {
     prose?: string;
     text?: string;
     stale?: boolean;
+    memory_stale?: boolean;
     target_words?: number;
     [key: string]: unknown;
 }
@@ -270,6 +275,7 @@ export interface Story {
     world_primer?: string;
     story_so_far?: string;
     story_memory?: StoryMemory;
+    memory?: import('./memory').UnifiedStoryMemory;
     author_note?: string;
     /** Central thematic thesis of the story (set by the Story Architect / Concept step). */
     core_thematic_argument?: string;

@@ -4,6 +4,7 @@
  */
 
 import { migrateStoryToSequences } from '@/domain/lifecycle';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { ensureJSZip, type JSZipArchive } from '@/services/documents';
 import {
     audioStore as defaultAudioStore,
@@ -170,7 +171,6 @@ export async function persistImportedStory(
         scenes: {},
         beats: {},
         prose: {},
-        continuity_ledger: [],
         relationships: {},
         graph_edges: [],
         generation_ranges: null
@@ -179,11 +179,9 @@ export async function persistImportedStory(
     const migratedStory = migrateStoryToSequences(payload.story);
     const mergedStory: Record<string, unknown> = {
         ...defaultStory,
-        ...migratedStory,
-        continuity_ledger: Array.isArray(migratedStory?.continuity_ledger)
-            ? migratedStory.continuity_ledger
-            : []
+        ...migratedStory
     };
+    migrateLegacyStoryToUnifiedMemory(mergedStory as LegacyMigratableStory);
 
     const oldId = typeof mergedStory.id === 'string' && mergedStory.id ? mergedStory.id : undefined;
     let newId = oldId || `story_${Date.now()}`;

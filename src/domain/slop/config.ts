@@ -297,7 +297,18 @@ export function buildStoryGrandfatherSet(
         extractCapitalizedFromUserText(story.concept);
         extractCapitalizedFromUserText(story.author_note);
 
-        if (Array.isArray(story.lore)) {
+        if (story.memory?.version === 1) {
+            Object.values(story.memory.entities).forEach((ent) => {
+                if (!ent || ent.merged_into_id || ent.primitive === 'world') return;
+                addTerm(ent.canonical_name);
+                ent.aliases.forEach((al) => addTerm(al));
+            });
+            story.memory.canon_entries.forEach((entry) => {
+                if (!entry || entry.status !== 'active' || entry.topic === 'Status Quo Setting') return;
+                addTerm(entry.topic);
+                extractCapitalizedFromUserText(entry.statement);
+            });
+        } else if (Array.isArray(story.lore)) {
             for (let li = 0; li < story.lore.length; li++) {
                 const lItem = story.lore[li] as Record<string, unknown> | undefined;
                 if (!lItem || lItem.topic === 'Status Quo Setting') continue;

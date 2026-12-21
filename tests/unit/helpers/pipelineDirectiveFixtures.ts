@@ -108,7 +108,6 @@ function makeDirectiveTestContext(
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -116,7 +115,6 @@ function makeDirectiveTestContext(
             return ragRev;
         },
         getLoreImportVersion: () => 1,
-        retrieveContext: vi.fn(async () => []),
         callAI: callAiImpl,
         getDirectiveInput: () => options.directiveInput ?? 'Tighten tension in Scene 1.1.',
         getDirectivePlan: () => directivePlan,

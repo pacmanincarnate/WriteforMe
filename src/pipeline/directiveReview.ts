@@ -4,12 +4,20 @@
  */
 
 import {
-    formatContinuityLedgerForPrompt,
     getSequenceScenesList,
     type ContinuityStoryState
 } from '@/domain/continuity';
 import {
-    actForSequence, formOf,
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import {
+    formOf,
     buildGenreToneStyleBlocks,
     getSceneActiveCast,
     type ActiveCastMember,
@@ -20,7 +28,7 @@ import {
     parseIssuesFromReview,
     type ReviewIssueItem
 } from '@/domain/validation';
-import type { SceneBlueprint, Sequence } from '@/types';
+import type { SceneBlueprint, Sequence, UnifiedStoryMemory } from '@/types';
 
 export const DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA = `<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.
@@ -157,19 +165,47 @@ export function buildDirectiveReviewContext(
         seqScenes.length > 0 ? { sceneIndex: sceneIdx, totalScenes: seqScenes.length } : undefined
     );
 
+    const dirMem: UnifiedStoryMemory =
+        (storyState.memory as UnifiedStoryMemory | undefined)?.version === 1
+            ? (storyState.memory as UnifiedStoryMemory)
+            : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
+    const dirTrans = parseTransition(extractSceneTransitionText(scene));
+    const { effectiveStoryDay: dirDay } = computeEffectiveStoryDay(
+        dirMem.world_clock?.story_day ?? 0,
+        dirTrans
+    );
+    const dirResolved = resolveBlueprintEntities(
+        dirMem,
+        (storyState.cast || []) as readonly import('@/types').CastMember[],
+        scene as never
+    );
+    const dirPull = runDeterministicPull(dirMem, dirResolved, {
+        targetCoord: `${sequenceIndex + 1}.${sceneIdx + 1}`,
+        effectiveStoryDay: dirDay,
+        isContinuous: dirTrans.isContinuous,
+        storyState
+    });
+    const dirLines = [
+        ...dirPull.handoffBullets.map((b) => `- [Handoff] ${b}`),
+        ...dirPull.stateFacts.map(
+            (sl) =>
+                `- ${dirMem.entities[sl.entity_id]?.canonical_name || sl.entity_id} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
+        ),
+        ...dirPull.custodyFacts.map(
+            ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
+        ),
+        ...dirPull.pinnedFlags.map(
+            (f) => `- ${dirMem.entities[f.entity_id]?.canonical_name || f.entity_id}: ${f.statement}`
+        )
+    ];
+
     return `${pillars}${styleBlocks}
 
 ${DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA}
 
-${worldPrimerBlock}${storySoFarBlock}<continuity_ledger>
-${formatContinuityLedgerForPrompt(storyState, {
-    sequence: sequenceIndex + 1,
-    scene: sceneIdx + 1,
-    act: sequence?.parent_act || actForSequence(sequenceIndex + 1, formOf(storyState)),
-    sceneObj: scene,
-    activeCast: profiles as unknown as ActiveCastMember[]
-})}
-</continuity_ledger>
+${worldPrimerBlock}${storySoFarBlock}<story_state>
+${dirLines.length > 0 ? dirLines.join('\n') : 'No active continuity items.'}
+</story_state>
 <active_characters_profiles>
 ${JSON.stringify(profiles, null, 2)}
 </active_characters_profiles>

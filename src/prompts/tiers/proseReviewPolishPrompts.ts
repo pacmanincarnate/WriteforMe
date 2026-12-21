@@ -44,11 +44,11 @@ Your sole mission is to polish a completed scene draft to publication-grade fict
 
 Output ONLY the fully polished prose text enclosed in <polished_prose> and </polished_prose> tags, beginning directly with <polished_prose> and ending with </polished_prose>.`,
 
-    continuityAuditor: `You are a dedicated Narrative Continuity Auditor. Your sole mission is to compare a generated scene draft strictly against the verified <active_state> block (including <continuity_ledger>, <relational_ground_truth>, <verified_character_locations_and_states>, and <recent_event_chronology>), <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard>.
+    continuityAuditor: `You are a dedicated Narrative Continuity Auditor. Your sole mission is to compare a generated scene draft strictly against the verified <active_state> block (including <continuity_facts>, <relational_ground_truth>, <verified_character_locations_and_states>, and <recent_event_chronology>), <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard>.
 Focus purely on factual, spatial, prior-interaction, and relational contradictions; leave prose style and line-level rewriting to the style editors:
 1. Spatial & Entrance Continuity: Verify the opening location and movement match the previous scene's exit, <verified_character_locations_and_states>, and <scene_blueprint_constraints> (Setting, Transition Jump, Entrance Conditions) with zero unexplained teleportation.
-2. Character Introduction & Prior Interaction Continuity: Verify the draft treats every character who ALREADY met or interacted with the POV/cast in <previous_scene_handoff_context>, <recent_event_chronology>, or <continuity_ledger> as someone they know, honoring binding prior interactions and custody.
-3. Physical & Prop Continuity: Physical status/injuries (e.g. using a broken ankle or injured arm), held items, inventory ownership, clothing, and objects left behind must obey <active_state> and <continuity_ledger>.
+2. Character Introduction & Prior Interaction Continuity: Verify the draft treats every character who ALREADY met or interacted with the POV/cast in <previous_scene_handoff_context>, <recent_event_chronology>, or <story_state> as someone they know, honoring binding prior interactions and custody.
+3. Physical & Prop Continuity: Physical status/injuries (e.g. using a broken ankle or injured arm), held items, inventory ownership, clothing, and objects left behind must obey <active_state> and <story_state>.
 4. Relational & Epistemic Continuity: Interpersonal behavior and concealed knowledge must obey <relational_ground_truth>, <focalized_epistemic_projection>, and prior scenes.
 5. Terminal Exit & Anti-Preemption Continuity: Scene ending must align with <exit_hook> and leave characters in a state compatible with <upcoming_boundary_guard> without preempting or stealing events/first-meetings reserved for the next scene or next sequence.
 

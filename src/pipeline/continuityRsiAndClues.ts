@@ -5,10 +5,17 @@
  */
 
 import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audio';
-import { createContinuityEntry } from '@/domain/continuity';
 import { computeChangeRatio, SURGICAL_MAX_CHANGE_RATIO } from '@/domain/editing';
+import {
+    commitPinnedFlag,
+    ensureCharacterRefEntity,
+    migrateLegacyStoryToUnifiedMemory,
+    resolveOrCreateEntity,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { PROMPTS, getSurgicalPromptForMode } from '@/prompts';
 import { storyStore } from '@/services/storage';
+import type { UnifiedStoryMemory } from '@/types';
 import {
     asArray,
     asOptionalRecord,
@@ -139,16 +146,6 @@ BEGIN RETROACTIVE STATE INJECTION`;
     }
 
     const sceneIdStr = `${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`;
-    const ledgerEntry = createContinuityEntry({
-        key: `${charName}: ${item}`,
-        value: `${charName} acquires ${item} (retroactively injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1})`,
-        category: 'Discovery',
-        source_scene: `Scene ${sceneIdStr}`,
-        valid_from_sequence: openSlot.seqNumber,
-        valid_from_scene: openSlot.sceneIdx + 1,
-        entity_id: charName
-    });
-
     const resolvedSlot = openSlot;
     ctx.setStory((prev) => {
         const nextProse = { ...asRecord(prev.prose) };
@@ -171,12 +168,30 @@ BEGIN RETROACTIVE STATE INJECTION`;
             nextBeats[resolvedSlot.sId] = clonedBeats;
         }
 
-        const nextLedger = [...asArray(prev.continuity_ledger), ledgerEntry];
+        const rawMem = prev.memory as UnifiedStoryMemory | undefined;
+        const nextMem: UnifiedStoryMemory =
+            rawMem?.version === 1
+                ? (JSON.parse(JSON.stringify(rawMem)) as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+        const charRef = ensureCharacterRefEntity(nextMem, { name: charName }, '0.0');
+        const objRes = resolveOrCreateEntity(
+            nextMem,
+            { primitive: 'object', subtype: 'key_item', canonical_name: item, attached_to: charRef.id },
+            sceneIdStr
+        );
+        commitPinnedFlag(
+            nextMem,
+            {
+                entity_id: objRes.id || charRef.id,
+                statement: `${charName} acquires ${item} (retroactively injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1})`
+            },
+            sceneIdStr
+        );
         return {
             ...prev,
             prose: nextProse,
             beats: nextBeats,
-            continuity_ledger: nextLedger
+            memory: nextMem
         };
     });
 

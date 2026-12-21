@@ -29,7 +29,7 @@ import {
     humanizeCornerRoleLabel
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { CastMember, LoreItem } from '@/types';
+import type { CastMember } from '@/types';
 import { decodeXmlEntities, extractTag, listLines } from '@/utils';
 import {
     asArray,
@@ -39,6 +39,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { getStoryMemoryForRead, retrievePlannerCanon } from './sceneMemoryAssembly';
 
 export interface CharacterProfileResult {
     deep_profile: string;
@@ -118,41 +119,32 @@ export async function generateCharacterProfile(
     const currentStory = ctx.getStory();
     const activePrimer =
         asString(storyCtx.world_primer) || asString(currentStory.world_primer) || null;
-    const fallbackLore = asArray<LoreItem>(storyCtx.lore || currentStory.lore);
-    const retrievedLoreDocs = await ctx.retrieveContext(
+    const readStory =
+        storyCtx.memory || storyCtx.lore ? storyCtx : currentStory;
+    const readMem = getStoryMemoryForRead(readStory);
+    const retrievedLoreDocs = await retrievePlannerCanon(
+        ctx,
+        readStory,
         `Character: ${charName} (${charRole})`,
-        0.6,
-        null,
-        fallbackLore
+        { limit: 6 }
     );
-    const seenTopics = new Set(
-        retrievedLoreDocs
-            .map((d) => asString(asOptionalRecord(d)?.topic || asOptionalRecord(d)?.title).toLowerCase())
-            .filter(Boolean)
-    );
+    const seenIds = new Set(retrievedLoreDocs.map((d) => d.id));
     const nameNeedle = charName.trim().toLowerCase();
     const nameMatchedLore = nameNeedle
-        ? fallbackLore
+        ? readMem.canon_entries
               .filter((item) => {
-                  const topic = asString(item?.topic);
-                  const detail = asString(item?.detail || item?.content || item?.text);
-                  if (!topic && !detail) return false;
-                  const hay = `${topic} ${detail}`.toLowerCase();
-                  if (!hay.includes(nameNeedle)) return false;
-                  if (topic && seenTopics.has(topic.toLowerCase())) return false;
-                  if (topic) seenTopics.add(topic.toLowerCase());
-                  return true;
+                  if (item.status !== 'active' || seenIds.has(item.id)) return false;
+                  const hay = `${item.topic || ''} ${item.statement}`.toLowerCase();
+                  return hay.includes(nameNeedle);
               })
-              .map((item) => {
-                  const topic = asString(item?.topic) || 'Character Lore';
-                  const detail = asString(item?.detail || item?.content || item?.text);
-                  return {
-                      ...item,
-                      title: topic,
-                      content: detail,
-                      score: 0.85
-                  };
-              })
+              .map((item) => ({
+                  id: item.id,
+                  title: item.topic || item.category,
+                  topic: item.topic || item.category,
+                  content: item.statement,
+                  detail: item.statement,
+                  score: 0.85
+              }))
         : [];
     const charLoreDocs = [...retrievedLoreDocs, ...nameMatchedLore].slice(0, 8);
     const charLoreBlocks = formatLoreForPrompt(activePrimer, charLoreDocs);
@@ -304,7 +296,9 @@ export async function getCharacterDetails(
         cast: castArr,
         themes: currentStory.themes,
         style: currentStory.style,
-        relationships: buildRelationshipFrictionBlock(frictionCast, rels)
+        relationships: buildRelationshipFrictionBlock(frictionCast, rels),
+        ...(currentStory.memory ? { memory: currentStory.memory } : {}),
+        ...(currentStory.lore ? { lore: currentStory.lore } : {})
     };
 
     const profileResult = await generateCharacterProfile(ctx, charForProfile, storyContext);

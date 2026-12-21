@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-    applyWorldUpdates,
     rollbackCastHistoryForScene,
+    syncWorldUpdateCast,
     type WorldUpdateStoryState
 } from '@/domain/continuity/worldUpdates';
 import { cleanPreservedCastMember } from '@/domain/lifecycle';
@@ -31,21 +31,22 @@ describe('Cast Timeline: worldUpdates.ts integration', () => {
             character_states: {}
         };
 
-        const firstPass = applyWorldUpdates(
-            baseStory,
-            {
-                cast_updates: [
-                    {
-                        name: 'Clara Vance',
-                        append_history: 'Found the brass ledger.',
-                        append_story_events: 'Unlocked the sea gate.'
-                    }
-                ]
-            },
-            [],
-            2,
-            3
-        );
+        const firstPass: WorldUpdateStoryState = {
+            ...baseStory,
+            cast: syncWorldUpdateCast(
+                baseStory,
+                {
+                    cast_updates: [
+                        {
+                            name: 'Clara Vance',
+                            append_history: 'Found the brass ledger.',
+                            append_story_events: 'Unlocked the sea gate.'
+                        }
+                    ]
+                },
+                '2.3'
+            )
+        };
 
         expect(firstPass.cast?.[0]?.details?.history_entries).toEqual([
             { coord: '2.3', text: 'Found the brass ledger.', source: 'archivist' }
@@ -61,21 +62,22 @@ describe('Cast Timeline: worldUpdates.ts integration', () => {
         );
 
         // Rewrite at the same scene coordinate (2.3) should replace instead of duplicating
-        const rewritePass = applyWorldUpdates(
-            firstPass,
-            {
-                cast_updates: [
-                    {
-                        name: 'Clara Vance',
-                        append_history: 'Found the silver key instead.',
-                        append_story_events: 'Sealed the sea gate.'
-                    }
-                ]
-            },
-            [],
-            2,
-            '2.3'
-        );
+        const rewritePass: WorldUpdateStoryState = {
+            ...firstPass,
+            cast: syncWorldUpdateCast(
+                firstPass,
+                {
+                    cast_updates: [
+                        {
+                            name: 'Clara Vance',
+                            append_history: 'Found the silver key instead.',
+                            append_story_events: 'Sealed the sea gate.'
+                        }
+                    ]
+                },
+                '2.3'
+            )
+        };
 
         expect(rewritePass.cast?.[0]?.details?.history_entries).toEqual([
             { coord: '2.3', text: 'Found the silver key instead.', source: 'archivist' }
@@ -106,20 +108,21 @@ describe('Cast Timeline: worldUpdates.ts integration', () => {
             character_states: {}
         };
 
-        const merged = applyWorldUpdates(
-            baseStory,
-            {
-                new_characters: [
-                    {
-                        name: 'Clara Vance',
-                        details: { history: 'Spotted boarding the schooner.' }
-                    }
-                ]
-            },
-            [],
-            1,
-            2
-        );
+        const merged: WorldUpdateStoryState = {
+            ...baseStory,
+            cast: syncWorldUpdateCast(
+                baseStory,
+                {
+                    new_characters: [
+                        {
+                            name: 'Clara Vance',
+                            details: { history: 'Spotted boarding the schooner.' }
+                        }
+                    ]
+                },
+                '1.2'
+            )
+        };
 
         expect(merged.cast?.[0]?.details?.history_entries).toEqual([
             { coord: '1.2', text: 'Spotted boarding the schooner.', source: 'archivist' }
@@ -244,17 +247,15 @@ describe('Cast Timeline: CastView manual edit clears stale entries', () => {
 });
 
 describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped Tool Reads', () => {
-    it('restricts append_history to pre-story backstory only in continuity.ts and continuityArchivist.ts', () => {
-        const expectedRule =
-            'Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).';
-
-        expect(PROMPTS.archivist).toContain(`"append_history": "${expectedRule}"`);
+    it('restricts append_history to pre-story backstory only in postSceneMemoryPrompts.ts', () => {
+        expect(PROMPTS.postSceneNarrativeTask).toMatch(/pre-story backstory.*ONLY/i);
+        expect(PROMPTS.postSceneNarrativeTask).toMatch(/omit current-scene actions/i);
 
         const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
+            path.resolve(process.cwd(), 'src/prompts/tiers/postSceneMemoryPrompts.ts'),
             'utf8'
         );
-        expect(pipelineSrc).toContain(`"append_history": "${expectedRule}"`);
+        expect(pipelineSrc).toMatch(/append_history.*pre-story backstory/i);
     });
 
     it('lookup_character_dossier excludes > currentCoord history_entries and story_event_entries while preserving <= currentCoord and baseline', async () => {

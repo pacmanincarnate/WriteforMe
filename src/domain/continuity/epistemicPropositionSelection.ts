@@ -3,7 +3,7 @@
  * Prompt-facing selection of active epistemic propositions with root-lie cast scoping.
  */
 
-import { compareSceneCoordinates } from './ledger';
+import { compareSceneCoordinates } from './ledgerCoordinates';
 import { normalizeEntityId } from './entityIds';
 import type { EpistemicGraph, EpistemicProposition } from './epistemicGraphTypes';
 

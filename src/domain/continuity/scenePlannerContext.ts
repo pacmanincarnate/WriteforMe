@@ -6,8 +6,17 @@
 
 import type { Story } from '@/types';
 import { STOPWORDS, tokenMatch } from '@/utils';
-import { formatContinuityLedgerForPrompt } from './ledger';
-import type { ContinuityStoryState } from './ledger';
+import {
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import { formatSceneCoord } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { extractProseTextTail, formatSceneCharactersList, getSequenceScenesList } from './sceneTextHelpers';
 import { scrubSecretFromText, type ScrubbableSecret } from './secretScrub';
 
@@ -207,14 +216,52 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
             : [];
     const scopedLedgerCast = matchedSeqCast.length > 0 ? matchedSeqCast : fullCast;
 
-    const ledgerText = scrub(
-        formatContinuityLedgerForPrompt(storyState, {
-            sequence: seqNum,
-            scene: 1,
-            act: liveSeq.parent_act,
-            activeCast: scopedLedgerCast
-        })
+    const memory =
+        storyState.memory?.version === 1
+            ? storyState.memory
+            : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
+    const firstSceneObj =
+        Array.isArray(liveSeq.scenes) && liveSeq.scenes[0] && typeof liveSeq.scenes[0] === 'object'
+            ? (liveSeq.scenes[0] as Record<string, unknown>)
+            : {};
+    const parsedTrans = parseTransition(extractSceneTransitionText(firstSceneObj));
+    const { effectiveStoryDay } = computeEffectiveStoryDay(
+        memory.world_clock?.story_day ?? 0,
+        parsedTrans
     );
+    const resolved = resolveBlueprintEntities(memory, scopedLedgerCast, {
+        ...firstSceneObj,
+        characters_present: scopedLedgerCast.map((c) => c.name).filter(Boolean)
+    } as never);
+    const pull = runDeterministicPull(memory, resolved, {
+        targetCoord: formatSceneCoord(seqNum, 1),
+        effectiveStoryDay,
+        isContinuous: parsedTrans.isContinuous,
+        storyState
+    });
+    const memoryLines: string[] = [];
+    const livePlaces = Object.values(memory.entities)
+        .filter((e) => !e.merged_into_id && e.primitive === 'place')
+        .slice(0, 24);
+    if (livePlaces.length > 0) {
+        memoryLines.push('Tracked Places (use ID for optional <setting_id>):');
+        for (const p of livePlaces) {
+            const parentNote = p.parent_place_id ? ` [in: ${p.parent_place_id}]` : '';
+            memoryLines.push(`- ${p.id}: ${p.canonical_name}${parentNote}`);
+        }
+    }
+    for (const slot of pull.stateFacts) {
+        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
+        memoryLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${slot.detail_note ? ` (${slot.detail_note})` : ''}`);
+    }
+    for (const { object, holderName } of pull.custodyFacts) {
+        memoryLines.push(`- ${object.canonical_name}: held/located at ${holderName}`);
+    }
+    for (const flag of pull.pinnedFlags) {
+        const entName = memory.entities[flag.entity_id]?.canonical_name || flag.entity_id;
+        memoryLines.push(`- ${entName}: ${flag.statement}`);
+    }
+    const ledgerText = scrub(memoryLines.join('\n'));
 
     const storySoFarXml = `<story_so_far>\n${
         scrub(String(storyState.story_so_far || '').trim()) ||
@@ -227,9 +274,9 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
             : 'No updated character states recorded yet; baseline story bible status applies.'
     }\n</character_states>`;
 
-    const continuityLedgerXml = `<continuity_ledger>\n${
-        ledgerText || 'No active continuity ledger items yet.'
-    }\n</continuity_ledger>`;
+    const continuityLedgerXml = `<story_state>\n${
+        ledgerText || 'No active story state items yet.'
+    }\n</story_state>`;
 
     return {
         storySoFarXml,
