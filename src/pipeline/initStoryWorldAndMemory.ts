@@ -9,6 +9,7 @@ import {
     commitSlotUpdate,
     migrateLegacyStoryToUnifiedMemory,
     relinkWorldOnlyCanonEntries,
+    resolveOrCreateEntity,
     sanitizeSelectedSlotKeys,
     type LegacyMigratableStory
 } from '@/domain/memory';
@@ -187,6 +188,7 @@ export async function finalizeInitStoryWorld(args: {
     relationships: Record<string, RelationshipEntry>;
     trackingSlots?: string[];
     initialSeason?: string;
+    initialPlaces?: string[];
 }): Promise<PipelineStory> {
     const {
         ctx,
@@ -201,7 +203,8 @@ export async function finalizeInitStoryWorld(args: {
         startingCast,
         relationships,
         trackingSlots,
-        initialSeason
+        initialSeason,
+        initialPlaces
     } = args;
     const statusQuoItem: Partial<LoreItem> & Record<string, unknown> = {
         topic: 'Status Quo Setting',
@@ -234,24 +237,44 @@ export async function finalizeInitStoryWorld(args: {
                 if (seen.has(key)) return;
                 seen.add(key);
                 const isStatusQuo = topic === 'Status Quo Setting' || topic === 'World Bible Setting';
-                const entry: CanonEntry = {
-                    id:
-                        typeof item.id === 'string' && item.id.trim()
-                            ? item.id.trim()
-                            : `canon_init_${Date.now().toString(36)}_${idx}`,
-                    ...(topic ? { topic } : {}),
-                    statement: statement || topic,
-                    entity_ids: [WORLD_SINGLETON_ID],
-                    category: isStatusQuo ? 'world_rule' : String(item.category || 'general'),
-                    scope: 'global',
-                    authority: 'user_canon',
-                    salience: isStatusQuo ? 0.95 : 0.8,
-                    created_coord: '0.0',
-                    valid_from_coord: '0.0',
-                    parent_canon_id: null,
-                    status: 'active'
-                };
-                prevMem.canon_entries.push(entry);
+                const baseId =
+                    typeof item.id === 'string' && item.id.trim()
+                        ? item.id.trim()
+                        : `canon_init_${Date.now().toString(36)}_${idx}`;
+                const fullStatement = statement || topic;
+                const paragraphs =
+                    isStatusQuo && fullStatement.length > 900
+                        ? fullStatement
+                              .split(/\n\s*\n+/)
+                              .map((p) => p.trim())
+                              .filter(Boolean)
+                              .reduce<string[]>((acc, p) => {
+                                  if (acc.length > 0 && p.length < 80) {
+                                      acc[acc.length - 1] = `${acc[acc.length - 1]}\n\n${p}`;
+                                  } else {
+                                      acc.push(p);
+                                  }
+                                  return acc;
+                              }, [])
+                        : [fullStatement];
+                const chunks = paragraphs.length >= 2 ? paragraphs : [fullStatement];
+                chunks.forEach((chunkStmt, chunkIdx) => {
+                    const entry: CanonEntry = {
+                        id: chunks.length > 1 ? `${baseId}_p${chunkIdx}` : baseId,
+                        ...(topic ? { topic } : {}),
+                        statement: chunkStmt,
+                        entity_ids: [WORLD_SINGLETON_ID],
+                        category: isStatusQuo ? 'world_rule' : String(item.category || 'general'),
+                        scope: 'global',
+                        authority: 'user_canon',
+                        salience: isStatusQuo ? 0.95 : 0.8,
+                        created_coord: '0.0',
+                        valid_from_coord: '0.0',
+                        parent_canon_id: null,
+                        status: 'active'
+                    };
+                    prevMem.canon_entries.push(entry);
+                });
             });
             const cleanedSlots = trackingSlots ? sanitizeSelectedSlotKeys(trackingSlots) : [];
             if (cleanedSlots.length > 0) {
@@ -265,6 +288,18 @@ export async function finalizeInitStoryWorld(args: {
                     '0.0',
                     0
                 );
+            }
+            let seededPlaces = 0;
+            for (const placeName of (initialPlaces || []).slice(0, 6)) {
+                const cleanName = String(placeName || '').trim();
+                if (!cleanName) continue;
+                const res = resolveOrCreateEntity(
+                    prevMem,
+                    { primitive: 'place', subtype: 'site', canonical_name: cleanName },
+                    '0.0',
+                    { createdThisScene: seededPlaces, maxCreations: 6 }
+                );
+                if (res.created) seededPlaces++;
             }
             relinkWorldOnlyCanonEntries(prevMem);
             return {

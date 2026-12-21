@@ -428,4 +428,68 @@ describe('Phase 5: Two-call cache-shared post-scene memory extractor', () => {
         // memory_stale cleared after commit
         expect((result.prose as Record<string, Record<string, unknown>>)['0-0'].memory_stale).toBe(false);
     });
+
+    it('resolves superseded pinned_flag entity_id references and rejects non-place parent_place_id with diagnostics', async () => {
+        const story = makeBaseStory();
+        const mem = memOf(story);
+        mem.pinned_flags.push({
+            id: 'flag_photo_req',
+            entity_id: 'char_maren',
+            statement: 'Send a photo of the guests arriving Tuesday.',
+            created_coord: '1.1',
+            resolved_at_coord: null
+        });
+        (story.scenes as Record<string, Array<Record<string, unknown>>>)['0'].push({
+            id: '1.2',
+            number: '1.2',
+            title: 'Porch Update',
+            characters_present: ['Maren Vance', 'Julian Vale']
+        });
+        (story.prose as Record<string, Record<string, unknown>>)['0-1'] = {
+            draft: 'Maren mounted a camera above the gate and refined her photo promise.',
+            final: 'Maren mounted a camera above the gate and refined her photo promise.'
+        };
+        const logPipelineValidation = vi.fn();
+        const callAI = vi.fn(async (_p: string, _s: string, _sc: boolean, label: string) => {
+            if (label === 'Archivist (1/2)') {
+                return JSON.stringify({ scene_synopsis: 'Maren mounted a camera above the gate and refined her photo promise.' });
+            }
+            if (label === 'Archivist (2/2)') {
+                return JSON.stringify({
+                    entity_creations: [
+                        {
+                            temp_id: 'tmp_cam',
+                            primitive: 'object',
+                            subtype: 'tool',
+                            canonical_name: 'Gate Camera',
+                            parent_place_id: 'char_julian',
+                            attached_to: 'char_julian'
+                        }
+                    ],
+                    pinned_flag_creations: [
+                        {
+                            entity_id: 'flag_photo_req',
+                            statement: 'Send a photo of all three guests on the porch Tuesday.'
+                        }
+                    ],
+                    custody_transfers: [
+                        { object_id: 'tmp_cam', to_holder_id: 'char_julian' }
+                    ]
+                });
+            }
+            return '{}';
+        });
+
+        const result = await runPostSceneMemoryUpdate(makeCtx(callAI, { logPipelineValidation }), story, 0, 1);
+        const resMem = memOf(result);
+        const oldFlag = resMem.pinned_flags.find((f) => f.id === 'flag_photo_req');
+        const newFlag = resMem.pinned_flags.find((f) => f.id !== 'flag_photo_req');
+
+        expect(oldFlag?.resolved_at_coord).toBe('1.2');
+        expect(newFlag?.entity_id).toBe('char_maren');
+        expect(resMem.entities['obj_gate_camera']?.parent_place_id).toBeNull();
+        expect(resMem.entities['obj_gate_camera']?.attached_to).toBe('char_julian');
+        expect(resMem.custody_transfers ?? []).toHaveLength(0);
+        expect(logPipelineValidation).toHaveBeenCalled();
+    });
 });

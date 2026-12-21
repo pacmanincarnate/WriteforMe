@@ -22,6 +22,7 @@ import {
 import type { CanonEntry, UnifiedStoryMemory } from '@/types';
 import { asString, type PipelineRuntimeContext } from './context';
 import { parseArchivistJson, type PostSceneWorldPayload } from './postSceneExtraction';
+import { isEphemeralSceneStateCanon } from './postSceneReconcile';
 
 /** Computes token Jaccard overlap for fallback collision detection when embeddings are inactive. */
 export function jaccardOverlap(a: string, b: string): number {
@@ -62,6 +63,25 @@ export function resolveEntityRef(
     return byName ? followMergedEntityId(memory, byName.id) : null;
 }
 
+/** Resolves a reference strictly to a live `place` entity ID, returning null for non-place targets. */
+export function resolvePlaceEntityRef(
+    memory: UnifiedStoryMemory,
+    rawId: string | null | undefined,
+    tempIdMap: ReadonlyMap<string, string>,
+    diagnostics?: string[],
+    contextLabel?: string
+): string | null {
+    if (!rawId || !String(rawId).trim()) return null;
+    const resolved = resolveEntityRef(memory, rawId, tempIdMap);
+    if (resolved && memory.entities[resolved]?.primitive === 'place') return resolved;
+    if (diagnostics) {
+        diagnostics.push(
+            `Ignored non-place reference (${String(rawId)})${contextLabel ? ` on ${contextLabel}` : ''}.`
+        );
+    }
+    return null;
+}
+
 /** Filters, deduplicates, classifies, and commits emergent prose-derived canon entries. */
 export async function applyCanonConflictGate(args: {
     ctx: PipelineRuntimeContext;
@@ -86,6 +106,12 @@ export async function applyCanonConflictGate(args: {
         const combined = topic ? `${topic}: ${statement}` : statement;
 
         if (unrevealedSecrets.some((sec) => sec.truth && textTellsSecret(combined, sec.truth, castNames))) {
+            continue;
+        }
+        if (isEphemeralSceneStateCanon(statement, cand.category)) {
+            const msg = `Rejected ephemeral scene state in emergent_canon: ${statement}`;
+            console.warn(`[postSceneCanonGate] ${msg}`);
+            diagnostics?.push(msg);
             continue;
         }
 

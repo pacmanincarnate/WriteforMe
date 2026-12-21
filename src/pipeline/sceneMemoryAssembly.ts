@@ -7,6 +7,7 @@
 import { scrubSecretFromText } from '@/domain/continuity';
 import {
     assembleContextPacket,
+    collectBlueprintTextBlob,
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     migrateLegacyStoryToUnifiedMemory,
@@ -84,7 +85,12 @@ export async function assembleSceneMemoryContext(args: {
     const castNames = cast.map((c) => asString(c.name)).filter(Boolean);
 
     // Stage 1: Deterministic transition clock & continuous handoff flag
-    const transition = parseTransition(extractSceneTransitionText(scene));
+    const rawTransitionText = extractSceneTransitionText(scene);
+    const parsedTransition = parseTransition(rawTransitionText);
+    const transition =
+        Boolean(scene.is_bridge_scene) && !rawTransitionText
+            ? { ...parsedTransition, isContinuous: true }
+            : parsedTransition;
     const { effectiveStoryDay } = computeEffectiveStoryDay(
         memory.world_clock?.story_day ?? 0,
         transition,
@@ -101,7 +107,8 @@ export async function assembleSceneMemoryContext(args: {
         effectiveStoryDay,
         isContinuous: transition.isContinuous,
         prevCoord,
-        storyState: story as never
+        storyState: story as never,
+        sceneTextBlob: collectBlueprintTextBlob(scene)
     });
 
     const embedder = ctx.getEmbeddingService?.() ?? null;

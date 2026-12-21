@@ -38,6 +38,8 @@ export interface TrackedEntity {
     connects_place_ids?: string[] | null;
     attached_to?: string | null;
     created_coord: string;
+    /** Most recent scene coordinate where this entity was created, transferred, or updated. */
+    last_touched_coord?: string;
     merged_into_id?: string | null;
 }
 

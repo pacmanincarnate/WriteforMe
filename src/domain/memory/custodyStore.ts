@@ -92,7 +92,7 @@ export function commitCustodyTransfer(
     }
 
     const fromHolderId = objEnt.attached_to ? followMergedEntityId(memory, objEnt.attached_to) : null;
-    if (fromHolderId === toHolderId && (memory.custody_transfers || []).some((t) => t.valid_until_coord === null && followMergedEntityId(memory, t.object_id) === objectId)) {
+    if (fromHolderId === toHolderId) {
         return { ok: true };
     }
 
@@ -115,6 +115,7 @@ export function commitCustodyTransfer(
     };
     memory.custody_transfers.push(record);
     objEnt.attached_to = toHolderId;
+    objEnt.last_touched_coord = coord;
     return { ok: true, record };
 }
 

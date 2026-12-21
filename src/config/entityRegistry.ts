@@ -37,6 +37,9 @@ export const WORLD_SINGLETON_ID = 'world_main';
 export const MEMORY_LIMITS = {
     maxEntityCreationsPerScene: 4,
     maxEmergentCanonPerScene: 3,
+    maxPinnedFlagsPerScene: 2,
+    maxActivePinnedFlagsInPrompt: 8,
+    maxIdleObjectScenes: 2,
     maxHandoffBullets: 5,
     maxFactRequestsPerScene: 4,
     maxRequestedHitsPerRequest: 2,
@@ -72,6 +75,7 @@ export const ENTITY_SUBTYPES: readonly EntitySubtypeSpec[] = [
     { primitive: 'object', subtype: 'key_item', label: 'Key / Credential / Badge / Token' },
     { primitive: 'object', subtype: 'weapon', label: 'Weapon / Armament' },
     { primitive: 'object', subtype: 'tool', label: 'Tool / Device / Instrument' },
+    { primitive: 'object', subtype: 'vehicle', label: 'Car / Vehicle / Craft' },
     { primitive: 'object', subtype: 'container', label: 'Bag / Safe / Chest / Box' },
     { primitive: 'group', subtype: 'faction', label: 'Faction / Organization / Syndicate' },
     { primitive: 'group', subtype: 'institution', label: 'Agency / Guild / Court / Company' },
@@ -364,7 +368,7 @@ export const TRANSITION_CLOCK_RULES: readonly TransitionClockRule[] = [
     },
     {
         id: 'continuous',
-        pattern: /\b(?:moments?\s+later|immediately|without\s+pause|seconds?\s+later|a\s+heartbeat\s+later|straight\s+from|direct\s+continuation|continues?\s+immediately|right\s+after|picks?\s+up\s+immediately|continuous|minutes?\s+later)\b/i,
+        pattern: /\b(?:moments?\s+later|immediately|without\s+pause|without\s+breaking|seconds?\s+later|a\s+heartbeat\s+later|straight\s+from|immediate\s+continuation|direct\s+continuation|continuous\s+from|same\s+breath|continues?\s+immediately|right\s+after|picks?\s+up\s+(?:right|immediately|directly)|continuous|minutes?\s+later)\b/i,
         dayDelta: 0,
         isContinuous: true,
         timelineMode: 'linear'

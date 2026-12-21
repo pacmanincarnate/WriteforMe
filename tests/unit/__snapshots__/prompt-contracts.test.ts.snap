@@ -697,12 +697,24 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
   },
   "PROMPTS.canonCollisionClassifier": {
     "markers": [],
-    "mentionedTags": [],
+    "mentionedTags": [
+      "candidate_canon",
+      "definitions",
+      "existing_canon",
+      "input_schema",
+      "output_schema",
+      "system_role",
+    ],
     "requiredFields": [
       "classification",
       "merged_statement",
     ],
-    "requiredTags": [],
+    "requiredTags": [
+      "definitions",
+      "input_schema",
+      "output_schema",
+      "system_role",
+    ],
     "tokens": [],
   },
   "PROMPTS.castEventsDigestAgent": {
@@ -1419,10 +1431,17 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
   "PROMPTS.postSceneMemorySystem": {
     "markers": [],
     "mentionedTags": [
+      "core_mandate",
+      "output_contract",
       "scene_text",
+      "system_role",
     ],
     "requiredFields": [],
-    "requiredTags": [],
+    "requiredTags": [
+      "core_mandate",
+      "output_contract",
+      "system_role",
+    ],
     "tokens": [],
   },
   "PROMPTS.postSceneNarrativeTask": {
@@ -1430,8 +1449,14 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
     "mentionedTags": [
       "active_epistemic_propositions",
       "cast_list",
+      "input_schema",
       "known_character_backstory",
+      "output_schema",
+      "precision_rules",
+      "scene_coord",
       "scene_text",
+      "target_epistemic_deltas",
+      "task_scope",
     ],
     "requiredFields": [
       "append_history",
@@ -1473,7 +1498,12 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "unresolved_tension",
       "update_goals",
     ],
-    "requiredTags": [],
+    "requiredTags": [
+      "input_schema",
+      "output_schema",
+      "precision_rules",
+      "task_scope",
+    ],
     "tokens": [
       "BELIEVES_FALSE",
       "BELIEVES_TRUE",
@@ -1488,8 +1518,15 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
     "mentionedTags": [
       "active_pinned_flags",
       "active_registry",
+      "active_state_slots",
+      "existing_canon",
+      "input_schema",
       "known_entities",
+      "output_schema",
+      "precision_rules",
+      "scene_coord",
       "scene_text",
+      "task_scope",
     ],
     "requiredFields": [
       "alias",
@@ -1526,7 +1563,12 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "value",
       "year_offset",
     ],
-    "requiredTags": [],
+    "requiredTags": [
+      "input_schema",
+      "output_schema",
+      "precision_rules",
+      "task_scope",
+    ],
     "tokens": [],
   },
   "PROMPTS.rsiPrompt": {

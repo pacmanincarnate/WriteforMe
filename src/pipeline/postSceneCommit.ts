@@ -64,13 +64,18 @@ import {
     type PipelineStory
 } from './context';
 import { cascadeStringFields, getAuditFn, repairBannedEntitiesWithAI } from './continuityBannedEntityRepair';
-import { applyCanonConflictGate, resolveEntityRef } from './postSceneCanonGate';
+import { applyCanonConflictGate, resolveEntityRef, resolvePlaceEntityRef } from './postSceneCanonGate';
 import {
     extractPostSceneMemoryDeltas,
     type PostSceneNarrativePayload,
     type PostSceneWorldPayload
 } from './postSceneExtraction';
-import { reconcileInjuryStateSlots, synthesizeFallbackStoryEvents } from './postSceneReconcile';
+import {
+    canAcceptPinnedFlag,
+    isRedundantBaselineSlotUpdate,
+    reconcileInjuryStateSlots,
+    synthesizeFallbackStoryEvents
+} from './postSceneReconcile';
 import { unrevealedSecretsAt } from './proseCastSanitization';
 
 function sceneRecallMeta(scene: Record<string, unknown>): { characters?: string[]; place?: string } {
@@ -229,10 +234,10 @@ export async function runPostSceneMemoryUpdate(
                     subtype: cand.subtype,
                     canonical_name: cand.canonical_name,
                     aliases: cand.aliases,
-                    parent_place_id: resolveEntityRef(workingMemory, cand.parent_place_id, tempIdMap),
+                    parent_place_id: resolvePlaceEntityRef(workingMemory, cand.parent_place_id, tempIdMap, diagnostics, `entity "${cand.canonical_name}"`),
                     connects_place_ids: cand.connects_place_ids
                         ? cand.connects_place_ids
-                              .map((p) => resolveEntityRef(workingMemory, p, tempIdMap))
+                              .map((p) => resolvePlaceEntityRef(workingMemory, p, tempIdMap, diagnostics, `entity "${cand.canonical_name}"`))
                               .filter((id): id is string => Boolean(id))
                         : null,
                     attached_to: resolveEntityRef(workingMemory, cand.attached_to, tempIdMap)
@@ -267,6 +272,10 @@ export async function runPostSceneMemoryUpdate(
                 diagnostics.push(`Skipped slot_update (unresolved entity/field): ${String(su.entity_id)}.${String(su.slot_key)}=${String(su.value)}`);
                 continue;
             }
+            if (isRedundantBaselineSlotUpdate(workingMemory, eid, su.slot_key, su.value)) {
+                diagnostics.push(`Skipped baseline default slot_update (${eid}.${su.slot_key}=${su.value}).`);
+                continue;
+            }
             const committed = commitSlotUpdate(
                 workingMemory,
                 { entity_id: eid, slot_key: su.slot_key, value: su.value, detail_note: su.detail_note, quote_evidence: su.quote_evidence },
@@ -299,12 +308,25 @@ export async function runPostSceneMemoryUpdate(
             const advanced = nextSeasonForDayDelta(curSeason, transition.dayDelta);
             if (advanced) commitSlotUpdate(workingMemory, { entity_id: WORLD_SINGLETON_ID, slot_key: 'season', value: advanced }, sceneCoord, effectiveStoryDay);
         }
+        let acceptedFlagsThisScene = 0;
         for (const pf of asArray<NonNullable<PostSceneWorldPayload['pinned_flag_creations']>[number]>(world?.pinned_flag_creations)) {
             const statement = asString(pf.statement).trim();
             if (!statement) continue;
             if (unrevealed.some((sec) => sec.truth && textTellsSecret(statement, sec.truth, castNames))) continue;
-            const eid = resolveEntityRef(workingMemory, pf.entity_id, tempIdMap) || WORLD_SINGLETON_ID;
-            commitPinnedFlag(workingMemory, { entity_id: eid, statement, quote_evidence: pf.quote_evidence }, sceneCoord);
+            const rawFlagOrEntity = asString(pf.entity_id).trim();
+            const targetFlag = rawFlagOrEntity ? workingMemory.pinned_flags.find((f) => f.id === rawFlagOrEntity) : undefined;
+            const gate = canAcceptPinnedFlag(workingMemory, statement, acceptedFlagsThisScene, targetFlag?.id);
+            if (!gate.ok) {
+                if (gate.reason) diagnostics.push(gate.reason);
+                continue;
+            }
+            const eid = targetFlag ? targetFlag.entity_id : resolveEntityRef(workingMemory, pf.entity_id, tempIdMap) || WORLD_SINGLETON_ID;
+            const committed = commitPinnedFlag(workingMemory, { entity_id: eid, statement, quote_evidence: pf.quote_evidence }, sceneCoord);
+            if (committed) acceptedFlagsThisScene++;
+            if (targetFlag && targetFlag.resolved_at_coord === null && committed && committed.id !== targetFlag.id) {
+                resolvePinnedFlag(workingMemory, targetFlag.id, sceneCoord);
+                diagnostics.push(`Superseded pinned_flag ${targetFlag.id} via entity_id reference.`);
+            }
         }
         for (const flagId of asArray<string>(world?.resolved_pinned_flag_ids)) {
             if (flagId) resolvePinnedFlag(workingMemory, flagId, sceneCoord);
@@ -351,7 +373,7 @@ export async function runPostSceneMemoryUpdate(
 
         // Step 5: Commit Call 1 (cast + fallback story_events, states, injury reconcile, relationships, GESM, story_memory)
         let resultStory: PipelineStory = { ...workingStory, memory: workingMemory };
-        const narrativeForCommit = synthesizeFallbackStoryEvents(narrative, activeCast, effectiveSynopsis);
+        const narrativeForCommit = synthesizeFallbackStoryEvents(narrative, activeCast, effectiveSynopsis, asString(scene.pov_character));
         if (narrativeForCommit) {
             reconcileInjuryStateSlots(workingMemory, narrativeForCommit, sceneCoord, effectiveStoryDay, diagnostics, activeCast);
             const newCast = syncWorldUpdateCast(resultStory as unknown as WorldUpdateStoryState, narrativeForCommit, sceneCoord);

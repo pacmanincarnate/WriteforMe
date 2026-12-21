@@ -28,7 +28,10 @@ import {
     shiftMemoryCoordsAfterSceneDelete,
     sortHistoryCanonChronologically
 } from '@/domain/memory';
-import type { CanonEntry } from '@/types/memory';
+import { assembleSceneMemoryContext } from '@/pipeline/sceneMemoryAssembly';
+import { finalizeInitStoryWorld } from '@/pipeline/initStoryWorldAndMemory';
+import type { PipelineRuntimeContext, PipelineStory } from '@/pipeline/context';
+import type { CanonEntry, UnifiedStoryMemory } from '@/types/memory';
 
 describe('bi-temporal custody, aliases, rollback, and coordinate shift', () => {
     it('transfers object custody with cycle guard, flashback query, and rollback reversion', () => {
@@ -272,5 +275,123 @@ describe('chronology, entity linker, clock extensions, registry, and compaction'
         expect(memory.scene_handoffs.map((h) => h.coord)).toEqual(['4.1']);
         expect(memory.pinned_flags).toHaveLength(1);
         expect(memory.state_slots.some((s) => s.valid_until_coord === null)).toBe(true);
+    });
+
+    it('skips no-op self-transfers, rejects non-place parent_place_id/connects_place_ids, and parses bridge continuations', () => {
+        const memory = createEmptyUnifiedMemory();
+        const alice = ensureCharacterRefEntity(memory, { id: 'c1', name: 'Alice' }, '0.0');
+        const pier = resolveOrCreateEntity(
+            memory,
+            { primitive: 'place', subtype: 'site', canonical_name: 'East Pier' },
+            '0.0'
+        );
+        const lamp = resolveOrCreateEntity(
+            memory,
+            {
+                primitive: 'object',
+                subtype: 'tool',
+                canonical_name: 'Storm Lamp',
+                parent_place_id: alice.id,
+                connects_place_ids: [alice.id, pier.id!],
+                attached_to: alice.id
+            },
+            '1.1'
+        );
+        expect(lamp.entity?.parent_place_id).toBeNull();
+        expect(lamp.entity?.connects_place_ids).toEqual([pier.id]);
+
+        // Self-transfer when object is already attached to Alice records nothing
+        const selfMove = commitCustodyTransfer(memory, { object_id: lamp.id!, to_holder_id: alice.id }, '1.1');
+        expect(selfMove.ok).toBe(true);
+        expect(selfMove.record).toBeUndefined();
+        expect(memory.custody_transfers ?? []).toHaveLength(0);
+
+        // Bridge phrasing triggers continuous handoff continuity
+        expect(parseTransition('Immediate continuation of the live call — phone still at his ear.')).toMatchObject({
+            dayDelta: 0,
+            isContinuous: true,
+            timelineMode: 'linear'
+        });
+        expect(parseTransition('Same breath, door swinging wide.')).toMatchObject({ isContinuous: true });
+        expect(parseTransition('Picks up right where the hallway went quiet.')).toMatchObject({ isContinuous: true });
+    });
+
+    it('keeps previous-scene handoff bullets for inserted bridge scenes and seeds initialPlaces in initStoryWorld', async () => {
+        const memory = createEmptyUnifiedMemory();
+        memory.scene_handoffs.push({ coord: '1.4', story_day: 0, bullets: ['Phone line is still open.'] });
+        const bridgeCtx = {
+            getEmbeddingService: () => null,
+            getVectorStore: () => null
+        } as unknown as PipelineRuntimeContext;
+        const storyForBridge: PipelineStory = {
+            id: 's_bridge',
+            cast: [],
+            memory,
+            sequences: [{ number: 1, title: 'Seq 1' }],
+            scenes: {
+                '0': [
+                    { number: '1.4', title: 'Prior' },
+                    { number: '1.5', title: 'Walk', is_bridge_scene: true }
+                ]
+            }
+        };
+        const priorScene = { number: '1.4', title: 'Prior' } as never;
+        const assembledEmpty = await assembleSceneMemoryContext({
+            ctx: bridgeCtx,
+            story: storyForBridge,
+            scene: { number: '1.5', title: 'Walk', is_bridge_scene: true } as never,
+            sequenceData: { number: 1, title: 'Seq 1' },
+            previousScene: priorScene,
+            seqIdx: 0,
+            sceneIdx: 4
+        });
+        expect(assembledEmpty.pull.handoffBullets).toEqual(['Phone line is still open.']);
+
+        const assembledCue = await assembleSceneMemoryContext({
+            ctx: bridgeCtx,
+            story: storyForBridge,
+            scene: {
+                number: '1.5',
+                title: 'Walk',
+                is_bridge_scene: true,
+                transition_jump: 'Immediate continuation of the live call'
+            } as never,
+            sequenceData: { number: 1, title: 'Seq 1' },
+            previousScene: priorScene,
+            seqIdx: 0,
+            sceneIdx: 4
+        });
+        expect(assembledCue.pull.handoffBullets).toEqual(['Phone line is still open.']);
+
+        let saved: PipelineStory | null = null;
+        const initCtx = {
+            getStory: () => ({ id: 's_init' }),
+            updateStoryById: async (_id: string, fn: (prev: PipelineStory) => PipelineStory) => {
+                saved = fn({ id: 's_init', cast: [], lore: [] });
+                return saved;
+            },
+            getEmbeddingService: () => null,
+            getVectorStore: () => null,
+            setWorldPrimer: () => {},
+            showToast: () => {}
+        } as unknown as PipelineRuntimeContext;
+        const finalStory = await finalizeInitStoryWorld({
+            ctx: initCtx,
+            activeStoryId: 's_init',
+            initialStoryState: { id: 's_init' },
+            isAutopilot: true,
+            storyArcGenerated: true,
+            statusQuo: 'Darren lives at 14 Kestrel Court and inspects permits on Delaney Street.',
+            primer: null,
+            uploadedLoreChunks: [],
+            carriedSeriesLore: [],
+            startingCast: [],
+            relationships: {},
+            initialPlaces: ['14 Kestrel Court', 'Building and Permits Office']
+        });
+        const finalMem = finalStory.memory as UnifiedStoryMemory;
+        expect(finalMem.entities['place_14_kestrel_court']?.primitive).toBe('place');
+        expect(finalMem.entities['place_building_and_permits_office']?.primitive).toBe('place');
+        expect(finalMem.canon_entries[0].entity_ids).toContain('place_14_kestrel_court');
     });
 });

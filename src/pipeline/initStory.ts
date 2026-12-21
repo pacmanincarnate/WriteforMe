@@ -388,6 +388,17 @@ export async function initStory(
                   .filter(Boolean)
             : undefined;
         const initialSeason = extractTag(conceptOutput, 'initial_season')?.trim() || undefined;
+        const rawInitialPlaces = extractTag(conceptOutput, 'initial_places');
+        const initialPlaces = rawInitialPlaces
+            ? Array.from(
+                  new Set(
+                      rawInitialPlaces
+                          .split(/[;\n]+/)
+                          .map((p) => p.replace(/^[-*]\s*/, '').trim())
+                          .filter(Boolean)
+                  )
+              ).slice(0, 6)
+            : undefined;
 
         return await finalizeInitStoryWorld({
             ctx,
@@ -402,7 +413,8 @@ export async function initStory(
             startingCast,
             relationships,
             trackingSlots,
-            initialSeason
+            initialSeason,
+            initialPlaces
         });
     } catch (e) {
         // A Stop press is not a failure: leave quietly.
