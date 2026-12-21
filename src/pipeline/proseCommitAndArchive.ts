@@ -293,24 +293,6 @@ export async function commitAndArchiveSceneProse(args: {
             }
         });
 
-        const prevLore = Array.isArray(prev.lore) ? [...asArray<Record<string, unknown>>(prev.lore)] : [];
-        asArray<Record<string, unknown>>(archivedStory.lore).forEach((al) => {
-            if (!al || !al.topic) return;
-            const existingIdx = prevLore.findIndex(
-                (pl) =>
-                    pl &&
-                    (pl.topic === al.topic ||
-                        (al.merged_from_topic && pl.topic === al.merged_from_topic))
-            );
-            if (existingIdx !== -1) {
-                if (al.is_merged) {
-                    prevLore[existingIdx] = { ...prevLore[existingIdx], ...al };
-                }
-            } else {
-                prevLore.push(al);
-            }
-        });
-
         const archProseKey = `${seq}-${s}`;
         const archProseEntry = asOptionalRecord(asRecord(archivedStory.prose)[archProseKey]);
         const prevProseMap = asRecord(prev.prose);
@@ -330,7 +312,6 @@ export async function commitAndArchiveSceneProse(args: {
             ...prev,
             cast: mergedCast,
             prose: mergedProse,
-            lore: prevLore,
             narrator_vocal_cadence:
                 prev.narrator_vocal_cadence || archivedStory.narrator_vocal_cadence || '',
             narrator_voice_seed:

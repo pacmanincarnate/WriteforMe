@@ -406,6 +406,14 @@ export function normalizeSceneBlueprint(
         ...(typeof restScene.transition_from_prev === 'string' && restScene.transition_from_prev.trim()
             ? { transition_from_prev: restScene.transition_from_prev.trim() }
             : {}),
+        ...(typeof restScene.setting_id === 'string' && restScene.setting_id.trim()
+            ? { setting_id: restScene.setting_id.trim() }
+            : {}),
+        ...(restScene.timeline_mode === 'linear' ||
+        restScene.timeline_mode === 'flashback' ||
+        restScene.timeline_mode === 'parallel'
+            ? { timeline_mode: restScene.timeline_mode }
+            : {}),
         ...(Array.isArray(restScene.fact_requests) && restScene.fact_requests.length > 0
             ? { fact_requests: restScene.fact_requests as SceneBlueprint['fact_requests'] }
             : {}),

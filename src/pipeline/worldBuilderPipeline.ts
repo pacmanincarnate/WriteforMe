@@ -23,6 +23,7 @@ import {
 } from '@/domain/lore';
 import {
     migrateLegacyStoryToUnifiedMemory,
+    relinkWorldOnlyCanonEntries,
     resolveOrCreateEntity,
     type LegacyMigratableStory
 } from '@/domain/memory';
@@ -205,6 +206,7 @@ export async function buildWorldFromPitch(ctx: PipelineRuntimeContext, request: 
             nextMem.canon_entries.push(entry);
             added++;
         });
+        relinkWorldOnlyCanonEntries(nextMem);
 
         return {
             ...prev,

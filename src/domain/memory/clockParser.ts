@@ -4,7 +4,9 @@
  */
 
 import { TRANSITION_CLOCK_RULES } from '@/config/entityRegistry';
-import type { TimelineMode } from '@/types/memory';
+import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
+import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
+import type { TimelineMode, UnifiedStoryMemory } from '@/types/memory';
 
 export interface ParsedTransition {
     dayDelta: number;
@@ -94,4 +96,47 @@ export function computeEffectiveStoryDay(
     }
     const effective = Math.max(0, baseDay + Math.max(0, transition.dayDelta));
     return { effectiveStoryDay: effective, nextClockDay: effective, timelineMode };
+}
+
+/**
+ * Returns the historical `story_day` at `targetCoord` (for rewriting or inspecting
+ * an earlier scene), falling back to `memory.world_clock.story_day` for forward scenes.
+ */
+export function getStoryDayAtCoord(
+    memory: UnifiedStoryMemory,
+    targetCoord: string,
+    storyState: ContinuityStoryState = {}
+): number {
+    let bestCoord = '0.0';
+    let bestDay: number | null = null;
+
+    for (const h of memory.scene_handoffs) {
+        if (compareSceneCoordinates(h.coord, targetCoord, storyState) < 0) {
+            if (bestDay === null || compareSceneCoordinates(h.coord, bestCoord, storyState) >= 0) {
+                bestCoord = h.coord;
+                bestDay = h.story_day;
+            }
+        }
+    }
+    for (const s of memory.state_slots) {
+        if (compareSceneCoordinates(s.created_coord, targetCoord, storyState) < 0) {
+            if (bestDay === null || compareSceneCoordinates(s.created_coord, bestCoord, storyState) > 0) {
+                bestCoord = s.created_coord;
+                bestDay = s.valid_from_day;
+            }
+        }
+    }
+    if (bestDay !== null) return bestDay;
+    return Number.isFinite(memory.world_clock?.story_day) ? memory.world_clock.story_day : 0;
+}
+
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+
+/** Advances the `season` enum deterministically on large jumps (`>= 90` days). */
+export function nextSeasonForDayDelta(currentSeason: string | undefined, dayDelta: number): string | null {
+    if (!currentSeason || dayDelta < 90) return null;
+    const idx = SEASONS.indexOf(currentSeason.toLowerCase().trim() as (typeof SEASONS)[number]);
+    if (idx === -1) return null;
+    const steps = Math.floor(dayDelta / 90);
+    return SEASONS[(idx + steps) % SEASONS.length];
 }

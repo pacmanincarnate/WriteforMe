@@ -315,6 +315,12 @@ export function parseSceneBlueprintBlock(
         );
     }
 
+    const settingId = getFieldAny(['setting_id'], ['setting id'])?.trim() || '';
+    const rawTimelineMode = getFieldAny(['timeline_mode'], ['timeline mode'])?.trim().toLowerCase() || '';
+    const timelineMode =
+        rawTimelineMode === 'linear' || rawTimelineMode === 'flashback' || rawTimelineMode === 'parallel'
+            ? rawTimelineMode
+            : undefined;
     const transitionFromPrev =
         getFieldAny(
             ['transition_from_prev', 'opening_bridge', 'transition_jump'],
@@ -348,6 +354,8 @@ export function parseSceneBlueprintBlock(
                 scene_type: sceneTypeRaw,
                 pov_character: pov,
                 setting,
+                ...(settingId ? { setting_id: settingId } : {}),
+                ...(timelineMode ? { timeline_mode: timelineMode } : {}),
                 transition_jump: transitionJump,
                 ...(transitionFromPrev ? { transition_from_prev: transitionFromPrev } : {}),
                 ...(factRequests.length > 0 ? { fact_requests: factRequests } : {}),

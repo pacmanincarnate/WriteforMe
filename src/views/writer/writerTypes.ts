@@ -245,6 +245,7 @@ export interface WriterViewProps {
     handleDownloadSceneAudio: (seqIdx: number, sceneIdx: number) => void | Promise<void>;
     handleRegenerateSceneAudio: (seqIdx: number, sceneIdx: number) => void | Promise<void>;
     handleDirectSceneVoices: (seqIdx: number, sceneIdx: number) => void | Promise<void>;
+    handleRearchiveSceneMemory?: (seqIdx: number, sceneIdx: number) => void | Promise<void>;
     handleAddBeat: (seqIdx: number, sceneIdx: number, insertAfterIndex?: number) => void;
     handleBeatChange: (
         seqIdx: number,

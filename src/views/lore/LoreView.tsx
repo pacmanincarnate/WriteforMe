@@ -21,7 +21,12 @@ import {
 } from '@/components';
 import { VIEW_LABELS } from '@/config';
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
-import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import {
+    cloneUnifiedMemory,
+    linkTextToEntityIds,
+    migrateLegacyStoryToUnifiedMemory,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import type { CanonEntry, UnifiedStoryMemory } from '@/types';
 import { TrackedEntitiesOverview } from './TrackedEntitiesOverview';
 import { WorldBuilderPanel, type WorldBuilderPanelProps } from './WorldBuilderPanel';
@@ -78,7 +83,7 @@ export interface LoreViewProps {
     handlePostGenLoreImport: (files: File[]) => void | Promise<void>;
     handleLorebookImport?: (file: File) => void | Promise<void>;
     buildWorld?: WorldBuilderPanelProps['buildWorld'];
-    syncStoryCanon?: (story: never, opts?: { clearStory?: boolean; compilePrimer?: boolean }) => Promise<unknown>;
+    syncStoryCanon?: (story: never, opts?: { clearStory?: boolean; compilePrimer?: boolean; forcePrimerWhenEmpty?: boolean }) => Promise<unknown>;
     handleDeleteLore: (idOrIndex: number | string) => void | Promise<void>;
     openEditModal: (title: string, currentVal: string, onSave: (val: string) => void) => void;
     openFormModal: (opts: LoreOpenFormOptions) => unknown;
@@ -86,7 +91,7 @@ export interface LoreViewProps {
 }
 
 function cloneMemory(prev: LoreStory): UnifiedStoryMemory {
-    if (prev.memory?.version === 1) return JSON.parse(JSON.stringify(prev.memory)) as UnifiedStoryMemory;
+    if (prev.memory?.version === 1) return cloneUnifiedMemory(prev.memory);
     return migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
 }
 
@@ -190,11 +195,12 @@ export function LoreView({
                 let updated: LoreStory | null = null;
                 setStory((prev) => {
                     const nextMem = cloneMemory(prev);
-                    nextMem.canon_entries.push(entry);
+                    const linkedIds = linkTextToEntityIds(nextMem, `${topic} ${statement}`);
+                    nextMem.canon_entries.push({ ...entry, entity_ids: linkedIds });
                     updated = { ...prev, memory: nextMem };
                     return updated;
                 });
-                if (updated && syncStoryCanon) void syncStoryCanon(updated as never, { compilePrimer: true });
+                if (updated && syncStoryCanon) void syncStoryCanon(updated as never, { compilePrimer: true, forcePrimerWhenEmpty: true });
                 showToast(`Added canon entry "${topic}"`, 'success');
             }
         });

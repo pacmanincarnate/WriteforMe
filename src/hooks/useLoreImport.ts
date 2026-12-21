@@ -22,7 +22,11 @@ import {
 } from '@/domain/lore';
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { lorebookToLoreItems } from '@/domain/imports';
-import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import {
+    linkTextToEntityIds,
+    migrateLegacyStoryToUnifiedMemory,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { extractTextFromFile, openLorebookFile } from '@/services/documents';
 import { storyStore } from '@/services/storage';
 import type { CanonEntry, UnifiedStoryMemory } from '@/types';
@@ -48,7 +52,10 @@ export interface UseLoreImportParams<TStory extends LoreStory = LoreStory> {
     setLoading: (loading: boolean) => void;
     setLoadingStep: (step: string) => void;
     /** Incrementally syncs per-story canon embeddings & auto-primer after import. */
-    syncStoryCanon?: (story: TStory) => Promise<unknown>;
+    syncStoryCanon?: (
+        story: TStory,
+        opts?: { clearStory?: boolean; compilePrimer?: boolean; forcePrimerWhenEmpty?: boolean }
+    ) => Promise<unknown>;
 }
 
 export interface UseLoreImportResult {
@@ -245,13 +252,18 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
             let savedUpdated: TStory | null = null;
             setStory((prev) => {
                 const rawMem = prev.memory as UnifiedStoryMemory | undefined;
-                const nextMem: UnifiedStoryMemory =
+                const baseMem: UnifiedStoryMemory =
                     rawMem?.version === 1
-                        ? { ...rawMem, canon_entries: [...rawMem.canon_entries, ...newEntries] }
-                        : (() => {
-                              const migrated = migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
-                              return { ...migrated, canon_entries: [...migrated.canon_entries, ...newEntries] };
-                          })();
+                        ? rawMem
+                        : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+                const linkedEntries = newEntries.map((entry) => ({
+                    ...entry,
+                    entity_ids: linkTextToEntityIds(baseMem, `${entry.topic || ''} ${entry.statement}`)
+                }));
+                const nextMem: UnifiedStoryMemory = {
+                    ...baseMem,
+                    canon_entries: [...baseMem.canon_entries, ...linkedEntries]
+                };
                 const updated = { ...prev, memory: nextMem } as TStory;
                 savedUpdated = updated;
                 if (updated.id) {
@@ -263,7 +275,7 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
             });
 
             if (syncStoryCanon && savedUpdated) {
-                await syncStoryCanon(savedUpdated);
+                await syncStoryCanon(savedUpdated, { compilePrimer: true, forcePrimerWhenEmpty: true });
             }
 
             showToast(
@@ -314,13 +326,18 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
             let savedUpdated: TStory | null = null;
             setStory((prev) => {
                 const rawMem = prev.memory as UnifiedStoryMemory | undefined;
-                const nextMem: UnifiedStoryMemory =
+                const baseMem: UnifiedStoryMemory =
                     rawMem?.version === 1
-                        ? { ...rawMem, canon_entries: [...rawMem.canon_entries, ...newEntries] }
-                        : (() => {
-                              const migrated = migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
-                              return { ...migrated, canon_entries: [...migrated.canon_entries, ...newEntries] };
-                          })();
+                        ? rawMem
+                        : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+                const linkedEntries = newEntries.map((entry) => ({
+                    ...entry,
+                    entity_ids: linkTextToEntityIds(baseMem, `${entry.topic || ''} ${entry.statement}`)
+                }));
+                const nextMem: UnifiedStoryMemory = {
+                    ...baseMem,
+                    canon_entries: [...baseMem.canon_entries, ...linkedEntries]
+                };
                 const updated = { ...prev, memory: nextMem } as TStory;
                 savedUpdated = updated;
                 if (updated.id) {
@@ -331,7 +348,7 @@ export function useLoreImport<TStory extends LoreStory = LoreStory>({
                 return updated;
             });
             if (syncStoryCanon && savedUpdated) {
-                await syncStoryCanon(savedUpdated);
+                await syncStoryCanon(savedUpdated, { compilePrimer: true, forcePrimerWhenEmpty: true });
             }
             const left = book.skipped > 0 ? ` ${book.skipped} switched-off or empty ${book.skipped === 1 ? 'entry was' : 'entries were'} left out.` : '';
             showToast(

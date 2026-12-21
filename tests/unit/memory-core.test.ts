@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import { parseSceneBlueprints } from '@/pipeline/sceneBlueprintParser';
 import {
     assembleContextPacket,
     commitPinnedFlag,
@@ -275,19 +276,85 @@ describe('Phase 1 — Unified Memory Core', () => {
             created_coord: '1.3',
             status: 'active'
         });
-        const gesm = {
+        const gesm: {
+            entities: Record<string, { id: string; name: string }>;
+            propositions: Record<string, { subject_id: string; object_id: string }>;
+            holds_belief_edges: Array<{ holder_id: string; source_agent_id: string }>;
+            second_order_edges: Array<{ observer_id: string; target_agent_id: string }>;
+        } = {
+            entities: {
+                place_dup: { id: 'place_dup', name: 'Condo' }
+            },
             propositions: {
                 p1: { subject_id: 'place_dup', object_id: 'char_alice' }
-            }
+            },
+            holds_belief_edges: [
+                { holder_id: 'place_dup', source_agent_id: 'place_dup' }
+            ],
+            second_order_edges: [
+                { observer_id: 'place_dup', target_agent_id: 'place_dup' }
+            ]
         };
 
         const merges = sweepDuplicateEntitiesAtSequenceBoundary(memory, gesm);
-        expect(merges).toEqual([{ mergedId: 'place_dup', survivorId: first.id }]);
-        expect(memory.entities['place_dup'].merged_into_id).toBe(first.id);
-        expect(memory.state_slots[0].entity_id).toBe(first.id);
-        expect(memory.pinned_flags[0].entity_id).toBe(first.id);
-        expect(memory.canon_entries[0].entity_ids).toEqual([first.id]);
-        expect(gesm.propositions.p1.subject_id).toBe(first.id);
+        const survivorId = first.id as string;
+        expect(survivorId).toBeTruthy();
+        expect(merges).toEqual([{ mergedId: 'place_dup', survivorId }]);
+        expect(memory.entities['place_dup'].merged_into_id).toBe(survivorId);
+        expect(memory.state_slots[0].entity_id).toBe(survivorId);
+        expect(memory.pinned_flags[0].entity_id).toBe(survivorId);
+        expect(memory.canon_entries[0].entity_ids).toEqual([survivorId]);
+        expect(gesm.entities.place_dup).toBeUndefined();
+        expect(gesm.entities[survivorId]?.id).toBe(survivorId);
+        expect(gesm.propositions.p1.subject_id).toBe(survivorId);
+        expect(gesm.holds_belief_edges[0].holder_id).toBe(survivorId);
+        expect(gesm.holds_belief_edges[0].source_agent_id).toBe(survivorId);
+        expect(gesm.second_order_edges[0].observer_id).toBe(survivorId);
+        expect(gesm.second_order_edges[0].target_agent_id).toBe(survivorId);
+    });
+
+    it('avoids false object collisions when aliases share a head noun or neither object has context', () => {
+        const memory = createEmptyUnifiedMemory();
+        const alice = ensureCharacterRefEntity(memory, { id: 'c1', name: 'Alice' }, '0.0');
+
+        const ironKey = resolveOrCreateEntity(
+            memory,
+            {
+                primitive: 'object',
+                subtype: 'key',
+                canonical_name: 'Iron Vault Key',
+                aliases: ['cellar iron key'],
+                attached_to: alice.id
+            },
+            '1.1'
+        );
+        const brassKey = resolveOrCreateEntity(
+            memory,
+            {
+                primitive: 'object',
+                subtype: 'key',
+                canonical_name: 'Brass Garden Key',
+                attached_to: alice.id
+            },
+            '1.2'
+        );
+        expect(ironKey.created).toBe(true);
+        expect(brassKey.created).toBe(true);
+        expect(brassKey.id).not.toBe(ironKey.id);
+
+        const unattachedA = resolveOrCreateEntity(
+            memory,
+            { primitive: 'object', subtype: 'tool', canonical_name: 'Silver Compass' },
+            '1.2'
+        );
+        const unattachedB = resolveOrCreateEntity(
+            memory,
+            { primitive: 'object', subtype: 'tool', canonical_name: 'Brass Compass' },
+            '1.3'
+        );
+        expect(unattachedA.created).toBe(true);
+        expect(unattachedB.created).toBe(true);
+        expect(unattachedB.id).not.toBe(unattachedA.id);
     });
 
     it('trims fallback sweep first while preserving state, setting canon, and requested facts', () => {
@@ -325,5 +392,31 @@ describe('Phase 1 — Unified Memory Core', () => {
         expect(packet.storyStateBlock).toContain('severe');
         expect(packet.relevantLoreBlock).toContain('Requested essential rule.');
         expect(packet.trimmedSections).toContain('fallback_sweep');
+    });
+
+    it('parses and normalizes optional setting_id, timeline_mode, and transition_from_prev from scene XML', () => {
+        const parsed = parseSceneBlueprints({
+            rawText: `<response><scenes><scene>
+                <scene_id>1.2</scene_id>
+                <title>Flashback at the Pier</title>
+                <setting>Harbor Pier</setting>
+                <setting_id>place_harbor_pier</setting_id>
+                <timeline_mode>flashback</timeline_mode>
+                <transition_from_prev>two days earlier</transition_from_prev>
+                <fact_requests><request entities="Harbor Pier">Curfew rule?</request></fact_requests>
+                <pov_character>Alice</pov_character>
+                <characters_present>Alice</characters_present>
+                <scene_events>Alice revisits the memory of the pier bell.</scene_events>
+            </scene></scenes></response>`,
+            storyToUse: { cast: [{ id: 'c1', name: 'Alice' }] },
+            seqIdx: 0,
+            currentSeqNum: 1,
+            allNarrativeModes: {}
+        });
+        expect(parsed).toHaveLength(1);
+        expect(parsed[0].setting_id).toBe('place_harbor_pier');
+        expect(parsed[0].timeline_mode).toBe('flashback');
+        expect(parsed[0].transition_from_prev).toBe('two days earlier');
+        expect(parsed[0].fact_requests).toEqual([{ query: 'Curfew rule?', entities: ['Harbor Pier'] }]);
     });
 });

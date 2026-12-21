@@ -17,6 +17,7 @@ import {
     parseTransition,
     resolveBlueprintEntities,
     runDeterministicPull,
+    type DeterministicPullResult,
     type LegacyMigratableStory
 } from '@/domain/memory';
 import { compileEpistemicAsymmetryAndIrony, projectFocalizedSubgraph } from './epistemicGraph';
@@ -30,10 +31,14 @@ export function compileActiveState(
     storyState: ContinuityStoryState = {},
     scene: Record<string, unknown> = {},
     activeCast: Array<CastMember | string> = [],
-    scopeOpts: { sequence?: number; scene?: number; includeRecentEvents?: boolean } & Record<
-        string,
-        unknown
-    > = {}
+    scopeOpts: {
+        sequence?: number;
+        scene?: number;
+        includeRecentEvents?: boolean;
+        previousScene?: Record<string, unknown> | null;
+        prevCoord?: string | null;
+        precomputedPull?: DeterministicPullResult | null;
+    } & Record<string, unknown> = {}
 ): string {
     const rawChars: unknown[] = [
         ...(Array.isArray(scene.characters_present)
@@ -87,23 +92,45 @@ export function compileActiveState(
         connectedEntityNames.add(to.toLowerCase());
     });
 
-    ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
-        if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
-        const topLower = l.topic.trim().toLowerCase();
-        const cat = String(l.category || l.type || '').toLowerCase();
-        const isItem =
-            topLower.includes('item') ||
-            topLower.includes('object') ||
-            topLower.includes('artifact') ||
-            topLower.includes('weapon') ||
-            topLower.includes('key') ||
-            cat.includes('object') ||
-            cat.includes('item');
-        if (isItem) return;
-        if (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) {
-            connectedEntityNames.add(topLower);
-        }
-    });
+    if (storyState.memory?.version === 1) {
+        storyState.memory.canon_entries.forEach((entry) => {
+            if (!entry || entry.status !== 'active') return;
+            const topic = String(entry.topic || '').trim();
+            if (!topic) return;
+            const topLower = topic.toLowerCase();
+            const cat = String(entry.category || '').toLowerCase();
+            const isItem =
+                topLower.includes('item') ||
+                topLower.includes('object') ||
+                topLower.includes('artifact') ||
+                topLower.includes('weapon') ||
+                topLower.includes('key') ||
+                cat.includes('object') ||
+                cat.includes('item');
+            if (isItem) return;
+            if (Boolean(settingStr) && tokenMatch(settingStr, topic)) {
+                connectedEntityNames.add(topLower);
+            }
+        });
+    } else {
+        ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
+            if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
+            const topLower = l.topic.trim().toLowerCase();
+            const cat = String(l.category || l.type || '').toLowerCase();
+            const isItem =
+                topLower.includes('item') ||
+                topLower.includes('object') ||
+                topLower.includes('artifact') ||
+                topLower.includes('weapon') ||
+                topLower.includes('key') ||
+                cat.includes('object') ||
+                cat.includes('item');
+            if (isItem) return;
+            if (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) {
+                connectedEntityNames.add(topLower);
+            }
+        });
+    }
 
     const castPool = (Array.isArray(storyState.cast) ? storyState.cast : []) as CastMember[];
     const resolvedActiveCast: CastMember[] = [];
@@ -234,19 +261,37 @@ export function compileActiveState(
         storyState.memory?.version === 1
             ? storyState.memory
             : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
-    const parsedTrans = parseTransition(extractSceneTransitionText(scene));
-    const { effectiveStoryDay } = computeEffectiveStoryDay(
-        memory.world_clock?.story_day ?? 0,
-        parsedTrans,
-        scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
-    );
-    const resolvedEntities = resolveBlueprintEntities(memory, castPool, scene as never);
-    const pull = runDeterministicPull(memory, resolvedEntities, {
-        targetCoord: sceneCoord,
-        effectiveStoryDay,
-        isContinuous: parsedTrans.isContinuous,
-        storyState
-    });
+    const pull = (() => {
+        if (scopeOpts.precomputedPull) return scopeOpts.precomputedPull;
+        const parsedTrans = parseTransition(extractSceneTransitionText(scene));
+        const { effectiveStoryDay } = computeEffectiveStoryDay(
+            memory.world_clock?.story_day ?? 0,
+            parsedTrans,
+            scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
+        );
+        const prevScene = scopeOpts.previousScene || null;
+        const prevResolved = prevScene
+            ? resolveBlueprintEntities(memory, castPool, prevScene as never)
+            : null;
+        const derivedPrevCoord =
+            scopeOpts.prevCoord ??
+            (prevScene && typeof prevScene.number === 'string' && prevScene.number.includes('.')
+                ? prevScene.number
+                : null);
+        const resolvedEntities = resolveBlueprintEntities(
+            memory,
+            castPool,
+            scene as never,
+            prevResolved?.settingId
+        );
+        return runDeterministicPull(memory, resolvedEntities, {
+            targetCoord: sceneCoord,
+            effectiveStoryDay,
+            isContinuous: parsedTrans.isContinuous,
+            prevCoord: derivedPrevCoord,
+            storyState
+        });
+    })();
     const physicalLines: string[] = [];
     if (pull.handoffBullets.length > 0) {
         physicalLines.push(...pull.handoffBullets.map((b) => `- [Handoff] ${maskSecretText(b)}`));

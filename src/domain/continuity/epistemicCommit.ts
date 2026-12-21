@@ -261,7 +261,8 @@ export async function commitEpistemicSceneDeltas(
 
         const targetHolderId = resolveEntityId(
             d.holder || scene.pov_character || 'Protagonist',
-            storyState.cast
+            storyState.cast,
+            storyState.memory
         );
         const hasActiveBelief = graph.holds_belief_edges.some(
             (e) =>
@@ -287,7 +288,7 @@ export async function commitEpistemicSceneDeltas(
     }
 
     if (scene.pov_character && revealedSecretIdsInScene.size > 0) {
-        const povId = resolveEntityId(scene.pov_character, storyState.cast);
+        const povId = resolveEntityId(scene.pov_character, storyState.cast, storyState.memory);
         for (const secId of revealedSecretIdsInScene) {
             const secretProp =
                 graph.propositions[`prop_${secId}_truth`] ||

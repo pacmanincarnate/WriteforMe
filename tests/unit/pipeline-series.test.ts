@@ -284,4 +284,70 @@ describe('series pipeline steps', () => {
         const saved = (await storyStore.loadStory(String(book2.id))) as PipelineStory | null;
         expect((saved?.series as SeriesInfo | undefined)?.id).toBe(series.id);
     });
+
+    it('carries forward time-immune open state slots and rebuilds active_heads in sequels', async () => {
+        const source: PipelineStory = {
+            id: 'story_b1_slots',
+            title: 'Iron Gate',
+            concept: 'A city under siege.',
+            story_so_far: 'The gate broke.',
+            cast: [{ id: 'c1', name: 'Nadia Okafor', role: 'Lead', corner_role: 'MAIN_CHARACTER' }],
+            prose: { '0-0': { final: 'The gate shattered.' } },
+            secret_vault: [],
+            memory: {
+                version: 1,
+                entities: {
+                    world_main: { id: 'world_main', primitive: 'world', subtype: 'global', canonical_name: 'World', aliases: [], created_coord: '0.0', merged_into_id: null },
+                    place_gate: { id: 'place_gate', primitive: 'place', subtype: 'building', canonical_name: 'Iron Gate', aliases: [], created_coord: '1.1', merged_into_id: null }
+                },
+                active_heads: { 'place_gate::access_state': 'slot_perm', 'place_gate::crowd_density': 'slot_temp' },
+                state_slots: [
+                    {
+                        id: 'slot_perm',
+                        entity_id: 'place_gate',
+                        slot_key: 'access_state',
+                        value: 'destroyed',
+                        created_coord: '1.2',
+                        valid_from_coord: '1.2',
+                        valid_until_coord: null,
+                        valid_from_day: 2,
+                        expires_at_day: null,
+                        expires_on_break: false,
+                        hidden_from_context: false
+                    },
+                    {
+                        id: 'slot_temp',
+                        entity_id: 'place_gate',
+                        slot_key: 'crowd_density',
+                        value: 'crowded',
+                        created_coord: '1.2',
+                        valid_from_coord: '1.2',
+                        valid_until_coord: null,
+                        valid_from_day: 2,
+                        expires_at_day: 3,
+                        expires_on_break: false,
+                        hidden_from_context: false
+                    }
+                ],
+                pinned_flags: [],
+                canon_entries: [],
+                scene_handoffs: [],
+                world_clock: { story_day: 2, last_coord: '1.2' }
+            }
+        };
+        const { ctx } = makeCtx(source, vi.fn<CallAiFn>(async () => ''));
+        const book2 = (await startNextBook(ctx, { title: 'Iron Gate II', concept: 'Aftermath.' })) as PipelineStory;
+        const mem2 = book2.memory as import('@/types').UnifiedStoryMemory;
+        expect(mem2.state_slots).toHaveLength(1);
+        expect(mem2.state_slots[0]).toMatchObject({
+            id: 'slot_perm',
+            entity_id: 'place_gate',
+            value: 'destroyed',
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            valid_from_day: 0,
+            expires_at_day: null
+        });
+        expect(mem2.active_heads).toEqual({ 'place_gate::access_state': 'slot_perm' });
+    });
 });

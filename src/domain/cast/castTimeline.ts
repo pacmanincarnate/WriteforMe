@@ -332,3 +332,51 @@ export const rollbackCastTimelineToCoord = (
         details: nextDetails
     };
 };
+
+/**
+ * Removes timeline entries strictly matching `targetCoord` (for idempotent single-scene
+ * rewrite without discarding later scenes). Always preserves `'0.0'` and `'user'` entries.
+ */
+export const removeCastTimelineEntriesAtCoord = (
+    char: CastMember,
+    targetCoord: unknown,
+    storyState?: CastTimelineStoryState
+): CastMember => {
+    if (!char.details || isBaselineOrUserCoord(targetCoord)) return { ...char };
+    const nextDetails: CastDetails = { ...char.details };
+    const matchesTarget = (entryCoord: unknown): boolean =>
+        !isBaselineOrUserCoord(entryCoord) &&
+        compareCastTimelineCoords(entryCoord, targetCoord, storyState) === 0;
+
+    if (Array.isArray(nextDetails.history_entries)) {
+        const baselineHistory = extractBaselineText(nextDetails.history, 'history');
+        const filteredHistory = nextDetails.history_entries
+            .filter((entry) => !matchesTarget(entry.coord))
+            .map((entry) => ({ ...entry }));
+        nextDetails.history_entries = filteredHistory;
+        nextDetails.history = renderCastTimelineText(baselineHistory, filteredHistory, 'history');
+    }
+
+    if (Array.isArray(nextDetails.story_event_entries)) {
+        const baselineEvents = extractBaselineText(nextDetails.story_events, 'story_events');
+        const filteredEvents = nextDetails.story_event_entries
+            .filter((entry) => !matchesTarget(entry.coord))
+            .map((entry) => ({ ...entry }));
+        nextDetails.story_event_entries = filteredEvents;
+        const digest = eventsDigestOf(nextDetails);
+        if (digest && compareCastTimelineCoords(digest.through, targetCoord, storyState) >= 0) {
+            delete nextDetails.story_events_digest;
+        }
+        nextDetails.story_events = renderCastTimelineText(
+            baselineEvents,
+            filteredEvents,
+            'story_events',
+            eventsDigestOf(nextDetails)
+        );
+    }
+
+    return {
+        ...char,
+        details: nextDetails
+    };
+};

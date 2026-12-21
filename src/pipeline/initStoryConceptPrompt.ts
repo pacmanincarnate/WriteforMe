@@ -8,6 +8,7 @@ import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { buildUploadLoreChunks } from '@/domain/lore';
 import {
     createEmptyUnifiedMemory,
+    listAvailableSlotSummariesForInit,
     migrateLegacyStoryToUnifiedMemory,
     type LegacyMigratableStory
 } from '@/domain/memory';
@@ -106,14 +107,28 @@ export async function runTier01ConceptCall(args: {
     let indexedUploadedChunks: Array<Record<string, unknown>> = [];
     let uploadedMemory: UnifiedStoryMemory | undefined;
     if (loreTextToUse && loreTextToUse.trim().length > 0) {
-        const baselineLore = asArray<Record<string, unknown>>(baselineStory.lore);
-        const rawChunks =
-            baselineLore.length > 0 ? baselineLore : buildUploadLoreChunks(loreTextToUse);
-        indexedUploadedChunks = rawChunks;
         const baseMem =
             (baselineStory.memory as UnifiedStoryMemory | undefined)?.version === 1
                 ? (JSON.parse(JSON.stringify(baselineStory.memory)) as UnifiedStoryMemory)
                 : createEmptyUnifiedMemory();
+        const baselineCanonChunks =
+            baseMem.canon_entries.length > 0
+                ? baseMem.canon_entries
+                      .filter((c) => c.status === 'active')
+                      .map((c) => ({
+                          id: c.id,
+                          topic: c.topic || '',
+                          detail: c.statement,
+                          category: c.category,
+                          ...(c.doc_title ? { docTitle: c.doc_title } : {}),
+                          ...(c.section_title ? { sectionTitle: c.section_title } : {})
+                      }))
+                : asArray<Record<string, unknown>>(baselineStory.lore);
+        const rawChunks =
+            baselineCanonChunks.length > 0
+                ? baselineCanonChunks
+                : buildUploadLoreChunks(loreTextToUse);
+        indexedUploadedChunks = rawChunks;
         const existingKeys = new Set(
             baseMem.canon_entries.map((c) => `${(c.topic || '').toLowerCase()}::${c.statement.toLowerCase()}`)
         );
@@ -194,13 +209,19 @@ export async function runTier01ConceptCall(args: {
         finalPrompt += `\n\n<world_primer>${asString(baselineStory.world_primer)}</world_primer>`;
     }
 
-    // Real names for the story's time and place; empty when the name bank is off.
+  // Real names for the story's time and place; empty when the name bank is off.
     const nameBankBlock = await buildConceptNameBankBlock(ctx, {
         story: baselineStory,
         setting: `${conceptToUse}\n${authorNoteToUse || ''}`,
         avoid: asArray<Record<string, unknown>>(baselineStory.cast).map((c) => asString(c.name))
     });
     if (nameBankBlock) finalPrompt += `\n\n${nameBankBlock}`;
+
+    const initGenreHint = asString(asRecord(baselineStory.style).genre || baselineStory.genre || conceptToUse);
+    const slotCatalog = listAvailableSlotSummariesForInit(initGenreHint);
+    if (slotCatalog) {
+        finalPrompt += `\n\n<available_tracking_slots>\n${slotCatalog}\n</available_tracking_slots>`;
+    }
 
     finalPrompt += `\n\n<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -337,6 +358,8 @@ Output Schema:
       <trust_level>3</trust_level>
     </relationship>
   </relationship_matrix>
+  <tracking_slots><!-- Optional: comma-separated slot keys from <available_tracking_slots> to track for this story (omit to use genre defaults). --></tracking_slots>
+  <initial_season><!-- Optional: spring | summer | autumn | winter (omit if unspecified). --></initial_season>
 </response>
 </output_format_description>
 

@@ -171,7 +171,6 @@ export async function persistImportedStory(
         scenes: {},
         beats: {},
         prose: {},
-        continuity_ledger: [],
         relationships: {},
         graph_edges: [],
         generation_ranges: null

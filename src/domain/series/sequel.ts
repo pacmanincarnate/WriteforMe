@@ -5,7 +5,12 @@
  */
 
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
-import { createEmptyUnifiedMemory, migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import {
+    createEmptyUnifiedMemory,
+    migrateLegacyStoryToUnifiedMemory,
+    rebuildActiveHeads,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import type { CanonEntry, CastMember, PreviousBookSummary, SeriesInfo, Story, UnifiedStoryMemory } from '@/types';
 import { normalizeSeriesPlan } from './plan';
 import { carrySecretsToSequel } from './secrets';
@@ -170,16 +175,36 @@ function carryMemory(
         .filter((f) => f.resolved_at_coord === null)
         .map((f) => ({ ...f, created_coord: '0.0' }));
 
-    return {
+    const carriedSlots = srcMem.state_slots
+        .filter(
+            (s) =>
+                s.valid_until_coord === null &&
+                !s.hidden_from_context &&
+                !s.expires_on_break &&
+                s.expires_at_day === null &&
+                Boolean(entities[s.entity_id])
+        )
+        .map((s) => ({
+            ...s,
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            valid_from_day: 0,
+            expires_at_day: null,
+            superseded_by_id: null
+        }));
+
+    const carried: UnifiedStoryMemory = {
         version: 1,
         entities,
         active_heads: {},
-        state_slots: [],
+        state_slots: carriedSlots,
         pinned_flags: carriedFlags,
         canon_entries: carriedCanon,
         scene_handoffs: [],
         world_clock: { story_day: 0, last_coord: '0.0' }
     };
+    rebuildActiveHeads(carried);
+    return carried;
 }
 
 function carryLore(source: Partial<Story>, book: number, recap: string, revealed: Array<{ title: string; truth: string; known_by: string[] }>): AnyRecord[] {

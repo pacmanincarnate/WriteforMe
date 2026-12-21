@@ -407,7 +407,12 @@ export function withSceneProseEdited<S extends { prose?: Record<string, unknown>
     };
     delete entry.stale;
     const was = typeof entry.before_edits === 'string' && entry.before_edits ? entry.before_edits : proseEntryText(existing);
-    if (was && was !== text) entry.before_edits = was;
-    else delete entry.before_edits;
+    if (was && was !== text) {
+        entry.before_edits = was;
+        entry.memory_stale = true;
+    } else {
+        delete entry.before_edits;
+        delete entry.memory_stale;
+    }
     return { ...story, prose: { ...(story.prose || {}), [sceneKey]: entry } };
 }

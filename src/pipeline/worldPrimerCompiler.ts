@@ -9,6 +9,7 @@ import { asString, type PipelineRuntimeContext, type PipelineStory } from './con
 import { distillLore } from './loreDistillation';
 
 const AUTO_PRIMER_THRESHOLD_CHARS = 2000;
+const FORCE_EMPTY_MIN_CHARS = 400;
 
 function canonFingerprint(text: string): string {
     let h = 5381;
@@ -22,11 +23,13 @@ const lastCompiledHashByStory = new Map<string, string>();
 
 /**
  * Compiles `story.world_primer` from active `user_canon` entries when total text
- * exceeds 2,000 chars and no fresh primer exists for the current canon hash.
+ * exceeds 2,000 chars (or 400 chars when `forceWhenEmpty` is set on an empty primer)
+ * and no fresh primer exists for the current canon hash.
  */
 export async function ensureWorldPrimerCompiled(
     ctx: PipelineRuntimeContext,
-    story: PipelineStory
+    story: PipelineStory,
+    options: { forceWhenEmpty?: boolean } = {}
 ): Promise<string | null> {
     const mem = story.memory as UnifiedStoryMemory | undefined;
     if (!mem || mem.version !== 1) return asString(story.world_primer) || null;
@@ -39,13 +42,17 @@ export async function ensureWorldPrimerCompiled(
     const combined = userCanon
         .map((c) => (c.topic ? `## ${c.topic}\n${c.statement}` : c.statement))
         .join('\n\n');
-    if (combined.length <= AUTO_PRIMER_THRESHOLD_CHARS) {
-        return asString(story.world_primer) || null;
+    const existingPrimer = asString(story.world_primer).trim();
+    const minChars =
+        options.forceWhenEmpty && !existingPrimer
+            ? FORCE_EMPTY_MIN_CHARS
+            : AUTO_PRIMER_THRESHOLD_CHARS;
+    if (combined.length < minChars || (!options.forceWhenEmpty && combined.length === AUTO_PRIMER_THRESHOLD_CHARS)) {
+        return existingPrimer || null;
     }
 
     const storyId = asString(story.id) || 'default';
     const hash = canonFingerprint(combined);
-    const existingPrimer = asString(story.world_primer).trim();
     if (existingPrimer && lastCompiledHashByStory.get(storyId) === hash) {
         return existingPrimer;
     }

@@ -26,6 +26,7 @@ type WriterSceneActionsProps = Pick<
     | 'handleDownloadSceneAudio'
     | 'handleRegenerateSceneAudio'
     | 'handleDirectSceneVoices'
+    | 'handleRearchiveSceneMemory'
     | 'generateSceneImage'
     | 'copyFullScene'
     | 'enterReaderMode'
@@ -60,6 +61,7 @@ export function WriterSceneActions({
     handleDownloadSceneAudio,
     handleRegenerateSceneAudio,
     handleDirectSceneVoices,
+    handleRearchiveSceneMemory,
     generateSceneImage,
     copyFullScene,
     enterReaderMode,
@@ -197,6 +199,31 @@ export function WriterSceneActions({
                                     <Scale size={14} className="w-3.5 h-3.5 text-gold-ink shrink-0" />
                                     <span>Run 5-Phase Editor</span>
                                 </button>
+                                {handleRearchiveSceneMemory && hasSceneProse && (() => {
+                                    const pEntry = story?.prose?.[writerBeatKey];
+                                    const isMemStale = Boolean(pEntry && typeof pEntry === 'object' && pEntry.memory_stale);
+                                    return (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setActiveSceneDropdown(null);
+                                                void handleRearchiveSceneMemory(selectedSequence, selectedScene);
+                                            }}
+                                            disabled={loading}
+                                            className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-ink-800 hover:bg-wash flex items-center justify-between gap-2 disabled:opacity-40 cursor-pointer"
+                                        >
+                                            <span className="flex items-center gap-2.5">
+                                                <RefreshCw size={14} className="w-3.5 h-3.5 text-ink-500 shrink-0" />
+                                                <span>Re-archive Memory</span>
+                                            </span>
+                                            {isMemStale && (
+                                                <span className="font-mono text-[0.625rem] font-bold text-amber-600 whitespace-nowrap shrink-0">
+                                                    STALE ↻
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })()}
                                 <button
                                     type="button"
                                     onClick={() => {

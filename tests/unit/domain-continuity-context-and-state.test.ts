@@ -271,4 +271,73 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
         );
         expect(earlySceneState).not.toContain('MANDATORY REVELATION EVENT');
     });
+
+    it('reuses precomputedPull and resolves travel connectors via previousScene in compileActiveState', () => {
+        const memory = {
+            version: 1 as const,
+            entities: {
+                world_main: { id: 'world_main', primitive: 'world' as const, subtype: 'global', canonical_name: 'World', aliases: [], created_coord: '0.0', merged_into_id: null },
+                place_a: { id: 'place_a', primitive: 'place' as const, subtype: 'building', canonical_name: 'Old Pier', aliases: [], created_coord: '0.0', merged_into_id: null },
+                place_b: { id: 'place_b', primitive: 'place' as const, subtype: 'building', canonical_name: 'Beacon Tower', aliases: [], created_coord: '0.0', merged_into_id: null },
+                conn_bridge: { id: 'conn_bridge', primitive: 'connector' as const, subtype: 'bridge', canonical_name: 'North Drawbridge', aliases: [], connects_place_ids: ['place_a', 'place_b'], created_coord: '0.0', merged_into_id: null }
+            },
+            active_heads: { 'conn_bridge::access_state': 'slot_draw' },
+            state_slots: [
+                {
+                    id: 'slot_draw',
+                    entity_id: 'conn_bridge',
+                    slot_key: 'access_state',
+                    value: 'blocked',
+                    created_coord: '1.1',
+                    valid_from_coord: '1.1',
+                    valid_until_coord: null,
+                    valid_from_day: 0,
+                    expires_at_day: null,
+                    expires_on_break: false,
+                    hidden_from_context: false
+                }
+            ],
+            pinned_flags: [],
+            canon_entries: [],
+            scene_handoffs: [],
+            world_clock: { story_day: 0, last_coord: '1.1' }
+        };
+        const story = { ...makeSampleStoryState(), memory };
+        const withTravel = compileActiveState(
+            story,
+            { number: '1.2', setting_id: 'place_b', setting: 'Beacon Tower', characters_present: ['Elena Vance'] },
+            [],
+            {
+                sequence: 1,
+                scene: 2,
+                proseMode: true,
+                previousScene: { number: '1.1', setting_id: 'place_a', setting: 'Old Pier' }
+            }
+        );
+        expect(withTravel).toContain('North Drawbridge [access_state]: blocked');
+
+        const reused = compileActiveState(
+            story,
+            { number: '1.2', setting_id: 'place_b', setting: 'Beacon Tower', characters_present: ['Elena Vance'] },
+            [],
+            {
+                sequence: 1,
+                scene: 2,
+                proseMode: true,
+                precomputedPull: {
+                    placeChainIds: ['place_b', 'world_main'],
+                    attachedObjectIds: [],
+                    stateFacts: [],
+                    custodyFacts: [],
+                    pinnedFlags: [],
+                    settingCanon: [],
+                    handoffBullets: ['Precomputed handoff marker'],
+                    seenStateIds: new Set<string>(),
+                    seenCanonIds: new Set<string>()
+                }
+            }
+        );
+        expect(reused).toContain('[Handoff] Precomputed handoff marker');
+        expect(reused).not.toContain('North Drawbridge [access_state]: blocked');
+    });
 });

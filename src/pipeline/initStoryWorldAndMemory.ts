@@ -6,7 +6,10 @@
 
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
+    commitSlotUpdate,
     migrateLegacyStoryToUnifiedMemory,
+    relinkWorldOnlyCanonEntries,
+    sanitizeSelectedSlotKeys,
     type LegacyMigratableStory
 } from '@/domain/memory';
 import { applySeriesAfterArc } from './seriesPipeline';
@@ -182,6 +185,8 @@ export async function finalizeInitStoryWorld(args: {
     carriedSeriesLore: Array<Record<string, unknown>>;
     startingCast: Array<CastMember & Record<string, unknown>>;
     relationships: Record<string, RelationshipEntry>;
+    trackingSlots?: string[];
+    initialSeason?: string;
 }): Promise<PipelineStory> {
     const {
         ctx,
@@ -194,7 +199,9 @@ export async function finalizeInitStoryWorld(args: {
         uploadedLoreChunks,
         carriedSeriesLore,
         startingCast,
-        relationships
+        relationships,
+        trackingSlots,
+        initialSeason
     } = args;
     const statusQuoItem: Partial<LoreItem> & Record<string, unknown> = {
         topic: 'Status Quo Setting',
@@ -246,6 +253,20 @@ export async function finalizeInitStoryWorld(args: {
                 };
                 prevMem.canon_entries.push(entry);
             });
+            const cleanedSlots = trackingSlots ? sanitizeSelectedSlotKeys(trackingSlots) : [];
+            if (cleanedSlots.length > 0) {
+                prevMem.selected_slot_keys = cleanedSlots;
+            }
+            const seasonClean = String(initialSeason || '').trim().toLowerCase();
+            if (['spring', 'summer', 'autumn', 'winter'].includes(seasonClean)) {
+                commitSlotUpdate(
+                    prevMem,
+                    { entity_id: WORLD_SINGLETON_ID, slot_key: 'season', value: seasonClean },
+                    '0.0',
+                    0
+                );
+            }
+            relinkWorldOnlyCanonEntries(prevMem);
             return {
                 ...prev,
                 lore: finalLore,

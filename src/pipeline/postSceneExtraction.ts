@@ -17,7 +17,7 @@ import {
     type RelationshipUpdateDelta
 } from '@/domain/continuity';
 import {
-    filterRegistryForGenres,
+    filterRegistryForStory,
     formatActiveRegistryForPrompt,
     queryActivePinnedFlagsAt,
     queryActiveSlotsAt
@@ -27,7 +27,7 @@ import { formatLongformContinuityAddendum, type SerialSceneReport } from '@/doma
 import type { SeriesSceneReport } from '@/domain/series';
 import type { ActiveCastMember } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { EntityPrimitive, Story, TrackedEntity, UnifiedStoryMemory } from '@/types';
+import type { CanonChronology, EntityPrimitive, Story, TrackedEntity, UnifiedStoryMemory } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 
@@ -73,6 +73,11 @@ export interface PostSceneWorldPayload {
         detail_note?: string;
         quote_evidence?: string;
     }>;
+    custody_transfers?: Array<{
+        object_id?: string;
+        to_holder_id?: string;
+        quote_evidence?: string;
+    }>;
     pinned_flag_creations?: Array<{
         entity_id?: string;
         statement?: string;
@@ -85,6 +90,7 @@ export interface PostSceneWorldPayload {
         statement?: string;
         entity_ids?: string[];
         scope?: 'global' | 'regional' | 'local';
+        chronology?: CanonChronology;
         quote_evidence?: string;
     }>;
 }
@@ -296,7 +302,9 @@ export function buildPostSceneFrozenPrefix(args: {
         .map((c) => `- [${c.id}] (${c.category}, ${c.authority}): ${c.topic ? `${c.topic}: ` : ''}${c.statement}`);
 
     const genreRaw = asString(asRecord(storyState.style).genre || storyState.genre);
-    const registryText = formatActiveRegistryForPrompt(filterRegistryForGenres(genreRaw));
+    const registryText = formatActiveRegistryForPrompt(
+        filterRegistryForStory(genreRaw, memory.selected_slot_keys)
+    );
     const knownBackstory = formatKnownCharacterBackstoryForArchivist(activeCast);
     const blueprint = formatArchivistBlueprintContext(scene);
     const targetDeltas = asArray(scene.target_epistemic_deltas);

@@ -175,6 +175,7 @@ export interface ProseEntry {
     prose?: string;
     text?: string;
     stale?: boolean;
+    memory_stale?: boolean;
     target_words?: number;
     [key: string]: unknown;
 }

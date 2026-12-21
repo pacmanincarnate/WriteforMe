@@ -340,4 +340,92 @@ describe('Phase 5: Two-call cache-shared post-scene memory extractor', () => {
         // Novel <0.80 inserted as prose_derived
         expect(canon.some((c) => c.topic === 'Old Bell Tower' && c.authority === 'prose_derived')).toBe(true);
     });
+
+    it('commits custody_transfers, reconciles acute injuries, synthesizes fallback story_events, logs diagnostics, and clears memory_stale', async () => {
+        const story = makeBaseStory();
+        const mem = memOf(story);
+        mem.entities['obj_brass_key'] = {
+            id: 'obj_brass_key',
+            primitive: 'object',
+            subtype: 'key_item',
+            canonical_name: 'Brass Key',
+            aliases: [],
+            attached_to: 'char_maren',
+            created_coord: '0.0',
+            merged_into_id: null
+        };
+        mem.canon_entries.push({
+            id: 'canon_fire_hist',
+            topic: 'Great Pier Fire',
+            statement: 'The Great Pier Fire burned the docks 40 years ago.',
+            entity_ids: ['world_main'],
+            category: 'history',
+            scope: 'global',
+            authority: 'user_canon',
+            salience: 0.9,
+            created_coord: '0.0',
+            status: 'active',
+            chronology: { year_offset: -40, date_label: '40 years ago' }
+        });
+        (story.prose as Record<string, Record<string, unknown>>)['0-0'].memory_stale = true;
+
+        const logPipelineValidation = vi.fn();
+        const callAI = vi.fn(async (_p: string, _s: string, _sc: boolean, label: string) => {
+            if (label === 'Archivist (1/2)') {
+                return JSON.stringify({
+                    scene_synopsis: 'Maren passed the brass key to Julian after slipping and fracturing her wrist.',
+                    character_state_updates: [
+                        { name: 'Maren Vance', physical_state: 'Fractured wrist strapped to chest', emotional_state: 'Guarded', location: 'Sea Gate' }
+                    ]
+                });
+            }
+            if (label === 'Archivist (2/2)') {
+                return JSON.stringify({
+                    custody_transfers: [
+                        { object_id: 'obj_brass_key', to_holder_id: 'char_julian', quote_evidence: 'passed the brass key to Julian' }
+                    ],
+                    slot_updates: [
+                        { entity_id: 'char_maren', slot_key: 'nonexistent_slot', value: 'bad' }
+                    ],
+                    emergent_canon: [
+                        { category: 'history', topic: 'Pier Fire', statement: 'The Great Pier Fire burned the docks 15 years ago.' }
+                    ]
+                });
+            }
+            return '{}';
+        });
+
+        const ctx = makeCtx(callAI, { logPipelineValidation });
+        const result = await runPostSceneMemoryUpdate(ctx, story, 0, 0);
+        const resMem = memOf(result);
+
+        // Custody transfer updated head and recorded bi-temporal span
+        expect(resMem.entities['obj_brass_key'].attached_to).toBe('char_julian');
+        expect(resMem.custody_transfers).toHaveLength(1);
+        expect(resMem.custody_transfers?.[0]).toMatchObject({
+            object_id: 'obj_brass_key',
+            from_holder_id: 'char_maren',
+            to_holder_id: 'char_julian'
+        });
+
+        // Injury reconciled conservatively from physical_state -> moderate
+        expect(
+            resMem.state_slots.some(
+                (s) => s.entity_id === 'char_maren' && s.slot_key === 'injury_severity' && s.value === 'moderate'
+            )
+        ).toBe(true);
+
+        // Fallback story_events synthesized from scene_synopsis for present cast
+        const maren = (result.cast as Array<{ name: string; details?: { story_events?: string } }>).find(
+            (c) => c.name === 'Maren Vance'
+        );
+        expect(maren?.details?.story_events).toContain('Maren passed the brass key to Julian');
+
+        // Chronology conflict rejected and diagnostics logged
+        expect(resMem.canon_entries.some((c) => c.statement.includes('15 years ago'))).toBe(false);
+        expect(logPipelineValidation).toHaveBeenCalled();
+
+        // memory_stale cleared after commit
+        expect((result.prose as Record<string, Record<string, unknown>>)['0-0'].memory_stale).toBe(false);
+    });
 });

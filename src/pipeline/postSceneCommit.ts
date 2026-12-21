@@ -10,6 +10,7 @@
  */
 
 import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import { removeCastTimelineEntriesAtCoord } from '@/domain/cast';
 import {
     buildFallbackSceneDelta,
     commitEpistemicSceneDeltas,
@@ -29,12 +30,17 @@ import {
 } from '@/domain/continuity';
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import {
+    cloneUnifiedMemory,
+    commitCustodyTransfer,
     commitPinnedFlag,
     commitSlotUpdate,
+    compactMemoryHistory,
     computeEffectiveStoryDay,
     ensureCharacterRefEntity,
     extractSceneTransitionText,
+    getStoryDayAtCoord,
     migrateLegacyStoryToUnifiedMemory,
+    nextSeasonForDayDelta,
     parseTransition,
     resolveBlueprintEntities,
     resolveOrCreateEntity,
@@ -64,6 +70,7 @@ import {
     type PostSceneNarrativePayload,
     type PostSceneWorldPayload
 } from './postSceneExtraction';
+import { reconcileInjuryStateSlots, synthesizeFallbackStoryEvents } from './postSceneReconcile';
 import { unrevealedSecretsAt } from './proseCastSanitization';
 
 function sceneRecallMeta(scene: Record<string, unknown>): { characters?: string[]; place?: string } {
@@ -115,12 +122,14 @@ export async function runPostSceneMemoryUpdate(
         // Prepare working clone with unified memory guaranteed
         const rawMem = storyState.memory as UnifiedStoryMemory | undefined;
         const workingMemory: UnifiedStoryMemory = rawMem?.version === 1
-            ? (JSON.parse(JSON.stringify(rawMem)) as UnifiedStoryMemory)
+            ? cloneUnifiedMemory(rawMem)
             : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
+        const diagnostics: string[] = [];
 
         const transition = parseTransition(extractSceneTransitionText(scene));
+        const baseStoryDay = getStoryDayAtCoord(workingMemory, sceneCoord, storyState as ContinuityStoryState);
         const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
-            workingMemory.world_clock?.story_day ?? 0,
+            baseStoryDay,
             transition,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
@@ -195,6 +204,7 @@ export async function runPostSceneMemoryUpdate(
 
         const workingStory: PipelineStory = {
             ...storyState,
+            cast: castList.map((m) => removeCastTimelineEntriesAtCoord(m, sceneCoord, storyState as never)),
             prose: updatedProseMap,
             memory: workingMemory,
             epistemic_graph: JSON.parse(JSON.stringify(ensureEpistemicGraph(storyState as ContinuityStoryState)))
@@ -239,19 +249,55 @@ export async function runPostSceneMemoryUpdate(
             const ent = eid ? workingMemory.entities[eid] : undefined;
             if (ent && cleanAlias && ent.canonical_name.toLowerCase() !== cleanAlias.toLowerCase() && !ent.aliases.some((a) => a.toLowerCase() === cleanAlias.toLowerCase())) {
                 ent.aliases.push(cleanAlias);
+                if (!Array.isArray(workingMemory.alias_records)) workingMemory.alias_records = [];
+                workingMemory.alias_records.push({
+                    id: `alias_${Date.now().toString(36)}_${workingMemory.alias_records.length}`,
+                    entity_id: ent.id,
+                    alias: cleanAlias,
+                    created_coord: sceneCoord
+                });
             }
         }
 
-        // Step 3: Commit state slots, pinned flags, ending handoff, and world clock
+        // Step 3: Commit state slots, custody transfers, pinned flags, handoff, and clock
+        let seasonUpdatedByCall2 = false;
         for (const su of asArray<NonNullable<PostSceneWorldPayload['slot_updates']>[number]>(world?.slot_updates)) {
             const eid = resolveEntityRef(workingMemory, su.entity_id, tempIdMap);
-            if (!eid || !su.slot_key || !su.value) continue;
-            commitSlotUpdate(
+            if (!eid || !su.slot_key || !su.value) {
+                diagnostics.push(`Skipped slot_update (unresolved entity/field): ${String(su.entity_id)}.${String(su.slot_key)}=${String(su.value)}`);
+                continue;
+            }
+            const committed = commitSlotUpdate(
                 workingMemory,
                 { entity_id: eid, slot_key: su.slot_key, value: su.value, detail_note: su.detail_note, quote_evidence: su.quote_evidence },
                 sceneCoord,
                 effectiveStoryDay
             );
+            if (!committed) {
+                diagnostics.push(`Rejected slot_update (${eid}.${su.slot_key}=${su.value}): invalid key, subtype, or enum.`);
+            } else if (eid === WORLD_SINGLETON_ID && committed.slot_key === 'season') {
+                seasonUpdatedByCall2 = true;
+            }
+        }
+        for (const tr of asArray<NonNullable<PostSceneWorldPayload['custody_transfers']>[number]>(world?.custody_transfers)) {
+            const oid = resolveEntityRef(workingMemory, tr.object_id, tempIdMap);
+            const hid = resolveEntityRef(workingMemory, tr.to_holder_id, tempIdMap);
+            if (!oid || !hid) {
+                diagnostics.push(`Skipped custody_transfer (unresolved): ${String(tr.object_id)} -> ${String(tr.to_holder_id)}`);
+                continue;
+            }
+            const res = commitCustodyTransfer(
+                workingMemory,
+                { object_id: oid, to_holder_id: hid, quote_evidence: tr.quote_evidence },
+                sceneCoord
+            );
+            if (!res.ok && res.reason) diagnostics.push(res.reason);
+        }
+        if (timelineMode === 'linear' && !seasonUpdatedByCall2 && transition.dayDelta >= 90) {
+            const seasonHead = workingMemory.active_heads[`${WORLD_SINGLETON_ID}::season`];
+            const curSeason = seasonHead ? workingMemory.state_slots.find((s) => s.id === seasonHead)?.value : undefined;
+            const advanced = nextSeasonForDayDelta(curSeason, transition.dayDelta);
+            if (advanced) commitSlotUpdate(workingMemory, { entity_id: WORLD_SINGLETON_ID, slot_key: 'season', value: advanced }, sceneCoord, effectiveStoryDay);
         }
         for (const pf of asArray<NonNullable<PostSceneWorldPayload['pinned_flag_creations']>[number]>(world?.pinned_flag_creations)) {
             const statement = asString(pf.statement).trim();
@@ -292,29 +338,38 @@ export async function runPostSceneMemoryUpdate(
                 tempIdMap,
                 sceneCoord,
                 unrevealedSecrets: unrevealed,
-                castNames
+                castNames,
+                diagnostics
             });
         }
 
-        // Step 5: Commit Call 1 (cast, states, relationships, GESM, series/serial, story_memory)
+        const rawSynopsis = sanitizeScenePlotDelta(asString(narrative?.scene_synopsis));
+        const effectiveSynopsis =
+            rawSynopsis.length >= 15
+                ? rawSynopsis
+                : buildFallbackSceneDelta(scene, sequenceIndex, sceneIdx, effectiveProseText);
+
+        // Step 5: Commit Call 1 (cast + fallback story_events, states, injury reconcile, relationships, GESM, story_memory)
         let resultStory: PipelineStory = { ...workingStory, memory: workingMemory };
-        if (narrative) {
-            const newCast = syncWorldUpdateCast(resultStory as unknown as WorldUpdateStoryState, narrative, sceneCoord);
+        const narrativeForCommit = synthesizeFallbackStoryEvents(narrative, activeCast, effectiveSynopsis);
+        if (narrativeForCommit) {
+            reconcileInjuryStateSlots(workingMemory, narrativeForCommit, sceneCoord, effectiveStoryDay, diagnostics, activeCast);
+            const newCast = syncWorldUpdateCast(resultStory as unknown as WorldUpdateStoryState, narrativeForCommit, sceneCoord);
             for (const member of newCast) {
                 if (member?.name) ensureCharacterRefEntity(workingMemory, { id: member.id, name: member.name }, sceneCoord);
             }
             const resolvedSettingName = resolvedBefore.settingId
                 ? workingMemory.entities[resolvedBefore.settingId]?.canonical_name
                 : undefined;
-            const patchedNarrative = resolvedSettingName && narrative.character_state_updates
+            const patchedNarrative = resolvedSettingName && narrativeForCommit.character_state_updates
                 ? {
-                      ...narrative,
-                      character_state_updates: narrative.character_state_updates.map((u) => ({
+                      ...narrativeForCommit,
+                      character_state_updates: narrativeForCommit.character_state_updates.map((u) => ({
                           ...u,
                           location: u.location && u.location !== 'Active scene' ? u.location : resolvedSettingName
                       }))
                   }
-                : narrative;
+                : narrativeForCommit;
             const newCharStates = syncWorldUpdateCharacterStates(
                 resultStory as unknown as WorldUpdateStoryState,
                 patchedNarrative,
@@ -323,14 +378,14 @@ export async function runPostSceneMemoryUpdate(
             );
             const newRels = syncWorldUpdateRelationships(
                 resultStory as unknown as WorldUpdateStoryState,
-                narrative.relationship_updates,
+                narrativeForCommit.relationship_updates,
                 newCast,
                 asNumber(sequenceData.parent_act, 1),
                 sceneCoord
             );
             resultStory = { ...resultStory, cast: newCast, character_states: newCharStates, relationships: newRels };
 
-            const resolvedTransitions = asArray<Record<string, unknown>>(narrative.epistemic_transitions).map((t) => {
+            const resolvedTransitions = asArray<Record<string, unknown>>(narrativeForCommit.epistemic_transitions).map((t) => {
                 const next = { ...t };
                 if (typeof t.object_id === 'string' && t.object_id.trim()) {
                     const resolvedObj = resolveEntityRef(workingMemory, t.object_id, tempIdMap);
@@ -376,11 +431,6 @@ export async function runPostSceneMemoryUpdate(
             resultStory = { ...resultStory, ...seriesResult.patch } as PipelineStory;
         }
 
-        const rawSynopsis = sanitizeScenePlotDelta(asString(narrative?.scene_synopsis));
-        const effectiveSynopsis =
-            rawSynopsis.length >= 15
-                ? rawSynopsis
-                : buildFallbackSceneDelta(scene, sequenceIndex, sceneIdx, effectiveProseText);
         const nextMemory = upsertSceneMemoryDelta(resultStory.story_memory, {
             key: sId,
             seqIdx: sequenceIndex,
@@ -394,8 +444,28 @@ export async function runPostSceneMemoryUpdate(
             totalScenesInSeq: scenes.length
         });
 
+        compactMemoryHistory(workingMemory, resultStory as ContinuityStoryState);
+        if (diagnostics.length > 0) {
+            console.warn(`[postSceneCommit] Scene ${sceneCoord} diagnostics:`, diagnostics);
+            ctx.logPipelineValidation?.(
+                'Post-Scene Memory Diagnostics',
+                true,
+                diagnostics.slice(0, 6).join(' | '),
+                null,
+                { tierName: 'Archivist', type: 'memory_diagnostics', actionTaken: `${diagnostics.length} note(s)` }
+            );
+        }
+
+        const clearedProseMap = updatedProseMap[sId]
+            ? {
+                  ...updatedProseMap,
+                  [sId]: { ...asRecord(updatedProseMap[sId]), memory_stale: false }
+              }
+            : updatedProseMap;
+
         return {
             ...resultStory,
+            prose: clearedProseMap,
             memory: workingMemory,
             story_memory: nextMemory,
             story_so_far: renderStorySoFar(nextMemory, resultStory)

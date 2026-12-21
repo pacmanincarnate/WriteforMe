@@ -146,7 +146,9 @@ function tokenJaccard(a: readonly string[], b: readonly string[]): number {
 
 function sameContext(a: TrackedEntity, parentPlaceId?: string | null, attachedTo?: string | null): boolean {
     if (a.primitive === 'object') {
-        return Boolean(attachedTo && a.attached_to && a.attached_to === attachedTo);
+        if (attachedTo && a.attached_to) return a.attached_to === attachedTo;
+        if (parentPlaceId && a.parent_place_id) return a.parent_place_id === parentPlaceId;
+        return false;
     }
     if (a.primitive === 'place') {
         return (a.parent_place_id || null) === (parentPlaceId || null);
@@ -218,7 +220,12 @@ export function resolveOrCreateEntity(
                 if (eNorm.tokens.length <= 1 || norm.tokens.length <= 1) return true;
                 return tokenJaccard(eNorm.tokens, norm.tokens) >= 0.45;
             }
-            return e.aliases.some((al) => normalizeEntityName(al).headNounKey === norm.headNounKey);
+            return e.aliases.some((al) => {
+                const aNorm = normalizeEntityName(al);
+                if (!aNorm.headNounKey || aNorm.headNounKey !== norm.headNounKey) return false;
+                if (aNorm.tokens.length <= 1 || norm.tokens.length <= 1) return true;
+                return tokenJaccard(aNorm.tokens, norm.tokens) >= 0.45;
+            });
         });
         if (collision) {
             addAliasUnique(collision, name);
@@ -265,7 +272,10 @@ export function resolveOrCreateEntity(
 }
 
 interface RepairableEpistemicGraph {
+    entities?: Record<string, { id?: string; [key: string]: unknown }>;
     propositions?: Record<string, { subject_id: string; object_id: string }>;
+    holds_belief_edges?: Array<{ holder_id?: string; source_agent_id?: string | null }>;
+    second_order_edges?: Array<{ observer_id?: string; target_agent_id?: string }>;
 }
 
 /** Repoints all references from `fromId` to `toId` across slots, flags, canon, entities, and GESM. */
@@ -302,11 +312,31 @@ function repointEntityReferences(
     }
     memory.active_heads = nextHeads;
 
+    if (epistemicGraph?.entities && epistemicGraph.entities[fromId]) {
+        if (!epistemicGraph.entities[toId]) {
+            epistemicGraph.entities[toId] = { ...epistemicGraph.entities[fromId], id: toId };
+        }
+        delete epistemicGraph.entities[fromId];
+    }
     if (epistemicGraph?.propositions) {
         for (const prop of Object.values(epistemicGraph.propositions)) {
             if (!prop) continue;
             if (prop.subject_id === fromId) prop.subject_id = toId;
             if (prop.object_id === fromId) prop.object_id = toId;
+        }
+    }
+    if (Array.isArray(epistemicGraph?.holds_belief_edges)) {
+        for (const edge of epistemicGraph.holds_belief_edges) {
+            if (!edge) continue;
+            if (edge.holder_id === fromId) edge.holder_id = toId;
+            if (edge.source_agent_id === fromId) edge.source_agent_id = toId;
+        }
+    }
+    if (Array.isArray(epistemicGraph?.second_order_edges)) {
+        for (const edge of epistemicGraph.second_order_edges) {
+            if (!edge) continue;
+            if (edge.observer_id === fromId) edge.observer_id = toId;
+            if (edge.target_agent_id === fromId) edge.target_agent_id = toId;
         }
     }
 }

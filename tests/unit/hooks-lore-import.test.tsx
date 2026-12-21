@@ -96,8 +96,8 @@ describe('useLoreImport', () => {
                 showToast: (m, v) => toasts.push([m, v]),
                 setLoading: (v) => loading.push(v),
                 setLoadingStep: (s) => steps.push(s),
-                syncStoryCanon: async (story) => {
-                    ingests.push([[story], { sync: true }]);
+                syncStoryCanon: async (story, opts) => {
+                    ingests.push([[story], opts ? { sync: true, ...opts } : { sync: true }]);
                     if (options.ingestFails) throw new Error('embeddings offline');
                 }
             });
@@ -193,6 +193,7 @@ describe('useLoreImport', () => {
         await act(() => h.api().handlePostGenLoreImport(event));
         expect(event.target.value).toBeNull();
         expect(h.ingests).toHaveLength(1);
+        expect(h.ingests[0][1]).toMatchObject({ sync: true, compilePrimer: true, forcePrimerWhenEmpty: true });
         const mem = (h.box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
         expect(mem?.canon_entries[0]).toMatchObject({ topic: 'existing', authority: 'user_canon' });
         expect(mem?.canon_entries.length).toBeGreaterThan(1);

@@ -256,7 +256,11 @@ export async function prepareWritingDraftContext(args: {
             recentReviewNotes: overrides?.recentReviewNotes ?? recentReviewNotes,
             suppressPriorDraftContext: overrides?.suppressPriorDraftContext ?? false,
             overusedWordingXml,
-            lengthMandateBlock
+            lengthMandateBlock,
+            precomputedMemoryPull:
+                liveStory.memory === storyToUse.memory && liveScene === scene
+                    ? assembledMemory.pull
+                    : null
         });
     };
     return {

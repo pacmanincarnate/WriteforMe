@@ -17,6 +17,7 @@ import {
     type ContentPreset
 } from '@/domain/story';
 import { logStore, storyFormById, storyStore } from '@/services/storage';
+import type { UnifiedStoryMemory } from '@/types';
 import {
     asArray,
     asNumber,
@@ -257,15 +258,19 @@ export async function resolveInitBaseline(
         writingModeToUse = asString(baselineStory.writing_mode) || 'novel';
         bookTypeToUse = asString(baselineStory.book_type) || 'popular';
         customWordsToUse = Number(baselineStory.target_word_count || 80000);
-        const existingLoreArr = asArray<Record<string, unknown>>(baselineStory.lore);
-        loreTextToUse =
-            pendingSetupLore[newStoryId] ||
-            (existingLoreArr.length > 0
-                ? existingLoreArr
-                      .map((c) => asString(c.detail))
+        const memForLore = baselineStory.memory as UnifiedStoryMemory | undefined;
+        const existingLoreText =
+            memForLore?.version === 1 && memForLore.canon_entries.length > 0
+                ? memForLore.canon_entries
+                      .filter((c) => c.status === 'active')
+                      .map((c) => c.statement)
                       .filter(Boolean)
                       .join('\n\n')
-                : '');
+                : asArray<Record<string, unknown>>(baselineStory.lore)
+                      .map((c) => asString(c.detail))
+                      .filter(Boolean)
+                      .join('\n\n');
+        loreTextToUse = pendingSetupLore[newStoryId] || existingLoreText;
         delete pendingSetupLore[newStoryId];
         // A sequel's lore was carried over already organised; it is not distilled again.
         if (isSequelStory(baselineStory)) loreTextToUse = '';
@@ -307,14 +312,18 @@ export async function resolveInitBaseline(
         writingModeToUse = asString(baselineStory.writing_mode) || 'novel';
         bookTypeToUse = asString(baselineStory.book_type) || 'popular';
         customWordsToUse = Number(baselineStory.target_word_count || 80000);
-        const existingLoreArr = asArray<Record<string, unknown>>(baselineStory.lore);
+        const memForLore = baselineStory.memory as UnifiedStoryMemory | undefined;
         loreTextToUse =
-            existingLoreArr.length > 0
-                ? existingLoreArr
-                      .map((c) => asString(c.detail))
+            memForLore?.version === 1 && memForLore.canon_entries.length > 0
+                ? memForLore.canon_entries
+                      .filter((c) => c.status === 'active')
+                      .map((c) => c.statement)
                       .filter(Boolean)
                       .join('\n\n')
-                : '';
+                : asArray<Record<string, unknown>>(baselineStory.lore)
+                      .map((c) => asString(c.detail))
+                      .filter(Boolean)
+                      .join('\n\n');
         await storyStore.saveStory(newStoryId, baselineStory);
         await logStore.saveLogs(newStoryId, []);
         const skipRef = ctx.getSkipNextIdbHydrationIdRef?.();

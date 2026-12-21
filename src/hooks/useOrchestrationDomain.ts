@@ -30,6 +30,7 @@ import {
     revertAllHarnessTransactions as orchestrateRevertAllHarnessTransactions, handleAutopilot as orchestrateHandleAutopilot,
     runContinuousAutopilotStep as orchestrateRunContinuousAutopilotStep, rebuildStorySoFar as orchestrateRebuildStorySoFar
 } from '@/pipeline';
+import { runPostSceneMemoryUpdate } from '@/pipeline/postSceneCommit';
 import { ensureWorldPrimerCompiled } from '@/pipeline/worldPrimerCompiler';
 import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore, updateStoryRecordById } from '@/services/storage';
@@ -317,7 +318,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     const fillEmptyScenes = () => orchestrateFillEmptyScenes(getPipelineCtx());
     const generateActsAndSequences = (currentStory: CtxArgs<typeof orchestrateGenerateActsAndSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateActsAndSequences>[1] = false) => orchestrateGenerateActsAndSequences(getPipelineCtx(), currentStory, isAutopilot);
 
-    const syncStoryCanon = async (targetStory: Story = storyRef.current || story, opts: { clearStory?: boolean; compilePrimer?: boolean } = {}) => {
+    const syncStoryCanon = async (targetStory: Story = storyRef.current || story, opts: { clearStory?: boolean; compilePrimer?: boolean; forcePrimerWhenEmpty?: boolean } = {}) => {
         const sid = String(targetStory?.id || '');
         const mem = targetStory?.memory as UnifiedStoryMemory | undefined;
         if (!sid || !mem || mem.version !== 1) return;
@@ -332,12 +333,16 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
                 setRagStatus('idle');
             }
         }
-        if (opts.compilePrimer) await ensureWorldPrimerCompiled(getPipelineCtx(), targetStory as never);
+        if (opts.compilePrimer) {
+            await ensureWorldPrimerCompiled(getPipelineCtx(), targetStory as never, {
+                forceWhenEmpty: opts.forcePrimerWhenEmpty
+            });
+        }
     };
     const rebuildRagIndex = async () => {
         setIsRebuildingRag(true);
         try {
-            await syncStoryCanon(storyRef.current || story, { clearStory: true, compilePrimer: true });
+            await syncStoryCanon(storyRef.current || story, { clearStory: true, compilePrimer: true, forcePrimerWhenEmpty: true });
             showToast('Memory search index rebuilt for this story.', 'success');
         } catch (err) {
             showToast(`Rebuild failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -429,6 +434,17 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
 
     const handleAutoGenerateScene = (seqIdx: CtxArgs<typeof orchestrateHandleAutoGenerateScene>[0], sceneIdx: CtxArgs<typeof orchestrateHandleAutoGenerateScene>[1], options: CtxArgs<typeof orchestrateHandleAutoGenerateScene>[2] = {}) => orchestrateHandleAutoGenerateScene(getPipelineCtx(), seqIdx, sceneIdx, options);
     const handleDirectSceneVoices = (seqIdx: CtxArgs<typeof orchestrateHandleDirectSceneVoices>[0] = selectedSequence, sceneIdx: CtxArgs<typeof orchestrateHandleDirectSceneVoices>[1] = selectedScene) => orchestrateHandleDirectSceneVoices(getPipelineCtx(), seqIdx, sceneIdx);
+    const handleRearchiveSceneMemory = async (seqIdx: number = selectedSequence ?? 0, sceneIdx: number = selectedScene ?? 0) => {
+        const live = storyRef.current || story;
+        if (!live?.id) return;
+        try {
+            const updated = await runPostSceneMemoryUpdate(getPipelineCtx(), live as never, seqIdx, sceneIdx);
+            setStory(updated as Story);
+            showToast('Scene memory re-archived.', 'success');
+        } catch (err) {
+            showToast(`Re-archive failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        }
+    };
 
     return {
         distillLore, retroactivelyInjectClue, handleFixDirectiveReview, handleRunManualSlopClean,
@@ -441,7 +457,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         handleExportMarkdown, handleExportPdf, handleImport, generateCharacterProfile,
         handleCascadeSceneToProse, rebuildStorySoFar, generateSequences, generateScenes,
         runAudioDramaVoiceDirectorPass, writeSceneProse, handleAutopilot, runContinuousAutopilotStep,
-        handleAutoGenerateScene, handleDirectSceneVoices
+        handleAutoGenerateScene, handleDirectSceneVoices, handleRearchiveSceneMemory
     };
 }
 

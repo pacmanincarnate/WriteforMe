@@ -111,10 +111,17 @@ Analyze <scene_text> and extract ONLY objective physical world-state changes, en
   "slot_updates": [
     {
       "entity_id": "Existing entity ID from <known_entities> or temp_id from entity_creations",
-      "slot_key": "Exact slot_key allowed for that primitive in <active_registry>",
+      "slot_key": "Exact slot_key allowed for that primitive (and subtype if marked [only: ...]) in <active_registry>",
       "value": "Exact allowed_value from <active_registry>",
       "detail_note": "Brief concrete detail (optional)",
       "quote_evidence": "Short verbatim phrase from <scene_text> proving the change"
+    }
+  ],
+  "custody_transfers": [
+    {
+      "object_id": "Existing obj_* entity ID from <known_entities> or temp_id",
+      "to_holder_id": "New holder char_*, place_*, or container obj_* ID or temp_id",
+      "quote_evidence": "Short verbatim phrase proving the handoff or placement"
     }
   ],
   "pinned_flag_creations": [
@@ -134,6 +141,7 @@ Analyze <scene_text> and extract ONLY objective physical world-state changes, en
       "statement": "Permanent, systemic universe rule, faction doctrine, historical fact, or macro-geography newly established in <scene_text>",
       "entity_ids": ["Related entity IDs or world_main"],
       "scope": "global | regional | local",
+      "chronology": { "era": "Optional era", "year_offset": -40, "date_label": "Optional e.g. Forty years ago" },
       "quote_evidence": "Short verbatim phrase from <scene_text>"
     }
   ]
@@ -141,8 +149,10 @@ Analyze <scene_text> and extract ONLY objective physical world-state changes, en
 
 Rules:
 - Cap "entity_creations" at 4 genuinely reusable places, connectors, custody-critical objects, or groups (skip disposable single-scene props).
-- For character entities (char_*), emit ONLY objective physical slots defined in <active_registry> (such as injury_severity or away_status) and object custody via attached_to.
-- Every slot_key and value MUST match <active_registry> verbatim. Emit [] when no slot changed.
+- Emit "custody_transfers" whenever an already-tracked object changes hands, is stored, or is left at a place.
+- For character entities (char_*), emit ONLY objective physical slots defined in <active_registry> (such as injury_severity or away_status) and object custody via attached_to or custody_transfers.
+- Every slot_key, subtype restriction ([only: ...]), and value MUST match <active_registry> verbatim. Emit [] when no slot changed.
+- Include "chronology" only for category "history" entries with a stated date or years-ago offset.
 - ZERO DEMAND BIAS for "emergent_canon": returning "emergent_canon": [] is expected and preferred for most scenes. Never log character appearance, emotions, temporary room props, or concealed plot secrets here.`,
 
     canonCollisionClassifier: `You compare one candidate prose-derived canon fact against an existing canon entry and classify their relationship.

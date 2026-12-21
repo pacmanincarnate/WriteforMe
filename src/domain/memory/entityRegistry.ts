@@ -48,6 +48,61 @@ export function filterRegistryForGenres(
     };
 }
 
+/** Universal slot keys always kept available regardless of genre. */
+export const DEFAULT_UNIVERSAL_SLOT_KEYS: readonly string[] = ENTITY_SLOT_SPECS
+    .filter((s) => !s.genres || s.genres.length === 0)
+    .map((s) => s.slot_key);
+
+/**
+ * Filters the registry for a specific story, honoring `memory.selected_slot_keys`
+ * (chosen at Tier 0.1) when non-empty while falling back to genre matching otherwise.
+ */
+export function filterRegistryForStory(
+    genreInput: string | readonly string[] | null | undefined,
+    selectedSlotKeys?: readonly string[] | null
+): FilteredEntityRegistry {
+    const byGenre = filterRegistryForGenres(genreInput);
+    if (!Array.isArray(selectedSlotKeys) || selectedSlotKeys.length === 0) {
+        return byGenre;
+    }
+    const chosen = new Set(
+        selectedSlotKeys.map((k) => String(k || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const filteredSlots = ENTITY_SLOT_SPECS.filter((s) => chosen.has(s.slot_key));
+    return {
+        subtypes: byGenre.subtypes,
+        slots: filteredSlots.length > 0 ? filteredSlots : byGenre.slots
+    };
+}
+
+/** Validates raw slot keys returned by Tier 0.1 against the canonical registry. */
+export function sanitizeSelectedSlotKeys(rawKeys: readonly string[]): string[] {
+    const valid = new Set(ENTITY_SLOT_SPECS.map((s) => s.slot_key));
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of rawKeys) {
+        const key = String(raw || '').trim().toLowerCase();
+        if (key && valid.has(key) && !seen.has(key)) {
+            seen.add(key);
+            out.push(key);
+        }
+    }
+    return out;
+}
+
+/** Compact catalog of candidate slot keys + primitives for Tier 0.1 story-start selection. */
+export function listAvailableSlotSummariesForInit(
+    genreInput: string | readonly string[] | null | undefined
+): string {
+    const genreSlots = filterRegistryForGenres(genreInput).slots;
+    return genreSlots
+        .map((s) => {
+            const sub = s.subtypes?.length ? ` [only: ${s.subtypes.join(',')}]` : '';
+            return `- ${s.slot_key} (${s.primitives.join('|')}${sub}): ${s.allowed_values.join('|')}`;
+        })
+        .join('\n');
+}
+
 /** Resolves the slot specification for `(primitive, subtype, slotKey)`. */
 export function resolveSlotSpec(
     primitive: EntityPrimitive,
@@ -99,10 +154,11 @@ export function formatActiveRegistryForPrompt(registry: FilteredEntityRegistry):
     const subtypeLines = Array.from(subtypesByPrimitive.entries()).map(
         ([prim, list]) => `  - ${prim}: ${list.join(', ')}`
     );
-    const slotLines = registry.slots.map(
-        (s) =>
-            `  - ${s.slot_key} (${s.primitives.join('|')}): [${s.allowed_values.join('|')}] default=${s.default_value}`
-    );
+    const slotLines = registry.slots.map((s) => {
+        const subtypeConstraint =
+            s.subtypes && s.subtypes.length > 0 ? ` [only: ${s.subtypes.join(', ')}]` : '';
+        return `  - ${s.slot_key} (${s.primitives.join('|')}${subtypeConstraint}): [${s.allowed_values.join('|')}] default=${s.default_value}`;
+    });
     return [
         'Subtypes:',
         ...subtypeLines,

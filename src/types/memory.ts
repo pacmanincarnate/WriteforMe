@@ -67,6 +67,32 @@ export interface PinnedFlagRecord {
     resolved_at_coord: string | null;
 }
 
+export interface CustodyTransferRecord {
+    id: string;
+    object_id: string;
+    from_holder_id: string | null;
+    to_holder_id: string;
+    created_coord: string;
+    valid_from_coord: string;
+    valid_until_coord: string | null;
+    quote_evidence?: string;
+}
+
+export interface AliasRecord {
+    id: string;
+    entity_id: string;
+    alias: string;
+    created_coord: string;
+}
+
+export interface CanonChronology {
+    era?: string;
+    /** Negative for past events relative to story start (e.g. -40 = "40 years ago"). */
+    year_offset?: number;
+    date_label?: string;
+    order_hint?: number;
+}
+
 export interface CanonEntry {
     id: string;
     topic?: string;
@@ -82,6 +108,7 @@ export interface CanonEntry {
     status: 'active' | 'superseded';
     doc_title?: string;
     section_title?: string;
+    chronology?: CanonChronology;
 }
 
 export interface SceneHandoffRecord {
@@ -109,6 +136,9 @@ export interface UnifiedStoryMemory {
     pinned_flags: PinnedFlagRecord[];
     canon_entries: CanonEntry[];
     scene_handoffs: SceneHandoffRecord[];
+    custody_transfers?: CustodyTransferRecord[];
+    alias_records?: AliasRecord[];
+    selected_slot_keys?: string[];
     world_clock: WorldClockState;
 }
 

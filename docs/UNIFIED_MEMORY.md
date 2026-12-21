@@ -12,15 +12,21 @@ EllipsisProse stores world state, tracked entities, bi-temporal conditions, pinn
 | `pinned_flags` | Event-locked `PinnedFlagRecord` statements (oaths, deadlines, non-slot physical facts) immune to passive story-clock expiration until explicitly resolved (`resolved_at_coord`). |
 | `canon_entries` | Worldbuilding `CanonEntry` records carrying `authority` (`'user_canon'` or `'prose_derived'`), `scope` (`global` \| `regional` \| `local`), `category`, `entity_ids`, `salience`, `valid_from_coord`, `parent_canon_id`, and `status`. |
 | `scene_handoffs` | Per-scene physical ending snapshots (`SceneHandoffRecord`, up to 5 bullets per scene) carried forward across continuous transitions. |
+| `custody_transfers` | Non-destructive bi-temporal `CustodyTransferRecord` spans (`object_id`, `from_holder_id`, `to_holder_id`, `valid_from_coord`, `valid_until_coord`, `quote_evidence`) projecting cached `TrackedEntity.attached_to` heads. |
+| `alias_records` | Provenance records (`entity_id`, `alias`, `created_coord`) so scene rollbacks cleanly remove scene-added aliases. |
+| `selected_slot_keys` | Optional story-specific active slot keys chosen at Tier 0.1 (`<tracking_slots>`), falling back to genre matching when omitted. |
 | `world_clock` | Monotonic `{ story_day, last_coord }` updated from scene transitions by `clockParser.ts`. |
 
-## 2. Genre Registry & Pure Domain Core (`src/config/entityRegistry.ts`, `src/domain/memory/`)
+## 2. Genre Registry & Pure Domain Core (`src/config/entityRegistry.ts`, `entitySlotExtensions.ts`, `src/domain/memory/`)
 
-- **`entityRegistry.ts`** defines typed `ENTITY_SUBTYPES`, genre-filtered `ENTITY_SLOT_SPECS` (with `ttl_days`, `tiered_ttl_days`, `time_immune_values`, and `expires_on_break`), `TransitionClockRule` patterns, and `MEMORY_LIMITS`.
-- **`clockParser.ts`** parses scene transitions to compute `effectiveStoryDay`, `isContinuous`, and `timeline_mode` (`linear` \| `flashback` \| `parallel`).
-- **`entityCollisionGuard.ts`** resolves exact IDs, names, aliases, and `merged_into_id` redirects while capping entity creation per scene (`maxEntityCreationsPerScene = 4`).
-- **`stateStore.ts`** handles bi-temporal slot writes (`commitSlotUpdate`), `NORMAL_PRUNE`, read-time TTL expiration (`queryActiveSlotsAt`), pinned flag CRUD (`commitPinnedFlag`, `resolvePinnedFlag`, `queryActivePinnedFlagsAt`), and `rebuildActiveHeads`.
-- **`settingResolver.ts`**, **`deterministicPull.ts`**, and **`contextBudgeter.ts`** resolve scene cast/settings/ancestors, pull active state strictly at `targetCoord`, and pack XML output into `<story_state>` and `<relevant_lore>` in priority order (`never_trim` → `trim_last` → `trim_mid` → `trim_first`) under `maxPreDraftStateChars` (`3600`) and `maxPreDraftLoreChars` (`4200`).
+- **`entityRegistry.ts` & `entitySlotExtensions.ts`** define typed `ENTITY_SUBTYPES`, universal + genre-filtered `ENTITY_SLOT_SPECS` covering all 14 `PREMISE_GENRES` (plus nautical/medical sub-genres), `TransitionClockRule` patterns (incl. fortnights, weekdays, meal breaks, and season skips), and `MEMORY_LIMITS`. `object.custody_state` defaults to `'untracked'`.
+- **`clockParser.ts`** parses scene transitions, provides `getStoryDayAtCoord` for historical rewrites, and advances `season` via `nextSeasonForDayDelta` on linear jumps `>= 90` days.
+- **`entityCollisionGuard.ts`** resolves exact IDs, names, aliases, and `merged_into_id` redirects while capping entity creation per scene (`maxEntityCreationsPerScene = 4`) and repointing `propositions`, `holds_belief_edges`, `second_order_edges`, and `entities` on sequence-boundary merges.
+- **`stateStore.ts` & `custodyStore.ts`** handle bi-temporal slot writes (`commitSlotUpdate`), `NORMAL_PRUNE`, read-time TTL expiration (`queryActiveSlotsAt`), bi-temporal object custody transfers (`commitCustodyTransfer`, `queryCustodyHolderAt`, `rebuildAttachedToHeads`) with cycle protection, pinned flag CRUD, and `rebuildActiveHeads`.
+- **`chronology.ts`** extracts relative years-ago / calendar-year signals from historical canon, sorts `history` canon chronologically, and flags numeric date contradictions.
+- **`entityLinker.ts`** auto-links canon text against live non-world entity names/aliases (`linkTextToEntityIds`, `relinkWorldOnlyCanonEntries`).
+- **`historyCompaction.ts`** provides `cloneUnifiedMemory` (fast structural clone) and threshold-gated `compactMemoryHistory` (`> 400` closed rows, preserving active heads, open flags, `user_canon`, `custody_transfers`, and the last 2 sequences).
+- **`settingResolver.ts`**, **`deterministicPull.ts`**, and **`contextBudgeter.ts`** resolve scene cast/settings/ancestors, pull active state and flashback-accurate custody strictly at `targetCoord`, and pack XML output into `<story_state>` and `<relevant_lore>` under `maxPreDraftStateChars` (`3600`) and `maxPreDraftLoreChars` (`4200`).
 
 ## 3. Pre-Draft Context Assembly & `<fact_requests>` (`src/pipeline/sceneMemoryAssembly.ts`)
 
@@ -36,9 +42,9 @@ See [LORE_SEARCH.md](./LORE_SEARCH.md) for hybrid search thresholds, BM25 calibr
 Post-scene updates run through `runPostSceneMemoryUpdate` using two sequential calls sharing the immutable system prompt `PROMPTS.postSceneMemorySystem` and a byte-identical frozen context prefix ending in `CACHE_POINT` (maximizing KV prefix cache reuse):
 
 1. **`Archivist (1/2)` (`postSceneNarrativeTask`):** extracts `scene_synopsis`, `scene_importance`, `cast_updates` (pre-story backstory only in `append_history`), `new_characters`, `character_state_updates` (`emotional_state`, `unresolved_tension`, `location`, `physical_state`), `relationship_updates`, `epistemic_transitions`, and longform series/serial thread notes.
-2. **`Archivist (2/2)` (`postSceneWorldTask`):** extracts `continuity_handoff`, `entity_creations` (capped at 4), `alias_additions`, objective `slot_updates` (including `character_ref` slots `injury_severity`/`away_status` and `attached_to` custody), `pinned_flag_creations`, `resolved_pinned_flag_ids`, and `emergent_canon` (capped at 3 with zero demand bias).
+2. **`Archivist (2/2)` (`postSceneWorldTask`):** extracts `continuity_handoff`, `entity_creations` (capped at 4), `alias_additions`, objective `slot_updates` (including `[only: ...]` subtype constraints printed by `formatActiveRegistryForPrompt`), bi-temporal `custody_transfers`, `pinned_flag_creations`, `resolved_pinned_flag_ids`, and `emergent_canon` (capped at 3, optional `chronology` for `category: "history"`).
 
-Both JSON passes are parsed independently so a failure in one pass never drops the other. `postSceneCommit.ts` applies upstream banned-entity name repairs across both payloads and prose, calls `rollbackMemoryForSingleScene` before re-committing a rewritten scene, syncs resolved setting locations, commits GESM epistemic deltas (with gated sleep cycle), and runs the Autonomous Canon Conflict Gate.
+Both JSON passes are parsed independently so a failure in one pass never drops the other. `postSceneCommit.ts` + `postSceneReconcile.ts` apply upstream banned-entity name repairs, roll back both `story.memory` (including `custody_transfers` and `alias_records`) and single-scene cast timeline entries via `removeCastTimelineEntriesAtCoord`, use `getStoryDayAtCoord` for historical rewrites, auto-synthesize fallback `story_events` when Call 1 omits them, conservatively reconcile acute injuries from `physical_state` into `injury_severity: 'moderate'` when `healthy`, log structured diagnostics for rejected updates/conflicts, clear `memory_stale` on the scene prose, and trigger threshold-gated `compactMemoryHistory`. Manual Writer prose edits stamp `memory_stale: true`, surfacing a **Re-archive Memory** action in `WriterSceneActions`.
 
 ## 5. Autonomous Canon Conflict Gate (`src/pipeline/postSceneCanonGate.ts`)
 
@@ -51,7 +57,7 @@ Every `emergent_canon` candidate passes through:
 
 ## 6. Atomic Rollback & Legacy Migration
 
-- **Rollback (`src/domain/memory/rollbackEngine.ts`):** `rollbackMemoryToCoord` truncates `state_slots`, `pinned_flags`, `canon_entries`, `scene_handoffs`, and `entities` created strictly after the target coordinate, restores previously closed `valid_until_coord` / `resolved_at_coord` values, rebuilds `active_heads`, and keeps `story.epistemic_graph` aligned via `truncateEpistemicStateFromCoord` using `compareSceneCoordinates()`.
+- **Rollback (`src/domain/memory/rollbackEngine.ts`):** `rollbackMemoryForSingleScene` reverts an exact scene coordinate (including `custody_transfers`, `alias_records`, and `castTimeline.removeCastTimelineEntriesAtCoord`); `truncateMemoryFromCoord` truncates `>= targetCoord`; `shiftMemoryCoordsAfterSceneDelete` drops the deleted scene and shifts surviving scenes in the same sequence down by 1 across `story.memory` and `story.epistemic_graph`.
 - **Legacy migration (`src/domain/memory/legacyMigration.ts`):** `migrateLegacyStoryToUnifiedMemory` idempotently upgrades older saves on hydration, import, or sequel carry-over:
   - `story.lore` → `user_canon` `CanonEntry` rows
   - `story.continuity_ledger` `Opinion` rows → `epistemic_graph` `HOLDS_OPINION` propositions & belief edges

@@ -21,6 +21,7 @@ import {
     type SceneEditableStory
 } from '@/domain/story';
 import { addStoryAllowlistTerm, removeStoryAllowlistTerm } from '@/domain/slop';
+import { cloneUnifiedMemory, shiftMemoryCoordsAfterSceneDelete } from '@/domain/memory';
 import { storyStore as defaultStoryStore } from '@/services/storage';
 
 export type EditorStory = SceneEditableStory & { id?: string; slop_allowlist?: unknown };
@@ -186,7 +187,20 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
             confirmLabel: 'Delete Scene',
             danger: true,
             onConfirm: () => {
-                setStory((prev) => removeSceneAt(prev, sIdx, sceneIdx));
+                setStory((prev) => {
+                    const next = removeSceneAt(prev, sIdx, sceneIdx);
+                    const rawMem = (prev as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                    if (rawMem?.version !== 1) return next;
+                    const cloned = {
+                        ...next,
+                        memory: cloneUnifiedMemory(rawMem),
+                        epistemic_graph: (prev as { epistemic_graph?: Record<string, unknown> | null }).epistemic_graph
+                            ? JSON.parse(JSON.stringify((prev as { epistemic_graph?: Record<string, unknown> | null }).epistemic_graph))
+                            : null
+                    };
+                    shiftMemoryCoordsAfterSceneDelete(cloned as never, sIdx, sceneIdx);
+                    return cloned;
+                });
                 showToast(`Deleted Scene "${label}"`);
             }
         });

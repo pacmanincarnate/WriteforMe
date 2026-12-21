@@ -7,7 +7,12 @@
 
 import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { textTellsSecret } from '@/domain/continuity';
-import { followMergedEntityId } from '@/domain/memory';
+import {
+    detectChronologyConflicts,
+    followMergedEntityId,
+    inferCanonChronology,
+    linkTextToEntityIds
+} from '@/domain/memory';
 import { PROMPTS } from '@/prompts';
 import {
     formatCanonForEmbedding,
@@ -67,8 +72,9 @@ export async function applyCanonConflictGate(args: {
     sceneCoord: string;
     unrevealedSecrets: ReadonlyArray<{ truth?: string; title?: string }>;
     castNames: readonly string[];
+    diagnostics?: string[];
 }): Promise<void> {
-    const { ctx, storyId, memory, candidates, tempIdMap, sceneCoord, unrevealedSecrets, castNames } = args;
+    const { ctx, storyId, memory, candidates, tempIdMap, sceneCoord, unrevealedSecrets, castNames, diagnostics } = args;
     const embedder = ctx.getEmbeddingService?.() ?? null;
     const vectorStore = ctx.getVectorStore?.() ?? null;
     const useEmbeddings = Boolean(storyId && embedder?.isConfigured() && vectorStore);
@@ -86,11 +92,25 @@ export async function applyCanonConflictGate(args: {
         const resolvedIds = (cand.entity_ids || [])
             .map((raw) => resolveEntityRef(memory, raw, tempIdMap))
             .filter((id): id is string => Boolean(id));
-        const entityIds = resolvedIds.length > 0 ? Array.from(new Set(resolvedIds)) : [WORLD_SINGLETON_ID];
+        const entityIds =
+            resolvedIds.length > 0
+                ? Array.from(new Set(resolvedIds))
+                : linkTextToEntityIds(memory, `${topic} ${statement}`);
 
         const activeEntries = memory.canon_entries.filter((c) => c.status === 'active');
         const activeById = new Map(activeEntries.map((c) => [c.id, c]));
         const normStmt = statement.toLowerCase().replace(/\s+/g, ' ');
+
+        const chronologyConflict = detectChronologyConflicts(
+            { statement, topic, entity_ids: entityIds, chronology: cand.chronology },
+            activeEntries
+        );
+        if (chronologyConflict.conflict) {
+            const msg = chronologyConflict.reason || `Chronology conflict rejected for "${topic || statement.slice(0, 40)}".`;
+            console.warn(`[postSceneCanonGate] ${msg}`);
+            diagnostics?.push(msg);
+            continue;
+        }
 
         const exactDup = activeEntries.find(
             (e) => e.statement.toLowerCase().replace(/\s+/g, ' ') === normStmt
@@ -163,7 +183,9 @@ export async function applyCanonConflictGate(args: {
                     mergedStmt = asString(parsed?.merged_statement).trim() || undefined;
                 }
             } catch (err) {
-                console.warn('[postSceneCanonGate] Canon gate classifier failed, dropping ambiguous candidate:', err);
+                const msg = `Canon gate classifier failed for "${topic || statement.slice(0, 40)}": ${err instanceof Error ? err.message : String(err)}`;
+                console.warn(`[postSceneCanonGate] ${msg}`);
+                diagnostics?.push(msg);
                 continue;
             }
 
@@ -172,9 +194,9 @@ export async function applyCanonConflictGate(args: {
                 continue;
             }
             if (verdict === 'CONTRADICTION') {
-                console.warn(
-                    `[postSceneCanonGate] Rejected contradicting emergent canon against "${match.topic || match.id}": ${statement}`
-                );
+                const msg = `Rejected contradicting emergent canon against "${match.topic || match.id}": ${statement}`;
+                console.warn(`[postSceneCanonGate] ${msg}`);
+                diagnostics?.push(msg);
                 ctx.showToast?.(`Canon conflict rejected against "${match.topic || 'existing canon'}".`, 'warning');
                 continue;
             }
@@ -186,12 +208,16 @@ export async function applyCanonConflictGate(args: {
             }
         }
 
+        const inferredChron =
+            asString(cand.category) === 'history' || cand.chronology
+                ? inferCanonChronology(statement, cand.chronology)
+                : undefined;
         const entryId = `canon_sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
         memory.canon_entries.push({
             id: entryId,
             ...(topic ? { topic } : {}),
             statement: finalStatement,
-            entity_ids: entityIds,
+            entity_ids: entityIds.length > 0 ? entityIds : [WORLD_SINGLETON_ID],
             category: asString(cand.category) || 'general',
             scope: cand.scope || 'global',
             authority: 'prose_derived',
@@ -200,6 +226,7 @@ export async function applyCanonConflictGate(args: {
             valid_from_coord: sceneCoord,
             parent_canon_id: parentCanonId,
             status: 'active',
+            ...(inferredChron ? { chronology: inferredChron } : {}),
             ...(cand.quote_evidence ? { quote_evidence: cand.quote_evidence.trim() } : {})
         });
     }

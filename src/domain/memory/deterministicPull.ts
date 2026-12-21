@@ -15,6 +15,7 @@ import type {
     TrackedEntity,
     UnifiedStoryMemory
 } from '@/types/memory';
+import { queryCustodyHolderAt } from './custodyStore';
 import { followMergedEntityId } from './entityCollisionGuard';
 import type { ResolvedSceneEntities } from './settingResolver';
 import { queryActivePinnedFlagsAt, queryActiveSlotsAt } from './stateStore';
@@ -60,25 +61,31 @@ export function walkPlaceParentChain(
     return chain;
 }
 
-/** Collects `object` entities attached to active holders/places, plus 1-hop contained objects. */
+/** Collects `object` entities attached to active holders/places at `targetCoord`, plus 1-hop contained objects. */
 function collectAttachedObjects(
     memory: UnifiedStoryMemory,
-    holderIds: ReadonlySet<string>
-): TrackedEntity[] {
+    holderIds: ReadonlySet<string>,
+    targetCoord: string,
+    storyState: ContinuityStoryState
+): Array<{ object: TrackedEntity; holderId: string }> {
     const objects = Object.values(memory.entities).filter(
-        (e) => !e.merged_into_id && e.primitive === 'object' && e.attached_to
+        (e) => !e.merged_into_id && e.primitive === 'object'
     );
-    const direct = new Map<string, TrackedEntity>();
+    const direct = new Map<string, { object: TrackedEntity; holderId: string }>();
     for (const obj of objects) {
-        const holder = followMergedEntityId(memory, obj.attached_to!);
-        if (holderIds.has(holder)) direct.set(obj.id, obj);
+        const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState);
+        if (holder && holderIds.has(holder)) {
+            direct.set(obj.id, { object: obj, holderId: holder });
+        }
     }
     // 1-hop container expansion (e.g. key inside a bag held by a present character).
     const containerIds = new Set(direct.keys());
     for (const obj of objects) {
         if (direct.has(obj.id)) continue;
-        const holder = followMergedEntityId(memory, obj.attached_to!);
-        if (containerIds.has(holder)) direct.set(obj.id, obj);
+        const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState);
+        if (holder && containerIds.has(holder)) {
+            direct.set(obj.id, { object: obj, holderId: holder });
+        }
     }
     return Array.from(direct.values());
 }
@@ -96,8 +103,8 @@ export function runDeterministicPull(
         ...placeChainIds,
         ...resolved.connectorIds
     ]);
-    const attachedObjects = collectAttachedObjects(memory, primaryHolders);
-    const attachedObjectIds = attachedObjects.map((o) => o.id);
+    const attachedEntries = collectAttachedObjects(memory, primaryHolders, opts.targetCoord, storyState);
+    const attachedObjectIds = attachedEntries.map((entry) => entry.object.id);
 
     const allActiveEntityIds = Array.from(
         new Set<string>([
@@ -120,10 +127,9 @@ export function runDeterministicPull(
     );
     const seenStateIds = new Set(stateFacts.map((s) => s.id));
 
-    const custodyFacts = attachedObjects.map((obj) => {
-        const holderId = obj.attached_to ? followMergedEntityId(memory, obj.attached_to) : WORLD_SINGLETON_ID;
+    const custodyFacts = attachedEntries.map(({ object, holderId }) => {
         const holder = memory.entities[holderId];
-        return { object: obj, holderName: holder?.canonical_name || holderId };
+        return { object, holderName: holder?.canonical_name || holderId };
     });
 
     const pinnedFlags = queryActivePinnedFlagsAt(

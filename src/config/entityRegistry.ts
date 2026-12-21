@@ -5,28 +5,14 @@
  */
 
 import type { EntityPrimitive } from '@/types/memory';
+import {
+    GENRE_SLOT_EXTENSIONS,
+    GENRE_SUBTYPE_EXTENSIONS,
+    type EntitySubtypeSpec,
+    type SlotSpec
+} from './entitySlotExtensions';
 
-export interface EntitySubtypeSpec {
-    primitive: EntityPrimitive;
-    subtype: string;
-    label: string;
-    genres?: readonly string[];
-}
-
-export interface SlotSpec {
-    slot_key: string;
-    primitives: readonly EntityPrimitive[];
-    subtypes?: readonly string[];
-    allowed_values: readonly string[];
-    default_value: string;
-    ttl_days: number | null;
-    tiered_ttl_days?: Readonly<Record<string, number | null>>;
-    time_immune_values?: readonly string[];
-    expires_on_break: boolean;
-    mechanic: 'enum' | 'custody' | 'status';
-    genres?: readonly string[];
-    description?: string;
-}
+export type { EntitySubtypeSpec, SlotSpec };
 
 export interface TransitionClockRule {
     id: string;
@@ -79,22 +65,20 @@ export const ENTITY_SUBTYPES: readonly EntitySubtypeSpec[] = [
     { primitive: 'place', subtype: 'room', label: 'Room / Interior' },
     { primitive: 'place', subtype: 'site', label: 'Landmark / Outdoor Site' },
     { primitive: 'place', subtype: 'vessel', label: 'Ship / Vehicle / Craft' },
-    { primitive: 'place', subtype: 'realm', label: 'Plane / Realm / Pocket Domain', genres: ['fantasy', 'scifi', 'horror'] },
     { primitive: 'connector', subtype: 'door', label: 'Door / Gate / Hatch' },
     { primitive: 'connector', subtype: 'route', label: 'Road / Corridor / Bridge / Trail' },
     { primitive: 'connector', subtype: 'transit', label: 'Transit Line / Elevator / Crossing' },
-    { primitive: 'connector', subtype: 'portal', label: 'Portal / Jump Gate / Rift', genres: ['fantasy', 'scifi'] },
     { primitive: 'object', subtype: 'document', label: 'Document / Letter / Ledger / Evidence' },
     { primitive: 'object', subtype: 'key_item', label: 'Key / Credential / Badge / Token' },
     { primitive: 'object', subtype: 'weapon', label: 'Weapon / Armament' },
     { primitive: 'object', subtype: 'tool', label: 'Tool / Device / Instrument' },
     { primitive: 'object', subtype: 'container', label: 'Bag / Safe / Chest / Box' },
-    { primitive: 'object', subtype: 'artifact', label: 'Relic / Artifact / Focus', genres: ['fantasy', 'scifi', 'horror', 'mystery'] },
     { primitive: 'group', subtype: 'faction', label: 'Faction / Organization / Syndicate' },
     { primitive: 'group', subtype: 'institution', label: 'Agency / Guild / Court / Company' },
     { primitive: 'group', subtype: 'family', label: 'Family / Household / Lineage' },
     { primitive: 'group', subtype: 'crew', label: 'Crew / Squad / Task Force' },
-    { primitive: 'character_ref', subtype: 'cast', label: 'Cast Member Reference' }
+    { primitive: 'character_ref', subtype: 'cast', label: 'Cast Member Reference' },
+    ...GENRE_SUBTYPE_EXTENSIONS
 ];
 
 export const ENTITY_SLOT_SPECS: readonly SlotSpec[] = [
@@ -193,8 +177,8 @@ export const ENTITY_SLOT_SPECS: readonly SlotSpec[] = [
     {
         slot_key: 'custody_state',
         primitives: ['object'],
-        allowed_values: ['adequate', 'carried', 'hidden', 'stored', 'confiscated', 'dropped', 'lost'],
-        default_value: 'adequate',
+        allowed_values: ['untracked', 'carried', 'hidden', 'stored', 'confiscated', 'dropped', 'lost'],
+        default_value: 'untracked',
         ttl_days: null,
         time_immune_values: ['confiscated', 'hidden', 'lost'],
         expires_on_break: false,
@@ -270,109 +254,7 @@ export const ENTITY_SLOT_SPECS: readonly SlotSpec[] = [
         expires_on_break: false,
         mechanic: 'status'
     },
-    // Genre extensions: fantasy
-    {
-        slot_key: 'ward_state',
-        primitives: ['place', 'connector'],
-        allowed_values: ['none', 'active', 'weakened', 'breached', 'collapsed'],
-        default_value: 'none',
-        ttl_days: 7,
-        time_immune_values: ['breached', 'collapsed'],
-        expires_on_break: false,
-        mechanic: 'enum',
-        genres: ['fantasy', 'urban fantasy', 'paranormal', 'horror']
-    },
-    {
-        slot_key: 'mana_saturation',
-        primitives: ['place', 'object'],
-        allowed_values: ['normal', 'depleted', 'surging', 'corrupted', 'sealed'],
-        default_value: 'normal',
-        ttl_days: 3,
-        time_immune_values: ['corrupted'],
-        expires_on_break: false,
-        mechanic: 'enum',
-        genres: ['fantasy', 'urban fantasy', 'litrpg']
-    },
-    // Genre extensions: scifi
-    {
-        slot_key: 'hull_integrity',
-        primitives: ['place', 'connector'],
-        subtypes: ['vessel', 'door', 'route'],
-        allowed_values: ['intact', 'stressed', 'breached', 'sealed_off', 'destroyed'],
-        default_value: 'intact',
-        ttl_days: null,
-        time_immune_values: ['breached', 'destroyed'],
-        expires_on_break: false,
-        mechanic: 'enum',
-        genres: ['scifi', 'sci-fi', 'science fiction', 'cyberpunk', 'space opera']
-    },
-    {
-        slot_key: 'power_level',
-        primitives: ['place', 'object'],
-        allowed_values: ['adequate', 'auxiliary', 'low', 'offline', 'overloaded'],
-        default_value: 'adequate',
-        ttl_days: 2,
-        expires_on_break: false,
-        mechanic: 'enum',
-        genres: ['scifi', 'sci-fi', 'science fiction', 'cyberpunk', 'thriller', 'post-apocalyptic']
-    },
-    {
-        slot_key: 'comms_status',
-        primitives: ['world', 'place', 'group'],
-        allowed_values: ['normal', 'degraded', 'jammed', 'monitored', 'blackout'],
-        default_value: 'normal',
-        ttl_days: 1,
-        expires_on_break: false,
-        mechanic: 'status',
-        genres: ['scifi', 'sci-fi', 'science fiction', 'cyberpunk', 'thriller', 'espionage', 'war']
-    },
-    // Genre extensions: mystery / thriller / noir
-    {
-        slot_key: 'security_level',
-        primitives: ['place', 'connector'],
-        allowed_values: ['normal', 'heightened', 'alarmed', 'crime_scene', 'locked_down'],
-        default_value: 'normal',
-        ttl_days: 3,
-        time_immune_values: ['crime_scene'],
-        expires_on_break: false,
-        mechanic: 'status',
-        genres: ['mystery', 'thriller', 'noir', 'crime', 'espionage', 'detective']
-    },
-    {
-        slot_key: 'evidence_tampering',
-        primitives: ['object', 'place'],
-        allowed_values: ['intact', 'disturbed', 'wiped', 'forged', 'missing'],
-        default_value: 'intact',
-        ttl_days: null,
-        time_immune_values: ['wiped', 'forged', 'missing'],
-        expires_on_break: false,
-        mechanic: 'status',
-        genres: ['mystery', 'thriller', 'noir', 'crime', 'detective', 'legal']
-    },
-    // Genre extensions: historical / war
-    {
-        slot_key: 'siege_status',
-        primitives: ['place'],
-        subtypes: ['settlement', 'building', 'site'],
-        allowed_values: ['normal', 'threatened', 'besieged', 'occupied', 'liberated'],
-        default_value: 'normal',
-        ttl_days: null,
-        time_immune_values: ['occupied', 'besieged'],
-        expires_on_break: false,
-        mechanic: 'status',
-        genres: ['historical', 'war', 'military', 'fantasy']
-    },
-    {
-        slot_key: 'supply_line',
-        primitives: ['connector', 'group'],
-        allowed_values: ['adequate', 'delayed', 'cut', 'raided', 'secured'],
-        default_value: 'adequate',
-        ttl_days: 7,
-        time_immune_values: ['cut'],
-        expires_on_break: false,
-        mechanic: 'status',
-        genres: ['historical', 'war', 'military', 'post-apocalyptic']
-    }
+    ...GENRE_SLOT_EXTENSIONS
 ];
 
 export const TRANSITION_CLOCK_RULES: readonly TransitionClockRule[] = [
@@ -423,10 +305,31 @@ export const TRANSITION_CLOCK_RULES: readonly TransitionClockRule[] = [
         timelineMode: 'linear'
     },
     {
+        id: 'season_skip',
+        pattern: /\b(?:skipping\s+ahead\s+to|by\s+next|the\s+next|the\s+following)\s+(?:spring|summer|autumn|fall|winter)\b/i,
+        dayDelta: 90,
+        isContinuous: false,
+        timelineMode: 'linear'
+    },
+    {
+        id: 'fortnight',
+        pattern: /\b(?:a\s+)?fortnight\s+(?:later|after|on)\b/i,
+        dayDelta: 14,
+        isContinuous: false,
+        timelineMode: 'linear'
+    },
+    {
         id: 'forward_weeks',
         pattern: /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|several)\s+weeks?\s+(?:later|after|pass(?:ed)?|on)\b/i,
         dayDelta: 'match_multiplier',
         multiplier: 7,
+        isContinuous: false,
+        timelineMode: 'linear'
+    },
+    {
+        id: 'weekday_forward',
+        pattern: /\b(?:the\s+following|next)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
+        dayDelta: 3,
         isContinuous: false,
         timelineMode: 'linear'
     },
@@ -442,6 +345,13 @@ export const TRANSITION_CLOCK_RULES: readonly TransitionClockRule[] = [
         id: 'next_day',
         pattern: /\b(?:the\s+next\s+(?:morning|day|afternoon|evening|night)|next\s+(?:morning|day)|the\s+following\s+(?:morning|day|dawn|evening)|tomorrow\s+(?:morning|evening|night)|overnight|at\s+dawn|by\s+morning|one\s+night\s+later|a\s+day\s+later)\b/i,
         dayDelta: 1,
+        isContinuous: false,
+        timelineMode: 'linear'
+    },
+    {
+        id: 'meal_break',
+        pattern: /\b(?:after|before)\s+(?:breakfast|lunch|dinner|supper)\b/i,
+        dayDelta: 0,
         isContinuous: false,
         timelineMode: 'linear'
     },

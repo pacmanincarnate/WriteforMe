@@ -240,6 +240,16 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
         storyState
     });
     const memoryLines: string[] = [];
+    const livePlaces = Object.values(memory.entities)
+        .filter((e) => !e.merged_into_id && e.primitive === 'place')
+        .slice(0, 24);
+    if (livePlaces.length > 0) {
+        memoryLines.push('Tracked Places (use ID for optional <setting_id>):');
+        for (const p of livePlaces) {
+            const parentNote = p.parent_place_id ? ` [in: ${p.parent_place_id}]` : '';
+            memoryLines.push(`- ${p.id}: ${p.canonical_name}${parentNote}`);
+        }
+    }
     for (const slot of pull.stateFacts) {
         const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
         memoryLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${slot.detail_note ? ` (${slot.detail_note})` : ''}`);

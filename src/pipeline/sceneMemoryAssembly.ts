@@ -13,6 +13,7 @@ import {
     parseTransition,
     resolveBlueprintEntities,
     runDeterministicPull,
+    type DeterministicPullResult,
     type LegacyMigratableStory,
     type ResolvedSceneEntities
 } from '@/domain/memory';
@@ -31,6 +32,7 @@ export interface AssembledSceneMemory {
     storyStateMemoryBlock: string;
     relevantLoreContent: string;
     resolvedEntities: ResolvedSceneEntities;
+    pull: DeterministicPullResult;
     effectiveStoryDay: number;
     isContinuous: boolean;
 }
@@ -177,6 +179,7 @@ export async function assembleSceneMemoryContext(args: {
         storyStateMemoryBlock: scrubWithSecrets(packet.storyStateBlock, unrevealed, castNames),
         relevantLoreContent: scrubWithSecrets(packet.relevantLoreBlock, unrevealed, castNames),
         resolvedEntities,
+        pull,
         effectiveStoryDay,
         isContinuous: transition.isContinuous
     };
