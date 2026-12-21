@@ -16,18 +16,21 @@ import {
     type NewCharacterDelta,
     type RelationshipUpdateDelta
 } from '@/domain/continuity';
+import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import {
     filterRegistryForStory,
     formatActiveRegistryForPrompt,
+    formatStoryClockLabel,
     queryActivePinnedFlagsAt,
-    queryActiveSlotsAt
+    queryActiveSlotsAt,
+    textMatchesEntityLabel
 } from '@/domain/memory';
-import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
+import { CACHE_POINT, takeCachePoint } from '@/domain/prompt/cacheLayout';
 import { formatLongformContinuityAddendum, type SerialSceneReport } from '@/domain/serial';
 import type { SeriesSceneReport } from '@/domain/series';
 import type { ActiveCastMember } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { CanonChronology, EntityPrimitive, Story, TrackedEntity, UnifiedStoryMemory } from '@/types';
+import type { CanonChronology, EntityPrimitive, PinnedFlagKind, Story, TrackedEntity, UnifiedStoryMemory } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 
@@ -80,6 +83,8 @@ export interface PostSceneWorldPayload {
     }>;
     pinned_flag_creations?: Array<{
         entity_id?: string;
+        flag_kind?: PinnedFlagKind;
+        due_day?: number | null;
         statement?: string;
         quote_evidence?: string;
     }>;
@@ -139,7 +144,6 @@ export function preScanEntitiesForScene(
     activeCast: ReadonlyArray<{ id?: string; name?: string }>,
     settingId: string | null
 ): TrackedEntity[] {
-    const lowerProse = String(proseText || '').toLowerCase();
     const matched = new Map<string, TrackedEntity>();
 
     const add = (ent: TrackedEntity | undefined) => {
@@ -172,7 +176,7 @@ export function preScanEntitiesForScene(
             if (
                 castIds.has(ent.id) ||
                 castNames.has(ent.canonical_name.toLowerCase()) ||
-                (lowerProse && ent.canonical_name.length >= 3 && lowerProse.includes(ent.canonical_name.toLowerCase()))
+                (proseText && ent.canonical_name.length >= 3 && textMatchesEntityLabel(proseText, ent.canonical_name))
             ) {
                 add(ent);
             }
@@ -180,7 +184,7 @@ export function preScanEntitiesForScene(
         }
         if (ent.primitive === 'world') continue;
         const labels = [ent.canonical_name, ...ent.aliases];
-        if (labels.some((lbl) => lbl.length >= 3 && lowerProse.includes(lbl.toLowerCase()))) {
+        if (proseText && labels.some((lbl) => textMatchesEntityLabel(proseText, lbl))) {
             add(ent);
         }
     }
@@ -286,7 +290,22 @@ export function buildPostSceneFrozenPrefix(args: {
         sceneCoord,
         storyState as ContinuityStoryState
     );
-    const flagLines = activeFlags.map((f) => `- [${f.id}] (${f.entity_id}): ${f.statement}`);
+    const flagLines = activeFlags.map((f) => {
+        const meta: string[] = [];
+        if (f.flag_kind) meta.push(f.flag_kind);
+        if (typeof f.due_day === 'number') meta.push(`due Day ${f.due_day}`);
+        meta.push(`since ${f.created_coord}`);
+        return `- [${f.id}] (${f.entity_id}, ${meta.join(', ')}): ${f.statement}`;
+    });
+
+    const priorHandoff = (memory.scene_handoffs || [])
+        .filter((h) => compareSceneCoordinates(h.coord, sceneCoord, storyState as ContinuityStoryState) < 0)
+        .sort((a, b) => compareSceneCoordinates(b.coord, a.coord, storyState as ContinuityStoryState))[0];
+    const clockLabel = formatStoryClockLabel({
+        story_day: effectiveStoryDay,
+        weekday: memory.world_clock?.weekday,
+        time_of_day: memory.world_clock?.time_of_day
+    });
 
     const preScannedSet = new Set(preScannedIds);
     const relevantCanon = memory.canon_entries
@@ -311,8 +330,14 @@ export function buildPostSceneFrozenPrefix(args: {
 
     const blocks: string[] = [
         `<scene_coord>${sceneCoord}</scene_coord>`,
+        `<world_clock>${clockLabel}</world_clock>`,
         `<cast_list>\n${activeCast.map((c) => c.name).join(', ') || 'None'}\n</cast_list>`
     ];
+    if (priorHandoff && priorHandoff.bullets.length > 0) {
+        blocks.push(
+            `<previous_scene_handoff coord="${priorHandoff.coord}" day="${priorHandoff.story_day}">\n${priorHandoff.bullets.map((b) => `- ${b}`).join('\n')}\n</previous_scene_handoff>`
+        );
+    }
     if (knownBackstory) blocks.push(knownBackstory);
     if (activePropsLines.length > 0) {
         blocks.push(`<active_epistemic_propositions>\n${activePropsLines.join('\n')}\n</active_epistemic_propositions>`);
@@ -365,13 +390,15 @@ export async function extractPostSceneMemoryDeltas(args: {
     const call2Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneWorldTask}`;
 
     let narrative: PostSceneNarrativePayload | null = null;
+    let raw1 = '';
     try {
-        const raw1 = await ctx.callAI(
+        raw1 = await ctx.callAI(
             call1Prompt,
             PROMPTS.postSceneMemorySystem,
             false,
             'Archivist (1/2)',
-            'review'
+            'review',
+            { temperature: 0.15 }
         );
         narrative = parseArchivistJson<PostSceneNarrativePayload>(raw1);
     } catch (err) {
@@ -380,12 +407,30 @@ export async function extractPostSceneMemoryDeltas(args: {
 
     let world: PostSceneWorldPayload | null = null;
     try {
+        const provider =
+            typeof ctx.getEffectiveModelConfig === 'function'
+                ? ctx.getEffectiveModelConfig('review')?.provider || ''
+                : '';
+        // Only chain multi-turn when Call 1 parsed cleanly; malformed JSON must never prime Call 2.
+        const useMultiTurn = Boolean(narrative && raw1 && provider && provider !== 'gemini');
+        const call2Extra = useMultiTurn
+            ? {
+                  temperature: 0.15,
+                  messages: [
+                      { role: 'system', content: PROMPTS.postSceneMemorySystem },
+                      { role: 'user', content: takeCachePoint(call1Prompt).prompt },
+                      { role: 'assistant', content: raw1 },
+                      { role: 'user', content: PROMPTS.postSceneWorldTask }
+                  ]
+              }
+            : { temperature: 0.15 };
         const raw2 = await ctx.callAI(
             call2Prompt,
             PROMPTS.postSceneMemorySystem,
             false,
             'Archivist (2/2)',
-            'review'
+            'review',
+            call2Extra
         );
         world = parseArchivistJson<PostSceneWorldPayload>(raw2);
     } catch (err) {

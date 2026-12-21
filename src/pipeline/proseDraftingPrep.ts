@@ -277,6 +277,7 @@ export async function prepareWritingDraftContext(args: {
         customBannedPhrases,
         ignoreWords,
         dialogueProfile,
+        injectedCanonIds: assembledMemory.injectedCanonIds,
         getProseContext
     };
 }

@@ -26,10 +26,15 @@ export interface AssembledContextPacket {
     trimmedSections: string[];
 }
 
-function formatCanonLine(entry: CanonEntry): string {
+function formatCanonLine(entry: CanonEntry, maxStatementChars?: number): string {
     const tag = entry.authority === 'user_canon' ? 'Canon' : 'Established';
     const label = entry.topic ? `${entry.topic}: ` : '';
-    return `- [${tag}] ${label}${entry.statement}`;
+    const raw = entry.statement || '';
+    const statement =
+        maxStatementChars && raw.length > maxStatementChars
+            ? `${raw.slice(0, maxStatementChars - 1).trimEnd()}…`
+            : raw;
+    return `- [${tag}] ${label}${statement}`;
 }
 
 function fitLines(lines: readonly string[], budget: number): { kept: string[]; dropped: number } {
@@ -47,11 +52,75 @@ function fitLines(lines: readonly string[], budget: number): { kept: string[]; d
 }
 
 /**
+ * Single shared priority-ordered formatter for `<story_state>` / `<continuity_facts>`.
+ * Packs handoffs, active slots, and custody first, then pinned flags (tagging overdue
+ * deadlines), dropping excess flags cleanly at line boundaries within `maxStateChars`.
+ */
+export function formatBudgetedPhysicalStateLines(
+    memory: UnifiedStoryMemory,
+    pull: DeterministicPullResult,
+    options: {
+        maskText?: (text: string) => string;
+        maxStateChars?: number;
+        handoffPrefix?: string;
+    } = {}
+): {
+    handoffLines: string[];
+    physicalLines: string[];
+    flagLines: string[];
+    allLines: string[];
+    trimmed: boolean;
+} {
+    const mask = options.maskText || ((t: string) => t);
+    const budget = options.maxStateChars ?? MEMORY_LIMITS.maxPreDraftStateChars;
+    const isCrossBreak = Boolean(pull.handoffMeta?.isCrossBreak);
+    const defaultPrefix = isCrossBreak && pull.handoffMeta
+        ? `[Prior state, Scene ${pull.handoffMeta.coord}, Day ${pull.handoffMeta.storyDay}] `
+        : options.handoffPrefix ?? '[Handoff] ';
+
+    const rawHandoff = pull.handoffBullets.map((b) => `- ${defaultPrefix}${mask(b)}`);
+    const slotLines = pull.stateFacts.map((slot) => {
+        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
+        const note = slot.detail_note ? ` (${mask(slot.detail_note)})` : '';
+        return `- ${entName} [${slot.slot_key}]: ${slot.value}${note}`;
+    });
+    const custodyLines = pull.custodyFacts.map(
+        ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
+    );
+    const rawPhysical = [...slotLines, ...custodyLines];
+    const rawFlags = pull.pinnedFlags.map((f) => {
+        const entName = memory.entities[f.entity_id]?.canonical_name || f.entity_id;
+        const overdue = typeof f.due_day === 'number' && f.due_day < pull.effectiveStoryDay;
+        const kindTag = f.flag_kind ? `[${f.flag_kind}${overdue ? ' — overdue, resolve or update' : ''}] ` : overdue ? '[overdue — resolve or update] ' : '';
+        return `- ${entName}: ${kindTag}${mask(f.statement)}`;
+    });
+
+    const fit = (lines: string[], rem: number) => fitLines(lines, Math.max(0, rem));
+    const handoffBudget =
+        rawHandoff.join('\n').length + rawPhysical.join('\n').length > budget
+            ? Math.floor(budget * 0.5)
+            : budget;
+    const hRes = fit(rawHandoff, handoffBudget);
+    let remaining = budget - hRes.kept.join('\n').length - (hRes.kept.length > 0 ? 2 : 0);
+    const pRes = fit(rawPhysical, remaining);
+    remaining -= pRes.kept.join('\n').length + (pRes.kept.length > 0 ? 2 : 0);
+    const fRes = fit(rawFlags, remaining);
+
+    return {
+        handoffLines: hRes.kept,
+        physicalLines: pRes.kept,
+        flagLines: fRes.kept,
+        allLines: [...hRes.kept, ...pRes.kept, ...fRes.kept],
+        trimmed: hRes.dropped > 0 || pRes.dropped > 0 || fRes.dropped > 0
+    };
+}
+
+/**
  * Packs pre-draft memory layers in strict priority order:
- * - `never_trim`: continuous handoff, active state slots, custody, pinned flags
- * - `trim_last`: direct setting canon
- * - `trim_mid`: requested facts, verify-via-tool hints, unestablished safe-to-invent
- * - `trim_first`: fallback keyword sweep
+ * - `never_trim` (line-budgeted): continuous/cross-break handoff, active state slots, custody, pinned flags
+ * - `trim_last`: direct setting canon & character canon
+ * - `trim_mid`: requested facts / auto-cues, verify-via-tool hints, unestablished safe-to-invent
+ * - `trim_first`: fallback keyword sweep (clipped per entry)
  */
 export function assembleContextPacket(input: ContextBudgetInput): AssembledContextPacket {
     const {
@@ -67,37 +136,21 @@ export function assembleContextPacket(input: ContextBudgetInput): AssembledConte
 
     const trimmedSections: string[] = [];
 
-    // --- Tier 3 <story_state> physical layer (never_trim) ---
+    // --- Tier 3 <story_state> physical layer (line-boundary budgeted) ---
+    const formattedState = formatBudgetedPhysicalStateLines(memory, pull, { maxStateChars });
+    if (formattedState.trimmed) trimmedSections.push('story_state');
     const stateSections: string[] = [];
-    if (pull.handoffBullets.length > 0) {
-        stateSections.push(
-            'Immediate Handoff:\n' + pull.handoffBullets.map((b) => `- ${b}`).join('\n')
-        );
+    if (formattedState.handoffLines.length > 0) {
+        const heading = pull.handoffMeta?.isCrossBreak ? 'Prior State:' : 'Immediate Handoff:';
+        stateSections.push(`${heading}\n${formattedState.handoffLines.join('\n')}`);
     }
-    const slotLines = pull.stateFacts.map((slot) => {
-        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
-        const note = slot.detail_note ? ` (${slot.detail_note})` : '';
-        return `- ${entName} [${slot.slot_key}]: ${slot.value}${note}`;
-    });
-    const custodyLines = pull.custodyFacts.map(
-        ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
-    );
-    const physicalLines = [...slotLines, ...custodyLines];
-    if (physicalLines.length > 0) {
-        stateSections.push('Physical State & Custody:\n' + physicalLines.join('\n'));
+    if (formattedState.physicalLines.length > 0) {
+        stateSections.push('Physical State & Custody:\n' + formattedState.physicalLines.join('\n'));
     }
-    if (pull.pinnedFlags.length > 0) {
-        stateSections.push(
-            'Persistent Conditions:\n' +
-                pull.pinnedFlags
-                    .map((f) => {
-                        const entName = memory.entities[f.entity_id]?.canonical_name || f.entity_id;
-                        return `- ${entName}: ${f.statement}`;
-                    })
-                    .join('\n')
-        );
+    if (formattedState.flagLines.length > 0) {
+        stateSections.push('Persistent Conditions:\n' + formattedState.flagLines.join('\n'));
     }
-    const storyStateBlock = stateSections.join('\n\n').slice(0, Math.max(maxStateChars, stateSections.join('\n\n').length));
+    const storyStateBlock = stateSections.join('\n\n');
 
     // --- Tier 3 <relevant_lore> canon layer (priority budgeted) ---
     const seen = new Set<string>();
@@ -109,6 +162,7 @@ export function assembleContextPacket(input: ContextBudgetInput): AssembledConte
         });
 
     const settingList = dedupe(pull.settingCanon);
+    const characterList = dedupe(pull.characterCanon || []);
     const requestedList = dedupe(requestedHits);
     const sweepList = dedupe(fallbackSweepHits);
 
@@ -143,18 +197,24 @@ export function assembleContextPacket(input: ContextBudgetInput): AssembledConte
         }
     };
 
-    // Priority 1 (`trim_last`): Setting Canon
+    // Priority 1 (`trim_last`): Setting Canon & Character Canon
     tryPushBlock(
         'Setting Canon:',
-        settingList.map(formatCanonLine),
+        settingList.map((e) => formatCanonLine(e)),
         settingList,
         'setting_canon'
     );
+    tryPushBlock(
+        'Character Canon:',
+        characterList.map((e) => formatCanonLine(e)),
+        characterList,
+        'character_canon'
+    );
 
-    // Priority 2 (`trim_mid`): Requested Facts, Verify-via-Tool Hints, Safe-to-Invent
+    // Priority 2 (`trim_mid`): Requested Facts / Auto-Cues, Verify-via-Tool Hints, Safe-to-Invent
     tryPushBlock(
         'Requested Facts:',
-        requestedList.map(formatCanonLine),
+        requestedList.map((e) => formatCanonLine(e)),
         requestedList,
         'requested_facts'
     );
@@ -171,10 +231,10 @@ export function assembleContextPacket(input: ContextBudgetInput): AssembledConte
         'unestablished_safe_to_invent'
     );
 
-    // Priority 3 (`trim_first`): Fallback Keyword Sweep
+    // Priority 3 (`trim_first`): Fallback Keyword Sweep (clipped per entry so no giant doc starves others)
     tryPushBlock(
         'Additional Relevant Canon:',
-        sweepList.map(formatCanonLine),
+        sweepList.map((e) => formatCanonLine(e, MEMORY_LIMITS.maxFallbackCanonChars)),
         sweepList,
         'fallback_sweep'
     );

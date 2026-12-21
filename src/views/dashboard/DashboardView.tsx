@@ -80,7 +80,8 @@ export function DashboardView({
     openEditModal,
     openFormModal,
     requestConfirm,
-    showToast
+    showToast,
+    memoryHealthOptions
 }: DashboardViewProps) {
     const stats = calculateStoryStats(
         story as unknown as Parameters<typeof calculateStoryStats>[0]
@@ -248,6 +249,7 @@ export function DashboardView({
                         openFormModal={openFormModal}
                         requestConfirm={requestConfirm}
                         showToast={showToast}
+                        memoryHealthOptions={memoryHealthOptions}
                     />
                 </div>
             </div>

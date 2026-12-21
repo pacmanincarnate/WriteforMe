@@ -24,6 +24,7 @@ export interface DeterministicPullOptions {
     targetCoord: string;
     effectiveStoryDay: number;
     isContinuous: boolean;
+    timelineMode?: 'linear' | 'flashback' | 'parallel';
     prevCoord?: string | null;
     storyState?: ContinuityStoryState;
     /** Lowercase blueprint text used to keep mentioned objects in context. */
@@ -37,7 +38,10 @@ export interface DeterministicPullResult {
     custodyFacts: Array<{ object: TrackedEntity; holderName: string }>;
     pinnedFlags: PinnedFlagRecord[];
     settingCanon: CanonEntry[];
+    characterCanon: CanonEntry[];
     handoffBullets: string[];
+    handoffMeta?: { coord: string; storyDay: number; isCrossBreak: boolean } | null;
+    effectiveStoryDay: number;
     seenStateIds: Set<string>;
     seenCanonIds: Set<string>;
 }
@@ -180,7 +184,8 @@ export function runDeterministicPull(
 ): DeterministicPullResult {
     const storyState = opts.storyState || {};
     let handoffBullets: string[] = [];
-    if (opts.isContinuous && memory.scene_handoffs.length > 0) {
+    let handoffMeta: DeterministicPullResult['handoffMeta'] = null;
+    if (memory.scene_handoffs.length > 0) {
         const earlier = memory.scene_handoffs
             .filter((h) => compareSceneCoordinates(h.coord, opts.targetCoord, storyState) < 0)
             .sort((a, b) => compareSceneCoordinates(b.coord, a.coord, storyState));
@@ -188,7 +193,20 @@ export function runDeterministicPull(
             ? earlier.find((h) => compareSceneCoordinates(h.coord, opts.prevCoord, storyState) === 0) || earlier[0]
             : earlier[0];
         if (chosen) {
-            handoffBullets = chosen.bullets.slice(0, MEMORY_LIMITS.maxHandoffBullets);
+            const isRecentCrossBreak =
+                opts.timelineMode !== 'flashback' &&
+                Math.abs(opts.effectiveStoryDay - chosen.story_day) <= 7;
+            if (opts.isContinuous || isRecentCrossBreak) {
+                const limit = opts.isContinuous
+                    ? MEMORY_LIMITS.maxHandoffBullets
+                    : MEMORY_LIMITS.maxCrossBreakHandoffBullets;
+                handoffBullets = chosen.bullets.slice(0, limit);
+                handoffMeta = {
+                    coord: chosen.coord,
+                    storyDay: chosen.story_day,
+                    isCrossBreak: !opts.isContinuous
+                };
+            }
         }
     }
 
@@ -255,13 +273,34 @@ export function runDeterministicPull(
     });
 
     const activeEntitySet = new Set(allActiveEntityIds);
+    const hazardScopeSet = new Set<string>([
+        ...placeChainIds,
+        ...resolved.connectorIds,
+        ...attachedObjectIds,
+        ...resolved.groupIds
+    ]);
+    const isOverdueFlag = (f: PinnedFlagRecord): boolean =>
+        typeof f.due_day === 'number' && f.due_day < opts.effectiveStoryDay;
     const pinnedFlags = queryActivePinnedFlagsAt(
         memory,
         allActiveEntityIds,
         opts.targetCoord,
         storyState
     )
+        .filter((f) => {
+            if (f.flag_kind !== 'hazard') return true;
+            const eid = followMergedEntityId(memory, f.entity_id);
+            if (eid === WORLD_SINGLETON_ID) return true;
+            if (hazardScopeSet.has(eid)) return true;
+            return memory.entities[eid]?.primitive === 'character_ref' && resolved.presentCharacterIds.includes(eid);
+        })
         .sort((a, b) => {
+            const aOver = isOverdueFlag(a) ? 1 : 0;
+            const bOver = isOverdueFlag(b) ? 1 : 0;
+            if (aOver !== bOver) return aOver - bOver;
+            const aDue = typeof a.due_day === 'number' ? 1 : 0;
+            const bDue = typeof b.due_day === 'number' ? 1 : 0;
+            if (aDue !== bDue) return bDue - aDue;
             const aSpec = a.entity_id !== WORLD_SINGLETON_ID && activeEntitySet.has(followMergedEntityId(memory, a.entity_id)) ? 1 : 0;
             const bSpec = b.entity_id !== WORLD_SINGLETON_ID && activeEntitySet.has(followMergedEntityId(memory, b.entity_id)) ? 1 : 0;
             if (aSpec !== bSpec) return bSpec - aSpec;
@@ -292,7 +331,41 @@ export function runDeterministicPull(
         })
         .slice(0, MEMORY_LIMITS.maxCanonPerSetting);
 
-    const seenCanonIds = new Set(settingCanon.map((c) => c.id));
+    const settingCanonIds = new Set(settingCanon.map((c) => c.id));
+    const presentCharSet = new Set(resolved.presentCharacterIds.map((id) => followMergedEntityId(memory, id)));
+    const blobLower = (opts.sceneTextBlob || '').toLowerCase();
+    const cueScore = (c: CanonEntry): number => {
+        if (!blobLower) return 0;
+        const words = `${c.topic || ''} ${c.statement}`
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length >= 5);
+        const uniq = new Set(words);
+        let hits = 0;
+        for (const w of uniq) {
+            if (blobLower.includes(w)) hits++;
+        }
+        return hits;
+    };
+    const characterCanon =
+        presentCharSet.size === 0
+            ? []
+            : memory.canon_entries
+                  .filter((c) => c.status === 'active' && !settingCanonIds.has(c.id))
+                  .filter((c) => {
+                      const validFrom = c.valid_from_coord || c.created_coord || '0.0';
+                      if (compareSceneCoordinates(validFrom, opts.targetCoord, storyState) > 0) return false;
+                      return c.entity_ids.some((id) => presentCharSet.has(followMergedEntityId(memory, id)));
+                  })
+                  .sort((a, b) => {
+                      if (a.authority !== b.authority) return a.authority === 'user_canon' ? -1 : 1;
+                      const cueDiff = cueScore(b) - cueScore(a);
+                      if (cueDiff !== 0) return cueDiff;
+                      return (b.salience || 0) - (a.salience || 0);
+                  })
+                  .slice(0, MEMORY_LIMITS.maxCanonPerCast);
+
+    const seenCanonIds = new Set([...settingCanonIds, ...characterCanon.map((c) => c.id)]);
 
     return {
         placeChainIds,
@@ -301,7 +374,10 @@ export function runDeterministicPull(
         custodyFacts,
         pinnedFlags,
         settingCanon,
+        characterCanon,
         handoffBullets,
+        handoffMeta,
+        effectiveStoryDay: opts.effectiveStoryDay,
         seenStateIds,
         seenCanonIds
     };

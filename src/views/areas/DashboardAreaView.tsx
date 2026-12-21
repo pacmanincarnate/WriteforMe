@@ -6,6 +6,7 @@
  */
 
 import { handOff, setStoryFor, storyFor } from '@/compat/shellBoundary';
+import { hasMissingCloudEmbeddingKey } from '@/domain/memory';
 import type { RefObject } from 'react';
 import type { UseAudioDomainResult, UseGenerationStatusResult, UseOrchestrationDomainResult, UsePipelineDomainResult, UseReaderDomainResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
 import { DashboardView } from '../dashboard/DashboardView';
@@ -30,7 +31,17 @@ export function DashboardAreaView(props: DashboardAreaViewProps) {
         setEpistemicFilterChar, setEpistemicScrubberCoord, setEpistemicSearchQuery, setEpistemicViewTab,
         setStory, story
     } = props.storyDomain;
-    const { isRunningEditorialHarness, setEditorialScopeSceneId } = props.pipelineDomain;
+    const {
+        apiKey, embeddingProvider, isRunningEditorialHarness, nanoGptKey, openRouterKey, setEditorialScopeSceneId
+    } = props.pipelineDomain;
+    const memoryHealthOptions = {
+        embeddingProvider,
+        hasMissingEmbeddingKey: hasMissingCloudEmbeddingKey(embeddingProvider, {
+            apiKey,
+            openRouterKey,
+            nanoGptKey
+        })
+    };
     const {
         isInspectorMode, openEditModal, openFormModal, requestConfirm, selectedScene, selectedSequence, setView,
         showToast, theme, view
@@ -108,6 +119,7 @@ export function DashboardAreaView(props: DashboardAreaViewProps) {
             openFormModal={handOff(openFormModal)}
             requestConfirm={requestConfirm}
             showToast={showToast}
+            memoryHealthOptions={memoryHealthOptions}
         />
     );
 }

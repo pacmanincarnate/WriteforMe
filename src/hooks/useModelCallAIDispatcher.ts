@@ -6,6 +6,7 @@
 
 import { useCallback } from 'react';
 import { dispatchAI } from '@/pipeline';
+import type { CallAiExtraOptions } from '@/pipeline/context';
 import type { UseModelCallAIDispatcherParams } from './useModelCatalogTypes';
 
 /** Wraps `dispatchAI` with the current model/thinking settings; the dependency array is verbatim. */
@@ -60,7 +61,8 @@ export function useModelCallAIDispatcher({
             systemPrompt: string,
             isJson = true,
             logName = 'AI Task',
-            modelRoleOrSize = 'dev'
+            modelRoleOrSize = 'dev',
+            extraOptions?: CallAiExtraOptions
         ): Promise<string> => {
             const win =
                 typeof window !== 'undefined'
@@ -70,16 +72,29 @@ export function useModelCallAIDispatcher({
                               s: string,
                               j: boolean,
                               l: string,
-                              r: string
+                              r: string,
+                              e?: CallAiExtraOptions
                           ) => Promise<unknown>;
                       })
                     : null;
             if (win && typeof win.callAI === 'function' && win.callAI !== callAI) {
-                return String(await win.callAI(prompt, systemPrompt, isJson, logName, modelRoleOrSize));
+                return String(
+                    extraOptions
+                        ? await win.callAI(prompt, systemPrompt, isJson, logName, modelRoleOrSize, extraOptions)
+                        : await win.callAI(prompt, systemPrompt, isJson, logName, modelRoleOrSize)
+                );
             }
             const activeStory = storyRef?.current ? storyRef.current : story;
             const res = await dispatchAI(
-                { prompt, systemPrompt, isJson, logName, modelRoleOrSize },
+                {
+                    prompt,
+                    systemPrompt,
+                    isJson,
+                    logName,
+                    modelRoleOrSize,
+                    ...(extraOptions?.temperature !== undefined ? { temperature: extraOptions.temperature } : {}),
+                    ...(extraOptions?.messages ? { messages: extraOptions.messages } : {})
+                },
                 {
                     modelSettings: {
                         apiProvider,

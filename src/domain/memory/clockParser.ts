@@ -6,7 +6,7 @@
 import { TRANSITION_CLOCK_RULES } from '@/config/entityRegistry';
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
-import type { TimelineMode, UnifiedStoryMemory } from '@/types/memory';
+import type { TimeOfDay, TimelineMode, UnifiedStoryMemory, WorldClockState } from '@/types/memory';
 
 export interface ParsedTransition {
     dayDelta: number;
@@ -131,6 +131,129 @@ export function getStoryDayAtCoord(
 }
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+
+const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+const TIME_OF_DAY_ORDER: Readonly<Record<TimeOfDay, number>> = {
+    dawn: 0,
+    morning: 1,
+    midday: 2,
+    afternoon: 3,
+    evening: 4,
+    night: 5,
+    midnight: 6
+};
+
+const TIME_OF_DAY_PATTERNS: ReadonlyArray<{ tod: TimeOfDay; rx: RegExp }> = [
+    { tod: 'midnight', rx: /\b(?:midnight|12\s*(?:am|a\.m\.))\b/i },
+    { tod: 'dawn', rx: /\b(?:dawn|daybreak|sunrise|first\s+light|before\s+dawn)\b/i },
+    { tod: 'midday', rx: /\b(?:midday|noon|lunchtime|high\s+noon)\b/i },
+    { tod: 'morning', rx: /\b(?:morning|breakfast)\b/i },
+    { tod: 'afternoon', rx: /\b(?:afternoon)\b/i },
+    { tod: 'evening', rx: /\b(?:evening|dusk|sunset|twilight|supper|dinner)\b/i },
+    { tod: 'night', rx: /\b(?:night|tonight|nightfall|after\s+dark)\b/i }
+];
+
+/** Extracts an explicit weekday index (`0 = Sun .. 6 = Sat`) from free text, if present. */
+export function parseWeekday(text: string | null | undefined): number | null {
+    const clean = String(text ?? '');
+    if (!clean) return null;
+    for (let i = 0; i < WEEKDAY_NAMES.length; i++) {
+        if (new RegExp(`\\b${WEEKDAY_NAMES[i]}\\b`, 'i').test(clean)) return i;
+    }
+    return null;
+}
+
+/** Extracts the last explicit time-of-day cue in text (so "after midnight, the next morning" -> "morning"). */
+export function parseTimeOfDay(text: string | null | undefined): TimeOfDay | null {
+    const clean = String(text ?? '');
+    if (!clean) return null;
+    let best: { tod: TimeOfDay; endIdx: number } | null = null;
+    for (const { tod, rx } of TIME_OF_DAY_PATTERNS) {
+        const globalRx = new RegExp(rx.source, 'gi');
+        let match: RegExpExecArray | null;
+        while ((match = globalRx.exec(clean)) !== null) {
+            const endIdx = match.index + match[0].length;
+            if (!best || endIdx >= best.endIdx) {
+                best = { tod, endIdx };
+            }
+        }
+    }
+    return best ? best.tod : null;
+}
+
+/** Formats a compact clock label such as `"Day 3 · Wed night"` when structured fields exist. */
+export function formatStoryClockLabel(clock: Partial<WorldClockState> | null | undefined): string {
+    const day = Number.isFinite(clock?.story_day) ? Number(clock!.story_day) : 0;
+    const parts: string[] = [];
+    if (typeof clock?.weekday === 'number' && clock.weekday >= 0 && clock.weekday <= 6) {
+        parts.push(WEEKDAY_SHORT[clock.weekday]);
+    }
+    if (clock?.time_of_day) parts.push(clock.time_of_day);
+    return parts.length > 0 ? `Day ${day} · ${parts.join(' ')}` : `Day ${day}`;
+}
+
+export interface ClockValidationResult {
+    ok: boolean;
+    warning?: string;
+    effectiveWeekday: number | null;
+    effectiveTimeOfDay: TimeOfDay | null;
+}
+
+/** Validates a scene's transition/setting cues against the prior clock state on linear timelines. */
+export function validateTransitionClock(args: {
+    prevClock: Partial<WorldClockState> | null | undefined;
+    nextDay: number;
+    transitionText: string;
+    settingText?: string;
+    timelineMode: TimelineMode;
+}): ClockValidationResult {
+    const { prevClock, nextDay, transitionText, settingText = '', timelineMode } = args;
+    const prevDay = Number.isFinite(prevClock?.story_day) ? Number(prevClock!.story_day) : 0;
+    const prevWeekday =
+        typeof prevClock?.weekday === 'number' && prevClock.weekday >= 0 && prevClock.weekday <= 6
+            ? prevClock.weekday
+            : null;
+    const prevTod = prevClock?.time_of_day ?? null;
+
+    const explicitWeekday = parseWeekday(transitionText) ?? parseWeekday(settingText);
+    const transTod = parseTimeOfDay(transitionText);
+    const explicitTod = transTod ?? parseTimeOfDay(settingText);
+    const dayDelta = nextDay - prevDay;
+
+    const derivedWeekday =
+        prevWeekday !== null && timelineMode === 'linear' && dayDelta >= 0
+            ? (prevWeekday + dayDelta) % 7
+            : null;
+    const effectiveWeekday = explicitWeekday ?? derivedWeekday ?? prevWeekday;
+    const effectiveTimeOfDay = explicitTod ?? (dayDelta === 0 ? prevTod : null);
+
+    if (timelineMode === 'linear') {
+        // Only warn on backward same-day jumps when transitionText itself explicitly names the time.
+        if (dayDelta === 0 && prevTod && transTod && TIME_OF_DAY_ORDER[transTod] < TIME_OF_DAY_ORDER[prevTod]) {
+            return {
+                ok: false,
+                warning: `Clock anomaly: same-day linear transition moved backwards (${prevTod} -> ${transTod}) on Day ${nextDay}.`,
+                effectiveWeekday,
+                effectiveTimeOfDay: transTod
+            };
+        }
+        if (prevWeekday !== null && explicitWeekday !== null && dayDelta > 0) {
+            const expectedWeekday = (prevWeekday + dayDelta) % 7;
+            if (expectedWeekday !== explicitWeekday) {
+                return {
+                    ok: false,
+                    warning: `Clock anomaly: +${dayDelta} day(s) from ${WEEKDAY_SHORT[prevWeekday]} lands on ${WEEKDAY_SHORT[expectedWeekday]}, but scene says ${WEEKDAY_SHORT[explicitWeekday]}.`,
+                    effectiveWeekday: explicitWeekday,
+                    effectiveTimeOfDay
+                };
+            }
+        }
+    }
+
+    return { ok: true, effectiveWeekday, effectiveTimeOfDay };
+}
 
 /** Advances the `season` enum deterministically on large jumps (`>= 90` days). */
 export function nextSeasonForDayDelta(currentSeason: string | undefined, dayDelta: number): string | null {

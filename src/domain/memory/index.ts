@@ -16,3 +16,4 @@ export * from './deterministicPull';
 export * from './contextBudgeter';
 export * from './rollbackEngine';
 export * from './legacyMigration';
+export * from './health';

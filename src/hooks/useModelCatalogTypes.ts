@@ -5,7 +5,7 @@
  */
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { PromptLogEntry } from '@/pipeline';
+import type { CallAiExtraOptions, PromptLogEntry } from '@/pipeline';
 import type { ComfyOptionsCatalog, ComfyStatusInfo } from '@/services/images';
 import type {
     CodexModelInfo,
@@ -190,7 +190,8 @@ export interface UseModelCatalogResult {
         systemPrompt: string,
         isJson?: boolean,
         logName?: string,
-        modelRoleOrSize?: string
+        modelRoleOrSize?: string,
+        extraOptions?: CallAiExtraOptions
     ) => Promise<string>;
 }
 

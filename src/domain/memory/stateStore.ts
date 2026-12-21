@@ -8,6 +8,7 @@ import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import type {
+    PinnedFlagKind,
     PinnedFlagRecord,
     SlotUpdateInput,
     TemporalSlotRecord,
@@ -216,7 +217,13 @@ export function queryActiveSlotsAt(
 /** Creates an event-locked pinned flag (immune to passive story-clock expiration). */
 export function commitPinnedFlag(
     memory: UnifiedStoryMemory,
-    input: { entity_id?: string; statement: string; quote_evidence?: string },
+    input: {
+        entity_id?: string;
+        statement: string;
+        quote_evidence?: string;
+        flag_kind?: PinnedFlagKind;
+        due_day?: number | null;
+    },
     coord: string
 ): PinnedFlagRecord | null {
     const statement = String(input.statement || '').trim();
@@ -232,10 +239,19 @@ export function commitPinnedFlag(
             f.statement.toLowerCase() === statement.toLowerCase()
     );
     if (dup) return dup;
+    const validKinds: ReadonlySet<string> = new Set(['obligation', 'deadline', 'hazard', 'promise']);
+    const flagKind =
+        input.flag_kind && validKinds.has(input.flag_kind) ? input.flag_kind : undefined;
+    const dueDay =
+        typeof input.due_day === 'number' && Number.isFinite(input.due_day)
+            ? Math.max(0, Math.round(input.due_day))
+            : null;
     const flag: PinnedFlagRecord = {
         id: nextId('flag'),
         entity_id: entityId,
         statement,
+        ...(flagKind ? { flag_kind: flagKind } : {}),
+        ...(dueDay !== null ? { due_day: dueDay } : {}),
         ...(input.quote_evidence ? { quote_evidence: input.quote_evidence.trim() } : {}),
         created_coord: coord,
         resolved_at_coord: null

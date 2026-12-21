@@ -331,7 +331,9 @@ describe('Continuity Domain: contextBuilders and activeState', () => {
                     custodyFacts: [],
                     pinnedFlags: [],
                     settingCanon: [],
+                    characterCanon: [],
                     handoffBullets: ['Precomputed handoff marker'],
+                    effectiveStoryDay: 0,
                     seenStateIds: new Set<string>(),
                     seenCanonIds: new Set<string>()
                 }

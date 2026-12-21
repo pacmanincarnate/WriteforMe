@@ -6,11 +6,14 @@
 
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
+    addParentheticalAliases,
     commitSlotUpdate,
+    inferInitialPlaceParents,
     migrateLegacyStoryToUnifiedMemory,
     relinkWorldOnlyCanonEntries,
     resolveOrCreateEntity,
     sanitizeSelectedSlotKeys,
+    splitStatusQuoParagraphs,
     type LegacyMigratableStory
 } from '@/domain/memory';
 import { applySeriesAfterArc } from './seriesPipeline';
@@ -242,22 +245,9 @@ export async function finalizeInitStoryWorld(args: {
                         ? item.id.trim()
                         : `canon_init_${Date.now().toString(36)}_${idx}`;
                 const fullStatement = statement || topic;
-                const paragraphs =
-                    isStatusQuo && fullStatement.length > 900
-                        ? fullStatement
-                              .split(/\n\s*\n+/)
-                              .map((p) => p.trim())
-                              .filter(Boolean)
-                              .reduce<string[]>((acc, p) => {
-                                  if (acc.length > 0 && p.length < 80) {
-                                      acc[acc.length - 1] = `${acc[acc.length - 1]}\n\n${p}`;
-                                  } else {
-                                      acc.push(p);
-                                  }
-                                  return acc;
-                              }, [])
-                        : [fullStatement];
-                const chunks = paragraphs.length >= 2 ? paragraphs : [fullStatement];
+                const chunks = isStatusQuo
+                    ? splitStatusQuoParagraphs(fullStatement)
+                    : [fullStatement];
                 chunks.forEach((chunkStmt, chunkIdx) => {
                     const entry: CanonEntry = {
                         id: chunks.length > 1 ? `${baseId}_p${chunkIdx}` : baseId,
@@ -290,6 +280,7 @@ export async function finalizeInitStoryWorld(args: {
                 );
             }
             let seededPlaces = 0;
+            const seededPlaceIds: string[] = [];
             for (const placeName of (initialPlaces || []).slice(0, 6)) {
                 const cleanName = String(placeName || '').trim();
                 if (!cleanName) continue;
@@ -300,7 +291,10 @@ export async function finalizeInitStoryWorld(args: {
                     { createdThisScene: seededPlaces, maxCreations: 6 }
                 );
                 if (res.created) seededPlaces++;
+                if (res.id) seededPlaceIds.push(res.id);
             }
+            addParentheticalAliases(prevMem, seededPlaceIds);
+            inferInitialPlaceParents(prevMem, seededPlaceIds);
             relinkWorldOnlyCanonEntries(prevMem);
             return {
                 ...prev,

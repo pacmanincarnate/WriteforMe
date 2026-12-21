@@ -4,6 +4,7 @@
  * Compiles scrubbed subsections placed inside existing Tier 3 `<story_state>` and `<relevant_lore>`.
  */
 
+import { MEMORY_LIMITS } from '@/config/entityRegistry';
 import { scrubSecretFromText } from '@/domain/continuity';
 import {
     assembleContextPacket,
@@ -19,6 +20,7 @@ import {
     type ResolvedSceneEntities
 } from '@/domain/memory';
 import {
+    extractAutomaticFactCues,
     hybridSearchCanon,
     resolveFactRequests,
     runKeywordFallbackSweep,
@@ -36,6 +38,7 @@ export interface AssembledSceneMemory {
     pull: DeterministicPullResult;
     effectiveStoryDay: number;
     isContinuous: boolean;
+    injectedCanonIds: string[];
 }
 
 /** Ensures a read-only `UnifiedStoryMemory` snapshot without mutating unexpected legacy fixtures. */
@@ -91,7 +94,7 @@ export async function assembleSceneMemoryContext(args: {
         Boolean(scene.is_bridge_scene) && !rawTransitionText
             ? { ...parsedTransition, isContinuous: true }
             : parsedTransition;
-    const { effectiveStoryDay } = computeEffectiveStoryDay(
+    const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
         memory.world_clock?.story_day ?? 0,
         transition,
         scene.timeline_mode
@@ -106,6 +109,7 @@ export async function assembleSceneMemoryContext(args: {
         targetCoord,
         effectiveStoryDay,
         isContinuous: transition.isContinuous,
+        timelineMode,
         prevCoord,
         storyState: story as never,
         sceneTextBlob: collectBlueprintTextBlob(scene)
@@ -124,13 +128,13 @@ export async function assembleSceneMemoryContext(args: {
         }
     }
 
-    // Stage 3: Top-down blueprint `fact_requests` with Safe Miss Guard
-    const factRequests = asArray<FactRequest>(scene.fact_requests);
+    // Stage 3: Explicit blueprint `fact_requests` (with Safe Miss Guard) + silent hit-only auto cues
+    const explicitFactRequests = asArray<FactRequest>(scene.fact_requests);
     const stage3 =
-        factRequests.length > 0
+        explicitFactRequests.length > 0
             ? await resolveFactRequests({
                   storyId,
-                  requests: factRequests,
+                  requests: explicitFactRequests,
                   entries: memory.canon_entries,
                   entityMap: memory.entities,
                   embedder,
@@ -141,10 +145,39 @@ export async function assembleSceneMemoryContext(args: {
               })
             : { requestedHits: [] as CanonEntry[], verifyViaToolHints: [] as string[], unestablishedSafeToInvent: [] as string[] };
 
-    const afterStage3Seen = new Set<string>([
+    const seenAfterExplicit = new Set<string>([
         ...pull.seenCanonIds,
         ...stage3.requestedHits.map((c) => c.id)
     ]);
+    const remainingAutoBudget = Math.max(0, MEMORY_LIMITS.maxFactRequestsPerScene - explicitFactRequests.length);
+    if (remainingAutoBudget > 0) {
+        const seenCueQueries = new Set(explicitFactRequests.map((r) => String(r?.query || '').trim().toLowerCase()));
+        const autoCues = extractAutomaticFactCues(scene, memory.entities, remainingAutoBudget).filter(
+            (c) => !seenCueQueries.has(c.query.trim().toLowerCase())
+        );
+        if (autoCues.length > 0) {
+            // Auto-cues only surface actual canon hits; never emit speculative verify/invent hints.
+            const autoRes = await resolveFactRequests({
+                storyId,
+                requests: autoCues,
+                entries: memory.canon_entries,
+                entityMap: memory.entities,
+                embedder,
+                vectorStore,
+                targetCoord,
+                storyState: story as never,
+                excludeIds: seenAfterExplicit
+            });
+            for (const hit of autoRes.requestedHits) {
+                if (!seenAfterExplicit.has(hit.id)) {
+                    seenAfterExplicit.add(hit.id);
+                    stage3.requestedHits.push(hit);
+                }
+            }
+        }
+    }
+
+    const afterStage3Seen = seenAfterExplicit;
 
     // Stage 4: Strict deduplicated keyword/entity fallback sweep
     const beatText = [
@@ -168,7 +201,8 @@ export async function assembleSceneMemoryContext(args: {
         vectorStore,
         targetCoord,
         storyState: story as never,
-        excludeIds: afterStage3Seen
+        excludeIds: afterStage3Seen,
+        demoteStatusQuo: Boolean(asString(story.world_primer).trim() || pull.settingCanon.length > 0)
     });
 
     // Stage 5: Priority-ordered packing + secret scrubbing
@@ -188,7 +222,8 @@ export async function assembleSceneMemoryContext(args: {
         resolvedEntities,
         pull,
         effectiveStoryDay,
-        isContinuous: transition.isContinuous
+        isContinuous: transition.isContinuous,
+        injectedCanonIds: packet.includedCanonIds
     };
 }
 

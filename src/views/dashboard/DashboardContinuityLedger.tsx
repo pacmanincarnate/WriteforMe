@@ -8,18 +8,27 @@ import { FoldedSection, Edit3, Plus, Trash2 } from '@/components';
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { pronunciationSummary } from '@/domain/audio';
 import {
+    analyzeMemoryHealth,
     commitPinnedFlag,
+    formatStoryClockLabel,
     migrateLegacyStoryToUnifiedMemory,
     resolvePinnedFlag,
     type LegacyMigratableStory
 } from '@/domain/memory';
 import type { UnifiedStoryMemory } from '@/types';
+import { MemoryHealthStrip } from './MemoryHealthStrip';
 import { PronunciationList } from './PronunciationList';
 import type { DashboardViewProps } from './dashboardTypes';
 
 type DashboardContinuityLedgerProps = Pick<
     DashboardViewProps,
-    'story' | 'setStory' | 'openEditModal' | 'openFormModal' | 'requestConfirm' | 'showToast'
+    | 'story'
+    | 'setStory'
+    | 'openEditModal'
+    | 'openFormModal'
+    | 'requestConfirm'
+    | 'showToast'
+    | 'memoryHealthOptions'
 >;
 
 function cloneMemory(prev: Record<string, unknown>): UnifiedStoryMemory {
@@ -34,7 +43,8 @@ export function DashboardContinuityLedger({
     openEditModal,
     openFormModal,
     requestConfirm,
-    showToast
+    showToast,
+    memoryHealthOptions
 }: DashboardContinuityLedgerProps) {
     const rawMem = (story as { memory?: UnifiedStoryMemory }).memory;
     const mem: UnifiedStoryMemory =
@@ -46,9 +56,21 @@ export function DashboardContinuityLedger({
         (s) => s.valid_until_coord === null && !s.hidden_from_context
     );
     const activeFlags = mem.pinned_flags.filter((f) => f.resolved_at_coord === null);
-    const summary = `Day ${mem.world_clock?.story_day ?? 0} · ${activeFlags.length} pinned · ${activeSlots.length} state${
+    const healthReport = analyzeMemoryHealth(mem, memoryHealthOptions);
+    const warningCount = healthReport.issues.filter((i) => i.severity === 'warning').length;
+    const clockLabel = formatStoryClockLabel(mem.world_clock);
+    const currentDay = mem.world_clock?.story_day ?? 0;
+    const summary = `${clockLabel} · ${activeFlags.length} pinned · ${activeSlots.length} state${
         activeSlots.length === 1 ? '' : 's'
-    }`;
+    }${warningCount > 0 ? ` · ${warningCount} alert${warningCount === 1 ? '' : 's'}` : ''}`;
+
+    const handleUpdateMemory = (mutate: (next: UnifiedStoryMemory) => void) => {
+        setStory((prev) => {
+            const nextMem = cloneMemory(prev as Record<string, unknown>);
+            mutate(nextMem);
+            return { ...prev, memory: nextMem };
+        });
+    };
 
     const handleAddFlag = () => {
         openFormModal({
@@ -103,7 +125,7 @@ export function DashboardContinuityLedger({
             <FoldedSection title="World State & Pinned Flags" summary={summary}>
                 <div className="flex flex-wrap justify-between items-center gap-3">
                     <span className="text-xs font-mono text-ink-500">
-                        Story clock: Day {mem.world_clock?.story_day ?? 0}
+                        Story clock: {clockLabel}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
                         {activeFlags.length > 0 && (
@@ -123,6 +145,13 @@ export function DashboardContinuityLedger({
                         </button>
                     </div>
                 </div>
+
+                <MemoryHealthStrip
+                    memory={mem}
+                    healthOptions={memoryHealthOptions}
+                    onUpdateMemory={handleUpdateMemory}
+                    showToast={showToast}
+                />
 
                 {activeSlots.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-2">
@@ -159,6 +188,24 @@ export function DashboardContinuityLedger({
                                             <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-md font-mono border bg-gold-tint text-gold-ink border-gold-edge">
                                                 {entName}
                                             </span>
+                                            {flag.flag_kind && (
+                                                <span className="text-xs font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-edge-strong text-ink-600">
+                                                    {flag.flag_kind}
+                                                </span>
+                                            )}
+                                            {typeof flag.due_day === 'number' && (
+                                                <span
+                                                    className={`text-xs font-mono px-1.5 py-0.5 rounded border ${
+                                                        flag.due_day < currentDay
+                                                            ? 'bg-blush-tint border-blush-edge text-blush-700 font-bold'
+                                                            : 'bg-surface border-edge-strong text-ink-500'
+                                                    }`}
+                                                >
+                                                    {flag.due_day < currentDay
+                                                        ? `overdue (due Day ${flag.due_day})`
+                                                        : `due Day ${flag.due_day}`}
+                                                </span>
+                                            )}
                                             {flag.created_coord && flag.created_coord !== '0.0' && (
                                                 <span className="text-xs font-mono text-ink-400">
                                                     (Scene {flag.created_coord})

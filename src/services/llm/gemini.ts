@@ -50,7 +50,7 @@ export async function callGemini(
 
         const hasTools = Boolean(options.tools && Array.isArray(options.tools) && options.tools.length > 0);
         const generationConfig: Record<string, unknown> = {
-            temperature: 0.8,
+            temperature: options.temperature !== undefined ? options.temperature : 0.8,
             ...(isJson && !hasTools ? { responseMimeType: 'application/json' } : {})
         };
 

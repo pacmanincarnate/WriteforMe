@@ -53,6 +53,7 @@ export async function commitAndArchiveSceneProse(args: {
     rawDraft: string;
     targetSceneWords: number;
     sceneTarget: SceneWordTarget;
+    injectedCanonIds?: string[];
     proseMetrics: ProseQualityAnalysis;
     performanceSheet: PerformanceSheet | null;
 }): Promise<PipelineStory> {
@@ -70,6 +71,7 @@ export async function commitAndArchiveSceneProse(args: {
         rawDraft,
         targetSceneWords,
         sceneTarget,
+        injectedCanonIds,
         proseMetrics,
         performanceSheet
     } = args;
@@ -87,6 +89,9 @@ export async function commitAndArchiveSceneProse(args: {
     };
     if (rawDraft && rawDraft !== finalProseText) {
         proseEntry.draft = rawDraft;
+    }
+    if (Array.isArray(injectedCanonIds) && injectedCanonIds.length > 0) {
+        proseEntry.memory_canon_ids = injectedCanonIds;
     }
 
     const currentSeqNumForVault = Number(sequenceData?.number || seq + 1 || 1);

@@ -84,6 +84,7 @@ export interface DispatchRequestParametersInput {
     cliBridgeUrl: (provider: CliBridgeProviderId) => string;
     koboldUrl?: string;
     basaltUrl?: string;
+    temperature?: number;
 }
 
 export function buildDispatchRequestParameters(input: DispatchRequestParametersInput): Record<string, unknown> {
@@ -100,7 +101,8 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         thinkingConfig,
         cliBridgeUrl,
         koboldUrl,
-        basaltUrl
+        basaltUrl,
+        temperature: explicitTemperature
     } = input;
 
     const requestParameters: Record<string, unknown> = {
@@ -111,13 +113,15 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         isJson,
         maxTokens: agentMaxTokens,
         temperature:
-            targetProvider === 'gemini'
-                ? 0.8
-                : targetProvider === 'openrouter'
-                  ? 0.85
-                  : targetProvider === 'koboldcpp'
-                    ? koboldSamplerSettings.temperature
-                    : 0.8,
+            explicitTemperature !== undefined
+                ? explicitTemperature
+                : targetProvider === 'gemini'
+                  ? 0.8
+                  : targetProvider === 'openrouter'
+                    ? 0.85
+                    : targetProvider === 'koboldcpp'
+                      ? koboldSamplerSettings.temperature
+                      : 0.8,
         ...(targetProvider === 'koboldcpp' ? { sampler: koboldSamplerSettings } : {}),
         timeoutSeconds:
             isLocalProvider(targetProvider) ? 15 * 60 : apiTimeoutSec,
