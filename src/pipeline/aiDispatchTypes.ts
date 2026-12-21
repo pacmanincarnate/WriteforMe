@@ -5,7 +5,7 @@
  */
 
 import { LOG_AND_PROMPT_LIMITS } from '@/config';
-import type { ProviderModelSettings, ThinkingBudgetSettings } from '@/services/llm';
+import type { LlmChatMessage, ProviderModelSettings, ThinkingBudgetSettings } from '@/services/llm';
 import type { PromptLogEntry } from '@/types';
 
 export const PROMPT_LOG_CAP = LOG_AND_PROMPT_LIMITS.promptLogCap;
@@ -40,4 +40,8 @@ export interface AiDispatchRequest {
     isJson?: boolean;
     logName?: string;
     modelRoleOrSize?: string;
+    /** Optional explicit sampling temperature override (used for deterministic extraction). */
+    temperature?: number;
+    /** Optional multi-turn conversation messages so local servers reuse KV prefixes across turns. */
+    messages?: LlmChatMessage[];
 }

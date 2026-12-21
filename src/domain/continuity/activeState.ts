@@ -13,6 +13,7 @@ import type { ContinuityStoryState } from './ledgerTypes';
 import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
+    formatBudgetedPhysicalStateLines,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
@@ -264,14 +265,15 @@ export function compileActiveState(
     const pull = (() => {
         if (scopeOpts.precomputedPull) return scopeOpts.precomputedPull;
         const parsedTrans = parseTransition(extractSceneTransitionText(scene));
-        const { effectiveStoryDay } = computeEffectiveStoryDay(
+        const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
             memory.world_clock?.story_day ?? 0,
             parsedTrans,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
+        const resolverCast = castPool.length > 0 ? castPool : resolvedActiveCast;
         const prevScene = scopeOpts.previousScene || null;
         const prevResolved = prevScene
-            ? resolveBlueprintEntities(memory, castPool, prevScene as never)
+            ? resolveBlueprintEntities(memory, resolverCast, prevScene as never)
             : null;
         const derivedPrevCoord =
             scopeOpts.prevCoord ??
@@ -280,7 +282,7 @@ export function compileActiveState(
                 : null);
         const resolvedEntities = resolveBlueprintEntities(
             memory,
-            castPool,
+            resolverCast,
             scene as never,
             prevResolved?.settingId
         );
@@ -288,28 +290,18 @@ export function compileActiveState(
             targetCoord: sceneCoord,
             effectiveStoryDay,
             isContinuous: parsedTrans.isContinuous,
+            timelineMode,
             prevCoord: derivedPrevCoord,
             storyState
         });
     })();
-    const physicalLines: string[] = [];
-    if (pull.handoffBullets.length > 0) {
-        physicalLines.push(...pull.handoffBullets.map((b) => `- [Handoff] ${maskSecretText(b)}`));
-    }
-    for (const slot of pull.stateFacts) {
-        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
-        const note = slot.detail_note ? ` (${maskSecretText(slot.detail_note)})` : '';
-        physicalLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${note}`);
-    }
-    for (const { object, holderName } of pull.custodyFacts) {
-        physicalLines.push(`- ${object.canonical_name}: held/located at ${holderName}`);
-    }
-    for (const flag of pull.pinnedFlags) {
-        const entName = memory.entities[flag.entity_id]?.canonical_name || flag.entity_id;
-        physicalLines.push(`- ${entName}: ${maskSecretText(flag.statement)}`);
-    }
+    const formattedPhysical = formatBudgetedPhysicalStateLines(memory, pull, {
+        maskText: maskSecretText
+    });
     const continuityLedgerText =
-        physicalLines.length > 0 ? physicalLines.join('\n') : 'No active continuity items.';
+        formattedPhysical.allLines.length > 0
+            ? formattedPhysical.allLines.join('\n')
+            : 'No active continuity items.';
     const continuityLedgerSnippet = `<story_state>\n${continuityLedgerText}\n</story_state>\n`;
 
     let epistemicProjectionSnippet = '';

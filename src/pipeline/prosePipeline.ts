@@ -278,6 +278,7 @@ export async function writeSceneProse(
             rawDraft: draftRes.rawDraft,
             targetSceneWords: draftCtx.targetSceneWords,
             sceneTarget: draftCtx.sceneTarget,
+            injectedCanonIds: draftCtx.injectedCanonIds,
             proseMetrics: audioMetricsRes.proseMetrics,
             performanceSheet: audioMetricsRes.performanceSheet
         });

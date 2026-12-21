@@ -15,7 +15,7 @@ import {
 import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore } from '@/services/storage';
 import type { CastMember, UnifiedStoryMemory } from '@/types';
-import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import { linkTextToEntityIds, splitStatusQuoParagraphs } from '@/domain/memory';
 import {
     asArray,
     asOptionalRecord,
@@ -172,32 +172,52 @@ export async function generateActsAndSequences(
             canon_entries: [...getStoryMemoryForRead(ctx.getStory() || storyToUse).canon_entries]
         };
         if (statusQuoText) {
-            const sqIdx = updatedMemory.canon_entries.findIndex(
-                (c) =>
-                    c.authority === 'user_canon' &&
-                    (c.topic === 'Status Quo Setting' || c.topic === 'World Bible Setting')
-            );
-            const sqEntry = {
-                id: sqIdx >= 0 ? updatedMemory.canon_entries[sqIdx].id : 'canon_status_quo',
-                topic: 'Status Quo Setting',
-                statement: statusQuoText,
-                entity_ids: [WORLD_SINGLETON_ID],
-                category: 'world_rule',
-                scope: 'global' as const,
-                authority: 'user_canon' as const,
-                salience: 0.95,
-                created_coord: '0.0',
-                valid_from_coord: '0.0',
-                status: 'active' as const
-            };
-            if (sqIdx >= 0) updatedMemory.canon_entries[sqIdx] = sqEntry;
-            else updatedMemory.canon_entries.unshift(sqEntry);
+            const isSqEntry = (c: UnifiedStoryMemory['canon_entries'][number]) =>
+                c.authority === 'user_canon' &&
+                (c.topic === 'Status Quo Setting' || c.topic === 'World Bible Setting');
+            const existingSq = updatedMemory.canon_entries.filter(isSqEntry);
+            const normText = (s: string) => s.replace(/\s+/g, ' ').trim();
+            const joinedExisting = existingSq.map((c) => c.statement).join('\n\n');
+            const alreadyMatches =
+                existingSq.length > 0 && normText(joinedExisting) === normText(statusQuoText);
+
+            const entriesToSync = alreadyMatches
+                ? existingSq
+                : (() => {
+                      const chunks = splitStatusQuoParagraphs(statusQuoText);
+                      const baseId = existingSq[0]?.id
+                          ? existingSq[0].id.replace(/_p\d+$/, '')
+                          : 'canon_status_quo';
+                      const rebuilt = chunks.map((chunkStmt, chunkIdx) => ({
+                          id: chunks.length > 1 ? `${baseId}_p${chunkIdx}` : baseId,
+                          topic: 'Status Quo Setting',
+                          statement: chunkStmt,
+                          entity_ids: linkTextToEntityIds(
+                              updatedMemory,
+                              `Status Quo Setting ${chunkStmt}`
+                          ),
+                          category: 'world_rule',
+                          scope: 'global' as const,
+                          authority: 'user_canon' as const,
+                          salience: 0.95,
+                          created_coord: '0.0',
+                          valid_from_coord: '0.0',
+                          parent_canon_id: null,
+                          status: 'active' as const
+                      }));
+                      const firstIdx = updatedMemory.canon_entries.findIndex(isSqEntry);
+                      const withoutOld = updatedMemory.canon_entries.filter((c) => !isSqEntry(c));
+                      const insertAt = firstIdx >= 0 ? Math.min(firstIdx, withoutOld.length) : 0;
+                      withoutOld.splice(insertAt, 0, ...rebuilt);
+                      updatedMemory.canon_entries = withoutOld;
+                      return rebuilt;
+                  })();
 
             try {
                 ctx.setRagStatus('indexing_batch');
                 await syncCanonEmbeddings(
                     asString(storyToUse.id),
-                    [sqEntry],
+                    entriesToSync,
                     updatedMemory.entities,
                     ctx.getEmbeddingService?.() ?? null,
                     ctx.getVectorStore?.() ?? null

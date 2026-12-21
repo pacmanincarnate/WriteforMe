@@ -13,6 +13,7 @@ import type { NarrativeModeDefinition } from '@/config';
 import type { PipelineLogMeta } from '@/stores';
 import type {
     EffectiveModelConfig,
+    LlmChatMessage,
     ProviderModelSettings
 } from '@/services/llm';
 import type {
@@ -24,12 +25,18 @@ import type { DirectivePlan } from '@/domain/story';
 export type PipelineStory = Record<string, unknown>;
 export type PipelineRecord = Record<string, unknown>;
 
+export interface CallAiExtraOptions {
+    temperature?: number;
+    messages?: LlmChatMessage[];
+}
+
 export type CallAiFn = (
     prompt: string,
     systemPrompt: string,
     isJson?: boolean,
     logName?: string,
-    modelRoleOrSize?: string
+    modelRoleOrSize?: string,
+    extraOptions?: CallAiExtraOptions
 ) => Promise<string>;
 
 export type StoryUpdater =

@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { API_TIMEOUT_BOUNDS, DEFAULT_API_TIMEOUT_SEC } from '@/config';
+import { hasMissingCloudEmbeddingKey } from '@/domain/memory';
 import type { SettingsModelsTabProps } from './settingsTypes';
 import { SettingsModelsImageGen } from './SettingsModelsImageGen';
 import { SettingsModelsOtherApiKeys } from './SettingsModelsOtherApiKeys';
@@ -170,6 +171,11 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
     const devBridge = cliBridgeFor(devProvider);
     const revBridge = cliBridgeFor(effRevProv);
     const prsBridge = cliBridgeFor(effPrsProv);
+    const hasMissingEmbeddingKey = hasMissingCloudEmbeddingKey(embeddingProvider, {
+        apiKey,
+        openRouterKey,
+        nanoGptKey
+    });
 
     return (
         <div className="bg-surface p-6 md:p-8 rounded-2xl border border-edge space-y-6 shadow-sm animate-fade-in">
@@ -307,6 +313,7 @@ export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
                 handleCatalogRefresh={handleCatalogRefresh}
                 embeddingProvider={embeddingProvider}
                 setEmbeddingProvider={setEmbeddingProvider}
+                hasMissingEmbeddingKey={hasMissingEmbeddingKey}
                 getEffectiveModelConfig={getEffectiveModelConfig}
                 effRevProv={effRevProv}
                 effPrsProv={effPrsProv}

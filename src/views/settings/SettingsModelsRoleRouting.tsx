@@ -3,7 +3,7 @@
  * Step 3: review/prose role routing and embedding service configuration.
  */
 
-import { ChevronDown, RotateCcw, UniversalModelSearch } from '@/components';
+import { AlertTriangle, ChevronDown, RotateCcw, UniversalModelSearch } from '@/components';
 import { useLocalEmbeddingAvailable } from '@/hooks';
 import { isCliBridgeProvider } from '@/types';
 import type { SettingsCliBridge, SettingsModelsTabProps } from './settingsTypes';
@@ -52,6 +52,7 @@ type SettingsModelsRoleRoutingProps = Pick<
     effPrsProv: string;
     revBridge: SettingsCliBridge;
     prsBridge: SettingsCliBridge;
+    hasMissingEmbeddingKey?: boolean;
 };
 
 export function SettingsModelsRoleRouting({
@@ -93,6 +94,7 @@ export function SettingsModelsRoleRouting({
     effPrsProv,
     revBridge,
     prsBridge,
+    hasMissingEmbeddingKey = false,
 }: SettingsModelsRoleRoutingProps) {
     const builtInEmbedding = useLocalEmbeddingAvailable();
     const revConfig = getEffectiveModelConfig('review');
@@ -111,10 +113,15 @@ export function SettingsModelsRoleRouting({
                     className="w-full p-4 rounded-xl border border-edge-strong bg-inset hover:bg-wash transition-colors flex items-center justify-between text-left cursor-pointer group"
                 >
                     <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">
                                 Advanced: Multi-Model Pipeline Routing
                             </span>
+                            {hasMissingEmbeddingKey && (
+                                <span className="text-[0.6875rem] font-mono font-bold px-2 py-0.5 rounded-md border bg-gold-tint border-gold-edge text-gold-ink inline-flex items-center gap-1">
+                                    <AlertTriangle size={11} /> Embeddings inactive
+                                </span>
+                            )}
                         </div>
                         <p className="text-xs text-ink-500 mt-1">
                             Assign specialized models for Review, Prose, and RAG Embeddings. By default, all stages
@@ -354,6 +361,28 @@ export function SettingsModelsRoleRouting({
                                 options={[...(builtInEmbedding ? [BUILT_IN_EMBEDDING_TAB] : []), ...EMBEDDING_PROVIDER_TABS]}
                                 onChange={setEmbeddingProvider}
                             />
+                            {hasMissingEmbeddingKey && (
+                                <div
+                                    role="alert"
+                                    className="rounded-xl border border-gold-edge bg-gold-tint p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gold-ink"
+                                >
+                                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                                        <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                                        <p className="leading-snug">
+                                            No API key is set for <span className="font-mono font-bold">{embeddingProvider}</span> embeddings. Dense dedup and hybrid canon search are inactive until you add a key or switch providers.
+                                        </p>
+                                    </div>
+                                    {builtInEmbedding && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setEmbeddingProvider(BUILT_IN_EMBEDDING_TAB.id)}
+                                            className="text-xs font-bold px-3 py-1.5 rounded-lg bg-surface hover:bg-lift border border-gold-edge text-gold-ink cursor-pointer shrink-0 transition-colors"
+                                        >
+                                            Switch to Built-in
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                             {embeddingProvider === BUILT_IN_EMBEDDING_TAB.id && builtInEmbedding ? (
                                 <SettingsLocalEmbedding koboldUrl={koboldUrl} />
                             ) : (

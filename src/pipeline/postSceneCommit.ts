@@ -22,7 +22,6 @@ import {
     syncWorldUpdateCast,
     syncWorldUpdateCharacterStates,
     syncWorldUpdateRelationships,
-    textTellsSecret,
     upsertSceneMemoryDelta,
     type ContinuityStoryState,
     type EpistemicCallAIFn,
@@ -31,21 +30,20 @@ import {
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import {
     cloneUnifiedMemory,
-    commitCustodyTransfer,
-    commitPinnedFlag,
     commitSlotUpdate,
     compactMemoryHistory,
     computeEffectiveStoryDay,
     ensureCharacterRefEntity,
     extractSceneTransitionText,
     getStoryDayAtCoord,
+    isAcceptableEntityAlias,
     migrateLegacyStoryToUnifiedMemory,
     nextSeasonForDayDelta,
     parseTransition,
     resolveBlueprintEntities,
     resolveOrCreateEntity,
-    resolvePinnedFlag,
     rollbackMemoryForSingleScene,
+    validateTransitionClock,
     type LegacyMigratableStory
 } from '@/domain/memory';
 import { applyLongformSceneReport } from '@/domain/serial';
@@ -71,11 +69,13 @@ import {
     type PostSceneWorldPayload
 } from './postSceneExtraction';
 import {
-    canAcceptPinnedFlag,
-    isRedundantBaselineSlotUpdate,
+    applyAliasAdditions,
+    commitPinnedFlagsFromWorld,
+    commitSlotsAndCustody,
     reconcileInjuryStateSlots,
     synthesizeFallbackStoryEvents
 } from './postSceneReconcile';
+import { updateCanonUsageFeedback } from './postSceneVerify';
 import { unrevealedSecretsAt } from './proseCastSanitization';
 
 function sceneRecallMeta(scene: Record<string, unknown>): { characters?: string[]; place?: string } {
@@ -131,13 +131,22 @@ export async function runPostSceneMemoryUpdate(
             : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
         const diagnostics: string[] = [];
 
-        const transition = parseTransition(extractSceneTransitionText(scene));
+        const transitionText = extractSceneTransitionText(scene);
+        const transition = parseTransition(transitionText);
         const baseStoryDay = getStoryDayAtCoord(workingMemory, sceneCoord, storyState as ContinuityStoryState);
         const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
             baseStoryDay,
             transition,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
+        const clockCheck = validateTransitionClock({
+            prevClock: { ...workingMemory.world_clock, story_day: baseStoryDay },
+            nextDay: effectiveStoryDay,
+            transitionText,
+            settingText: asString(scene.setting || scene.location),
+            timelineMode
+        });
+        if (!clockCheck.ok && clockCheck.warning) diagnostics.push(clockCheck.warning);
         const resolvedBefore = resolveBlueprintEntities(workingMemory, castList, scene as never);
 
         const extracted = await extractPostSceneMemoryDeltas({
@@ -227,13 +236,18 @@ export async function runPostSceneMemoryUpdate(
         for (const cand of asArray<NonNullable<PostSceneWorldPayload['entity_creations']>[number]>(world?.entity_creations)) {
             const prim = cand.primitive;
             if (!prim || !cand.canonical_name) continue;
+            const filteredAliases = asArray<string>(cand.aliases).filter((al) => {
+                if (isAcceptableEntityAlias(al, cand.canonical_name!)) return true;
+                diagnostics.push(`Skipped low-signal alias "${String(al)}" on entity "${cand.canonical_name}".`);
+                return false;
+            });
             const res = resolveOrCreateEntity(
                 workingMemory,
                 {
                     primitive: prim,
                     subtype: cand.subtype,
                     canonical_name: cand.canonical_name,
-                    aliases: cand.aliases,
+                    aliases: filteredAliases,
                     parent_place_id: resolvePlaceEntityRef(workingMemory, cand.parent_place_id, tempIdMap, diagnostics, `entity "${cand.canonical_name}"`),
                     connects_place_ids: cand.connects_place_ids
                         ? cand.connects_place_ids
@@ -248,89 +262,40 @@ export async function runPostSceneMemoryUpdate(
             if (res.created) createdThisScene++;
             if (cand.temp_id && res.id) tempIdMap.set(cand.temp_id, res.id);
         }
-        for (const al of asArray<NonNullable<PostSceneWorldPayload['alias_additions']>[number]>(world?.alias_additions)) {
-            const eid = resolveEntityRef(workingMemory, al.entity_id, tempIdMap);
-            const cleanAlias = asString(al.alias).trim();
-            const ent = eid ? workingMemory.entities[eid] : undefined;
-            if (ent && cleanAlias && ent.canonical_name.toLowerCase() !== cleanAlias.toLowerCase() && !ent.aliases.some((a) => a.toLowerCase() === cleanAlias.toLowerCase())) {
-                ent.aliases.push(cleanAlias);
-                if (!Array.isArray(workingMemory.alias_records)) workingMemory.alias_records = [];
-                workingMemory.alias_records.push({
-                    id: `alias_${Date.now().toString(36)}_${workingMemory.alias_records.length}`,
-                    entity_id: ent.id,
-                    alias: cleanAlias,
-                    created_coord: sceneCoord
-                });
-            }
-        }
+        applyAliasAdditions(
+            workingMemory,
+            asArray<NonNullable<PostSceneWorldPayload['alias_additions']>[number]>(world?.alias_additions),
+            (rawId) => resolveEntityRef(workingMemory, rawId, tempIdMap),
+            sceneCoord,
+            diagnostics
+        );
 
         // Step 3: Commit state slots, custody transfers, pinned flags, handoff, and clock
-        let seasonUpdatedByCall2 = false;
-        for (const su of asArray<NonNullable<PostSceneWorldPayload['slot_updates']>[number]>(world?.slot_updates)) {
-            const eid = resolveEntityRef(workingMemory, su.entity_id, tempIdMap);
-            if (!eid || !su.slot_key || !su.value) {
-                diagnostics.push(`Skipped slot_update (unresolved entity/field): ${String(su.entity_id)}.${String(su.slot_key)}=${String(su.value)}`);
-                continue;
-            }
-            if (isRedundantBaselineSlotUpdate(workingMemory, eid, su.slot_key, su.value)) {
-                diagnostics.push(`Skipped baseline default slot_update (${eid}.${su.slot_key}=${su.value}).`);
-                continue;
-            }
-            const committed = commitSlotUpdate(
-                workingMemory,
-                { entity_id: eid, slot_key: su.slot_key, value: su.value, detail_note: su.detail_note, quote_evidence: su.quote_evidence },
-                sceneCoord,
-                effectiveStoryDay
-            );
-            if (!committed) {
-                diagnostics.push(`Rejected slot_update (${eid}.${su.slot_key}=${su.value}): invalid key, subtype, or enum.`);
-            } else if (eid === WORLD_SINGLETON_ID && committed.slot_key === 'season') {
-                seasonUpdatedByCall2 = true;
-            }
-        }
-        for (const tr of asArray<NonNullable<PostSceneWorldPayload['custody_transfers']>[number]>(world?.custody_transfers)) {
-            const oid = resolveEntityRef(workingMemory, tr.object_id, tempIdMap);
-            const hid = resolveEntityRef(workingMemory, tr.to_holder_id, tempIdMap);
-            if (!oid || !hid) {
-                diagnostics.push(`Skipped custody_transfer (unresolved): ${String(tr.object_id)} -> ${String(tr.to_holder_id)}`);
-                continue;
-            }
-            const res = commitCustodyTransfer(
-                workingMemory,
-                { object_id: oid, to_holder_id: hid, quote_evidence: tr.quote_evidence },
-                sceneCoord
-            );
-            if (!res.ok && res.reason) diagnostics.push(res.reason);
-        }
+        const { seasonUpdatedByCall2 } = commitSlotsAndCustody({
+            memory: workingMemory,
+            world,
+            resolveEntity: (rawId) => resolveEntityRef(workingMemory, rawId, tempIdMap),
+            sceneCoord,
+            effectiveStoryDay,
+            proseText: effectiveProseText,
+            diagnostics
+        });
         if (timelineMode === 'linear' && !seasonUpdatedByCall2 && transition.dayDelta >= 90) {
             const seasonHead = workingMemory.active_heads[`${WORLD_SINGLETON_ID}::season`];
             const curSeason = seasonHead ? workingMemory.state_slots.find((s) => s.id === seasonHead)?.value : undefined;
             const advanced = nextSeasonForDayDelta(curSeason, transition.dayDelta);
             if (advanced) commitSlotUpdate(workingMemory, { entity_id: WORLD_SINGLETON_ID, slot_key: 'season', value: advanced }, sceneCoord, effectiveStoryDay);
         }
-        let acceptedFlagsThisScene = 0;
-        for (const pf of asArray<NonNullable<PostSceneWorldPayload['pinned_flag_creations']>[number]>(world?.pinned_flag_creations)) {
-            const statement = asString(pf.statement).trim();
-            if (!statement) continue;
-            if (unrevealed.some((sec) => sec.truth && textTellsSecret(statement, sec.truth, castNames))) continue;
-            const rawFlagOrEntity = asString(pf.entity_id).trim();
-            const targetFlag = rawFlagOrEntity ? workingMemory.pinned_flags.find((f) => f.id === rawFlagOrEntity) : undefined;
-            const gate = canAcceptPinnedFlag(workingMemory, statement, acceptedFlagsThisScene, targetFlag?.id);
-            if (!gate.ok) {
-                if (gate.reason) diagnostics.push(gate.reason);
-                continue;
-            }
-            const eid = targetFlag ? targetFlag.entity_id : resolveEntityRef(workingMemory, pf.entity_id, tempIdMap) || WORLD_SINGLETON_ID;
-            const committed = commitPinnedFlag(workingMemory, { entity_id: eid, statement, quote_evidence: pf.quote_evidence }, sceneCoord);
-            if (committed) acceptedFlagsThisScene++;
-            if (targetFlag && targetFlag.resolved_at_coord === null && committed && committed.id !== targetFlag.id) {
-                resolvePinnedFlag(workingMemory, targetFlag.id, sceneCoord);
-                diagnostics.push(`Superseded pinned_flag ${targetFlag.id} via entity_id reference.`);
-            }
-        }
-        for (const flagId of asArray<string>(world?.resolved_pinned_flag_ids)) {
-            if (flagId) resolvePinnedFlag(workingMemory, flagId, sceneCoord);
-        }
+        commitPinnedFlagsFromWorld({
+            memory: workingMemory,
+            world,
+            resolveEntity: (rawId) => resolveEntityRef(workingMemory, rawId, tempIdMap),
+            sceneCoord,
+            unrevealedSecrets: unrevealed,
+            castNames,
+            proseText: effectiveProseText,
+            diagnostics
+        });
         const handoffBullets = asArray<string>(world?.continuity_handoff)
             .map((b) => String(b || '').trim())
             .filter(Boolean)
@@ -339,17 +304,28 @@ export async function runPostSceneMemoryUpdate(
             workingMemory.scene_handoffs.push({
                 coord: sceneCoord,
                 bullets: handoffBullets,
-                story_day: effectiveStoryDay
+                story_day: effectiveStoryDay,
+                ...(clockCheck.effectiveWeekday !== null ? { weekday: clockCheck.effectiveWeekday } : {}),
+                ...(clockCheck.effectiveTimeOfDay !== null ? { time_of_day: clockCheck.effectiveTimeOfDay } : {})
             });
         }
         if (
             timelineMode === 'linear' &&
             compareSceneCoordinates(sceneCoord, workingMemory.world_clock?.last_coord || '0.0', workingStory as ContinuityStoryState) >= 0
         ) {
-            workingMemory.world_clock = { story_day: effectiveStoryDay, last_coord: sceneCoord };
+            workingMemory.world_clock = {
+                story_day: effectiveStoryDay,
+                last_coord: sceneCoord,
+                ...(clockCheck.effectiveWeekday !== null ? { weekday: clockCheck.effectiveWeekday } : {}),
+                ...(clockCheck.effectiveTimeOfDay !== null ? { time_of_day: clockCheck.effectiveTimeOfDay } : {})
+            };
         }
 
-        // Step 4: Autonomous Canon Conflict Gate
+        // Step 4: Autonomous Canon Conflict Gate + usage feedback for injected canon
+        const injectedCanonIds = asStringArray(asOptionalRecord(proseMap[sId])?.memory_canon_ids);
+        if (injectedCanonIds.length > 0) {
+            updateCanonUsageFeedback(workingMemory, injectedCanonIds, effectiveProseText, sceneCoord);
+        }
         const emergentCanon = asArray<NonNullable<PostSceneWorldPayload['emergent_canon']>[number]>(world?.emergent_canon);
         if (emergentCanon.length > 0) {
             await applyCanonConflictGate({
@@ -361,6 +337,7 @@ export async function runPostSceneMemoryUpdate(
                 sceneCoord,
                 unrevealedSecrets: unrevealed,
                 castNames,
+                proseText: effectiveProseText,
                 diagnostics
             });
         }

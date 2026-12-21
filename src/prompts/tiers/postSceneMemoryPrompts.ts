@@ -114,6 +114,7 @@ Extract strictly enduring or scene-transition-critical physical facts from <scen
 Read from the frozen context prefix above:
 - <scene_coord>: current scene coordinate.
 - <known_entities>: tracked places, connectors, objects, groups, and character refs (with IDs, subtypes, and attachments).
+- <previous_scene_handoff>: prior scene's closing physical snapshot (when available) to track changes cleanly without re-creating unchanged state.
 - <active_state_slots>: currently open non-default state slots.
 - <active_pinned_flags>: currently open obligations, deadlines, and constraints (with flag_* IDs).
 - <existing_canon>: active worldbuilding canon to deduplicate against.
@@ -163,12 +164,14 @@ Read from the frozen context prefix above:
   "pinned_flag_creations": [
     {
       "entity_id": "Existing entity ID, temp_id, or world_main (never a flag_* ID; put replaced flag IDs in resolved_pinned_flag_ids)",
+      "flag_kind": "obligation | deadline | hazard | promise",
+      "due_day": null,
       "statement": "Unresolved external obligation, promise, scheduled arrival/deadline, threat, or persistent structural hazard",
       "quote_evidence": "Short verbatim phrase from <scene_text>"
     }
   ],
   "resolved_pinned_flag_ids": [
-    "Exact flag_* ID from <active_pinned_flags> explicitly fulfilled, broken, superseded, or ended on-page"
+    "Exact flag_* ID from <active_pinned_flags> fulfilled, broken, superseded, ended on-page, or whose scheduled window/deadline has already passed"
   ],
   "emergent_canon": [
     {
@@ -187,8 +190,8 @@ Read from the frozen context prefix above:
 <precision_rules>
 - Entities (cap 4): Create genuinely reusable places (including the scene's primary recurring location if absent from <known_entities>), connectors, groups, vehicles, and clue- or custody-critical objects; leave disposable single-scene consumables (takeout cartons, drinks, towels, cords) in "continuity_handoff" unless they carry evidence value or change custody across scenes.
 - Custody: Emit "custody_transfers" both when an already-tracked object is picked up/handed off AND when it is set down, stowed, or left behind at a place or inside a container. Assign "parent_place_id" strictly to place_* entities.
-- State slots: Emit only meaningful changes matching <active_registry> verbatim (including [only: ...] subtype locks), checking "lock_state" whenever doors/deadbolts lock or open and "comms_status" whenever live recordings, monitoring, or outages alter communications. Leave baseline defaults (normal, intact, untracked, healthy, none, safe) unemitted unless reverting an active slot shown in <active_state_slots>.
-- Pinned flags (cap 2): Reserve "pinned_flag_creations" strictly for unresolved external obligations, promises, deadlines, scheduled arrivals, threats, or persistent structural hazards. Route door open/closed posture, furniture/room blocking, active phone calls, and ringing phones into "continuity_handoff" or "slot_updates" instead. To refine an existing flag, list its old ID in "resolved_pinned_flag_ids" and emit the updated statement under the target entity_id.
+- State slots & universal delta checklist: Emit only meaningful changes matching <active_registry> verbatim (including [only: ...] subtype locks). Compare <scene_text> against <previous_scene_handoff> and check every dimension: (a) doors/portals/routes locking, sealing, opening, or blocking; (b) comms, live recording, monitoring, or power status changes; (c) charge, fuel, ammo, or supply depletion/recharging; (d) tracked objects picked up, handed over, placed at a destination location, stowed, or lost (record destination holder, never origin store or consumed sub-part); (e) characters leaving the region, traveling, detained, unconscious, injured, or deceased. Leave baseline defaults (normal, intact, untracked, healthy, none, safe) unemitted unless reverting an active slot shown in <active_state_slots>.
+- Pinned flags (cap 2): Reserve "pinned_flag_creations" strictly for unresolved external obligations, promises, deadlines, scheduled arrivals, threats, or persistent structural hazards. Classify each with "flag_kind" ("deadline", "hazard", "promise", or "obligation") and optional integer "due_day" when a deadline day is clear. Anchor physical hazards to their place_*, conn_*, or obj_* entity (not a character). Route door open/closed posture, furniture/room blocking, active phone calls, and ringing phones into "continuity_handoff" or "slot_updates" instead. Do NOT duplicate an already-open obligation/demand in <active_pinned_flags>; to refine an existing flag, list its old ID in "resolved_pinned_flag_ids" and emit the updated statement under the target entity_id. Also include in "resolved_pinned_flag_ids" any flag whose deadline or time window has clearly passed or been rendered moot by scene progression (e.g., a call requested before departure once the trip is over, or a pickup time from an earlier day).
 - Character slots: For char_* entities, emit only objective physical slots defined in <active_registry> (such as injury_severity or away_status) and custody changes via attached_to or custody_transfers.
 - Emergent canon (ZERO DEMAND BIAS): Returning "emergent_canon": [] is expected and preferred for most scenes. Reserve this bucket strictly for enduring world rules, institutional policies, geography, and historical origins (with "chronology" only on category "history" items stating a date or years-ago offset). Route live/temporary states (open phone lines, current weather, tonight's guests), single-scene dialogue remarks, and minor household quirks into "continuity_handoff" or "pinned_flag_creations" instead.
 </precision_rules>`,

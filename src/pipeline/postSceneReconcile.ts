@@ -4,14 +4,29 @@
  * conservative acute-injury slot reconciliation and fallback `story_events` synthesis.
  */
 
-import { MEMORY_LIMITS } from '@/config/entityRegistry';
-import { commitSlotUpdate, ensureCharacterRefEntity, resolveSlotSpec } from '@/domain/memory';
+import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import {
+    commitCustodyTransfer,
+    commitPinnedFlag,
+    commitSlotUpdate,
+    ensureCharacterRefEntity,
+    isAcceptableEntityAlias,
+    resolvePinnedFlag,
+    resolveSlotSpec
+} from '@/domain/memory';
+import { textTellsSecret } from '@/domain/continuity';
 import type { ActiveCastMember } from '@/domain/story';
 import type { UnifiedStoryMemory } from '@/types';
-import type { PostSceneNarrativePayload } from './postSceneExtraction';
+import type { PostSceneNarrativePayload, PostSceneWorldPayload } from './postSceneExtraction';
+import { checkCustodyQuoteMismatch, verifyQuoteEvidenceInProse } from './postSceneVerify';
 
-const ACUTE_INJURY_RX =
-    /\b(?:broken\s+\w+|fractured?\s+\w+|stabbed|shot\b|gunshot|concussion|dislocated\s+\w+|bleeding\s+heavily|slashed|shattered\s+(?:arm|leg|rib|wrist|ankle|hand|jaw)|sprained\s+(?:ankle|wrist|knee))\b/i;
+const INJURY_BODY_PART =
+    '(?:arm|arms|leg|legs|rib|ribs|wrist|wrists|ankle|ankles|hand|hands|finger|fingers|thumb|thumbs|toe|toes|foot|feet|nose|jaw|collarbone|hip|knee|knees|elbow|elbows|shoulder|shoulders|back|neck|bone|bones|skull)';
+
+const ACUTE_INJURY_RX = new RegExp(
+    `\\b(?:broken\\s+${INJURY_BODY_PART}|fractured?\\s+${INJURY_BODY_PART}|dislocated\\s+${INJURY_BODY_PART}|(?:been|was|got|left)\\s+shot|shot\\s+in\\s+(?:the|his|her|their)\\s+\\w+|bullet\\s+wound|gunshot(?:\\s+wound)?|stabbed|concussion|bleeding\\s+heavily|slashed|shattered\\s+${INJURY_BODY_PART}|sprained\\s+(?:ankle|wrist|knee))\\b`,
+    'i'
+);
 
 /**
  * Conservatively reconciles Call 1 `character_state_updates[].physical_state` against
@@ -203,4 +218,212 @@ export function canAcceptPinnedFlag(
         };
     }
     return { ok: true };
+}
+
+/** Filters and appends AI-emitted aliases with provenance records, logging low-signal skips. */
+export function applyAliasAdditions(
+    memory: UnifiedStoryMemory,
+    additions: ReadonlyArray<{ entity_id?: string; alias?: string }>,
+    resolveEntity: (rawId?: string | null) => string | null,
+    sceneCoord: string,
+    diagnostics: string[]
+): void {
+    for (const al of additions) {
+        const eid = resolveEntity(al.entity_id);
+        const cleanAlias = String(al.alias ?? '').trim();
+        const ent = eid ? memory.entities[eid] : undefined;
+        if (!ent || !cleanAlias) continue;
+        if (ent.canonical_name.toLowerCase() === cleanAlias.toLowerCase()) continue;
+        if (ent.aliases.some((a) => a.toLowerCase() === cleanAlias.toLowerCase())) continue;
+        if (!isAcceptableEntityAlias(cleanAlias, ent.canonical_name)) {
+            diagnostics.push(`Skipped low-signal alias "${cleanAlias}" on ${ent.id}.`);
+            continue;
+        }
+        ent.aliases.push(cleanAlias);
+        if (!Array.isArray(memory.alias_records)) memory.alias_records = [];
+        memory.alias_records.push({
+            id: `alias_${Date.now().toString(36)}_${memory.alias_records.length}`,
+            entity_id: ent.id,
+            alias: cleanAlias,
+            created_coord: sceneCoord
+        });
+    }
+}
+
+/** Reconciles open `custody_state='carried'` to `'stored'` when transferred onto a place entity. */
+export function reconcileCustodySlotAfterPlaceTransfer(
+    memory: UnifiedStoryMemory,
+    objectId: string,
+    holderId: string,
+    custodyStateSetThisScene: ReadonlySet<string>,
+    sceneCoord: string,
+    effectiveStoryDay: number,
+    quoteEvidence: string | undefined,
+    diagnostics: string[]
+): void {
+    const holderEnt = memory.entities[holderId];
+    if (holderEnt?.primitive !== 'place' || custodyStateSetThisScene.has(objectId)) return;
+    const headId = memory.active_heads[`${objectId}::custody_state`];
+    const curSlot = headId ? memory.state_slots.find((s) => s.id === headId) : undefined;
+    if (!curSlot || curSlot.valid_until_coord !== null || curSlot.value !== 'carried') return;
+    commitSlotUpdate(
+        memory,
+        {
+            entity_id: objectId,
+            slot_key: 'custody_state',
+            value: 'stored',
+            detail_note: `Placed at ${holderEnt.canonical_name}`,
+            quote_evidence: quoteEvidence
+        },
+        sceneCoord,
+        effectiveStoryDay
+    );
+    diagnostics.push(`Reconciled ${objectId}.custody_state carried -> stored after transfer to ${holderId}.`);
+}
+
+/** Logs diagnostics when Call 2 explicitly marks an object `'carried'` while attached to a place. */
+export function warnCustodyStateMismatches(
+    memory: UnifiedStoryMemory,
+    custodyStateSetThisScene: ReadonlySet<string>,
+    diagnostics: string[]
+): void {
+    for (const oid of custodyStateSetThisScene) {
+        const ent = memory.entities[oid];
+        const headId = memory.active_heads[`${oid}::custody_state`];
+        const curSlot = headId ? memory.state_slots.find((s) => s.id === headId) : undefined;
+        const holderEnt = ent?.attached_to ? memory.entities[ent.attached_to] : undefined;
+        if (curSlot?.value === 'carried' && holderEnt?.primitive === 'place') {
+            diagnostics.push(`Custody/state mismatch: ${oid}.custody_state=carried while attached_to=${holderEnt.id}.`);
+        }
+    }
+}
+
+/** Commits Call 2 state slots and custody transfers while keeping `custody_state` aligned. */
+export function commitSlotsAndCustody(args: {
+    memory: UnifiedStoryMemory;
+    world: PostSceneWorldPayload | null;
+    resolveEntity: (rawId?: string | null) => string | null;
+    sceneCoord: string;
+    effectiveStoryDay: number;
+    proseText?: string;
+    diagnostics: string[];
+}): { seasonUpdatedByCall2: boolean } {
+    const { memory, world, resolveEntity, sceneCoord, effectiveStoryDay, proseText = '', diagnostics } = args;
+    let seasonUpdatedByCall2 = false;
+    const custodyStateSetThisScene = new Set<string>();
+    for (const su of Array.isArray(world?.slot_updates) ? world.slot_updates : []) {
+        const eid = resolveEntity(su.entity_id);
+        if (!eid || !su.slot_key || !su.value) {
+            diagnostics.push(`Skipped slot_update (unresolved entity/field): ${String(su.entity_id)}.${String(su.slot_key)}=${String(su.value)}`);
+            continue;
+        }
+        if (proseText && !verifyQuoteEvidenceInProse(su.quote_evidence, proseText)) {
+            diagnostics.push(`Rejected slot_update (${eid}.${su.slot_key}=${su.value}): ungrounded quote_evidence.`);
+            continue;
+        }
+        if (isRedundantBaselineSlotUpdate(memory, eid, su.slot_key, su.value)) {
+            diagnostics.push(`Skipped baseline default slot_update (${eid}.${su.slot_key}=${su.value}).`);
+            continue;
+        }
+        const committed = commitSlotUpdate(
+            memory,
+            { entity_id: eid, slot_key: su.slot_key, value: su.value, detail_note: su.detail_note, quote_evidence: su.quote_evidence },
+            sceneCoord,
+            effectiveStoryDay
+        );
+        if (!committed) {
+            diagnostics.push(`Rejected slot_update (${eid}.${su.slot_key}=${su.value}): invalid key, subtype, or enum.`);
+        } else {
+            if (eid === WORLD_SINGLETON_ID && committed.slot_key === 'season') {
+                seasonUpdatedByCall2 = true;
+            }
+            if (committed.slot_key === 'custody_state') {
+                custodyStateSetThisScene.add(eid);
+            }
+        }
+    }
+    for (const tr of Array.isArray(world?.custody_transfers) ? world.custody_transfers : []) {
+        const oid = resolveEntity(tr.object_id);
+        const hid = resolveEntity(tr.to_holder_id);
+        if (!oid || !hid) {
+            diagnostics.push(`Skipped custody_transfer (unresolved): ${String(tr.object_id)} -> ${String(tr.to_holder_id)}`);
+            continue;
+        }
+        if (proseText && !verifyQuoteEvidenceInProse(tr.quote_evidence, proseText)) {
+            diagnostics.push(`Rejected custody_transfer (${oid} -> ${hid}): ungrounded quote_evidence.`);
+            continue;
+        }
+        const prevHolderId = memory.entities[oid]?.attached_to ?? null;
+        const res = commitCustodyTransfer(
+            memory,
+            { object_id: oid, to_holder_id: hid, quote_evidence: tr.quote_evidence },
+            sceneCoord
+        );
+        if (!res.ok && res.reason) {
+            diagnostics.push(res.reason);
+            continue;
+        }
+        const objEnt = memory.entities[oid];
+        const holderEnt = memory.entities[hid];
+        if (objEnt && holderEnt) {
+            checkCustodyQuoteMismatch(memory, objEnt, holderEnt, prevHolderId, tr.quote_evidence, diagnostics);
+        }
+        reconcileCustodySlotAfterPlaceTransfer(
+            memory, oid, hid, custodyStateSetThisScene,
+            sceneCoord, effectiveStoryDay, tr.quote_evidence, diagnostics
+        );
+    }
+    warnCustodyStateMismatches(memory, custodyStateSetThisScene, diagnostics);
+    return { seasonUpdatedByCall2 };
+}
+
+/** Commits Call 2 pinned flags with grounding, secret scrub, dedup, and supersession support. */
+export function commitPinnedFlagsFromWorld(args: {
+    memory: UnifiedStoryMemory;
+    world: PostSceneWorldPayload | null;
+    resolveEntity: (rawId?: string | null) => string | null;
+    sceneCoord: string;
+    unrevealedSecrets: ReadonlyArray<{ truth?: string; title?: string }>;
+    castNames: readonly string[];
+    proseText: string;
+    diagnostics: string[];
+}): void {
+    const { memory, world, resolveEntity, sceneCoord, unrevealedSecrets, castNames, proseText, diagnostics } = args;
+    let acceptedFlagsThisScene = 0;
+    for (const pf of Array.isArray(world?.pinned_flag_creations) ? world.pinned_flag_creations : []) {
+        const statement = String(pf?.statement ?? '').trim();
+        if (!statement) continue;
+        if (proseText && !verifyQuoteEvidenceInProse(pf.quote_evidence, proseText)) {
+            diagnostics.push(`Rejected pinned_flag (ungrounded quote_evidence): ${statement.slice(0, 60)}`);
+            continue;
+        }
+        if (unrevealedSecrets.some((sec) => sec.truth && textTellsSecret(statement, sec.truth, castNames))) continue;
+        const rawFlagOrEntity = String(pf?.entity_id ?? '').trim();
+        const targetFlag = rawFlagOrEntity ? memory.pinned_flags.find((f) => f.id === rawFlagOrEntity) : undefined;
+        const gate = canAcceptPinnedFlag(memory, statement, acceptedFlagsThisScene, targetFlag?.id);
+        if (!gate.ok) {
+            if (gate.reason) diagnostics.push(gate.reason);
+            continue;
+        }
+        const eid = targetFlag ? targetFlag.entity_id : resolveEntity(pf.entity_id) || WORLD_SINGLETON_ID;
+        const committed = commitPinnedFlag(
+            memory,
+            {
+                entity_id: eid,
+                statement,
+                quote_evidence: pf.quote_evidence,
+                flag_kind: pf.flag_kind,
+                due_day: pf.due_day
+            },
+            sceneCoord
+        );
+        if (committed) acceptedFlagsThisScene++;
+        if (targetFlag && targetFlag.resolved_at_coord === null && committed && committed.id !== targetFlag.id) {
+            resolvePinnedFlag(memory, targetFlag.id, sceneCoord);
+            diagnostics.push(`Superseded pinned_flag ${targetFlag.id} via entity_id reference.`);
+        }
+    }
+    for (const flagId of Array.isArray(world?.resolved_pinned_flag_ids) ? world.resolved_pinned_flag_ids : []) {
+        if (flagId) resolvePinnedFlag(memory, flagId, sceneCoord);
+    }
 }

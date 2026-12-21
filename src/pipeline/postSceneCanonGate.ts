@@ -21,8 +21,12 @@ import {
 } from '@/services/rag';
 import type { CanonEntry, UnifiedStoryMemory } from '@/types';
 import { asString, type PipelineRuntimeContext } from './context';
-import { parseArchivistJson, type PostSceneWorldPayload } from './postSceneExtraction';
+import {
+    parseArchivistJson,
+    type PostSceneWorldPayload
+} from './postSceneExtraction';
 import { isEphemeralSceneStateCanon } from './postSceneReconcile';
+import { verifyQuoteEvidenceInProse } from './postSceneVerify';
 
 /** Computes token Jaccard overlap for fallback collision detection when embeddings are inactive. */
 export function jaccardOverlap(a: string, b: string): number {
@@ -92,9 +96,10 @@ export async function applyCanonConflictGate(args: {
     sceneCoord: string;
     unrevealedSecrets: ReadonlyArray<{ truth?: string; title?: string }>;
     castNames: readonly string[];
+    proseText?: string;
     diagnostics?: string[];
 }): Promise<void> {
-    const { ctx, storyId, memory, candidates, tempIdMap, sceneCoord, unrevealedSecrets, castNames, diagnostics } = args;
+    const { ctx, storyId, memory, candidates, tempIdMap, sceneCoord, unrevealedSecrets, castNames, proseText = '', diagnostics } = args;
     const embedder = ctx.getEmbeddingService?.() ?? null;
     const vectorStore = ctx.getVectorStore?.() ?? null;
     const useEmbeddings = Boolean(storyId && embedder?.isConfigured() && vectorStore);
@@ -114,6 +119,12 @@ export async function applyCanonConflictGate(args: {
             diagnostics?.push(msg);
             continue;
         }
+        if (proseText && !verifyQuoteEvidenceInProse(cand.quote_evidence, proseText)) {
+            const msg = `Rejected emergent_canon (ungrounded quote_evidence): ${topic || statement.slice(0, 40)}`;
+            console.warn(`[postSceneCanonGate] ${msg}`);
+            diagnostics?.push(msg);
+            continue;
+        }
 
         const resolvedIds = (cand.entity_ids || [])
             .map((raw) => resolveEntityRef(memory, raw, tempIdMap))
@@ -129,7 +140,8 @@ export async function applyCanonConflictGate(args: {
 
         const chronologyConflict = detectChronologyConflicts(
             { statement, topic, entity_ids: entityIds, chronology: cand.chronology },
-            activeEntries
+            activeEntries,
+            { ignoredNames: castNames }
         );
         if (chronologyConflict.conflict) {
             const msg = chronologyConflict.reason || `Chronology conflict rejected for "${topic || statement.slice(0, 40)}".`;
@@ -200,7 +212,8 @@ export async function applyCanonConflictGate(args: {
                     PROMPTS.canonCollisionClassifier,
                     false,
                     'Archivist Canon Gate',
-                    'review'
+                    'review',
+                    { temperature: 0.1 }
                 );
                 const parsed = parseArchivistJson<{ classification?: string; merged_statement?: string }>(raw);
                 const cls = String(parsed?.classification || '').toUpperCase();

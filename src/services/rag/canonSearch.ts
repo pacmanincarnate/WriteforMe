@@ -8,6 +8,7 @@
 import { MEMORY_LIMITS } from '@/config/entityRegistry';
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
+import { textMatchesEntityLabel } from '@/domain/memory/entityLinker';
 import { searchTokens } from '@/domain/lore/searchTokens';
 import type { CanonEntry, FactRequest, TrackedEntity } from '@/types/memory';
 import {
@@ -41,6 +42,8 @@ export interface HybridSearchCanonArgs {
     minBm25Score?: number;
     limit?: number;
     excludeIds?: ReadonlySet<string>;
+    /** Softly demotes opening status-quo blocks when primer or setting canon already covers the scene. */
+    demoteStatusQuo?: boolean;
 }
 
 export interface HybridSearchCanonResult {
@@ -150,14 +153,30 @@ export async function hybridSearchCanon(
         }
     });
 
-    const ranked = Array.from(fused.values()).sort((a, b) => {
-        const diff = b.rrfScore - a.rrfScore;
-        if (Math.abs(diff) >= 0.002) return diff;
-        if (a.entry.authority !== b.entry.authority) {
-            return a.entry.authority === 'user_canon' ? -1 : 1;
-        }
-        return (b.entry.salience || 0) - (a.entry.salience || 0);
-    });
+    const ranked = Array.from(fused.values())
+        .map((hit) => {
+            const topicLower = (hit.entry.topic || '').trim().toLowerCase();
+            const isStatusQuo =
+                topicLower === 'status quo setting' || topicLower === 'world bible setting';
+            let weight = 1;
+            if (args.demoteStatusQuo && isStatusQuo) weight *= 0.35;
+            if (hit.entry.authority === 'prose_derived') {
+                if ((hit.entry.times_injected || 0) >= 6 && (hit.entry.times_referenced || 0) === 0) {
+                    weight *= 0.65;
+                } else if ((hit.entry.times_referenced || 0) > 0) {
+                    weight *= 1.15;
+                }
+            }
+            return { ...hit, rrfScore: hit.rrfScore * weight };
+        })
+        .sort((a, b) => {
+            const diff = b.rrfScore - a.rrfScore;
+            if (Math.abs(diff) >= 0.002) return diff;
+            if (a.entry.authority !== b.entry.authority) {
+                return a.entry.authority === 'user_canon' ? -1 : 1;
+            }
+            return (b.entry.salience || 0) - (a.entry.salience || 0);
+        });
 
     return {
         hits: ranked.slice(0, limit),
@@ -262,12 +281,11 @@ export function extractFallbackSweepQuery(
     const clean = String(beatText || '').trim();
     if (!clean) return '';
     const terms = new Set<string>();
-    const lower = clean.toLowerCase();
 
     for (const ent of Object.values(entityMap)) {
         if (!ent || ent.merged_into_id || ent.primitive === 'world') continue;
         for (const label of [ent.canonical_name, ...ent.aliases]) {
-            if (label.length >= 3 && lower.includes(label.toLowerCase())) {
+            if (textMatchesEntityLabel(clean, label)) {
                 terms.add(label);
             }
         }
@@ -282,6 +300,65 @@ export function extractFallbackSweepQuery(
     return Array.from(terms).slice(0, 14).join(' ');
 }
 
+const CALLBACK_CUE_RX =
+    /\b(?:remember|promised?|owed?|agreed|deadline|before\s+\w+day|years?\s+ago|months?\s+ago|rule|forbidden|law|contract|oath|secret|again|still|back\s+to)\b/i;
+
+/**
+ * Extracts deterministic targeted canon lookup cues from a scene blueprint so Stage 3
+ * works proactively even when the planner emitted zero optional `<fact_requests>`.
+ */
+export function extractAutomaticFactCues(
+    scene: Record<string, unknown> | null | undefined,
+    entityMap: Readonly<Record<string, TrackedEntity>> = {},
+    maxCues: number = MEMORY_LIMITS.maxFactRequestsPerScene
+): FactRequest[] {
+    if (!scene || maxCues <= 0) return [];
+    const textParts = [
+        scene.objective || scene.goal,
+        scene.scene_events,
+        scene.opening_state,
+        scene.exit_hook,
+        Array.isArray(scene.plot_commitments)
+            ? scene.plot_commitments
+                  .map((pc) => (typeof pc === 'string' ? pc : String((pc as { description?: unknown })?.description || '')))
+                  .join(' ')
+            : scene.plot_commitments
+    ]
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .join('. ');
+    if (!textParts) return [];
+
+    const cues: FactRequest[] = [];
+    const seenQueries = new Set<string>();
+    const addCue = (query: string, entities?: string[]) => {
+        const clean = query.trim();
+        const key = clean.toLowerCase();
+        if (clean.length < 4 || seenQueries.has(key) || cues.length >= maxCues) return;
+        seenQueries.add(key);
+        cues.push(entities && entities.length > 0 ? { query: clean, entities } : { query: clean });
+    };
+
+    // 1. Tracked non-world entity mentions not strictly limited to characters
+    for (const ent of Object.values(entityMap)) {
+        if (!ent || ent.merged_into_id || ent.primitive === 'world' || ent.primitive === 'character_ref') continue;
+        if ([ent.canonical_name, ...ent.aliases].some((lbl) => textMatchesEntityLabel(textParts, lbl))) {
+            addCue(ent.canonical_name, [ent.canonical_name]);
+            if (cues.length >= maxCues) return cues;
+        }
+    }
+
+    // 2. Sentences carrying temporal/callback/rule cues
+    for (const sentence of textParts.split(/(?<=[.!?])\s+/)) {
+        if (CALLBACK_CUE_RX.test(sentence)) {
+            const toks = searchTokens(sentence).slice(0, 8);
+            if (toks.length >= 2) addCue(toks.join(' '));
+            if (cues.length >= maxCues) return cues;
+        }
+    }
+
+    return cues;
+}
+
 /** Stage 4 strict deduplicated fallback sweep over beat text (max 4 hits, higher floor). */
 export async function runKeywordFallbackSweep(args: {
     storyId: string;
@@ -294,6 +371,7 @@ export async function runKeywordFallbackSweep(args: {
     storyState?: ContinuityStoryState;
     excludeIds?: ReadonlySet<string>;
     maxHits?: number;
+    demoteStatusQuo?: boolean;
 }): Promise<CanonEntry[]> {
     const query = extractFallbackSweepQuery(args.beatText, args.entityMap);
     if (!query) return [];
@@ -309,7 +387,8 @@ export async function runKeywordFallbackSweep(args: {
         minDenseScore: MEMORY_LIMITS.minDenseScoreFallback,
         minBm25Score: MEMORY_LIMITS.minBm25ScoreFallback,
         limit: args.maxHits ?? MEMORY_LIMITS.maxFallbackSweepHits,
-        excludeIds: args.excludeIds
+        excludeIds: args.excludeIds,
+        demoteStatusQuo: args.demoteStatusQuo
     });
     return res.hits.map((h) => h.entry);
 }

@@ -28,6 +28,17 @@ export type CanonCategory =
 
 export type TimelineMode = 'linear' | 'flashback' | 'parallel';
 
+export type TimeOfDay =
+    | 'dawn'
+    | 'morning'
+    | 'midday'
+    | 'afternoon'
+    | 'evening'
+    | 'night'
+    | 'midnight';
+
+export type PinnedFlagKind = 'obligation' | 'deadline' | 'hazard' | 'promise';
+
 export interface TrackedEntity {
     id: string;
     primitive: EntityPrimitive;
@@ -64,6 +75,8 @@ export interface PinnedFlagRecord {
     id: string;
     entity_id: string;
     statement: string;
+    flag_kind?: PinnedFlagKind;
+    due_day?: number | null;
     quote_evidence?: string;
     created_coord: string;
     resolved_at_coord: string | null;
@@ -111,11 +124,17 @@ export interface CanonEntry {
     doc_title?: string;
     section_title?: string;
     chronology?: CanonChronology;
+    /** Usage attribution counters updated deterministically after scene archival. */
+    times_injected?: number;
+    times_referenced?: number;
+    last_used_coord?: string;
 }
 
 export interface SceneHandoffRecord {
     coord: string;
     story_day: number;
+    weekday?: number | null;
+    time_of_day?: TimeOfDay | null;
     bullets: string[];
 }
 
@@ -127,6 +146,8 @@ export interface FactRequest {
 export interface WorldClockState {
     story_day: number;
     last_coord: string;
+    weekday?: number | null;
+    time_of_day?: TimeOfDay | null;
 }
 
 export interface UnifiedStoryMemory {

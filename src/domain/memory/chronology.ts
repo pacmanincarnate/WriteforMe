@@ -32,15 +32,31 @@ function parseSmallNumber(raw: string): number | null {
 const STOP_WORDS = new Set([
     'the', 'and', 'for', 'that', 'this', 'with', 'from', 'were', 'was', 'has', 'had',
     'have', 'into', 'over', 'after', 'before', 'about', 'ago', 'year', 'years', 'ended',
-    'began', 'since', 'last', 'during', 'when', 'where', 'which', 'their', 'there'
+    'began', 'since', 'last', 'during', 'when', 'where', 'which', 'their', 'there',
+    'him', 'her', 'his', 'hers', 'she', 'they', 'them', 'theirs', 'you', 'your',
+    'our', 'ours', 'its', 'who', 'whom', 'whose', 'what', 'here', 'been', 'being',
+    'are', 'not', 'but', 'all', 'any', 'can', 'could', 'would', 'should', 'will',
+    'did', 'does', 'done', 'also', 'only', 'even', 'just', 'still', 'now', 'then',
+    'same', 'very', 'too', 'than', 'more', 'most', 'some', 'such', 'ever', 'never',
+    'always', 'long', 'time', 'every', 'each', 'both', 'back', 'away', 'out', 'off',
+    'own', 'said', 'told', 'went', 'came', 'made', 'kept', 'take', 'took', 'give',
+    'gave', 'put', 'get', 'got', 'see', 'saw', 'like', 'whole', 'until', 'while',
+    'because', 'through', 'between', 'against', 'under', 'again'
 ]);
 
-function eventTokens(text: string): Set<string> {
+function eventTokens(text: string, ignoredTokens?: ReadonlySet<string>): Set<string> {
     return new Set(
         String(text || '')
             .toLowerCase()
             .split(/[^a-z0-9]+/)
-            .filter((t) => t.length >= 3 && !/^\d+$/.test(t) && !STOP_WORDS.has(t) && !(t in WORD_NUMS))
+            .filter(
+                (t) =>
+                    t.length >= 3 &&
+                    !/^\d+$/.test(t) &&
+                    !STOP_WORDS.has(t) &&
+                    !(t in WORD_NUMS) &&
+                    !ignoredTokens?.has(t)
+            )
     );
 }
 
@@ -120,7 +136,8 @@ export interface ChronologyConflictResult {
  */
 export function detectChronologyConflicts(
     candidate: { statement: string; topic?: string; entity_ids?: readonly string[]; chronology?: CanonChronology },
-    existingEntries: readonly CanonEntry[]
+    existingEntries: readonly CanonEntry[],
+    options: { ignoredNames?: readonly string[] } = {}
 ): ChronologyConflictResult {
     const candSignals = extractChronologySignals(`${candidate.topic || ''} ${candidate.statement}`);
     const candOffset =
@@ -132,7 +149,14 @@ export function detectChronologyConflicts(
     const candYear = candSignals.calendarYear;
     if (candOffset === null && candYear === null) return { conflict: false };
 
-    const candTokens = eventTokens(`${candidate.topic || ''} ${candidate.statement}`);
+    const ignoredTokens = new Set<string>();
+    for (const rawName of options.ignoredNames || []) {
+        for (const tok of String(rawName || '').toLowerCase().split(/[^a-z0-9]+/)) {
+            if (tok.length >= 3) ignoredTokens.add(tok);
+        }
+    }
+
+    const candTokens = eventTokens(`${candidate.topic || ''} ${candidate.statement}`, ignoredTokens);
     if (candTokens.size === 0) return { conflict: false };
 
     for (const existing of existingEntries) {
@@ -148,7 +172,7 @@ export function detectChronologyConflicts(
                   : null;
         const exYear = exSignals.calendarYear;
 
-        const exTokens = eventTokens(`${existing.topic || ''} ${existing.statement}`);
+        const exTokens = eventTokens(`${existing.topic || ''} ${existing.statement}`, ignoredTokens);
         let shared = 0;
         for (const t of candTokens) {
             if (exTokens.has(t)) shared++;

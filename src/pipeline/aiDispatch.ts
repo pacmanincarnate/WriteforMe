@@ -71,7 +71,9 @@ export async function dispatchAI(
         systemPrompt = '',
         isJson = true,
         logName = 'AI Task',
-        modelRoleOrSize = 'dev'
+        modelRoleOrSize = 'dev',
+        temperature: explicitTemperature,
+        messages: explicitMessages
     } = request;
 
     // A prompt builder may mark where its repeated start ends; the mark never reaches a model.
@@ -160,6 +162,15 @@ export async function dispatchAI(
         (provider === 'claude' ? settings.claudeUrl : settings.codexUrl) ||
         CLI_BRIDGE_DEFAULT_URLS[provider];
 
+    const isStructuredExtraction =
+        logLower.startsWith('archivist') || logLower.includes('canon gate');
+    const resolvedTemperature =
+        explicitTemperature !== undefined
+            ? explicitTemperature
+            : isStructuredExtraction
+              ? 0.15
+              : undefined;
+
     const requestParameters = buildDispatchRequestParameters({
         targetProvider,
         currentModelToUse,
@@ -173,7 +184,8 @@ export async function dispatchAI(
         thinkingConfig,
         cliBridgeUrl,
         koboldUrl: settings.koboldUrl,
-        basaltUrl: settings.basaltUrl
+        basaltUrl: settings.basaltUrl,
+        ...(resolvedTemperature !== undefined ? { temperature: resolvedTemperature } : {})
     });
 
     const logEntry = buildPendingPromptLogEntry({
@@ -231,6 +243,10 @@ export async function dispatchAI(
             : {}),
         ...(markedSplitIndex !== null ? { cacheSplitIndex: markedSplitIndex } : {}),
         ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
+        ...(resolvedTemperature !== undefined ? { temperature: resolvedTemperature } : {}),
+        ...(Array.isArray(explicitMessages) && explicitMessages.length > 0
+            ? { messages: explicitMessages }
+            : {}),
         onSuccess: (metadata: LlmSuccessMetadata) => {
             noteModelUsageFrom(metadata);
             patchPromptLogOnSuccess({
