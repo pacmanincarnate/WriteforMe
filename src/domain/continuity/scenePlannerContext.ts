@@ -9,6 +9,7 @@ import { STOPWORDS, tokenMatch } from '@/utils';
 import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
+    formatEntityDisplayLabel,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
@@ -251,14 +252,14 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
         }
     }
     for (const slot of pull.stateFacts) {
-        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
+        const entName = formatEntityDisplayLabel(memory, memory.entities[slot.entity_id], slot.entity_id);
         memoryLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${slot.detail_note ? ` (${slot.detail_note})` : ''}`);
     }
     for (const { object, holderName } of pull.custodyFacts) {
-        memoryLines.push(`- ${object.canonical_name}: currently at ${holderName}`);
+        memoryLines.push(`- ${formatEntityDisplayLabel(memory, object)}: currently at ${holderName}`);
     }
     for (const flag of pull.pinnedFlags) {
-        const entName = memory.entities[flag.entity_id]?.canonical_name || flag.entity_id;
+        const entName = formatEntityDisplayLabel(memory, memory.entities[flag.entity_id], flag.entity_id);
         memoryLines.push(`- ${entName}: ${flag.statement}`);
     }
     const ledgerText = scrub(memoryLines.join('\n'));

@@ -6,7 +6,7 @@ EllipsisProse stores world state, tracked entities, bi-temporal conditions, pinn
 
 | Collection | Purpose |
 | --- | --- |
-| `entities` | Canonical `TrackedEntity` registry keyed by typed ID (`world_main`, `place_*`, `conn_*`, `obj_*`, `group_*`, `char_*`). Supports `aliases`, `parent_place_id` containment trees, `connects_place_ids` edges, `attached_to` custody links, and `merged_into_id` redirects. |
+| `entities` | Canonical `TrackedEntity` registry keyed by typed ID (`world_main`, `place_*`, `conn_*`, `obj_*`, `group_*`, `char_*`). Supports `aliases`, `parent_place_id` containment trees, `connects_place_ids` edges, `attached_to` current custody links, optional `owner_id` (distinct from current holder), optional non-identifying `qualifiers` (kept out of `canonical_name` and `<story_state>`), and `merged_into_id` redirects. |
 | `state_slots` | Non-destructive bi-temporal `TemporalSlotRecord` rows with `valid_from_coord`, `valid_until_coord`, `expires_at_day`, `expires_on_break`, and `quote_evidence`. |
 | `active_heads` | O(1) index mapping `${entity_id}::${slot_key}` to the currently open `TemporalSlotRecord.id` (`valid_until_coord === null`). Rebuilt automatically on commit and rollback. |
 | `pinned_flags` | Event-locked `PinnedFlagRecord` statements (oaths, deadlines, non-slot physical facts) immune to passive story-clock expiration until explicitly resolved (`resolved_at_coord`). |

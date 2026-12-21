@@ -11,7 +11,9 @@ import {
     detectChronologyConflicts,
     followMergedEntityId,
     inferCanonChronology,
-    linkTextToEntityIds
+    linkTextToEntityIds,
+    resolveHandleOrEntityId,
+    type EntityHandleTable
 } from '@/domain/memory';
 import { PROMPTS } from '@/prompts';
 import {
@@ -47,24 +49,17 @@ export function jaccardOverlap(a: string, b: string): number {
     return shared / (sa.size + sb.size - shared);
 }
 
-/** Resolves a `temp_id`, canonical entity ID, name, or alias through `merged_into_id`. */
+/** Resolves a `temp_id`, short handle (`C7`), entity ID (incl. `char_`/`char_c_` typos), name, or alias through `merged_into_id`. */
 export function resolveEntityRef(
     memory: UnifiedStoryMemory,
     rawId: string | null | undefined,
-    tempIdMap: ReadonlyMap<string, string>
+    tempIdMap: ReadonlyMap<string, string>,
+    handleTable?: EntityHandleTable | null
 ): string | null {
     const raw = String(rawId || '').trim();
     if (!raw) return null;
     if (tempIdMap.has(raw)) return followMergedEntityId(memory, tempIdMap.get(raw)!);
-    if (memory.entities[raw]) return followMergedEntityId(memory, raw);
-    const lower = raw.toLowerCase();
-    const byName = Object.values(memory.entities).find(
-        (e) =>
-            !e.merged_into_id &&
-            (e.canonical_name.toLowerCase() === lower ||
-                e.aliases.some((a) => a.toLowerCase() === lower))
-    );
-    return byName ? followMergedEntityId(memory, byName.id) : null;
+    return resolveHandleOrEntityId(memory, raw, handleTable);
 }
 
 /** Resolves a reference strictly to a live `place` entity ID, returning null for non-place targets. */
@@ -73,10 +68,11 @@ export function resolvePlaceEntityRef(
     rawId: string | null | undefined,
     tempIdMap: ReadonlyMap<string, string>,
     diagnostics?: string[],
-    contextLabel?: string
+    contextLabel?: string,
+    handleTable?: EntityHandleTable | null
 ): string | null {
     if (!rawId || !String(rawId).trim()) return null;
-    const resolved = resolveEntityRef(memory, rawId, tempIdMap);
+    const resolved = resolveEntityRef(memory, rawId, tempIdMap, handleTable);
     if (resolved && memory.entities[resolved]?.primitive === 'place') return resolved;
     if (diagnostics) {
         diagnostics.push(
@@ -93,13 +89,14 @@ export async function applyCanonConflictGate(args: {
     memory: UnifiedStoryMemory;
     candidates: NonNullable<PostSceneWorldPayload['emergent_canon']>;
     tempIdMap: ReadonlyMap<string, string>;
+    handleTable?: EntityHandleTable | null;
     sceneCoord: string;
     unrevealedSecrets: ReadonlyArray<{ truth?: string; title?: string }>;
     castNames: readonly string[];
     proseText?: string;
     diagnostics?: string[];
 }): Promise<void> {
-    const { ctx, storyId, memory, candidates, tempIdMap, sceneCoord, unrevealedSecrets, castNames, proseText = '', diagnostics } = args;
+    const { ctx, storyId, memory, candidates, tempIdMap, handleTable, sceneCoord, unrevealedSecrets, castNames, proseText = '', diagnostics } = args;
     const embedder = ctx.getEmbeddingService?.() ?? null;
     const vectorStore = ctx.getVectorStore?.() ?? null;
     const useEmbeddings = Boolean(storyId && embedder?.isConfigured() && vectorStore);
@@ -134,7 +131,7 @@ export async function applyCanonConflictGate(args: {
         }
 
         const resolvedIds = (cand.entity_ids || [])
-            .map((raw) => resolveEntityRef(memory, raw, tempIdMap))
+            .map((raw) => resolveEntityRef(memory, raw, tempIdMap, handleTable))
             .filter((id): id is string => Boolean(id));
         const entityIds =
             resolvedIds.length > 0

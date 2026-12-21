@@ -10,6 +10,7 @@ import {
 import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
+    formatEntityDisplayLabel,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
@@ -189,13 +190,13 @@ export function buildDirectiveReviewContext(
         ...dirPull.handoffBullets.map((b) => `- [Handoff] ${b}`),
         ...dirPull.stateFacts.map(
             (sl) =>
-                `- ${dirMem.entities[sl.entity_id]?.canonical_name || sl.entity_id} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
+                `- ${formatEntityDisplayLabel(dirMem, dirMem.entities[sl.entity_id], sl.entity_id)} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
         ),
         ...dirPull.custodyFacts.map(
-            ({ object, holderName }) => `- ${object.canonical_name}: currently at ${holderName}`
+            ({ object, holderName }) => `- ${formatEntityDisplayLabel(dirMem, object)}: currently at ${holderName}`
         ),
         ...dirPull.pinnedFlags.map(
-            (f) => `- ${dirMem.entities[f.entity_id]?.canonical_name || f.entity_id}: ${f.statement}`
+            (f) => `- ${formatEntityDisplayLabel(dirMem, dirMem.entities[f.entity_id], f.entity_id)}: ${f.statement}`
         )
     ];
 

@@ -18,12 +18,15 @@ import {
 } from '@/domain/continuity';
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import {
+    buildEntityHandleTable,
     filterRegistryForStory,
     formatActiveRegistryForPrompt,
+    formatEntityHandle,
     formatStoryClockLabel,
     queryActivePinnedFlagsAt,
     queryActiveSlotsAt,
-    textMatchesEntityLabel
+    textMatchesEntityLabel,
+    type EntityHandleTable
 } from '@/domain/memory';
 import { CACHE_POINT, takeCachePoint } from '@/domain/prompt/cacheLayout';
 import { formatLongformContinuityAddendum, type SerialSceneReport } from '@/domain/serial';
@@ -67,6 +70,8 @@ export interface PostSceneWorldPayload {
         parent_place_id?: string | null;
         connects_place_ids?: string[] | null;
         attached_to?: string | null;
+        owner_id?: string | null;
+        qualifiers?: string;
     }>;
     alias_additions?: Array<{ entity_id?: string; alias?: string }>;
     slot_updates?: Array<{
@@ -107,6 +112,7 @@ export interface PostSceneExtractionResult {
     call1Prompt: string;
     call2Prompt: string;
     preScannedEntityIds: string[];
+    handleTable: EntityHandleTable;
 }
 
 /** Robust JSON parser handling optional `<archived_facts>` / `<response>` tags and code fences. */
@@ -254,8 +260,7 @@ function formatKnownCharacterBackstoryForArchivist(
         : '';
 }
 
-/** Builds the byte-identical frozen context prefix shared by Call 1 and Call 2. */
-export function buildPostSceneFrozenPrefix(args: {
+export interface PostScenePrefixInput {
     storyState: PipelineStory;
     memory: UnifiedStoryMemory;
     scene: Record<string, unknown>;
@@ -267,19 +272,15 @@ export function buildPostSceneFrozenPrefix(args: {
     effectiveTimeOfDay?: TimeOfDay | null;
     isContinuous: boolean;
     settingId: string | null;
-}): { frozenPrefix: string; preScannedEntityIds: string[] } {
+}
+
+/** Builds the byte-identical frozen context prefix shared by Call 1 and Call 2. */
+export function buildPostSceneFrozenPrefix(
+    args: PostScenePrefixInput
+): { frozenPrefix: string; preScannedEntityIds: string[]; handleTable: EntityHandleTable } {
     const {
-        storyState,
-        memory,
-        scene,
-        proseText,
-        activeCast,
-        sceneCoord,
-        effectiveStoryDay,
-        effectiveWeekday,
-        effectiveTimeOfDay,
-        isContinuous,
-        settingId
+        storyState, memory, scene, proseText, activeCast, sceneCoord,
+        effectiveStoryDay, effectiveWeekday, effectiveTimeOfDay, isContinuous, settingId
     } = args;
 
     const castList = asArray<Record<string, unknown>>(storyState.cast);
@@ -310,11 +311,15 @@ export function buildPostSceneFrozenPrefix(args: {
 
     const preScanned = preScanEntitiesForScene(memory, proseText, activeCast, settingId);
     const preScannedIds = preScanned.map((e) => e.id);
+    const handleTable = buildEntityHandleTable(memory, preScanned);
     const entityLines = preScanned.map((e) => {
+        const handle = formatEntityHandle(handleTable, e.id);
         const aliasTag = e.aliases.length > 0 ? ` (aliases: ${e.aliases.join(', ')})` : '';
-        const attachTag = e.attached_to ? ` [attached_to: ${e.attached_to}]` : '';
-        const parentTag = e.parent_place_id ? ` [in: ${e.parent_place_id}]` : '';
-        return `- ${e.id} [${e.primitive}/${e.subtype}]: ${e.canonical_name}${aliasTag}${parentTag}${attachTag}`;
+        const ownerTag = e.owner_id ? ` [owner: ${formatEntityHandle(handleTable, e.owner_id)}]` : '';
+        const qualTag = e.qualifiers ? ` [notes: ${e.qualifiers}]` : '';
+        const attachTag = e.attached_to ? ` [attached_to: ${formatEntityHandle(handleTable, e.attached_to)}]` : '';
+        const parentTag = e.parent_place_id ? ` [in: ${formatEntityHandle(handleTable, e.parent_place_id)}]` : '';
+        return `- ${handle} [${e.primitive}/${e.subtype}]: ${e.canonical_name}${aliasTag}${ownerTag}${qualTag}${parentTag}${attachTag}`;
     });
 
     const activeSlots = queryActiveSlotsAt(
@@ -326,7 +331,8 @@ export function buildPostSceneFrozenPrefix(args: {
         storyState as ContinuityStoryState
     );
     const slotLines = activeSlots.map(
-        (s) => `- ${s.entity_id}.${s.slot_key} = ${s.value}${s.detail_note ? ` (${s.detail_note})` : ''}`
+        (s) =>
+            `- ${formatEntityHandle(handleTable, s.entity_id)}.${s.slot_key} = ${s.value}${s.detail_note ? ` (${s.detail_note})` : ''}`
     );
 
     const activeFlags = queryActivePinnedFlagsAt(
@@ -340,7 +346,7 @@ export function buildPostSceneFrozenPrefix(args: {
         if (f.flag_kind) meta.push(f.flag_kind);
         if (typeof f.due_day === 'number') meta.push(`due Day ${f.due_day}`);
         meta.push(`since ${f.created_coord}`);
-        return `- [${f.id}] (${f.entity_id}, ${meta.join(', ')}): ${f.statement}`;
+        return `- [${f.id}] (${formatEntityHandle(handleTable, f.entity_id)}, ${meta.join(', ')}): ${f.statement}`;
     });
 
     const priorHandoff = (memory.scene_handoffs || [])
@@ -408,27 +414,17 @@ export function buildPostSceneFrozenPrefix(args: {
 
     return {
         frozenPrefix: blocks.join('\n\n'),
-        preScannedEntityIds: preScannedIds
+        preScannedEntityIds: preScannedIds,
+        handleTable
     };
 }
 
 /** Runs Call 1 (`Archivist (1/2)`) then Call 2 (`Archivist (2/2)`) sequentially over the shared KV prefix. */
-export async function extractPostSceneMemoryDeltas(args: {
-    ctx: PipelineRuntimeContext;
-    storyState: PipelineStory;
-    memory: UnifiedStoryMemory;
-    scene: Record<string, unknown>;
-    proseText: string;
-    activeCast: ActiveCastMember[];
-    sceneCoord: string;
-    effectiveStoryDay: number;
-    effectiveWeekday?: number | null;
-    effectiveTimeOfDay?: TimeOfDay | null;
-    isContinuous: boolean;
-    settingId: string | null;
-}): Promise<PostSceneExtractionResult> {
+export async function extractPostSceneMemoryDeltas(
+    args: PostScenePrefixInput & { ctx: PipelineRuntimeContext }
+): Promise<PostSceneExtractionResult> {
     const { ctx, storyState } = args;
-    const { frozenPrefix, preScannedEntityIds } = buildPostSceneFrozenPrefix(args);
+    const { frozenPrefix, preScannedEntityIds, handleTable } = buildPostSceneFrozenPrefix(args);
     const longformAddendum = formatLongformContinuityAddendum(storyState as Partial<Story>).trim();
 
     const call1Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneNarrativeTask}${
@@ -490,6 +486,7 @@ export async function extractPostSceneMemoryDeltas(args: {
         frozenPrefix,
         call1Prompt,
         call2Prompt,
-        preScannedEntityIds
+        preScannedEntityIds,
+        handleTable
     };
 }
