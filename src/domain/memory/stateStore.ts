@@ -106,6 +106,12 @@ export function rebuildActiveHeads(memory: UnifiedStoryMemory): void {
 }
 
 /**
+ * Slots whose explicit reversion from a non-default head back to `default_value`
+ * remains visible in context (e.g. a door deliberately unlatched: `locked` -> `unlocked`).
+ */
+const REVERSION_VISIBLE_SLOTS = new Set(['lock_state', 'access_state', 'passability']);
+
+/**
  * Commits a temporal slot update: archives any prior active head at `coord`, computes
  * registry-bound TTL / time-immunity, applies `NORMAL_PRUNE`, and updates `active_heads`.
  */
@@ -130,6 +136,7 @@ export function commitSlotUpdate(
     const headKey = `${entityId}::${spec.slot_key}`;
     const priorId = memory.active_heads[headKey];
     const newId = nextId('slot');
+    let priorWasNonDefault = false;
 
     if (priorId) {
         const prior = memory.state_slots.find((s) => s.id === priorId);
@@ -138,11 +145,16 @@ export function commitSlotUpdate(
             if (prior.value === cleanVal && (!nextNote || prior.detail_note === nextNote)) {
                 return prior;
             }
+            priorWasNonDefault = prior.value.toLowerCase() !== spec.default_value.toLowerCase();
             prior.valid_until_coord = coord;
             prior.superseded_by_id = newId;
         }
     }
     entity.last_touched_coord = coord;
+
+    const isDefaultVal = cleanVal === spec.default_value.toLowerCase();
+    const keepReversionVisible =
+        isDefaultVal && priorWasNonDefault && REVERSION_VISIBLE_SLOTS.has(spec.slot_key);
 
     const record: TemporalSlotRecord = {
         id: newId,
@@ -160,7 +172,7 @@ export function commitSlotUpdate(
             typeof update.expires_on_break === 'boolean'
                 ? update.expires_on_break
                 : spec.expires_on_break,
-        hidden_from_context: cleanVal === spec.default_value.toLowerCase(),
+        hidden_from_context: isDefaultVal && !keepReversionVisible,
         superseded_by_id: null
     };
 

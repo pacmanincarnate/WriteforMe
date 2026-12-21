@@ -158,18 +158,47 @@ export function checkCustodyQuoteMismatch(
     }
 }
 
+const USAGE_FEEDBACK_STOP_WORDS = new Set([
+    'about', 'across', 'after', 'again', 'against', 'almost', 'along', 'already', 'always',
+    'another', 'anyone', 'anything', 'arms', 'around', 'back', 'because', 'before', 'behind',
+    'beside', 'between', 'body', 'call', 'called', 'calls', 'close', 'closed', 'closes',
+    'cold', 'dark', 'days', 'door', 'down', 'early', 'enough', 'even', 'evening', 'every',
+    'everyone', 'everything', 'eyes', 'face', 'feel', 'feels', 'feet', 'felt', 'first',
+    'floor', 'foot', 'front', 'give', 'gives', 'glass', 'hand', 'hands', 'head', 'here',
+    'hold', 'holding', 'home', 'hour', 'hours', 'house', 'inside', 'into', 'keep', 'keeps',
+    'knew', 'know', 'knows', 'last', 'late', 'left', 'legs', 'light', 'line', 'long', 'look',
+    'looked', 'looking', 'made', 'make', 'makes', 'minute', 'minutes', 'more', 'morning',
+    'much', 'need', 'needs', 'never', 'next', 'night', 'nobody', 'nothing', 'once', 'only',
+    'onto', 'open', 'opens', 'other', 'outside', 'over', 'people', 'place', 'places', 'quiet',
+    'right', 'road', 'room', 'said', 'same', 'says', 'seem', 'seems', 'side', 'since', 'sits',
+    'sitting', 'someone', 'something', 'stands', 'standing', 'still', 'table', 'take', 'takes',
+    'taking', 'tell', 'tells', 'than', 'that', 'their', 'them', 'then', 'there', 'they',
+    'thing', 'things', 'this', 'through', 'time', 'today', 'told', 'tomorrow', 'tonight',
+    'turn', 'turned', 'turns', 'under', 'very', 'voice', 'walk', 'walks', 'walking', 'wall',
+    'want', 'wanted', 'wants', 'warm', 'week', 'were', 'what', 'when', 'where', 'which',
+    'while', 'with', 'without', 'work', 'worked', 'would', 'yesterday'
+]);
+
 /**
  * Updates `times_injected`, `times_referenced`, `last_used_coord`, and gentle salience
  * feedback on canon entries that were injected into the scene prompt before drafting.
+ * Excludes generic narrative stopwords and active cast names to prevent inflated counts.
  */
 export function updateCanonUsageFeedback(
     memory: UnifiedStoryMemory,
     injectedCanonIds: readonly string[],
     proseText: string,
-    sceneCoord: string
+    sceneCoord: string,
+    castNames: readonly string[] = []
 ): number {
     if (!Array.isArray(injectedCanonIds) || injectedCanonIds.length === 0) return 0;
     const proseTokens = new Set(searchTokens(proseText || ''));
+    const ignored = new Set<string>(USAGE_FEEDBACK_STOP_WORDS);
+    for (const fullName of castNames) {
+        for (const tok of searchTokens(fullName)) {
+            if (tok.length >= 3) ignored.add(tok);
+        }
+    }
     let referencedCount = 0;
     const uniqueIds = new Set(injectedCanonIds);
 
@@ -179,7 +208,11 @@ export function updateCanonUsageFeedback(
         entry.times_injected = (entry.times_injected || 0) + 1;
 
         const keyTokens = Array.from(
-            new Set(searchTokens(`${entry.topic || ''} ${entry.statement}`).filter((t) => t.length >= 4))
+            new Set(
+                searchTokens(`${entry.topic || ''} ${entry.statement}`).filter(
+                    (t) => t.length >= 4 && !ignored.has(t)
+                )
+            )
         );
         if (keyTokens.length === 0 || proseTokens.size === 0) continue;
 
@@ -187,9 +220,9 @@ export function updateCanonUsageFeedback(
         for (const tok of keyTokens) {
             if (proseTokens.has(tok)) shared++;
         }
-        const minNeeded = Math.min(2, keyTokens.length);
+        const minNeeded = Math.min(3, keyTokens.length);
         const ratio = shared / keyTokens.length;
-        if (shared >= minNeeded && (ratio >= 0.25 || shared >= 3)) {
+        if (shared >= minNeeded && (ratio >= 0.35 || shared >= 4)) {
             entry.times_referenced = (entry.times_referenced || 0) + 1;
             entry.last_used_coord = sceneCoord;
             entry.salience = Math.min(1, Number(((entry.salience || 0.55) + 0.03).toFixed(3)));

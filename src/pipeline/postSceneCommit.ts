@@ -36,13 +36,16 @@ import {
     ensureCharacterRefEntity,
     extractSceneTransitionText,
     getStoryDayAtCoord,
+    inferEmptyTransitionContinuity,
     isAcceptableEntityAlias,
+    isAliasTakenByOtherEntity,
     migrateLegacyStoryToUnifiedMemory,
     nextSeasonForDayDelta,
     parseTransition,
     resolveBlueprintEntities,
     resolveOrCreateEntity,
     rollbackMemoryForSingleScene,
+    stripObjectLocationSuffix,
     validateTransitionClock,
     type LegacyMigratableStory
 } from '@/domain/memory';
@@ -131,8 +134,13 @@ export async function runPostSceneMemoryUpdate(
             : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
         const diagnostics: string[] = [];
 
+        const prevSceneObj = sceneIdx > 0 ? asOptionalRecord(scenes[sceneIdx - 1]) : null;
         const transitionText = extractSceneTransitionText(scene);
-        const transition = parseTransition(transitionText);
+        const rawTransition = parseTransition(transitionText);
+        const transition =
+            !transitionText && prevSceneObj && inferEmptyTransitionContinuity(scene, prevSceneObj)
+                ? { ...rawTransition, isContinuous: true }
+                : rawTransition;
         const baseStoryDay = getStoryDayAtCoord(workingMemory, sceneCoord, storyState as ContinuityStoryState);
         const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
             baseStoryDay,
@@ -158,6 +166,8 @@ export async function runPostSceneMemoryUpdate(
             activeCast,
             sceneCoord,
             effectiveStoryDay,
+            effectiveWeekday: clockCheck.effectiveWeekday,
+            effectiveTimeOfDay: clockCheck.effectiveTimeOfDay,
             isContinuous: transition.isContinuous,
             settingId: resolvedBefore.settingId
         });
@@ -236,9 +246,11 @@ export async function runPostSceneMemoryUpdate(
         for (const cand of asArray<NonNullable<PostSceneWorldPayload['entity_creations']>[number]>(world?.entity_creations)) {
             const prim = cand.primitive;
             if (!prim || !cand.canonical_name) continue;
+            const cleanedName =
+                prim === 'object' ? stripObjectLocationSuffix(cand.canonical_name) : cand.canonical_name;
             const filteredAliases = asArray<string>(cand.aliases).filter((al) => {
-                if (isAcceptableEntityAlias(al, cand.canonical_name!)) return true;
-                diagnostics.push(`Skipped low-signal alias "${String(al)}" on entity "${cand.canonical_name}".`);
+                if (isAcceptableEntityAlias(al, cleanedName)) return true;
+                diagnostics.push(`Skipped low-signal alias "${String(al)}" on entity "${cleanedName}".`);
                 return false;
             });
             const res = resolveOrCreateEntity(
@@ -246,12 +258,12 @@ export async function runPostSceneMemoryUpdate(
                 {
                     primitive: prim,
                     subtype: cand.subtype,
-                    canonical_name: cand.canonical_name,
-                    aliases: filteredAliases,
-                    parent_place_id: resolvePlaceEntityRef(workingMemory, cand.parent_place_id, tempIdMap, diagnostics, `entity "${cand.canonical_name}"`),
+                    canonical_name: cleanedName,
+                    aliases: [],
+                    parent_place_id: resolvePlaceEntityRef(workingMemory, cand.parent_place_id, tempIdMap, diagnostics, `entity "${cleanedName}"`),
                     connects_place_ids: cand.connects_place_ids
                         ? cand.connects_place_ids
-                              .map((p) => resolvePlaceEntityRef(workingMemory, p, tempIdMap, diagnostics, `entity "${cand.canonical_name}"`))
+                              .map((p) => resolvePlaceEntityRef(workingMemory, p, tempIdMap, diagnostics, `entity "${cleanedName}"`))
                               .filter((id): id is string => Boolean(id))
                         : null,
                     attached_to: resolveEntityRef(workingMemory, cand.attached_to, tempIdMap)
@@ -259,6 +271,18 @@ export async function runPostSceneMemoryUpdate(
                 sceneCoord,
                 { createdThisScene, maxCreations: MEMORY_LIMITS.maxEntityCreationsPerScene }
             );
+            if (res.entity) {
+                for (const al of filteredAliases) {
+                    const cleanAl = String(al).trim();
+                    if (!cleanAl || cleanAl.toLowerCase() === res.entity.canonical_name.toLowerCase()) continue;
+                    if (res.entity.aliases.some((a) => a.toLowerCase() === cleanAl.toLowerCase())) continue;
+                    if (isAliasTakenByOtherEntity(workingMemory, res.entity.id, cleanAl)) {
+                        diagnostics.push(`Skipped duplicate cross-entity alias "${cleanAl}" on ${res.entity.id}.`);
+                        continue;
+                    }
+                    res.entity.aliases.push(cleanAl);
+                }
+            }
             if (res.created) createdThisScene++;
             if (cand.temp_id && res.id) tempIdMap.set(cand.temp_id, res.id);
         }
@@ -324,7 +348,7 @@ export async function runPostSceneMemoryUpdate(
         // Step 4: Autonomous Canon Conflict Gate + usage feedback for injected canon
         const injectedCanonIds = asStringArray(asOptionalRecord(proseMap[sId])?.memory_canon_ids);
         if (injectedCanonIds.length > 0) {
-            updateCanonUsageFeedback(workingMemory, injectedCanonIds, effectiveProseText, sceneCoord);
+            updateCanonUsageFeedback(workingMemory, injectedCanonIds, effectiveProseText, sceneCoord, castNames);
         }
         const emergentCanon = asArray<NonNullable<PostSceneWorldPayload['emergent_canon']>[number]>(world?.emergent_canon);
         if (emergentCanon.length > 0) {

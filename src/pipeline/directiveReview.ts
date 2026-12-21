@@ -192,7 +192,7 @@ export function buildDirectiveReviewContext(
                 `- ${dirMem.entities[sl.entity_id]?.canonical_name || sl.entity_id} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
         ),
         ...dirPull.custodyFacts.map(
-            ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
+            ({ object, holderName }) => `- ${object.canonical_name}: currently at ${holderName}`
         ),
         ...dirPull.pinnedFlags.map(
             (f) => `- ${dirMem.entities[f.entity_id]?.canonical_name || f.entity_id}: ${f.statement}`

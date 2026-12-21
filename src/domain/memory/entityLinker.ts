@@ -80,9 +80,15 @@ function createsPlaceParentCycle(
     return cur === childId;
 }
 
+const INTERIOR_ROOM_RX =
+    /\b(?:kitchen|bedroom|bathroom|basement|family room|living room|dining room|attic|mudroom|garage|hallway|office|study|parlor|cellar|foyer)\b/i;
+const HOUSE_ROOT_RX = /\b(?:house|home|residence|apartment|condo|cottage|cabin|villa|manor|estate)\b/i;
+const EXTERNAL_PLACE_CUE_RX = /\b(?:across the street|across the road|next door|down the road|down the street)\b/i;
+
 /**
  * Deterministically links newly seeded sub-sites (e.g. `"the kitchen and basement office
- * at 62 Wickliffe Place"`) under their containing seeded parent place (`"62 Wickliffe Place"`).
+ * at 62 Wickliffe Place"`, or interior rooms when a single residence root exists) under
+ * their containing seeded parent place (`"62 Wickliffe Place"`).
  */
 export function inferInitialPlaceParents(
     memory: UnifiedStoryMemory,
@@ -111,9 +117,36 @@ export function inferInitialPlaceParents(
         }
         if (bestParentId) {
             child.parent_place_id = bestParentId;
+            if (child.subtype === 'site' && INTERIOR_ROOM_RX.test(child.canonical_name)) {
+                child.subtype = 'room';
+            }
             linked++;
         }
     }
+
+    // Fallback: when exactly one primary residence exists (excluding "across the street" / neighbor houses),
+    // link unparented clearly interior rooms under it and promote their subtype to `room`.
+    const primaryResidences = places.filter(
+        (p) =>
+            !p.parent_place_id &&
+            HOUSE_ROOT_RX.test(p.canonical_name) &&
+            !INTERIOR_ROOM_RX.test(p.canonical_name) &&
+            !EXTERNAL_PLACE_CUE_RX.test(p.canonical_name)
+    );
+    if (primaryResidences.length === 1) {
+        const root = primaryResidences[0];
+        for (const child of places) {
+            if (child.id === root.id || child.parent_place_id) continue;
+            if (!INTERIOR_ROOM_RX.test(child.canonical_name)) continue;
+            if (EXTERNAL_PLACE_CUE_RX.test(child.canonical_name)) continue;
+            if (HOUSE_ROOT_RX.test(child.canonical_name)) continue;
+            if (createsPlaceParentCycle(memory, child.id, root.id)) continue;
+            child.parent_place_id = root.id;
+            if (child.subtype === 'site') child.subtype = 'room';
+            linked++;
+        }
+    }
+
     return linked;
 }
 

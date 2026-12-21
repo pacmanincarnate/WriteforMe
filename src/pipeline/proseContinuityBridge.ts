@@ -253,7 +253,7 @@ export async function runProseContinuityBridge(args: {
                     `- ${bridgeMem.entities[sl.entity_id]?.canonical_name || sl.entity_id} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
             ),
             ...bridgePull.custodyFacts.map(
-                ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
+                ({ object, holderName }) => `- ${object.canonical_name}: currently at ${holderName}`
             ),
             ...bridgePull.pinnedFlags.map(
                 (f) => `- ${bridgeMem.entities[f.entity_id]?.canonical_name || f.entity_id}: ${f.statement}`

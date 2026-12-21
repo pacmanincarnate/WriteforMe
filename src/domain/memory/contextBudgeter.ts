@@ -85,7 +85,7 @@ export function formatBudgetedPhysicalStateLines(
         return `- ${entName} [${slot.slot_key}]: ${slot.value}${note}`;
     });
     const custodyLines = pull.custodyFacts.map(
-        ({ object, holderName }) => `- ${object.canonical_name}: held/located at ${holderName}`
+        ({ object, holderName }) => `- ${object.canonical_name}: currently at ${holderName}`
     );
     const rawPhysical = [...slotLines, ...custodyLines];
     const rawFlags = pull.pinnedFlags.map((f) => {

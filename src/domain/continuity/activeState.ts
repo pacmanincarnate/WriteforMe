@@ -14,6 +14,7 @@ import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     formatBudgetedPhysicalStateLines,
+    inferEmptyTransitionContinuity,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
@@ -264,14 +265,19 @@ export function compileActiveState(
             : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
     const pull = (() => {
         if (scopeOpts.precomputedPull) return scopeOpts.precomputedPull;
-        const parsedTrans = parseTransition(extractSceneTransitionText(scene));
+        const rawTransText = extractSceneTransitionText(scene);
+        const rawParsedTrans = parseTransition(rawTransText);
+        const prevScene = scopeOpts.previousScene || null;
+        const parsedTrans =
+            !rawTransText && prevScene && inferEmptyTransitionContinuity(scene, prevScene)
+                ? { ...rawParsedTrans, isContinuous: true }
+                : rawParsedTrans;
         const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
             memory.world_clock?.story_day ?? 0,
             parsedTrans,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
         const resolverCast = castPool.length > 0 ? castPool : resolvedActiveCast;
-        const prevScene = scopeOpts.previousScene || null;
         const prevResolved = prevScene
             ? resolveBlueprintEntities(memory, resolverCast, prevScene as never)
             : null;

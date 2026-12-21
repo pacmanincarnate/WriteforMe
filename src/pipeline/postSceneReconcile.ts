@@ -11,6 +11,7 @@ import {
     commitSlotUpdate,
     ensureCharacterRefEntity,
     isAcceptableEntityAlias,
+    isAliasTakenByOtherEntity,
     resolvePinnedFlag,
     resolveSlotSpec
 } from '@/domain/memory';
@@ -237,6 +238,10 @@ export function applyAliasAdditions(
         if (ent.aliases.some((a) => a.toLowerCase() === cleanAlias.toLowerCase())) continue;
         if (!isAcceptableEntityAlias(cleanAlias, ent.canonical_name)) {
             diagnostics.push(`Skipped low-signal alias "${cleanAlias}" on ${ent.id}.`);
+            continue;
+        }
+        if (isAliasTakenByOtherEntity(memory, ent.id, cleanAlias)) {
+            diagnostics.push(`Skipped duplicate cross-entity alias "${cleanAlias}" on ${ent.id}.`);
             continue;
         }
         ent.aliases.push(cleanAlias);
