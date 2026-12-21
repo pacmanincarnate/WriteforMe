@@ -255,7 +255,7 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
         memoryLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${slot.detail_note ? ` (${slot.detail_note})` : ''}`);
     }
     for (const { object, holderName } of pull.custodyFacts) {
-        memoryLines.push(`- ${object.canonical_name}: held/located at ${holderName}`);
+        memoryLines.push(`- ${object.canonical_name}: currently at ${holderName}`);
     }
     for (const flag of pull.pinnedFlags) {
         const entName = memory.entities[flag.entity_id]?.canonical_name || flag.entity_id;

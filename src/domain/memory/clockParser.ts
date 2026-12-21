@@ -145,42 +145,110 @@ const TIME_OF_DAY_ORDER: Readonly<Record<TimeOfDay, number>> = {
     midnight: 6
 };
 
-const TIME_OF_DAY_PATTERNS: ReadonlyArray<{ tod: TimeOfDay; rx: RegExp }> = [
-    { tod: 'midnight', rx: /\b(?:midnight|12\s*(?:am|a\.m\.))\b/i },
+const TIME_OF_DAY_PATTERNS: ReadonlyArray<{ tod: TimeOfDay; rx: RegExp; isClockTime?: boolean }> = [
+    {
+        tod: 'midnight',
+        isClockTime: true,
+        rx: /\b(?:midnight|(?:twelve|12)(?:\s*(?:[:\s]\s*\d{2}|fifteen|thirty|forty[- ]?five))?\s*(?:a\.m\.|am\b)|past\s+(?:midnight|one|two|three)(?:\s*(?:a\.m\.|am\b))?|(?:one|two|three|[123])(?:\s*(?:[:\s]\s*\d{2}|fifteen|thirty|forty[- ]?five))?\s*(?:a\.m\.|am\b))/i
+    },
     { tod: 'dawn', rx: /\b(?:dawn|daybreak|sunrise|first\s+light|before\s+dawn)\b/i },
     { tod: 'midday', rx: /\b(?:midday|noon|lunchtime|high\s+noon)\b/i },
     { tod: 'morning', rx: /\b(?:morning|breakfast)\b/i },
     { tod: 'afternoon', rx: /\b(?:afternoon)\b/i },
     { tod: 'evening', rx: /\b(?:evening|dusk|sunset|twilight|supper|dinner)\b/i },
+    {
+        tod: 'night',
+        isClockTime: true,
+        rx: /\b(?:(?:[7-9]|1[01])(?::\d{2})?\s*(?:p\.m\.|pm\b))/i
+    },
     { tod: 'night', rx: /\b(?:night|tonight|nightfall|after\s+dark)\b/i }
 ];
 
-/** Extracts an explicit weekday index (`0 = Sun .. 6 = Sat`) from free text, if present. */
+const WEEKDAY_ALT = WEEKDAY_NAMES.join('|');
+const WEEKDAY_RANGE_RX = new RegExp(
+    `\\b(${WEEKDAY_ALT})\\b(?:\\s+(?:and|to|through|then)|\\s*[–—-]\\s*)\\s*(?:the\\s+next\\s+)?\\b(${WEEKDAY_ALT})\\b`,
+    'i'
+);
+
+/** Extracts an explicit weekday index (`0 = Sun .. 6 = Sat`), picking the end of weekday ranges like `"Friday and Saturday"`. */
 export function parseWeekday(text: string | null | undefined): number | null {
     const clean = String(text ?? '');
     if (!clean) return null;
+    const rangeMatch = WEEKDAY_RANGE_RX.exec(clean);
+    if (rangeMatch) {
+        const endIdx = WEEKDAY_NAMES.indexOf(rangeMatch[2].toLowerCase() as (typeof WEEKDAY_NAMES)[number]);
+        if (endIdx !== -1) return endIdx;
+    }
     for (let i = 0; i < WEEKDAY_NAMES.length; i++) {
         if (new RegExp(`\\b${WEEKDAY_NAMES[i]}\\b`, 'i').test(clean)) return i;
     }
     return null;
 }
 
-/** Extracts the last explicit time-of-day cue in text (so "after midnight, the next morning" -> "morning"). */
+/** Extracts the best explicit time-of-day cue, preferring explicit clock times (e.g. `"twelve thirty a.m."`) over trailing adjectives (`"cold night"`). */
 export function parseTimeOfDay(text: string | null | undefined): TimeOfDay | null {
     const clean = String(text ?? '');
     if (!clean) return null;
-    let best: { tod: TimeOfDay; endIdx: number } | null = null;
-    for (const { tod, rx } of TIME_OF_DAY_PATTERNS) {
+    let bestClock: { tod: TimeOfDay; endIdx: number } | null = null;
+    let bestWord: { tod: TimeOfDay; endIdx: number } | null = null;
+    for (const { tod, rx, isClockTime } of TIME_OF_DAY_PATTERNS) {
         const globalRx = new RegExp(rx.source, 'gi');
         let match: RegExpExecArray | null;
         while ((match = globalRx.exec(clean)) !== null) {
             const endIdx = match.index + match[0].length;
-            if (!best || endIdx >= best.endIdx) {
-                best = { tod, endIdx };
+            if (isClockTime) {
+                if (!bestClock || endIdx >= bestClock.endIdx) bestClock = { tod, endIdx };
+            } else {
+                if (!bestWord || endIdx >= bestWord.endIdx) bestWord = { tod, endIdx };
             }
         }
     }
-    return best ? best.tod : null;
+    if (bestClock && bestWord) {
+        // Keep forward dayparts like "morning" after "midnight", but ignore trailing descriptive "night".
+        if (bestWord.endIdx > bestClock.endIdx && bestWord.tod !== 'night') {
+            return bestWord.tod;
+        }
+        return bestClock.tod;
+    }
+    if (bestClock) return bestClock.tod;
+    return bestWord ? bestWord.tod : null;
+}
+
+const CONTINUITY_STOP_WORDS = new Set([
+    'about', 'after', 'along', 'before', 'house', 'minutes', 'morning', 'afternoon',
+    'evening', 'night', 'midnight', 'monday', 'tuesday', 'wednesday', 'thursday',
+    'friday', 'saturday', 'sunday', 'delane', 'road', 'still', 'where', 'with'
+]);
+
+/**
+ * Infers continuity when `transition_from_prev` is omitted between adjacent scenes
+ * that share the same weekday (when present) and overlapping setting tokens.
+ */
+export function inferEmptyTransitionContinuity(
+    scene: Record<string, unknown> | null | undefined,
+    previousScene: Record<string, unknown> | null | undefined
+): boolean {
+    if (!scene || !previousScene) return false;
+    const curSetting = String(scene.setting || scene.location || '').trim();
+    const prevSetting = String(previousScene.setting || previousScene.location || '').trim();
+    if (!curSetting || !prevSetting) return false;
+    const curWd = parseWeekday(curSetting);
+    const prevWd = parseWeekday(prevSetting);
+    if (curWd !== null && prevWd !== null && curWd !== prevWd) return false;
+    const tokensOf = (s: string) =>
+        new Set(
+            s
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 4 && !CONTINUITY_STOP_WORDS.has(t))
+        );
+    const a = tokensOf(curSetting);
+    const b = tokensOf(prevSetting);
+    let shared = 0;
+    for (const tok of a) {
+        if (b.has(tok)) shared++;
+    }
+    return shared >= 2;
 }
 
 /** Formats a compact clock label such as `"Day 3 · Wed night"` when structured fields exist. */
@@ -227,7 +295,16 @@ export function validateTransitionClock(args: {
             ? (prevWeekday + dayDelta) % 7
             : null;
     const effectiveWeekday = explicitWeekday ?? derivedWeekday ?? prevWeekday;
-    const effectiveTimeOfDay = explicitTod ?? (dayDelta === 0 ? prevTod : null);
+    const rawEffectiveTod = explicitTod ?? (dayDelta === 0 ? prevTod : null);
+    // Avoid regressing `midnight -> night` on same-day scenes when only descriptive setting prose said "night".
+    const effectiveTimeOfDay =
+        timelineMode === 'linear' &&
+        dayDelta === 0 &&
+        !transTod &&
+        prevTod === 'midnight' &&
+        rawEffectiveTod === 'night'
+            ? prevTod
+            : rawEffectiveTod;
 
     if (timelineMode === 'linear') {
         // Only warn on backward same-day jumps when transitionText itself explicitly names the time.
@@ -237,6 +314,14 @@ export function validateTransitionClock(args: {
                 warning: `Clock anomaly: same-day linear transition moved backwards (${prevTod} -> ${transTod}) on Day ${nextDay}.`,
                 effectiveWeekday,
                 effectiveTimeOfDay: transTod
+            };
+        }
+        if (prevWeekday !== null && explicitWeekday !== null && dayDelta === 0 && prevWeekday !== explicitWeekday) {
+            return {
+                ok: false,
+                warning: `Clock anomaly: same-day transition changed weekday from ${WEEKDAY_SHORT[prevWeekday]} to ${WEEKDAY_SHORT[explicitWeekday]} on Day ${nextDay}.`,
+                effectiveWeekday: explicitWeekday,
+                effectiveTimeOfDay
             };
         }
         if (prevWeekday !== null && explicitWeekday !== null && dayDelta > 0) {

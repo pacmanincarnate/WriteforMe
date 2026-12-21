@@ -30,7 +30,7 @@ import { formatLongformContinuityAddendum, type SerialSceneReport } from '@/doma
 import type { SeriesSceneReport } from '@/domain/series';
 import type { ActiveCastMember } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { CanonChronology, EntityPrimitive, PinnedFlagKind, Story, TrackedEntity, UnifiedStoryMemory } from '@/types';
+import type { CanonChronology, EntityPrimitive, PinnedFlagKind, Story, TimeOfDay, TrackedEntity, UnifiedStoryMemory } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 
@@ -137,6 +137,39 @@ export function parseArchivistJson<T>(raw: string | null | undefined): T | null 
     return null;
 }
 
+const GENERIC_PRESCAN_OBJECT_NOUNS = new Set([
+    'item', 'thing', 'stuff', 'piece', 'part', 'door', 'room', 'wall', 'floor',
+    'chair', 'table', 'glass', 'bottle', 'phone', 'light', 'cord', 'note', 'card',
+    'paper', 'book', 'hand', 'head', 'face', 'body', 'line', 'side', 'back', 'open',
+    'closed', 'dark', 'cold', 'warm', 'good', 'main', 'front', 'house', 'home'
+]);
+
+function buildUniqueObjectCueTokens(memory: UnifiedStoryMemory): Map<string, string[]> {
+    const tokenOwners = new Map<string, Set<string>>();
+    for (const ent of Object.values(memory.entities)) {
+        if (!ent || ent.merged_into_id || ent.primitive !== 'object') continue;
+        const baseName = ent.canonical_name.replace(/\([^)]*\)/g, ' ');
+        const tokens = baseName
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((t) => t.length >= 4 && !GENERIC_PRESCAN_OBJECT_NOUNS.has(t));
+        for (const tok of new Set(tokens)) {
+            const set = tokenOwners.get(tok) || new Set<string>();
+            set.add(ent.id);
+            tokenOwners.set(tok, set);
+        }
+    }
+    const cuesByEntity = new Map<string, string[]>();
+    for (const [tok, owners] of tokenOwners.entries()) {
+        if (owners.size !== 1) continue;
+        const [onlyId] = owners;
+        const list = cuesByEntity.get(onlyId) || [];
+        list.push(tok);
+        cuesByEntity.set(onlyId, list);
+    }
+    return cuesByEntity;
+}
+
 /** Zero-LLM entity pre-scan matching active cast + prose mentions against live `memory.entities`. */
 export function preScanEntitiesForScene(
     memory: UnifiedStoryMemory,
@@ -145,6 +178,7 @@ export function preScanEntitiesForScene(
     settingId: string | null
 ): TrackedEntity[] {
     const matched = new Map<string, TrackedEntity>();
+    const uniqueObjectCues = buildUniqueObjectCueTokens(memory);
 
     const add = (ent: TrackedEntity | undefined) => {
         if (!ent || ent.merged_into_id) return;
@@ -186,6 +220,13 @@ export function preScanEntitiesForScene(
         const labels = [ent.canonical_name, ...ent.aliases];
         if (proseText && labels.some((lbl) => textMatchesEntityLabel(proseText, lbl))) {
             add(ent);
+            continue;
+        }
+        if (ent.primitive === 'object' && proseText) {
+            const cues = uniqueObjectCues.get(ent.id) || [];
+            if (cues.some((tok) => textMatchesEntityLabel(proseText, tok))) {
+                add(ent);
+            }
         }
     }
 
@@ -222,6 +263,8 @@ export function buildPostSceneFrozenPrefix(args: {
     activeCast: ActiveCastMember[];
     sceneCoord: string;
     effectiveStoryDay: number;
+    effectiveWeekday?: number | null;
+    effectiveTimeOfDay?: TimeOfDay | null;
     isContinuous: boolean;
     settingId: string | null;
 }): { frozenPrefix: string; preScannedEntityIds: string[] } {
@@ -233,6 +276,8 @@ export function buildPostSceneFrozenPrefix(args: {
         activeCast,
         sceneCoord,
         effectiveStoryDay,
+        effectiveWeekday,
+        effectiveTimeOfDay,
         isContinuous,
         settingId
     } = args;
@@ -303,8 +348,8 @@ export function buildPostSceneFrozenPrefix(args: {
         .sort((a, b) => compareSceneCoordinates(b.coord, a.coord, storyState as ContinuityStoryState))[0];
     const clockLabel = formatStoryClockLabel({
         story_day: effectiveStoryDay,
-        weekday: memory.world_clock?.weekday,
-        time_of_day: memory.world_clock?.time_of_day
+        weekday: effectiveWeekday ?? memory.world_clock?.weekday,
+        time_of_day: effectiveTimeOfDay ?? memory.world_clock?.time_of_day
     });
 
     const preScannedSet = new Set(preScannedIds);
@@ -377,6 +422,8 @@ export async function extractPostSceneMemoryDeltas(args: {
     activeCast: ActiveCastMember[];
     sceneCoord: string;
     effectiveStoryDay: number;
+    effectiveWeekday?: number | null;
+    effectiveTimeOfDay?: TimeOfDay | null;
     isContinuous: boolean;
     settingId: string | null;
 }): Promise<PostSceneExtractionResult> {

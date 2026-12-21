@@ -11,6 +11,7 @@ import {
     collectBlueprintTextBlob,
     computeEffectiveStoryDay,
     extractSceneTransitionText,
+    inferEmptyTransitionContinuity,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
@@ -91,7 +92,9 @@ export async function assembleSceneMemoryContext(args: {
     const rawTransitionText = extractSceneTransitionText(scene);
     const parsedTransition = parseTransition(rawTransitionText);
     const transition =
-        Boolean(scene.is_bridge_scene) && !rawTransitionText
+        !rawTransitionText &&
+        (Boolean(scene.is_bridge_scene) ||
+            (previousScene ? inferEmptyTransitionContinuity(scene, previousScene) : false))
             ? { ...parsedTransition, isContinuous: true }
             : parsedTransition;
     const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(

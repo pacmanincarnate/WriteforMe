@@ -103,6 +103,13 @@ export async function applyCanonConflictGate(args: {
     const embedder = ctx.getEmbeddingService?.() ?? null;
     const vectorStore = ctx.getVectorStore?.() ?? null;
     const useEmbeddings = Boolean(storyId && embedder?.isConfigured() && vectorStore);
+    if (candidates.length > 0) {
+        diagnostics?.push(
+            useEmbeddings
+                ? 'Canon gate active: embedding similarity.'
+                : 'Canon gate fallback: Jaccard similarity (embeddings unavailable or unconfigured).'
+        );
+    }
 
     for (const cand of candidates.slice(0, MEMORY_LIMITS.maxEmergentCanonPerScene)) {
         const statement = asString(cand.statement).trim();
@@ -182,7 +189,9 @@ export async function applyCanonConflictGate(args: {
                     }
                 }
             } catch (err) {
-                console.warn('[postSceneCanonGate] Canon similarity probe skipped:', err);
+                const msg = `Canon similarity probe failed (falling back): ${err instanceof Error ? err.message : String(err)}`;
+                console.warn(`[postSceneCanonGate] ${msg}`);
+                diagnostics?.push(msg);
             }
         } else {
             for (const existing of activeEntries) {

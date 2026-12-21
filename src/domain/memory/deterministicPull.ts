@@ -108,10 +108,11 @@ function resolveObjectLastTouchedCoord(
     return best;
 }
 
-/** Collects `object` entities attached to active holders/places at `targetCoord`, filtering stale character-held props. */
+/** Collects `object` entities attached to active holders/places at `targetCoord`, filtering stale unmentioned props. */
 function collectAttachedObjects(
     memory: UnifiedStoryMemory,
     holderIds: ReadonlySet<string>,
+    activeSettingId: string | null,
     targetCoord: string,
     effectiveStoryDay: number,
     isContinuous: boolean,
@@ -128,7 +129,8 @@ function collectAttachedObjects(
         const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState);
         if (!holder || !holderIds.has(holder)) continue;
         const holderEnt = memory.entities[holder];
-        if (holderEnt?.primitive === 'character_ref') {
+        const isAncestorPlace = holderEnt?.primitive === 'place' && holder !== activeSettingId;
+        if (holderEnt?.primitive === 'character_ref' || holderEnt?.primitive === 'place') {
             const mentioned = objectMentionedInText(obj, mentionTextLower);
             const objSlots = queryActiveSlotsAt(
                 memory,
@@ -139,11 +141,16 @@ function collectAttachedObjects(
                 storyState
             );
             const custodySlot = objSlots.find((s) => s.slot_key === 'custody_state');
-            if (custodySlot && NON_HELD_CUSTODY_VALUES.has(custodySlot.value) && !mentioned) {
+            if (
+                holderEnt.primitive === 'character_ref' &&
+                custodySlot &&
+                NON_HELD_CUSTODY_VALUES.has(custodySlot.value) &&
+                !mentioned
+            ) {
                 continue;
             }
             const hasAbnormalSlot = objSlots.some(
-                (s) => !(s.slot_key === 'custody_state' && s.value === 'carried')
+                (s) => !(s.slot_key === 'custody_state' && (s.value === 'carried' || s.value === 'stored'))
             );
             const lastTouched = resolveObjectLastTouchedCoord(memory, obj, targetCoord, storyState);
             const lastPair = parseNumericCoord(lastTouched);
@@ -154,12 +161,13 @@ function collectAttachedObjects(
                     targetPair[1] - lastPair[1] >= 0 &&
                     targetPair[1] - lastPair[1] <= MEMORY_LIMITS.maxIdleObjectScenes
             );
-            const keep =
-                mentioned ||
-                ALWAYS_VISIBLE_OBJECT_SUBTYPES.has(obj.subtype) ||
-                referencedEntityIds.has(obj.id) ||
-                hasAbnormalSlot ||
-                isRecent;
+            const keep = isAncestorPlace
+                ? mentioned || ALWAYS_VISIBLE_OBJECT_SUBTYPES.has(obj.subtype) || hasAbnormalSlot
+                : mentioned ||
+                  ALWAYS_VISIBLE_OBJECT_SUBTYPES.has(obj.subtype) ||
+                  referencedEntityIds.has(obj.id) ||
+                  hasAbnormalSlot ||
+                  isRecent;
             if (!keep) continue;
         }
         direct.set(obj.id, { object: obj, holderId: holder });
@@ -237,6 +245,7 @@ export function runDeterministicPull(
     const attachedEntries = collectAttachedObjects(
         memory,
         primaryHolders,
+        resolved.settingId,
         opts.targetCoord,
         opts.effectiveStoryDay,
         opts.isContinuous,

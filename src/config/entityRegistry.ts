@@ -342,7 +342,7 @@ export const TRANSITION_CLOCK_RULES: readonly TransitionClockRule[] = [
     },
     {
         id: 'forward_days',
-        pattern: /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|several|few)\s+days?\s+(?:later|after|pass(?:ed)?|on)\b/i,
+        pattern: /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|several|few)\s+(?:days?|nights?)\s+(?:later|after|pass(?:ed)?|on)\b/i,
         dayDelta: 'match_multiplier',
         multiplier: 1,
         isContinuous: false,

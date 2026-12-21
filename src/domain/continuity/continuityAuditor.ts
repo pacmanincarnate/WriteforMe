@@ -20,6 +20,8 @@ export type ContinuityAuditCallAIFn = (
 export interface ContinuityAuditParams {
     proseText?: string;
     activeStateBlock?: string;
+    /** Optional compact `user_canon` anchor facts so the auditor catches worldbuilding contradictions. */
+    settingCanonBlock?: string;
     systemPrompt?: string;
     scene?: Record<string, unknown>;
     previousScene?: Record<string, unknown> | null;
@@ -40,6 +42,7 @@ export interface ContinuityAuditResult {
 export async function runContinuityAuditor({
     proseText = '',
     activeStateBlock = '',
+    settingCanonBlock = '',
     systemPrompt = '',
     scene = {},
     previousScene = null,
@@ -93,6 +96,9 @@ ${prevCastStr ? `Previous Scene Characters: ${prevCastStr}\n` : ''}Previous Scen
         const upcomingGuardBlock = upcomingBoundaryInfo
             ? `\n\n<upcoming_boundary_guard>\n${upcomingBoundaryInfo}\n</upcoming_boundary_guard>`
             : '';
+        const settingCanonSection = settingCanonBlock.trim()
+            ? `\n\n<setting_canon>\n${settingCanonBlock.trim()}\n</setting_canon>`
+            : '';
 
         const baseAuditorSystemPrompt =
             systemPrompt ||
@@ -106,7 +112,7 @@ ${prevCastStr ? `Previous Scene Characters: ${prevCastStr}\n` : ''}Previous Scen
             effectiveSystemPrompt.includes('<surgical_patch>') &&
             effectiveSystemPrompt.includes('<audit_status>');
         const auditorTail = hasSchemaInSystem
-            ? 'Carefully audit <scene_draft> strictly against <active_state>, <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard> across all 5 continuity vectors.\nOutput <surgical_patch> blocks for any continuity violation, or <audit_status>PASS</audit_status> if continuity is intact.'
+            ? 'Carefully audit <scene_draft> strictly against <active_state>, <setting_canon> (when present), <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard> across all 5 continuity vectors.\nOutput <surgical_patch> blocks for any continuity violation, or <audit_status>PASS</audit_status> if continuity is intact.'
             : `Carefully audit the scene draft strictly against <active_state>, <scene_blueprint_constraints>, <previous_scene_handoff_context>, and <upcoming_boundary_guard>. Check all 5 continuity vectors:
 1. Spatial & Entrance Continuity: Opening location and physical transitions match the previous scene's ending, <verified_character_locations_and_states>, and <scene_blueprint_constraints> (Setting, Transition Jump, Entrance Conditions) with zero unexplained teleportation.
 2. Character Introduction & Prior Interaction Continuity: Never re-introduce as a stranger or erase prior interactions with any character already met in <previous_scene_handoff_context>, <recent_event_chronology>, or <story_state>.
@@ -124,7 +130,7 @@ If physical or relational continuity is violated, output surgical replacement pa
 </surgical_patch>`;
 
         const auditorPrompt = `
-${activeStateBlock}
+${activeStateBlock}${settingCanonSection}
 
 ${sceneBlueprintConstraints}${prevHandoffBlock}${upcomingGuardBlock}
 
