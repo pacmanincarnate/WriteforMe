@@ -244,9 +244,14 @@ describe('memory relevance hardening', () => {
         });
         const mem = result.memory as UnifiedStoryMemory;
         expect(mem.canon_entries).toHaveLength(2);
-        expect(mem.canon_entries.every((c) => c.topic === 'Status Quo Setting')).toBe(true);
+        expect(mem.canon_entries.every((c) => c.topic?.startsWith('Status Quo — '))).toBe(true);
+        expect(new Set(mem.canon_entries.map((c) => c.topic)).size).toBe(2);
+        expect(mem.canon_entries.every((c) => Boolean(c.facet && c.canon_key))).toBe(true);
         expect(mem.canon_entries[0].entity_ids).toEqual(['place_14_kestrel_court']);
+        expect(mem.canon_entries[0].primary_entity_id).toBe('place_14_kestrel_court');
+        expect(mem.canon_entries[0].canon_key).toBe(`place_14_kestrel_court::${mem.canon_entries[0].facet}`);
         expect(mem.canon_entries[1].entity_ids).toEqual(['place_building_and_permits_office']);
+        expect(mem.canon_entries[1].primary_entity_id).toBe('place_building_and_permits_office');
         expect(result.lore).toHaveLength(1);
     });
 });

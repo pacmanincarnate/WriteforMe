@@ -276,8 +276,15 @@ function repointEntityReferences(
     }
     for (const flag of memory.pinned_flags) {
         if (flag.entity_id === fromId) flag.entity_id = toId;
+        if (flag.flag_key?.startsWith(`${fromId}::`)) {
+            flag.flag_key = `${toId}::${flag.flag_key.slice(fromId.length + 2)}`;
+        }
     }
     for (const canon of memory.canon_entries) {
+        if (canon.primary_entity_id === fromId) canon.primary_entity_id = toId;
+        if (canon.canon_key?.startsWith(`${fromId}::`)) {
+            canon.canon_key = `${toId}::${canon.canon_key.slice(fromId.length + 2)}`;
+        }
         if (!canon.entity_ids.includes(fromId)) continue;
         canon.entity_ids = Array.from(new Set(canon.entity_ids.map((id) => (id === fromId ? toId : id))));
     }

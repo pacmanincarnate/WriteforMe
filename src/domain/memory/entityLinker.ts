@@ -190,6 +190,10 @@ export function relinkWorldOnlyCanonEntries(memory: UnifiedStoryMemory): number 
         );
         if (!(linked.length === 1 && linked[0] === WORLD_SINGLETON_ID)) {
             entry.entity_ids = linked;
+            if (!entry.primary_entity_id || entry.primary_entity_id === WORLD_SINGLETON_ID) {
+                entry.primary_entity_id = linked[0];
+                if (entry.facet) entry.canon_key = `${linked[0]}::${entry.facet}`;
+            }
             updated++;
         }
     }

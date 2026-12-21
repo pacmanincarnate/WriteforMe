@@ -22,6 +22,7 @@ import {
     filterRegistryForStory,
     formatActiveRegistryForPrompt,
     formatEntityHandle,
+    formatScopedKeyForPrompt,
     formatStoryClockLabel,
     queryActivePinnedFlagsAt,
     queryActiveSlotsAt,
@@ -33,7 +34,7 @@ import { formatLongformContinuityAddendum, type SerialSceneReport } from '@/doma
 import type { SeriesSceneReport } from '@/domain/series';
 import type { ActiveCastMember } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { CanonChronology, EntityPrimitive, PinnedFlagKind, Story, TimeOfDay, TrackedEntity, UnifiedStoryMemory } from '@/types';
+import type { CanonChronology, CanonFacet, EntityPrimitive, PinnedFlagKind, Story, TimeOfDay, TrackedEntity, UnifiedStoryMemory } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 
@@ -88,6 +89,7 @@ export interface PostSceneWorldPayload {
     }>;
     pinned_flag_creations?: Array<{
         entity_id?: string;
+        flag_key?: string;
         flag_kind?: PinnedFlagKind;
         due_day?: number | null;
         statement?: string;
@@ -99,6 +101,8 @@ export interface PostSceneWorldPayload {
         topic?: string;
         statement?: string;
         entity_ids?: string[];
+        primary_entity_id?: string | null;
+        facet?: CanonFacet;
         scope?: 'global' | 'regional' | 'local';
         chronology?: CanonChronology;
         quote_evidence?: string;
@@ -341,12 +345,15 @@ export function buildPostSceneFrozenPrefix(
         sceneCoord,
         storyState as ContinuityStoryState
     );
+    const fmtH = (id: string) => formatEntityHandle(handleTable, id);
     const flagLines = activeFlags.map((f) => {
         const meta: string[] = [];
         if (f.flag_kind) meta.push(f.flag_kind);
+        const fk = formatScopedKeyForPrompt(f.flag_key, fmtH);
+        if (fk) meta.push(`key=${fk}`);
         if (typeof f.due_day === 'number') meta.push(`due Day ${f.due_day}`);
         meta.push(`since ${f.created_coord}`);
-        return `- [${f.id}] (${formatEntityHandle(handleTable, f.entity_id)}, ${meta.join(', ')}): ${f.statement}`;
+        return `- [${f.id}] (${fmtH(f.entity_id)}, ${meta.join(', ')}): ${f.statement}`;
     });
 
     const priorHandoff = (memory.scene_handoffs || [])
@@ -369,7 +376,11 @@ export function buildPostSceneFrozenPrefix(
             return (b.salience || 0) - (a.salience || 0);
         })
         .slice(0, MEMORY_LIMITS.maxExistingCanonForExtractor)
-        .map((c) => `- [${c.id}] (${c.category}, ${c.authority}): ${c.topic ? `${c.topic}: ` : ''}${c.statement}`);
+        .map((c) => {
+            const ck = formatScopedKeyForPrompt(c.canon_key, fmtH);
+            const meta = [c.category, c.authority, ...(ck ? [ck] : [])].join(', ');
+            return `- [${c.id}] (${meta}): ${c.topic ? `${c.topic}: ` : ''}${c.statement}`;
+        });
 
     const genreRaw = asString(asRecord(storyState.style).genre || storyState.genre);
     const registryText = formatActiveRegistryForPrompt(
@@ -432,17 +443,11 @@ export async function extractPostSceneMemoryDeltas(
     }`;
     const call2Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneWorldTask}`;
 
+    const call1Extra = { temperature: 0.15 };
     let narrative: PostSceneNarrativePayload | null = null;
     let raw1 = '';
     try {
-        raw1 = await ctx.callAI(
-            call1Prompt,
-            PROMPTS.postSceneMemorySystem,
-            false,
-            'Archivist (1/2)',
-            'review',
-            { temperature: 0.15 }
-        );
+        raw1 = await ctx.callAI(call1Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2)', 'review', call1Extra);
         narrative = parseArchivistJson<PostSceneNarrativePayload>(raw1);
     } catch (err) {
         console.warn('[postSceneExtraction] Call 1 (narrative) failed:', err);
@@ -467,26 +472,11 @@ export async function extractPostSceneMemoryDeltas(
                   ]
               }
             : { temperature: 0.15 };
-        const raw2 = await ctx.callAI(
-            call2Prompt,
-            PROMPTS.postSceneMemorySystem,
-            false,
-            'Archivist (2/2)',
-            'review',
-            call2Extra
-        );
+        const raw2 = await ctx.callAI(call2Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2)', 'review', call2Extra);
         world = parseArchivistJson<PostSceneWorldPayload>(raw2);
     } catch (err) {
         console.warn('[postSceneExtraction] Call 2 (world) failed:', err);
     }
 
-    return {
-        narrative,
-        world,
-        frozenPrefix,
-        call1Prompt,
-        call2Prompt,
-        preScannedEntityIds,
-        handleTable
-    };
+    return { narrative, world, frozenPrefix, call1Prompt, call2Prompt, preScannedEntityIds, handleTable };
 }
