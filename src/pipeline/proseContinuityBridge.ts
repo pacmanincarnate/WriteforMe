@@ -8,6 +8,7 @@
 import { type NarrativeModeDefinition } from '@/config';
 import { ensureStoryMemory, type ContinuityStoryState } from '@/domain/continuity';
 import {
+    collectBlueprintTextBlob,
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     migrateLegacyStoryToUnifiedMemory,
@@ -242,7 +243,8 @@ export async function runProseContinuityBridge(args: {
             targetCoord: `${seq + 1}.${s + 1}`,
             effectiveStoryDay: bridgeDay,
             isContinuous: bridgeTrans.isContinuous,
-            storyState: storyToUse as ContinuityStoryState
+            storyState: storyToUse as ContinuityStoryState,
+            sceneTextBlob: collectBlueprintTextBlob(scene as Record<string, unknown>)
         });
         const bridgeFactLines: string[] = [
             ...bridgePull.handoffBullets.map((b) => `- [Handoff] ${b}`),

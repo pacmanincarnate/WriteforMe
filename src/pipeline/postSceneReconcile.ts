@@ -4,7 +4,8 @@
  * conservative acute-injury slot reconciliation and fallback `story_events` synthesis.
  */
 
-import { commitSlotUpdate, ensureCharacterRefEntity } from '@/domain/memory';
+import { MEMORY_LIMITS } from '@/config/entityRegistry';
+import { commitSlotUpdate, ensureCharacterRefEntity, resolveSlotSpec } from '@/domain/memory';
 import type { ActiveCastMember } from '@/domain/story';
 import type { UnifiedStoryMemory } from '@/types';
 import type { PostSceneNarrativePayload } from './postSceneExtraction';
@@ -83,20 +84,36 @@ export function reconcileInjuryStateSlots(
 }
 
 /**
- * Ensures present cast members receive a concise `story_events` timeline entry from
- * `scene_synopsis` whenever Call 1 omitted `append_story_events` for them.
+ * Ensures the scene's POV character (or sole present character when POV is unspecified)
+ * receives a concise `story_events` timeline entry from `scene_synopsis` whenever Call 1
+ * omitted `append_story_events` for them — without leaking solo actions onto remote cast.
  */
 export function synthesizeFallbackStoryEvents(
     narrative: PostSceneNarrativePayload | null,
     activeCast: ReadonlyArray<ActiveCastMember>,
-    effectiveSynopsis: string
+    effectiveSynopsis: string,
+    povCharacterName?: string
 ): PostSceneNarrativePayload {
     const base: PostSceneNarrativePayload = narrative ? { ...narrative } : {};
     const synopsis = effectiveSynopsis.trim();
     if (!synopsis || activeCast.length === 0) return base;
 
+    const povLower = String(povCharacterName || '').trim().toLowerCase();
+    const targetCast = povLower
+        ? activeCast.filter((m) => {
+              const cn = String(m?.name || '').trim().toLowerCase();
+              return (
+                  cn === povLower ||
+                  (Array.isArray(m?.aliases) && m.aliases.some((a) => String(a).trim().toLowerCase() === povLower))
+              );
+          })
+        : activeCast.length === 1
+          ? activeCast
+          : [];
+    if (targetCast.length === 0) return base;
+
     const existing = Array.isArray(base.cast_updates) ? base.cast_updates.map((u) => ({ ...u })) : [];
-    for (const member of activeCast) {
+    for (const member of targetCast) {
         const name = String(member?.name || '').trim();
         if (!name) continue;
         const idx = existing.findIndex((u) => String(u.name || '').trim().toLowerCase() === name.toLowerCase());
@@ -110,4 +127,80 @@ export function synthesizeFallbackStoryEvents(
     }
     base.cast_updates = existing;
     return base;
+}
+
+/**
+ * Returns true when a Call 2 slot update only re-states a registry default/baseline value
+ * with no active non-default open head to revert.
+ */
+export function isRedundantBaselineSlotUpdate(
+    memory: UnifiedStoryMemory,
+    entityId: string,
+    slotKey: string,
+    value: string
+): boolean {
+    const ent = memory.entities[entityId];
+    if (!ent) return false;
+    const spec = resolveSlotSpec(ent.primitive, ent.subtype, slotKey);
+    if (!spec) return false;
+    const cleanVal = String(value || '').trim().toLowerCase();
+    if (cleanVal !== spec.default_value.toLowerCase()) return false;
+    const headId = memory.active_heads[`${entityId}::${spec.slot_key}`];
+    const prior = headId ? memory.state_slots.find((s) => s.id === headId && s.valid_until_coord === null) : undefined;
+    return !prior || prior.value.toLowerCase() === spec.default_value.toLowerCase();
+}
+
+const EPHEMERAL_CANON_RX =
+    /\b(?:has not yet|remains? open|still hissing|still burning|still ringing|continues? hissing|left open overnight|at the moment|for now|until morning|tonight'?s|has been open (?:for|at least) \w+ (?:minute|hour)s?)\b/i;
+
+/** Detects unmistakable temporary scene-state chatter misclassified as permanent canon. */
+export function isEphemeralSceneStateCanon(statement: string, category?: string): boolean {
+    if (String(category || '').toLowerCase() === 'history') return false;
+    return EPHEMERAL_CANON_RX.test(String(statement || ''));
+}
+
+function flagTokenOverlap(a: string, b: string): number {
+    const tok = (s: string) =>
+        new Set(
+            s
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 3)
+        );
+    const sa = tok(a);
+    const sb = tok(b);
+    if (sa.size === 0 || sb.size === 0) return 0;
+    let shared = 0;
+    for (const w of sa) {
+        if (sb.has(w)) shared++;
+    }
+    return shared / (sa.size + sb.size - shared);
+}
+
+/** Enforces per-scene pinned-flag cap and open-flag near-duplicate rejection. */
+export function canAcceptPinnedFlag(
+    memory: UnifiedStoryMemory,
+    statement: string,
+    acceptedThisScene: number,
+    ignoreFlagId?: string
+): { ok: boolean; reason?: string } {
+    if (acceptedThisScene >= MEMORY_LIMITS.maxPinnedFlagsPerScene) {
+        return {
+            ok: false,
+            reason: `Skipped pinned_flag (per-scene cap ${MEMORY_LIMITS.maxPinnedFlagsPerScene}): ${statement.slice(0, 80)}`
+        };
+    }
+    const dup = memory.pinned_flags.find(
+        (f) =>
+            f.resolved_at_coord === null &&
+            f.id !== ignoreFlagId &&
+            flagTokenOverlap(f.statement, statement) >= 0.65
+    );
+    if (dup) {
+        return {
+            ok: false,
+            reason: `Skipped near-duplicate pinned_flag (matches ${dup.id}): ${statement.slice(0, 80)}`
+        };
+    }
+    return { ok: true };
 }

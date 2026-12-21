@@ -72,7 +72,9 @@ function matchPlaceEntity(
     return null;
 }
 
-function collectTextBlob(scene: Record<string, unknown>): string {
+/** Collects searchable lowercase blueprint text for entity/object mention checks. */
+export function collectBlueprintTextBlob(scene: Record<string, unknown> | null | undefined): string {
+    if (!scene) return '';
     return [
         scene.title,
         scene.goal,
@@ -130,7 +132,7 @@ export function resolveBlueprintEntities(
     if (Array.isArray(scene.characters_present)) scene.characters_present.forEach(pushCastName);
     if (Array.isArray(scene.cast_ids)) scene.cast_ids.forEach(pushCastName);
 
-    const blob = collectTextBlob(scene);
+    const blob = collectBlueprintTextBlob(scene);
     const mentionedSet = new Set<string>();
     for (const c of cast || []) {
         if (!c?.name) continue;

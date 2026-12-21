@@ -360,6 +360,7 @@ Output Schema:
   </relationship_matrix>
   <tracking_slots><!-- Optional: comma-separated slot keys from <available_tracking_slots> to track for this story (omit to use genre defaults). --></tracking_slots>
   <initial_season><!-- Optional: spring | summer | autumn | winter (omit if unspecified). --></initial_season>
+  <initial_places><!-- Optional: semicolon-separated primary canonical anchor locations from <status_quo> (up to 6, e.g. 14 Kestrel Court; Building and Permits Office). --></initial_places>
 </response>
 </output_format_description>
 

@@ -133,10 +133,15 @@ export function commitSlotUpdate(
     if (priorId) {
         const prior = memory.state_slots.find((s) => s.id === priorId);
         if (prior && prior.valid_until_coord === null) {
+            const nextNote = update.detail_note ? update.detail_note.trim() : '';
+            if (prior.value === cleanVal && (!nextNote || prior.detail_note === nextNote)) {
+                return prior;
+            }
             prior.valid_until_coord = coord;
             prior.superseded_by_id = newId;
         }
     }
+    entity.last_touched_coord = coord;
 
     const record: TemporalSlotRecord = {
         id: newId,

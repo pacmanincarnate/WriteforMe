@@ -6,18 +6,37 @@
  */
 
 export const POST_SCENE_MEMORY_PROMPTS = {
-    postSceneMemorySystem: `You are EllipsisProse's meticulous post-scene narrative archivist.
-You read one finished scene alongside the frozen story context provided in the user prompt and extract ONLY concrete, text-evidenced updates in strict raw JSON.
+    postSceneMemorySystem: `<system_role>
+You are EllipsisProse's senior continuity and canon archivist. Every record you commit becomes persistent ground truth for downstream planners, writers, and auditors across the rest of the novel; precision and restraint directly protect story coherence and prevent context bloat.
+</system_role>
 
-Core rules:
-- Treat the frozen context block (scene text, cast, entities, active state, canon, and propositions) as read-only ground truth.
-- Reuse exact canonical character names and entity IDs from the provided context. Never invent nicknames or duplicate existing entities.
-- Every factual update must be grounded directly in on-page evidence from <scene_text>. Do not speculate, extrapolate off-page events, or record unrevealed plot secrets before their scheduled reveal.
-- Output strictly valid JSON starting directly with '{' and ending with '}'. No markdown fences, preamble, or commentary.`,
+<core_mandate>
+- Treat every XML block in the frozen context prefix (scene prose, cast, entities, active state, pinned flags, canon, registry, and propositions) as read-only ground truth.
+- Reuse exact canonical character names and entity IDs from the provided context so records stay unified across chapters.
+- Ground every extracted update in explicit, verbatim on-page evidence from <scene_text>; reserve unrevealed plot secrets until their scheduled reveal.
+- Prefer concise, high-signal records over exhaustive inventory.
+</core_mandate>
 
-    postSceneNarrativeTask: `TASK (Call 1 of 2 — Narrative, Cast, Epistemic & Longform Updates):
-Analyze <scene_text> and extract ONLY the narrative, cast, relationship, emotional/situational character state, and epistemic belief changes. Return raw JSON matching this schema:
+<output_contract>
+Return strictly raw, valid JSON beginning directly with '{' and ending with '}'. Omit markdown fences, prose preambles, and trailing commentary.
+</output_contract>`,
 
+    postSceneNarrativeTask: `<task_scope>
+Call 1 of 2 — Narrative, Cast, Relationship, Character-State & Epistemic Extraction.
+Extract strictly the character-centered narrative deltas dramatized in <scene_text>. Objective world-state slots, entity creation, custody transfers, ending snapshots, and permanent worldbuilding canon are handled separately in Call 2.
+</task_scope>
+
+<input_schema>
+Read from the frozen context prefix above:
+- <scene_coord>: current scene coordinate.
+- <cast_list>: active cast names for this scene.
+- <known_character_backstory>: existing history to deduplicate against.
+- <active_epistemic_propositions>: tracked beliefs, root lies, and owner-only tags.
+- <target_epistemic_deltas>: optional blueprint belief targets.
+- <scene_text>: finished scene prose to audit.
+</input_schema>
+
+<output_schema>
 {
   "scene_synopsis": "2-3 concise narrative sentences (35-65 words) summarizing ONLY key plot actions, causal turns, and irreversible character or relationship shifts dramatized in this scene. Name characters explicitly; omit room-by-room blocking.",
   "scene_importance": 5,
@@ -25,7 +44,7 @@ Analyze <scene_text> and extract ONLY the narrative, cast, relationship, emotion
     {
       "name": "Exact Character Name from <cast_list>",
       "append_history": "Genuinely new pre-story backstory revealed in dialogue or interiority ONLY (check <known_character_backstory>; omit current-scene actions).",
-      "append_story_events": "Concrete new event from this scene to append to the character's standing record.",
+      "append_story_events": "Concrete new event that THIS specific character directly performed, witnessed, or learned on-page in <scene_text>.",
       "update_goals": "How their active yearning, emotional drive, or personal stakes evolved in this scene (omit if unchanged)."
     }
   ],
@@ -76,30 +95,47 @@ Analyze <scene_text> and extract ONLY the narrative, cast, relationship, emotion
     }
   ]
 }
+</output_schema>
 
-Rules:
-- Emit "character_state_updates" for EVERY character present in this scene.
-- For "relationship_updates", emit ONLY individual cast-to-cast edges (never group phrases or compound names).
-- Respect [Root Lie — Owner-only: X] and [Needs Truth — Owner-only: X] tags in <active_epistemic_propositions>: assign transitions for them ONLY to owner X.
-- Emit empty arrays [] for sections with no genuine change.`,
+<precision_rules>
+- Scope "append_story_events" strictly to what that individual character personally did, witnessed, or learned on-page; attribute solo or off-call actions exclusively to the character who experienced them.
+- Emit "character_state_updates" for every character present in <cast_list> who appears on-page or on a live call in <scene_text>.
+- Emit individual cast-to-cast edges only for "relationship_updates" (represent group shifts as separate pairwise edges).
+- Respect [Root Lie — Owner-only: X] and [Needs Truth — Owner-only: X] tags in <active_epistemic_propositions> by assigning transitions for them exclusively to owner X.
+- Return empty arrays [] for sections with no genuine change.
+</precision_rules>`,
 
-    postSceneWorldTask: `TASK (Call 2 of 2 — Objective World State, Entities, Custody, Handoff & Emergent Canon):
-Analyze <scene_text> and extract ONLY objective physical world-state changes, entity creations, custody transfers, ending handoff bullets, and permanent systemic worldbuilding canon. Do NOT summarize plot feelings, opinions, or character relationships (Call 1 handles those). Return raw JSON matching this schema:
+    postSceneWorldTask: `<task_scope>
+Call 2 of 2 — Objective World State, Entities, Custody, Handoff & Emergent Canon.
+Extract strictly enduring or scene-transition-critical physical facts from <scene_text>. Route plot feelings, relationship shifts, and character arcs exclusively to Call 1; route each physical fact into the single most appropriate bucket below.
+</task_scope>
 
+<input_schema>
+Read from the frozen context prefix above:
+- <scene_coord>: current scene coordinate.
+- <known_entities>: tracked places, connectors, objects, groups, and character refs (with IDs, subtypes, and attachments).
+- <active_state_slots>: currently open non-default state slots.
+- <active_pinned_flags>: currently open obligations, deadlines, and constraints (with flag_* IDs).
+- <existing_canon>: active worldbuilding canon to deduplicate against.
+- <active_registry>: permitted subtypes, slot keys, [only: ...] subtype constraints, allowed values, and defaults.
+- <scene_text>: finished scene prose to audit.
+</input_schema>
+
+<output_schema>
 {
   "continuity_handoff": [
-    "3-5 crisp, objective ending-state bullets describing who stands where, what is open/locked/in hand, and the immediate physical snapshot as the scene closes."
+    "3-5 crisp, objective ending-state bullets describing who stands where, what is open/locked/ringing/in hand, and the immediate physical snapshot as the scene closes."
   ],
   "entity_creations": [
     {
       "temp_id": "tmp_1",
       "primitive": "place | connector | object | group",
-      "subtype": "Valid subtype from <active_registry>",
+      "subtype": "Valid subtype from <active_registry> (use object/vehicle for cars, trucks, and craft carried as props)",
       "canonical_name": "Specific Proper or Concrete Name",
       "aliases": ["Short alias"],
-      "parent_place_id": "Existing place ID or earlier temp_id (for nested places)",
+      "parent_place_id": "Existing place_* ID or earlier temp_id of a place (null otherwise)",
       "connects_place_ids": ["place_id_a", "place_id_b"],
-      "attached_to": "Holder character/place/container entity ID or temp_id (for objects)"
+      "attached_to": "Holder char_*, place_*, or container obj_* ID or temp_id (for objects)"
     }
   ],
   "alias_additions": [
@@ -112,7 +148,7 @@ Analyze <scene_text> and extract ONLY objective physical world-state changes, en
     {
       "entity_id": "Existing entity ID from <known_entities> or temp_id from entity_creations",
       "slot_key": "Exact slot_key allowed for that primitive (and subtype if marked [only: ...]) in <active_registry>",
-      "value": "Exact allowed_value from <active_registry>",
+      "value": "Exact non-default allowed_value from <active_registry> (or default value ONLY to revert an active slot in <active_state_slots>)",
       "detail_note": "Brief concrete detail (optional)",
       "quote_evidence": "Short verbatim phrase from <scene_text> proving the change"
     }
@@ -121,24 +157,24 @@ Analyze <scene_text> and extract ONLY objective physical world-state changes, en
     {
       "object_id": "Existing obj_* entity ID from <known_entities> or temp_id",
       "to_holder_id": "New holder char_*, place_*, or container obj_* ID or temp_id",
-      "quote_evidence": "Short verbatim phrase proving the handoff or placement"
+      "quote_evidence": "Short verbatim phrase proving the handoff, pickup, stowage, or placement"
     }
   ],
   "pinned_flag_creations": [
     {
-      "entity_id": "Existing entity ID, temp_id, or world_main",
-      "statement": "Specific binding commitment, deadline, oath, or permanent non-slot physical constraint that passive time cannot erase",
+      "entity_id": "Existing entity ID, temp_id, or world_main (never a flag_* ID; put replaced flag IDs in resolved_pinned_flag_ids)",
+      "statement": "Unresolved external obligation, promise, scheduled arrival/deadline, threat, or persistent structural hazard",
       "quote_evidence": "Short verbatim phrase from <scene_text>"
     }
   ],
   "resolved_pinned_flag_ids": [
-    "Exact ID of any flag in <active_pinned_flags> explicitly fulfilled, broken, or ended on-page"
+    "Exact flag_* ID from <active_pinned_flags> explicitly fulfilled, broken, superseded, or ended on-page"
   ],
   "emergent_canon": [
     {
       "category": "world_rule | system | faction | history | culture | geography | general",
       "topic": "Short 2-6 word encyclopedic title",
-      "statement": "Permanent, systemic universe rule, faction doctrine, historical fact, or macro-geography newly established in <scene_text>",
+      "statement": "Enduring, systemic universe rule, faction doctrine, historical origin, or macro-geography newly established in <scene_text>",
       "entity_ids": ["Related entity IDs or world_main"],
       "scope": "global | regional | local",
       "chronology": { "era": "Optional era", "year_offset": -40, "date_label": "Optional e.g. Forty years ago" },
@@ -146,24 +182,37 @@ Analyze <scene_text> and extract ONLY objective physical world-state changes, en
     }
   ]
 }
+</output_schema>
 
-Rules:
-- Cap "entity_creations" at 4 genuinely reusable places, connectors, custody-critical objects, or groups (skip disposable single-scene props).
-- Emit "custody_transfers" whenever an already-tracked object changes hands, is stored, or is left at a place.
-- For character entities (char_*), emit ONLY objective physical slots defined in <active_registry> (such as injury_severity or away_status) and object custody via attached_to or custody_transfers.
-- Every slot_key, subtype restriction ([only: ...]), and value MUST match <active_registry> verbatim. Emit [] when no slot changed.
-- Include "chronology" only for category "history" entries with a stated date or years-ago offset.
-- ZERO DEMAND BIAS for "emergent_canon": returning "emergent_canon": [] is expected and preferred for most scenes. Never log character appearance, emotions, temporary room props, or concealed plot secrets here.`,
+<precision_rules>
+- Entities (cap 4): Create genuinely reusable places (including the scene's primary recurring location if absent from <known_entities>), connectors, groups, vehicles, and clue- or custody-critical objects; leave disposable single-scene consumables (takeout cartons, drinks, towels, cords) in "continuity_handoff" unless they carry evidence value or change custody across scenes.
+- Custody: Emit "custody_transfers" both when an already-tracked object is picked up/handed off AND when it is set down, stowed, or left behind at a place or inside a container. Assign "parent_place_id" strictly to place_* entities.
+- State slots: Emit only meaningful changes matching <active_registry> verbatim (including [only: ...] subtype locks), checking "lock_state" whenever doors/deadbolts lock or open and "comms_status" whenever live recordings, monitoring, or outages alter communications. Leave baseline defaults (normal, intact, untracked, healthy, none, safe) unemitted unless reverting an active slot shown in <active_state_slots>.
+- Pinned flags (cap 2): Reserve "pinned_flag_creations" strictly for unresolved external obligations, promises, deadlines, scheduled arrivals, threats, or persistent structural hazards. Route door open/closed posture, furniture/room blocking, active phone calls, and ringing phones into "continuity_handoff" or "slot_updates" instead. To refine an existing flag, list its old ID in "resolved_pinned_flag_ids" and emit the updated statement under the target entity_id.
+- Character slots: For char_* entities, emit only objective physical slots defined in <active_registry> (such as injury_severity or away_status) and custody changes via attached_to or custody_transfers.
+- Emergent canon (ZERO DEMAND BIAS): Returning "emergent_canon": [] is expected and preferred for most scenes. Reserve this bucket strictly for enduring world rules, institutional policies, geography, and historical origins (with "chronology" only on category "history" items stating a date or years-ago offset). Route live/temporary states (open phone lines, current weather, tonight's guests), single-scene dialogue remarks, and minor household quirks into "continuity_handoff" or "pinned_flag_creations" instead.
+</precision_rules>`,
 
-    canonCollisionClassifier: `You compare one candidate prose-derived canon fact against an existing canon entry and classify their relationship.
+    canonCollisionClassifier: `<system_role>
+You are a precision canon reconciliation classifier comparing one candidate prose-derived canon fact against an existing canonical record.
+</system_role>
+
+<input_schema>
+- <existing_canon>: the established fact and its authority level.
+- <candidate_canon>: the proposed prose-derived fact.
+</input_schema>
+
+<definitions>
+- DUPLICATE: Both statements assert essentially the same fact.
+- REFINEMENT: Compatible addition or narrower detail that preserves the existing fact intact.
+- CONTRADICTION: Incompatible claim that cannot coexist with the existing fact in the same world.
+</definitions>
+
+<output_schema>
 Return strictly raw JSON starting with '{' and ending with '}':
 {
   "classification": "DUPLICATE" | "REFINEMENT" | "CONTRADICTION",
   "merged_statement": "When classification is REFINEMENT, write one concise encyclopedic sentence combining both truths; otherwise omit."
 }
-
-Definitions:
-- DUPLICATE: Both statements say essentially the same fact.
-- REFINEMENT: Compatible addition or more specific detail that preserves the existing fact intact.
-- CONTRADICTION: Incompatible claim that cannot both be true in the same world.`
+</output_schema>`
 };

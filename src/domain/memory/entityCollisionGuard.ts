@@ -20,6 +20,7 @@ export interface NormalizedEntityName {
 
 const LEADING_ARTICLE_RX = /^(?:the|a|an)\s+/i;
 const LEADING_POSSESSIVE_RX = /^(?:[a-z0-9]+['’]s|his|her|their|its|my|our|your)\s+/i;
+const DESCRIPTIVE_CLAUSE_RX = /\s+(?:with|in|at|on|from|behind|near|beside|under|parked|sitting)\b.*$/i;
 
 const NON_HEAD_MODIFIERS = new Set([
     'old',
@@ -50,33 +51,48 @@ const NON_HEAD_MODIFIERS = new Set([
 
 /** Strips leading articles and possessives to compute normalized name and head-noun keys. */
 export function normalizeEntityName(rawName: string): NormalizedEntityName {
-    const base = String(rawName || '')
-        .trim()
-        .toLowerCase()
-        .replace(/[’`]/g, "'")
+    const rawTrimmed = String(rawName || '').trim().toLowerCase().replace(/[’`]/g, "'");
+    const base = rawTrimmed
         .replace(/[^a-z0-9'\s-]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     if (!base) return { fullKey: '', headNounKey: '', tokens: [] };
 
-    let stripped = base;
-    for (let i = 0; i < 3; i++) {
-        const next = stripped
-            .replace(LEADING_ARTICLE_RX, '')
-            .replace(LEADING_POSSESSIVE_RX, '')
-            .trim();
-        if (next === stripped) break;
-        stripped = next;
-    }
+    const stripLeading = (text: string): string => {
+        let cur = text;
+        for (let i = 0; i < 3; i++) {
+            const next = cur
+                .replace(LEADING_ARTICLE_RX, '')
+                .replace(LEADING_POSSESSIVE_RX, '')
+                .trim();
+            if (next === cur) break;
+            cur = next;
+        }
+        return cur;
+    };
 
+    const stripped = stripLeading(base);
     const tokens = stripped
         .replace(/'s\b/g, '')
         .split(/[\s-]+/)
         .map((t) => t.replace(/[^a-z0-9]/g, ''))
         .filter((t) => t.length > 0 && t !== 'the' && t !== 'a' && t !== 'an');
 
-    const meaningful = tokens.filter((t) => !NON_HEAD_MODIFIERS.has(t));
-    const headTokens = meaningful.length > 0 ? meaningful : tokens;
+    const headRaw = rawTrimmed
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/[^a-z0-9'\s-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const headSource = stripLeading(headRaw)
+        .replace(DESCRIPTIVE_CLAUSE_RX, '')
+        .trim();
+    const headBaseTokens = (headSource || stripped)
+        .replace(/'s\b/g, '')
+        .split(/[\s-]+/)
+        .map((t) => t.replace(/[^a-z0-9]/g, ''))
+        .filter((t) => t.length > 0 && t !== 'the' && t !== 'a' && t !== 'an');
+    const meaningful = headBaseTokens.filter((t) => !NON_HEAD_MODIFIERS.has(t));
+    const headTokens = meaningful.length > 0 ? meaningful : headBaseTokens;
     const headNounKey = headTokens.length > 0 ? headTokens[headTokens.length - 1] : '';
     return {
         fullKey: tokens.join(' '),
@@ -186,9 +202,11 @@ export function resolveOrCreateEntity(
     }
 
     const norm = normalizeEntityName(name);
-    const parentId = candidate.parent_place_id
+    const rawParentId = candidate.parent_place_id
         ? followMergedEntityId(memory, candidate.parent_place_id)
         : null;
+    const parentId =
+        rawParentId && memory.entities[rawParentId]?.primitive === 'place' ? rawParentId : null;
     const holderId = candidate.attached_to
         ? followMergedEntityId(memory, candidate.attached_to)
         : null;
@@ -260,10 +278,13 @@ export function resolveOrCreateEntity(
         aliases: [],
         parent_place_id: parentId,
         connects_place_ids: candidate.connects_place_ids
-            ? candidate.connects_place_ids.map((p) => followMergedEntityId(memory, p))
+            ? candidate.connects_place_ids
+                  .map((p) => followMergedEntityId(memory, p))
+                  .filter((pid) => memory.entities[pid]?.primitive === 'place')
             : null,
         attached_to: holderId,
         created_coord: coord || '0.0',
+        last_touched_coord: coord || '0.0',
         merged_into_id: null
     };
     (candidate.aliases || []).forEach((al) => addAliasUnique(created, al));

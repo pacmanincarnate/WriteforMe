@@ -26,6 +26,8 @@ export interface DeterministicPullOptions {
     isContinuous: boolean;
     prevCoord?: string | null;
     storyState?: ContinuityStoryState;
+    /** Lowercase blueprint text used to keep mentioned objects in context. */
+    sceneTextBlob?: string;
 }
 
 export interface DeterministicPullResult {
@@ -61,22 +63,102 @@ export function walkPlaceParentChain(
     return chain;
 }
 
-/** Collects `object` entities attached to active holders/places at `targetCoord`, plus 1-hop contained objects. */
+const ALWAYS_VISIBLE_OBJECT_SUBTYPES = new Set(['key_item', 'weapon', 'artifact']);
+const NON_HELD_CUSTODY_VALUES = new Set(['stored', 'dropped', 'lost', 'hidden', 'confiscated']);
+
+function parseNumericCoord(coord: string | null | undefined): [number, number] | null {
+    const m = /^(\d+)\.(\d+)$/.exec(String(coord || '').trim());
+    if (!m) return null;
+    return [parseInt(m[1], 10), parseInt(m[2], 10)];
+}
+
+function objectMentionedInText(obj: TrackedEntity, textLower: string): boolean {
+    if (!textLower) return false;
+    for (const candidate of [obj.canonical_name, ...obj.aliases]) {
+        const clean = String(candidate || '').trim().toLowerCase();
+        if (clean.length < 3) continue;
+        const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${escaped}\\b`, 'i').test(textLower)) return true;
+    }
+    return false;
+}
+
+function resolveObjectLastTouchedCoord(
+    memory: UnifiedStoryMemory,
+    obj: TrackedEntity,
+    targetCoord: string,
+    storyState: ContinuityStoryState
+): string {
+    let best = obj.last_touched_coord || obj.created_coord || '0.0';
+    if (compareSceneCoordinates(best, targetCoord, storyState) > 0) best = obj.created_coord || '0.0';
+    for (const tr of memory.custody_transfers || []) {
+        if (followMergedEntityId(memory, tr.object_id) !== obj.id) continue;
+        if (compareSceneCoordinates(tr.valid_from_coord, targetCoord, storyState) > 0) continue;
+        if (compareSceneCoordinates(tr.valid_from_coord, best, storyState) > 0) best = tr.valid_from_coord;
+    }
+    for (const sl of memory.state_slots) {
+        if (followMergedEntityId(memory, sl.entity_id) !== obj.id) continue;
+        if (compareSceneCoordinates(sl.valid_from_coord, targetCoord, storyState) > 0) continue;
+        if (compareSceneCoordinates(sl.valid_from_coord, best, storyState) > 0) best = sl.valid_from_coord;
+    }
+    return best;
+}
+
+/** Collects `object` entities attached to active holders/places at `targetCoord`, filtering stale character-held props. */
 function collectAttachedObjects(
     memory: UnifiedStoryMemory,
     holderIds: ReadonlySet<string>,
     targetCoord: string,
+    effectiveStoryDay: number,
+    isContinuous: boolean,
+    mentionTextLower: string,
+    referencedEntityIds: ReadonlySet<string>,
     storyState: ContinuityStoryState
 ): Array<{ object: TrackedEntity; holderId: string }> {
     const objects = Object.values(memory.entities).filter(
         (e) => !e.merged_into_id && e.primitive === 'object'
     );
+    const targetPair = parseNumericCoord(targetCoord);
     const direct = new Map<string, { object: TrackedEntity; holderId: string }>();
     for (const obj of objects) {
         const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState);
-        if (holder && holderIds.has(holder)) {
-            direct.set(obj.id, { object: obj, holderId: holder });
+        if (!holder || !holderIds.has(holder)) continue;
+        const holderEnt = memory.entities[holder];
+        if (holderEnt?.primitive === 'character_ref') {
+            const mentioned = objectMentionedInText(obj, mentionTextLower);
+            const objSlots = queryActiveSlotsAt(
+                memory,
+                [obj.id],
+                effectiveStoryDay,
+                isContinuous,
+                targetCoord,
+                storyState
+            );
+            const custodySlot = objSlots.find((s) => s.slot_key === 'custody_state');
+            if (custodySlot && NON_HELD_CUSTODY_VALUES.has(custodySlot.value) && !mentioned) {
+                continue;
+            }
+            const hasAbnormalSlot = objSlots.some(
+                (s) => !(s.slot_key === 'custody_state' && s.value === 'carried')
+            );
+            const lastTouched = resolveObjectLastTouchedCoord(memory, obj, targetCoord, storyState);
+            const lastPair = parseNumericCoord(lastTouched);
+            const isRecent = Boolean(
+                targetPair &&
+                    lastPair &&
+                    targetPair[0] === lastPair[0] &&
+                    targetPair[1] - lastPair[1] >= 0 &&
+                    targetPair[1] - lastPair[1] <= MEMORY_LIMITS.maxIdleObjectScenes
+            );
+            const keep =
+                mentioned ||
+                ALWAYS_VISIBLE_OBJECT_SUBTYPES.has(obj.subtype) ||
+                referencedEntityIds.has(obj.id) ||
+                hasAbnormalSlot ||
+                isRecent;
+            if (!keep) continue;
         }
+        direct.set(obj.id, { object: obj, holderId: holder });
     }
     // 1-hop container expansion (e.g. key inside a bag held by a present character).
     const containerIds = new Set(direct.keys());
@@ -97,13 +179,53 @@ export function runDeterministicPull(
     opts: DeterministicPullOptions
 ): DeterministicPullResult {
     const storyState = opts.storyState || {};
+    let handoffBullets: string[] = [];
+    if (opts.isContinuous && memory.scene_handoffs.length > 0) {
+        const earlier = memory.scene_handoffs
+            .filter((h) => compareSceneCoordinates(h.coord, opts.targetCoord, storyState) < 0)
+            .sort((a, b) => compareSceneCoordinates(b.coord, a.coord, storyState));
+        const chosen = opts.prevCoord
+            ? earlier.find((h) => compareSceneCoordinates(h.coord, opts.prevCoord, storyState) === 0) || earlier[0]
+            : earlier[0];
+        if (chosen) {
+            handoffBullets = chosen.bullets.slice(0, MEMORY_LIMITS.maxHandoffBullets);
+        }
+    }
+
     const placeChainIds = walkPlaceParentChain(memory, resolved.settingId);
     const primaryHolders = new Set<string>([
         ...resolved.presentCharacterIds,
         ...placeChainIds,
         ...resolved.connectorIds
     ]);
-    const attachedEntries = collectAttachedObjects(memory, primaryHolders, opts.targetCoord, storyState);
+    const mentionTextLower = [opts.sceneTextBlob || '', ...handoffBullets].join('\n').toLowerCase();
+    const referencedEntityIds = new Set<string>();
+    for (const flag of memory.pinned_flags) {
+        if (
+            flag.resolved_at_coord === null ||
+            compareSceneCoordinates(flag.resolved_at_coord, opts.targetCoord, storyState) > 0
+        ) {
+            if (flag.entity_id !== WORLD_SINGLETON_ID) {
+                referencedEntityIds.add(followMergedEntityId(memory, flag.entity_id));
+            }
+        }
+    }
+    for (const canon of memory.canon_entries) {
+        if (canon.status !== 'active') continue;
+        for (const eid of canon.entity_ids) {
+            if (eid !== WORLD_SINGLETON_ID) referencedEntityIds.add(followMergedEntityId(memory, eid));
+        }
+    }
+    const attachedEntries = collectAttachedObjects(
+        memory,
+        primaryHolders,
+        opts.targetCoord,
+        opts.effectiveStoryDay,
+        opts.isContinuous,
+        mentionTextLower,
+        referencedEntityIds,
+        storyState
+    );
     const attachedObjectIds = attachedEntries.map((entry) => entry.object.id);
 
     const allActiveEntityIds = Array.from(
@@ -132,12 +254,20 @@ export function runDeterministicPull(
         return { object, holderName: holder?.canonical_name || holderId };
     });
 
+    const activeEntitySet = new Set(allActiveEntityIds);
     const pinnedFlags = queryActivePinnedFlagsAt(
         memory,
         allActiveEntityIds,
         opts.targetCoord,
         storyState
-    );
+    )
+        .sort((a, b) => {
+            const aSpec = a.entity_id !== WORLD_SINGLETON_ID && activeEntitySet.has(followMergedEntityId(memory, a.entity_id)) ? 1 : 0;
+            const bSpec = b.entity_id !== WORLD_SINGLETON_ID && activeEntitySet.has(followMergedEntityId(memory, b.entity_id)) ? 1 : 0;
+            if (aSpec !== bSpec) return bSpec - aSpec;
+            return compareSceneCoordinates(b.created_coord, a.created_coord, storyState);
+        })
+        .slice(0, MEMORY_LIMITS.maxActivePinnedFlagsInPrompt);
 
     const directCanonEntitySet = new Set<string>([
         ...placeChainIds.filter((id) => id !== WORLD_SINGLETON_ID),
@@ -163,19 +293,6 @@ export function runDeterministicPull(
         .slice(0, MEMORY_LIMITS.maxCanonPerSetting);
 
     const seenCanonIds = new Set(settingCanon.map((c) => c.id));
-
-    let handoffBullets: string[] = [];
-    if (opts.isContinuous && memory.scene_handoffs.length > 0) {
-        const earlier = memory.scene_handoffs
-            .filter((h) => compareSceneCoordinates(h.coord, opts.targetCoord, storyState) < 0)
-            .sort((a, b) => compareSceneCoordinates(b.coord, a.coord, storyState));
-        const chosen = opts.prevCoord
-            ? earlier.find((h) => compareSceneCoordinates(h.coord, opts.prevCoord, storyState) === 0) || earlier[0]
-            : earlier[0];
-        if (chosen) {
-            handoffBullets = chosen.bullets.slice(0, MEMORY_LIMITS.maxHandoffBullets);
-        }
-    }
 
     return {
         placeChainIds,
