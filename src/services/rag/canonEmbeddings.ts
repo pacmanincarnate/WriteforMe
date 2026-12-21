@@ -48,10 +48,12 @@ export function canonVectorId(storyId: string, canonId: string): string {
  * encode semantic context rather than boilerplate segment descriptions.
  */
 export function formatCanonForEmbedding(
-    entry: Pick<CanonEntry, 'category' | 'entity_ids' | 'topic' | 'statement'>,
+    entry: Pick<CanonEntry, 'category' | 'entity_ids' | 'topic' | 'statement'> &
+        Partial<Pick<CanonEntry, 'facet'>>,
     entityMap: Readonly<Record<string, TrackedEntity>> = {}
 ): string {
     const category = String(entry.category || 'general').trim() || 'general';
+    const facetTag = entry.facet ? `:${entry.facet}` : '';
     const names = (entry.entity_ids || [])
         .map((id) => entityMap[id]?.canonical_name || (id === 'world_main' ? '' : id))
         .map((n) => n.trim())
@@ -60,7 +62,7 @@ export function formatCanonForEmbedding(
     const body = entry.topic
         ? `${entry.topic.trim()}: ${entry.statement.trim()}`
         : entry.statement.trim();
-    return `${category} | Entities: ${entityLabel} | ${body}`;
+    return `${category}${facetTag} | Entities: ${entityLabel} | ${body}`;
 }
 
 export interface SyncCanonResult {

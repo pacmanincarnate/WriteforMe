@@ -39,6 +39,17 @@ export type TimeOfDay =
 
 export type PinnedFlagKind = 'obligation' | 'deadline' | 'hazard' | 'promise';
 
+export type CanonFacet =
+    | 'layout'
+    | 'routine'
+    | 'rule'
+    | 'history'
+    | 'custom'
+    | 'origin'
+    | 'commute'
+    | 'schedule'
+    | 'item_trait';
+
 export interface TrackedEntity {
     id: string;
     primitive: EntityPrimitive;
@@ -78,6 +89,8 @@ export interface TemporalSlotRecord {
 export interface PinnedFlagRecord {
     id: string;
     entity_id: string;
+    /** Structured `${entity_id}::${slug}` key for exact supersession across paraphrased updates. */
+    flag_key?: string;
     statement: string;
     flag_kind?: PinnedFlagKind;
     due_day?: number | null;
@@ -117,6 +130,12 @@ export interface CanonEntry {
     topic?: string;
     statement: string;
     entity_ids: string[];
+    /** Primary subject entity ID for structured facet indexing (`world_main` if global). */
+    primary_entity_id?: string;
+    /** Closed semantic facet paired with `primary_entity_id`. */
+    facet?: CanonFacet;
+    /** Deterministic `${primary_entity_id}::${facet}` key for dedup, conflict detection, and retrieval. */
+    canon_key?: string;
     category: string;
     scope: CanonScope;
     authority: CanonAuthority;

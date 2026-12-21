@@ -9,11 +9,13 @@ import {
     addParentheticalAliases,
     commitSlotUpdate,
     inferInitialPlaceParents,
+    isStatusQuoTopic,
     migrateLegacyStoryToUnifiedMemory,
     relinkWorldOnlyCanonEntries,
+    resolveCanonSubjectAndFacet,
     resolveOrCreateEntity,
     sanitizeSelectedSlotKeys,
-    splitStatusQuoParagraphs,
+    splitStatusQuoChunksWithTopics,
     type LegacyMigratableStory
 } from '@/domain/memory';
 import { applySeriesAfterArc } from './seriesPipeline';
@@ -239,22 +241,33 @@ export async function finalizeInitStoryWorld(args: {
                 const key = `${topic.toLowerCase()}::${(statement || topic).toLowerCase()}`;
                 if (seen.has(key)) return;
                 seen.add(key);
-                const isStatusQuo = topic === 'Status Quo Setting' || topic === 'World Bible Setting';
+                const isStatusQuo = isStatusQuoTopic(topic);
                 const baseId =
                     typeof item.id === 'string' && item.id.trim()
                         ? item.id.trim()
                         : `canon_init_${Date.now().toString(36)}_${idx}`;
                 const fullStatement = statement || topic;
                 const chunks = isStatusQuo
-                    ? splitStatusQuoParagraphs(fullStatement)
-                    : [fullStatement];
-                chunks.forEach((chunkStmt, chunkIdx) => {
+                    ? splitStatusQuoChunksWithTopics(fullStatement)
+                    : [{ topic, statement: fullStatement, facet: undefined }];
+                chunks.forEach(({ topic: chunkTopic, statement: chunkStmt, facet: chunkFacet }, chunkIdx) => {
+                    const category = isStatusQuo ? 'world_rule' : String(item.category || 'general');
+                    const { primaryEntityId, facet, canonKey } = resolveCanonSubjectAndFacet(prevMem, {
+                        entity_ids: [WORLD_SINGLETON_ID],
+                        facet: chunkFacet,
+                        category,
+                        topic: chunkTopic,
+                        statement: chunkStmt
+                    });
                     const entry: CanonEntry = {
                         id: chunks.length > 1 ? `${baseId}_p${chunkIdx}` : baseId,
-                        ...(topic ? { topic } : {}),
+                        ...(chunkTopic ? { topic: chunkTopic } : {}),
                         statement: chunkStmt,
                         entity_ids: [WORLD_SINGLETON_ID],
-                        category: isStatusQuo ? 'world_rule' : String(item.category || 'general'),
+                        primary_entity_id: primaryEntityId,
+                        facet,
+                        canon_key: canonKey,
+                        category,
                         scope: 'global',
                         authority: 'user_canon',
                         salience: isStatusQuo ? 0.95 : 0.8,

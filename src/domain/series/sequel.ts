@@ -7,6 +7,7 @@
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
     createEmptyUnifiedMemory,
+    isStatusQuoTopic,
     migrateLegacyStoryToUnifiedMemory,
     rebuildActiveHeads,
     type LegacyMigratableStory
@@ -128,11 +129,18 @@ function carryMemory(
         };
     }
 
+    const renameStatusQuoTopic = (rawTopic: unknown): string | undefined => {
+        const t = clean(rawTopic);
+        if (!t) return undefined;
+        if (!isStatusQuoTopic(t)) return t;
+        const dashMatch = /^status quo\s*[—–-]\s*(.+)$/i.exec(t);
+        return dashMatch ? `Book ${book} Status Quo — ${dashMatch[1].trim()}` : `Book ${book} Status Quo`;
+    };
     const carriedCanon: CanonEntry[] = srcMem.canon_entries
         .filter((c) => c.status === 'active' && (c.authority === 'user_canon' || c.scope === 'global'))
         .map((c) => ({
             ...c,
-            topic: clean(c.topic) === 'Status Quo Setting' ? `Book ${book} Status Quo` : c.topic,
+            topic: renameStatusQuoTopic(c.topic) ?? c.topic,
             entity_ids: [...c.entity_ids],
             created_coord: '0.0',
             valid_from_coord: '0.0'
@@ -213,7 +221,7 @@ function carryLore(source: Partial<Story>, book: number, recap: string, revealed
         .map((l) => {
             const item: AnyRecord = { ...(l as AnyRecord), valid_from_act: 1, valid_from_scene: 1 };
             if (item.from_book === undefined) item.from_book = book;
-            if (clean(item.topic) === 'Status Quo Setting') item.topic = `Book ${book} Status Quo`;
+            if (isStatusQuoTopic(clean(item.topic))) item.topic = `Book ${book} Status Quo`;
             return item;
         });
     const extra: AnyRecord[] = [];

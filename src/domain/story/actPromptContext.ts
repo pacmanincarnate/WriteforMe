@@ -4,6 +4,7 @@
  * and Story-Aware Structural Surgical Editor, plus unified downstream Act formatting.
  */
 
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { isHiddenThisBook } from '@/domain/series';
 import type {
@@ -44,8 +45,7 @@ const str = (val: unknown): string => (typeof val === 'string' ? val.trim() : va
 export function filterActLoreItems<T extends Partial<LoreItem>>(lore: ReadonlyArray<T>): T[] {
     return (lore || []).filter((item) => {
         if (!item) return false;
-        const topic = str(item.topic).toLowerCase();
-        return topic !== 'status quo setting' && topic !== 'world bible setting';
+        return !isStatusQuoTopic(str(item.topic));
     });
 }
 

@@ -226,11 +226,44 @@ export function queryActiveSlotsAt(
     return out;
 }
 
+/** Normalizes a pinned-flag slug into `${entity_id}::${snake_slug}` (returns undefined if blank/too short). */
+export function normalizeFlagKey(entityId: string, rawKey?: string | null): string | undefined {
+    const raw = String(rawKey || '').trim();
+    if (!raw) return undefined;
+    const sep = raw.indexOf('::');
+    const slugPart = sep >= 0 ? raw.slice(sep + 2) : raw;
+    const slug = slugPart
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40);
+    if (slug.length < 2) return undefined;
+    return `${entityId}::${slug}`;
+}
+
+/** Resolves a raw `flag_key` (`left_open` or `C1::west_chester_drive`) to `${entityId}::${slug}` and any open match. */
+export function resolveOpenFlagByKey(
+    memory: UnifiedStoryMemory,
+    entityId: string,
+    rawFlagKey: string | null | undefined,
+    resolveEntity: (rawId?: string | null) => string | null
+): { flagKey?: string; existing?: PinnedFlagRecord } {
+    const raw = String(rawFlagKey || '').trim();
+    if (!raw) return {};
+    const sep = raw.indexOf('::');
+    const keyEntityId = sep > 0 ? resolveEntity(raw.slice(0, sep)) || entityId : entityId;
+    const flagKey = normalizeFlagKey(keyEntityId, raw);
+    if (!flagKey) return {};
+    const existing = memory.pinned_flags.find((f) => f.resolved_at_coord === null && f.flag_key === flagKey);
+    return { flagKey, existing };
+}
+
 /** Creates an event-locked pinned flag (immune to passive story-clock expiration). */
 export function commitPinnedFlag(
     memory: UnifiedStoryMemory,
     input: {
         entity_id?: string;
+        flag_key?: string;
         statement: string;
         quote_evidence?: string;
         flag_kind?: PinnedFlagKind;
@@ -244,13 +277,17 @@ export function commitPinnedFlag(
     const entityId = memory.entities[rawEntity]
         ? followMergedEntityId(memory, rawEntity)
         : WORLD_SINGLETON_ID;
+    const flagKey = normalizeFlagKey(entityId, input.flag_key);
     const dup = memory.pinned_flags.find(
         (f) =>
             f.resolved_at_coord === null &&
             f.entity_id === entityId &&
             f.statement.toLowerCase() === statement.toLowerCase()
     );
-    if (dup) return dup;
+    if (dup) {
+        if (!dup.flag_key && flagKey) dup.flag_key = flagKey;
+        return dup;
+    }
     const validKinds: ReadonlySet<string> = new Set(['obligation', 'deadline', 'hazard', 'promise']);
     const flagKind =
         input.flag_kind && validKinds.has(input.flag_kind) ? input.flag_kind : undefined;
@@ -261,6 +298,7 @@ export function commitPinnedFlag(
     const flag: PinnedFlagRecord = {
         id: nextId('flag'),
         entity_id: entityId,
+        ...(flagKey ? { flag_key: flagKey } : {}),
         statement,
         ...(flagKind ? { flag_kind: flagKind } : {}),
         ...(dueDay !== null ? { due_day: dueDay } : {}),

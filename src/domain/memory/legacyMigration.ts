@@ -20,6 +20,7 @@ import type {
     CanonScope,
     UnifiedStoryMemory
 } from '@/types/memory';
+import { isStatusQuoTopic, resolveCanonSubjectAndFacet } from './canonKeyHelpers';
 import { resolveOrCreateEntity } from './entityCollisionGuard';
 import {
     commitPinnedFlag,
@@ -187,15 +188,26 @@ export function migrateLegacyStoryToUnifiedMemory(
             typeof item.id === 'string' && item.id.trim()
                 ? item.id.trim()
                 : hashStableId('canon_leg', `${topic}|${statement}`, idx);
+        const category = inferCanonCategory(topic, rawCategory);
+        const finalStatement = statement || topic;
+        const { primaryEntityId, facet, canonKey } = resolveCanonSubjectAndFacet(memory, {
+            entity_ids: [WORLD_SINGLETON_ID],
+            category,
+            topic,
+            statement: finalStatement
+        });
         const entry: CanonEntry = {
             id: entryId,
             ...(topic ? { topic } : {}),
-            statement: statement || topic,
+            statement: finalStatement,
             entity_ids: [WORLD_SINGLETON_ID],
-            category: inferCanonCategory(topic, rawCategory),
+            primary_entity_id: primaryEntityId,
+            facet,
+            canon_key: canonKey,
+            category,
             scope: inferCanonScope(topic, rawCategory, description),
             authority: 'user_canon',
-            salience: topic === 'Status Quo Setting' || topic === 'World Bible Setting' ? 0.95 : 0.75,
+            salience: isStatusQuoTopic(topic) ? 0.95 : 0.75,
             created_coord: coord,
             valid_from_coord: coord,
             parent_canon_id: null,

@@ -58,7 +58,7 @@ export function searchCanonBm25(
 
     const docs: IndexedCanonDoc[] = active.map((entry) => {
         const statementTokens = searchTokens(entry.statement || '');
-        const topicTokens = searchTokens(`${entry.topic || ''} ${entry.category || ''}`);
+        const topicTokens = searchTokens(`${entry.topic || ''} ${entry.category || ''} ${entry.facet || ''}`);
         const entityText = (entry.entity_ids || [])
             .map((id) => {
                 const ent = entityMap[id];

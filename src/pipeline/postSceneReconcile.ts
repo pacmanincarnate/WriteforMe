@@ -14,6 +14,7 @@ import {
     isAliasTakenByOtherEntity,
     regularizeEntityCandidate,
     resolveOrCreateEntity,
+    resolveOpenFlagByKey,
     resolvePinnedFlag,
     resolveSlotSpec
 } from '@/domain/memory';
@@ -464,27 +465,25 @@ export function commitPinnedFlagsFromWorld(args: {
         if (unrevealedSecrets.some((sec) => sec.truth && textTellsSecret(statement, sec.truth, castNames))) continue;
         const rawFlagOrEntity = String(pf?.entity_id ?? '').trim();
         const targetFlag = rawFlagOrEntity ? memory.pinned_flags.find((f) => f.id === rawFlagOrEntity) : undefined;
-        const gate = canAcceptPinnedFlag(memory, statement, acceptedFlagsThisScene, targetFlag?.id);
+        const baseEid = targetFlag ? targetFlag.entity_id : resolveEntity(pf.entity_id) || WORLD_SINGLETON_ID;
+        const { flagKey, existing: keyFlag } = resolveOpenFlagByKey(memory, baseEid, pf.flag_key, resolveEntity);
+        const supersedeTarget = targetFlag || keyFlag;
+        if (keyFlag && keyFlag.statement.toLowerCase() === statement.toLowerCase()) continue;
+        const gate = canAcceptPinnedFlag(memory, statement, acceptedFlagsThisScene, supersedeTarget?.id);
         if (!gate.ok) {
             if (gate.reason) diagnostics.push(gate.reason);
             continue;
         }
-        const eid = targetFlag ? targetFlag.entity_id : resolveEntity(pf.entity_id) || WORLD_SINGLETON_ID;
         const committed = commitPinnedFlag(
             memory,
-            {
-                entity_id: eid,
-                statement,
-                quote_evidence: pf.quote_evidence,
-                flag_kind: pf.flag_kind,
-                due_day: pf.due_day
-            },
+            { entity_id: baseEid, flag_key: flagKey, statement, quote_evidence: pf.quote_evidence, flag_kind: pf.flag_kind, due_day: pf.due_day },
             sceneCoord
         );
         if (committed) acceptedFlagsThisScene++;
-        if (targetFlag && targetFlag.resolved_at_coord === null && committed && committed.id !== targetFlag.id) {
-            resolvePinnedFlag(memory, targetFlag.id, sceneCoord);
-            diagnostics.push(`Superseded pinned_flag ${targetFlag.id} via entity_id reference.`);
+        if (supersedeTarget && supersedeTarget.resolved_at_coord === null && committed && committed.id !== supersedeTarget.id) {
+            resolvePinnedFlag(memory, supersedeTarget.id, sceneCoord);
+            const via = targetFlag ? 'entity_id reference' : `flag_key "${flagKey}"`;
+            diagnostics.push(`Superseded pinned_flag ${supersedeTarget.id} via ${via}.`);
         }
     }
     for (const flagId of Array.isArray(world?.resolved_pinned_flag_ids) ? world.resolved_pinned_flag_ids : []) {

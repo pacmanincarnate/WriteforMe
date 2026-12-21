@@ -5,6 +5,7 @@
  */
 
 import type { UnifiedStoryMemory } from '@/types/memory';
+import { isStatusQuoTopic } from './canonKeyHelpers';
 import { isAcceptableEntityAlias, normalizeEntityName } from './entityCollisionGuard';
 import { textMatchesEntityLabel } from './entityLinker';
 
@@ -210,7 +211,7 @@ export function analyzeMemoryHealth(
         (c) =>
             c.status === 'active' &&
             c.authority === 'user_canon' &&
-            (c.topic === 'Status Quo Setting' || c.topic === 'World Bible Setting')
+            isStatusQuoTopic(c.topic)
     );
     if (sqEntries.length >= 2) {
         const firstNorm = sqEntries[0].statement.replace(/\s+/g, ' ').trim();

@@ -5,6 +5,7 @@
 
 import type { SecretEntry, Sequence } from '@/types';
 import { extractBaselineText, rollbackCastTimelineToCoord } from '@/domain/cast';
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import type {
     RollbackCastMember,
     RollbackLoreItem,
@@ -21,11 +22,7 @@ export function isPreservedPreWritingLoreItem(item: RollbackLoreItem | null | un
     const desc = String(item.description || '').trim();
     const rels = Array.isArray(item.related_to) ? item.related_to : [];
     const rawText = String(item.text || item.detail || '');
-    if (
-        topic === 'Status Quo Setting' ||
-        topic === 'World Bible Setting' ||
-        mergedFrom === 'Status Quo Setting'
-    ) {
+    if (isStatusQuoTopic(topic) || isStatusQuoTopic(mergedFrom)) {
         return true;
     }
     if (
@@ -53,8 +50,7 @@ export function restorePreservedLoreItem(
             cloned.detail = cloned.text;
             if (cloned.title) cloned.topic = cloned.title;
         } else if (
-            (cloned.topic === 'Status Quo Setting' ||
-                cloned.merged_from_topic === 'Status Quo Setting') &&
+            (isStatusQuoTopic(cloned.topic) || isStatusQuoTopic(cloned.merged_from_topic)) &&
             sourceStory?.status_quo
         ) {
             cloned.topic = 'Status Quo Setting';

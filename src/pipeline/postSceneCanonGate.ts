@@ -12,6 +12,7 @@ import {
     followMergedEntityId,
     inferCanonChronology,
     linkTextToEntityIds,
+    resolveCanonSubjectAndFacet,
     resolveHandleOrEntityId,
     type EntityHandleTable
 } from '@/domain/memory';
@@ -137,6 +138,17 @@ export async function applyCanonConflictGate(args: {
             resolvedIds.length > 0
                 ? Array.from(new Set(resolvedIds))
                 : linkTextToEntityIds(memory, `${topic} ${statement}`);
+        const resolvedPrimary = cand.primary_entity_id
+            ? resolveEntityRef(memory, cand.primary_entity_id, tempIdMap, handleTable)
+            : null;
+        const { primaryEntityId, facet, canonKey } = resolveCanonSubjectAndFacet(memory, {
+            primary_entity_id: resolvedPrimary,
+            entity_ids: entityIds,
+            facet: cand.facet,
+            category: asString(cand.category) || 'general',
+            topic,
+            statement
+        });
 
         const activeEntries = memory.canon_entries.filter((c) => c.status === 'active');
         const activeById = new Map(activeEntries.map((c) => [c.id, c]));
@@ -159,6 +171,11 @@ export async function applyCanonConflictGate(args: {
         );
         if (exactDup) {
             exactDup.salience = Math.min(1, (exactDup.salience || 0.5) + 0.05);
+            if (!exactDup.canon_key) {
+                exactDup.primary_entity_id = primaryEntityId;
+                exactDup.facet = facet;
+                exactDup.canon_key = canonKey;
+            }
             continue;
         }
 
@@ -168,7 +185,7 @@ export async function applyCanonConflictGate(args: {
         if (useEmbeddings && embedder && vectorStore) {
             try {
                 const probeText = formatCanonForEmbedding(
-                    { category: cand.category || 'general', entity_ids: entityIds, topic, statement },
+                    { category: cand.category || 'general', entity_ids: entityIds, topic, statement, facet },
                     memory.entities
                 );
                 const vec = await embedder.getEmbedding(probeText, 'document');
@@ -193,7 +210,29 @@ export async function applyCanonConflictGate(args: {
         } else {
             for (const existing of activeEntries) {
                 const ov = jaccardOverlap(statement, existing.statement);
-                if (ov >= 0.72 && ov > matchScore) {
+                const existingKey =
+                    existing.canon_key ||
+                    resolveCanonSubjectAndFacet(memory, existing).canonKey;
+                const sameKey = existingKey === canonKey;
+                const threshold = sameKey
+                    ? primaryEntityId !== WORLD_SINGLETON_ID
+                        ? 0.25
+                        : 0.45
+                    : 0.72;
+                if (ov >= threshold && ov > matchScore) {
+                    match = existing;
+                    matchScore = ov;
+                }
+            }
+        }
+        if (!match && useEmbeddings) {
+            for (const existing of activeEntries) {
+                const existingKey =
+                    existing.canon_key || resolveCanonSubjectAndFacet(memory, existing).canonKey;
+                if (existingKey !== canonKey) continue;
+                const ov = jaccardOverlap(statement, existing.statement);
+                const minOv = primaryEntityId !== WORLD_SINGLETON_ID ? 0.25 : 0.45;
+                if (ov >= minOv && ov > matchScore) {
                     match = existing;
                     matchScore = ov;
                 }
@@ -236,6 +275,11 @@ export async function applyCanonConflictGate(args: {
 
             if (verdict === 'DUPLICATE') {
                 match.salience = Math.min(1, (match.salience || 0.5) + 0.05);
+                if (!match.canon_key) {
+                    match.primary_entity_id = primaryEntityId;
+                    match.facet = facet;
+                    match.canon_key = canonKey;
+                }
                 continue;
             }
             if (verdict === 'CONTRADICTION') {
@@ -263,6 +307,9 @@ export async function applyCanonConflictGate(args: {
             ...(topic ? { topic } : {}),
             statement: finalStatement,
             entity_ids: entityIds.length > 0 ? entityIds : [WORLD_SINGLETON_ID],
+            primary_entity_id: primaryEntityId,
+            facet,
+            canon_key: canonKey,
             category: asString(cand.category) || 'general',
             scope: cand.scope || 'global',
             authority: 'prose_derived',

@@ -7,6 +7,7 @@ import type {
     SlopSeverity,
     Story
 } from '@/types';
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import {
     AI_SLOP_REGISTRY,
     DEFAULT_SLOP_CONFIG,
@@ -304,14 +305,14 @@ export function buildStoryGrandfatherSet(
                 ent.aliases.forEach((al) => addTerm(al));
             });
             story.memory.canon_entries.forEach((entry) => {
-                if (!entry || entry.status !== 'active' || entry.topic === 'Status Quo Setting') return;
+                if (!entry || entry.status !== 'active' || isStatusQuoTopic(entry.topic)) return;
                 addTerm(entry.topic);
                 extractCapitalizedFromUserText(entry.statement);
             });
         } else if (Array.isArray(story.lore)) {
             for (let li = 0; li < story.lore.length; li++) {
                 const lItem = story.lore[li] as Record<string, unknown> | undefined;
-                if (!lItem || lItem.topic === 'Status Quo Setting') continue;
+                if (!lItem || isStatusQuoTopic(String(lItem.topic || ''))) continue;
                 addTerm(lItem.topic);
                 addTerm(lItem.keyword);
                 extractCapitalizedFromUserText(lItem.detail || lItem.text || '');

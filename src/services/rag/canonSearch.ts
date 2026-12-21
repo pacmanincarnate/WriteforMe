@@ -8,6 +8,7 @@
 import { MEMORY_LIMITS } from '@/config/entityRegistry';
 import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import { textMatchesEntityLabel } from '@/domain/memory/entityLinker';
 import { searchTokens } from '@/domain/lore/searchTokens';
 import type { CanonEntry, FactRequest, TrackedEntity } from '@/types/memory';
@@ -155,9 +156,7 @@ export async function hybridSearchCanon(
 
     const ranked = Array.from(fused.values())
         .map((hit) => {
-            const topicLower = (hit.entry.topic || '').trim().toLowerCase();
-            const isStatusQuo =
-                topicLower === 'status quo setting' || topicLower === 'world bible setting';
+            const isStatusQuo = isStatusQuoTopic(hit.entry.topic);
             let weight = 1;
             if (args.demoteStatusQuo && isStatusQuo) weight *= 0.35;
             if (hit.entry.authority === 'prose_derived') {
@@ -407,10 +406,7 @@ export async function searchCanonForPlanner(args: {
     excludeGlobalStatusQuo?: boolean;
 }): Promise<Array<{ id: string; topic: string; detail: string; text: string; authority: string }>> {
     const filtered = args.excludeGlobalStatusQuo
-        ? args.entries.filter((e) => {
-              const t = (e.topic || '').trim().toLowerCase();
-              return t !== 'status quo setting' && t !== 'world bible setting';
-          })
+        ? args.entries.filter((e) => !isStatusQuoTopic(e.topic))
         : args.entries;
 
     const res = await hybridSearchCanon({

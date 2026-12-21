@@ -15,7 +15,12 @@ import {
 import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore } from '@/services/storage';
 import type { CastMember, UnifiedStoryMemory } from '@/types';
-import { linkTextToEntityIds, splitStatusQuoParagraphs } from '@/domain/memory';
+import {
+    isStatusQuoTopic,
+    linkTextToEntityIds,
+    resolveCanonSubjectAndFacet,
+    splitStatusQuoChunksWithTopics
+} from '@/domain/memory';
 import {
     asArray,
     asOptionalRecord,
@@ -173,8 +178,7 @@ export async function generateActsAndSequences(
         };
         if (statusQuoText) {
             const isSqEntry = (c: UnifiedStoryMemory['canon_entries'][number]) =>
-                c.authority === 'user_canon' &&
-                (c.topic === 'Status Quo Setting' || c.topic === 'World Bible Setting');
+                c.authority === 'user_canon' && isStatusQuoTopic(c.topic);
             const existingSq = updatedMemory.canon_entries.filter(isSqEntry);
             const normText = (s: string) => s.replace(/\s+/g, ' ').trim();
             const joinedExisting = existingSq.map((c) => c.statement).join('\n\n');
@@ -184,27 +188,40 @@ export async function generateActsAndSequences(
             const entriesToSync = alreadyMatches
                 ? existingSq
                 : (() => {
-                      const chunks = splitStatusQuoParagraphs(statusQuoText);
+                      const chunks = splitStatusQuoChunksWithTopics(statusQuoText);
                       const baseId = existingSq[0]?.id
                           ? existingSq[0].id.replace(/_p\d+$/, '')
                           : 'canon_status_quo';
-                      const rebuilt = chunks.map((chunkStmt, chunkIdx) => ({
-                          id: chunks.length > 1 ? `${baseId}_p${chunkIdx}` : baseId,
-                          topic: 'Status Quo Setting',
-                          statement: chunkStmt,
-                          entity_ids: linkTextToEntityIds(
+                      const rebuilt = chunks.map(({ topic: chunkTopic, statement: chunkStmt, facet: chunkFacet }, chunkIdx) => {
+                          const entityIds = linkTextToEntityIds(
                               updatedMemory,
-                              `Status Quo Setting ${chunkStmt}`
-                          ),
-                          category: 'world_rule',
-                          scope: 'global' as const,
-                          authority: 'user_canon' as const,
-                          salience: 0.95,
-                          created_coord: '0.0',
-                          valid_from_coord: '0.0',
-                          parent_canon_id: null,
-                          status: 'active' as const
-                      }));
+                              `${chunkTopic} ${chunkStmt}`
+                          );
+                          const { primaryEntityId, facet, canonKey } = resolveCanonSubjectAndFacet(updatedMemory, {
+                              entity_ids: entityIds,
+                              facet: chunkFacet,
+                              category: 'world_rule',
+                              topic: chunkTopic,
+                              statement: chunkStmt
+                          });
+                          return {
+                              id: chunks.length > 1 ? `${baseId}_p${chunkIdx}` : baseId,
+                              topic: chunkTopic,
+                              statement: chunkStmt,
+                              entity_ids: entityIds,
+                              primary_entity_id: primaryEntityId,
+                              facet,
+                              canon_key: canonKey,
+                              category: 'world_rule',
+                              scope: 'global' as const,
+                              authority: 'user_canon' as const,
+                              salience: 0.95,
+                              created_coord: '0.0',
+                              valid_from_coord: '0.0',
+                              parent_canon_id: null,
+                              status: 'active' as const
+                          };
+                      });
                       const firstIdx = updatedMemory.canon_entries.findIndex(isSqEntry);
                       const withoutOld = updatedMemory.canon_entries.filter((c) => !isSqEntry(c));
                       const insertAt = firstIdx >= 0 ? Math.min(firstIdx, withoutOld.length) : 0;
@@ -261,10 +278,7 @@ export async function generateActsAndSequences(
                     persistedWorldBible && persistedWorldBible.detail
                         ? [
                               ...prevLore.filter(
-                                  (l) =>
-                                      l &&
-                                      l.topic !== 'Status Quo Setting' &&
-                                      l.topic !== 'World Bible Setting'
+                                  (l) => l && !isStatusQuoTopic(String(l.topic || ''))
                               ),
                               persistedWorldBible
                           ]

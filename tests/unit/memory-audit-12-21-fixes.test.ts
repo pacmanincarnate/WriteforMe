@@ -273,8 +273,10 @@ describe('12.21 unified memory audit fixes', () => {
         await generateActsAndSequences(ctx, storyForActs, true);
 
         const afterMem = getStorySnapshot().memory as UnifiedStoryMemory;
-        const sqEntries = afterMem.canon_entries.filter((c) => c.topic === 'Status Quo Setting');
+        const sqEntries = afterMem.canon_entries.filter((c) => c.topic?.startsWith('Status Quo'));
         expect(sqEntries).toHaveLength(2);
+        expect(new Set(sqEntries.map((c) => c.topic)).size).toBe(2);
+        expect(sqEntries.every((c) => Boolean(c.facet && c.canon_key))).toBe(true);
         expect(sqEntries[0].statement).toBe(para1);
         expect(sqEntries[1].statement).toBe(para2);
     });
