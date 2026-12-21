@@ -48,6 +48,10 @@ export interface TrackedEntity {
     parent_place_id?: string | null;
     connects_place_ids?: string[] | null;
     attached_to?: string | null;
+    /** Canonical entity ID of the owner (character/group), distinct from current holder `attached_to`. */
+    owner_id?: string | null;
+    /** Non-identifying origin, state, quantity, or fixture qualifiers separated from `canonical_name`. */
+    qualifiers?: string;
     created_coord: string;
     /** Most recent scene coordinate where this entity was created, transferred, or updated. */
     last_touched_coord?: string;
@@ -175,6 +179,8 @@ export interface EntityCandidateInput {
     parent_place_id?: string | null;
     connects_place_ids?: string[] | null;
     attached_to?: string | null;
+    owner_id?: string | null;
+    qualifiers?: string;
 }
 
 export interface SlotUpdateInput {

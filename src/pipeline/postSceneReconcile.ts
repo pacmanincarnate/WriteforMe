@@ -12,6 +12,8 @@ import {
     ensureCharacterRefEntity,
     isAcceptableEntityAlias,
     isAliasTakenByOtherEntity,
+    regularizeEntityCandidate,
+    resolveOrCreateEntity,
     resolvePinnedFlag,
     resolveSlotSpec
 } from '@/domain/memory';
@@ -219,6 +221,63 @@ export function canAcceptPinnedFlag(
         };
     }
     return { ok: true };
+}
+
+/** Regularizes, resolves/creates, and maps `temp_id` for Call 2 `entity_creations`. */
+export function commitEntityCreationsFromWorld(args: {
+    memory: UnifiedStoryMemory;
+    creations: ReadonlyArray<NonNullable<PostSceneWorldPayload['entity_creations']>[number]>;
+    tempIdMap: Map<string, string>;
+    resolveRef: (rawId?: string | null) => string | null;
+    resolvePlaceRef: (rawId: string | null | undefined, contextLabel: string) => string | null;
+    sceneCoord: string;
+    diagnostics: string[];
+}): number {
+    const { memory, creations, tempIdMap, resolveRef, resolvePlaceRef, sceneCoord, diagnostics } = args;
+    let createdThisScene = 0;
+    for (const cand of creations) {
+        const prim = cand.primitive;
+        if (!prim || !cand.canonical_name) continue;
+        const reg = regularizeEntityCandidate(memory, {
+            primitive: prim, subtype: cand.subtype, canonical_name: cand.canonical_name,
+            owner_id: cand.owner_id ? resolveRef(cand.owner_id) : null, qualifiers: cand.qualifiers
+        });
+        const cleanedName = reg.canonical_name;
+        const filteredAliases = (Array.isArray(cand.aliases) ? cand.aliases : []).filter((al) => {
+            if (isAcceptableEntityAlias(al, cleanedName)) return true;
+            diagnostics.push(`Skipped low-signal alias "${String(al)}" on entity "${cleanedName}".`);
+            return false;
+        });
+        const ctxLabel = `entity "${cleanedName}"`;
+        const res = resolveOrCreateEntity(
+            memory,
+            {
+                primitive: prim, subtype: cand.subtype, canonical_name: cleanedName, aliases: [],
+                parent_place_id: resolvePlaceRef(cand.parent_place_id, ctxLabel),
+                connects_place_ids: cand.connects_place_ids
+                    ? cand.connects_place_ids.map((p) => resolvePlaceRef(p, ctxLabel)).filter((id): id is string => Boolean(id))
+                    : null,
+                attached_to: resolveRef(cand.attached_to), owner_id: reg.owner_id || null, qualifiers: reg.qualifiers
+            },
+            sceneCoord,
+            { createdThisScene, maxCreations: MEMORY_LIMITS.maxEntityCreationsPerScene }
+        );
+        if (res.entity) {
+            for (const al of filteredAliases) {
+                const cleanAl = String(al).trim();
+                if (!cleanAl || cleanAl.toLowerCase() === res.entity.canonical_name.toLowerCase()) continue;
+                if (res.entity.aliases.some((a) => a.toLowerCase() === cleanAl.toLowerCase())) continue;
+                if (isAliasTakenByOtherEntity(memory, res.entity.id, cleanAl)) {
+                    diagnostics.push(`Skipped duplicate cross-entity alias "${cleanAl}" on ${res.entity.id}.`);
+                    continue;
+                }
+                res.entity.aliases.push(cleanAl);
+            }
+        }
+        if (res.created) createdThisScene++;
+        if (cand.temp_id && res.id) tempIdMap.set(cand.temp_id, res.id);
+    }
+    return createdThisScene;
 }
 
 /** Filters and appends AI-emitted aliases with provenance records, logging low-signal skips. */

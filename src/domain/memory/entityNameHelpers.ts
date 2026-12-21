@@ -194,11 +194,55 @@ export function normalizeEntityName(rawName: string): NormalizedEntityName {
     return { fullKey: tokens.join(' '), headNounKey, tokens };
 }
 
-/** Builds a prefixed canonical entity ID for a given primitive and display name. */
-export function makePrefixedEntityId(primitive: EntityPrimitive, name: string): string {
+/** Builds a prefixed canonical entity ID for a given primitive, display name, and optional owner slug. */
+export function makePrefixedEntityId(
+    primitive: EntityPrimitive,
+    name: string,
+    ownerSlug?: string | null
+): string {
     const prefix = ENTITY_ID_PREFIX[primitive] || 'obj_';
-    const slug = normalizeEntityName(name).tokens.join('_').slice(0, 48) || 'entity';
-    return `${prefix}${slug}`;
+    const baseSlug = normalizeEntityName(name).tokens.join('_').slice(0, 40) || 'entity';
+    if (primitive === 'object' && ownerSlug) {
+        const cleanOwner = ownerSlug.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 16);
+        if (cleanOwner && !baseSlug.startsWith(`${cleanOwner}_`)) {
+            return `${prefix}${cleanOwner}_${baseSlug}`.slice(0, 56);
+        }
+    }
+    return `${prefix}${baseSlug}`;
+}
+
+/** Merges semicolon-separated qualifier strings without duplicate entries. */
+export function mergeQualifiers(existing?: string, incoming?: string): string | undefined {
+    const parts: string[] = [];
+    const seen = new Set<string>();
+    for (const src of [existing, incoming]) {
+        if (!src) continue;
+        for (const piece of src.split(';')) {
+            const clean = piece.trim();
+            if (!clean) continue;
+            const key = clean.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            parts.push(clean);
+        }
+    }
+    return parts.length > 0 ? parts.join('; ') : undefined;
+}
+
+/** Formats an entity for `<story_state>` / `<active_state>` showing owner without stale creation qualifiers. */
+export function formatEntityDisplayLabel(
+    memory: UnifiedStoryMemory,
+    entity: TrackedEntity | undefined,
+    fallbackId?: string
+): string {
+    if (!entity) return fallbackId || '';
+    if (!entity.owner_id) return entity.canonical_name;
+    const owner = memory.entities[entity.owner_id];
+    if (!owner || owner.merged_into_id) return entity.canonical_name;
+    const ownerFirst = owner.canonical_name.trim().split(/\s+/)[0] || owner.canonical_name;
+    const lowerName = entity.canonical_name.toLowerCase();
+    if (lowerName.includes(ownerFirst.toLowerCase())) return entity.canonical_name;
+    return `${entity.canonical_name} (${ownerFirst}'s)`;
 }
 
 export function addAliasUnique(entity: TrackedEntity, alias: string): void {

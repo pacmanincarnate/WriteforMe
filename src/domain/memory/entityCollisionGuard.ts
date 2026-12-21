@@ -11,7 +11,6 @@ import {
     addAliasUnique,
     extractLeadingNamedPossessiveOwner,
     hasConflictingNamedOwner,
-    isAcceptableEntityAlias,
     isAliasTakenByOtherEntity,
     isCompatibleObjectCore,
     isCompatiblePlacePhrase,
@@ -20,20 +19,23 @@ import {
     normalizeEntityName,
     sameContext,
     sanitizeEntitySubtype,
-    stripObjectLocationSuffix,
     tokenJaccard,
+    mergeQualifiers,
     type NormalizedEntityName
 } from './entityNameHelpers';
+import { ownerIdToSlug, resolveOwnerEntityByName } from './entityRegularizer';
 
 export {
+    formatEntityDisplayLabel,
     isAcceptableEntityAlias,
     isAliasTakenByOtherEntity,
     makePrefixedEntityId,
+    mergeQualifiers,
     normalizeEntityName,
     sanitizeEntitySubtype,
     stripObjectLocationSuffix,
     type NormalizedEntityName
-};
+} from './entityNameHelpers';
 
 /** Follows `merged_into_id` chains safely (cycle-guarded) to the surviving entity ID. */
 export function followMergedEntityId(memory: UnifiedStoryMemory, entityId: string): string {
@@ -92,38 +94,79 @@ export function resolveOrCreateEntity(
     const holderId = candidate.attached_to
         ? followMergedEntityId(memory, candidate.attached_to)
         : null;
+    const explicitOwnerId = candidate.owner_id
+        ? followMergedEntityId(memory, candidate.owner_id)
+        : null;
+    const candOwner = extractLeadingNamedPossessiveOwner(name);
+    const resolvedOwnerId =
+        explicitOwnerId && memory.entities[explicitOwnerId]
+            ? explicitOwnerId
+            : candidate.primitive === 'object' && candOwner
+              ? resolveOwnerEntityByName(memory, candOwner)
+              : null;
 
     const liveEntities = Object.values(memory.entities).filter((e) => !e.merged_into_id);
     const isCharacterHolder = (id: string | null | undefined): boolean =>
         Boolean(id && memory.entities[id]?.primitive === 'character_ref');
-    const candOwner = extractLeadingNamedPossessiveOwner(name);
-    const entityHasConflictingOwner = (e: TrackedEntity): boolean =>
-        hasConflictingNamedOwner(e.canonical_name, name) ||
-        (Boolean(candOwner) && e.aliases.some((al) => hasConflictingNamedOwner(al, name)));
+    const ownersConflict = (e: TrackedEntity): boolean => {
+        if (resolvedOwnerId && e.owner_id && resolvedOwnerId !== followMergedEntityId(memory, e.owner_id)) {
+            return true;
+        }
+        return (
+            hasConflictingNamedOwner(e.canonical_name, name) ||
+            (Boolean(candOwner) && e.aliases.some((al) => hasConflictingNamedOwner(al, name)))
+        );
+    };
+    const ownerMatchesEntity = (e: TrackedEntity): boolean => {
+        const existingOwnerId = e.owner_id ? followMergedEntityId(memory, e.owner_id) : null;
+        if (resolvedOwnerId && existingOwnerId) return resolvedOwnerId === existingOwnerId;
+        const existingOwnerName = extractLeadingNamedPossessiveOwner(e.canonical_name);
+        if (candOwner && existingOwnerName) return candOwner === existingOwnerName;
+        if (resolvedOwnerId && existingOwnerName) {
+            return resolveOwnerEntityByName(memory, existingOwnerName) === resolvedOwnerId;
+        }
+        if (candOwner && existingOwnerId) {
+            return resolveOwnerEntityByName(memory, candOwner) === existingOwnerId;
+        }
+        return false;
+    };
+    const enrichMatch = (target: TrackedEntity) => {
+        addAliasUnique(target, name);
+        (candidate.aliases || []).forEach((al) => addAliasUnique(target, al));
+        if (!target.parent_place_id && parentId) target.parent_place_id = parentId;
+        if (!target.attached_to && holderId) target.attached_to = holderId;
+        if (!target.owner_id && resolvedOwnerId) target.owner_id = resolvedOwnerId;
+        if (candidate.qualifiers) target.qualifiers = mergeQualifiers(target.qualifiers, candidate.qualifiers);
+    };
 
     // 1. Exact normalized canonical name or alias match (never collapse distinct owners).
     const exactMatch = liveEntities.find((e) => {
-        if (e.primitive !== candidate.primitive) return false;
-        if (entityHasConflictingOwner(e)) return false;
+        if (e.primitive !== candidate.primitive || ownersConflict(e)) return false;
         const existingOwner = extractLeadingNamedPossessiveOwner(e.canonical_name);
+        const hasCandidateOwner = Boolean(candOwner || resolvedOwnerId);
+        const hasExistingOwner = Boolean(existingOwner || e.owner_id);
         if (candidate.primitive === 'object') {
             if (
                 isCharacterHolder(e.attached_to) &&
                 isCharacterHolder(holderId) &&
                 e.attached_to !== holderId &&
-                (!candOwner || existingOwner !== candOwner)
+                !ownerMatchesEntity(e)
             ) {
                 return false;
             }
-            // Do not collapse a named owner's object (e.g. "Darren's phone") into an unowned alias ("the phone").
-            if (candOwner && existingOwner !== candOwner) {
+            // Do not collapse a named/explicitly owned object into an unowned alias (e.g. "Darren's phone" vs "the phone").
+            if (hasCandidateOwner && !ownerMatchesEntity(e)) {
                 const sameOwnedAlias = e.aliases.some(
                     (al) =>
+                        Boolean(candOwner) &&
                         extractLeadingNamedPossessiveOwner(al) === candOwner &&
                         normalizeEntityName(al).fullKey === norm.fullKey &&
                         Boolean(norm.fullKey)
                 );
                 if (!sameOwnedAlias) return false;
+            }
+            if (!hasCandidateOwner && hasExistingOwner && !e.owner_id) {
+                // Allow unowned bare reference only if caller didn't supply a conflicting character holder.
             }
         }
         const cNorm = normalizeEntityName(e.canonical_name);
@@ -136,21 +179,17 @@ export function resolveOrCreateEntity(
         );
     });
     if (exactMatch) {
-        addAliasUnique(exactMatch, name);
-        (candidate.aliases || []).forEach((al) => addAliasUnique(exactMatch, al));
-        if (!exactMatch.parent_place_id && parentId) exactMatch.parent_place_id = parentId;
-        if (!exactMatch.attached_to && holderId) exactMatch.attached_to = holderId;
+        enrichMatch(exactMatch);
         return { entity: exactMatch, created: false, id: exactMatch.id };
     }
 
     // 2. Same-context head-noun guard plus cross-context multi-token phrase dedup.
     if (candidate.primitive !== 'character_ref' && candidate.primitive !== 'world' && norm.headNounKey.length >= 3) {
         const collision = liveEntities.find((e) => {
-            if (e.primitive !== candidate.primitive) return false;
-            if (entityHasConflictingOwner(e)) return false;
+            if (e.primitive !== candidate.primitive || ownersConflict(e)) return false;
             const eNorm = normalizeEntityName(e.canonical_name);
-            const existingOwner = extractLeadingNamedPossessiveOwner(e.canonical_name);
-            if (candidate.primitive === 'object' && candOwner && existingOwner !== candOwner) {
+            const hasCandidateOwner = Boolean(candOwner || resolvedOwnerId);
+            if (candidate.primitive === 'object' && hasCandidateOwner && !ownerMatchesEntity(e)) {
                 return false;
             }
             if (
@@ -170,10 +209,7 @@ export function resolveOrCreateEntity(
             );
         });
         if (collision) {
-            addAliasUnique(collision, name);
-            (candidate.aliases || []).forEach((al) => addAliasUnique(collision, al));
-            if (!collision.parent_place_id && parentId) collision.parent_place_id = parentId;
-            if (!collision.attached_to && holderId) collision.attached_to = holderId;
+            enrichMatch(collision);
             return { entity: collision, created: false, id: collision.id };
         }
     }
@@ -189,7 +225,8 @@ export function resolveOrCreateEntity(
         return { entity: null, created: false, id: null };
     }
 
-    let id = candidate.id || makePrefixedEntityId(candidate.primitive, name);
+    const ownerSlug = ownerIdToSlug(memory, resolvedOwnerId);
+    let id = candidate.id || makePrefixedEntityId(candidate.primitive, name, ownerSlug);
     if (memory.entities[id]) {
         let suffix = 2;
         while (memory.entities[`${id}_${suffix}`]) suffix++;
@@ -209,6 +246,8 @@ export function resolveOrCreateEntity(
                   .filter((pid) => memory.entities[pid]?.primitive === 'place')
             : null,
         attached_to: holderId,
+        ...(resolvedOwnerId ? { owner_id: resolvedOwnerId } : {}),
+        ...(candidate.qualifiers ? { qualifiers: candidate.qualifiers } : {}),
         created_coord: coord || '0.0',
         last_touched_coord: coord || '0.0',
         merged_into_id: null
@@ -245,6 +284,7 @@ function repointEntityReferences(
     for (const ent of Object.values(memory.entities)) {
         if (ent.parent_place_id === fromId) ent.parent_place_id = toId;
         if (ent.attached_to === fromId) ent.attached_to = toId;
+        if (ent.owner_id === fromId) ent.owner_id = toId;
         if (Array.isArray(ent.connects_place_ids)) {
             ent.connects_place_ids = ent.connects_place_ids.map((id) => (id === fromId ? toId : id));
         }
@@ -315,7 +355,13 @@ export function sweepDuplicateEntitiesAtSequenceBoundary(
                     PLACE_INTERIOR_CONTAINMENT_SUBTYPES.has(a.subtype) &&
                     PLACE_INTERIOR_CONTAINMENT_SUBTYPES.has(b.subtype)) ||
                 a.primitive === 'object';
-            if (!compatibleSubtype || hasConflictingNamedOwner(a.canonical_name, b.canonical_name)) continue;
+            const conflictingOwnerId =
+                a.owner_id &&
+                b.owner_id &&
+                followMergedEntityId(memory, a.owner_id) !== followMergedEntityId(memory, b.owner_id);
+            if (!compatibleSubtype || conflictingOwnerId || hasConflictingNamedOwner(a.canonical_name, b.canonical_name)) {
+                continue;
+            }
 
             const bNorm = normalizeEntityName(b.canonical_name);
             const aliasOverlap =
@@ -357,6 +403,8 @@ export function sweepDuplicateEntitiesAtSequenceBoundary(
                 survivor.parent_place_id = victim.parent_place_id;
             }
             if (!survivor.attached_to && victim.attached_to) survivor.attached_to = victim.attached_to;
+            if (!survivor.owner_id && victim.owner_id) survivor.owner_id = victim.owner_id;
+            if (victim.qualifiers) survivor.qualifiers = mergeQualifiers(survivor.qualifiers, victim.qualifiers);
             repointEntityReferences(memory, victim.id, survivor.id, epistemicGraph);
             merged.push({ mergedId: victim.id, survivorId: survivor.id });
         }

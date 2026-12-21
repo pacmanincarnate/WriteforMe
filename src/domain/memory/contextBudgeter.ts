@@ -7,6 +7,7 @@
 import { MEMORY_LIMITS } from '@/config/entityRegistry';
 import type { CanonEntry, UnifiedStoryMemory } from '@/types/memory';
 import type { DeterministicPullResult } from './deterministicPull';
+import { formatEntityDisplayLabel } from './entityNameHelpers';
 
 export interface ContextBudgetInput {
     memory: UnifiedStoryMemory;
@@ -80,16 +81,17 @@ export function formatBudgetedPhysicalStateLines(
 
     const rawHandoff = pull.handoffBullets.map((b) => `- ${defaultPrefix}${mask(b)}`);
     const slotLines = pull.stateFacts.map((slot) => {
-        const entName = memory.entities[slot.entity_id]?.canonical_name || slot.entity_id;
+        const entName = formatEntityDisplayLabel(memory, memory.entities[slot.entity_id], slot.entity_id);
         const note = slot.detail_note ? ` (${mask(slot.detail_note)})` : '';
         return `- ${entName} [${slot.slot_key}]: ${slot.value}${note}`;
     });
     const custodyLines = pull.custodyFacts.map(
-        ({ object, holderName }) => `- ${object.canonical_name}: currently at ${holderName}`
+        ({ object, holderName }) =>
+            `- ${formatEntityDisplayLabel(memory, object)}: currently at ${holderName}`
     );
     const rawPhysical = [...slotLines, ...custodyLines];
     const rawFlags = pull.pinnedFlags.map((f) => {
-        const entName = memory.entities[f.entity_id]?.canonical_name || f.entity_id;
+        const entName = formatEntityDisplayLabel(memory, memory.entities[f.entity_id], f.entity_id);
         const overdue = typeof f.due_day === 'number' && f.due_day < pull.effectiveStoryDay;
         const kindTag = f.flag_kind ? `[${f.flag_kind}${overdue ? ' — overdue, resolve or update' : ''}] ` : overdue ? '[overdue — resolve or update] ' : '';
         return `- ${entName}: ${kindTag}${mask(f.statement)}`;

@@ -37,15 +37,11 @@ import {
     extractSceneTransitionText,
     getStoryDayAtCoord,
     inferEmptyTransitionContinuity,
-    isAcceptableEntityAlias,
-    isAliasTakenByOtherEntity,
     migrateLegacyStoryToUnifiedMemory,
     nextSeasonForDayDelta,
     parseTransition,
     resolveBlueprintEntities,
-    resolveOrCreateEntity,
     rollbackMemoryForSingleScene,
-    stripObjectLocationSuffix,
     validateTransitionClock,
     type LegacyMigratableStory
 } from '@/domain/memory';
@@ -73,6 +69,7 @@ import {
 } from './postSceneExtraction';
 import {
     applyAliasAdditions,
+    commitEntityCreationsFromWorld,
     commitPinnedFlagsFromWorld,
     commitSlotsAndCustody,
     reconcileInjuryStateSlots,
@@ -242,54 +239,23 @@ export async function runPostSceneMemoryUpdate(
             if (member?.name) ensureCharacterRefEntity(workingMemory, { id: member.id, name: member.name }, '0.0');
         }
         const tempIdMap = new Map<string, string>();
-        let createdThisScene = 0;
-        for (const cand of asArray<NonNullable<PostSceneWorldPayload['entity_creations']>[number]>(world?.entity_creations)) {
-            const prim = cand.primitive;
-            if (!prim || !cand.canonical_name) continue;
-            const cleanedName =
-                prim === 'object' ? stripObjectLocationSuffix(cand.canonical_name) : cand.canonical_name;
-            const filteredAliases = asArray<string>(cand.aliases).filter((al) => {
-                if (isAcceptableEntityAlias(al, cleanedName)) return true;
-                diagnostics.push(`Skipped low-signal alias "${String(al)}" on entity "${cleanedName}".`);
-                return false;
-            });
-            const res = resolveOrCreateEntity(
-                workingMemory,
-                {
-                    primitive: prim,
-                    subtype: cand.subtype,
-                    canonical_name: cleanedName,
-                    aliases: [],
-                    parent_place_id: resolvePlaceEntityRef(workingMemory, cand.parent_place_id, tempIdMap, diagnostics, `entity "${cleanedName}"`),
-                    connects_place_ids: cand.connects_place_ids
-                        ? cand.connects_place_ids
-                              .map((p) => resolvePlaceEntityRef(workingMemory, p, tempIdMap, diagnostics, `entity "${cleanedName}"`))
-                              .filter((id): id is string => Boolean(id))
-                        : null,
-                    attached_to: resolveEntityRef(workingMemory, cand.attached_to, tempIdMap)
-                },
-                sceneCoord,
-                { createdThisScene, maxCreations: MEMORY_LIMITS.maxEntityCreationsPerScene }
-            );
-            if (res.entity) {
-                for (const al of filteredAliases) {
-                    const cleanAl = String(al).trim();
-                    if (!cleanAl || cleanAl.toLowerCase() === res.entity.canonical_name.toLowerCase()) continue;
-                    if (res.entity.aliases.some((a) => a.toLowerCase() === cleanAl.toLowerCase())) continue;
-                    if (isAliasTakenByOtherEntity(workingMemory, res.entity.id, cleanAl)) {
-                        diagnostics.push(`Skipped duplicate cross-entity alias "${cleanAl}" on ${res.entity.id}.`);
-                        continue;
-                    }
-                    res.entity.aliases.push(cleanAl);
-                }
-            }
-            if (res.created) createdThisScene++;
-            if (cand.temp_id && res.id) tempIdMap.set(cand.temp_id, res.id);
-        }
+        const handleTable = extracted.handleTable;
+        const resolveRef = (rawId?: string | null) =>
+            resolveEntityRef(workingMemory, rawId, tempIdMap, handleTable);
+        commitEntityCreationsFromWorld({
+            memory: workingMemory,
+            creations: asArray<NonNullable<PostSceneWorldPayload['entity_creations']>[number]>(world?.entity_creations),
+            tempIdMap,
+            resolveRef,
+            resolvePlaceRef: (rawId, ctxLabel) =>
+                resolvePlaceEntityRef(workingMemory, rawId, tempIdMap, diagnostics, ctxLabel, handleTable),
+            sceneCoord,
+            diagnostics
+        });
         applyAliasAdditions(
             workingMemory,
             asArray<NonNullable<PostSceneWorldPayload['alias_additions']>[number]>(world?.alias_additions),
-            (rawId) => resolveEntityRef(workingMemory, rawId, tempIdMap),
+            resolveRef,
             sceneCoord,
             diagnostics
         );
@@ -298,7 +264,7 @@ export async function runPostSceneMemoryUpdate(
         const { seasonUpdatedByCall2 } = commitSlotsAndCustody({
             memory: workingMemory,
             world,
-            resolveEntity: (rawId) => resolveEntityRef(workingMemory, rawId, tempIdMap),
+            resolveEntity: resolveRef,
             sceneCoord,
             effectiveStoryDay,
             proseText: effectiveProseText,
@@ -313,7 +279,7 @@ export async function runPostSceneMemoryUpdate(
         commitPinnedFlagsFromWorld({
             memory: workingMemory,
             world,
-            resolveEntity: (rawId) => resolveEntityRef(workingMemory, rawId, tempIdMap),
+            resolveEntity: resolveRef,
             sceneCoord,
             unrevealedSecrets: unrevealed,
             castNames,
@@ -358,6 +324,7 @@ export async function runPostSceneMemoryUpdate(
                 memory: workingMemory,
                 candidates: emergentCanon,
                 tempIdMap,
+                handleTable,
                 sceneCoord,
                 unrevealedSecrets: unrevealed,
                 castNames,
@@ -411,11 +378,11 @@ export async function runPostSceneMemoryUpdate(
             const resolvedTransitions = asArray<Record<string, unknown>>(narrativeForCommit.epistemic_transitions).map((t) => {
                 const next = { ...t };
                 if (typeof t.object_id === 'string' && t.object_id.trim()) {
-                    const resolvedObj = resolveEntityRef(workingMemory, t.object_id, tempIdMap);
+                    const resolvedObj = resolveRef(t.object_id);
                     if (resolvedObj) next.object_id = resolvedObj;
                 }
                 if (typeof t.anchor_entity === 'string' && t.anchor_entity.trim()) {
-                    const resolvedAnchor = resolveEntityRef(workingMemory, t.anchor_entity, tempIdMap);
+                    const resolvedAnchor = resolveRef(t.anchor_entity);
                     if (resolvedAnchor) next.anchor_entity = resolvedAnchor;
                 }
                 return next;
