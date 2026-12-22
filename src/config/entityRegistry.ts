@@ -160,16 +160,6 @@ export const ENTITY_SLOT_SPECS: readonly SlotSpec[] = [
         expires_on_break: false,
         mechanic: 'enum'
     },
-    {
-        slot_key: 'lock_state',
-        primitives: ['connector'],
-        allowed_values: ['unlocked', 'locked', 'barricaded', 'jammed', 'broken_open'],
-        default_value: 'unlocked',
-        ttl_days: 2,
-        time_immune_values: ['broken_open'],
-        expires_on_break: false,
-        mechanic: 'enum'
-    },
     // Objects
     {
         slot_key: 'condition',

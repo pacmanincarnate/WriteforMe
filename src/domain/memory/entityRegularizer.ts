@@ -153,6 +153,16 @@ function regularizePlaceName(rawName: string): { name: string; qualifiers: strin
     };
 }
 
+const FURNITURE_PLACE_HEAD_RX =
+    /\b(?:side\s+table|end\s+table|coffee\s+table|nightstand|table|desk|armchair|chair|couch|sofa|stool|counter|island|windowsill|sill|shelf|bookshelf|dresser|wardrobe|cabinet|bed)\s*$/i;
+
+/** Returns true when a label names standalone furniture/fixture rather than a traversable room. */
+export function isLikelyFurniturePlace(canonicalName: string): boolean {
+    const clean = String(canonicalName || '').trim().replace(LEADING_ARTICLE_RX, '');
+    if (!clean) return false;
+    return FURNITURE_PLACE_HEAD_RX.test(clean);
+}
+
 /**
  * Deterministically splits a candidate's `canonical_name` into a clean bare noun label,
  * structured `owner_id`, and non-identifying `qualifiers` (idempotent on re-runs).

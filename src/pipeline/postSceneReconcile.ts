@@ -13,6 +13,7 @@ import {
     isAcceptableEntityAlias,
     isAliasTakenByOtherEntity,
     isDuplicatePinnedFlagStatement,
+    isLikelyFurniturePlace,
     regularizeEntityCandidate,
     resolveOrCreateEntity,
     resolveOpenFlagByKey,
@@ -23,7 +24,17 @@ import { textTellsSecret } from '@/domain/continuity';
 import type { ActiveCastMember } from '@/domain/story';
 import type { UnifiedStoryMemory } from '@/types';
 import type { PostSceneNarrativePayload, PostSceneWorldPayload } from './postSceneExtraction';
-import { checkCustodyQuoteMismatch, verifyQuoteEvidenceInProse } from './postSceneVerify';
+import {
+    checkCustodyQuoteMismatch,
+    getEntityAwayStatus,
+    quoteMentionsEntity,
+    reconcileCustodySlotAfterPlaceTransfer,
+    retireContradictedHazardsAndCanon,
+    statementTokenJaccard,
+    verifyQuoteEvidenceInProse,
+    warnCustodyStateMismatches
+} from './postSceneVerify';
+export { reconcileCustodySlotAfterPlaceTransfer, warnCustodyStateMismatches };
 
 const INJURY_BODY_PART =
     '(?:arm|arms|leg|legs|rib|ribs|wrist|wrists|ankle|ankles|hand|hands|finger|fingers|thumb|thumbs|toe|toes|foot|feet|nose|jaw|collarbone|hip|knee|knees|elbow|elbows|shoulder|shoulders|back|neck|bone|bones|skull)';
@@ -220,10 +231,18 @@ export function commitEntityCreationsFromWorld(args: {
     const { memory, creations, tempIdMap, resolveRef, resolvePlaceRef, sceneCoord, diagnostics } = args;
     let createdThisScene = 0;
     for (const cand of creations) {
-        const prim = cand.primitive;
+        let prim = cand.primitive;
+        let subtype = cand.subtype;
         if (!prim || !cand.canonical_name) continue;
+        if (prim === 'place' && subtype === 'room' && isLikelyFurniturePlace(cand.canonical_name)) {
+            diagnostics.push(
+                `Re-typed furniture entity "${cand.canonical_name}" from place/room to object/artifact.`
+            );
+            prim = 'object';
+            subtype = 'artifact';
+        }
         const reg = regularizeEntityCandidate(memory, {
-            primitive: prim, subtype: cand.subtype, canonical_name: cand.canonical_name,
+            primitive: prim, subtype, canonical_name: cand.canonical_name,
             owner_id: cand.owner_id ? resolveRef(cand.owner_id) : null, qualifiers: cand.qualifiers
         });
         const cleanedName = reg.canonical_name;
@@ -236,7 +255,7 @@ export function commitEntityCreationsFromWorld(args: {
         const res = resolveOrCreateEntity(
             memory,
             {
-                primitive: prim, subtype: cand.subtype, canonical_name: cleanedName, aliases: [],
+                primitive: prim, subtype, canonical_name: cleanedName, aliases: [],
                 parent_place_id: resolvePlaceRef(cand.parent_place_id, ctxLabel),
                 connects_place_ids: cand.connects_place_ids
                     ? cand.connects_place_ids.map((p) => resolvePlaceRef(p, ctxLabel)).filter((id): id is string => Boolean(id))
@@ -298,54 +317,6 @@ export function applyAliasAdditions(
     }
 }
 
-/** Reconciles open `custody_state='carried'` to `'stored'` when transferred onto a place entity. */
-export function reconcileCustodySlotAfterPlaceTransfer(
-    memory: UnifiedStoryMemory,
-    objectId: string,
-    holderId: string,
-    custodyStateSetThisScene: ReadonlySet<string>,
-    sceneCoord: string,
-    effectiveStoryDay: number,
-    quoteEvidence: string | undefined,
-    diagnostics: string[]
-): void {
-    const holderEnt = memory.entities[holderId];
-    if (holderEnt?.primitive !== 'place' || custodyStateSetThisScene.has(objectId)) return;
-    const headId = memory.active_heads[`${objectId}::custody_state`];
-    const curSlot = headId ? memory.state_slots.find((s) => s.id === headId) : undefined;
-    if (!curSlot || curSlot.valid_until_coord !== null || curSlot.value !== 'carried') return;
-    commitSlotUpdate(
-        memory,
-        {
-            entity_id: objectId,
-            slot_key: 'custody_state',
-            value: 'stored',
-            detail_note: `Placed at ${holderEnt.canonical_name}`,
-            quote_evidence: quoteEvidence
-        },
-        sceneCoord,
-        effectiveStoryDay
-    );
-    diagnostics.push(`Reconciled ${objectId}.custody_state carried -> stored after transfer to ${holderId}.`);
-}
-
-/** Logs diagnostics when Call 2 explicitly marks an object `'carried'` while attached to a place. */
-export function warnCustodyStateMismatches(
-    memory: UnifiedStoryMemory,
-    custodyStateSetThisScene: ReadonlySet<string>,
-    diagnostics: string[]
-): void {
-    for (const oid of custodyStateSetThisScene) {
-        const ent = memory.entities[oid];
-        const headId = memory.active_heads[`${oid}::custody_state`];
-        const curSlot = headId ? memory.state_slots.find((s) => s.id === headId) : undefined;
-        const holderEnt = ent?.attached_to ? memory.entities[ent.attached_to] : undefined;
-        if (curSlot?.value === 'carried' && holderEnt?.primitive === 'place') {
-            diagnostics.push(`Custody/state mismatch: ${oid}.custody_state=carried while attached_to=${holderEnt.id}.`);
-        }
-    }
-}
-
 /** Commits Call 2 state slots and custody transfers while keeping `custody_state` aligned. */
 export function commitSlotsAndCustody(args: {
     memory: UnifiedStoryMemory;
@@ -369,6 +340,20 @@ export function commitSlotsAndCustody(args: {
             diagnostics.push(`Rejected slot_update (${eid}.${su.slot_key}=${su.value}): ungrounded quote_evidence.`);
             continue;
         }
+        // Require explicit character naming in quote_evidence before clearing an active away_status.
+        const targetEnt = memory.entities[eid];
+        if (
+            targetEnt &&
+            su.slot_key === 'away_status' &&
+            String(su.value).trim().toLowerCase() === 'present_normally' &&
+            getEntityAwayStatus(memory, eid) &&
+            !quoteMentionsEntity(su.quote_evidence, targetEnt)
+        ) {
+            diagnostics.push(
+                `Rejected slot_update (${eid}.away_status=present_normally): remote character not named in quote_evidence.`
+            );
+            continue;
+        }
         if (isRedundantBaselineSlotUpdate(memory, eid, su.slot_key, su.value)) {
             diagnostics.push(`Skipped baseline default slot_update (${eid}.${su.slot_key}=${su.value}).`);
             continue;
@@ -388,6 +373,14 @@ export function commitSlotsAndCustody(args: {
             if (committed.slot_key === 'custody_state') {
                 custodyStateSetThisScene.add(eid);
             }
+            retireContradictedHazardsAndCanon(
+                memory,
+                eid,
+                committed.slot_key,
+                committed.value,
+                sceneCoord,
+                diagnostics
+            );
         }
     }
     for (const tr of Array.isArray(world?.custody_transfers) ? world.custody_transfers : []) {
@@ -399,6 +392,18 @@ export function commitSlotsAndCustody(args: {
         }
         if (proseText && !verifyQuoteEvidenceInProse(tr.quote_evidence, proseText)) {
             diagnostics.push(`Rejected custody_transfer (${oid} -> ${hid}): ungrounded quote_evidence.`);
+            continue;
+        }
+        const holderCandidate = memory.entities[hid];
+        if (
+            holderCandidate &&
+            holderCandidate.primitive === 'character_ref' &&
+            getEntityAwayStatus(memory, hid) &&
+            !quoteMentionsEntity(tr.quote_evidence, holderCandidate)
+        ) {
+            diagnostics.push(
+                `Rejected custody_transfer (${oid} -> ${hid}): remote/away character not named in quote_evidence.`
+            );
             continue;
         }
         const prevHolderId = memory.entities[oid]?.attached_to ?? null;
@@ -452,6 +457,10 @@ export function commitPinnedFlagsFromWorld(args: {
         const { flagKey, existing: keyFlag } = resolveOpenFlagByKey(memory, baseEid, pf.flag_key, resolveEntity);
         const supersedeTarget = targetFlag || keyFlag;
         if (keyFlag && keyFlag.statement.toLowerCase() === statement.toLowerCase()) continue;
+        if (keyFlag && statementTokenJaccard(keyFlag.statement, statement) >= 0.85) {
+            diagnostics.push(`Skipped near-unchanged flag_key update "${flagKey}" (${keyFlag.id}).`);
+            continue;
+        }
         const gate = canAcceptPinnedFlag(memory, statement, acceptedFlagsThisScene, supersedeTarget?.id);
         if (!gate.ok) {
             if (gate.reason) diagnostics.push(gate.reason);

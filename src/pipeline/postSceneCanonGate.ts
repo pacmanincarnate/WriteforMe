@@ -31,6 +31,14 @@ import {
 import { isEphemeralSceneStateCanon } from './postSceneReconcile';
 import { verifyQuoteEvidenceInProse } from './postSceneVerify';
 
+const CANON_OVERLAP_STOP_WORDS = new Set([
+    'the', 'and', 'for', 'that', 'this', 'with', 'from', 'have', 'been', 'were', 'they',
+    'them', 'their', 'into', 'over', 'just', 'like', 'more', 'only', 'will', 'would',
+    'about', 'there', 'here', 'then', 'than', 'when', 'she', 'her', 'his', 'was', 'are',
+    'not', 'but', 'has', 'had', 'its', 'who', 'all', 'also', 'since', 'house', 'room',
+    'home', 'place', 'court', 'street', 'every', 'never', 'always', 'still'
+]);
+
 /** Computes token Jaccard overlap for fallback collision detection when embeddings are inactive. */
 export function jaccardOverlap(a: string, b: string): number {
     const tok = (s: string) =>
@@ -48,6 +56,40 @@ export function jaccardOverlap(a: string, b: string): number {
         if (sb.has(w)) shared++;
     }
     return shared / (sa.size + sb.size - shared);
+}
+
+/** Measures cross-entity canon paraphrase overlap ignoring generic stopwords and cast names. */
+export function crossKeyCanonOverlap(
+    a: string,
+    b: string,
+    ignoredNames: readonly string[] = []
+): { shared: number; jaccard: number; overlapCoeff: number } {
+    const ignored = new Set<string>(CANON_OVERLAP_STOP_WORDS);
+    for (const full of ignoredNames) {
+        for (const t of String(full || '').toLowerCase().split(/[^a-z0-9]+/)) {
+            if (t.length >= 3) ignored.add(t);
+        }
+    }
+    const tok = (s: string) =>
+        new Set(
+            s
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 3 && !ignored.has(t))
+        );
+    const sa = tok(a);
+    const sb = tok(b);
+    if (sa.size === 0 || sb.size === 0) return { shared: 0, jaccard: 0, overlapCoeff: 0 };
+    let shared = 0;
+    for (const w of sa) {
+        if (sb.has(w)) shared++;
+    }
+    const union = sa.size + sb.size - shared;
+    return {
+        shared,
+        jaccard: union > 0 ? shared / union : 0,
+        overlapCoeff: shared / Math.min(sa.size, sb.size)
+    };
 }
 
 /** Resolves a `temp_id`, short handle (`C7`), entity ID (incl. `char_`/`char_c_` typos), name, or alias through `merged_into_id`. */
@@ -235,6 +277,19 @@ export async function applyCanonConflictGate(args: {
                 if (ov >= minOv && ov > matchScore) {
                     match = existing;
                     matchScore = ov;
+                }
+            }
+        }
+        // Cross-entity paraphrase fallback: catches near-duplicates keyed to different entities
+        // (e.g. house::custom vs coffee_tin::custom) when dense search misses or skips them.
+        if (!match) {
+            for (const existing of activeEntries) {
+                const ov = crossKeyCanonOverlap(statement, existing.statement, castNames);
+                const isLikelyCollision =
+                    ov.shared >= 5 && (ov.jaccard >= 0.42 || ov.overlapCoeff >= 0.60);
+                if (isLikelyCollision && ov.overlapCoeff > matchScore) {
+                    match = existing;
+                    matchScore = ov.overlapCoeff;
                 }
             }
         }

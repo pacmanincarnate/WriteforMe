@@ -107,9 +107,9 @@ export function rebuildActiveHeads(memory: UnifiedStoryMemory): void {
 
 /**
  * Slots whose explicit reversion from a non-default head back to `default_value`
- * remains visible in context (e.g. a door deliberately unlatched: `locked` -> `unlocked`).
+ * remains visible in context (e.g. a restricted area reopened: `restricted` -> `open`).
  */
-const REVERSION_VISIBLE_SLOTS = new Set(['lock_state', 'access_state', 'passability']);
+const REVERSION_VISIBLE_SLOTS = new Set(['access_state', 'passability']);
 
 /**
  * Commits a temporal slot update: archives any prior active head at `coord`, computes

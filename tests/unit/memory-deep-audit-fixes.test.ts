@@ -198,23 +198,23 @@ describe('unified memory deep audit fixes — domain core', () => {
         expect(deck.parent_place_id).toBeNull();
     });
 
-    it('keeps explicit lock_state reversions (locked -> unlocked) visible in context', () => {
+    it('keeps explicit passability reversions (closed -> open) visible in context', () => {
         const memory = createEmptyUnifiedMemory();
-        const door = resolveOrCreateEntity(
+        const route = resolveOrCreateEntity(
             memory,
-            { primitive: 'connector', subtype: 'door', canonical_name: 'the garage side door' },
+            { primitive: 'connector', subtype: 'route', canonical_name: 'the harbor bridge' },
             '1.1'
         ).entity!;
-        commitSlotUpdate(memory, { entity_id: door.id, slot_key: 'lock_state', value: 'locked' }, '1.6', 2);
-        const unlocked = commitSlotUpdate(
+        commitSlotUpdate(memory, { entity_id: route.id, slot_key: 'passability', value: 'closed' }, '1.6', 2);
+        const reopened = commitSlotUpdate(
             memory,
-            { entity_id: door.id, slot_key: 'lock_state', value: 'unlocked', detail_note: 'Left unlatched on purpose.' },
+            { entity_id: route.id, slot_key: 'passability', value: 'open', detail_note: 'Reopened after inspection.' },
             '2.7',
             2
         );
-        expect(unlocked?.hidden_from_context).toBe(false);
-        const visible = queryActiveSlotsAt(memory, [door.id], 2, true, '3.1');
-        expect(visible.map((s) => `${s.slot_key}:${s.value}`)).toEqual(['lock_state:unlocked']);
+        expect(reopened?.hidden_from_context).toBe(false);
+        const visible = queryActiveSlotsAt(memory, [route.id], 2, true, '3.1');
+        expect(visible.map((s) => `${s.slot_key}:${s.value}`)).toEqual(['passability:open']);
     });
 
     it('parses nights-later jumps, weekday ranges, post-midnight clock times, same-day weekday conflicts, and empty continuous transitions', () => {

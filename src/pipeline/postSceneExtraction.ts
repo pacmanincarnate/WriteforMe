@@ -37,6 +37,7 @@ import { PROMPTS } from '@/prompts';
 import type { CanonChronology, CanonFacet, EntityPrimitive, PinnedFlagKind, Story, TimeOfDay, TrackedEntity, UnifiedStoryMemory } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
+import { tryParseJsonWithSanitize } from './postSceneVerify';
 
 export interface PostSceneNarrativePayload {
     scene_synopsis?: string;
@@ -119,32 +120,20 @@ export interface PostSceneExtractionResult {
     handleTable: EntityHandleTable;
 }
 
-/** Robust JSON parser handling optional `<archived_facts>` / `<response>` tags and code fences. */
+/** Robust JSON parser handling optional `<archived_facts>` / `<response>` tags, code fences, and stray commas. */
 export function parseArchivistJson<T>(raw: string | null | undefined): T | null {
     if (!raw || typeof raw !== 'string') return null;
     const tagged = extractTag(raw, 'archived_facts') || extractTag(raw, 'response');
     if (tagged) {
-        try {
-            return JSON.parse(tagged.trim()) as T;
-        } catch {
-            // Fall through to brace extraction
-        }
+        const parsedTagged = tryParseJsonWithSanitize<T>(tagged);
+        if (parsedTagged) return parsedTagged;
     }
-    try {
-        const cleaned = raw
-            .replace(/^```json\s*/i, '')
-            .replace(/^```\s*/i, '')
-            .replace(/```\s*$/i, '')
-            .trim();
-        const firstBrace = cleaned.indexOf('{');
-        const lastBrace = cleaned.lastIndexOf('}');
-        if (firstBrace !== -1 && lastBrace > firstBrace) {
-            return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
-        }
-    } catch {
-        return null;
-    }
-    return null;
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    return firstBrace !== -1 && lastBrace > firstBrace
+        ? tryParseJsonWithSanitize<T>(cleaned.slice(firstBrace, lastBrace + 1))
+        : null;
 }
 
 const GENERIC_PRESCAN_OBJECT_NOUNS = new Set([
@@ -443,22 +432,24 @@ export async function extractPostSceneMemoryDeltas(
     }`;
     const call2Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneWorldTask}`;
 
-    const call1Extra = { temperature: 0.15 };
+    const jsonRetrySuffix = '\n\nIMPORTANT: Your previous output was not valid JSON. Return strictly valid raw JSON matching the schema with properly escaped quotes and no stray trailing punctuation.';
     let narrative: PostSceneNarrativePayload | null = null;
     let raw1 = '';
     try {
-        raw1 = await ctx.callAI(call1Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2)', 'review', call1Extra);
+        raw1 = await ctx.callAI(call1Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2)', 'review', { temperature: 0.15 });
         narrative = parseArchivistJson<PostSceneNarrativePayload>(raw1);
+        if (!narrative) {
+            const retryRaw1 = await ctx.callAI(`${call1Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2) (JSON retry)', 'review', { temperature: 0.05 });
+            const retryParsed1 = parseArchivistJson<PostSceneNarrativePayload>(retryRaw1);
+            if (retryParsed1) { raw1 = retryRaw1; narrative = retryParsed1; }
+        }
     } catch (err) {
         console.warn('[postSceneExtraction] Call 1 (narrative) failed:', err);
     }
 
     let world: PostSceneWorldPayload | null = null;
     try {
-        const provider =
-            typeof ctx.getEffectiveModelConfig === 'function'
-                ? ctx.getEffectiveModelConfig('review')?.provider || ''
-                : '';
+        const provider = typeof ctx.getEffectiveModelConfig === 'function' ? ctx.getEffectiveModelConfig('review')?.provider || '' : '';
         // Only chain multi-turn when Call 1 parsed cleanly; malformed JSON must never prime Call 2.
         const useMultiTurn = Boolean(narrative && raw1 && provider && provider !== 'gemini');
         const call2Extra = useMultiTurn
@@ -474,6 +465,10 @@ export async function extractPostSceneMemoryDeltas(
             : { temperature: 0.15 };
         const raw2 = await ctx.callAI(call2Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2)', 'review', call2Extra);
         world = parseArchivistJson<PostSceneWorldPayload>(raw2);
+        if (!world) {
+            const retryRaw2 = await ctx.callAI(`${call2Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2) (JSON retry)', 'review', { temperature: 0.05 });
+            world = parseArchivistJson<PostSceneWorldPayload>(retryRaw2);
+        }
     } catch (err) {
         console.warn('[postSceneExtraction] Call 2 (world) failed:', err);
     }

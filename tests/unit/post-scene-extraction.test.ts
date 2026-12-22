@@ -187,22 +187,22 @@ describe('Phase 5: Two-call cache-shared post-scene memory extractor', () => {
 
     it('isolates faults when Call 1 returns invalid JSON while Call 2 succeeds', async () => {
         const callAI = vi.fn(async (_p: string, _s: string, _sc: boolean, label: string) => {
-            if (label === 'Archivist (1/2)') return 'NOT VALID JSON';
+            if (label.startsWith('Archivist (1/2)')) return 'NOT VALID JSON';
             return JSON.stringify({
-                continuity_handoff: ['Gate locked from the pier side.'],
+                continuity_handoff: ['Harbor bridge closed for storm surge.'],
                 entity_creations: [
-                    { temp_id: 't1', primitive: 'connector', subtype: 'door', canonical_name: 'Sea Gate Lock' }
+                    { temp_id: 't1', primitive: 'connector', subtype: 'route', canonical_name: 'Harbor Bridge' }
                 ],
                 slot_updates: [
-                    { entity_id: 't1', slot_key: 'lock_state', value: 'locked' }
+                    { entity_id: 't1', slot_key: 'passability', value: 'closed' }
                 ]
             });
         });
 
         const result = await runPostSceneMemoryUpdate(makeCtx(callAI), makeBaseStory(), 0, 0);
         const resMem = memOf(result);
-        expect(resMem.scene_handoffs[0]?.bullets[0]).toBe('Gate locked from the pier side.');
-        expect(resMem.state_slots.some((s) => s.slot_key === 'lock_state' && s.value === 'locked')).toBe(true);
+        expect(resMem.scene_handoffs[0]?.bullets[0]).toBe('Harbor bridge closed for storm surge.');
+        expect(resMem.state_slots.some((s) => s.slot_key === 'passability' && s.value === 'closed')).toBe(true);
         expect(String(result.story_so_far).length).toBeGreaterThan(10);
     });
 

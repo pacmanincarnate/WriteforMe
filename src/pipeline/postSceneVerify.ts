@@ -4,7 +4,7 @@
  * quote-evidence grounding, custody-target mismatch warnings, and canon salience feedback.
  */
 
-import { textMatchesEntityLabel } from '@/domain/memory';
+import { commitSlotUpdate, resolvePinnedFlag, textMatchesEntityLabel } from '@/domain/memory';
 import { searchTokens } from '@/domain/lore/searchTokens';
 import type { TrackedEntity, UnifiedStoryMemory } from '@/types';
 
@@ -113,6 +113,159 @@ export function verifyQuoteEvidenceInProse(
     proseText: string
 ): boolean {
     return assessQuoteEvidenceInProse(quote, proseText) !== 'ungrounded';
+}
+
+/** Minimal deterministic cleanup for stray LLM JSON punctuation artifacts (e.g. `",",` or trailing commas). */
+export function sanitizeArchivistJsonCandidate(candidate: string): string {
+    return candidate
+        .replace(/",\s*",(?=\s*\r?\n\s*"[a-zA-Z0-9_]+"\s*:)/g, '",')
+        .replace(/,\s*([}\]])/g, '$1');
+}
+
+/** Parses JSON strictly first, falling back once to deterministic punctuation cleanup. */
+export function tryParseJsonWithSanitize<T>(candidate: string): T | null {
+    const trimmed = candidate.trim();
+    if (!trimmed) return null;
+    try {
+        return JSON.parse(trimmed) as T;
+    } catch {
+        try {
+            return JSON.parse(sanitizeArchivistJsonCandidate(trimmed)) as T;
+        } catch {
+            return null;
+        }
+    }
+}
+
+const RESTORED_SLOT_DEFAULTS: Readonly<Record<string, ReadonlySet<string>>> = {
+    access_state: new Set(['open']),
+    passability: new Set(['open']),
+    condition: new Set(['intact']),
+    structural_condition: new Set(['intact'])
+};
+
+const HAZARD_TRAIT_CANON_RX =
+    /\b(?:stuck|jammed|locked|barricaded|sealed|blocked|obstructed|impassable|broken|damaged|disabled|collapsed|flooded|burned|ruined|closed|unopened)\b/i;
+
+/**
+ * Resolves open `hazard` flags and supersedes conflicting `prose_derived` `item_trait` canon
+ * anchored to `entityId` when a state slot reverts to an open/intact baseline value.
+ * Never mutates `user_canon`.
+ */
+export function retireContradictedHazardsAndCanon(
+    memory: UnifiedStoryMemory,
+    entityId: string,
+    slotKey: string,
+    newValue: string,
+    sceneCoord: string,
+    diagnostics: string[]
+): void {
+    const restoredSet = RESTORED_SLOT_DEFAULTS[slotKey];
+    if (!restoredSet || !restoredSet.has(String(newValue || '').trim().toLowerCase())) return;
+
+    for (const flag of memory.pinned_flags) {
+        if (flag.resolved_at_coord !== null) continue;
+        if (flag.entity_id !== entityId || flag.flag_kind !== 'hazard') continue;
+        resolvePinnedFlag(memory, flag.id, sceneCoord);
+        diagnostics.push(
+            `Auto-resolved hazard flag ${flag.id} after ${entityId}.${slotKey}=${newValue}.`
+        );
+    }
+    for (const entry of memory.canon_entries) {
+        if (entry.status !== 'active' || entry.authority !== 'prose_derived') continue;
+        if (entry.primary_entity_id !== entityId || entry.facet !== 'item_trait') continue;
+        if (!HAZARD_TRAIT_CANON_RX.test(`${entry.topic || ''} ${entry.statement}`)) continue;
+        entry.status = 'superseded';
+        diagnostics.push(
+            `Auto-superseded stale item_trait canon ${entry.id} after ${entityId}.${slotKey}=${newValue}.`
+        );
+    }
+}
+
+/** Computes token Jaccard overlap between two flag statements (tokens >= 3 chars). */
+export function statementTokenJaccard(a: string, b: string): number {
+    const tok = (s: string) =>
+        new Set(
+            String(s || '')
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 3)
+        );
+    const sa = tok(a);
+    const sb = tok(b);
+    if (sa.size === 0 || sb.size === 0) return 0;
+    let shared = 0;
+    for (const w of sa) if (sb.has(w)) shared++;
+    return shared / (sa.size + sb.size - shared);
+}
+
+/** Reconciles open `custody_state='carried'` to `'stored'` when transferred onto a place entity. */
+export function reconcileCustodySlotAfterPlaceTransfer(
+    memory: UnifiedStoryMemory,
+    objectId: string,
+    holderId: string,
+    custodyStateSetThisScene: ReadonlySet<string>,
+    sceneCoord: string,
+    effectiveStoryDay: number,
+    quoteEvidence: string | undefined,
+    diagnostics: string[]
+): void {
+    const holderEnt = memory.entities[holderId];
+    if (holderEnt?.primitive !== 'place' || custodyStateSetThisScene.has(objectId)) return;
+    const headId = memory.active_heads[`${objectId}::custody_state`];
+    const curSlot = headId ? memory.state_slots.find((s) => s.id === headId) : undefined;
+    if (!curSlot || curSlot.valid_until_coord !== null || curSlot.value !== 'carried') return;
+    commitSlotUpdate(
+        memory,
+        {
+            entity_id: objectId,
+            slot_key: 'custody_state',
+            value: 'stored',
+            detail_note: `Placed at ${holderEnt.canonical_name}`,
+            quote_evidence: quoteEvidence
+        },
+        sceneCoord,
+        effectiveStoryDay
+    );
+    diagnostics.push(`Reconciled ${objectId}.custody_state carried -> stored after transfer to ${holderId}.`);
+}
+
+/** Logs diagnostics when Call 2 explicitly marks an object `'carried'` while attached to a place. */
+export function warnCustodyStateMismatches(
+    memory: UnifiedStoryMemory,
+    custodyStateSetThisScene: ReadonlySet<string>,
+    diagnostics: string[]
+): void {
+    for (const oid of custodyStateSetThisScene) {
+        const ent = memory.entities[oid];
+        const headId = memory.active_heads[`${oid}::custody_state`];
+        const curSlot = headId ? memory.state_slots.find((s) => s.id === headId) : undefined;
+        const holderEnt = ent?.attached_to ? memory.entities[ent.attached_to] : undefined;
+        if (curSlot?.value === 'carried' && holderEnt?.primitive === 'place') {
+            diagnostics.push(`Custody/state mismatch: ${oid}.custody_state=carried while attached_to=${holderEnt.id}.`);
+        }
+    }
+}
+
+const AWAY_STATUS_VALUES = new Set(['traveling', 'absent', 'detained', 'missing', 'deceased']);
+
+/** Returns the active non-present `away_status` value for a character entity, or null when present/unspecified. */
+export function getEntityAwayStatus(memory: UnifiedStoryMemory, entityId: string): string | null {
+    const ent = memory.entities[entityId];
+    if (!ent || ent.primitive !== 'character_ref') return null;
+    const headId = memory.active_heads[`${entityId}::away_status`];
+    if (!headId) return null;
+    const slot = memory.state_slots.find((s) => s.id === headId && s.valid_until_coord === null);
+    if (!slot) return null;
+    const val = String(slot.value || '').trim().toLowerCase();
+    return AWAY_STATUS_VALUES.has(val) ? val : null;
+}
+
+/** Returns true when `quote` explicitly names `ent` via canonical name or any registered alias. */
+export function quoteMentionsEntity(quote: string | undefined, ent: TrackedEntity): boolean {
+    const cleanQuote = String(quote || '').trim();
+    if (!cleanQuote) return false;
+    return [ent.canonical_name, ...ent.aliases].some((lbl) => textMatchesEntityLabel(cleanQuote, lbl));
 }
 
 /**
@@ -227,12 +380,14 @@ export function updateCanonUsageFeedback(
             entry.last_used_coord = sceneCoord;
             entry.salience = Math.min(1, Number(((entry.salience || 0.55) + 0.03).toFixed(3)));
             referencedCount++;
-        } else if (
-            entry.authority === 'prose_derived' &&
-            (entry.times_injected || 0) >= 6 &&
-            (entry.times_referenced || 0) === 0
-        ) {
-            entry.salience = Math.max(0.2, Number(((entry.salience || 0.55) - 0.02).toFixed(3)));
+        } else if (entry.authority === 'prose_derived') {
+            const injected = entry.times_injected || 0;
+            const referenced = entry.times_referenced || 0;
+            if (injected >= 6 && referenced === 0) {
+                entry.salience = Math.max(0.15, Number(((entry.salience || 0.55) - 0.04).toFixed(3)));
+            } else if (injected >= 10 && referenced / injected <= 0.1) {
+                entry.salience = Math.max(0.15, Number(((entry.salience || 0.55) - 0.03).toFixed(3)));
+            }
         }
     }
     return referencedCount;
