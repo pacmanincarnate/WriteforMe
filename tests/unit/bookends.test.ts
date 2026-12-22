@@ -115,7 +115,16 @@ describe('reading the fixed points', () => {
         expect(shape.rounds[1]).toEqual([7]);
         expect(shape.rounds.flat().sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
-        const story = { form, bookends: bookends() };
+        const story = {
+            form,
+            bookends: {
+                destination: parseDestination(DESTINATION_REPLY)!,
+                spine: parseSpineEntries(
+                    spineReply([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+                    [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                )
+            }
+        };
         expect(sequencePlannerBookendsBlock(story)).toContain('Sequences 1–2 are not anchored');
         expect(sequencePlannerBookendsBlock(story)).toContain('Sequence 7 ends on <midpoint>');
         expect(scenePlannerBookendsBlock(story, 1)).toContain('STATUS QUO DIRECTIVE');

@@ -149,6 +149,8 @@ export const SEQUENCE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     series_planning: 'story',
     story_destination: 'story',
     sequence_spine: 'story',
+    bookends_directive: 'story',
+    status_quo_directive: 'story',
     sequences_locked_by_author: 'story',
     story_form: 'story',
     active_character_profiles: 'cast',

@@ -307,7 +307,10 @@ ${pnr ? `  <point_of_no_return>${escapeXml(pnr)}</point_of_no_return>\n` : ''}${
         undefined,
         serialPlan?.plans
     ).trim();
-    const bookendsXml = scenePlannerBookendsBlock(story, liveSeqNum).trim();
+    const bookendsXml = scenePlannerBookendsBlock(story, liveSeqNum, {
+        unrevealedSecrets,
+        castNames
+    }).trim();
     const sparksXml =
         liveSeqNum >= 2
             ? sampleSequencePlanningSparks(

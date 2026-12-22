@@ -58,10 +58,10 @@ sequence planner is held to the anchors that were made.
 
 - The fixed points are not shown anywhere in the app. They are in the story file under `bookends`
   and in the Author's Log, in the calls named "Bookends Destination" and "Bookends Anchors".
-- The act count stays at three and the sequence count at eight.
 - A serial or a book in a series gets the same bookends as a single novel. The destination call is
-  shown the series plan, but nothing checks the closing scene against the ending contract until the
-  sequence planner's existing gate.
+  shown the series plan and held future-book secrets, and both destination and spine anchors are
+  audited against `secret_vault` (retrying once on a premature or held-secret disclosure). Nothing
+  checks the closing scene against the ending contract until the sequence planner's existing gate.
 - Untested on local models. Filling a middle between two fixed ends is harder for a small model
   than continuing forward.
 
@@ -71,7 +71,7 @@ sequence planner is held to the anchors that were made.
 | --- | --- |
 | Types, reply readers, the blocks each planner is sent | `src/domain/story/bookends.ts` |
 | The destination call and the anchor rounds | `src/pipeline/bookendPipeline.ts` |
-| Where the planners read them | `src/pipeline/arcAndActs.ts`, `src/pipeline/sceneBlueprints.ts` |
+| Where the planners read them | `src/domain/story/actPromptContext.ts`, `src/domain/story/sequencePromptContext.ts`, `src/domain/story/scenePromptContext.ts` |
 | Prompts (editable under Settings, Prompts) | `src/prompts/tiers/bookendPrompts.ts` |
 | The switch | `src/stores/useFeatureOptionsStore.ts`, `src/views/settings/SettingsFeatureOptions.tsx` |
 | Tests | `tests/unit/bookends.test.ts` |

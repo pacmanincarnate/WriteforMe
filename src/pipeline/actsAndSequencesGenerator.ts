@@ -154,7 +154,7 @@ export async function generateActsAndSequences(
         );
 
         const plannedSequences = await planFormSequences(ctx, {
-            context: intermediateStoryWithActs,
+            context: liveForSeq,
             isAutopilot,
             loreBlocks: seqLoreBlocks
         });
