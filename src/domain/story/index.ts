@@ -3,6 +3,7 @@ export * from './audioDramaPlanning';
 export * from './sequencePromptContext';
 export * from './clues';
 export * from './secretMatching';
+export * from './secretLeakRecords';
 export * from './entities';
 export * from './bookLengthSpecs';
 export * from './novelLengthCalculator';

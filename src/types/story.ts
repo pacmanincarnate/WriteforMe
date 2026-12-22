@@ -169,6 +169,15 @@ export interface LoreItem {
     [key: string]: unknown;
 }
 
+export interface SecretLeakRecord {
+    secretId: string;
+    secretTitle?: string;
+    quote: string;
+    why?: string;
+    severity?: 'spoiler' | 'near_spoiler';
+    dismissed?: boolean;
+}
+
 export interface ProseEntry {
     final?: string;
     draft?: string;
@@ -177,6 +186,7 @@ export interface ProseEntry {
     stale?: boolean;
     memory_stale?: boolean;
     target_words?: number;
+    secret_leaks?: SecretLeakRecord[];
     [key: string]: unknown;
 }
 

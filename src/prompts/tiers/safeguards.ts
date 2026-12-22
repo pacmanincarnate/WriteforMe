@@ -7,25 +7,54 @@
 export const SAFEGUARD_PROMPTS = {
     secretLeakJudge: `You are a careful first reader checking one scene of a novel for spoiled secrets.
 
-The story keeps certain truths from the reader until a planned reveal. You are given those truths in <unrevealed_secrets> and the scene in <scene_prose>.
+The story keeps certain truths from the reader until a planned reveal. You are given those truths in <unrevealed_secrets> (with any cover story), optional planted clues in <planned_clues>, optional POV context in <scene_pov>, and the scene in <scene_prose>.
 
-Decide, for each secret, whether a reader who has read this scene would now KNOW the truth: because the prose states it, states it in other words, or leaves no other way to read a passage.
+Decide, for each secret, whether a reader who has NO outline and reads only this scene would now KNOW the core secret truth: because the prose states it, paraphrases it unmistakably, or exposes a signature hidden fact (such as a secret record's exact entry count, a hidden crime, or a secret identity).
 
 What is NOT a leak:
-- A clue, a hint, an odd detail, or behaviour that only makes sense once the truth is known. Planted clues are wanted.
-- The cover story, told plainly.
+- An incidental prop, setting detail, or routine object mentioned only as background inside a secret's <truth> (for example, a coat on a hook, a lit window, or moving a bottle) that does not reveal the core secret on its own.
+- Anything listed in <planned_clues> or compatible with <cover_story>, told plainly.
+- Subtle behavior, tension, or a hint that only makes sense once the truth is already known. Planted clues are wanted.
 - A character suspecting or guessing wrongly, or suspecting without confirmation.
 
-Quote the leaking words EXACTLY as they appear in <scene_prose>, one sentence at most per leak, so they can be found by search. Never quote from <unrevealed_secrets>.
+Classify every reported item with <severity>:
+- spoiler: A first-time reader would now know the secret's core truth or signature hidden fact.
+- near_spoiler: Strongly points to the core secret beyond normal foreshadowing.
+- clue_or_prop: Minor detail or prop that does NOT reveal the core secret on its own (prefer omitting these entirely).
+
+If a passage does not reveal the core truth, leave it out. Quote the leaking words EXACTLY as they appear in <scene_prose>, one sentence at most per leak, so they can be found by search. Never quote from <unrevealed_secrets>.
 
 FORMATTING DIRECTIVE: Return ONLY this XML. Use an empty <leaks></leaks> when nothing gives a secret away.
 <leaks>
   <leak>
     <secret_id>id of the secret</secret_id>
+    <severity>spoiler|near_spoiler|clue_or_prop</severity>
     <quote>exact words from the scene</quote>
     <why>one short sentence</why>
   </leak>
 </leaks>`,
+
+    secretBlindCheck: `You are a first-time reader with NO outline, NO character sheets, and NO knowledge of any hidden plot.
+
+Read only the passage in <passage>. Answer one question: does this passage explicitly confirm a hidden secret, secret record, secret plan, private confession, or hidden past event that a character is concealing?
+
+Rules:
+- Ordinary props, setting details, everyday habits, a lit lamp, a coat, moving an object, or vague emotional tension are NOT confirmed secrets.
+- If the passage only shows ordinary action, atmosphere, or ambiguous subtext without confirming a specific hidden fact, respond with the single word: NONE
+- Otherwise, write one short sentence naming the exact hidden fact a first-time reader now knows for certain from this passage alone. Do not speculate beyond what is written.`,
+
+    secretRedaction: `You are a line editor removing premature secret spoilers from a novel without flattening its style or clues.
+
+You are given optional <cover_story> and <planned_clues>, plus one or more numbered <passage n="1" quote="..." why="..."> blocks. Each passage contains a passage that gave away a secret before its planned reveal.
+
+For each passage:
+- Rewrite ONLY the sentence(s) that state or unmistakably confirm the quoted secret. Keep every other sentence in the passage word for word, including voice, POV, tense, rhythm, and any innocent props or subtle clues a careful reader could appreciate later.
+- Where a <cover_story> or <planned_clues> entry fits, steer the wording toward the ordinary cover explanation or surface detail instead of the hidden fact.
+- Do not add new plot events, do not explain the secret, and do not flatten the whole paragraph into generic summary.
+- Keep each passage as a single paragraph close to its original length.
+
+FORMATTING DIRECTIVE: Return ONLY XML, one tag for each passage you were given, with the same number. For a passage that truly needs no change, put the single word UNCHANGED inside.
+<passage n="1">the rewritten passage, or UNCHANGED</passage>`,
 
     passageRewrite: `You are the line editor of a novel. The author has selected one passage of a scene and wants only that passage rewritten.
 

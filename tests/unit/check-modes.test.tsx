@@ -51,17 +51,22 @@ describe('flag only', () => {
     const quote = '"She sank the ferry herself and blamed the tide," he said.';
     const prose = `${'The fog sat on the water while the dockhands argued about the rota and nobody won. '.repeat(3)}${quote} Nobody answered him.`;
 
-    it('names a secret leak with one call and leaves the scene as written', async () => {
+    it('names a secret leak, verifies it blind, and leaves the scene as written', async () => {
         setOptions({ secretLeakCheck: 'flag' });
-        const callAI = vi.fn(async () => `<leaks><leak><secret_id>S1</secret_id><quote>${quote}</quote><why>States it.</why></leak></leaks>`);
+        const callAI = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>
+            String(label).endsWith(': Verify')
+                ? 'Confirms she sank the ferry herself.'
+                : `<leaks><leak><secret_id>S1</secret_id><severity>spoiler</severity><quote>${quote}</quote><why>States it.</why></leak></leaks>`
+        );
         const result = await checkSceneForSecretLeaks(ctx(callAI as unknown as CallAiFn), {
             story: { secret_vault: [{ id: 'S1', status: 'hidden', truth: 'Ilse sank the ferry herself', reveal_anchor: { sequence_number: 7 } }] },
             sequenceNumber: 1,
             prose
         });
-        expect(callAI).toHaveBeenCalledTimes(1);
+        expect(callAI).toHaveBeenCalledTimes(2);
         expect(result).toMatchObject({ prose, fixed: false, checked: true, flagOnly: true });
         expect(result.leaks).toHaveLength(1);
+        expect(result.remainingLeaks).toHaveLength(1);
     });
 
     it('names the dead in a scene without any call or rewrite', async () => {
@@ -121,11 +126,11 @@ describe('the settings rows', () => {
         for (const name of ['Secret Leak Check', 'Dead Character Check', 'Repeated Phrase Watch']) {
             expect(radios(name).find((r) => r.checked)?.value).toBe('fix');
         }
-        expect(container.textContent).toContain('rewritten out of the passage');
+        expect(container.textContent).toContain('rewritten out of its paragraph');
         act(() => radios('Secret Leak Check')[1].click());
         expect(useFeatureOptionsStore.getState().options.secretLeakCheck).toBe('flag');
-        expect(container.textContent).toContain("A secret told before its reveal is noted in the Author's Log.");
-        expect(container.textContent).not.toContain('rewritten out of the passage');
+        expect(container.textContent).toContain("A secret told before its reveal is noted in the Author's Log and flagged in the scene.");
+        expect(container.textContent).not.toContain('rewritten out of its paragraph');
         act(() => radios('Secret Leak Check')[0].click());
         expect(container.textContent).not.toContain('A secret told');
     });

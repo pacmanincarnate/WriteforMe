@@ -15,6 +15,7 @@ import {
     wantsCharacterLines,
     type CharacterLines
 } from '@/domain/cast';
+import { textTellsSecret } from '@/domain/continuity/secretScrub';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
 import { getFeatureOptions } from '@/stores';
@@ -52,9 +53,15 @@ export async function gatherCharacterLines(ctx: PipelineRuntimeContext, request:
     const mode = getFeatureOptions().characterLines;
     if (!wantsCharacterLines(mode, request.s, request.scenesInSequence)) return '';
 
-    const cast = sanitizeActiveCast(request.activeCast, unrevealedSecretsAt(request.story, request.sequenceNumber));
+    const unrevealed = unrevealedSecretsAt(request.story, request.sequenceNumber);
+    const cast = sanitizeActiveCast(request.activeCast, unrevealed);
+    const castNames = cast.map((member) => String(member?.name || '')).filter(Boolean);
     const speakers = speakingCast(cast);
     if (speakers.length === 0) return '';
+
+    const secretTruths = unrevealed.map((sec) => asString(sec?.truth)).filter((t) => t.length > 5);
+    const leaksSecret = (line: string): boolean =>
+        secretTruths.some((truth) => textTellsSecret(line, truth, castNames));
 
     const present = cast.filter((member) => member && member.name);
     ctx.setLoadingStep(`Characters: asking ${speakers.length} for their own lines...`);
@@ -82,7 +89,13 @@ export async function gatherCharacterLines(ctx: PipelineRuntimeContext, request:
                 'prose'
             );
             const read = parseCharacterLines(asString(answer), name);
-            if (read) entries.push(read);
+            if (read) {
+                const filteredLines = secretTruths.length > 0 ? read.lines.filter((line) => !leaksSecret(line)) : read.lines;
+                const filteredWants = secretTruths.length > 0 && read.wants && leaksSecret(read.wants) ? '' : read.wants;
+                if (filteredLines.length > 0 || filteredWants) {
+                    entries.push({ ...read, lines: filteredLines, wants: filteredWants });
+                }
+            }
         } catch (err) {
             if (isModelStop(err)) throw err;
             console.warn(`[Character Lines] ${name} gave no lines:`, err);

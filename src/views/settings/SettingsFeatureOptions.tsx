@@ -24,8 +24,8 @@ const CHECKS: Array<{ key: OptionOfType<CheckMode>; title: string; help: Record<
         key: 'secretLeakCheck',
         title: 'Secret Leak Check',
         help: {
-            flag: `A secret told before its reveal is noted in the ${LOG}. Adds a call per scene.`,
-            fix: 'A secret told before its reveal is rewritten out of the passage. Adds a call per scene.'
+            flag: `A secret told before its reveal is noted in the ${LOG} and flagged in the scene. Adds a call per scene (two when verifying a candidate leak).`,
+            fix: 'A secret told before its reveal is rewritten out of its paragraph. Adds a call per scene (extra calls only when a candidate leak is found).'
         }
     },
     {

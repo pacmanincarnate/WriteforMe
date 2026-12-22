@@ -4,16 +4,20 @@
  */
 
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { isHiddenThisBook } from '@/domain/series/secrets';
+import { formOf, getRevealSeq } from '@/domain/story';
+import type { SecretEntry, Story } from '@/types';
 import type { ProseContextCastMember, ProseContextStoryInput } from './proseContextTypes';
-/** The secrets the story has not revealed by this sequence. */
+
+/** The secrets the story has not revealed by this sequence (including series secrets held for later books). */
 export function unrevealedSecretsAt(storyToUse: ProseContextStoryInput, currentSeqNum: number) {
-    return Array.isArray(storyToUse.secret_vault)
-        ? storyToUse.secret_vault.filter(
-              (sec) =>
-                  sec.status !== 'revealed' &&
-                  Number(sec.reveal_anchor?.sequence_number || 7) > currentSeqNum
-          )
-        : [];
+    if (!Array.isArray(storyToUse?.secret_vault)) return [];
+    const form = formOf(storyToUse as Partial<Story>);
+    return storyToUse.secret_vault.filter((sec) => {
+        if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
+        if (isHiddenThisBook(sec as SecretEntry, storyToUse as Partial<Story>)) return true;
+        return getRevealSeq(sec as Record<string, unknown>, form) > currentSeqNum;
+    });
 }
 
 /** The cast as a prompt may show it: cover-story masks applied and unrevealed truths scrubbed. */
@@ -59,6 +63,13 @@ export function sanitizeActiveCast(
                 }
                 if (typeof cloned.details.sheet === 'string') cloned.details.sheet = scrub(cloned.details.sheet);
                 if (cloned.deep_profile) cloned.deep_profile = scrub(cloned.deep_profile);
+                if (typeof cloned.summary === 'string' && cloned.summary) cloned.summary = scrub(cloned.summary);
+                if (typeof cloned.core_desire === 'string' && cloned.core_desire) {
+                    cloned.core_desire = scrub(cloned.core_desire);
+                }
+                if (typeof cloned.core_flaw === 'string' && cloned.core_flaw) {
+                    cloned.core_flaw = scrub(cloned.core_flaw);
+                }
             }
         });
         return cloned;

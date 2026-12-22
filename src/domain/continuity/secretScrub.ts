@@ -27,17 +27,22 @@ const STOPWORDS = new Set(
 );
 
 const SENTENCE = /[^.!?\n]+(?:[.!?]+["”')\]]*|$)/g;
+const WORD_TOKEN_MIN4 = /[a-z0-9]{4,}/g;
+const WORD_TOKEN_MIN3 = /[a-z0-9]{3,}/g;
 
-/** A word reduced so "forged", "forging" and "forges" count as one. */
+/** A word reduced so "forged", "forging", "entries" and "entry" count as one. */
 function stem(word: string): string {
-    return word.replace(/(?:ing|ed|es|s|'s|’s)$/, '');
+    return word
+        .replace(/ies$/, 'y')
+        .replace(/(?:ing|ed|es|s|'s|’s)$/, '');
 }
 
 /** The words of a truth that carry it: four letters or more, not a filler, and not in `ignore`. */
 export function tellingWords(truth: string, ignore: readonly string[] = []): string[] {
     const skip = new Set(ignore.flatMap((name) => name.toLowerCase().split(/[^a-z0-9]+/)).filter(Boolean).map(stem));
     const found = new Set<string>();
-    (String(truth || '').toLowerCase().match(/[a-z0-9][a-z0-9'’-]{3,}/g) || []).forEach((word) => {
+    const normalized = String(truth || '').toLowerCase().replace(/['’]s\b/g, '');
+    (normalized.match(WORD_TOKEN_MIN4) || []).forEach((word) => {
         if (STOPWORDS.has(word)) return;
         const base = stem(word);
         if (base.length >= 3 && !skip.has(base)) found.add(base);
@@ -45,18 +50,60 @@ export function tellingWords(truth: string, ignore: readonly string[] = []): str
     return Array.from(found);
 }
 
-/** How many telling words a sentence must share with the truth before it counts as telling it. */
-function neededShare(total: number): number {
+/** How many telling words a sentence must share with a truth or core clause before matching. */
+function neededShare(total: number, isCoreClause = false): number {
+    if (isCoreClause) {
+        if (total >= 8) return Math.max(4, Math.ceil(total * 0.5));
+        return Math.max(3, Math.ceil(total * 0.6));
+    }
     if (total <= 2) return total;
+    if (total >= 12) return Math.max(4, Math.ceil(total * 0.45));
     return Math.max(2, Math.ceil(total * 0.6));
 }
 
+/**
+ * Full-truth telling words plus each sentence's lead clause before an em-dash or semicolon
+ * (when long enough to be meaningful). Trailing prop lists after an em-dash are intentionally
+ * excluded so innocent setting details do not trigger scrubbing.
+ */
+function secretMatchSets(truth: string, ignore: readonly string[] = []): Array<{ words: string[]; core: boolean }> {
+    const full = tellingWords(truth, ignore);
+    const sets: Array<{ words: string[]; core: boolean }> = full.length >= 2 ? [{ words: full, core: false }] : [];
+    const sentences = String(truth || '').match(SENTENCE) || [];
+    for (const rawSentence of sentences) {
+        const trimmed = rawSentence.trim();
+        if (!/[;\u2014]/.test(trimmed)) continue;
+        const leadClause = trimmed.split(/[;\u2014]/)[0].trim();
+        if (!leadClause) continue;
+        const words = tellingWords(leadClause, ignore);
+        if (words.length >= 4 && words.length < full.length) {
+            sets.push({ words, core: true });
+        }
+    }
+    return sets;
+}
+
+function sentenceWordsSet(sentence: string): Set<string> {
+    const normalized = sentence.toLowerCase().replace(/['’]s\b/g, '');
+    return new Set((normalized.match(WORD_TOKEN_MIN3) || []).map(stem));
+}
+
 /** Whether a sentence carries most of a truth's telling words. */
-export function sentenceTellsSecret(sentence: string, telling: readonly string[]): boolean {
+export function sentenceTellsSecret(sentence: string, telling: readonly string[], isCoreClause = false): boolean {
     if (telling.length < 2) return false;
-    const words = new Set((sentence.toLowerCase().match(/[a-z0-9][a-z0-9'’-]{2,}/g) || []).map(stem));
+    const words = sentenceWordsSet(sentence);
     const shared = telling.filter((word) => words.has(word)).length;
-    return shared >= neededShare(telling.length);
+    return shared >= neededShare(telling.length, isCoreClause);
+}
+
+function sentenceMatchesAnySet(sentence: string, sets: ReadonlyArray<{ words: string[]; core: boolean }>): boolean {
+    if (sets.length === 0) return false;
+    const words = sentenceWordsSet(sentence);
+    return sets.some(({ words: telling, core }) => {
+        if (telling.length < 2) return false;
+        const shared = telling.filter((word) => words.has(word)).length;
+        return shared >= neededShare(telling.length, core);
+    });
 }
 
 export interface ScrubOptions {
@@ -79,21 +126,23 @@ export function scrubSecretFromText(text: string, secret: ScrubbableSecret, opti
     }
     if (truth.length <= (options.minTruthLength ?? 5)) return out;
     out = out.replace(new RegExp(safeEscapeRegex(truth), 'gi'), options.placeholder);
-    const telling = tellingWords(truth, options.ignoreWords);
-    if (telling.length < 2) return out;
+    const sets = secretMatchSets(truth, options.ignoreWords);
+    if (sets.length === 0) return out;
     return out.replace(SENTENCE, (sentence) => {
-        if ((options.placeholder && sentence.includes(options.placeholder)) || !sentenceTellsSecret(sentence, telling)) return sentence;
+        if ((options.placeholder && sentence.includes(options.placeholder)) || !sentenceMatchesAnySet(sentence, sets)) {
+            return sentence;
+        }
         const lead = sentence.match(/^\s*/)?.[0] || '';
         return `${lead}${options.placeholder}`;
     });
 }
 
-/** Whether any sentence of `text` still tells `truth`, exactly or by its telling words. */
+/** Whether any sentence of `text` still tells `truth`, exactly or by its telling words/core clause. */
 export function textTellsSecret(text: string, truth: string, ignoreWords: readonly string[] = []): boolean {
     const source = String(text || '');
     const value = String(truth || '').trim();
     if (!source || value.length <= 5) return false;
     if (source.toLowerCase().includes(value.toLowerCase())) return true;
-    const telling = tellingWords(value, ignoreWords);
-    return (source.match(SENTENCE) || []).some((sentence) => sentenceTellsSecret(sentence, telling));
+    const sets = secretMatchSets(value, ignoreWords);
+    return (source.match(SENTENCE) || []).some((sentence) => sentenceMatchesAnySet(sentence, sets));
 }
