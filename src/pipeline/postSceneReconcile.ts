@@ -12,6 +12,7 @@ import {
     ensureCharacterRefEntity,
     isAcceptableEntityAlias,
     isAliasTakenByOtherEntity,
+    isDuplicatePinnedFlagStatement,
     regularizeEntityCandidate,
     resolveOrCreateEntity,
     resolveOpenFlagByKey,
@@ -178,25 +179,7 @@ export function isEphemeralSceneStateCanon(statement: string, category?: string)
     return EPHEMERAL_CANON_RX.test(String(statement || ''));
 }
 
-function flagTokenOverlap(a: string, b: string): number {
-    const tok = (s: string) =>
-        new Set(
-            s
-                .toLowerCase()
-                .split(/[^a-z0-9]+/)
-                .filter((t) => t.length >= 3)
-        );
-    const sa = tok(a);
-    const sb = tok(b);
-    if (sa.size === 0 || sb.size === 0) return 0;
-    let shared = 0;
-    for (const w of sa) {
-        if (sb.has(w)) shared++;
-    }
-    return shared / (sa.size + sb.size - shared);
-}
-
-/** Enforces per-scene pinned-flag cap and open-flag near-duplicate rejection. */
+/** Enforces per-scene pinned-flag cap and open-flag near-duplicate rejection (including cross-entity scheduled commitments). */
 export function canAcceptPinnedFlag(
     memory: UnifiedStoryMemory,
     statement: string,
@@ -213,7 +196,7 @@ export function canAcceptPinnedFlag(
         (f) =>
             f.resolved_at_coord === null &&
             f.id !== ignoreFlagId &&
-            flagTokenOverlap(f.statement, statement) >= 0.65
+            isDuplicatePinnedFlagStatement(f.statement, statement)
     );
     if (dup) {
         return {

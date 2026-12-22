@@ -46,6 +46,7 @@ export async function runSceneDraftingStep(args: {
     customBannedPhrases?: string[];
     ignoreWords?: string[];
     dialogueProfile?: import('./proseDialoguePacing').SceneDialogueProfile;
+    verifyViaToolHints?: string[];
     getProseContext: (overrides?: {
         suppressPriorDraftContext?: boolean;
         recentReviewNotes?: string;
@@ -80,6 +81,7 @@ export async function runSceneDraftingStep(args: {
         customBannedPhrases = [],
         ignoreWords = [],
         dialogueProfile,
+        verifyViaToolHints = [],
         getProseContext
     } = args;
     const activeRole = resolveRole('prose', 'Writing Agent');
@@ -135,6 +137,7 @@ export async function runSceneDraftingStep(args: {
         bannedPhrases,
         customBannedPhrases,
         ignoreWords,
+        verifyViaToolHints,
         semanticLoreSearch: async (query: string, topK = 4) => {
             const hits = await searchCanonForTool(ctx, storyToUse, query, topK);
             return hits.map((h) => ({

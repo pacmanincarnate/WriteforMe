@@ -10,6 +10,7 @@ import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import { textMatchesEntityLabel } from '@/domain/memory/entityLinker';
+import { isAcceptableEntityAlias } from '@/domain/memory/entityNameHelpers';
 import { searchTokens } from '@/domain/lore/searchTokens';
 import type { CanonEntry, FactRequest, TrackedEntity } from '@/types/memory';
 import {
@@ -337,10 +338,14 @@ export function extractAutomaticFactCues(
         cues.push(entities && entities.length > 0 ? { query: clean, entities } : { query: clean });
     };
 
-    // 1. Tracked non-world entity mentions not strictly limited to characters
+    // 1. Tracked non-world entity mentions not strictly limited to characters (skip generic aliases like "the floor")
     for (const ent of Object.values(entityMap)) {
         if (!ent || ent.merged_into_id || ent.primitive === 'world' || ent.primitive === 'character_ref') continue;
-        if ([ent.canonical_name, ...ent.aliases].some((lbl) => textMatchesEntityLabel(textParts, lbl))) {
+        const safeLabels = [
+            ent.canonical_name,
+            ...ent.aliases.filter((al) => isAcceptableEntityAlias(al, ent.canonical_name))
+        ];
+        if (safeLabels.some((lbl) => textMatchesEntityLabel(textParts, lbl))) {
             addCue(ent.canonical_name, [ent.canonical_name]);
             if (cues.length >= maxCues) return cues;
         }

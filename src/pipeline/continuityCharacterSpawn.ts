@@ -39,6 +39,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { isStatusQuoTopic } from '@/domain/memory';
 import { getStoryMemoryForRead, retrievePlannerCanon } from './sceneMemoryAssembly';
 
 export interface CharacterProfileResult {
@@ -126,14 +127,14 @@ export async function generateCharacterProfile(
         ctx,
         readStory,
         `Character: ${charName} (${charRole})`,
-        { limit: 6 }
+        { limit: 6, excludeGlobalStatusQuo: true }
     );
     const seenIds = new Set(retrievedLoreDocs.map((d) => d.id));
     const nameNeedle = charName.trim().toLowerCase();
     const nameMatchedLore = nameNeedle
         ? readMem.canon_entries
               .filter((item) => {
-                  if (item.status !== 'active' || seenIds.has(item.id)) return false;
+                  if (item.status !== 'active' || seenIds.has(item.id) || isStatusQuoTopic(item.topic)) return false;
                   const hay = `${item.topic || ''} ${item.statement}`.toLowerCase();
                   return hay.includes(nameNeedle);
               })

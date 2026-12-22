@@ -41,7 +41,9 @@ const GENERIC_POSSESSIVE_PRONOUNS = new Set([
 
 const GENERIC_ALIAS_FILLER = new Set([
     'thing', 'stuff', 'item', 'object', 'piece', 'part', 'one', 'other',
-    'that', 'this', 'it', 'spot', 'place', 'tab'
+    'that', 'this', 'it', 'spot', 'place', 'tab',
+    'floor', 'shop', 'mill', 'room', 'house', 'street', 'road',
+    'office', 'store', 'building', 'hall', 'yard', 'car', 'sedan'
 ]);
 
 const NON_HEAD_MODIFIERS = new Set([

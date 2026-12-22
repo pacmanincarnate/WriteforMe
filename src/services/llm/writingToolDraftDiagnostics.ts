@@ -134,17 +134,36 @@ export function runDraftDiagnostics(
         );
     }
 
-    return `<author_self_check>
-${notes.join('\n')}
+    const pendingVerifyHints = Array.isArray(context.verifyViaToolHints)
+        ? context.verifyViaToolHints.filter((h) => typeof h === 'string' && h.trim().length > 0)
+        : [];
+    const verificationLines: string[] = [];
+    if (pendingVerifyHints.length > 0) {
+        for (const hint of pendingVerifyHints) {
+            verificationLines.push(`- Pending lookup: ${hint.trim()}`);
+        }
+    }
+    if (!isFinalTurnNext) {
+        verificationLines.push(
+            '- Check your draft for any opening-world details (layouts, schedules, routines), earlier scene callbacks, or off-screen character facts that were not printed in <story_state> or <relevant_lore>. Call `lookup_world_bible`, `search_story_record`, `read_earlier_scene`, or `lookup_character_dossier` now to verify them before finalizing.'
+        );
+    }
 
-Next step:
-- If the draft already nails the scene, reply with <publish_draft/>
-- For targeted fixes, reply with <edits><edit><search>exact quote from draft</search><replace>revised wording</replace></edit></edits>
-- For a broader rewrite, reply with <prose_text>...</prose_text>
+    const verificationBlock =
+        verificationLines.length > 0
+            ? `\n<continuity_verification>\n${verificationLines.join('\n')}\n</continuity_verification>`
+            : '';
+
+    return `<author_self_check>
+<craft_diagnostics>
+${notes.join('\n')}
+</craft_diagnostics>${verificationBlock}
+<next_action>
 ${
     isFinalTurnNext
-        ? '- FINAL TURN: Tool calls are disabled on your next turn. Respond directly now with <publish_draft/>, <edits>...</edits>, or a revised <prose_text>...</prose_text>.'
-        : "- You may also call an Author's-Desk tool first if you want to verify a detail or draw a complication."
+        ? '- FINAL TURN: Tool calls are disabled on your next turn. Respond directly now with <publish_draft/>, targeted <edits><edit><search>exact quote from draft</search><replace>revised wording</replace></edit></edits>, or a revised <prose_text>...</prose_text>.'
+        : "- You may also call an Author's-Desk tool first to verify any ungrounded detail or draw a complication.\n- For targeted craft or continuity fixes, reply with <edits><edit><search>exact quote from draft</search><replace>revised wording</replace></edit></edits>.\n- For a broader rewrite, reply with <prose_text>...</prose_text>.\n- If every beat and detail is grounded and ready, reply with <publish_draft/>."
 }
+</next_action>
 </author_self_check>`;
 }

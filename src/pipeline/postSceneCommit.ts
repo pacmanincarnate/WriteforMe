@@ -134,23 +134,32 @@ export async function runPostSceneMemoryUpdate(
         const prevSceneObj = sceneIdx > 0 ? asOptionalRecord(scenes[sceneIdx - 1]) : null;
         const transitionText = extractSceneTransitionText(scene);
         const rawTransition = parseTransition(transitionText);
+        const hasExplicitPrevTransition =
+            typeof scene.transition_from_prev === 'string' && scene.transition_from_prev.trim().length > 0;
         const transition =
-            !transitionText && prevSceneObj && inferEmptyTransitionContinuity(scene, prevSceneObj)
+            (!transitionText ||
+                (!hasExplicitPrevTransition &&
+                    rawTransition.dayDelta === 0 &&
+                    !rawTransition.isContinuous &&
+                    rawTransition.timelineMode === 'linear')) &&
+            prevSceneObj &&
+            inferEmptyTransitionContinuity(scene, prevSceneObj)
                 ? { ...rawTransition, isContinuous: true }
                 : rawTransition;
         const baseStoryDay = getStoryDayAtCoord(workingMemory, sceneCoord, storyState as ContinuityStoryState);
-        const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
+        const { effectiveStoryDay: computedStoryDay, timelineMode } = computeEffectiveStoryDay(
             baseStoryDay,
             transition,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
         const clockCheck = validateTransitionClock({
             prevClock: { ...workingMemory.world_clock, story_day: baseStoryDay },
-            nextDay: effectiveStoryDay,
+            nextDay: computedStoryDay,
             transitionText,
             settingText: asString(scene.setting || scene.location),
             timelineMode
         });
+        const effectiveStoryDay = clockCheck.effectiveStoryDay;
         if (!clockCheck.ok && clockCheck.warning) diagnostics.push(clockCheck.warning);
         const resolvedBefore = resolveBlueprintEntities(workingMemory, castList, scene as never);
 

@@ -149,7 +149,7 @@ const TIME_OF_DAY_PATTERNS: ReadonlyArray<{ tod: TimeOfDay; rx: RegExp; isClockT
     {
         tod: 'midnight',
         isClockTime: true,
-        rx: /\b(?:midnight|(?:twelve|12)(?:\s*(?:[:\s]\s*\d{2}|fifteen|thirty|forty[- ]?five))?\s*(?:a\.m\.|am\b)|past\s+(?:midnight|one|two|three)(?:\s*(?:a\.m\.|am\b))?|(?:one|two|three|[123])(?:\s*(?:[:\s]\s*\d{2}|fifteen|thirty|forty[- ]?five))?\s*(?:a\.m\.|am\b))/i
+        rx: /\b(?:midnight|(?:twelve|12)(?:\s*(?:[:\s]\s*\d{2}|fifteen|thirty|forty[- ]?five))?\s*(?:a\.m\.|am\b)|past\s+(?:midnight|one|two|three)(?:\s*(?:a\.m\.|am\b|in\s+the\s+morning\b))?|(?:one|two|three|[123])(?:\s*(?:[:\s]\s*\d{2}|fifteen|thirty|forty[- ]?five))?\s*(?:a\.m\.|am\b|o'clock\s+(?:(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+)?morning\b|in\s+the\s+morning\b))/i
     },
     { tod: 'dawn', rx: /\b(?:dawn|daybreak|sunrise|first\s+light|before\s+dawn)\b/i },
     { tod: 'midday', rx: /\b(?:midday|noon|lunchtime|high\s+noon)\b/i },
@@ -164,13 +164,16 @@ const TIME_OF_DAY_PATTERNS: ReadonlyArray<{ tod: TimeOfDay; rx: RegExp; isClockT
     { tod: 'night', rx: /\b(?:night|tonight|nightfall|after\s+dark)\b/i }
 ];
 
+const BACKWARD_TIME_REF_RX =
+    /\b(?:from|since)\s+(?:dawn|morning|midday|noon|afternoon|evening|night|midnight)\b/gi;
+
 const WEEKDAY_ALT = WEEKDAY_NAMES.join('|');
 const WEEKDAY_RANGE_RX = new RegExp(
     `\\b(${WEEKDAY_ALT})\\b(?:\\s+(?:and|to|through|then)|\\s*[–—-]\\s*)\\s*(?:the\\s+next\\s+)?\\b(${WEEKDAY_ALT})\\b`,
     'i'
 );
 
-/** Extracts an explicit weekday index (`0 = Sun .. 6 = Sat`), picking the end of weekday ranges like `"Friday and Saturday"`. */
+/** Extracts an explicit weekday index (`0 = Sun .. 6 = Sat`), picking the end of weekday ranges or earliest mention in text order. */
 export function parseWeekday(text: string | null | undefined): number | null {
     const clean = String(text ?? '');
     if (!clean) return null;
@@ -179,15 +182,16 @@ export function parseWeekday(text: string | null | undefined): number | null {
         const endIdx = WEEKDAY_NAMES.indexOf(rangeMatch[2].toLowerCase() as (typeof WEEKDAY_NAMES)[number]);
         if (endIdx !== -1) return endIdx;
     }
-    for (let i = 0; i < WEEKDAY_NAMES.length; i++) {
-        if (new RegExp(`\\b${WEEKDAY_NAMES[i]}\\b`, 'i').test(clean)) return i;
-    }
-    return null;
+    const singleRx = new RegExp(`\\b(${WEEKDAY_ALT})\\b`, 'i');
+    const singleMatch = singleRx.exec(clean);
+    if (!singleMatch) return null;
+    const idx = WEEKDAY_NAMES.indexOf(singleMatch[1].toLowerCase() as (typeof WEEKDAY_NAMES)[number]);
+    return idx !== -1 ? idx : null;
 }
 
-/** Extracts the best explicit time-of-day cue, preferring explicit clock times (e.g. `"twelve thirty a.m."`) over trailing adjectives (`"cold night"`). */
+/** Extracts the best explicit time-of-day cue, preferring explicit clock times (e.g. `"twelve thirty a.m."`) over trailing adjectives (`"cold night"`) and ignoring backward prop references like `"from noon"`. */
 export function parseTimeOfDay(text: string | null | undefined): TimeOfDay | null {
-    const clean = String(text ?? '');
+    const clean = String(text ?? '').replace(BACKWARD_TIME_REF_RX, ' ').trim();
     if (!clean) return null;
     let bestClock: { tod: TimeOfDay; endIdx: number } | null = null;
     let bestWord: { tod: TimeOfDay; endIdx: number } | null = null;
@@ -265,6 +269,7 @@ export function formatStoryClockLabel(clock: Partial<WorldClockState> | null | u
 export interface ClockValidationResult {
     ok: boolean;
     warning?: string;
+    effectiveStoryDay: number;
     effectiveWeekday: number | null;
     effectiveTimeOfDay: TimeOfDay | null;
 }
@@ -288,7 +293,24 @@ export function validateTransitionClock(args: {
     const explicitWeekday = parseWeekday(transitionText) ?? parseWeekday(settingText);
     const transTod = parseTimeOfDay(transitionText);
     const explicitTod = transTod ?? parseTimeOfDay(settingText);
-    const dayDelta = nextDay - prevDay;
+    let effectiveStoryDay = nextDay;
+    let dayDelta = effectiveStoryDay - prevDay;
+
+    // Continuous overnight crossings (e.g. Wed midnight -> Thu dawn/morning) naturally roll story_day by +1.
+    if (timelineMode === 'linear' && dayDelta === 0) {
+        const crossedMidnightToDaylight =
+            prevTod === 'midnight' && (explicitTod === 'dawn' || explicitTod === 'morning');
+        const nextCalendarWeekdayAfterLateNight =
+            prevWeekday !== null &&
+            explicitWeekday !== null &&
+            explicitWeekday === (prevWeekday + 1) % 7 &&
+            (prevTod === 'night' || prevTod === 'midnight') &&
+            (explicitTod === 'midnight' || explicitTod === 'dawn' || explicitTod === 'morning');
+        if (crossedMidnightToDaylight || nextCalendarWeekdayAfterLateNight) {
+            effectiveStoryDay = prevDay + 1;
+            dayDelta = 1;
+        }
+    }
 
     const derivedWeekday =
         prevWeekday !== null && timelineMode === 'linear' && dayDelta >= 0
@@ -311,7 +333,8 @@ export function validateTransitionClock(args: {
         if (dayDelta === 0 && prevTod && transTod && TIME_OF_DAY_ORDER[transTod] < TIME_OF_DAY_ORDER[prevTod]) {
             return {
                 ok: false,
-                warning: `Clock anomaly: same-day linear transition moved backwards (${prevTod} -> ${transTod}) on Day ${nextDay}.`,
+                warning: `Clock anomaly: same-day linear transition moved backwards (${prevTod} -> ${transTod}) on Day ${effectiveStoryDay}.`,
+                effectiveStoryDay,
                 effectiveWeekday,
                 effectiveTimeOfDay: transTod
             };
@@ -319,7 +342,8 @@ export function validateTransitionClock(args: {
         if (prevWeekday !== null && explicitWeekday !== null && dayDelta === 0 && prevWeekday !== explicitWeekday) {
             return {
                 ok: false,
-                warning: `Clock anomaly: same-day transition changed weekday from ${WEEKDAY_SHORT[prevWeekday]} to ${WEEKDAY_SHORT[explicitWeekday]} on Day ${nextDay}.`,
+                warning: `Clock anomaly: same-day transition changed weekday from ${WEEKDAY_SHORT[prevWeekday]} to ${WEEKDAY_SHORT[explicitWeekday]} on Day ${effectiveStoryDay}.`,
+                effectiveStoryDay,
                 effectiveWeekday: explicitWeekday,
                 effectiveTimeOfDay
             };
@@ -330,6 +354,7 @@ export function validateTransitionClock(args: {
                 return {
                     ok: false,
                     warning: `Clock anomaly: +${dayDelta} day(s) from ${WEEKDAY_SHORT[prevWeekday]} lands on ${WEEKDAY_SHORT[expectedWeekday]}, but scene says ${WEEKDAY_SHORT[explicitWeekday]}.`,
+                    effectiveStoryDay,
                     effectiveWeekday: explicitWeekday,
                     effectiveTimeOfDay
                 };
@@ -337,7 +362,7 @@ export function validateTransitionClock(args: {
         }
     }
 
-    return { ok: true, effectiveWeekday, effectiveTimeOfDay };
+    return { ok: true, effectiveStoryDay, effectiveWeekday, effectiveTimeOfDay };
 }
 
 /** Advances the `season` enum deterministically on large jumps (`>= 90` days). */

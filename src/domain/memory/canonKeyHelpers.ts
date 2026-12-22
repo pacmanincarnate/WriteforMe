@@ -97,7 +97,19 @@ export function inferCanonFacet(input: {
         return 'routine';
     }
     if (category === 'culture') return 'custom';
-    if (/\b(?:floor\s*plan|anchor\s+room|downstairs|upstairs|basement|attic|hallway|kitchen|bedroom|porch|driveway|layout|adjacent|connects?\s+to|wing|courtyard|colonial|ranch|building|streets?|district|harbor|ward)\b/.test(text)) {
+    if (
+        /\b(?:floor\s*plan|anchor\s+room|layout|adjacent|connects?\s+to|wing|courtyard|colonial|ranch|two-story|front\s+porch|back\s+deck)\b/.test(
+            text
+        )
+    ) {
+        return 'layout';
+    }
+    const roomZones = new Set(
+        text.match(
+            /\b(?:downstairs|upstairs|basement|attic|hallway|kitchen|bedroom|porch|driveway|garage|patio|mudroom|living\s+room|dining\s+room|building|district|harbor|ward)\b/g
+        ) || []
+    );
+    if (roomZones.size >= 2) {
         return 'layout';
     }
     if (/\b(?:engraved|serial\s+number|material|brass|iron|leather|weight|artifact|heirloom|signature|device|weapon|key|ring|medallion|trait)\b/.test(text) && category !== 'world_rule') {
