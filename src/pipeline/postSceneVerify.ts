@@ -249,6 +249,47 @@ export function warnCustodyStateMismatches(
 
 const AWAY_STATUS_VALUES = new Set(['traveling', 'absent', 'detained', 'missing', 'deceased']);
 
+/** Collects object IDs with a same-scene `custody_transfer` targeting a `character_ref`. */
+export function collectSameSceneCharTransferIds(
+    memory: UnifiedStoryMemory,
+    transfers: ReadonlyArray<{ object_id?: string; to_holder_id?: string }> | undefined,
+    resolveEntity: (rawId?: string | null) => string | null
+): Set<string> {
+    const ids = new Set<string>();
+    for (const tr of Array.isArray(transfers) ? transfers : []) {
+        const oid = resolveEntity(tr.object_id);
+        const hid = resolveEntity(tr.to_holder_id);
+        if (oid && hid && memory.entities[hid]?.primitive === 'character_ref') ids.add(oid);
+    }
+    return ids;
+}
+
+/**
+ * Prevents impossible `custody_state='carried'` writes: vehicles cannot be carried,
+ * and place-attached objects cannot be marked carried unless a same-scene custody transfer
+ * moves them to a character (or container carried by one).
+ */
+export function canSetCustodyCarried(
+    memory: UnifiedStoryMemory,
+    targetEnt: TrackedEntity,
+    sameSceneCharTransferIds: ReadonlySet<string>
+): { ok: boolean; reason?: string } {
+    if (targetEnt.subtype === 'vehicle') {
+        return {
+            ok: false,
+            reason: `Rejected slot_update (${targetEnt.id}.custody_state=carried): vehicles cannot be carried.`
+        };
+    }
+    const holder = targetEnt.attached_to ? memory.entities[targetEnt.attached_to] : undefined;
+    if (holder?.primitive === 'place' && !sameSceneCharTransferIds.has(targetEnt.id)) {
+        return {
+            ok: false,
+            reason: `Rejected slot_update (${targetEnt.id}.custody_state=carried): still attached to place ${holder.id} with no character pickup transfer.`
+        };
+    }
+    return { ok: true };
+}
+
 /** Returns the active non-present `away_status` value for a character entity, or null when present/unspecified. */
 export function getEntityAwayStatus(memory: UnifiedStoryMemory, entityId: string): string | null {
     const ent = memory.entities[entityId];

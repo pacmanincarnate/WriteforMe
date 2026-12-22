@@ -142,7 +142,7 @@ export const ENTITY_SLOT_SPECS: readonly SlotSpec[] = [
     {
         slot_key: 'occupancy_state',
         primitives: ['place'],
-        allowed_values: ['normal', 'empty', 'crowded', 'occupied_hostile', 'abandoned'],
+        allowed_values: ['normal', 'empty', 'crowded', 'contested', 'abandoned'],
         default_value: 'normal',
         ttl_days: 2,
         time_immune_values: ['abandoned'],

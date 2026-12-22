@@ -143,7 +143,20 @@ export function hasConflictingNamedOwner(nameA: string, nameB: string): boolean 
     return Boolean(a && b && a !== b);
 }
 
-/** Filters poetic/clause-length metaphors and ultra-generic filler aliases emitted by extraction. */
+const LEADING_STREET_ADDR_RX = /^(?:the\s+)?(\d{1,5}[a-z]?)\s+([a-z]{3,})/i;
+
+/**
+ * Returns true when both labels start with numeric street addresses sharing the same
+ * street name token but using different house numbers (e.g. `214 Kirkside` vs `219 Kirkside`).
+ */
+export function hasConflictingStreetNumber(alias: string, canonicalName: string): boolean {
+    const a = LEADING_STREET_ADDR_RX.exec(String(alias || '').trim());
+    const b = LEADING_STREET_ADDR_RX.exec(String(canonicalName || '').trim());
+    if (!a || !b) return false;
+    return a[2].toLowerCase() === b[2].toLowerCase() && a[1].toLowerCase() !== b[1].toLowerCase();
+}
+
+/** Filters poetic/clause-length metaphors, conflicting street-number aliases, and ultra-generic filler aliases. */
 export function isAcceptableEntityAlias(alias: string, canonicalName: string): boolean {
     const clean = String(alias || '').trim().replace(/\s+/g, ' ');
     if (clean.length < 3) return false;
@@ -152,6 +165,7 @@ export function isAcceptableEntityAlias(alias: string, canonicalName: string): b
     if (words.length > 4 || clean.length > 40) return false;
     const bare = clean.toLowerCase().replace(LEADING_ARTICLE_RX, '').trim();
     if (bare.length < 3 || GENERIC_ALIAS_FILLER.has(bare)) return false;
+    if (hasConflictingStreetNumber(clean, canonicalName)) return false;
     return true;
 }
 
