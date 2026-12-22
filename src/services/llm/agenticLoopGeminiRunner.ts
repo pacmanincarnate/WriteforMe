@@ -7,7 +7,8 @@
 import { callGemini } from './gemini';
 import {
     extractDraftIfPresent,
-    handleDraftOrFinalText
+    handleDraftOrFinalText,
+    recordInlineDraftWithTools
 } from './agenticLoopDraftHandler';
 import {
     getToolProgressLabel,
@@ -15,7 +16,7 @@ import {
     type AgenticLoopSession
 } from './agenticLoopTypes';
 import type { GeminiContentItem, GeminiFullResult } from './llmTypes';
-import { WRITING_AGENT_TOOLS, executeLocalTool, runDraftDiagnostics } from './tools';
+import { WRITING_AGENT_TOOLS, executeLocalTool } from './tools';
 
 export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise<void> {
     const {
@@ -66,11 +67,13 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
         const text = response.text || '';
 
         const inlineDraft = extractDraftIfPresent(text);
-        if (inlineDraft) {
-            state.latestDraftProse = inlineDraft;
-        }
 
         if (functionCalls.length > 0) {
+            const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+            const inlineCheck = recordInlineDraftWithTools(inlineDraft, session, isFinalTurnNext);
+            if (inlineCheck.shouldFinalize) {
+                break;
+            }
             const functionResponseParts: Array<{
                 functionResponse: { name: string; response: { output: Record<string, unknown> } };
             }> = [];
@@ -88,7 +91,6 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                 await waitForToolStep();
 
                 const toolRes = await executeLocalTool(name, args, context);
-                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
                 const turnNotice = isFinalTurnNext
                     ? `Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
                     : state.currentTurn === maxTurns - 2 && state.draftCount === 0
@@ -97,8 +99,8 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                 const toolPayload: Record<string, unknown> = {
                     ...toolRes,
                     ...(turnNotice ? { _turn_notice: turnNotice } : {}),
-                    ...(inlineDraft
-                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context, isFinalTurnNext) }
+                    ...(inlineCheck.diagnostics
+                        ? { _draft_self_check: inlineCheck.diagnostics }
                         : {})
                 };
 
@@ -126,6 +128,11 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                 text.matchAll(/<tool_call\s+name=["']?([^"'>]+)["']?\s*>([\s\S]*?)<\/tool_call>/gi)
             );
             if (xmlToolMatches.length > 0) {
+                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+                const inlineCheck = recordInlineDraftWithTools(inlineDraft, session, isFinalTurnNext);
+                if (inlineCheck.shouldFinalize) {
+                    break;
+                }
                 const resultBlocks: string[] = [];
                 for (const tcMatch of xmlToolMatches) {
                     const toolName = tcMatch[1].trim();
@@ -145,11 +152,10 @@ export async function runGeminiAgenticLoop(session: AgenticLoopSession): Promise
                     );
                 }
 
-                const turnNotice =
-                    state.currentTurn >= maxTurns - 1
-                        ? `\n(Turn ${state.currentTurn} of ${maxTurns}. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
-                        : '';
-                const diagBlock = inlineDraft ? `\n\n${runDraftDiagnostics(inlineDraft, context)}` : '';
+                const turnNotice = isFinalTurnNext
+                    ? `\n(Turn ${state.currentTurn} of ${maxTurns}. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
+                    : '';
+                const diagBlock = inlineCheck.diagnostics ? `\n\n${inlineCheck.diagnostics}` : '';
 
                 contents.push({ role: 'model', parts: [{ text }] });
                 contents.push({

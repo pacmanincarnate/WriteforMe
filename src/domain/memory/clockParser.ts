@@ -296,17 +296,16 @@ export function validateTransitionClock(args: {
     let effectiveStoryDay = nextDay;
     let dayDelta = effectiveStoryDay - prevDay;
 
-    // Continuous overnight crossings (e.g. Wed midnight -> Thu dawn/morning) naturally roll story_day by +1.
+    // Continuous overnight or next-weekday crossings (e.g. Thu night -> Fri night, Wed midnight -> Thu dawn)
+    // naturally roll story_day by +1 when no explicit day jump was parsed from transitionText.
     if (timelineMode === 'linear' && dayDelta === 0) {
         const crossedMidnightToDaylight =
             prevTod === 'midnight' && (explicitTod === 'dawn' || explicitTod === 'morning');
-        const nextCalendarWeekdayAfterLateNight =
+        const nextCalendarWeekday =
             prevWeekday !== null &&
             explicitWeekday !== null &&
-            explicitWeekday === (prevWeekday + 1) % 7 &&
-            (prevTod === 'night' || prevTod === 'midnight') &&
-            (explicitTod === 'midnight' || explicitTod === 'dawn' || explicitTod === 'morning');
-        if (crossedMidnightToDaylight || nextCalendarWeekdayAfterLateNight) {
+            explicitWeekday === (prevWeekday + 1) % 7;
+        if (crossedMidnightToDaylight || nextCalendarWeekday) {
             effectiveStoryDay = prevDay + 1;
             dayDelta = 1;
         }
@@ -318,13 +317,15 @@ export function validateTransitionClock(args: {
             : null;
     const effectiveWeekday = explicitWeekday ?? derivedWeekday ?? prevWeekday;
     const rawEffectiveTod = explicitTod ?? (dayDelta === 0 ? prevTod : null);
-    // Avoid regressing `midnight -> night` on same-day scenes when only descriptive setting prose said "night".
+    // Avoid regressing time_of_day on same-day scenes when only descriptive setting prose names an earlier time
+    // (e.g. `midnight -> night` or `night -> evening`).
     const effectiveTimeOfDay =
         timelineMode === 'linear' &&
         dayDelta === 0 &&
         !transTod &&
-        prevTod === 'midnight' &&
-        rawEffectiveTod === 'night'
+        prevTod &&
+        rawEffectiveTod &&
+        TIME_OF_DAY_ORDER[rawEffectiveTod] < TIME_OF_DAY_ORDER[prevTod]
             ? prevTod
             : rawEffectiveTod;
 
