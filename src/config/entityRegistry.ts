@@ -371,7 +371,7 @@ export const TRANSITION_CLOCK_RULES: readonly TransitionClockRule[] = [
     },
     {
         id: 'continuous',
-        pattern: /\b(?:moments?\s+later|immediately|without\s+pause|without\s+breaking|seconds?\s+later|a\s+heartbeat\s+later|straight\s+from|immediate\s+continuation|direct\s+continuation|continuous\s+from|same\s+breath|continues?\s+immediately|right\s+after|picks?\s+up\s+(?:right|immediately|directly)|continuous|minutes?\s+later)\b/i,
+        pattern: /\b(?:moments?\s+later|immediately|without\s+pause|without\s+breaking|seconds?\s+later|a\s+heartbeat\s+later|straight\s+from|immediate\s+continuation|direct\s+continuation|continuous\s+from|same\s+breath|continues?\s+(?:immediately|directly\s+from|from)|right\s+after|picks?\s+up\s+(?:right|immediately|directly|in\s+the\s+exact\s+instant|at\s+the\s+exact\s+moment|at\s+that\s+moment)|continuous|minutes?\s+later)\b/i,
         dayDelta: 0,
         isContinuous: true,
         timelineMode: 'linear'

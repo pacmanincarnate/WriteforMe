@@ -22,24 +22,23 @@ export function buildWritingSystemPrompt(
         ? `\n- <dialogue_guidance>: Audio drama spoken-dialogue vs. Narrator staging balance.`
         : `\n- <dialogue_guidance>: Natural scene-first dialogue guidance for who is in the room.`;
 
-    const authorsDeskToolsBullets = `- \`lookup_world_bible(query, max_results?)\`: Look up world-bible entries, factions, or rules.
-- \`read_earlier_scene(scene_coord?, query?, excerpt_focus?)\`: Read actual prose from an earlier scene.
-- \`lookup_character_dossier(character_name, focus?)\`: Inspect a character's background, state, or relationships (including off-screen cast).
-- \`search_story_record(query, entity?)\`: Search recorded events, continuity facts, and character knowledge.
-- \`check_upcoming_scene(aspect?)\`: Check the stopping boundary for the next scene if you are unsure where to end.
-- \`draw_scene_complication(kind?, context_hint?)\`: Draw a grounded micro-complication if a beat feels flat.`;
+    const authorsDeskToolsBullets = `- \`lookup_world_bible(query, max_results?)\`: Look up opening status quo (layouts, schedules, routines), world-bible rules, or geography omitted from <relevant_lore>.
+- \`read_earlier_scene(scene_coord?, query?, excerpt_focus?)\`: Read verbatim prose from an earlier scene in <earlier_scene_index> to match props, blocking, or dialogue.
+- \`lookup_character_dossier(character_name, focus?)\`: Inspect an off-screen character's background, state, or relationships.
+- \`search_story_record(query, entity?)\`: Verify prior commitments, object history, and character knowledge.
+- \`check_upcoming_scene(aspect?)\`: Confirm the stopping boundary before the next scene.
+- \`draw_scene_complication(kind?, context_hint?)\`: Draw a grounded micro-complication for a flat beat.`;
 
     const craftAndOutputSection = isAudioDrama
         ? `
 ## 4. AUDIO DRAMA CRAFT & AUTHOR'S-DESK TOOLS
 - **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
 - Follow the Fish Audio Drama-3 syntax contract in your prompt, keeping physical staging in cohesive "Narrator: " paragraphs and emotion/subtext in spoken lines and bracketed vocal cues.
-- **Author's-Desk Tools (optional):** Use tools ONLY when a needed fact is missing from this prompt (off-screen characters, exact earlier prose, or next-scene bounds); do not call \`lookup_character_dossier\` or \`lookup_world_bible\` for active cast, appearances, or lore already in this prompt—begin drafting directly:
+- **Author's-Desk Tools (on-demand ground truth):** <relevant_lore> omits the full opening status quo baseline to keep prompts focused. Call tools when the scene needs opening-world details, off-screen cast, earlier prose, or items flagged for verification; begin drafting directly when active cast, appearances, and lore are already provided:
 ${authorsDeskToolsBullets}
-- **Two-Stage Self-Revision (recommended) or Direct Publish:**
-  - Write your full script inside <draft_prose>...</draft_prose> to receive quick craft diagnostics, then finalize with <publish_draft/>, targeted <edits><edit><search>exact line</search><replace>revised line</replace></edit></edits>, or a revised <prose_text>...</prose_text>.
-  - Or publish directly inside <prose_text>...</prose_text> when confident.
-  - Stop immediately after the closing tag.`
+- **Two-Stage Self-Revision & Verification:**
+  - *Pass 1:* Write your script inside <draft_prose>...</draft_prose> to trigger craft and continuity diagnostics.
+  - *Pass 2:* Verify any ungrounded world or callback details with tools first, then finalize with <publish_draft/>, targeted <edits><edit><search>exact line</search><replace>revised line</replace></edit></edits>, or revised <prose_text>...</prose_text>. Or publish directly in <prose_text>...</prose_text> when fully grounded. Stop after the closing tag.`
         : `
 ## 4. SCENE CRAFT, DIALOGUE & PROSE STYLE
 - **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
@@ -55,12 +54,13 @@ ${authorsDeskToolsBullets}
 - **Respect <overused_wording>:** When present, avoid repeating the listed overused single words and phrase habits; choose fresh, concrete phrasing.
 
 ## 5. AUTHOR'S-DESK TOOLS & OUTPUT WORKFLOW
-Use tools ONLY when a needed fact is missing from this prompt (off-screen characters, exact earlier prose, or next-scene bounds). Begin drafting directly when active cast, appearances, and lore are already provided in <scene_cast>, <character_interviews>, <story_state>, or <relevant_lore>:
+<relevant_lore> intentionally omits the full opening status quo baseline. Call tools whenever the scene references opening-world details (layout, schedule, routines), off-screen cast, earlier prose, or items flagged for verification. Begin drafting directly when active cast, appearances, and lore are already provided in <scene_cast>, <character_interviews>, <story_state>, or <relevant_lore>:
 ${authorsDeskToolsBullets}
 
 **Output Workflow (start directly with the opening XML tag):**
-- *Two-Stage Self-Revision:* Write your complete scene inside <draft_prose>...</draft_prose>. You will receive an automatic craft check; then reply with <publish_draft/> to accept it as-is, targeted <edits><edit><search>exact quote</search><replace>new wording</replace></edit></edits>, or a revised <prose_text>...</prose_text>.
-- *Direct 1-Shot:* Or output your finished scene directly inside <prose_text>...</prose_text>. Stop immediately after the closing tag.`;
+- *Pass 1 (Draft):* Write your complete scene inside <draft_prose>...</draft_prose> for an automatic craft and continuity self-check.
+- *Pass 2 (Verify & Finalize):* Review diagnostics; call a tool first to verify any ungrounded world or callback detail, then finalize with <publish_draft/>, targeted <edits><edit><search>exact quote</search><replace>new wording</replace></edit></edits>, or revised <prose_text>...</prose_text>.
+- *Direct 1-Shot:* Or output your finished scene directly inside <prose_text>...</prose_text> when already verified. Stop immediately after the closing tag.`;
 
     return `${roleIntro}
 

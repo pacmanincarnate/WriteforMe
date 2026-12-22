@@ -64,7 +64,8 @@ export async function generateStoryArc(
         const arcLoreDocs = await retrievePlannerCanon(
             ctx,
             storyToUse,
-            `Story Arc Conflict Themes: ${conceptToUse}`
+            `Story Arc Conflict Themes: ${conceptToUse}`,
+            { excludeGlobalStatusQuo: true }
         );
         const arcLoreBlocks = formatLoreForPrompt(
             asString(storyToUse.world_primer) || null,

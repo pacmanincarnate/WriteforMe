@@ -206,6 +206,7 @@ export async function writeSceneProse(
             customBannedPhrases: draftCtx.customBannedPhrases,
             ignoreWords: draftCtx.ignoreWords,
             dialogueProfile: draftCtx.dialogueProfile,
+            verifyViaToolHints: draftCtx.verifyViaToolHints,
             getProseContext: draftCtx.getProseContext
         });
 

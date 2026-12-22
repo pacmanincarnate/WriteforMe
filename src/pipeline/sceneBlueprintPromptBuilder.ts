@@ -50,7 +50,8 @@ export async function buildScenePlannerPromptContext(
     const seqQuery = `Sequence ${currentSeqNum}: ${asString(currentSequence.title)}. ${asString(currentSequence.description) || asString(currentSequence.sequence_objective)}`;
     const seqLoreDocs = await retrievePlannerCanon(ctx, storyToUse, seqQuery, {
         targetCoord: `${currentSeqNum}.1`,
-        limit: 6
+        limit: 6,
+        excludeGlobalStatusQuo: true
     });
     const sequenceLoreBlock = formatLoreForPrompt(null, seqLoreDocs);
 

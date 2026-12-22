@@ -12,10 +12,12 @@ import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     inferEmptyTransitionContinuity,
+    isStatusQuoTopic,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
     runDeterministicPull,
+    validateTransitionClock,
     type DeterministicPullResult,
     type LegacyMigratableStory,
     type ResolvedSceneEntities
@@ -40,6 +42,7 @@ export interface AssembledSceneMemory {
     effectiveStoryDay: number;
     isContinuous: boolean;
     injectedCanonIds: string[];
+    verifyViaToolHints: string[];
 }
 
 /** Ensures a read-only `UnifiedStoryMemory` snapshot without mutating unexpected legacy fixtures. */
@@ -91,17 +94,31 @@ export async function assembleSceneMemoryContext(args: {
     // Stage 1: Deterministic transition clock & continuous handoff flag
     const rawTransitionText = extractSceneTransitionText(scene);
     const parsedTransition = parseTransition(rawTransitionText);
+    const hasExplicitPrevTransition =
+        typeof scene.transition_from_prev === 'string' && scene.transition_from_prev.trim().length > 0;
     const transition =
-        !rawTransitionText &&
+        (!rawTransitionText ||
+            (!hasExplicitPrevTransition &&
+                parsedTransition.dayDelta === 0 &&
+                !parsedTransition.isContinuous &&
+                parsedTransition.timelineMode === 'linear')) &&
         (Boolean(scene.is_bridge_scene) ||
             (previousScene ? inferEmptyTransitionContinuity(scene, previousScene) : false))
             ? { ...parsedTransition, isContinuous: true }
             : parsedTransition;
-    const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
+    const { effectiveStoryDay: computedStoryDay, timelineMode } = computeEffectiveStoryDay(
         memory.world_clock?.story_day ?? 0,
         transition,
         scene.timeline_mode
     );
+    const clockCheck = validateTransitionClock({
+        prevClock: memory.world_clock,
+        nextDay: computedStoryDay,
+        transitionText: rawTransitionText,
+        settingText: asString(scene.setting || scene.location),
+        timelineMode
+    });
+    const effectiveStoryDay = clockCheck.effectiveStoryDay;
 
     // Stage 2: Deterministic graph pull
     const prevResolved = previousScene
@@ -152,8 +169,11 @@ export async function assembleSceneMemoryContext(args: {
         ...pull.seenCanonIds,
         ...stage3.requestedHits.map((c) => c.id)
     ]);
+    // Status Quo chunks stay searchable on demand via explicit <fact_requests> and lookup_world_bible,
+    // but are excluded from passive auto-cues and fallback sweeps so every scene is not forced to carry them.
+    const nonStatusQuoCanon = memory.canon_entries.filter((c) => !isStatusQuoTopic(c.topic));
     const remainingAutoBudget = Math.max(0, MEMORY_LIMITS.maxFactRequestsPerScene - explicitFactRequests.length);
-    if (remainingAutoBudget > 0) {
+    if (remainingAutoBudget > 0 && nonStatusQuoCanon.length > 0) {
         const seenCueQueries = new Set(explicitFactRequests.map((r) => String(r?.query || '').trim().toLowerCase()));
         const autoCues = extractAutomaticFactCues(scene, memory.entities, remainingAutoBudget).filter(
             (c) => !seenCueQueries.has(c.query.trim().toLowerCase())
@@ -163,7 +183,7 @@ export async function assembleSceneMemoryContext(args: {
             const autoRes = await resolveFactRequests({
                 storyId,
                 requests: autoCues,
-                entries: memory.canon_entries,
+                entries: nonStatusQuoCanon,
                 entityMap: memory.entities,
                 embedder,
                 vectorStore,
@@ -195,18 +215,21 @@ export async function assembleSceneMemoryContext(args: {
         .filter(Boolean)
         .join(' ');
 
-    const fallbackSweepHits = await runKeywordFallbackSweep({
-        storyId,
-        beatText,
-        entries: memory.canon_entries,
-        entityMap: memory.entities,
-        embedder,
-        vectorStore,
-        targetCoord,
-        storyState: story as never,
-        excludeIds: afterStage3Seen,
-        demoteStatusQuo: Boolean(asString(story.world_primer).trim() || pull.settingCanon.length > 0)
-    });
+    const fallbackSweepHits =
+        nonStatusQuoCanon.length > 0
+            ? await runKeywordFallbackSweep({
+                  storyId,
+                  beatText,
+                  entries: nonStatusQuoCanon,
+                  entityMap: memory.entities,
+                  embedder,
+                  vectorStore,
+                  targetCoord,
+                  storyState: story as never,
+                  excludeIds: afterStage3Seen,
+                  demoteStatusQuo: true
+              })
+            : [];
 
     // Stage 5: Priority-ordered packing + secret scrubbing
     const packet = assembleContextPacket({
@@ -226,7 +249,8 @@ export async function assembleSceneMemoryContext(args: {
         pull,
         effectiveStoryDay,
         isContinuous: transition.isContinuous,
-        injectedCanonIds: packet.includedCanonIds
+        injectedCanonIds: packet.includedCanonIds,
+        verifyViaToolHints: stage3.verifyViaToolHints
     };
 }
 

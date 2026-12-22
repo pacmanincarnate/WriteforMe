@@ -142,7 +142,15 @@ export function commitSlotUpdate(
         const prior = memory.state_slots.find((s) => s.id === priorId);
         if (prior && prior.valid_until_coord === null) {
             const nextNote = update.detail_note ? update.detail_note.trim() : '';
-            if (prior.value === cleanVal && (!nextNote || prior.detail_note === nextNote)) {
+            if (prior.value === cleanVal) {
+                if (nextNote && prior.detail_note !== nextNote) {
+                    prior.detail_note = nextNote;
+                }
+                const nextQuote = update.quote_evidence ? update.quote_evidence.trim() : '';
+                if (nextQuote && !prior.quote_evidence) {
+                    prior.quote_evidence = nextQuote;
+                }
+                entity.last_touched_coord = coord;
                 return prior;
             }
             priorWasNonDefault = prior.value.toLowerCase() !== spec.default_value.toLowerCase();
@@ -345,4 +353,59 @@ export function queryActivePinnedFlagsAt(
         }
         return true;
     });
+}
+
+const FLAG_WEEKDAY_RX = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi;
+const FLAG_STOP_WORDS = new Set([
+    'that', 'this', 'with', 'from', 'have', 'will', 'been', 'were', 'they', 'their',
+    'there', 'still', 'into', 'over', 'about', 'after', 'before', 'night', 'morning',
+    'afternoon', 'evening', 'today', 'tomorrow', 'week', 'already', 'because', 'without',
+    'committed', 'promised', 'promise', 'obligation', 'deadline', 'scheduled'
+]);
+
+function flagTokenOverlap(a: string, b: string): number {
+    const tok = (s: string) =>
+        new Set(
+            s
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 3)
+        );
+    const sa = tok(a);
+    const sb = tok(b);
+    if (sa.size === 0 || sb.size === 0) return 0;
+    let shared = 0;
+    for (const w of sa) {
+        if (sb.has(w)) shared++;
+    }
+    return shared / (sa.size + sb.size - shared);
+}
+
+/** Detects cross-entity duplicate scheduled commitments sharing a weekday and >= 2 content anchors. */
+export function isDuplicatePinnedFlagStatement(a: string, b: string): boolean {
+    if (flagTokenOverlap(a, b) >= 0.65) return true;
+    const daysA = new Set((a.toLowerCase().match(FLAG_WEEKDAY_RX) || []).map((d) => d.toLowerCase()));
+    const daysB = new Set((b.toLowerCase().match(FLAG_WEEKDAY_RX) || []).map((d) => d.toLowerCase()));
+    let sharedDay = false;
+    for (const d of daysA) {
+        if (daysB.has(d)) {
+            sharedDay = true;
+            break;
+        }
+    }
+    if (!sharedDay) return false;
+    const contentTokens = (s: string) =>
+        new Set(
+            s
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 4 && !FLAG_STOP_WORDS.has(t) && !daysA.has(t) && !daysB.has(t))
+        );
+    const ta = contentTokens(a);
+    const tb = contentTokens(b);
+    let sharedAnchors = 0;
+    for (const tok of ta) {
+        if (tb.has(tok)) sharedAnchors++;
+    }
+    return sharedAnchors >= 2;
 }

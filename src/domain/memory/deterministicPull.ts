@@ -15,6 +15,7 @@ import type {
     TrackedEntity,
     UnifiedStoryMemory
 } from '@/types/memory';
+import { isStatusQuoTopic } from './canonKeyHelpers';
 import { queryCustodyHolderAt } from './custodyStore';
 import { followMergedEntityId } from './entityCollisionGuard';
 import type { ResolvedSceneEntities } from './settingResolver';
@@ -324,7 +325,7 @@ export function runDeterministicPull(
         ...attachedObjectIds
     ]);
     const settingCanon = memory.canon_entries
-        .filter((c) => c.status === 'active')
+        .filter((c) => c.status === 'active' && !isStatusQuoTopic(c.topic))
         .filter((c) => {
             const validFrom = c.valid_from_coord || c.created_coord || '0.0';
             if (compareSceneCoordinates(validFrom, opts.targetCoord, storyState) > 0) return false;
@@ -360,7 +361,7 @@ export function runDeterministicPull(
         presentCharSet.size === 0
             ? []
             : memory.canon_entries
-                  .filter((c) => c.status === 'active' && !settingCanonIds.has(c.id))
+                  .filter((c) => c.status === 'active' && !settingCanonIds.has(c.id) && !isStatusQuoTopic(c.topic))
                   .filter((c) => {
                       const validFrom = c.valid_from_coord || c.created_coord || '0.0';
                       if (compareSceneCoordinates(validFrom, opts.targetCoord, storyState) > 0) return false;

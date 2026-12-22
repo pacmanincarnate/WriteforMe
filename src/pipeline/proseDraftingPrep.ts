@@ -278,6 +278,7 @@ export async function prepareWritingDraftContext(args: {
         ignoreWords,
         dialogueProfile,
         injectedCanonIds: assembledMemory.injectedCanonIds,
+        verifyViaToolHints: assembledMemory.verifyViaToolHints,
         getProseContext
     };
 }
