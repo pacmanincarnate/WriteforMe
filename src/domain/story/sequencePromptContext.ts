@@ -270,7 +270,11 @@ ${formatSequenceStoryScale(story, form, batch)}
             ? loreBlocksArg
             : formatLoreForPrompt(str(story.world_primer) || null, relevantLore);
     const seriesBlock = formatSeriesPlanningBlock(story as Partial<Story>, 'sequence').trim();
-    const bookendsBlock = sequencePlannerBookendsBlock(story).trim();
+    const bookendsBlock = sequencePlannerBookendsBlock(story, {
+        batchTo: batch.to,
+        futureSecrets,
+        castNames
+    }).trim();
     const lockedBlock = formatLockedSequencesXml(lockedSequences);
     const formXml = formatStoryFormXml(form);
 
