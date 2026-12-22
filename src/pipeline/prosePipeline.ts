@@ -209,7 +209,7 @@ export async function writeSceneProse(
             getProseContext: draftCtx.getProseContext
         });
 
-        const polishedText = await runProseQualityPasses({
+        const qualityRes = await runProseQualityPasses({
             ctx,
             storyToUse,
             scene,
@@ -246,7 +246,7 @@ export async function writeSceneProse(
             isAudioDramaStory: draftCtx.isAudioDramaStory,
             slopConfig,
             bannedPhrases,
-            finalProseText: polishedText
+            finalProseText: qualityRes.prose
         });
 
         const audioMetricsRes = await runProseAudioAndMetricsPasses({
@@ -280,7 +280,8 @@ export async function writeSceneProse(
             sceneTarget: draftCtx.sceneTarget,
             injectedCanonIds: draftCtx.injectedCanonIds,
             proseMetrics: audioMetricsRes.proseMetrics,
-            performanceSheet: audioMetricsRes.performanceSheet
+            performanceSheet: audioMetricsRes.performanceSheet,
+            secretLeaks: qualityRes.secretLeaks
         });
     } catch (e) {
         // A Stop press is not a failure: leave quietly.

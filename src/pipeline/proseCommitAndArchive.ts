@@ -26,7 +26,7 @@ import type { ProseQualityAnalysis } from '@/domain/validation';
 import { ensureAudioDramaVoicesRegistered } from '@/services/audio';
 import { throwIfModelStopped } from '@/services/llm';
 import { storyStore } from '@/services/storage';
-import type { CastMember } from '@/types';
+import type { CastMember, SecretLeakRecord } from '@/types';
 import {
     asArray,
     asNumber,
@@ -56,6 +56,7 @@ export async function commitAndArchiveSceneProse(args: {
     injectedCanonIds?: string[];
     proseMetrics: ProseQualityAnalysis;
     performanceSheet: PerformanceSheet | null;
+    secretLeaks?: SecretLeakRecord[];
 }): Promise<PipelineStory> {
     const {
         ctx,
@@ -73,7 +74,8 @@ export async function commitAndArchiveSceneProse(args: {
         sceneTarget,
         injectedCanonIds,
         proseMetrics,
-        performanceSheet
+        performanceSheet,
+        secretLeaks
     } = args;
 
     // Checks above fail open, so a scene stopped part-way must not be archived as finished.
@@ -92,6 +94,9 @@ export async function commitAndArchiveSceneProse(args: {
     }
     if (Array.isArray(injectedCanonIds) && injectedCanonIds.length > 0) {
         proseEntry.memory_canon_ids = injectedCanonIds;
+    }
+    if (Array.isArray(secretLeaks) && secretLeaks.length > 0) {
+        proseEntry.secret_leaks = secretLeaks;
     }
 
     const currentSeqNumForVault = Number(sequenceData?.number || seq + 1 || 1);

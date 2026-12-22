@@ -110,11 +110,13 @@ export async function applySurgicalEditsWithRetry(
 ): Promise<SurgicalEditReport> {
     const report = applySurgicalEditsDetailed(originalText, blocksText);
     let recovered = 0;
-    if (report.failed.length > 0) {
+    const retryable = report.failed.filter((edit) => edit.reason === 'needle not found');
+    const nonRetryable = report.failed.filter((edit) => edit.reason !== 'needle not found');
+    if (retryable.length > 0) {
         try {
             const retry = await retryFailedSurgicalEdits(ctx, {
                 currentText: report.text,
-                failed: report.failed.map((edit) => ({
+                failed: retryable.map((edit) => ({
                     ...edit,
                     requestedEdit: report.edits.find((item) => item.index === edit.index)
                 })),
@@ -123,7 +125,7 @@ export async function applySurgicalEditsWithRetry(
                 modelSize
             });
             const offset = report.edits.length;
-            const omitted = report.failed.slice(retry.edits.length);
+            const omitted = retryable.slice(retry.edits.length);
             report.text = retry.text;
             report.edits.push(
                 ...retry.edits.map((edit) => ({ ...edit, index: Number(edit.index || 0) + offset }))
@@ -131,7 +133,8 @@ export async function applySurgicalEditsWithRetry(
             report.applied.push(...retry.applied.map((edit) => ({ ...edit, index: edit.index + offset })));
             report.failed = [
                 ...retry.failed.map((edit) => ({ ...edit, index: edit.index + offset })),
-                ...omitted
+                ...omitted,
+                ...nonRetryable
             ];
             recovered = retry.applied.length;
         } catch (err) {

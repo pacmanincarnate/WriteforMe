@@ -12,6 +12,7 @@ import { countWords, formatReaderProse, readingMinutes } from '@/utils';
 import { ManuscriptReviewDrawer } from './ManuscriptReviewDrawer';
 import { PassageRewriteBar } from './PassageRewriteBar';
 import { PassageSelectionPopover } from './PassageSelectionPopover';
+import { SecretLeakBanner } from './SecretLeakBanner';
 import { SelectionEcho } from './SelectionEcho';
 import type { WriterManuscriptPaneProps, WriterProseRecord } from './writerTypes';
 
@@ -251,6 +252,19 @@ export function ManuscriptProseArea({
                                     />
 
                                     <div className="p-5 sm:p-8">
+                                        <SecretLeakBanner
+                                            story={story}
+                                            proseEntry={sceneProseObj as Record<string, unknown>}
+                                            proseText={proseText}
+                                            writerBeatKey={writerBeatKey}
+                                            selectedSequence={selectedSequence}
+                                            selectedScene={selectedScene}
+                                            storyRef={storyRef}
+                                            setStory={setStory}
+                                            handleRewritePassage={handleRewritePassage}
+                                            onSaveProse={saveSceneProse}
+                                            showToast={showToast}
+                                        />
                                         {sceneProseObj.failed && (
                                             <button
                                                 onClick={() =>

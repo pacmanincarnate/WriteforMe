@@ -11,11 +11,12 @@ import {
     type ContinuityStoryState
 } from '@/domain/continuity';
 import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
-import { formOf, sceneCraftFor, storySequenceCount } from '@/domain/story';
+import { formOf, getRevealSeq, sceneCraftFor, storySequenceCount } from '@/domain/story';
+import { isHiddenThisBook } from '@/domain/series/secrets';
 import { analyzeProseQuality, stripLeadingSceneHeader } from '@/domain/validation';
 import { PROMPTS } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
-import type { CastMember, SlopConfig, Story } from '@/types';
+import type { CastMember, SecretEntry, SecretLeakRecord, SlopConfig, Story } from '@/types';
 import { extractTag } from '@/utils';
 import { asArray, asOptionalRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { checkSceneForTheDead } from './deadCheck';
@@ -27,7 +28,12 @@ import {
     type ProseContextCastMember,
     type ProseContextStoryInput
 } from './proseContext';
-import { checkSceneForSecretLeaks } from './secretLeak';
+import { checkSceneForSecretLeaks, toSecretLeakRecords } from './secretLeak';
+
+export interface ProseQualityPassesResult {
+    prose: string;
+    secretLeaks: SecretLeakRecord[];
+}
 
 export async function runProseQualityPasses(args: {
     ctx: PipelineRuntimeContext;
@@ -47,7 +53,7 @@ export async function runProseQualityPasses(args: {
     slopConfig: SlopConfig;
     bannedPhrases: string[];
     finalProseText: string;
-}): Promise<string> {
+}): Promise<ProseQualityPassesResult> {
     const {
         ctx,
         storyToUse,
@@ -67,6 +73,61 @@ export async function runProseQualityPasses(args: {
         bannedPhrases
     } = args;
     let finalProseText = args.finalProseText;
+    let secretLeaks: SecretLeakRecord[] = [];
+
+    // SECRET LEAK CHECK runs before Style & Sensory Polish so polish does not spend tokens on
+    // spoiled wording and smooths any rewritten paragraph naturally.
+    if (finalProseText) {
+        const leakSeqNum = Number(sequenceData?.number || seq + 1);
+        const leakLabel = `Secret Leak Check (Sequence ${seq + 1}, Scene ${s + 1})`;
+        const leakCheck = await checkSceneForSecretLeaks(ctx, {
+            story: storyToUse as PipelineStory,
+            sequenceNumber: leakSeqNum,
+            prose: finalProseText,
+            scene,
+            isAudioDrama: isAudioDramaStory,
+            label: leakLabel
+        });
+        if (leakCheck.leaks.length > 0) {
+            finalProseText = leakCheck.prose;
+            secretLeaks = toSecretLeakRecords(leakCheck.remainingLeaks);
+            ctx.logPipelineValidation(
+                leakLabel,
+                leakCheck.fixed,
+                leakCheck.leaks.map((leak) => `"${leak.quote}"${leak.why ? `: ${leak.why}` : ''}`),
+                null,
+                {
+                    tierName: 'Secret Leak Judge',
+                    type: 'secret_leak',
+                    actionTaken: leakCheck.fixed
+                        ? 'Rewrote the passages that gave a secret away.'
+                        : leakCheck.fixedCount > 0 && leakCheck.remainingLeaks.length > 0
+                          ? `Rewrote ${leakCheck.fixedCount} passage(s); ${leakCheck.remainingLeaks.length} leak(s) still need review.`
+                          : leakCheck.flagOnly
+                            ? 'Flag only: the scene is kept as written.'
+                            : 'Could not rewrite them; the scene is kept as written.'
+                }
+            );
+            if (leakCheck.remainingLeaks.length > 0) {
+                const uniqueIds = [...new Set(leakCheck.remainingLeaks.map((l) => l.secretId))];
+                const vault = asArray<SecretEntry>(storyToUse.secret_vault);
+                const firstLeak = leakCheck.remainingLeaks[0];
+                const firstName = firstLeak.secretTitle || firstLeak.secretId || 'a secret';
+                const firstSecret = vault.find((sec) => asString(sec?.id) === firstLeak.secretId);
+                const whenText =
+                    firstSecret && isHiddenThisBook(firstSecret, storyToUse as Partial<Story>)
+                        ? ' (held for a later book)'
+                        : firstSecret
+                          ? ` before Sequence ${getRevealSeq(firstSecret as Record<string, unknown>, formOf(storyToUse))}`
+                          : ' before its reveal';
+                const message =
+                    uniqueIds.length === 1
+                        ? `Sequence ${seq + 1}, Scene ${s + 1} may spoil "${firstName}"${whenText}.`
+                        : `Sequence ${seq + 1}, Scene ${s + 1} may spoil ${uniqueIds.length} secrets before their reveal.`;
+                ctx.showToast(message, 'warning', { goTo: 'writer' });
+            }
+        }
+    }
 
     // PHASE 4B: Style & Sensory Polish Pass (gated when draft already passes slop & rhythm checks)
     if (enableStylePolish && finalProseText && finalProseText.length > 200 && !isAudioDramaStory) {
@@ -273,42 +334,6 @@ ${
         }
     }
 
-    // SECRET LEAK CHECK: a second reader looks for an unrevealed secret told in other words.
-    if (finalProseText) {
-        const leakCheck = await checkSceneForSecretLeaks(ctx, {
-            story: storyToUse as PipelineStory,
-            sequenceNumber: Number(sequenceData?.number || seq + 1),
-            prose: finalProseText,
-            isAudioDrama: isAudioDramaStory,
-            label: `Secret Leak Check (Sequence ${seq + 1}, Scene ${s + 1})`
-        });
-        if (leakCheck.leaks.length > 0) {
-            finalProseText = leakCheck.prose;
-            ctx.logPipelineValidation(
-                `Secret Leak Check (Sequence ${seq + 1}, Scene ${s + 1})`,
-                leakCheck.fixed,
-                leakCheck.leaks.map((leak) => `"${leak.quote}"${leak.why ? `: ${leak.why}` : ''}`),
-                null,
-                {
-                    tierName: 'Secret Leak Judge',
-                    type: 'secret_leak',
-                    actionTaken: leakCheck.fixed
-                        ? 'Rewrote the passages that gave a secret away.'
-                        : leakCheck.flagOnly
-                          ? 'Flag only: the scene is kept as written.'
-                          : 'Could not rewrite them; the scene is kept as written.'
-                }
-            );
-            if (!leakCheck.fixed) {
-                ctx.showToast(
-                    `Sequence ${seq + 1}, Scene ${s + 1} may give away a secret before its reveal.`,
-                    'warning',
-                    { goTo: 'logs' }
-                );
-            }
-        }
-    }
-
     // DEAD CHARACTER CHECK: in code first; a model call only when the scene names the dead.
     if (finalProseText) {
         const deadLabel = `Dead Character Check (Sequence ${seq + 1}, Scene ${s + 1})`;
@@ -346,5 +371,5 @@ ${
         }
     }
 
-    return finalProseText;
+    return { prose: finalProseText, secretLeaks };
 }

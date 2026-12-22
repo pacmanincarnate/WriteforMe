@@ -121,7 +121,7 @@ export interface DeadNamedParagraph {
     names: string[];
 }
 
-interface SplitScene {
+export interface SplitScene {
     paragraphs: string[];
     /** The blank-line runs between paragraphs, kept so the scene can be put back exactly. */
     gaps: string[];
@@ -129,7 +129,7 @@ interface SplitScene {
     tail: string;
 }
 
-function splitScene(scene: string): SplitScene {
+export function splitScene(scene: string): SplitScene {
     const lead = scene.match(/^\s*/)?.[0] || '';
     const tail = scene.slice(lead.length).match(/\s*$/)?.[0] || '';
     const body = scene.slice(lead.length, scene.length - tail.length);

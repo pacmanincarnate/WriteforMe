@@ -410,6 +410,7 @@ export function withSceneProseEdited<S extends { prose?: Record<string, unknown>
     if (was && was !== text) {
         entry.before_edits = was;
         entry.memory_stale = true;
+        delete entry.secret_leaks;
     } else {
         delete entry.before_edits;
         delete entry.memory_stale;
