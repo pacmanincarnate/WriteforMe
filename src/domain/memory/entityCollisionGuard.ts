@@ -27,6 +27,7 @@ import { ownerIdToSlug, resolveOwnerEntityByName } from './entityRegularizer';
 
 export {
     formatEntityDisplayLabel,
+    hasConflictingStreetNumber,
     isAcceptableEntityAlias,
     isAliasTakenByOtherEntity,
     makePrefixedEntityId,

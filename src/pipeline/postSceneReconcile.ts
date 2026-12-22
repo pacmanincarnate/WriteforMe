@@ -25,7 +25,9 @@ import type { ActiveCastMember } from '@/domain/story';
 import type { UnifiedStoryMemory } from '@/types';
 import type { PostSceneNarrativePayload, PostSceneWorldPayload } from './postSceneExtraction';
 import {
+    canSetCustodyCarried,
     checkCustodyQuoteMismatch,
+    collectSameSceneCharTransferIds,
     getEntityAwayStatus,
     quoteMentionsEntity,
     reconcileCustodySlotAfterPlaceTransfer,
@@ -330,6 +332,7 @@ export function commitSlotsAndCustody(args: {
     const { memory, world, resolveEntity, sceneCoord, effectiveStoryDay, proseText = '', diagnostics } = args;
     let seasonUpdatedByCall2 = false;
     const custodyStateSetThisScene = new Set<string>();
+    const sameSceneCharTransferIds = collectSameSceneCharTransferIds(memory, world?.custody_transfers, resolveEntity);
     for (const su of Array.isArray(world?.slot_updates) ? world.slot_updates : []) {
         const eid = resolveEntity(su.entity_id);
         if (!eid || !su.slot_key || !su.value) {
@@ -342,6 +345,17 @@ export function commitSlotsAndCustody(args: {
         }
         // Require explicit character naming in quote_evidence before clearing an active away_status.
         const targetEnt = memory.entities[eid];
+        if (
+            targetEnt &&
+            su.slot_key === 'custody_state' &&
+            String(su.value).trim().toLowerCase() === 'carried'
+        ) {
+            const carriedCheck = canSetCustodyCarried(memory, targetEnt, sameSceneCharTransferIds);
+            if (!carriedCheck.ok) {
+                if (carriedCheck.reason) diagnostics.push(carriedCheck.reason);
+                continue;
+            }
+        }
         if (
             targetEnt &&
             su.slot_key === 'away_status' &&

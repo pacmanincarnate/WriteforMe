@@ -340,7 +340,13 @@ export function buildPostSceneFrozenPrefix(
         if (f.flag_kind) meta.push(f.flag_kind);
         const fk = formatScopedKeyForPrompt(f.flag_key, fmtH);
         if (fk) meta.push(`key=${fk}`);
-        if (typeof f.due_day === 'number') meta.push(`due Day ${f.due_day}`);
+        if (typeof f.due_day === 'number') {
+            meta.push(
+                f.due_day < effectiveStoryDay
+                    ? `due Day ${f.due_day} — OVERDUE (now Day ${effectiveStoryDay}, resolve if passed/completed)`
+                    : `due Day ${f.due_day}`
+            );
+        }
         meta.push(`since ${f.created_coord}`);
         return `- [${f.id}] (${fmtH(f.entity_id)}, ${meta.join(', ')}): ${f.statement}`;
     });

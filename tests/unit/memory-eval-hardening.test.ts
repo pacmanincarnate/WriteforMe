@@ -4,12 +4,15 @@ import {
     commitPinnedFlag,
     commitSlotUpdate,
     createEmptyUnifiedMemory,
+    hasConflictingStreetNumber,
+    isAcceptableEntityAlias,
     isLikelyFurniturePlace,
     resolveOrCreateEntity,
     validateTransitionClock
 } from '@/domain/memory';
 import { crossKeyCanonOverlap, applyCanonConflictGate } from '@/pipeline/postSceneCanonGate';
 import {
+    buildPostSceneFrozenPrefix,
     extractPostSceneMemoryDeltas,
     parseArchivistJson
 } from '@/pipeline/postSceneExtraction';
@@ -302,5 +305,68 @@ describe('memory-eval hardening & draft_prose loop fixes', () => {
         expect(repeated.shouldFinalize).toBe(true);
         expect(repeated.isRepeated).toBe(true);
         expect(session.state.finalProseResult).toBe(draft);
+    });
+
+    it('replaces occupied_hostile with universal contested enum', () => {
+        const occ = ENTITY_SLOT_SPECS.find((s) => s.slot_key === 'occupancy_state');
+        expect(occ?.allowed_values).toContain('contested');
+        expect(occ?.allowed_values).not.toContain('occupied_hostile');
+    });
+
+    it('rejects carried on vehicles and unpicked place-attached objects while allowing real pickups', () => {
+        const memory = createEmptyUnifiedMemory();
+        const house = resolveOrCreateEntity(memory, { primitive: 'place', subtype: 'site', canonical_name: '214 Kirkside Terrace' }, '0.0').entity!;
+        const darren = resolveOrCreateEntity(memory, { primitive: 'character_ref', subtype: 'cast', canonical_name: 'Darren Warren', id: 'char_c1' }, '0.0').entity!;
+        const truck = resolveOrCreateEntity(memory, { primitive: 'object', subtype: 'vehicle', canonical_name: 'truck', attached_to: house.id }, '1.1').entity!;
+        const phone = resolveOrCreateEntity(memory, { primitive: 'object', subtype: 'tool', canonical_name: 'phone', attached_to: house.id }, '1.1').entity!;
+        const keys = resolveOrCreateEntity(memory, { primitive: 'object', subtype: 'key_item', canonical_name: 'truck keys', attached_to: house.id }, '1.1').entity!;
+
+        const diagnostics: string[] = [];
+        commitSlotsAndCustody({
+            memory,
+            world: {
+                slot_updates: [
+                    { entity_id: truck.id, slot_key: 'custody_state', value: 'carried', quote_evidence: 'He takes the truck keys.' },
+                    { entity_id: phone.id, slot_key: 'custody_state', value: 'carried', quote_evidence: 'The phone sits on the counter.' },
+                    { entity_id: keys.id, slot_key: 'custody_state', value: 'carried', quote_evidence: 'He takes the truck keys.' }
+                ],
+                custody_transfers: [
+                    { object_id: keys.id, to_holder_id: darren.id, quote_evidence: 'He takes the truck keys.' }
+                ]
+            },
+            resolveEntity: (id) => id || null,
+            sceneCoord: '2.5',
+            effectiveStoryDay: 3,
+            proseText: 'He takes the truck keys. The phone sits on the counter.',
+            diagnostics
+        });
+
+        expect(memory.state_slots.some((s) => s.entity_id === truck.id && s.value === 'carried')).toBe(false);
+        expect(memory.state_slots.some((s) => s.entity_id === phone.id && s.value === 'carried')).toBe(false);
+        expect(memory.state_slots.some((s) => s.entity_id === keys.id && s.value === 'carried')).toBe(true);
+    });
+
+    it('rejects conflicting street-number place aliases and flags overdue pinned flags to Archivist', () => {
+        expect(hasConflictingStreetNumber('219 Kirkside Terrace', '214 Kirkside Terrace')).toBe(true);
+        expect(isAcceptableEntityAlias('219 Kirkside Terrace', '214 Kirkside Terrace')).toBe(false);
+        expect(isAcceptableEntityAlias('214 Kirkside', '214 Kirkside Terrace')).toBe(true);
+        expect(isAcceptableEntityAlias("Koss's Hardware", "Koss's Hardware on Sherman Avenue")).toBe(true);
+
+        const memory = createEmptyUnifiedMemory();
+        commitPinnedFlag(memory, { entity_id: 'world_main', flag_key: 'alderidge_delay', flag_kind: 'deadline', due_day: 2, statement: 'Alderidge job delayed two days.' }, '1.1');
+        commitPinnedFlag(memory, { entity_id: 'world_main', flag_key: 'sunday_departure', flag_kind: 'deadline', due_day: 7, statement: 'Guests depart Sunday.' }, '2.1');
+        const { frozenPrefix } = buildPostSceneFrozenPrefix({
+            storyState: { title: 'Test', cast: [] },
+            scene: { title: 'S', description: 'D' },
+            memory,
+            activeCast: [],
+            sceneCoord: '3.1',
+            effectiveStoryDay: 4,
+            isContinuous: false,
+            settingId: null,
+            proseText: 'Morning came.'
+        });
+        expect(frozenPrefix).toContain('due Day 2 — OVERDUE (now Day 4, resolve if passed/completed)');
+        expect(frozenPrefix).toContain('due Day 7, since 2.1');
     });
 });
