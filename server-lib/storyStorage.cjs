@@ -132,9 +132,10 @@ function createStorageVault({ dataDir }) {
     const deletedBackupsDir = path.join(backupsDir, '_deleted');
     const imagesDir = path.join(dataDir, 'images');
     const audioDir = path.join(dataDir, 'audio');
+    const logsDir = path.join(dataDir, 'logs');
     const settingsFile = path.join(dataDir, 'settings.json');
 
-    for (const dir of [dataDir, storiesDir, backupsDir, deletedBackupsDir, imagesDir, audioDir]) {
+    for (const dir of [dataDir, storiesDir, backupsDir, deletedBackupsDir, imagesDir, audioDir, logsDir]) {
         fs.mkdirSync(dir, { recursive: true });
     }
 
@@ -278,6 +279,51 @@ function createStorageVault({ dataDir }) {
         return { status: 200, payload: { ok: true, id: storyId, timestamp, metrics: newMetrics } };
     }
 
+    function readLogRecord(storyId) {
+        const safeId = toSafeFilename(storyId);
+        const logPath = resolveWithin(logsDir, `${safeId}.json`);
+        const rec = readJsonSafe(logPath);
+        if (!rec || !Array.isArray(rec.logs)) return null;
+        return {
+            id: rec.id || storyId,
+            logs: rec.logs,
+            timestamp: Number(rec.timestamp) || 0
+        };
+    }
+
+    function saveLogRecord(storyId, body) {
+        const safeId = toSafeFilename(storyId);
+        const logPath = resolveWithin(logsDir, `${safeId}.json`);
+        const logs = Array.isArray(body && body.logs) ? body.logs : [];
+        const timestamp = Number(body && body.timestamp) || Date.now();
+        const record = { id: storyId, logs, timestamp };
+        writeFileAtomic(logPath, JSON.stringify(record));
+        return { ok: true, id: storyId, count: logs.length, timestamp };
+    }
+
+    function deleteLogRecord(storyId) {
+        const safeId = toSafeFilename(storyId);
+        const logPath = resolveWithin(logsDir, `${safeId}.json`);
+        if (fs.existsSync(logPath)) {
+            try { fs.unlinkSync(logPath); } catch (_) {}
+            return true;
+        }
+        return false;
+    }
+
+    function clearAllLogRecords() {
+        if (!fs.existsSync(logsDir)) return 0;
+        let count = 0;
+        for (const file of fs.readdirSync(logsDir)) {
+            if (!file.endsWith('.json') || file.includes('.tmp.')) continue;
+            try {
+                fs.unlinkSync(path.join(logsDir, file));
+                count++;
+            } catch (_) {}
+        }
+        return count;
+    }
+
     function softDeleteStoryRecord(storyId) {
         const safeId = toSafeFilename(storyId);
         const primaryPath = resolveWithin(storiesDir, `${safeId}.json`);
@@ -286,6 +332,7 @@ function createStorageVault({ dataDir }) {
             try { fs.copyFileSync(primaryPath, dest); } catch (_) {}
             fs.unlinkSync(primaryPath);
         }
+        deleteLogRecord(storyId);
     }
 
     function clearAllStoryRecordsWithBackup() {
@@ -302,6 +349,7 @@ function createStorageVault({ dataDir }) {
                 count++;
             } catch (_) {}
         }
+        clearAllLogRecords();
         return count;
     }
 
@@ -391,6 +439,7 @@ function createStorageVault({ dataDir }) {
             deletedBackupsDir,
             imagesDir,
             audioDir,
+            logsDir,
             settingsFile
         },
         toSafeFilename,
@@ -401,6 +450,10 @@ function createStorageVault({ dataDir }) {
         saveStoryRecord,
         softDeleteStoryRecord,
         clearAllStoryRecordsWithBackup,
+        readLogRecord,
+        saveLogRecord,
+        deleteLogRecord,
+        clearAllLogRecords,
         readSettingsRecord,
         saveSettingsRecord,
         getAudioPaths

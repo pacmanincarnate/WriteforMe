@@ -51,6 +51,8 @@ export interface PipelineStoreState {
     pipelineDisplayMode: string;
     activePipelineWork: Record<string, unknown> | null;
     promptLog: PipelineLogEntry[];
+    /** Story ID that the current in-memory `promptLog` belongs to (guards against cross-story saves). */
+    promptLogStoryId: string | null;
     logFilter: string;
     continuousAutopilot: boolean;
     isPlanningDirective: boolean;
@@ -82,6 +84,7 @@ export interface PipelineStoreActions {
     setPromptLog: (
         nextOrUpdater: PipelineLogEntry[] | ((prev: PipelineLogEntry[]) => PipelineLogEntry[])
     ) => void;
+    hydratePromptLog: (storyId: string | null, logs: PipelineLogEntry[]) => void;
     appendPromptLog: (entry: PipelineLogEntry) => void;
     setLogFilter: (filter: string) => void;
     setContinuousAutopilot: (nextOrUpdater: boolean | ((prev: boolean) => boolean)) => void;
@@ -167,6 +170,7 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
     pipelineDisplayMode: 'stage',
     activePipelineWork: null,
     promptLog: [],
+    promptLogStoryId: null,
     logFilter: 'all',
     continuousAutopilot: false,
     isPlanningDirective: false,
@@ -228,6 +232,12 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
                     ? nextOrUpdater(state.promptLog)
                     : nextOrUpdater
         })),
+
+    hydratePromptLog: (storyId, logs) =>
+        set({
+            promptLogStoryId: storyId,
+            promptLog: Array.isArray(logs) ? logs.slice(0, STORE_PROMPT_LOG_CAP) : []
+        }),
 
     appendPromptLog: (entry) =>
         set((state) => ({
