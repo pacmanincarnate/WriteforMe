@@ -77,7 +77,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 hasHydratedStoryRef: hasHydratedStory,
                 skipNextIdbHydrationIdRef,
                 // Declared further down; read when the load runs.
-                getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, refreshLibrary, setView, view })
+                getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, ragIndexRevision: pipelineDomain.ragIndexRevision, refreshLibrary, setView, view })
             });
 
             // Pipeline-domain composer (Phase 7a): model catalog, relationship matrix,

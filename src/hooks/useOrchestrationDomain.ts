@@ -8,6 +8,7 @@
  * keeps its original shape through top-level destructuring.
  */
 
+import { useEffect } from 'react';
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBoundary';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
@@ -352,11 +353,20 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     };
     useLocalEmbeddingReindex(() => void syncStoryCanon(storyRef.current || story), embeddingProvider === 'llamacpp');
 
+    // Clear per-story ephemeral review/feedback/prefetch caches whenever switching active stories.
+    useEffect(() => {
+        setFailedReviewCritiques([]);
+        setFeedbackLedger({});
+        prefetchCacheRef.current?.clear();
+    }, [activeStoryId, prefetchCacheRef, setFailedReviewCritiques, setFeedbackLedger]);
+
     // Stage reset and factory reset (Phase 6E-3).
     const { handleResetStoryStage, handleDeleteStory } = useStoryReset({
         story: storyFor<ResetStory>(story), storyRef: storyRefFor<ResetStory>(storyRef), setStory: setStoryFor<(next: ResetStory) => unknown>(setStory), setActiveStoryId, requestConfirm, showToast,
         clearStoryTtsArtifacts: handOff(clearStoryTtsArtifacts), setContinuousAutopilot, setReadingProgress, prefetchCacheRef,
         setLoadedImages: handOff(setLoadedImages), setFeedbackLedger: handOff(setFeedbackLedger),
+        setFailedReviewCritiques,
+        bumpRagIndexRevision: () => { ragIndexRevision.current += 1; return ragIndexRevision.current; },
         setSelectedAct, setSelectedSequence, setSelectedScene, setActiveActTab, setCollapsedActs,
         view, viewRef, setView,
         vectorStore, embeddingService,

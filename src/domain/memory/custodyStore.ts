@@ -127,20 +127,36 @@ export function queryCustodyHolderAt(
     memory: UnifiedStoryMemory,
     objectId: string,
     targetCoord: string,
-    storyState: ContinuityStoryState = {}
+    storyState: ContinuityStoryState = {},
+    opts?: { strictBefore?: boolean }
 ): string | null {
+    const strictBefore = Boolean(opts?.strictBefore);
     const oid = followMergedEntityId(memory, objectId);
+    const ent = memory.entities[oid];
+    if (
+        strictBefore &&
+        ent &&
+        ent.created_coord &&
+        ent.created_coord !== '0.0' &&
+        compareSceneCoordinates(ent.created_coord, targetCoord, storyState) >= 0
+    ) {
+        return null;
+    }
+
     const transfers = memory.custody_transfers;
     if (Array.isArray(transfers) && transfers.length > 0) {
         let best: CustodyTransferRecord | null = null;
         for (const tr of transfers) {
             if (followMergedEntityId(memory, tr.object_id) !== oid) continue;
-            if (compareSceneCoordinates(tr.valid_from_coord, targetCoord, storyState) > 0) continue;
-            if (
-                tr.valid_until_coord !== null &&
-                compareSceneCoordinates(tr.valid_until_coord, targetCoord, storyState) <= 0
-            ) {
+            const fromCmp = compareSceneCoordinates(tr.valid_from_coord, targetCoord, storyState);
+            if (strictBefore ? (tr.valid_from_coord !== '0.0' && fromCmp >= 0) : fromCmp > 0) {
                 continue;
+            }
+            if (tr.valid_until_coord !== null) {
+                const untilCmp = compareSceneCoordinates(tr.valid_until_coord, targetCoord, storyState);
+                if (strictBefore ? untilCmp < 0 : untilCmp <= 0) {
+                    continue;
+                }
             }
             if (
                 !best ||
@@ -151,13 +167,13 @@ export function queryCustodyHolderAt(
         }
         if (best) return followMergedEntityId(memory, best.to_holder_id);
 
-        // If the object has transfer history strictly after targetCoord, use its earliest `from_holder_id`.
+        // If the object has transfer history at/after targetCoord, use its earliest `from_holder_id`.
         const futureForObj = transfers
-            .filter(
-                (tr) =>
-                    followMergedEntityId(memory, tr.object_id) === oid &&
-                    compareSceneCoordinates(tr.valid_from_coord, targetCoord, storyState) > 0
-            )
+            .filter((tr) => {
+                if (followMergedEntityId(memory, tr.object_id) !== oid) return false;
+                const cmp = compareSceneCoordinates(tr.valid_from_coord, targetCoord, storyState);
+                return strictBefore ? cmp >= 0 : cmp > 0;
+            })
             .sort((a, b) => compareSceneCoordinates(a.valid_from_coord, b.valid_from_coord, storyState));
         if (futureForObj.length > 0) {
             return futureForObj[0].from_holder_id
@@ -166,6 +182,5 @@ export function queryCustodyHolderAt(
         }
     }
 
-    const ent = memory.entities[oid];
     return ent?.attached_to ? followMergedEntityId(memory, ent.attached_to) : null;
 }

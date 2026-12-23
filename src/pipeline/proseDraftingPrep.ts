@@ -7,7 +7,8 @@
 
 import { resolveNarrativeModeId, type NarrativeModeDefinition } from '@/config';
 import { extractDialogueStats } from '@/domain/audio';
-import { sceneThreadIds } from '@/domain/continuity';
+import { compareSceneCoordinates, sceneThreadIds } from '@/domain/continuity';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { buildOverusedWordingBlock, recentScenePassages } from '@/domain/slop';
 import {
     buildLengthMandateBlock,
@@ -100,11 +101,19 @@ export async function prepareWritingDraftContext(args: {
     });
     const finalWritingSystemPrompt = basePrompt;
 
+    const seqNum = Number(sequenceData.number || seq + 1 || 1);
+    const sceneCoord = `${seqNum}.${s + 1}`;
+    const projectedStory = projectStoryBeforeCoord(
+        storyToUse as Record<string, unknown>,
+        sceneCoord,
+        { mode: 'prose' }
+    ) as PipelineStory;
+
     const sceneQuery =
         `Scene Action: ${asString(scene.title)} — ${asString(scene.objective || scene.goal)} ${asString(scene.scene_events)} ${asString(scene.setting)}`.trim();
     const assembledMemory = await assembleSceneMemoryContext({
         ctx,
-        story: storyToUse,
+        story: projectedStory,
         scene: scene as SceneBlueprint & Record<string, unknown>,
         sequenceData,
         previousScene: previousScene as (SceneBlueprint & Record<string, unknown>) | null,
@@ -114,21 +123,25 @@ export async function prepareWritingDraftContext(args: {
     const loreContext = assembledMemory.relevantLoreContent;
 
     const recalledScenes = await recallEarlierScenes(ctx, {
-        story: storyToUse as unknown as PipelineStory,
+        story: projectedStory as unknown as PipelineStory,
         seqIdx: seq,
         query: sceneQuery,
         cast: activeCast.map((c) => asString(c.name)).filter(Boolean),
         threads: sceneThreadIds(scene)
     });
 
-    const readMemory = getStoryMemoryForRead(storyToUse);
+    const readMemory = getStoryMemoryForRead(projectedStory);
+    const isPriorCoord = (coord: string | undefined): boolean =>
+        !coord ||
+        coord === '0.0' ||
+        compareSceneCoordinates(coord, sceneCoord, projectedStory as never) < 0;
     const dynamicExclusions = [
         ...activeCast.map((c) => c.name),
         ...Object.values(readMemory.entities)
-            .filter((e) => !e.merged_into_id && e.primitive !== 'world')
+            .filter((e) => !e.merged_into_id && e.primitive !== 'world' && isPriorCoord(e.created_coord))
             .map((e) => e.canonical_name),
         ...readMemory.canon_entries
-            .filter((c) => c.status === 'active' && c.topic)
+            .filter((c) => c.status === 'active' && c.topic && isPriorCoord(c.valid_from_coord || c.created_coord))
             .map((c) => c.topic!)
     ].filter(Boolean);
     let scenesFound = 0;

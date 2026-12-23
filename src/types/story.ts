@@ -133,6 +133,7 @@ export interface CastDetails {
     story_events?: string;
     history_entries?: CastTimelineEntry[];
     story_event_entries?: CastTimelineEntry[];
+    desire_entries?: CastTimelineEntry[];
     story_events_digest?: CastEventsDigest;
     aliases?: unknown[];
     [key: string]: unknown;
@@ -142,15 +143,19 @@ export interface CastMember {
     id?: string;
     name: string;
     aliases?: string[];
+    initial_aliases?: string[];
     role?: string;
     core_flaw?: string;
     core_desire?: string;
+    initial_core_desire?: string;
     vocal_cadence?: string;
     corner_role?: string;
     secret_id?: string;
     reference_text?: string;
     audio_voice_id?: string;
     voice_seed?: number | string;
+    created_coord?: string;
+    spawned_dynamically?: boolean;
     details?: CastDetails;
     [key: string]: unknown;
 }
@@ -199,6 +204,16 @@ export interface BeatItem {
     [key: string]: unknown;
 }
 
+export interface RelationshipHistoryEntry {
+    chapter?: string;
+    change?: string;
+    coord?: string;
+    feeling?: string;
+    trust_level?: number;
+    hidden_tension?: string | null;
+    [key: string]: unknown;
+}
+
 export interface Relationship {
     char_a?: string;
     char_b?: string;
@@ -208,9 +223,13 @@ export interface Relationship {
     tension?: string;
     dynamic?: string;
     current?: string;
+    initial_feeling?: string;
     hidden_tension?: string | null;
+    initial_hidden_tension?: string | null;
     trust_level?: number | string;
-    history?: Array<{ chapter?: string; change?: string; [key: string]: unknown }>;
+    initial_trust_level?: number | string;
+    created_coord?: string;
+    history?: RelationshipHistoryEntry[];
     [key: string]: unknown;
 }
 
@@ -220,6 +239,7 @@ export interface SecretEntry {
     truth?: string;
     climax_impact?: string;
     status?: string;
+    revealed_in_scene?: string;
     reveal_anchor?: {
         act_number?: number;
         sequence_number?: number;

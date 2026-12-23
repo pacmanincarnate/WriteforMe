@@ -171,6 +171,8 @@ export async function runScale0StoryAction(
                 : {}),
             core_flaw: asString(auditedDetails.core_flaw) || 'Unspecified flaw',
             core_desire: asString(auditedDetails.core_desire) || 'Unspecified desire',
+            initial_core_desire: asString(auditedDetails.core_desire) || 'Unspecified desire',
+            created_coord: '0.0',
             vocal_cadence: isValidVoiceDesignProfile(rawAddedCadence)
                 ? rawAddedCadence
                 : synthesizeVoiceDesignProfile(
@@ -254,6 +256,9 @@ export async function runScale0StoryAction(
             }
             if (details.core_desire !== undefined) {
                 charRec.core_desire = details.core_desire;
+                if (!story.prose || Object.keys(asRecord(story.prose)).length === 0) {
+                    charRec.initial_core_desire = details.core_desire;
+                }
             }
             if (details.deep_profile !== undefined) {
                 charDetails.deep_profile = details.deep_profile;
@@ -378,12 +383,18 @@ export async function runScale0StoryAction(
         ['current', 'hidden_tension'].forEach((field) => {
             if (details[field] !== undefined) entry[field] = details[field];
         });
+        const hasNoProse = !story.prose || Object.keys(asRecord(story.prose)).length === 0;
+        if (hasNoProse) {
+            if (details.current !== undefined) entry.initial_feeling = details.current;
+            if (details.hidden_tension !== undefined) entry.initial_hidden_tension = details.hidden_tension;
+        }
         if (details.trust_level !== undefined && details.trust_level !== '') {
             const trust = Number(details.trust_level);
             if (!Number.isFinite(trust) || trust < 1 || trust > 10) {
                 throw new Error('trust_level must be between 1 and 10.');
             }
             entry.trust_level = trust;
+            if (hasNoProse) entry.initial_trust_level = trust;
         }
         entry.history = [
             ...asArray(entry.history),

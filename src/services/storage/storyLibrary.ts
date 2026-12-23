@@ -56,6 +56,10 @@ export interface LibraryStores {
     vectorStore?: {
         clearStory(storyId: string): Promise<void>;
     } | null;
+    /** Optional: cleans up per-story scene recall vector records when a story is deleted. */
+    sceneVectorStore?: {
+        clearStory(storyId: string): Promise<void>;
+    } | null;
 }
 
 import { LEGACY_STORY_RECORD_ID } from '@/config';
@@ -203,6 +207,11 @@ export async function deleteStoryRecord(stores: LibraryStores, storyId: string):
         if (stores.vectorStore) await stores.vectorStore.clearStory(storyId);
     } catch (vecDelErr) {
         console.warn('Story vector deletion skipped:', vecDelErr);
+    }
+    try {
+        if (stores.sceneVectorStore) await stores.sceneVectorStore.clearStory(storyId);
+    } catch (sceneVecErr) {
+        console.warn('Story scene-vector deletion skipped:', sceneVecErr);
     }
 }
 

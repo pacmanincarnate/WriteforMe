@@ -39,6 +39,7 @@ export interface HybridSearchCanonArgs {
     embedder?: CanonEmbedder | null;
     vectorStore?: CanonVectorBackend | null;
     targetCoord?: string;
+    strictBefore?: boolean;
     storyState?: ContinuityStoryState;
     minDenseScore?: number;
     minBm25Score?: number;
@@ -70,6 +71,7 @@ export async function hybridSearchCanon(
         embedder = null,
         vectorStore = null,
         targetCoord,
+        strictBefore = false,
         storyState = {},
         minDenseScore = MEMORY_LIMITS.minDenseScoreTargeted,
         minBm25Score = MEMORY_LIMITS.minBm25ScoreTargeted,
@@ -82,7 +84,8 @@ export async function hybridSearchCanon(
         if (excludeIds?.has(e.id)) return false;
         if (targetCoord) {
             const validFrom = e.valid_from_coord || e.created_coord || '0.0';
-            if (compareSceneCoordinates(validFrom, targetCoord, storyState) > 0) return false;
+            const cmp = compareSceneCoordinates(validFrom, targetCoord, storyState);
+            if (strictBefore ? (validFrom !== '0.0' && cmp >= 0) : cmp > 0) return false;
         }
         return true;
     });
@@ -200,6 +203,7 @@ export async function resolveFactRequests(args: {
     embedder?: CanonEmbedder | null;
     vectorStore?: CanonVectorBackend | null;
     targetCoord?: string;
+    strictBefore?: boolean;
     storyState?: ContinuityStoryState;
     excludeIds?: ReadonlySet<string>;
 }): Promise<FactRequestResolution> {
@@ -241,6 +245,7 @@ export async function resolveFactRequests(args: {
             embedder: args.embedder,
             vectorStore: args.vectorStore,
             targetCoord: args.targetCoord,
+            strictBefore: args.strictBefore,
             storyState: args.storyState,
             minDenseScore: MEMORY_LIMITS.minDenseScoreTargeted,
             minBm25Score: MEMORY_LIMITS.minBm25ScoreTargeted,
@@ -372,6 +377,7 @@ export async function runKeywordFallbackSweep(args: {
     embedder?: CanonEmbedder | null;
     vectorStore?: CanonVectorBackend | null;
     targetCoord?: string;
+    strictBefore?: boolean;
     storyState?: ContinuityStoryState;
     excludeIds?: ReadonlySet<string>;
     maxHits?: number;
@@ -387,6 +393,7 @@ export async function runKeywordFallbackSweep(args: {
         embedder: args.embedder,
         vectorStore: args.vectorStore,
         targetCoord: args.targetCoord,
+        strictBefore: args.strictBefore,
         storyState: args.storyState,
         minDenseScore: MEMORY_LIMITS.minDenseScoreFallback,
         minBm25Score: MEMORY_LIMITS.minBm25ScoreFallback,
@@ -406,6 +413,7 @@ export async function searchCanonForPlanner(args: {
     embedder?: CanonEmbedder | null;
     vectorStore?: CanonVectorBackend | null;
     targetCoord?: string;
+    strictBefore?: boolean;
     storyState?: ContinuityStoryState;
     limit?: number;
     excludeGlobalStatusQuo?: boolean;
@@ -422,6 +430,7 @@ export async function searchCanonForPlanner(args: {
         embedder: args.embedder,
         vectorStore: args.vectorStore,
         targetCoord: args.targetCoord,
+        strictBefore: args.strictBefore,
         storyState: args.storyState,
         minDenseScore: 0.6,
         minBm25Score: 1.2,

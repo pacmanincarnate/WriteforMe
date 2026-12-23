@@ -7,6 +7,7 @@
 import { DEFAULT_SERVICE_URLS, DEFAULT_TOKEN_LIMITS } from '@/config';
 import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audio';
 import { buildUpcomingBoundaryGuardInfo } from '@/domain/continuity';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { isSeriesStory } from '@/domain/series';
 import { storyNarration, type SceneWordTarget } from '@/domain/story';
 import { parseWritingOutput, stripLeadingSceneHeader, validateStructuralOutput } from '@/domain/validation';
@@ -114,8 +115,15 @@ export async function runSceneDraftingStep(args: {
           : 'close_third';
     const povName = asString(scene.pov_character) || asString(activeCast[0]?.name);
 
+    const currentCoord = `${Number(sequenceData?.number || seq + 1)}.${s + 1}`;
+    const projectedToolStory = projectStoryBeforeCoord(
+        storyToUse as Record<string, unknown>,
+        currentCoord,
+        { mode: 'prose' }
+    ) as PipelineStory;
+
     const toolContext = {
-        story: storyToUse as Partial<Story> & Record<string, unknown>,
+        story: projectedToolStory as Partial<Story> & Record<string, unknown>,
         writing_mode: asString(storyToUse.writing_mode),
         currentScene: scene,
         nextScene: nextScene || undefined,
@@ -126,7 +134,7 @@ export async function runSceneDraftingStep(args: {
         currentSceneCritique: forceFullRewrite ? '' : existingCritique,
         sequenceData,
         sceneNumber: s + 1,
-        currentCoord: `${Number(sequenceData?.number || seq + 1)}.${s + 1}`,
+        currentCoord,
         forceFullRewrite,
         povMode,
         povName,
@@ -139,7 +147,10 @@ export async function runSceneDraftingStep(args: {
         ignoreWords,
         verifyViaToolHints,
         semanticLoreSearch: async (query: string, topK = 4) => {
-            const hits = await searchCanonForTool(ctx, storyToUse, query, topK);
+            const hits = await searchCanonForTool(ctx, projectedToolStory, query, topK, {
+                targetCoord: currentCoord,
+                strictBefore: true
+            });
             return hits.map((h) => ({
                 title: h.topic || 'World Note',
                 content: h.detail,

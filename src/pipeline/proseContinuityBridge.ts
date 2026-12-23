@@ -12,12 +12,14 @@ import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     formatEntityDisplayLabel,
+    getStoryDayAtCoord,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
     runDeterministicPull,
     type LegacyMigratableStory
 } from '@/domain/memory';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { parseActNumber } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
@@ -186,7 +188,13 @@ export async function runProseContinuityBridge(args: {
                     .map((x) => x.trim())
                     .filter(Boolean)
               : [];
-        const bridgeCharStatesObj = asRecord(storyToUse.character_states);
+        const bridgeCoord = `${Number(sequenceData?.number || seq + 1)}.${s + 1}`;
+        const projectedBridgeStory = projectStoryBeforeCoord(
+            storyToUse as Record<string, unknown>,
+            bridgeCoord,
+            { mode: 'prose' }
+        ) as PipelineStory;
+        const bridgeCharStatesObj = asRecord(projectedBridgeStory.character_states);
         const bridgeStateEntries: string[] = [];
         const seenBridgeNames = new Set<string>();
 
@@ -227,25 +235,31 @@ export async function runProseContinuityBridge(args: {
 
         const bridgeCharStatesBlock = `<living_character_states>\n${bridgeStateEntries.length > 0 ? bridgeStateEntries.join('\n') : 'No tracked character state snapshots recorded yet.'}\n</living_character_states>`;
         const bridgeMem: UnifiedStoryMemory =
-            (storyToUse.memory as UnifiedStoryMemory | undefined)?.version === 1
-                ? (storyToUse.memory as UnifiedStoryMemory)
-                : migrateLegacyStoryToUnifiedMemory({ ...storyToUse } as LegacyMigratableStory);
+            (projectedBridgeStory.memory as UnifiedStoryMemory | undefined)?.version === 1
+                ? (projectedBridgeStory.memory as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...projectedBridgeStory } as LegacyMigratableStory);
         const bridgeTrans = parseTransition(extractSceneTransitionText(scene));
+        const priorBridgeDay = getStoryDayAtCoord(
+            bridgeMem,
+            bridgeCoord,
+            projectedBridgeStory as ContinuityStoryState
+        );
         const { effectiveStoryDay: bridgeDay } = computeEffectiveStoryDay(
-            bridgeMem.world_clock?.story_day ?? 0,
+            priorBridgeDay,
             bridgeTrans
         );
         const bridgeResolved = resolveBlueprintEntities(
             bridgeMem,
-            asArray<CastMember>(storyToUse.cast),
+            asArray<CastMember>(projectedBridgeStory.cast),
             scene as never
         );
         const bridgePull = runDeterministicPull(bridgeMem, bridgeResolved, {
-            targetCoord: `${seq + 1}.${s + 1}`,
+            targetCoord: bridgeCoord,
             effectiveStoryDay: bridgeDay,
             isContinuous: bridgeTrans.isContinuous,
-            storyState: storyToUse as ContinuityStoryState,
-            sceneTextBlob: collectBlueprintTextBlob(scene as Record<string, unknown>)
+            storyState: projectedBridgeStory as ContinuityStoryState,
+            sceneTextBlob: collectBlueprintTextBlob(scene as Record<string, unknown>),
+            strictBefore: true
         });
         const bridgeFactLines: string[] = [
             ...bridgePull.handoffBullets.map((b) => `- [Handoff] ${b}`),
@@ -287,7 +301,7 @@ ${asString(sequenceData.dramatic_question || sequenceData.tactical_question || s
 </sequence_objective>
 
 <story_so_far>
-${asString(storyToUse.story_so_far) || 'The story is just beginning (no prior scene prose).'}
+${asString(projectedBridgeStory.story_so_far) || 'The story is just beginning (no prior scene prose).'}
 </story_so_far>
 
 ${bridgeLedgerBlock}

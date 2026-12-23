@@ -199,20 +199,25 @@ export function queryActiveSlotsAt(
     effectiveStoryDay: number,
     isContinuous: boolean,
     targetCoord: string,
-    storyState: ContinuityStoryState = {}
+    storyState: ContinuityStoryState = {},
+    opts?: { strictBefore?: boolean }
 ): TemporalSlotRecord[] {
+    const strictBefore = Boolean(opts?.strictBefore);
     const allowed = new Set(entityIds.map((id) => followMergedEntityId(memory, id)));
     const latestByKey = new Map<string, TemporalSlotRecord>();
 
     for (const slot of memory.state_slots) {
         const eid = followMergedEntityId(memory, slot.entity_id);
         if (!allowed.has(eid)) continue;
-        if (compareSceneCoordinates(slot.valid_from_coord, targetCoord, storyState) > 0) continue;
-        if (
-            slot.valid_until_coord !== null &&
-            compareSceneCoordinates(slot.valid_until_coord, targetCoord, storyState) <= 0
-        ) {
+        const fromCmp = compareSceneCoordinates(slot.valid_from_coord, targetCoord, storyState);
+        if (strictBefore ? (slot.valid_from_coord !== '0.0' && fromCmp >= 0) : fromCmp > 0) {
             continue;
+        }
+        if (slot.valid_until_coord !== null) {
+            const untilCmp = compareSceneCoordinates(slot.valid_until_coord, targetCoord, storyState);
+            if (strictBefore ? untilCmp < 0 : untilCmp <= 0) {
+                continue;
+            }
         }
         const key = `${eid}::${slot.slot_key}`;
         const prev = latestByKey.get(key);
@@ -335,8 +340,10 @@ export function queryActivePinnedFlagsAt(
     memory: UnifiedStoryMemory,
     entityIds: readonly string[],
     targetCoord: string,
-    storyState: ContinuityStoryState = {}
+    storyState: ContinuityStoryState = {},
+    opts?: { strictBefore?: boolean }
 ): PinnedFlagRecord[] {
+    const strictBefore = Boolean(opts?.strictBefore);
     const allowed = new Set([
         WORLD_SINGLETON_ID,
         ...entityIds.map((id) => followMergedEntityId(memory, id))
@@ -344,12 +351,15 @@ export function queryActivePinnedFlagsAt(
     return memory.pinned_flags.filter((f) => {
         const eid = followMergedEntityId(memory, f.entity_id);
         if (!allowed.has(eid)) return false;
-        if (compareSceneCoordinates(f.created_coord, targetCoord, storyState) > 0) return false;
-        if (
-            f.resolved_at_coord !== null &&
-            compareSceneCoordinates(f.resolved_at_coord, targetCoord, storyState) <= 0
-        ) {
+        const createdCmp = compareSceneCoordinates(f.created_coord, targetCoord, storyState);
+        if (strictBefore ? (f.created_coord !== '0.0' && createdCmp >= 0) : createdCmp > 0) {
             return false;
+        }
+        if (f.resolved_at_coord !== null) {
+            const resCmp = compareSceneCoordinates(f.resolved_at_coord, targetCoord, storyState);
+            if (strictBefore ? resCmp < 0 : resCmp <= 0) {
+                return false;
+            }
         }
         return true;
     });

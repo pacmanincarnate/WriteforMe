@@ -24,8 +24,18 @@ export interface RelationshipEntry {
     current: string;
     initial_feeling: string;
     hidden_tension: string;
+    initial_hidden_tension: string;
     trust_level: number;
-    history: Array<{ chapter: string; change: string }>;
+    initial_trust_level: number;
+    created_coord: string;
+    history: Array<{
+        chapter: string;
+        change: string;
+        coord?: string;
+        feeling?: string;
+        trust_level?: number;
+        hidden_tension?: string | null;
+    }>;
 }
 
 /** Parses <relationship_matrix> XML or falls back to baseline pairwise dynamics. */
@@ -58,9 +68,19 @@ export function parseConceptRelationships(
                     current: feeling,
                     initial_feeling: feeling,
                     hidden_tension: hiddenTension,
+                    initial_hidden_tension: hiddenTension,
                     trust_level: trustLevel,
+                    initial_trust_level: trustLevel,
+                    created_coord: '0.0',
                     history: [
-                        { chapter: 'Act 1, Starting', change: `${feeling} (Initial Dynamic)` }
+                        {
+                            chapter: 'Act 1, Starting',
+                            coord: '0.0',
+                            change: `${feeling} (Initial Dynamic)`,
+                            feeling,
+                            trust_level: trustLevel,
+                            hidden_tension: hiddenTension || null
+                        }
                     ]
                 };
             });
@@ -75,13 +95,25 @@ export function parseConceptRelationships(
             const nameFrom = idToName[rel.from] || rel.from;
             const nameTo = idToName[rel.to] || rel.to;
             const key = `${nameFrom}->${nameTo}`;
+            const relTension = asString(asRecord(rel).hidden_tension);
+            const relTrust = Number(asRecord(rel).trust_level || 5);
             relationships[key] = {
                 current: rel.feeling,
                 initial_feeling: rel.feeling,
-                hidden_tension: asString(asRecord(rel).hidden_tension),
-                trust_level: Number(asRecord(rel).trust_level || 5),
+                hidden_tension: relTension,
+                initial_hidden_tension: relTension,
+                trust_level: relTrust,
+                initial_trust_level: relTrust,
+                created_coord: '0.0',
                 history: [
-                    { chapter: 'Act 1, Starting', change: `${rel.feeling} (Initial Dynamic)` }
+                    {
+                        chapter: 'Act 1, Starting',
+                        coord: '0.0',
+                        change: `${rel.feeling} (Initial Dynamic)`,
+                        feeling: rel.feeling,
+                        trust_level: relTrust,
+                        hidden_tension: relTension || null
+                    }
                 ]
             };
         });
@@ -96,16 +128,25 @@ export function parseConceptRelationships(
                     const key = `${c1.name}->${c2.name}`;
                     const baselineFeeling =
                         j === 1 ? 'Complex alliance with underlying friction' : 'Guarded caution';
+                    const baselineTension =
+                        'Unspoken divergence in priorities and coping mechanisms.';
+                    const baselineTrust = j === 1 ? 5 : 3;
                     relationships[key] = {
                         current: baselineFeeling,
                         initial_feeling: baselineFeeling,
-                        hidden_tension:
-                            'Unspoken divergence in priorities and coping mechanisms.',
-                        trust_level: j === 1 ? 5 : 3,
+                        hidden_tension: baselineTension,
+                        initial_hidden_tension: baselineTension,
+                        trust_level: baselineTrust,
+                        initial_trust_level: baselineTrust,
+                        created_coord: '0.0',
                         history: [
                             {
                                 chapter: 'Act 1, Starting',
-                                change: 'Initial dynamic established in status quo'
+                                coord: '0.0',
+                                change: 'Initial dynamic established in status quo',
+                                feeling: baselineFeeling,
+                                trust_level: baselineTrust,
+                                hidden_tension: baselineTension
                             }
                         ]
                     };
@@ -173,13 +214,20 @@ export async function auditTier01Entities(args: {
                     story: tier01CtxStory
                 });
                 if (Object.keys(renameMap).length > 0) {
-                    nextCast = nextCast.map((c) => ({
-                        ...c,
-                        name: renameMap[c.name] || replaceFn(c.name, renameMap),
-                        core_flaw: replaceFn(c.core_flaw || '', renameMap),
-                        core_desire: replaceFn(c.core_desire || '', renameMap),
-                        vocal_cadence: replaceFn(asString(c.vocal_cadence), renameMap)
-                    }));
+                    nextCast = nextCast.map((c) => {
+                        const nextDesire = replaceFn(c.core_desire || '', renameMap);
+                        return {
+                            ...c,
+                            name: renameMap[c.name] || replaceFn(c.name, renameMap),
+                            core_flaw: replaceFn(c.core_flaw || '', renameMap),
+                            core_desire: nextDesire,
+                            initial_core_desire:
+                                typeof c.initial_core_desire === 'string'
+                                    ? replaceFn(c.initial_core_desire, renameMap)
+                                    : nextDesire,
+                            vocal_cadence: replaceFn(asString(c.vocal_cadence), renameMap)
+                        };
+                    });
                     auditedStatusQuo = replaceFn(auditedStatusQuo, renameMap);
                     const nextRels: Record<string, RelationshipEntry> = {};
                     Object.keys(nextRelsOut).forEach((rk) => {
@@ -195,15 +243,26 @@ export async function auditTier01Entities(args: {
                         const newKey =
                             parts.length === 2 ? `${fromName}->${toName}` : replaceFn(rk, renameMap);
                         const relVal = nextRelsOut[rk];
+                        const nextTension = replaceFn(relVal.hidden_tension || '', renameMap);
                         nextRels[newKey] = {
                             ...relVal,
                             current: replaceFn(relVal.current || '', renameMap),
                             initial_feeling: replaceFn(relVal.initial_feeling || '', renameMap),
-                            hidden_tension: replaceFn(relVal.hidden_tension || '', renameMap),
+                            hidden_tension: nextTension,
+                            initial_hidden_tension:
+                                typeof relVal.initial_hidden_tension === 'string'
+                                    ? replaceFn(relVal.initial_hidden_tension, renameMap)
+                                    : nextTension,
                             history: Array.isArray(relVal.history)
                                 ? relVal.history.map((h) => ({
                                       ...h,
-                                      change: replaceFn(h.change || '', renameMap)
+                                      change: replaceFn(h.change || '', renameMap),
+                                      ...(typeof h.feeling === 'string'
+                                          ? { feeling: replaceFn(h.feeling, renameMap) }
+                                          : {}),
+                                      ...(typeof h.hidden_tension === 'string'
+                                          ? { hidden_tension: replaceFn(h.hidden_tension, renameMap) }
+                                          : {})
                                   }))
                                 : relVal.history
                         };

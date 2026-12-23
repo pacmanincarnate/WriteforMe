@@ -8,6 +8,10 @@
 import { sampleSequencePlanningSparks, type NarrativeModeDefinition } from '@/config';
 import { buildSceneContinuityParts } from '@/domain/continuity/scenePlannerContext';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
+import {
+    isSecretRevealedBefore,
+    projectStoryBeforeCoord
+} from '@/domain/lifecycle/temporalProjection';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { formatLongformSceneDirectives, type SerialSequencePlan } from '@/domain/serial';
 import { isHiddenThisBook } from '@/domain/series';
@@ -79,7 +83,7 @@ export interface BuildSceneSharedContextParams {
  * and Scene Surgical Editor, ending with `CACHE_POINT`.
  */
 export function buildSceneSharedContext({
-    story,
+    story: rawStory,
     seqIdx,
     currentSequence,
     currentSeqNum,
@@ -88,12 +92,19 @@ export function buildSceneSharedContext({
     sequenceLoreBlock,
     serialPlan = null
 }: BuildSceneSharedContextParams): string {
+    const rawSeqs = Array.isArray(rawStory.sequences)
+        ? (rawStory.sequences as Array<Record<string, unknown>>)
+        : [];
+    const rawLiveSequence = rawSeqs[seqIdx] || currentSequence;
+    const liveSeqNum = Number(rawLiveSequence.number || currentSeqNum || seqIdx + 1);
+    const targetCoord = `${liveSeqNum}.1`;
+    const story = projectStoryBeforeCoord(rawStory, targetCoord, { mode: 'scene_plan' });
+
     const form = formOf(story);
     const liveSeqs = Array.isArray(story.sequences)
         ? (story.sequences as Array<Record<string, unknown>>)
         : [];
     const liveSequence = liveSeqs[seqIdx] || currentSequence;
-    const liveSeqNum = Number(liveSequence.number || currentSeqNum || seqIdx + 1);
     const parentActNum = Number(
         liveSequence.parent_act || formActForSequence(form, liveSeqNum)
     );
@@ -102,7 +113,7 @@ export function buildSceneSharedContext({
         ? (story.secret_vault as Array<Record<string, unknown>>)
         : [];
     const unrevealedSecrets = allVault.filter((sec) => {
-        if (!sec || str(sec.status).toLowerCase() === 'revealed') return false;
+        if (!sec || isSecretRevealedBefore(sec, targetCoord, story as ContinuityStoryState)) return false;
         if (isHiddenThisBook(sec as Parameters<typeof isHiddenThisBook>[0], story as Partial<Story>)) {
             return true;
         }
@@ -296,7 +307,8 @@ ${pnr ? `  <point_of_no_return>${escapeXml(pnr)}</point_of_no_return>\n` : ''}${
         story,
         activeCastInSeq,
         unrevealedSecrets,
-        castNames
+        castNames,
+        targetCoord
     );
 
     const longformXml = formatLongformSceneDirectives(

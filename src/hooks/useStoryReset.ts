@@ -7,7 +7,11 @@
  */
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { syncCanonEmbeddings } from '@/services/rag';
+import {
+    clearSceneMemoryVectors,
+    getDefaultSceneVectorStore,
+    syncCanonEmbeddings
+} from '@/services/rag';
 import type { UnifiedStoryMemory } from '@/types';
 import {
     STORY_RESET_STAGES,
@@ -55,6 +59,8 @@ export interface UseStoryResetParams<TStory extends ResetStory = ResetStory> {
     prefetchCacheRef?: MutableRefObject<{ clear: () => void } | null>;
     setLoadedImages: Dispatch<SetStateAction<LoadedStoryImages>>;
     setFeedbackLedger: (ledger: Record<string, unknown>) => void;
+    setFailedReviewCritiques?: (critiques: string[]) => void;
+    bumpRagIndexRevision?: () => number;
 
     /** Outline selection and expansion state that may point at deleted acts, sequences or scenes. */
     setSelectedAct: (idx: number | null) => void;
@@ -162,9 +168,20 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
             params.setCollapsedActs({});
         }
         params.setFeedbackLedger({});
+        params.setFailedReviewCritiques?.([]);
+        params.bumpRagIndexRevision?.();
 
         const nextView = viewAfterStageReset(params.viewRef?.current || params.view, flags);
         if (nextView) params.setView(nextView);
+
+        // Clear per-story scene recall vectors so prior-run scenes never bleed back.
+        if (nextStory.id) {
+            try {
+                await clearSceneMemoryVectors(nextStory.id);
+            } catch (sceneVecErr) {
+                console.warn('[handleResetStoryStage] Scene vector store cleanup warning:', sceneVecErr);
+            }
+        }
 
         // Rebuild per-story vector memory from the canon that survived.
         const vectors = params.vectorStore?.current;
@@ -233,9 +250,17 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
                 const defaultStory = createDefaultStoryTemplate('story_default');
                 setStory(defaultStory as unknown as TStory);
                 params.setActiveStoryId('story_default');
+                params.setFailedReviewCritiques?.([]);
+                params.bumpRagIndexRevision?.();
                 FACTORY_RESET_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
                 await eraseAllStoredData(
-                    { storyStore, imageStore, audioStore, vectorStore: params.vectorStore?.current },
+                    {
+                        storyStore,
+                        imageStore,
+                        audioStore,
+                        vectorStore: params.vectorStore?.current,
+                        sceneVectorStore: getDefaultSceneVectorStore()
+                    },
                     defaultStory as unknown as Record<string, unknown>
                 );
                 params.setSelectedAct(null);

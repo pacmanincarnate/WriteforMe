@@ -11,12 +11,15 @@ import {
     type LegacyMigratableStory
 } from '@/domain/memory';
 import {
+    cleanCastBoardForRollback,
     cleanRelationshipsForRollback,
     cleanScenesForProseRollback,
+    cleanSequencesForRollback,
     isGeneratedCastMemberForStage,
     isPreservedPreWritingLoreItem,
     cleanPreservedCastMember,
     rebuildBaselineCharacterStates,
+    resetLongformStateForRollback,
     resetSecretVaultForRollback,
     restorePreservedLoreItem
 } from './rollbackPreservation';
@@ -64,13 +67,23 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
     const removedCharNames: string[] = [];
     const preservedCast: RollbackCastMember[] = [];
 
+    const hadWritingProgress = Boolean(
+        (sourceStory.prose && Object.keys(sourceStory.prose).length > 0) ||
+            (typeof sourceStory.story_so_far === 'string' && sourceStory.story_so_far.trim().length > 0) ||
+            (sourceStory.memory?.version === 1 &&
+                (sourceStory.memory.state_slots.some((s) => s.created_coord !== '0.0') ||
+                    sourceStory.memory.scene_handoffs.length > 0))
+    );
+
     (Array.isArray(sourceStory.cast) ? (sourceStory.cast as RollbackCastMember[]) : []).forEach(
         (char) => {
             if (isGeneratedCastMemberForStage(char, stage, sourceStory)) {
                 if (char?.id) removedCharIds.push(char.id);
                 if (char?.name) removedCharNames.push(char.name);
             } else {
-                preservedCast.push(cleanPreservedCastMember(char));
+                preservedCast.push(
+                    cleanPreservedCastMember(char, { sourceStory, hadWritingProgress })
+                );
             }
         }
     );
@@ -103,9 +116,7 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
 
     const nextSequences = clearSequences
         ? []
-        : Array.isArray(sourceStory.sequences)
-          ? sourceStory.sequences
-          : [];
+        : cleanSequencesForRollback(sourceStory.sequences, clearScenes);
 
     const baselineRanges = computePacingRanges(sourceStory.target_word_count || 80000, 0);
     const seqPacingRange = (baselineRanges.scenes_per_sequence || {}) as {
@@ -137,14 +148,45 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
     const nextUserEdited: Record<string, unknown> = { ...(sourceStory.user_edited || {}) };
     removedCharNames.forEach((name) => {
         if (!name) return;
+        const nameLower = name.toLowerCase();
         delete nextUserEdited[`cast.${name}`];
         Object.keys(nextUserEdited).forEach((k) => {
-            if (k.startsWith(`cast.${name}.`)) delete nextUserEdited[k];
+            const kLower = k.toLowerCase();
+            if (
+                k.startsWith(`cast.${name}.`) ||
+                kLower === `cast.${nameLower}` ||
+                kLower.startsWith(`cast:${nameLower}:`)
+            ) {
+                delete nextUserEdited[k];
+            }
+        });
+    });
+    removedCharIds.forEach((id) => {
+        if (!id) return;
+        const idLower = id.toLowerCase();
+        Object.keys(nextUserEdited).forEach((k) => {
+            if (k.toLowerCase().startsWith(`cast:${idLower}:`)) {
+                delete nextUserEdited[k];
+            }
         });
     });
 
+    const nextCastBoard = sourceStory.cast_board
+        ? cleanCastBoardForRollback(sourceStory.cast_board, removedCharIds, removedCharNames)
+        : undefined;
+    const nextBookends =
+        sourceStory.bookends !== undefined
+            ? clearActs
+                ? undefined
+                : clearSequences
+                  ? { ...sourceStory.bookends, spine: [] }
+                  : sourceStory.bookends
+            : undefined;
+    const resetLongform = resetLongformStateForRollback(sourceStory);
+
     const draftResetStory = {
         ...sourceStory,
+        ...resetLongform,
         cast: preservedCast,
         character_states: resetCharStates,
         lore: preservedLore,
@@ -158,6 +200,9 @@ export function buildRolledBackStoryState<TStory extends RollbackStoryState>(
         length_control: nextLengthControl,
         beats: {},
         prose: {},
+        ...(sourceStory.performance_sheets !== undefined ? { performance_sheets: {} } : {}),
+        ...(nextCastBoard !== undefined ? { cast_board: nextCastBoard } : {}),
+        ...(sourceStory.bookends !== undefined ? { bookends: nextBookends } : {}),
         story_so_far: '',
         story_memory: createEmptyStoryMemory(),
         memory: resetMemoryToBaseline(

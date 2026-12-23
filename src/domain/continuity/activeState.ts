@@ -14,6 +14,7 @@ import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     formatBudgetedPhysicalStateLines,
+    getStoryDayAtCoord,
     inferEmptyTransitionContinuity,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
@@ -22,6 +23,7 @@ import {
     type DeterministicPullResult,
     type LegacyMigratableStory
 } from '@/domain/memory';
+import { isSecretRevealedBefore } from './secretTimeline';
 import { compileEpistemicAsymmetryAndIrony, projectFocalizedSubgraph } from './epistemicGraph';
 import { queryRecentSceneMemory } from './sceneMemoryQuery';
 
@@ -170,9 +172,23 @@ export function compileActiveState(
         { proseMode, povMode, povName }
     );
 
+    const rawSceneNumStrForCoord = scene && scene.number ? String(scene.number).trim() : '';
+    const resolvedSceneCoord =
+        rawSceneNumStrForCoord && rawSceneNumStrForCoord.includes('.')
+            ? rawSceneNumStrForCoord
+            : formatSceneCoord(
+                  scopeOpts.sequence || 1,
+                  scopeOpts.scene ||
+                      (Number(rawSceneNumStrForCoord) > 0 ? Number(rawSceneNumStrForCoord) : 1)
+              );
+
     const includeRecentEvents = scopeOpts?.includeRecentEvents === true;
     const recentEvents = includeRecentEvents
-        ? queryRecentSceneMemory(storyState, { entityNames: charNames, limit: 4 })
+        ? queryRecentSceneMemory(storyState, {
+              entityNames: charNames,
+              limit: 4,
+              beforeCoord: resolvedSceneCoord
+          })
         : [];
     const recentEventChronologySnippet = includeRecentEvents
         ? `<recent_event_chronology>\n${
@@ -194,7 +210,7 @@ export function compileActiveState(
         ? storyState.secret_vault.filter(
               (sec) =>
                   sec &&
-                  sec.status !== 'revealed' &&
+                  !isSecretRevealedBefore(sec, resolvedSceneCoord, storyState) &&
                   Number(sec.reveal_anchor?.sequence_number || 7) > currentSeqNum
           )
         : [];
@@ -272,8 +288,9 @@ export function compileActiveState(
             !rawTransText && prevScene && inferEmptyTransitionContinuity(scene, prevScene)
                 ? { ...rawParsedTrans, isContinuous: true }
                 : rawParsedTrans;
+        const priorDay = getStoryDayAtCoord(memory, sceneCoord, storyState);
         const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
-            memory.world_clock?.story_day ?? 0,
+            priorDay,
             parsedTrans,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
@@ -298,7 +315,8 @@ export function compileActiveState(
             isContinuous: parsedTrans.isContinuous,
             timelineMode,
             prevCoord: derivedPrevCoord,
-            storyState
+            storyState,
+            strictBefore: true
         });
     })();
     const formattedPhysical = formatBudgetedPhysicalStateLines(memory, pull, {
@@ -328,7 +346,8 @@ export function compileActiveState(
             povCharId: povChar,
             partnerCharIds: partnerChars,
             sceneEntityIds: Array.from(connectedEntityNames),
-            sceneCoord
+            sceneCoord,
+            strictBefore: true
         });
 
         const compiledEpistemic = compileEpistemicAsymmetryAndIrony(

@@ -179,6 +179,8 @@ export function parseConceptFoundation(args: {
                         summary: decodeXmlEntities(extractTag(b, 'summary') || ''),
                         core_flaw: decodedFlaw,
                         core_desire: decodedDesire,
+                        initial_core_desire: decodedDesire,
+                        created_coord: '0.0',
                         vocal_cadence: isValidVoiceDesignProfile(cleanedCadence)
                             ? cleanedCadence
                             : synthesizeVoiceDesignProfile(
@@ -280,6 +282,8 @@ export function parseConceptFoundation(args: {
                 role: tpl.role,
                 core_flaw: tpl.flaw,
                 core_desire: tpl.desire,
+                initial_core_desire: tpl.desire,
+                created_coord: '0.0',
                 vocal_cadence: synthesized || tpl.cadence,
                 voice_seed: getDeterministicVoiceSeed({ name: charName }, null)
             });

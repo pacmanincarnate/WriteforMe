@@ -15,11 +15,19 @@ import type { EpistemicGraph, EpistemicProposition } from './epistemicGraphTypes
 export function selectActivePropositionsForPrompt(
     graph: EpistemicGraph,
     activeCast: Array<{ id?: string; name?: string }> = [],
-    options?: { limit?: number; includeRootLies?: boolean; excludeSecrets?: boolean }
+    options?: {
+        limit?: number;
+        includeRootLies?: boolean;
+        excludeSecrets?: boolean;
+        targetCoord?: string;
+        strictBefore?: boolean;
+    }
 ): EpistemicProposition[] {
     const limit = typeof options?.limit === 'number' ? options.limit : 20;
     const includeRootLies = options?.includeRootLies !== false;
     const excludeSecrets = Boolean(options?.excludeSecrets);
+    const targetCoord = options?.targetCoord;
+    const strictBefore = Boolean(options?.strictBefore);
 
     const activeCastIds = new Set<string>();
     (Array.isArray(activeCast) ? activeCast : []).forEach((c) => {
@@ -37,7 +45,19 @@ export function selectActivePropositionsForPrompt(
 
     const validProps = Object.values(graph?.propositions || {}).filter((p) => {
         if (!p) return false;
-        if (p.world_valid_to_scene !== null && p.world_valid_to_scene !== undefined) return false;
+        if (targetCoord) {
+            const fromCoord = p.world_valid_from_scene || '0.0';
+            const fromCmp = compareSceneCoordinates(fromCoord, targetCoord);
+            if (strictBefore ? (fromCoord !== '0.0' && fromCmp >= 0) : fromCmp > 0) {
+                return false;
+            }
+            if (p.world_valid_to_scene !== null && p.world_valid_to_scene !== undefined) {
+                const toCmp = compareSceneCoordinates(p.world_valid_to_scene, targetCoord);
+                if (strictBefore ? toCmp < 0 : toCmp <= 0) return false;
+            }
+        } else if (p.world_valid_to_scene !== null && p.world_valid_to_scene !== undefined) {
+            return false;
+        }
         if (excludeSecrets && Boolean(p.secret_id)) return false;
         return true;
     });

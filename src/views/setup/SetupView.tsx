@@ -306,16 +306,6 @@ export function SetupView({
                 onChange={(e) => setInputConcept(e.target.value)}
             />
 
-            <StoryIdeaPicker
-                writingMode={inputWritingMode}
-                contentPreset={inputContentPreset}
-                onPick={({ title, concept, authorNote }) => {
-                    setInputTitle(title);
-                    setInputConcept(concept);
-                    setInputAuthorNote(authorNote);
-                }}
-            />
-
             <textarea
                 className="w-full bg-surface border border-edge-strong rounded-xl p-4 h-24 mb-4 focus:ring-2 focus:ring-gold/40 focus:border-gold outline-none text-ink-900 shadow-2xs placeholder:text-ink-400 text-sm leading-relaxed"
                 placeholder="Author's Note (e.g. Focus heavily on atmospheric tension. Make the protagonist more sarcastic.)"
