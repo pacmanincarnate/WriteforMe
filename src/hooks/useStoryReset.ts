@@ -29,6 +29,7 @@ import {
     deleteStageResetImages,
     eraseAllStoredData,
     imageStore,
+    logStore,
     restorePointStore,
     storyStore
 } from '@/services/storage';
@@ -257,6 +258,7 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
                     {
                         storyStore,
                         imageStore,
+                        logStore,
                         audioStore,
                         vectorStore: params.vectorStore?.current,
                         sceneVectorStore: getDefaultSceneVectorStore()

@@ -21,6 +21,10 @@ function createApiHandler(vault) {
         saveStoryRecord,
         softDeleteStoryRecord,
         clearAllStoryRecordsWithBackup,
+        readLogRecord,
+        saveLogRecord,
+        deleteLogRecord,
+        clearAllLogRecords,
         readSettingsRecord,
         saveSettingsRecord,
         getAudioPaths
@@ -105,6 +109,38 @@ function createApiHandler(vault) {
             const cleared = clearAllStoryRecordsWithBackup();
             sendJson(res, 200, { ok: true, cleared });
             return;
+        }
+
+        // /api/storage/logs...
+        if (segments[2] === 'logs') {
+            if (method === 'DELETE' && segments.length === 3) {
+                const cleared = clearAllLogRecords();
+                sendJson(res, 200, { ok: true, cleared });
+                return;
+            }
+            if (segments.length === 4) {
+                const storyId = segments[3];
+                if (method === 'GET') {
+                    const record = readLogRecord(storyId);
+                    if (!record) {
+                        sendJson(res, 404, { error: 'Not found' });
+                        return;
+                    }
+                    sendJson(res, 200, { record });
+                    return;
+                }
+                if (method === 'POST') {
+                    const body = await readJsonBody(req);
+                    const result = saveLogRecord(storyId, body);
+                    sendJson(res, 200, result);
+                    return;
+                }
+                if (method === 'DELETE') {
+                    deleteLogRecord(storyId);
+                    sendJson(res, 200, { ok: true, id: storyId });
+                    return;
+                }
+            }
         }
 
         // /api/storage/images...

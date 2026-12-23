@@ -17,6 +17,7 @@ import {
     type ContentPreset
 } from '@/domain/story';
 import { logStore, storyFormById, storyStore } from '@/services/storage';
+import { usePipelineStore } from '@/stores';
 import type { UnifiedStoryMemory } from '@/types';
 import {
     asArray,
@@ -76,9 +77,9 @@ export async function activateCreatedStory(
     ctx.setSelectedAct?.(null);
     ctx.setSelectedSequence?.(null);
     ctx.setSelectedScene?.(null);
-    ctx.setPromptLog?.([]);
     const logHydratedRef = ctx.getIsLogHydratedRef?.();
-    if (logHydratedRef) logHydratedRef.current = true;
+    if (logHydratedRef) logHydratedRef.current = false;
+    usePipelineStore.getState().hydratePromptLog(newStoryId, []);
     ctx.setWorldPrimer(null);
 
     const snapshotsMap = ctx.getStorySnapshotsByIdMap?.();
@@ -334,10 +335,10 @@ export async function resolveInitBaseline(
         ctx.setStory(baselineStory);
         const hydratedRef = ctx.getHasHydratedStoryRef?.();
         if (hydratedRef) hydratedRef.current = true;
-        ctx.setActiveStoryId?.(newStoryId);
-        ctx.setPromptLog?.([]);
         const logHydratedRef = ctx.getIsLogHydratedRef?.();
-        if (logHydratedRef) logHydratedRef.current = true;
+        if (logHydratedRef) logHydratedRef.current = false;
+        usePipelineStore.getState().hydratePromptLog(newStoryId, []);
+        ctx.setActiveStoryId?.(newStoryId);
         if (!isAutopilot || !ctx.isAutopilotProtectedView?.()) ctx.setView?.('dashboard');
         ctx.refreshLibrary?.().catch(() => {});
     }

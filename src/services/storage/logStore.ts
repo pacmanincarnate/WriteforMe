@@ -1,11 +1,13 @@
 /**
  * @module services/storage/logStore
- * IndexedDB store for per-story verbose pipeline logs with quota-aware compaction.
+ * Hybrid Disk-Vault + IndexedDB store for per-story verbose pipeline logs with
+ * quota-aware compaction and automatic cleanup on story deletion.
  */
 
 import { IDB_DATABASES, STORAGE_KEYS } from '@/config';
 import { ResilientIdbStore, isQuotaExceededIdbError } from './idbBase';
 import { studioCacheStore } from './studioCacheStore';
+import { probeLocalVaultAvailability } from './vaultDetector';
 
 const LOG_DB = IDB_DATABASES.log;
 const LOGS_STORE = LOG_DB.stores.logs;
@@ -14,6 +16,16 @@ interface LogRecord {
     id: string;
     logs: unknown[];
     timestamp: number;
+}
+
+interface DiskLogFetchResult {
+    ok: boolean;
+    status: number;
+    data: {
+        record?: LogRecord;
+        ok?: boolean;
+        cleared?: number;
+    } | null;
 }
 
 /** IndexedDB store for verbose generation logs keyed by story ID. */
@@ -49,10 +61,61 @@ export class LogStore extends ResilientIdbStore {
         });
     }
 
-    async saveLogs(storyId: string, logsArray: unknown[]): Promise<void> {
+    private async _fetchDiskJson(
+        pathSuffix: string,
+        options: RequestInit = {}
+    ): Promise<DiskLogFetchResult | null> {
+        if (!(await probeLocalVaultAvailability())) return null;
+        try {
+            const res = await fetch(`/api/storage${pathSuffix}`, options);
+            let data: DiskLogFetchResult['data'] = null;
+            try {
+                data = (await res.json()) as DiskLogFetchResult['data'];
+            } catch {
+                data = null;
+            }
+            return { ok: res.ok, status: res.status, data };
+        } catch {
+            return null;
+        }
+    }
+
+    private async _saveLogsToDisk(
+        storyId: string,
+        logsArray: unknown[],
+        timestamp: number
+    ): Promise<boolean> {
+        const res = await this._fetchDiskJson(`/logs/${encodeURIComponent(storyId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ logs: logsArray, timestamp })
+        });
+        return Boolean(res && res.ok);
+    }
+
+    private async _loadRecordFromIdb(storyId: string): Promise<LogRecord | null> {
+        return this.runTransaction<LogRecord | null>(
+            LOGS_STORE,
+            'readonly',
+            (tx, _db, resolve, reject) => {
+                const request = tx.objectStore(LOGS_STORE).get(storyId);
+                request.onsuccess = () => {
+                    const result = request.result as LogRecord | undefined;
+                    resolve(result && Array.isArray(result.logs) ? result : null);
+                };
+                request.onerror = () => reject(request.error);
+            }
+        );
+    }
+
+    private async _putLogsToIdb(
+        storyId: string,
+        logsArray: unknown[],
+        timestamp: number
+    ): Promise<void> {
         const writeOnce = (payload: unknown[]): Promise<void> =>
             this.runTransaction<void>(LOGS_STORE, 'readwrite', (tx, _db, resolve) => {
-                tx.objectStore(LOGS_STORE).put({ id: storyId, logs: payload, timestamp: Date.now() });
+                tx.objectStore(LOGS_STORE).put({ id: storyId, logs: payload, timestamp });
                 tx.oncomplete = () => resolve();
             });
         try {
@@ -76,7 +139,7 @@ export class LogStore extends ResilientIdbStore {
                     if (!this._quotaWarned) {
                         this._quotaWarned = true;
                         console.warn(
-                            '[LogStore] Browser IndexedDB quota is full; skipping log persistence for this session to protect story and audio data.'
+                            '[LogStore] Browser IndexedDB quota is full; skipping IndexedDB log persistence for this session to protect story and audio data.'
                         );
                     }
                     return;
@@ -86,26 +149,73 @@ export class LogStore extends ResilientIdbStore {
         }
     }
 
+    async saveLogs(storyId: string, logsArray: unknown[]): Promise<void> {
+        const timestamp = Date.now();
+        const diskPromise = this._saveLogsToDisk(storyId, logsArray, timestamp).catch((err) => {
+            console.warn('[LogStore] Local Disk Vault save failed:', err);
+            return false;
+        });
+        await Promise.all([this._putLogsToIdb(storyId, logsArray, timestamp), diskPromise]);
+    }
+
     async loadLogs(storyId: string): Promise<unknown[]> {
-        return this.runTransaction<unknown[]>(
-            LOGS_STORE,
-            'readonly',
-            (tx, _db, resolve, reject) => {
-                const request = tx.objectStore(LOGS_STORE).get(storyId);
-                request.onsuccess = () => {
-                    const result = request.result as LogRecord | undefined;
-                    resolve(result ? result.logs : []);
-                };
-                request.onerror = () => reject(request.error);
+        const [diskRes, idbRecord] = await Promise.all([
+            this._fetchDiskJson(`/logs/${encodeURIComponent(storyId)}`).catch(() => null),
+            this._loadRecordFromIdb(storyId).catch(() => null)
+        ]);
+
+        const diskRecord =
+            diskRes && diskRes.ok && diskRes.data?.record && Array.isArray(diskRes.data.record.logs)
+                ? diskRes.data.record
+                : null;
+
+        if (diskRecord && idbRecord) {
+            const idbHasMoreThanEmptyDisk = idbRecord.logs.length > 0 && diskRecord.logs.length === 0;
+            const idbIsNewer =
+                idbRecord.logs.length > 0 &&
+                (idbRecord.timestamp || 0) > (diskRecord.timestamp || 0);
+            if (idbHasMoreThanEmptyDisk || idbIsNewer) {
+                this._saveLogsToDisk(storyId, idbRecord.logs, idbRecord.timestamp || Date.now()).catch(() => {});
+                return idbRecord.logs;
             }
-        );
+            return diskRecord.logs;
+        }
+
+        if (diskRecord) {
+            // Backfill IndexedDB cache in the background for offline resilience.
+            this._putLogsToIdb(storyId, diskRecord.logs, diskRecord.timestamp || Date.now()).catch(() => {});
+            return diskRecord.logs;
+        }
+
+        if (idbRecord) {
+            // Opportunistically migrate existing IndexedDB-only logs into the Local Disk Vault.
+            if (idbRecord.logs.length > 0) {
+                this._saveLogsToDisk(storyId, idbRecord.logs, idbRecord.timestamp || Date.now()).catch(() => {});
+            }
+            return idbRecord.logs;
+        }
+
+        return [];
     }
 
     async clearLogs(storyId: string): Promise<void> {
-        return this.runTransaction<void>(LOGS_STORE, 'readwrite', (tx, _db, resolve) => {
+        const idbClear = this.runTransaction<void>(LOGS_STORE, 'readwrite', (tx, _db, resolve) => {
             tx.objectStore(LOGS_STORE).delete(storyId);
             tx.oncomplete = () => resolve();
         });
+        const diskClear = this._fetchDiskJson(`/logs/${encodeURIComponent(storyId)}`, {
+            method: 'DELETE'
+        }).catch(() => null);
+        await Promise.all([idbClear, diskClear]);
+    }
+
+    async clear(): Promise<void> {
+        const idbClear = this.runTransaction<void>(LOGS_STORE, 'readwrite', (tx, _db, resolve) => {
+            tx.objectStore(LOGS_STORE).clear();
+            tx.oncomplete = () => resolve();
+        });
+        const diskClear = this._fetchDiskJson('/logs', { method: 'DELETE' }).catch(() => null);
+        await Promise.all([idbClear, diskClear]);
     }
 }
 

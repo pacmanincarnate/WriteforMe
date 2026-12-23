@@ -31,6 +31,7 @@ interface Clearable {
 export interface EraseAllStores {
     storyStore: Clearable & { saveStory(id: string, data: Record<string, unknown>): Promise<unknown> };
     imageStore: Clearable;
+    logStore?: Clearable | null;
     audioStore?: Clearable | null;
     vectorStore?: Clearable | null;
     sceneVectorStore?: Clearable | null;
@@ -63,6 +64,11 @@ export async function eraseAllStoredData(
         await stores.imageStore.clear();
     } catch (err) {
         console.warn('Failed to clear IndexedDB images:', err);
+    }
+    try {
+        if (stores.logStore) await stores.logStore.clear();
+    } catch (err) {
+        console.warn('Failed to clear story log store:', err);
     }
     try {
         if (stores.audioStore) await stores.audioStore.clear();

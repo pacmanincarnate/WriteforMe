@@ -81,7 +81,9 @@ export function useShellDomain(params: UseShellDomainParams) {
     const setSelectedScene = useUiStore(s => s.setSelectedScene);
 
     const promptLog = usePipelineStore(s => s.promptLog);
+    const promptLogStoryId = usePipelineStore(s => s.promptLogStoryId);
     const setPromptLog = usePipelineStore(s => s.setPromptLog);
+    const hydratePromptLog = usePipelineStore(s => s.hydratePromptLog);
     const currentPipelineStep = usePipelineStore(s => s.currentPipelineStep);
     const setCurrentPipelineStep = usePipelineStore(s => s.setCurrentPipelineStep);
     const logPipelineDelay = usePipelineStore(s => s.logPipelineDelay);
@@ -198,7 +200,7 @@ export function useShellDomain(params: UseShellDomainParams) {
         let isMounted = true;
         const loadLogs = async () => {
             if (!activeStoryId) {
-                setPromptLog([]);
+                hydratePromptLog(null, []);
                 isLogHydrated.current = true;
                 return;
             }
@@ -230,14 +232,15 @@ export function useShellDomain(params: UseShellDomainParams) {
                     }
                 }
 
-                setPromptLog(prev => {
-                    if (!savedLogs || savedLogs.length === 0) {
-                        return prev || [];
-                    }
-                    const existingIds = new Set(savedLogs.map(l => l.id));
-                    const inFlight = (prev || []).filter(l => l && l.id && !existingIds.has(l.id));
-                    return [...inFlight, ...savedLogs].slice(0, PROMPT_LOG_CAP);
-                });
+                const nextSaved = Array.isArray(savedLogs) ? savedLogs : [];
+                const currentState = usePipelineStore.getState();
+                if (currentState.promptLogStoryId === targetId && currentState.promptLog.length > 0) {
+                    const existingIds = new Set(nextSaved.map(l => l.id));
+                    const inFlight = currentState.promptLog.filter(l => l && l.id && !existingIds.has(l.id));
+                    hydratePromptLog(targetId, [...inFlight, ...nextSaved].slice(0, PROMPT_LOG_CAP));
+                } else {
+                    hydratePromptLog(targetId, nextSaved.slice(0, PROMPT_LOG_CAP));
+                }
                 isLogHydrated.current = true;
             } catch (e) {
                 console.error("Failed to load logs:", e);
@@ -250,10 +253,10 @@ export function useShellDomain(params: UseShellDomainParams) {
     }, [activeStoryId]);
 
     useEffect(() => {
-        if (activeStoryId && isLogHydrated.current) {
+        if (activeStoryId && isLogHydrated.current && promptLogStoryId === activeStoryId) {
             logStore.saveLogs(activeStoryId, promptLog).catch(e => console.error("Failed to save logs:", e));
         }
-    }, [promptLog, activeStoryId]);
+    }, [promptLog, promptLogStoryId, activeStoryId]);
 
     // Pipeline view UI state (Phase 7).
     const pipelineView = usePipelineViewState();
