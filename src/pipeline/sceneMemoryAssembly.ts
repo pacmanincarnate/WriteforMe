@@ -11,6 +11,7 @@ import {
     collectBlueprintTextBlob,
     computeEffectiveStoryDay,
     extractSceneTransitionText,
+    getStoryDayAtCoord,
     inferEmptyTransitionContinuity,
     isStatusQuoTopic,
     migrateLegacyStoryToUnifiedMemory,
@@ -106,13 +107,17 @@ export async function assembleSceneMemoryContext(args: {
             (previousScene ? inferEmptyTransitionContinuity(scene, previousScene) : false))
             ? { ...parsedTransition, isContinuous: true }
             : parsedTransition;
+    const priorStoryDay = getStoryDayAtCoord(memory, targetCoord, story as never);
     const { effectiveStoryDay: computedStoryDay, timelineMode } = computeEffectiveStoryDay(
-        memory.world_clock?.story_day ?? 0,
+        priorStoryDay,
         transition,
         scene.timeline_mode
     );
     const clockCheck = validateTransitionClock({
-        prevClock: memory.world_clock,
+        prevClock: {
+            ...(memory.world_clock || { story_day: 0, last_coord: '0.0' }),
+            story_day: priorStoryDay
+        },
         nextDay: computedStoryDay,
         transitionText: rawTransitionText,
         settingText: asString(scene.setting || scene.location),
@@ -132,7 +137,8 @@ export async function assembleSceneMemoryContext(args: {
         timelineMode,
         prevCoord,
         storyState: story as never,
-        sceneTextBlob: collectBlueprintTextBlob(scene)
+        sceneTextBlob: collectBlueprintTextBlob(scene),
+        strictBefore: true
     });
 
     const embedder = ctx.getEmbeddingService?.() ?? null;
@@ -160,6 +166,7 @@ export async function assembleSceneMemoryContext(args: {
                   embedder,
                   vectorStore,
                   targetCoord,
+                  strictBefore: true,
                   storyState: story as never,
                   excludeIds: pull.seenCanonIds
               })
@@ -188,6 +195,7 @@ export async function assembleSceneMemoryContext(args: {
                 embedder,
                 vectorStore,
                 targetCoord,
+                strictBefore: true,
                 storyState: story as never,
                 excludeIds: seenAfterExplicit
             });
@@ -225,6 +233,7 @@ export async function assembleSceneMemoryContext(args: {
                   embedder,
                   vectorStore,
                   targetCoord,
+                  strictBefore: true,
                   storyState: story as never,
                   excludeIds: afterStage3Seen,
                   demoteStatusQuo: true
@@ -241,7 +250,7 @@ export async function assembleSceneMemoryContext(args: {
         fallbackSweepHits
     });
 
-    const unrevealed = unrevealedSecretsAt(story as never, seqNum);
+    const unrevealed = unrevealedSecretsAt(story as never, seqNum, targetCoord);
     return {
         storyStateMemoryBlock: scrubWithSecrets(packet.storyStateBlock, unrevealed, castNames),
         relevantLoreContent: scrubWithSecrets(packet.relevantLoreBlock, unrevealed, castNames),
@@ -261,6 +270,7 @@ export async function retrievePlannerCanon(
     query: string,
     options: {
         targetCoord?: string;
+        strictBefore?: boolean;
         limit?: number;
         excludeGlobalStatusQuo?: boolean;
         extraFallbackEntries?: CanonEntry[];
@@ -294,6 +304,7 @@ export async function retrievePlannerCanon(
         embedder,
         vectorStore,
         targetCoord: options.targetCoord,
+        strictBefore: options.strictBefore,
         storyState: story as never,
         limit: options.limit ?? 6,
         excludeGlobalStatusQuo: options.excludeGlobalStatusQuo
@@ -305,7 +316,8 @@ export async function searchCanonForTool(
     ctx: PipelineRuntimeContext,
     story: PipelineStory | Record<string, unknown>,
     query: string,
-    maxResults = 4
+    maxResults = 4,
+    options: { targetCoord?: string; strictBefore?: boolean } = {}
 ): Promise<Array<{ topic: string; detail: string; authority: string }>> {
     const memory = getStoryMemoryForRead(story);
     const storyId = asString((story as { id?: unknown }).id);
@@ -316,6 +328,8 @@ export async function searchCanonForTool(
         entityMap: memory.entities,
         embedder: ctx.getEmbeddingService?.() ?? null,
         vectorStore: ctx.getVectorStore?.() ?? null,
+        targetCoord: options.targetCoord,
+        strictBefore: options.strictBefore,
         storyState: story as never,
         minDenseScore: 0.55,
         minBm25Score: 1.0,

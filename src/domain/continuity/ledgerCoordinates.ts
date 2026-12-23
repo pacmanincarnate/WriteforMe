@@ -165,13 +165,16 @@ export function compareSceneCoordinates(
 export function isBeliefActiveAt(
     edge: BeliefEdgeLike | null | undefined,
     targetCoord: unknown,
-    storyState: ContinuityStoryState = {}
+    storyState: ContinuityStoryState = {},
+    strictBefore = false
 ): boolean {
     if (!edge || edge.archived) return false;
     const acq = edge.acquired_at_scene || '0.0';
-    if (compareSceneCoordinates(acq, targetCoord, storyState) > 0) return false;
+    const acqCmp = compareSceneCoordinates(acq, targetCoord, storyState);
+    if (strictBefore ? (acq !== '0.0' && acqCmp >= 0) : acqCmp > 0) return false;
     if (edge.invalidated_at_scene !== null && edge.invalidated_at_scene !== undefined) {
-        if (compareSceneCoordinates(edge.invalidated_at_scene, targetCoord, storyState) <= 0) {
+        const invCmp = compareSceneCoordinates(edge.invalidated_at_scene, targetCoord, storyState);
+        if (strictBefore ? invCmp < 0 : invCmp <= 0) {
             return false;
         }
     }

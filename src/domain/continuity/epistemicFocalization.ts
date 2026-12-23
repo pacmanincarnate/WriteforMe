@@ -31,12 +31,14 @@ export function projectFocalizedSubgraph(
         povCharId = '',
         partnerCharIds = [],
         sceneEntityIds = [],
-        sceneCoord = '1.1'
+        sceneCoord = '1.1',
+        strictBefore = false
     }: {
         povCharId?: string;
         partnerCharIds?: string[];
         sceneEntityIds?: string[];
         sceneCoord?: string;
+        strictBefore?: boolean;
     } = {}
 ): FocalizedSubgraphProjection {
     const graph = ensureEpistemicGraph(storyState);
@@ -54,14 +56,16 @@ export function projectFocalizedSubgraph(
 
     const relevantProps: EpistemicProposition[] = [];
     Object.values(propositions).forEach((p) => {
-        if (compareSceneCoordinates(p.world_valid_from_scene || '0.0', sceneCoord, storyState) > 0) {
+        const fromCoord = p.world_valid_from_scene || '0.0';
+        const fromCmp = compareSceneCoordinates(fromCoord, sceneCoord, storyState);
+        if (strictBefore ? (fromCoord !== '0.0' && fromCmp >= 0) : fromCmp > 0) {
             return;
         }
-        if (
-            p.world_valid_to_scene &&
-            compareSceneCoordinates(p.world_valid_to_scene, sceneCoord, storyState) <= 0
-        ) {
-            return;
+        if (p.world_valid_to_scene) {
+            const toCmp = compareSceneCoordinates(p.world_valid_to_scene, sceneCoord, storyState);
+            if (strictBefore ? toCmp < 0 : toCmp <= 0) {
+                return;
+            }
         }
 
         const isEntityMatch =
@@ -81,7 +85,7 @@ export function projectFocalizedSubgraph(
     const readerBeliefs: Record<string, EpistemicBeliefEdge> = {};
 
     holds.forEach((edge) => {
-        if (!isBeliefActiveAt(edge, sceneCoord, storyState)) return;
+        if (!isBeliefActiveAt(edge, sceneCoord, storyState, strictBefore)) return;
         const pId = edge.proposition_id;
 
         if (edge.holder_id === cleanPov) {
@@ -96,7 +100,7 @@ export function projectFocalizedSubgraph(
 
     const secondOrderMap: Record<string, EpistemicSecondOrderEdge> = {};
     secondOrder.forEach((so) => {
-        if (!isBeliefActiveAt(so, sceneCoord, storyState)) return;
+        if (!isBeliefActiveAt(so, sceneCoord, storyState, strictBefore)) return;
         if (so.observer_id === cleanPov || cleanPartners.includes(so.observer_id)) {
             const key = `${so.observer_id}->${so.target_agent_id}:${so.proposition_id}`;
             secondOrderMap[key] = so;
@@ -332,7 +336,9 @@ export function compileEpistemicAsymmetryAndIrony(
         }
 
         if (item.tensionVector === 'DECEPTION_WITHHOLDING') {
-            const seededScenes = Array.isArray(p.tell_seeded_scenes) ? p.tell_seeded_scenes : [];
+            const seededScenes = (Array.isArray(p.tell_seeded_scenes) ? p.tell_seeded_scenes : []).filter(
+                (sc) => compareSceneCoordinates(sc, sceneCoord, storyState) < 0
+            );
             const alreadyUsedRecently = seededScenes.slice(-2).includes(sceneCoord);
 
             if (!alreadyUsedRecently && p.benign_behavioral_tell) {
@@ -348,8 +354,6 @@ export function compileEpistemicAsymmetryAndIrony(
                         : `- OBSERVABLE SURFACE BEHAVIOR: When interaction touches on this subject, portray ${partnerDisplayName} exhibiting concrete outward behavior: "${cleanTell}." Anchor ${povDisplayName}'s immediate interpretation in the everyday explanation: "${cleanCover}."`
                 );
                 if (p.secret_id) handledSecretIds.add(p.secret_id);
-                if (!p.tell_seeded_scenes) p.tell_seeded_scenes = [];
-                p.tell_seeded_scenes.push(sceneCoord);
             }
         } else if (item.tensionVector === 'DRAMATIC_IRONY') {
             directiveLines.push(

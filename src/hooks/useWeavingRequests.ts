@@ -9,8 +9,10 @@
 
 import { storyFor } from '@/compat/shellBoundary';
 import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
+import { rollbackStoryFromCoord } from '@/domain/lifecycle';
 import { formOf, normalizeSequences, storySequenceCount } from '@/domain/story';
-import { storyStore } from '@/services/storage';
+import { deleteSceneMemoryVectorsFromCoord } from '@/services/rag';
+import { restorePointStore, storyStore } from '@/services/storage';
 import type { UseOrchestrationDomainResult } from './useOrchestrationDomain';
 import type { UsePipelineDomainResult } from './usePipelineDomain';
 import type { UseShellDomainResult } from './useShellDomain';
@@ -80,10 +82,61 @@ export function useWeavingRequests(params: UseWeavingRequestsParams) {
 
     const requestSceneWeaving = (seqIdx?: unknown) => {
         const sIdx = typeof seqIdx === 'number' ? seqIdx : (selectedSequence !== null ? selectedSequence : 0);
-        if ((story.scenes?.[`${sIdx}`]?.length ?? 0) > 0) {
+        const currentStory = storyRef.current || story;
+        const seqNum = Number(currentStory.sequences?.[sIdx]?.number || sIdx + 1) || sIdx + 1;
+        const hasLaterContent =
+            Object.entries(currentStory.scenes || {}).some(([k, list]) => {
+                const idx = parseInt(k, 10);
+                return Number.isFinite(idx) && idx > sIdx && Array.isArray(list) && list.length > 0;
+            }) ||
+            Object.keys(currentStory.prose || {}).some((k) => {
+                const m = /^(\d+)(?:-0)?-\d+$/.exec(k);
+                return Boolean(m && parseInt(m[1], 10) > sIdx);
+            });
+
+        if ((currentStory.scenes?.[`${sIdx}`]?.length ?? 0) > 0) {
+            if (hasLaterContent) {
+                requestConfirm({
+                    title: `Re-weave Sequence ${seqNum}?`,
+                    message: `Sequence ${seqNum} and later sequences already have scenes or prose.\n\n• Re-weave Sequence ${seqNum} Only: steps back to the end of Sequence ${Math.max(0, seqNum - 1)} to rebuild Sequence ${seqNum} in place while keeping later sequences.\n• Rewind From Sequence ${seqNum} Onward: deletes Sequence ${seqNum} and all later scenes/prose/memory so Autopilot can regenerate forward from here.`,
+                    confirmLabel: `Re-weave Sequence ${seqNum} Only`,
+                    secondaryLabel: `Rewind From Sequence ${seqNum} Onward`,
+                    danger: true,
+                    onConfirm: () => generateScenes(sIdx),
+                    onSecondary: async () => {
+                        const live = storyRef.current || story;
+                        const cutoffCoord = `${seqNum}.1`;
+                        if (live.id) {
+                            await restorePointStore.add(
+                                live.id,
+                                live as Record<string, unknown>,
+                                'before',
+                                `Before rewinding story from Sequence ${seqNum}`
+                            );
+                        }
+                        const rewound = rollbackStoryFromCoord(
+                            live as unknown as Record<string, unknown>,
+                            cutoffCoord,
+                            { includeScenesFromCoord: true }
+                        ) as typeof live;
+                        storyRef.current = rewound;
+                        setStory(rewound);
+                        if (rewound.id) {
+                            await deleteSceneMemoryVectorsFromCoord(rewound.id, cutoffCoord).catch(() => {});
+                            await storyStore
+                                .saveStory(rewound.id, rewound as Record<string, unknown>, {
+                                    allowRegression: true
+                                })
+                                .catch((err) => console.warn('Failed saving rewound story:', err));
+                        }
+                        generateScenes(sIdx, rewound);
+                    }
+                });
+                return;
+            }
             requestConfirm({
-                title: `Rerun Scene Weaver for Sequence ${sIdx + 1}?`,
-                message: `Rerunning the Scene Weaver will overwrite ALL existing scenes, beats, and drafted prose for Sequence ${sIdx + 1}. This cannot be undone.`,
+                title: `Rerun Scene Weaver for Sequence ${seqNum}?`,
+                message: `Rerunning the Scene Weaver will overwrite ALL existing scenes, beats, and drafted prose for Sequence ${seqNum}. This cannot be undone.`,
                 confirmLabel: "Rerun Weaver",
                 danger: true,
                 onConfirm: () => generateScenes(sIdx)

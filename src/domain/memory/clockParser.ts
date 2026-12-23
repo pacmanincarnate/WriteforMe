@@ -126,8 +126,27 @@ export function getStoryDayAtCoord(
             }
         }
     }
+    const clockDay = Number.isFinite(memory.world_clock?.story_day)
+        ? memory.world_clock.story_day
+        : 0;
+    const clockCoord = memory.world_clock?.last_coord || '0.0';
+    if (
+        clockCoord === '0.0' ||
+        compareSceneCoordinates(clockCoord, targetCoord, storyState) < 0
+    ) {
+        return bestDay !== null ? Math.max(bestDay, clockDay) : clockDay;
+    }
     if (bestDay !== null) return bestDay;
-    return Number.isFinite(memory.world_clock?.story_day) ? memory.world_clock.story_day : 0;
+    const hasLaterTimelineRecords =
+        memory.scene_handoffs.some(
+            (h) => compareSceneCoordinates(h.coord, targetCoord, storyState) >= 0
+        ) ||
+        memory.state_slots.some(
+            (s) =>
+                s.created_coord !== '0.0' &&
+                compareSceneCoordinates(s.created_coord, targetCoord, storyState) >= 0
+        );
+    return hasLaterTimelineRecords ? 0 : clockDay;
 }
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;

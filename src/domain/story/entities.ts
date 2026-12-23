@@ -7,6 +7,7 @@
 import { isCollectiveOrBackgroundName, stripCharacterStageDirections } from './characterNameSanitizer';
 import type { CastMember, Story } from '@/types';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { isSecretRevealedBefore } from '@/domain/continuity/secretTimeline';
 import { decodeXmlEntities, extractTag, safeEscapeRegex } from '@/utils';
 
 export interface CharacterBrief {
@@ -218,7 +219,8 @@ export function resolveCharacter(
  */
 export function ensureCharacter(
     identifier: unknown,
-    cast: CastMember[] = []
+    cast: CastMember[] = [],
+    createdCoord?: string
 ): CastMember | null {
     if (!identifier) return null;
     const resolved = resolveCharacter(identifier, cast);
@@ -243,8 +245,10 @@ export function ensureCharacter(
         role: 'Supporting Character',
         core_flaw: 'Unspecified flaw',
         core_desire: 'Unspecified desire',
+        initial_core_desire: 'Unspecified desire',
         vocal_cadence: 'Standard',
-        spawned_dynamically: true
+        spawned_dynamically: true,
+        ...(createdCoord ? { created_coord: createdCoord } : {})
     };
     if (Array.isArray(cast)) {
         cast.push(newChar);
@@ -284,17 +288,12 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
     currentSeqNum = 1
 ): T {
     void _currentActNum;
-    if (!story || !Array.isArray(story.secret_vault) || story.secret_vault.length === 0) {
-        return story;
-    }
-
+    if (!story || !Array.isArray(story.secret_vault) || story.secret_vault.length === 0) return story;
+    const targetCoord = `${Number(currentSeqNum) || 1}.1`;
     const unrevealedSecrets = story.secret_vault.filter(
-        (sec) => sec.status !== 'revealed' && Number(sec.reveal_anchor?.sequence_number || 7) > Number(currentSeqNum)
+        (sec) => !isSecretRevealedBefore(sec, targetCoord, story as never) && Number(sec.reveal_anchor?.sequence_number || 7) > Number(currentSeqNum)
     );
-
-    if (unrevealedSecrets.length === 0) {
-        return story;
-    }
+    if (unrevealedSecrets.length === 0) return story;
 
     const sanitizedCast = (story.cast || []).map((ch) => {
         const cloned: CastMember = { ...ch, details: { ...(ch.details || {}) } };

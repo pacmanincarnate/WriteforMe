@@ -251,7 +251,11 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         char.voice_sample = spokenSample(interviewText);
         const parsedYearning = extractTag(interviewOutput, 'core_yearning');
         if (parsedYearning && parsedYearning.trim()) {
-            char.core_desire = decodeXmlEntities(parsedYearning.trim());
+            const decodedYearning = decodeXmlEntities(parsedYearning.trim());
+            char.core_desire = decodedYearning;
+            char.initial_core_desire = decodedYearning;
+        } else if (char.initial_core_desire === undefined && typeof char.core_desire === 'string') {
+            char.initial_core_desire = char.core_desire;
         }
         const parsedCanonicalFacts = decodeXmlEntities(
             extractTag(interviewOutput, 'canonical_facts') || ''

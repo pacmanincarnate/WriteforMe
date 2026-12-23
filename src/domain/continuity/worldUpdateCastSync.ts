@@ -15,12 +15,31 @@ import {
     isCastFieldLocked,
     upsertCastTimelineEntry
 } from '@/domain/cast';
+import { compareSceneCoordinates } from './ledgerCoordinates';
 import { findCastMember } from './entityIds';
 import type {
     CastUpdateDelta,
     NewCharacterDelta,
     WorldUpdateStoryState
 } from './worldUpdateTypes';
+
+function upsertDesireEntry(
+    existingEntries: Array<{ coord: string; text: string; source?: 'user' | 'init' | 'archivist' }> | undefined,
+    sceneCoord: string,
+    text: string
+): Array<{ coord: string; text: string; source?: 'user' | 'init' | 'archivist' }> {
+    const clean = text.trim();
+    const list = Array.isArray(existingEntries) ? [...existingEntries] : [];
+    const idx = list.findIndex((e) => e && e.coord === sceneCoord);
+    const nextEntry = { coord: sceneCoord, text: clean, source: 'archivist' as const };
+    if (idx !== -1) {
+        list[idx] = nextEntry;
+    } else {
+        list.push(nextEntry);
+    }
+    list.sort((a, b) => compareSceneCoordinates(a.coord, b.coord));
+    return list;
+}
 
 export function syncWorldUpdateCast<TStory extends WorldUpdateStoryState>(
     baseStory: TStory,
@@ -66,7 +85,23 @@ if (updates.cast_updates) {
                     baseStory.user_edited?.[`cast.${char.name}.goals`]
             );
             if (up.update_goals && !isGoalsUserEdited) {
-                (char as Record<string, unknown>).core_desire = up.update_goals;
+                const charRec = char as Record<string, unknown>;
+                if (
+                    charRec.initial_core_desire === undefined &&
+                    typeof charRec.core_desire === 'string' &&
+                    (!Array.isArray(char.details.desire_entries) ||
+                        char.details.desire_entries.length === 0)
+                ) {
+                    charRec.initial_core_desire = charRec.core_desire;
+                }
+                const nextDesireEntries = upsertDesireEntry(
+                    char.details.desire_entries,
+                    sceneCoord,
+                    up.update_goals
+                );
+                char.details.desire_entries = nextDesireEntries;
+                const latestEntry = nextDesireEntries[nextDesireEntries.length - 1];
+                charRec.core_desire = latestEntry ? latestEntry.text : up.update_goals;
             }
             newCast[idx] = char;
         }
@@ -95,6 +130,9 @@ if (updates.new_characters) {
                         (a) => a.toLowerCase() === incomingName.toLowerCase()
                     )
                 ) {
+                    if (merged.initial_aliases === undefined) {
+                        merged.initial_aliases = [...existingAliases];
+                    }
                     merged.aliases = [...existingAliases, incomingName];
                 }
                 let existingDetails: NonNullable<NewCharacterDelta['details']> = existing.details
@@ -127,7 +165,11 @@ if (updates.new_characters) {
             }
         }
 
-        const newChar: NewCharacterDelta = { ...nc, spawned_dynamically: true };
+        const newChar: NewCharacterDelta = {
+            ...nc,
+            spawned_dynamically: true,
+            created_coord: nc.created_coord || sceneCoord
+        };
         if (!newChar.id) {
             newChar.id =
                 'C_' +
@@ -159,6 +201,9 @@ if (updates.new_characters) {
         }
         if (!newChar.core_desire) {
             newChar.core_desire = 'Unspecified desire';
+        }
+        if (newChar.initial_core_desire === undefined && typeof newChar.core_desire === 'string') {
+            newChar.initial_core_desire = newChar.core_desire;
         }
         const rawNewCadence = cleanCharacterNameFromVoiceProfile(newChar.vocal_cadence || '', [
             newChar.name || ''

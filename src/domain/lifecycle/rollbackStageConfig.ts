@@ -33,6 +33,8 @@ export interface RollbackRelationshipHistoryEntry {
 
 export interface RollbackRelationshipEntry extends Relationship {
     initial_feeling?: string;
+    initial_hidden_tension?: string | null;
+    initial_trust_level?: number | string;
     current?: string;
     history?: RollbackRelationshipHistoryEntry[];
 }
@@ -58,10 +60,20 @@ export interface RollbackStoryState
     generation_ranges?: Record<string, unknown>;
     target_word_count?: number;
     editorial_harness?: Record<string, unknown> | null;
+    performance_sheets?: Record<string, unknown>;
+    cast_board?: Record<string, unknown>;
+    bookends?: Record<string, unknown>;
+    series?: Record<string, unknown>;
+    serial?: Record<string, unknown>;
+    open_threads?: Array<Record<string, unknown>>;
 }
 
 export interface RollbackCastMember extends CastMember {
     is_initial_cast?: boolean;
+    spawned_dynamically?: boolean;
+    created_coord?: string;
+    initial_core_desire?: string;
+    initial_aliases?: string[];
     corner_role?: string;
     user_edited_goals?: boolean;
     details?: {

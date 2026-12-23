@@ -30,6 +30,8 @@ export interface DeterministicPullOptions {
     storyState?: ContinuityStoryState;
     /** Lowercase blueprint text used to keep mentioned objects in context. */
     sceneTextBlob?: string;
+    /** When true, excludes non-'0.0' entities, slots, flags, custody, and canon stamped at `>= targetCoord`. */
+    strictBefore?: boolean;
 }
 
 export interface DeterministicPullResult {
@@ -119,15 +121,25 @@ function collectAttachedObjects(
     isContinuous: boolean,
     mentionTextLower: string,
     referencedEntityIds: ReadonlySet<string>,
-    storyState: ContinuityStoryState
+    storyState: ContinuityStoryState,
+    strictBefore: boolean
 ): Array<{ object: TrackedEntity; holderId: string }> {
-    const objects = Object.values(memory.entities).filter(
-        (e) => !e.merged_into_id && e.primitive === 'object'
-    );
+    const objects = Object.values(memory.entities).filter((e) => {
+        if (e.merged_into_id || e.primitive !== 'object') return false;
+        if (
+            strictBefore &&
+            e.created_coord &&
+            e.created_coord !== '0.0' &&
+            compareSceneCoordinates(e.created_coord, targetCoord, storyState) >= 0
+        ) {
+            return false;
+        }
+        return true;
+    });
     const targetPair = parseNumericCoord(targetCoord);
     const direct = new Map<string, { object: TrackedEntity; holderId: string }>();
     for (const obj of objects) {
-        const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState);
+        const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState, { strictBefore });
         if (!holder || !holderIds.has(holder)) continue;
         const holderEnt = memory.entities[holder];
         const isAncestorPlace = holderEnt?.primitive === 'place' && holder !== activeSettingId;
@@ -139,7 +151,8 @@ function collectAttachedObjects(
                 effectiveStoryDay,
                 isContinuous,
                 targetCoord,
-                storyState
+                storyState,
+                { strictBefore }
             );
             const custodySlot = objSlots.find((s) => s.slot_key === 'custody_state');
             if (
@@ -177,7 +190,7 @@ function collectAttachedObjects(
     const containerIds = new Set(direct.keys());
     for (const obj of objects) {
         if (direct.has(obj.id)) continue;
-        const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState);
+        const holder = queryCustodyHolderAt(memory, obj.id, targetCoord, storyState, { strictBefore });
         if (holder && containerIds.has(holder)) {
             direct.set(obj.id, { object: obj, holderId: holder });
         }
@@ -192,6 +205,13 @@ export function runDeterministicPull(
     opts: DeterministicPullOptions
 ): DeterministicPullResult {
     const storyState = opts.storyState || {};
+    const strictBefore = Boolean(opts.strictBefore);
+    const isEntityVisible = (entityId: string): boolean => {
+        if (!strictBefore) return true;
+        const ent = memory.entities[followMergedEntityId(memory, entityId)];
+        if (!ent || !ent.created_coord || ent.created_coord === '0.0') return true;
+        return compareSceneCoordinates(ent.created_coord, opts.targetCoord, storyState) < 0;
+    };
     let handoffBullets: string[] = [];
     let handoffMeta: DeterministicPullResult['handoffMeta'] = null;
     if (memory.scene_handoffs.length > 0) {
@@ -219,11 +239,11 @@ export function runDeterministicPull(
         }
     }
 
-    const placeChainIds = walkPlaceParentChain(memory, resolved.settingId);
+    const placeChainIds = walkPlaceParentChain(memory, resolved.settingId).filter(isEntityVisible);
     const primaryHolders = new Set<string>([
-        ...resolved.presentCharacterIds,
+        ...resolved.presentCharacterIds.filter(isEntityVisible),
         ...placeChainIds,
-        ...resolved.connectorIds
+        ...resolved.connectorIds.filter(isEntityVisible)
     ]);
     const mentionTextLower = [opts.sceneTextBlob || '', ...handoffBullets].join('\n').toLowerCase();
     const referencedEntityIds = new Set<string>();
@@ -252,18 +272,19 @@ export function runDeterministicPull(
         opts.isContinuous,
         mentionTextLower,
         referencedEntityIds,
-        storyState
+        storyState,
+        strictBefore
     );
     const attachedObjectIds = attachedEntries.map((entry) => entry.object.id);
 
     const allActiveEntityIds = Array.from(
         new Set<string>([
             ...placeChainIds,
-            ...resolved.connectorIds,
+            ...resolved.connectorIds.filter(isEntityVisible),
             ...attachedObjectIds,
-            ...resolved.presentCharacterIds,
-            ...resolved.mentionedCharacterIds,
-            ...resolved.groupIds
+            ...resolved.presentCharacterIds.filter(isEntityVisible),
+            ...resolved.mentionedCharacterIds.filter(isEntityVisible),
+            ...resolved.groupIds.filter(isEntityVisible)
         ])
     );
 
@@ -273,7 +294,8 @@ export function runDeterministicPull(
         opts.effectiveStoryDay,
         opts.isContinuous,
         opts.targetCoord,
-        storyState
+        storyState,
+        { strictBefore }
     );
     const seenStateIds = new Set(stateFacts.map((s) => s.id));
 
@@ -295,7 +317,8 @@ export function runDeterministicPull(
         memory,
         allActiveEntityIds,
         opts.targetCoord,
-        storyState
+        storyState,
+        { strictBefore }
     )
         .filter((f) => {
             if (f.flag_kind !== 'hazard') return true;
@@ -328,7 +351,8 @@ export function runDeterministicPull(
         .filter((c) => c.status === 'active' && !isStatusQuoTopic(c.topic))
         .filter((c) => {
             const validFrom = c.valid_from_coord || c.created_coord || '0.0';
-            if (compareSceneCoordinates(validFrom, opts.targetCoord, storyState) > 0) return false;
+            const cmp = compareSceneCoordinates(validFrom, opts.targetCoord, storyState);
+            if (strictBefore ? (validFrom !== '0.0' && cmp >= 0) : cmp > 0) return false;
             return c.entity_ids.some((id) =>
                 directCanonEntitySet.has(followMergedEntityId(memory, id))
             );
@@ -364,7 +388,8 @@ export function runDeterministicPull(
                   .filter((c) => c.status === 'active' && !settingCanonIds.has(c.id) && !isStatusQuoTopic(c.topic))
                   .filter((c) => {
                       const validFrom = c.valid_from_coord || c.created_coord || '0.0';
-                      if (compareSceneCoordinates(validFrom, opts.targetCoord, storyState) > 0) return false;
+                      const cmp = compareSceneCoordinates(validFrom, opts.targetCoord, storyState);
+                      if (strictBefore ? (validFrom !== '0.0' && cmp >= 0) : cmp > 0) return false;
                       return c.entity_ids.some((id) => presentCharSet.has(followMergedEntityId(memory, id)));
                   })
                   .sort((a, b) => {

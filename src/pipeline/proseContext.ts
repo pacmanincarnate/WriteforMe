@@ -8,6 +8,7 @@ import {
     formatWriterStoryPositionXml
 } from '@/config';
 import { normalizeCastBoard, shouldIncludeCharacterInterview } from '@/domain/cast';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import {
     buildEarlierSceneIndexContent,
@@ -32,7 +33,11 @@ import {
 import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 import type { CastMember, SceneBlueprint, Sequence, Story } from '@/types';
 import { buildActiveCharacterProfilesBlock, buildCanonicalInterviewsBlock } from './proseCastBlocks';
-import { sanitizeActiveCast, unrevealedSecretsAt } from './proseCastSanitization';
+import {
+    mergeProjectedActiveCast,
+    sanitizeActiveCast,
+    unrevealedSecretsAt
+} from './proseCastSanitization';
 import type { BuildProseContextParams, ProseContextStoryInput } from './proseContextTypes';
 import { buildDialogueTargetBlock } from './proseDialoguePacing';
 import { buildStoryVoiceBlocks } from './proseVoiceBlocks';
@@ -89,8 +94,18 @@ export function buildProseContext({
     void actData;
     const seqObj = (sequenceData || {}) as Partial<Sequence> & Record<string, unknown>;
     const currentSeqNum = Number(seqObj.number || seq + 1 || 1);
-    const unrevealedSecrets = unrevealedSecretsAt(storyToUse, currentSeqNum);
-    const sanitizedActiveCast = sanitizeActiveCast(activeCast, unrevealedSecrets);
+    const sceneCoord = `${currentSeqNum}.${s + 1}`;
+    storyToUse = projectStoryBeforeCoord(
+        storyToUse as unknown as Record<string, unknown>,
+        sceneCoord,
+        { mode: 'prose' }
+    ) as unknown as typeof storyToUse;
+    const projectedActiveCast = mergeProjectedActiveCast(
+        activeCast,
+        storyToUse.cast as CastMember[] | undefined
+    );
+    const unrevealedSecrets = unrevealedSecretsAt(storyToUse, currentSeqNum, sceneCoord);
+    const sanitizedActiveCast = sanitizeActiveCast(projectedActiveCast, unrevealedSecrets);
     const voiceBlocks = buildStoryVoiceBlocks(storyToUse);
     const povName = String(scene.pov_character || sanitizedActiveCast[0]?.name || '').trim();
 

@@ -121,7 +121,7 @@ function buildStoryWithManyRootLiesAndEmergentFact(): PipelineStory & Continuity
         benign_behavioral_tell: 'Observed in scene',
         benign_cover_interpretation: 'Coincidence',
         objective_truth: 'TRUE',
-        world_valid_from_scene: '3.2',
+        world_valid_from_scene: '1.1',
         world_valid_to_scene: null,
         activation_context: ['NARRATIVE_DEVELOPMENT'],
         tell_seeded_scenes: []

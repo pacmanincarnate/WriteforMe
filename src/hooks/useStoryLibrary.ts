@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { STORAGE_KEYS } from '@/config';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
+import { clearSceneMemoryVectors } from '@/services/rag';
 import {
     audioStore,
     deleteStoryRecord,
@@ -76,7 +77,13 @@ export interface UseStoryLibraryResult {
     ) => Promise<void>;
 }
 
-const defaultStores: LibraryStores = { storyStore, imageStore, logStore, audioStore };
+const defaultStores: LibraryStores = {
+    storyStore,
+    imageStore,
+    logStore,
+    audioStore,
+    sceneVectorStore: { clearStory: (storyId) => clearSceneMemoryVectors(storyId) }
+};
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({

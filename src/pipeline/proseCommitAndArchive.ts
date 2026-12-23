@@ -101,6 +101,7 @@ export async function commitAndArchiveSceneProse(args: {
 
     const currentSeqNumForVault = Number(sequenceData?.number || seq + 1 || 1);
     const currentSceneNumForVault = s + 1;
+    const currentSceneCoordForVault = `${currentSeqNumForVault}.${currentSceneNumForVault}`;
 
     const preArchivistStory = ctx.setStory((prev) => {
         const nextCharStates = { ...asRecord(prev.character_states) };
@@ -129,6 +130,9 @@ export async function commitAndArchiveSceneProse(args: {
                           ))
                   ) {
                       sCopy.status = 'revealed';
+                      if (!sCopy.revealed_in_scene) {
+                          sCopy.revealed_in_scene = currentSceneCoordForVault;
+                      }
                   }
                   if (Array.isArray(sCopy.clue_schedule)) {
                       const updatedSchedule = asArray<Record<string, unknown>>(
@@ -139,7 +143,12 @@ export async function commitAndArchiveSceneProse(args: {
                               (Number(clue.scene_number || 1) === currentSceneNumForVault ||
                                   !clue.scene_number)
                           ) {
-                              return { ...clue, seeded_in_prose: true };
+                              return {
+                                  ...clue,
+                                  seeded_in_prose: true,
+                                  seeded_in_scene:
+                                      asString(clue.seeded_in_scene) || currentSceneCoordForVault
+                              };
                           }
                           return clue;
                       });

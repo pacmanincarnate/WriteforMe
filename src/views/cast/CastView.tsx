@@ -182,9 +182,16 @@ export function CastView({
                     if (refreshedRef) targetChar.reference_text = refreshedRef;
                 }
             } else if (field === 'aliases') {
-                targetChar.aliases = Array.from(new Set(String(newValue || '').split(',').map((s) => s.trim()).filter(Boolean)));
+                const nextAliases = Array.from(new Set(String(newValue || '').split(',').map((s) => s.trim()).filter(Boolean)));
+                targetChar.aliases = nextAliases;
+                if (!prev.prose || Object.keys(prev.prose).length === 0) {
+                    targetChar.initial_aliases = [...nextAliases];
+                }
             } else {
                 targetChar[field] = newValue;
+                if (field === 'core_desire' && (!prev.prose || Object.keys(prev.prose).length === 0)) {
+                    targetChar.initial_core_desire = newValue;
+                }
                 if (field === 'core_desire' || field === 'core_flaw') {
                     nextUserEdited = lockCastField(nextUserEdited, targetChar, field);
                 }

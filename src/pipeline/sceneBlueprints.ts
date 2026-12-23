@@ -18,12 +18,12 @@ import {
     parseActNumber
 } from '@/domain/story';
 import {
-    pruneStoryMemoryForSequence,
-    renderStorySoFar,
-    resolveSequenceParentAct
+    renderStorySoFar
 } from '@/domain/continuity';
+import { rollbackStoryForSequence } from '@/domain/lifecycle';
 import { applySerialSequencePlan } from '@/domain/serial';
 import { PROMPTS } from '@/prompts';
+import { deleteSceneMemoryVectorsForSequence } from '@/services/rag';
 import { storyStore } from '@/services/storage';
 import type { CastMember, SceneBlueprint, Story } from '@/types';
 import {
@@ -256,8 +256,13 @@ ${scenePlannerFormat(formatArgs)}`,
         }
 
         const nextStory = ctx.setStory((prev) => {
-            const prevCast = asArray<CastMember>(prev.cast);
+            const rolledBack = rollbackStoryForSequence(
+                prev as Record<string, unknown>,
+                seqIdx
+            ) as PipelineStory;
+            const prevCast = asArray<CastMember>(rolledBack.cast);
             const nextCast = [...prevCast];
+            const seqSpawnCoord = `${currentSeqNum}.0`;
             for (const sc of newScenes) {
                 const rec = asRecord(sc);
                 const present =
@@ -265,10 +270,10 @@ ${scenePlannerFormat(formatArgs)}`,
                         ? asArray(rec.characters_present)
                         : asArray(rec.cast_ids);
                 for (const cid of present) {
-                    ensureCharacter(cid, nextCast);
+                    ensureCharacter(cid, nextCast, seqSpawnCoord);
                 }
             }
-            const prevLengthCtrl = asRecord(prev.length_control);
+            const prevLengthCtrl = asRecord(rolledBack.length_control);
             const updatedLengthControl = {
                 ...prevLengthCtrl,
                 sequences: {
@@ -276,43 +281,31 @@ ${scenePlannerFormat(formatArgs)}`,
                     [`${seqIdx}`]: seqLengthEntry
                 }
             };
-            const cleanedBeats = { ...asRecord(prev.beats) };
-            const cleanedProse = { ...asRecord(prev.prose) };
-            Object.keys(cleanedBeats).forEach((k) => {
-                if (k.startsWith(`${seqIdx}-`) || k === `${seqIdx}`) delete cleanedBeats[k];
-            });
-            Object.keys(cleanedProse).forEach((k) => {
-                if (k.startsWith(`${seqIdx}-`) || k === `${seqIdx}`) delete cleanedProse[k];
-            });
             const nextScenes = {
-                ...asRecord(prev.scenes),
+                ...asRecord(rolledBack.scenes),
                 [`${seqIdx}`]: newScenes
             };
-            const nextMemory = pruneStoryMemoryForSequence(
-                prev.story_memory,
-                seqIdx,
-                resolveSequenceParentAct(currentSequence, seqIdx, formOf(prev))
-            );
-            const nextSoFar = renderStorySoFar(nextMemory, {
-                ...prev,
-                scenes: nextScenes,
-                prose: cleanedProse
+            const nextSoFar = renderStorySoFar(rolledBack.story_memory, {
+                ...rolledBack,
+                scenes: nextScenes
             });
             return {
-                ...prev,
+                ...rolledBack,
                 ...(nextCast.length > prevCast.length ? { cast: nextCast } : {}),
-                ...applySerialSequencePlan(prev as Partial<Story>, serialPlan),
+                ...applySerialSequencePlan(rolledBack as Partial<Story>, serialPlan),
                 length_control: updatedLengthControl,
                 scenes: nextScenes,
-                beats: cleanedBeats,
-                prose: cleanedProse,
-                story_memory: nextMemory,
                 story_so_far: nextSoFar
             };
         });
 
         const nextId = asString(nextStory.id);
         if (nextId) {
+            try {
+                await deleteSceneMemoryVectorsForSequence(nextId, seqIdx);
+            } catch (vecErr) {
+                console.warn('Scene vector cleanup skipped:', vecErr);
+            }
             try {
                 await storyStore.saveStory(nextId, nextStory);
             } catch (saveErr) {

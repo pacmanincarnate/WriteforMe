@@ -8,6 +8,7 @@ import type { NarrativeModeDefinition } from '@/config';
 import { ensureEpistemicGraph } from '@/domain/continuity/epistemicGraph';
 import { normalizeEntityId } from '@/domain/continuity/entityIds';
 import { selectActivePropositionsForPrompt } from '@/domain/continuity/epistemicPropositionSelection';
+import { isBeliefActiveAt } from '@/domain/continuity/ledgerCoordinates';
 import { textTellsSecret } from '@/domain/continuity/secretScrub';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
@@ -268,13 +269,15 @@ export function formatWhatCharactersKnowXml(
     story: Partial<Story> & Record<string, unknown>,
     activeCastInSeq: Array<CastMember & Record<string, unknown>>,
     unrevealedSecrets: ReadonlyArray<Record<string, unknown>>,
-    castNames: readonly string[]
+    castNames: readonly string[],
+    targetCoord?: string
 ): string {
     const epGraph: EpistemicGraph = ensureEpistemicGraph(story as ContinuityStoryState);
     const props = selectActivePropositionsForPrompt(epGraph, activeCastInSeq, {
         limit: 15,
         includeRootLies: false,
-        excludeSecrets: true
+        excludeSecrets: true,
+        ...(targetCoord ? { targetCoord, strictBefore: true } : {})
     });
     if (props.length === 0) return '';
 
@@ -302,9 +305,13 @@ export function formatWhatCharactersKnowXml(
                 : rawClaim;
         if (!cleanClaim) continue;
 
-        const edges = (epGraph.holds_belief_edges || []).filter(
-            (e) => e && e.proposition_id === p.id && !e.invalidated_at_scene
-        );
+        const edges = (epGraph.holds_belief_edges || []).filter((e) => {
+            if (!e || e.proposition_id !== p.id) return false;
+            if (targetCoord) {
+                return isBeliefActiveAt(e, targetCoord, story as ContinuityStoryState, true);
+            }
+            return !e.invalidated_at_scene;
+        });
         const holderStances: string[] = [];
         for (const e of edges) {
             const normHolder = normalizeEntityId(e.holder_id || '');

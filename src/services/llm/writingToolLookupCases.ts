@@ -65,7 +65,11 @@ export async function handleLookupWorldBible(
     const eligibleCanon = memory.canon_entries.filter((e) => {
         if (!e || e.status !== 'active') return false;
         const validFrom = e.valid_from_coord || e.created_coord || '0.0';
-        if (ctx.resolvedCoord && compareSceneCoordinates(validFrom, ctx.resolvedCoord, ctx.story) > 0) {
+        if (
+            ctx.resolvedCoord &&
+            validFrom !== '0.0' &&
+            compareSceneCoordinates(validFrom, ctx.resolvedCoord, ctx.story) >= 0
+        ) {
             return false;
         }
         return true;

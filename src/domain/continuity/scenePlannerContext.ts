@@ -10,13 +10,15 @@ import {
     computeEffectiveStoryDay,
     extractSceneTransitionText,
     formatEntityDisplayLabel,
+    getStoryDayAtCoord,
     migrateLegacyStoryToUnifiedMemory,
     parseTransition,
     resolveBlueprintEntities,
     runDeterministicPull,
     type LegacyMigratableStory
 } from '@/domain/memory';
-import { formatSceneCoord } from './ledgerCoordinates';
+import { compareSceneCoordinates, formatSceneCoord } from './ledgerCoordinates';
+import { isSecretRevealedBefore } from './secretTimeline';
 import type { ContinuityStoryState } from './ledgerTypes';
 import { extractProseTextTail, formatSceneCharactersList, getSequenceScenesList } from './sceneTextHelpers';
 import { scrubSecretFromText, type ScrubbableSecret } from './secretScrub';
@@ -63,8 +65,9 @@ function resolveUnrevealedSecretsForSequence(
         ? ((storyState as Record<string, unknown>).secret_vault as Array<Record<string, unknown>>)
         : [];
     const seriesBook = Number((storyState as Record<string, unknown> & { series?: { book_number?: number } }).series?.book_number || 1);
+    const targetCoord = formatSceneCoord(seqNum, 1);
     return vault.filter((sec) => {
-        if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
+        if (!sec || isSecretRevealedBefore(sec, targetCoord, storyState)) return false;
         const revBook = Number(sec.reveal_book || 0);
         if (Number.isFinite(revBook) && revBook > seriesBook) return true;
         const anchor = (sec.reveal_anchor as Record<string, unknown> | undefined) || {};
@@ -225,24 +228,30 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
         Array.isArray(liveSeq.scenes) && liveSeq.scenes[0] && typeof liveSeq.scenes[0] === 'object'
             ? (liveSeq.scenes[0] as Record<string, unknown>)
             : {};
+    const targetCoord = formatSceneCoord(seqNum, 1);
     const parsedTrans = parseTransition(extractSceneTransitionText(firstSceneObj));
-    const { effectiveStoryDay } = computeEffectiveStoryDay(
-        memory.world_clock?.story_day ?? 0,
-        parsedTrans
-    );
+    const priorStoryDay = getStoryDayAtCoord(memory, targetCoord, storyState);
+    const { effectiveStoryDay } = computeEffectiveStoryDay(priorStoryDay, parsedTrans);
     const resolved = resolveBlueprintEntities(memory, scopedLedgerCast, {
         ...firstSceneObj,
         characters_present: scopedLedgerCast.map((c) => c.name).filter(Boolean)
     } as never);
     const pull = runDeterministicPull(memory, resolved, {
-        targetCoord: formatSceneCoord(seqNum, 1),
+        targetCoord,
         effectiveStoryDay,
         isContinuous: parsedTrans.isContinuous,
-        storyState
+        storyState,
+        strictBefore: true
     });
     const memoryLines: string[] = [];
     const livePlaces = Object.values(memory.entities)
-        .filter((e) => !e.merged_into_id && e.primitive === 'place')
+        .filter((e) => {
+            if (e.merged_into_id || e.primitive !== 'place') return false;
+            if (e.created_coord && e.created_coord !== '0.0') {
+                return compareSceneCoordinates(e.created_coord, targetCoord, storyState) < 0;
+            }
+            return true;
+        })
         .slice(0, 24);
     if (livePlaces.length > 0) {
         memoryLines.push('Tracked Places (use ID for optional <setting_id>):');

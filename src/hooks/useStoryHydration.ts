@@ -31,6 +31,7 @@ export interface StoryHydrationLateDeps {
     setWorldPrimer: (primer: string | null) => void;
     vectorStore: MutableRefObject<unknown>;
     embeddingService: MutableRefObject<{ isConfigured: () => boolean; getProviderLabel: () => string } | null>;
+    ragIndexRevision?: MutableRefObject<number>;
     refreshLibrary: () => unknown;
     setView: (view: string) => void;
     view: string;
@@ -87,8 +88,10 @@ export function useStoryHydration({
         /** Lazily syncs per-story canon embeddings via hash-stamped records (no global clear). */
         const scheduleLoreSync = (storyId: string, memory: UnifiedStoryMemory | undefined): void => {
             if (!memory || memory.version !== 1 || memory.canon_entries.length === 0) return;
+            const startRev = deps.ragIndexRevision?.current;
             loreSyncTimer = setTimeout(async () => {
                 if (!isMounted) return;
+                if (deps.ragIndexRevision && deps.ragIndexRevision.current !== startRev) return;
                 try {
                     const service = deps.embeddingService.current;
                     const vecStore = deps.vectorStore.current;
@@ -99,7 +102,11 @@ export function useStoryHydration({
                         memory.entities,
                         service as never,
                         vecStore as never,
-                        { isCurrent: () => isMounted }
+                        {
+                            isCurrent: () =>
+                                isMounted &&
+                                (!deps.ragIndexRevision || deps.ragIndexRevision.current === startRev)
+                        }
                     );
                 } catch (loreSyncErr) {
                     console.warn('[RAG] canon sync stopped:', loreSyncErr);

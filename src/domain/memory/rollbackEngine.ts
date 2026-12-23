@@ -8,6 +8,7 @@
 
 import {
     rollbackEpistemicStateForScene,
+    rollbackEpistemicStateForSequence,
     truncateEpistemicStateFromCoord
 } from '@/domain/continuity/epistemicGraphTransitions';
 import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
@@ -154,6 +155,58 @@ export function rollbackMemoryForSingleScene(
 }
 
 /**
+ * Exact single-sequence rollback (`parseSceneCoordinates(coord).sequence === seqNum`)
+ * for in-place sequence re-weaving. Leaves earlier (`< seqNum`) and later (`> seqNum`)
+ * sequences intact.
+ */
+export function rollbackMemoryForSequence(
+    story: RollbackableStory,
+    seqNum: number
+): void {
+    if (!story || !Number.isFinite(seqNum) || seqNum < 1) return;
+    const isInSeq = (coord: string | null | undefined): boolean => {
+        if (!coord || coord === '0.0') return false;
+        return parseSceneCoordinates(coord, story).sequence === seqNum;
+    };
+
+    const memory = story.memory;
+    if (memory) {
+        memory.state_slots = memory.state_slots.filter((s) => !isInSeq(s.created_coord));
+        for (const s of memory.state_slots) {
+            if (isInSeq(s.valid_until_coord)) {
+                s.valid_until_coord = null;
+                s.superseded_by_id = null;
+            }
+        }
+        memory.pinned_flags = memory.pinned_flags.filter((f) => !isInSeq(f.created_coord));
+        for (const f of memory.pinned_flags) {
+            if (isInSeq(f.resolved_at_coord)) f.resolved_at_coord = null;
+        }
+        memory.canon_entries = memory.canon_entries.filter(
+            (c) => !(c.authority === 'prose_derived' && isInSeq(c.created_coord))
+        );
+        memory.scene_handoffs = memory.scene_handoffs.filter((h) => !isInSeq(h.coord));
+        revertCustodyTransfers(memory, isInSeq);
+        revertAliasRecords(memory, isInSeq);
+        for (const [id, ent] of Object.entries(memory.entities)) {
+            if (
+                ent.primitive !== 'world' &&
+                ent.primitive !== 'character_ref' &&
+                isInSeq(ent.created_coord)
+            ) {
+                delete memory.entities[id];
+            }
+        }
+        rebuildActiveHeads(memory);
+        recomputeWorldClock(memory, story);
+    }
+
+    if (story.epistemic_graph && typeof story.epistemic_graph === 'object') {
+        rollbackEpistemicStateForSequence(story.epistemic_graph as EpistemicGraph, seqNum, story);
+    }
+}
+
+/**
  * Timeline-truncating rollback (`>= sceneCoord`) for editorial rewrites and stage resets.
  * Truncates `story.memory` and `story.epistemic_graph` atomically using chronological comparison.
  */
@@ -289,62 +342,4 @@ export function shiftMemoryCoordsAfterSceneDelete(
 /** Alias for editorial and stage rollback callers. */
 export const rollbackUnifiedMemoryAtCoord = truncateMemoryFromCoord;
 
-/**
- * Resets all prose-derived state/canon while preserving `user_canon`, `world_main`,
- * and surviving `character_ref` entities (used by full stage resets like `prose`/`acts`).
- */
-export function resetMemoryToBaseline(
-    memory: UnifiedStoryMemory | undefined,
-    survivingCast: ReadonlyArray<{ id?: string; name?: string }> = []
-): UnifiedStoryMemory {
-    const baseEntities: UnifiedStoryMemory['entities'] = {};
-    const worldEnt = memory?.entities?.world_main;
-    baseEntities.world_main = worldEnt || {
-        id: 'world_main',
-        primitive: 'world',
-        subtype: 'global',
-        canonical_name: 'World',
-        aliases: [],
-        created_coord: '0.0',
-        merged_into_id: null
-    };
-
-    const survivingNames = new Set(
-        survivingCast.map((c) => String(c.name || '').trim().toLowerCase()).filter(Boolean)
-    );
-    const survivingIds = new Set(
-        survivingCast.map((c) => String(c.id || '').trim().toLowerCase()).filter(Boolean)
-    );
-
-    if (memory?.entities) {
-        for (const [id, ent] of Object.entries(memory.entities)) {
-            if (id === 'world_main') continue;
-            if (ent.primitive === 'character_ref') {
-                if (
-                    survivingCast.length === 0 ||
-                    survivingIds.has(id.toLowerCase()) ||
-                    survivingNames.has(ent.canonical_name.toLowerCase())
-                ) {
-                    baseEntities[id] = { ...ent };
-                }
-            } else if (ent.created_coord === '0.0') {
-                baseEntities[id] = { ...ent };
-            }
-        }
-    }
-
-    const keptCanon = (memory?.canon_entries || [])
-        .filter((c) => c.authority === 'user_canon')
-        .map((c) => ({ ...c, entity_ids: [...c.entity_ids] }));
-
-    return {
-        version: 1,
-        entities: baseEntities,
-        active_heads: {},
-        state_slots: [],
-        pinned_flags: [],
-        canon_entries: keptCanon,
-        scene_handoffs: [],
-        world_clock: { story_day: 0, last_coord: '0.0' }
-    };
-}
+export { resetMemoryToBaseline } from './baselineReset';

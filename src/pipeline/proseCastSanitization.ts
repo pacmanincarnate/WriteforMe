@@ -4,17 +4,42 @@
  */
 
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { isSecretRevealedBefore } from '@/domain/continuity/secretTimeline';
 import { isHiddenThisBook } from '@/domain/series/secrets';
 import { formOf, getRevealSeq } from '@/domain/story';
-import type { SecretEntry, Story } from '@/types';
+import type { CastMember, SecretEntry, Story } from '@/types';
 import type { ProseContextCastMember, ProseContextStoryInput } from './proseContextTypes';
 
+/** Merges projected point-in-time cast fields into a scene's `activeCast` list without dropping Narrator. */
+export function mergeProjectedActiveCast(
+    activeCast: ProseContextCastMember[] | null | undefined,
+    projectedCastList: ReadonlyArray<CastMember> | null | undefined
+): ProseContextCastMember[] {
+    const list = Array.isArray(projectedCastList) ? projectedCastList : [];
+    return (activeCast || []).map((ch) => {
+        if (!ch || ch.name === 'Narrator') return ch;
+        const match = list.find(
+            (pc) =>
+                (ch.id && pc.id && pc.id === ch.id) ||
+                (ch.name && pc.name && pc.name.toLowerCase() === ch.name.toLowerCase())
+        );
+        return match ? ({ ...ch, ...match } as ProseContextCastMember) : ch;
+    });
+}
+
 /** The secrets the story has not revealed by this sequence (including series secrets held for later books). */
-export function unrevealedSecretsAt(storyToUse: ProseContextStoryInput, currentSeqNum: number) {
+export function unrevealedSecretsAt(
+    storyToUse: ProseContextStoryInput,
+    currentSeqNum: number,
+    targetCoord?: string
+) {
     if (!Array.isArray(storyToUse?.secret_vault)) return [];
     const form = formOf(storyToUse as Partial<Story>);
+    const effectiveCoord = targetCoord || `${currentSeqNum}.1`;
     return storyToUse.secret_vault.filter((sec) => {
-        if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
+        if (!sec || isSecretRevealedBefore(sec as SecretEntry, effectiveCoord, storyToUse as never)) {
+            return false;
+        }
         if (isHiddenThisBook(sec as SecretEntry, storyToUse as Partial<Story>)) return true;
         return getRevealSeq(sec as Record<string, unknown>, form) > currentSeqNum;
     });

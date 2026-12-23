@@ -316,4 +316,21 @@ describe('useStoryReset', () => {
         ]);
         expect(h.toasts).toEqual([['All application data and stories erased.', 'success']]);
     });
+
+    it('clears failed review critiques and bumps RAG index revision on stage reset and factory reset', async () => {
+        const setFailedReviewCritiques = vi.fn();
+        const bumpRagIndexRevision = vi.fn(() => 1);
+        const h = mount({
+            overrides: { setFailedReviewCritiques, bumpRagIndexRevision }
+        });
+        h.api().handleResetStoryStage('scenes');
+        await h.confirm();
+        expect(setFailedReviewCritiques).toHaveBeenCalledWith([]);
+        expect(bumpRagIndexRevision).toHaveBeenCalledTimes(1);
+
+        await h.api().handleDeleteStory();
+        await h.confirm(1);
+        expect(setFailedReviewCritiques).toHaveBeenCalledTimes(2);
+        expect(bumpRagIndexRevision).toHaveBeenCalledTimes(2);
+    });
 });
