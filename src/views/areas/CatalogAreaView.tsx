@@ -59,11 +59,11 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
     const {
         inputAuthorNote, inputBookType, inputConcept, inputContentPreset,
         inputCustomWords, inputSerial, inputSerialRotation, inputSeriesOpener, inputSeriesTitle, inputStoryForm,
-        inputTitle, inputWritingMode, isInspectorMode, logFilter, openEditModal, openFormModal,
+        inputStyleSeed, inputTitle, inputWritingMode, isInspectorMode, logFilter, openEditModal, openFormModal,
         openLogDetailModal, promptLog, requestConfirm, selectedScene, selectedSequence,
         setInputAuthorNote, setInputBookType, setInputConcept, setInputContentPreset, setInputCustomWords,
         setInputSerial, setInputSerialRotation, setInputSeriesOpener, setInputSeriesTitle, setInputStoryForm,
-        setInputTitle, setInputWritingMode, setLogFilter, setPromptLog, setSelectedScene, setSelectedSequence, setView, showToast, theme,
+        setInputStyleSeed, setInputTitle, setInputWritingMode, setLogFilter, setPromptLog, setSelectedScene, setSelectedSequence, setView, showToast, theme,
         view
     } = props.shellDomain;
     const {
@@ -102,6 +102,7 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     inputSerialRotation={inputSerialRotation}
                     setInputSerialRotation={setInputSerialRotation}
                     inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset} inputStoryForm={inputStoryForm} setInputStoryForm={setInputStoryForm}
+                    inputStyleSeed={inputStyleSeed} setInputStyleSeed={setInputStyleSeed}
                     inputWritingMode={inputWritingMode}
                     setInputWritingMode={handOff(setInputWritingMode)}
                     importedLoreFiles={importedLoreFiles}

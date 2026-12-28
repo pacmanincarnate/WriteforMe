@@ -150,43 +150,34 @@ export function buildKoboldRequestPayload(input: {
 
     const samplerOrder = opts.sampler_order || [0, 1, 3, 4, 2, 5];
 
-    const isStandardOpenAi = opts.provider === 'basalt';
-    const payload: Record<string, unknown> = isStandardOpenAi
-        ? {
-              model: modelId,
-              messages,
-              max_tokens: targetMaxTokens,
-              temperature,
-              top_p: topP
-          }
-        : {
-              model: modelId,
-              messages,
-              max_tokens: targetMaxTokens,
-              temperature,
-              top_p: topP,
-              min_p: minP,
-              sampler_order: samplerOrder,
-              order: samplerOrder,
-              dry_multiplier: dryMultiplier,
-              dry_base: dryBase,
-              dry_allowed_length: dryAllowedLength,
-              dry_range: dryRange,
-              dry_sequence_breakers: drySequenceBreakers
-          };
+    const payload: Record<string, unknown> = {
+        model: modelId,
+        messages,
+        max_tokens: targetMaxTokens,
+        temperature,
+        top_p: topP,
+        min_p: minP,
+        sampler_order: samplerOrder,
+        order: samplerOrder,
+        dry_multiplier: dryMultiplier,
+        dry_base: dryBase,
+        dry_allowed_length: dryAllowedLength,
+        dry_range: dryRange,
+        dry_sequence_breakers: drySequenceBreakers
+    };
 
-    if (!isStandardOpenAi && xtcProbability > 0) {
+    if (xtcProbability > 0) {
         payload.xtc_probability = xtcProbability;
         payload.xtc_threshold = xtcThreshold;
     }
 
     if (opts.stop && Array.isArray(opts.stop)) {
         payload.stop = opts.stop;
-    } else if (!isStandardOpenAi) {
+    } else {
         payload.stop = ['<|im_end|>', '<|endoftext|>', '<|im_start|>'];
     }
 
-    if (!isStandardOpenAi && adaptiveP > 0) {
+    if (adaptiveP > 0) {
         payload.adaptive_p = adaptiveP;
         payload.adaptive_p_decay = adaptivePDecay;
     }
@@ -203,7 +194,7 @@ export function buildKoboldRequestPayload(input: {
     }
 
     const gbnfGrammar = opts.grammar || opts.gbnf;
-    if (!isStandardOpenAi && gbnfGrammar && !isThinkingEnabled) {
+    if (gbnfGrammar && !isThinkingEnabled) {
         payload.grammar = gbnfGrammar;
     }
 
@@ -220,9 +211,7 @@ export function buildKoboldRequestPayload(input: {
                     ? 'medium'
                     : 'high';
         payload.reasoning_effort = effort;
-        if (!isStandardOpenAi) {
-            payload.enable_reasoning = true;
-        }
+        payload.enable_reasoning = true;
     }
     return payload;
 }

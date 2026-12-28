@@ -7,7 +7,7 @@
 import { useRef, useState } from 'react';
 import { Feather, MenuField, Square } from '@/components';
 import { VIEW_LABELS } from '@/config';
-import { LENGTH_CONTROL } from '@/domain/story';
+import { LENGTH_CONTROL, type PremiseStyleSeed } from '@/domain/story';
 import { useIdeaPick, type MainServiceSource, type StoryStart } from '@/hooks';
 import { SetupMoreOptions, type SetupMoreOptionsProps } from './SetupMoreOptions';
 import { mainServiceNeedsKey, SetupService } from './SetupService';
@@ -25,6 +25,8 @@ export interface SetupViewProps extends SetupMoreOptionsProps {
     setInputBookType: (bookType: string) => void;
     inputCustomWords: number;
     setInputCustomWords: (words: number) => void;
+    inputStyleSeed?: PremiseStyleSeed | null;
+    setInputStyleSeed?: (seed: PremiseStyleSeed | null) => void;
     continuousAutopilot: boolean;
     initStory: (
         isAutopilotOrEvent?: boolean,
@@ -40,13 +42,19 @@ export function SetupView(props: SetupViewProps) {
     const keyInput = useRef<HTMLInputElement>(null);
     const conceptInput = useRef<HTMLTextAreaElement>(null);
 
-    const fill = ({ title, concept, authorNote }: StoryStart): void => {
+    const fill = ({ title, concept, authorNote, styleSeed }: StoryStart): void => {
         props.setInputTitle(title);
         props.setInputConcept(concept);
         props.setInputAuthorNote(authorNote);
+        props.setInputStyleSeed?.(styleSeed ?? null);
     };
     const pickIdea = useIdeaPick(
-        { title: inputTitle, concept: inputConcept, authorNote: inputAuthorNote },
+        {
+            title: inputTitle,
+            concept: inputConcept,
+            authorNote: inputAuthorNote,
+            styleSeed: props.inputStyleSeed ?? null
+        },
         fill
     );
 

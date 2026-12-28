@@ -220,6 +220,8 @@ export interface SceneBookendsOptions {
     unrevealedSecrets?: ReadonlyArray<ScrubbableSecret>;
     /** Cast names ignored when matching telling secret words. */
     castNames?: readonly string[];
+    /** True when the immediately preceding sequence already has drafted prose. */
+    hasPreviousProse?: boolean;
 }
 
 function anchorXml(tag: string, anchor: StoryAnchor): string {
@@ -363,9 +365,13 @@ BOOKENDS DIRECTIVE: The story's ends were planned before its middle and are fixe
 
     const statusQuoBlock = hasStatusQuoDirective
         ? `<status_quo_directive>
-STATUS QUO DIRECTIVE: ${statusQuoRange} ${unanchoredStatusQuo.length > 1 ? 'are' : 'is'} not anchored—unhurried ordinary life before <first_turn> that takes precedence over any default disruption cue in <story_form> or <sequence_form_guide>: devote ${statusQuoRange} to the world, work, routines, relationships, and what the lead has to lose.${
+STATUS QUO DIRECTIVE: ${statusQuoRange} ${unanchoredStatusQuo.length > 1 ? 'are' : 'is'} not anchored—build ${statusQuoRange} as a live, self-contained opening mini-arc before <first_turn> that takes precedence over any default disruption cue in <story_form> or <sequence_form_guide>: ${
+              isPlain
+                  ? 'introduce the people, place, everyday rhythm, and lived-in relationships through active human moments and subtle contrast, without manufacturing antagonism or ticking clocks.'
+                  : 'introduce the world, active relationships (including supporting cast), a concrete everyday pursuit with real interpersonal friction, what the lead stands to lose or crave, and grounded foreshadowing or setup of the complications <first_turn> will ignite—replacing static solo-routine montages with genuine forward movement.'
+          }${
               stopsAtThreshold
-                  ? ` Reserve everything from <first_turn> onward for Sequence ${shape.first}; the <ending_hook> of Sequence ${shape.first - 1} stops right on the threshold of <first_turn> without staging it.`
+                  ? ` Reserve everything from <first_turn> onward for Sequence ${shape.first}; the <ending_hook> of Sequence ${shape.first - 1} lands causally on the threshold of <first_turn> without staging it.`
                   : ''
           }
 </status_quo_directive>`
@@ -380,16 +386,24 @@ STATUS QUO DIRECTIVE: ${statusQuoRange} ${unanchoredStatusQuo.length > 1 ? 'are'
 function statusQuoSceneBlock(
     destination: StoryDestination,
     unrevealedSecrets: ReadonlyArray<ScrubbableSecret>,
-    castNames: readonly string[]
+    castNames: readonly string[],
+    isPlain: boolean
 ): string {
     const firstTurnEvent = cleanBookendText(destination.opening.event, unrevealedSecrets, castNames);
     const heading = firstTurnEvent
         ? `<story_heading>\n  <first_turn_of_the_story>${escapeXml(firstTurnEvent)}</first_turn_of_the_story>\n</story_heading>\n\n`
         : '';
+    if (isPlain) {
+        return `${heading}STATUS QUO DIRECTIVE:
+1. This sequence opens the world before the story's first turn. Build it as a lived-in, self-contained opening stretch introducing the place, everyday craft or rhythm, active relationships (including supporting cast), and subtle details that later turns will recast—without inventing artificial antagonists or rising stakes.
+2. Give every scene concrete physical activity, live human interaction or keen observation, and a quiet shift in mood, understanding, or situation so each beat feels alive rather than a static description.
+3. ${firstTurnEvent ? '<story_heading> is a heading, not material. Keep everything from <first_turn_of_the_story> onward unplayed and unpredicted in this sequence, closing cleanly on its threshold.' : 'Keep everything from the first turn onward unplayed and unpredicted in this sequence, closing cleanly on its threshold.'}
+`;
+    }
     return `${heading}STATUS QUO DIRECTIVE:
-1. This sequence comes before the story's first turn. Its work is the world before it breaks: the place, the work, the routines, the relationships, and what the protagonist has to lose. Do not hurry it.
-2. A scene belongs here when it makes the reader know and care about something ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the coming first turn'} will put at risk. It does not have to advance a plot. It still needs its own small want and its own friction, so that it is a scene and not a description.
-3. ${firstTurnEvent ? '<story_heading> is a heading, not material. Nothing from <first_turn_of_the_story> onward happens in this sequence, and no character predicts it. The final scene stops on its threshold.' : 'Nothing from the first turn onward happens in this sequence, and no character predicts it. The final scene stops on its threshold.'}
+1. This sequence comes before the story's first turn. Build it as a self-contained opening mini-arc—not static solo routines—introducing the world, active relationships (including supporting cast when main co-leads arrive later), what the lead stands to lose or crave, and grounded foreshadowing or setup of the complications ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the coming first turn'} will ignite.
+2. Link these scenes causally around a concrete localized pursuit: each scene needs an active immediate want, live interpersonal friction or tangible obstacle, and a real shift in situation or tension that earns investment in what ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the coming first turn'} will disrupt (while keeping the main plot's first turn itself unplayed).
+3. ${firstTurnEvent ? '<story_heading> is a heading, not material. Keep everything from <first_turn_of_the_story> onward unplayed and unpredicted in this sequence; bring the final scene causally onto its threshold.' : 'Keep everything from the first turn onward unplayed and unpredicted in this sequence; bring the final scene causally onto its threshold.'}
 `;
 }
 
@@ -414,7 +428,7 @@ export function scenePlannerBookendsBlock(
     const shape = bookendsShape(form);
     const isPlain = form.craft === 'plain';
     if (!own && sequenceNumber < shape.first) {
-        return statusQuoSceneBlock(destination, unrevealedSecrets, castNames);
+        return statusQuoSceneBlock(destination, unrevealedSecrets, castNames, isPlain);
     }
     const isLast = sequenceNumber >= shape.count;
     const beforeMidpoint = !isLast && sequenceNumber <= shape.midpoint;
@@ -422,22 +436,17 @@ export function scenePlannerBookendsBlock(
     const nextName = beforeMidpoint ? 'the midpoint' : 'the closing scene';
     const landsOnNext = sequenceNumber === shape.midpoint || isLast;
 
-    const closingText = scrub(destination.closing.event);
     const nextEvent = scrub(next.event);
     const nextStakes = scrub(next.stakes);
     const ownOpens = own ? scrub(own.opens) : '';
     const ownCloses = own ? scrub(own.closes) : '';
     const ownStakes = own ? scrub(own.stakes) : '';
 
-    const hasClosing = Boolean(closingText);
     const hasNext = Boolean(nextEvent);
     const hasOwn = Boolean(own && ownOpens && ownCloses);
-    if (!hasClosing && !hasNext && !hasOwn) return '';
+    if (!hasNext && !hasOwn) return '';
 
     const headingParts = [
-        hasClosing
-            ? `  <closing_scene_of_the_book>${escapeXml(closingText)}</closing_scene_of_the_book>`
-            : '',
         hasNext
             ? `  <next_fixed_point name="${nextName}">\n    <event>${escapeXml(nextEvent)}</event>\n    <stakes>${escapeXml(nextStakes)}</stakes>\n  </next_fixed_point>`
             : '',
@@ -454,20 +463,21 @@ export function scenePlannerBookendsBlock(
         : 'Keep <stakes_shift> in its usual "Start State -> End State" form, and make the End State name what can now be lost that could not be lost before the scene.';
     const stagingRule = landsOnNext && hasNext
         ? `This sequence ends on ${nextName}: its final scene stages that event in full.${
-              !isLast && hasClosing
+              !isLast
                   ? " Do not stage the book's closing scene in this sequence, and do not have characters predict it."
                   : ''
           }`
         : hasNext
-          ? `<story_heading> is a heading, not material. Do not stage ${nextName}${
-                hasClosing && beforeMidpoint ? " or the book's closing scene" : ''
-            } in this sequence, and do not have characters predict them.`
-          : hasClosing
-            ? "<story_heading> is a heading, not material. Do not stage the book's closing scene in this sequence, and do not have characters predict it."
+          ? `<story_heading> is a heading, not material. Do not stage ${nextName} in this sequence, do not copy its wording into any scene's <exit_hook>, and do not have characters predict it.`
+          : '';
+
+    const proseReconcileClause =
+        options.hasPreviousProse && hasOwn
+            ? " When <previous_sequence> contains drafted prose that already diverged slightly in location or state from <this_sequence><opens>, open Scene 1 cleanly from <previous_sequence>'s live terminal prose state and bridge naturally into <this_sequence><opens> without teleporting or resetting characters."
             : '';
 
     const lines = [
-        `1. Plan from the exit back to the entry before writing the scenes: fix the final scene's ending event first${hasOwn ? ' (which must land on <this_sequence><closes>)' : ''}, then fix the first scene's opening event${hasOwn ? ' (which must open on <this_sequence><opens>)' : ''}. Do NOT emit extra wrapper tags outside <scenes>.`,
+        `1. Plan from the exit back to the entry before writing the scenes: fix the final scene's ending event first${hasOwn ? ' (which must land on <this_sequence><closes>)' : ''}, then fix the first scene's opening event${hasOwn ? ' (which must open on <this_sequence><opens>)' : ''}.${proseReconcileClause} Do NOT emit extra wrapper tags outside <scenes>.`,
         `2. Write the scenes inside <scenes> in story order, each one a necessary causal step from the sequence's opening event toward its exit event. A scene that could be removed without making the exit harder to reach does not belong.`,
         `3. ${goalClause}${stakesClause}`,
         stagingRule ? `4. ${stagingRule}` : ''

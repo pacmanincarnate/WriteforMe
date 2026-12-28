@@ -100,13 +100,14 @@ export const NARRATIVE_SEQUENCES: Record<NarrativeSequenceId, NarrativeSequenceD
         sequenceNumber: 1,
         parentActId: 'ACT_1',
         title: 'Status Quo & Inciting Disruption',
-        aiPitfallAddressed: 'Rushing status quo in 2 paragraphs; throat-clearing openings.',
+        aiPitfallAddressed:
+            'Rushing status quo in two lines OR padding it with static, solitary routine scenes where nothing happens.',
         keyCraftElevation:
-            'Micro-arc of normalcy, demonstrated equilibrium, hairline crack, oblique disruption.',
+            'Active setup mini-arc, live relationships, hairline crack, grounded foreshadowing, oblique disruption.',
         context:
-            'Give the normal world room to breathe as its own self-contained mini-arc—establishing lived-in rhythms, relationships, and a subtle hairline crack—before letting the inciting disruption intrude sideways.',
+            'Build the opening stretch as an active, self-contained setup mini-arc—introducing the world, living relationships (including supporting cast), a subtle hairline crack, and organic foreshadowing of coming complications—before the inciting disruption intrudes.',
         prompt:
-            'Give the ordinary world full room to breathe, treating the status quo as its own rewarding, self-contained mini-story before anything breaks. Open with an in-motion status quo built around a micro-arc of normalcy—give the POV character a concrete, small-scale everyday goal with its own minor friction, character-revealing choices, and quiet resolution (such as completing a familiar responsibility, handling a routine social snag, or protecting a small personal ritual) so the reader immediately enjoys inhabiting their life in real time. Anchor this baseline through demonstrated equilibrium: show the textures, comforts, and unspoken rules of their world through at least two lived-in pillars—such as a daily competence and a familiar relationship—paired with a subtle hairline crack (a livable imperfection or quiet longing) that hints at who they could become. Stay fully immersed in this ordinary arc for every scene leading up to the catalyst; only when the scene outline explicitly calls for the turning point, stage an oblique disruption that intrudes sideways into a grounded, ordinary moment so the reader feels the genuine shock of a real, fully realized life tilting off its axis.'
+            'Build the ordinary world as an active, rewarding setup mini-arc with real momentum before the main disruption breaks loose. Open with an in-motion status quo built around a concrete, small-scale everyday pursuit that carries its own beginning, interpersonal friction, character-revealing choices, and tangible outcome (such as seeing someone off, navigating a workplace snag, settling a domestic obligation, or handling a tense social exchange) so the reader experiences the protagonist’s life through live interaction rather than solitary brooding or static routines. Ground this baseline in two lived-in pillars—daily competence and active relationships (drawing freely on supporting cast when main co-leads arrive later)—paired with a visible hairline crack (an unaddressed tension, constraint, or private longing) and ordinary planted details that organically foreshadow or enable the coming complication. Stay immersed in this opening mini-arc through every beat leading up to the catalyst; when the outline calls for the turning point, let the disruption intrude sideways out of those grounded setups so the reader feels a real, inhabited life tilt off its axis.'
     },
     SEQUENCE_2: {
         id: 'SEQUENCE_2',

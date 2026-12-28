@@ -29,6 +29,7 @@ export interface SceneContinuityParts {
     continuityLedgerXml: string;
     previousSequenceXml: string;
     upcomingSequenceBoundaryXml: string;
+    hasPreviousProse?: boolean;
 }
 
 export interface SceneContinuityPartsOptions {
@@ -100,6 +101,7 @@ export function buildSceneContinuityParts(
         (storyState.story_memory as Record<string, unknown> | undefined)?.scenes || {}
     ) as Record<string, { synopsis?: string } | undefined>;
 
+    let hasPreviousProse = false;
     let previousSequenceXml = `<previous_sequence>\nSequence ${seqNum} opens the novel in the baseline world.\n</previous_sequence>`;
     if (seqIdx > 0) {
         const prevSeq = sequencesArr[seqIdx - 1] || { number: seqIdx };
@@ -114,6 +116,7 @@ export function buildSceneContinuityParts(
               null
             : null;
         const prevProseTail = scrub(extractProseTextTail(prevProseRaw, 350));
+        hasPreviousProse = Boolean(prevProseTail);
 
         const prevScenesSummary =
             prevSeqScenes.length > 0
@@ -293,7 +296,8 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
         characterStatesXml,
         continuityLedgerXml,
         previousSequenceXml,
-        upcomingSequenceBoundaryXml
+        upcomingSequenceBoundaryXml,
+        hasPreviousProse
     };
 }
 

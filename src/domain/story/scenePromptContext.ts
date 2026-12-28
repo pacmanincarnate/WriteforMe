@@ -321,7 +321,8 @@ ${pnr ? `  <point_of_no_return>${escapeXml(pnr)}</point_of_no_return>\n` : ''}${
     ).trim();
     const bookendsXml = scenePlannerBookendsBlock(story, liveSeqNum, {
         unrevealedSecrets,
-        castNames
+        castNames,
+        hasPreviousProse: Boolean(continuityParts.hasPreviousProse)
     }).trim();
     const sparksXml =
         liveSeqNum >= 2

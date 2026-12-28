@@ -110,7 +110,8 @@ export function compileNarrativeStateGraph(
         const cluesForScene = getActiveClueDirectivesForScene(
             story as Record<string, unknown>,
             sc.seqNum,
-            sc.sceneIdx + 1
+            sc.sceneIdx + 1,
+            sm
         );
         const revealForScene = getSecretRevealDirectiveForScene(
             story as Record<string, unknown>,

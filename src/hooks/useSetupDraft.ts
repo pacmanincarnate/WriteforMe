@@ -10,6 +10,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { STORAGE_KEYS, writingModeId, type WritingModeId } from '@/config';
 import { STORY_FORM_AUTO } from '@/domain/story/formChoice';
 import { CONTENT_PRESETS, type ContentPreset } from '@/domain/story/contentDial';
+import type { PremiseStyleSeed } from '@/domain/story/premiseGenerator';
 import { safeLocalStorageSet } from '@/utils';
 
 export const SETUP_DRAFT_STORAGE_KEYS = {
@@ -24,7 +25,8 @@ export const SETUP_DRAFT_STORAGE_KEYS = {
     serial: STORAGE_KEYS.draftSerial,
     serialRotation: STORAGE_KEYS.draftSerialRotation,
     contentPreset: STORAGE_KEYS.draftContentPreset,
-    storyForm: STORAGE_KEYS.draftStoryForm
+    storyForm: STORAGE_KEYS.draftStoryForm,
+    styleSeed: STORAGE_KEYS.draftStyleSeed
 } as const;
 
 export type SetupWritingMode = WritingModeId;
@@ -68,6 +70,9 @@ export interface UseSetupDraftResult {
     /** The id of the story form picked from the bank; 'auto' lets the AI choose during initialization. */
     inputStoryForm: string;
     setInputStoryForm: Dispatch<SetStateAction<string>>;
+    /** Structured narration/tone seed transferred from a picked Story Idea. */
+    inputStyleSeed: PremiseStyleSeed | null;
+    setInputStyleSeed: Dispatch<SetStateAction<PremiseStyleSeed | null>>;
     /** Puts every field back to its default and removes the stored draft. */
     resetSetupDraftFields: () => void;
 }
@@ -140,6 +145,21 @@ export function useSetupDraft(): UseSetupDraftResult {
         );
     }, [inputStoryForm]);
 
+    const [inputStyleSeed, setInputStyleSeed] = useState<PremiseStyleSeed | null>(() => {
+        try {
+            const parsed = JSON.parse(readDraftString(SETUP_DRAFT_STORAGE_KEYS.styleSeed, 'null')) as unknown;
+            return parsed && typeof parsed === 'object' ? (parsed as PremiseStyleSeed) : null;
+        } catch {
+            return null;
+        }
+    });
+    useEffect(() => {
+        persistDraftText(
+            SETUP_DRAFT_STORAGE_KEYS.styleSeed,
+            inputStyleSeed ? JSON.stringify(inputStyleSeed) : ''
+        );
+    }, [inputStyleSeed]);
+
     useEffect(() => {
         persistDraftText(SETUP_DRAFT_STORAGE_KEYS.title, inputTitle);
     }, [inputTitle]);
@@ -184,6 +204,7 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputSerialRotation('anchored');
         setContentPreset('');
         setInputStoryForm(DEFAULT_SETUP_STORY_FORM);
+        setInputStyleSeed(null);
         try {
             for (const key of Object.values(SETUP_DRAFT_STORAGE_KEYS)) localStorage.removeItem(key);
         } catch {
@@ -216,6 +237,8 @@ export function useSetupDraft(): UseSetupDraftResult {
         setInputContentPreset,
         inputStoryForm,
         setInputStoryForm,
+        inputStyleSeed,
+        setInputStyleSeed,
         resetSetupDraftFields
     };
 }

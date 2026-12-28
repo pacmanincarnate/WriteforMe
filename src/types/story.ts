@@ -336,6 +336,7 @@ export interface Story {
     style?: {
         genre?: string;
         mood?: string;
+        authorial_triangulation?: string;
         writing_guide?: string;
         focalizer_bias?: string;
         thematic_lexicon?: string;
@@ -345,6 +346,8 @@ export interface Story {
         pov?: string;
         /** One of `NARRATION_TENSE_OPTIONS`. */
         tense?: string;
+        /** Optional multi-POV rotation note carried from a Story Idea. */
+        pov_note?: string;
     };
     cast?: CastMember[];
     user_edited?: Record<string, boolean | undefined>;

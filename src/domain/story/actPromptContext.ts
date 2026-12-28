@@ -53,8 +53,10 @@ export function filterActLoreItems<T extends Partial<LoreItem>>(lore: ReadonlyAr
 export function formatMacroContentLimitsXml(rawDial: unknown): string {
     const dial = normalizeContentDial(rawDial);
     if (!dial) return '';
-    const lines = CONTENT_CATEGORIES.map(
-        (category) => `- ${CONTENT_CATEGORY_LABELS[category]}: ${CONTENT_LEVELS[dial.levels[category]]}.`
+    const activeCategories = CONTENT_CATEGORIES.filter((category) => typeof dial.levels[category] === 'number');
+    if (activeCategories.length === 0 && dial.veils.length === 0) return '';
+    const lines = activeCategories.map(
+        (category) => `- ${CONTENT_CATEGORY_LABELS[category]}: ${CONTENT_LEVELS[dial.levels[category]!]}.`
     );
     if (dial.veils.length > 0) {
         const named = dial.veils.map(

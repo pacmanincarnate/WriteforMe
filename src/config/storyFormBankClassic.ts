@@ -252,13 +252,18 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
     form(
         'fichtean',
         'Fichtean Curve',
-        'Starts in trouble and climbs through one crisis after another. Good for pace with little setup.',
+        'Establishes a taut, lived-in baseline, then climbs through one crisis after another. Good for fast pace with a grounded opening.',
         [
             [
                 'Crises',
-                'One crisis after another, each caused by the last.',
+                'A taut baseline followed by one crisis after another, each caused by the last.',
                 [
-                    ['Opening Crisis', 'Begin with a problem already under way.', 'inciting'],
+                    [
+                        'Before the Fall',
+                        'The fragile equilibrium, key relationships, and immediate pressure already humming before the first crisis erupts.',
+                        'status_quo'
+                    ],
+                    ['Opening Crisis', 'The problem erupts out of the opening baseline.', 'inciting'],
                     ['Second Crisis', 'The fix causes a worse problem.'],
                     ['Third Crisis', 'Backstory surfaces under pressure.', 'midpoint'],
                     ['Fourth Crisis', 'The last option narrows to one.', 'low_point']
@@ -277,7 +282,7 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
         ],
         {
             planner_note:
-                'This form has no setup stretch. The first sequence opens inside a problem already under way; who people are and how the world works is shown while they deal with it.'
+                'Sequence 1 establishes a taut, lived-in equilibrium charged with immediate local friction so the Opening Crisis erupts naturally out of it; from Sequence 2 onward, each fix triggers a sharper crisis.'
         }
     ),
     form(

@@ -146,7 +146,16 @@ export function StyleSections({ story, setStory, isInspectorMode, openEditModal 
             <FoldedSection title={`Prose style${tier}`} summary={narrationSummary(style)}>
                 <NarrationPicker
                     style={style}
-                    onChange={(change) => setStory((prev) => ({ ...prev, style: { ...prev.style, ...change } }))}
+                    onChange={(change) =>
+                        setStory((prev) => ({
+                            ...prev,
+                            style: {
+                                ...prev.style,
+                                ...change,
+                                ...(change.pov !== undefined ? { pov_note: '' } : {})
+                            }
+                        }))
+                    }
                 />
                 <div className={PLAN_GRID}>
                     {field(PROSE_STYLE_LABELS.focalizer_bias, prose.focalizerBias, 'focalizer_bias')}

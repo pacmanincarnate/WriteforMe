@@ -42,7 +42,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     title: 'Status Quo & Inciting Disruption',
                     function: 'Status Quo & Inciting Disruption',
                     guidance:
-                        'Give the ordinary world a micro-arc of normalcy with demonstrated equilibrium (two lived-in pillars) and a subtle hairline crack before an oblique disruption intrudes sideways.',
+                        'Run a self-contained opening mini-arc with a concrete everyday pursuit, live interaction with people in the lead’s normal world, a visible hairline crack, and grounded foreshadowing or setup before an oblique disruption intrudes sideways.',
                     summary: 'Ordinary life, and the first sign that it will not last.',
                     role: 'status_quo',
                     weight: 0.1

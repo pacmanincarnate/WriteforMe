@@ -10,7 +10,7 @@ On the Overview, under the author's note: **Content dial**. The New Story page h
 
 - **Preset**: Not set, Restrained, Mature or Unflinching. A preset puts every category at one
   level.
-- **Five categories**, each from 0 to 3: violence, sex, horror, cruelty, drugs and drink.
+- **Five categories**, each optional (`Not set`) or from 0 to 3: violence, sex, horror, cruelty, drugs and drink. Setting a category to `Not set` omits it completely from `<content_limits>`, so the model receives no instruction about it.
 
   | Level | Means |
   | --- | --- |
