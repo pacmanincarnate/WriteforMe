@@ -344,14 +344,19 @@ export function pickAuthorPair(
         const tiers = [directPool, relatedPool, allPool].map((tier) =>
             excludeName ? tier.filter((a) => a.name !== excludeName) : tier
         );
+        // Check tiers for an unused matching lead before ever reusing a lead inside one deal.
+        if (preferUnusedLead) {
+            for (const tier of tiers) {
+                const moodOk = tier.filter((a) => authorFitsMood(a, primaryMood, subGenre.name));
+                const matched = compatFilter ? moodOk.filter(compatFilter) : moodOk;
+                const unused = matched.filter((a) => !usedLeadAuthors.has(a.name));
+                if (unused.length) return pickWeightedAuthor(unused);
+            }
+        }
         for (const tier of tiers) {
             const moodOk = tier.filter((a) => authorFitsMood(a, primaryMood, subGenre.name));
             const matched = compatFilter ? moodOk.filter(compatFilter) : moodOk;
-            if (!matched.length) continue;
-            const finalPool = preferUnusedLead
-                ? matched.filter((a) => !usedLeadAuthors.has(a.name))
-                : matched;
-            return pickWeightedAuthor(finalPool.length ? finalPool : matched);
+            if (matched.length) return pickWeightedAuthor(matched);
         }
         // Fallback relaxes register matching only if no candidate matches tone/stance.
         const fallback = tiers.find((t) => t.length) ?? allPool;
