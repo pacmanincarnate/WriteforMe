@@ -1,9 +1,10 @@
 /**
  * @module domain/story/premiseTitles
- * Offline, genre-framed title builder anchored to each hook's concrete noun and motif.
+ * Offline, grammar-checked title builder anchored to each hook's concrete noun and motif.
  */
 
 import type { PremiseGenreName } from '@/config';
+import { articleFor } from './premisePhrasing';
 
 export interface TitleSeedInput {
     genre: PremiseGenreName;
@@ -16,6 +17,29 @@ export interface TitleSeedInput {
 
 const FANTASY_ELEMENTS = ['Ash', 'Salt', 'Glass', 'Ember', 'Thorn', 'Silver', 'Bone', 'Starlight'];
 const SCIFI_DESIGNATIONS = ['Nine', 'Zero', 'Seven', 'Prime', 'Four', 'Delta', 'Six', 'Twelve'];
+const SCIFI_TECH_ANCHORS: ReadonlySet<string> = new Set([
+    'Signal',
+    'Chamber',
+    'Ark',
+    'Beacon',
+    'Relay',
+    'Bulkhead',
+    'Engram',
+    'Hulk',
+    'Outpost'
+]);
+const LEGAL_ANCHORS: ReadonlySet<string> = new Set([
+    'Clause',
+    'Contract',
+    'Affidavit',
+    'Warrant',
+    'Bylaw',
+    'Charter',
+    'Treaty',
+    'Armistice',
+    'Covenant',
+    'Edict'
+]);
 const ATMOSPHERIC_PLACES = [
     'Blackmarsh',
     'Redwater',
@@ -28,6 +52,68 @@ const ATMOSPHERIC_PLACES = [
 ];
 const WESTERN_PLACES = ['Laredo', 'Red Mesa', 'Copper Ridge', 'Dry Creek', 'Cinder Flats', 'Iron Basin'];
 
+/** Shades that read naturally inside "The <Shade> <Anchor>" titles (skip visceral/hyphenated textures). */
+const UNSUITABLE_TITLE_SHADES: ReadonlySet<string> = new Set([
+    'sweaty',
+    'grimy',
+    'gory',
+    'bloodshot',
+    'sooty',
+    'smoky',
+    'bruised',
+    'raw',
+    'watchful',
+    'jittery',
+    'twitchy',
+    'cagey',
+    'wired',
+    'frantic',
+    'goofy',
+    'zany',
+    'dotty',
+    'giggling',
+    'snarky',
+    'cheeky',
+    'slapstick',
+    'campy',
+    'garish',
+    'sweat-slick',
+    'cigarette-dry',
+    'gross-out',
+    'unvarnished',
+    'matter-of-fact',
+    'observational',
+    'procedural',
+    'analytical',
+    'neutral',
+    'fluorescent',
+    'chrome',
+    'antiseptic',
+    'wrong',
+    'sickly',
+    'rotting',
+    'festering',
+    'crawling',
+    'gnawing',
+    'suffocating',
+    'bouncing',
+    'sugared',
+    'pillowy',
+    'snug',
+    'homey',
+    'neighborly',
+    'nestled',
+    'taut',
+    'clenched',
+    'stand-off',
+    'loaded',
+    'bristling',
+    'strained',
+    'pressurized'
+]);
+
+const BANNED_TITLE_PREFIX = /^(Beneath|Beyond|Across|Mostly|After|Behind|In)\s+/i;
+
 const pick = <T>(items: readonly T[], rng: () => number): T =>
     items[Math.floor(rng() * items.length)] ?? items[0];
 
@@ -37,152 +123,194 @@ const titleCaseShade = (shade: string): string =>
         .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : ''))
         .join('-');
 
-const articleCap = (nextWord: string): 'A' | 'An' =>
-    /^[aeiou]/i.test(nextWord.trim()) ? 'An' : 'A';
-
 const cleanTitle = (raw: string): string =>
     raw
         .replace(/\s+/g, ' ')
+        .replace(/\s+([,.;:])/g, '$1')
         .replace(/\b(\w+)\s+\1\b/gi, '$1')
         .trim();
+
+const shadeFitsTitle = (shade: string): boolean => {
+    const lower = shade.trim().toLowerCase();
+    if (!lower || lower.includes('-')) return false;
+    return !UNSUITABLE_TITLE_SHADES.has(lower);
+};
+
+const isCleanTitle = (title: string): boolean => {
+    if (!title || title.length < 3) return false;
+    if (BANNED_TITLE_PREFIX.test(title)) return false;
+    if (/\b(\w+)\s+\1\b/i.test(title)) return false;
+    if (/\bof\b.*\bof\b/i.test(title)) return false;
+    if (/\bThe\s+The\b/i.test(title)) return false;
+    return true;
+};
 
 function candidateFrames(
     genre: PremiseGenreName,
     anchor: string,
     motif: string,
-    shade: string,
+    rawShade: string,
     rng: () => number
 ): string[] {
+    const shade = titleCaseShade(rawShade);
     const element = pick(FANTASY_ELEMENTS, rng);
     const designation = pick(SCIFI_DESIGNATIONS, rng);
     const place = pick(ATMOSPHERIC_PLACES, rng);
     const westPlace = pick(WESTERN_PLACES, rng);
-    const aAnchor = `${articleCap(anchor)} ${anchor}`;
+    const aAnchor = `${articleFor(anchor)} ${anchor}`;
+    const allowShadeFrame = shadeFitsTitle(rawShade) && !motif.toLowerCase().includes(rawShade.toLowerCase());
+    const shadeFrame = allowShadeFrame ? `The ${shade} ${anchor}` : '';
+    const frames: string[] = [];
+
+    const push = (...entries: string[]) => {
+        for (const entry of entries) {
+            if (entry) frames.push(entry);
+        }
+    };
 
     switch (genre) {
         case 'Fantasy':
-            return [
-                `The ${shade} ${anchor}`,
-                `${anchor} of ${motif}`,
+            push(
+                `${anchor} of ${element}`,
                 `The ${anchor} of ${element}`,
-                `${aAnchor} of ${motif}`,
-                `Beneath ${motif}`
-            ];
-        case 'Science Fiction':
-            return [
-                `${anchor} ${designation}`,
-                `The ${shade} ${anchor}`,
-                `${anchor} of ${motif}`,
-                `The ${anchor} Protocol`,
-                `Beyond ${motif}`
-            ];
-        case 'Horror':
-            return [
-                `The ${anchor} at ${place}`,
-                `Beneath the ${anchor}`,
-                `The ${shade} ${anchor}`,
-                `House of ${motif}`,
+                `${aAnchor} for ${motif}`,
+                shadeFrame,
+                `Songs of ${motif}`,
                 motif
-            ];
-        case 'Mystery':
-            return [
+            );
+            break;
+        case 'Science Fiction':
+            push(
+                SCIFI_TECH_ANCHORS.has(anchor) ? `${anchor} ${designation}` : '',
+                SCIFI_TECH_ANCHORS.has(anchor) ? `The ${anchor} Protocol` : '',
+                shadeFrame,
+                `Echoes of ${motif}`,
+                `The Last ${anchor}`,
+                motif
+            );
+            break;
+        case 'Horror':
+            push(
+                `The ${anchor} at ${place}`,
+                shadeFrame,
+                `Shadows of ${motif}`,
                 `The ${place} ${anchor}`,
-                `The ${shade} ${anchor}`,
+                motif
+            );
+            break;
+        case 'Mystery':
+            push(
+                `The ${place} ${anchor}`,
                 `The Case of ${motif}`,
                 `A Study in ${motif}`,
-                `${anchor} of ${motif}`
-            ];
-        case 'Thriller':
-            return [
-                `The ${shade} ${anchor}`,
-                `The ${anchor} Clause`,
-                `After ${motif}`,
-                `The Price of ${motif}`,
+                shadeFrame,
                 motif
-            ];
-        case 'Crime':
-            return [
+            );
+            break;
+        case 'Thriller':
+            push(
+                LEGAL_ANCHORS.has(anchor) ? `The ${anchor}` : '',
+                `The Price of ${motif}`,
+                shadeFrame,
                 `The ${place} ${anchor}`,
-                `The ${shade} ${anchor}`,
+                motif
+            );
+            break;
+        case 'Crime':
+            push(
+                `The ${place} ${anchor}`,
                 `The Price of ${motif}`,
                 `No Honor in ${motif}`,
+                shadeFrame,
                 motif
-            ];
+            );
+            break;
         case 'Romance':
-            return [
+            push(
                 `Terms of ${motif}`,
-                `The ${shade} ${anchor}`,
                 `The Art of ${motif}`,
-                `Between ${motif}`,
-                `The ${anchor} Clause`
-            ];
-        case 'Erotica':
-            return [
-                `Behind ${motif}`,
-                `The ${shade} ${anchor}`,
-                `Rules of the ${anchor}`,
-                `In ${motif}`,
+                `Promises of ${motif}`,
+                shadeFrame,
                 motif
-            ];
+            );
+            break;
+        case 'Erotica':
+            push(
+                `Terms of ${motif}`,
+                `The Art of ${motif}`,
+                `A Taste of ${motif}`,
+                shadeFrame,
+                motif
+            );
+            break;
         case 'Action & Adventure':
-            return [
-                `The ${shade} ${anchor}`,
+            push(
                 `Race for the ${anchor}`,
-                `${anchor} of ${motif}`,
-                `Across ${motif}`,
-                `The Last ${anchor}`
-            ];
+                `The Last ${anchor}`,
+                `The ${place} ${anchor}`,
+                shadeFrame,
+                motif
+            );
+            break;
         case 'Historical':
-            return [
+            push(
                 `The ${anchor} of ${place}`,
-                `The ${shade} ${anchor}`,
                 `A Season of ${motif}`,
                 `The Last ${anchor}`,
-                `${anchor} of ${motif}`
-            ];
+                shadeFrame,
+                motif
+            );
+            break;
         case 'Literary':
-            return [
-                `The ${shade} ${anchor}`,
+            push(
                 `Notes on ${motif}`,
                 `The Geography of ${motif}`,
-                `${aAnchor} of ${motif}`,
+                shadeFrame,
+                `A History of ${motif}`,
                 motif
-            ];
+            );
+            break;
         case 'Comedy':
-            return [
-                `The ${shade} ${anchor}`,
-                `A Guide to ${motif}`,
+            push(
                 `The ${anchor} Incident`,
-                `Mostly ${motif}`,
+                `A Guide to ${motif}`,
+                `The ${place} ${anchor}`,
+                shadeFrame,
                 motif
-            ];
+            );
+            break;
         case 'Western':
-            return [
+            push(
                 `The ${westPlace} ${anchor}`,
                 `Dust on the ${anchor}`,
-                `${anchor} of ${motif}`,
-                `The ${shade} ${anchor}`,
-                `Across ${motif}`
-            ];
+                `The Last ${anchor}`,
+                shadeFrame,
+                motif
+            );
+            break;
         case 'War & Military':
-            return [
+            push(
                 `The ${anchor} Line`,
                 `Orders for ${motif}`,
-                `The ${shade} ${anchor}`,
-                `After ${motif}`,
-                `The Last ${anchor}`
-            ];
+                `The Last ${anchor}`,
+                shadeFrame,
+                motif
+            );
+            break;
     }
+
+    return frames;
 }
 
-/** Builds a unique, genre-appropriate title anchored to the hook's noun and motif. */
+/** Builds a unique, grammar-checked, genre-appropriate title anchored to the hook's noun and motif. */
 export function buildPremiseTitle(input: TitleSeedInput): string {
-    const shade = titleCaseShade(input.moodShade);
-    const frames = candidateFrames(input.genre, input.anchor, input.motif, shade, input.rng);
+    const frames = candidateFrames(input.genre, input.anchor, input.motif, input.moodShade, input.rng);
     const shuffled = [...frames].sort(() => input.rng() - 0.5);
     for (const raw of shuffled) {
         const title = cleanTitle(raw);
-        if (title && !input.usedTitles.has(title)) return title;
+        if (isCleanTitle(title) && !input.usedTitles.has(title)) return title;
     }
+    const fallback = cleanTitle(input.motif);
+    if (isCleanTitle(fallback) && !input.usedTitles.has(fallback)) return fallback;
     return cleanTitle(`${input.anchor}: ${input.motif}`);
 }

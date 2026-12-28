@@ -15,13 +15,20 @@ import { STORY_IDEAS_TITLE, type PremiseGenreName } from '@/config';
 import {
     availablePremiseGenres,
     dealStoryPremises,
+    formatMoodDescriptor,
+    type PremiseStyleSeed,
     type StoryPremiseIdea
 } from '@/domain/story';
 
 export interface StoryIdeaPickerProps {
     writingMode: string;
     contentPreset?: string;
-    onPick: (pick: { title: string; concept: string; authorNote: string }) => void;
+    onPick: (pick: {
+        title: string;
+        concept: string;
+        authorNote: string;
+        styleSeed?: PremiseStyleSeed;
+    }) => void;
 }
 
 const IDEAS_PER_DEAL = 6;
@@ -113,7 +120,8 @@ export function StoryIdeaPicker({ writingMode, contentPreset, onPick }: StoryIde
                                         onPick({
                                             title: idea.title,
                                             concept: idea.conceptText,
-                                            authorNote: idea.authorNoteText
+                                            authorNote: idea.authorNoteText,
+                                            styleSeed: idea.styleSeed
                                         });
                                         setOpen(false);
                                     }}
@@ -125,7 +133,11 @@ export function StoryIdeaPicker({ writingMode, contentPreset, onPick }: StoryIde
                                             {idea.isCrossGenre ? ` · ${idea.genre}` : ''}
                                         </span>
                                         <span className="min-w-0 break-words text-xs text-ink-500">
-                                            {idea.moodShade}, {idea.primaryMood.toLowerCase()}
+                                            {formatMoodDescriptor(
+                                                idea.primaryMood,
+                                                idea.moodShade,
+                                                idea.subGenre
+                                            ).noteLabel}
                                         </span>
                                     </div>
 
