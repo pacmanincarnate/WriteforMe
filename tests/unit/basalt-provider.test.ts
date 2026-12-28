@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LLM_MODELS, DEFAULT_SERVICE_URLS } from '@/config';
 import { isLocalCall, usagePartsOf } from '@/domain/story/usageSummary';
 import { reconcileBasaltModelId } from '@/hooks/useProviderCatalogFetchers';
+import { buildKoboldRequestPayload } from '@/services/llm/koboldcppRequestBuilder';
 import { dispatchAI, type PromptLogEntry } from '@/pipeline';
 import {
     callKoboldCPP,
@@ -81,7 +82,7 @@ describe('Basalt / local OpenAI-compatible provider', () => {
         expect(offline.models).toEqual([]);
     });
 
-    it('sends a clean standard OpenAI payload without KoboldCPP-only sampler fields', async () => {
+    it('matches KoboldCPP sampler, stop, and reasoning parameters for Basalt', async () => {
         const sent = stubBasaltServer();
         const text = await callKoboldCPP(
             'http://localhost:8080/v1',
@@ -89,18 +90,39 @@ describe('Basalt / local OpenAI-compatible provider', () => {
             'Write a line.',
             'System',
             false,
-            { provider: 'basalt' }
+            { provider: 'basalt', isWritingAgent: true }
         );
         expect(text).toBe('Local prose.');
         expect(sent).toHaveLength(1);
         expect(sent[0].url).toBe('http://localhost:8080/v1/chat/completions');
         expect(sent[0].body.model).toBe('mlx-community/gemma-4-12b');
-        expect(sent[0].body.sampler_order).toBeUndefined();
-        expect(sent[0].body.dry_multiplier).toBeUndefined();
-        expect(sent[0].body.min_p).toBeUndefined();
-        expect(sent[0].body.xtc_probability).toBeUndefined();
-        expect(sent[0].body.adaptive_p).toBeUndefined();
-        expect(sent[0].body.stop).toBeUndefined();
+        expect(sent[0].body.sampler_order).toEqual([0, 1, 3, 4, 2, 5]);
+        expect(sent[0].body.order).toEqual([0, 1, 3, 4, 2, 5]);
+        expect(sent[0].body.min_p).toBe(0.05);
+        expect(sent[0].body.dry_multiplier).toBe(0.8);
+        expect(sent[0].body.dry_base).toBe(1.75);
+        expect(sent[0].body.dry_allowed_length).toBe(2);
+        expect(sent[0].body.dry_range).toBe(2048);
+        expect(sent[0].body.xtc_probability).toBe(0.5);
+        expect(sent[0].body.xtc_threshold).toBe(0.1);
+        expect(sent[0].body.stop).toEqual(['<|im_end|>', '<|endoftext|>', '<|im_start|>']);
+
+        const basaltThinking = buildKoboldRequestPayload({
+            opts: { provider: 'basalt', thinking: { enabled: true, budget: 4096 } },
+            systemPrompt: 'System',
+            prompt: 'Think',
+            isJson: false,
+            modelId: 'qwen4'
+        });
+        const koboldThinking = buildKoboldRequestPayload({
+            opts: { provider: 'koboldcpp', thinking: { enabled: true, budget: 4096 } },
+            systemPrompt: 'System',
+            prompt: 'Think',
+            isJson: false,
+            modelId: 'qwen4'
+        });
+        expect(basaltThinking).toEqual(koboldThinking);
+        expect(basaltThinking.enable_reasoning).toBe(true);
     });
 
     it('dispatches a pipeline call to Basalt and marks usage as local', async () => {

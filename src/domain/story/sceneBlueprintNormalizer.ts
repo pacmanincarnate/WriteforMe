@@ -18,6 +18,41 @@ export interface EpistemicDeltaEntry {
     [key: string]: unknown;
 }
 
+/**
+ * Strips planner meta-references to numbered or adjacent sequences from scene exit fields
+ * (e.g. "—the exact opening of Sequence 2.") without touching in-world uses of "sequence".
+ */
+export function stripMetaSequenceRefs(text: string): string {
+    const raw = String(text || '').trim();
+    if (!raw || !/\b(?:sequence\s+\d+|next\s+sequence|this\s+sequence)\b/i.test(raw)) return raw;
+    const endedWithPeriod = /[.!?]["'”’)]?\s*$/.test(raw);
+    const cleaned = raw
+        // Parenthetical meta-note like "(opening of Sequence 2)"
+        .replace(
+            /\s*\([^)]*\b(?:(?:opening|start|end|closing|handoff|threshold|bridge|setup)\s+(?:of|for|to|into)|leading\s+(?:directly\s+)?into|setting\s+up|preparing\s+for)\s+(?:the\s+)?(?:next\s+sequence|sequence\s+\d+)\b[^)]*\)/gi,
+            ''
+        )
+        // Em-dash / double-hyphen / comma / semicolon trailing clause mentioning Sequence N / next sequence
+        .replace(
+            /\s*(?:[—–]|--|[,;])\s*(?:the\s+)?(?:exact\s+)?(?:opening|start|beginning|first\s+beat|closing|end|threshold|handoff|bridge|setup|setup\s+beat|lead-?in)\s+(?:of|for|to|into)\s+(?:the\s+)?(?:next\s+sequence|sequence\s+\d+)\b[^.!?]*/gi,
+            ''
+        )
+        .replace(
+            /\s*(?:[—–]|--|[,;])\s*(?:(?:leading|heading|feeding|bridging|handing\s+off|cutting|transitioning|preparing)\s+(?:directly\s+|straight\s+|cleanly\s+)?(?:into|to|for)|setting\s+up)\s+(?:the\s+)?(?:next\s+sequence|sequence\s+\d+)\b[^.!?]*/gi,
+            ''
+        )
+        .replace(
+            /\s*,?\s*\bas\s+(?:the\s+)?(?:next\s+sequence|sequence\s+\d+)\s+(?:opens|begins|starts)\b[^.!?]*/gi,
+            ''
+        )
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/[—–,;\s-]+$/g, '')
+        .trim();
+    if (!cleaned) return '';
+    return endedWithPeriod && !/[.!?]["'”’)]?$/.test(cleaned) ? `${cleaned}.` : cleaned;
+}
+
 /** Normalizes a raw scene blueprint object into strict canonical fields, resolving cast references and mode. */
 export function normalizeSceneBlueprint(
     rawScene: Record<string, unknown> = {},
@@ -360,7 +395,7 @@ export function normalizeSceneBlueprint(
         goal: canonicalObjective,
         scene_events: canonicalEvents,
         value_shift: parsedVS,
-        exit_hook: String(restScene.exit_hook || legacy.exit_hook || '').trim(),
+        exit_hook: stripMetaSequenceRefs(String(restScene.exit_hook || legacy.exit_hook || '').trim()),
         surface_activity: String(restScene.surface_activity || legacy.surface_activity || '').trim(),
         the_hinge_moment: String(
             restScene.the_hinge_moment || legacyHingeAlias || legacy.the_hinge_moment || ''
@@ -376,9 +411,11 @@ export function normalizeSceneBlueprint(
                 legacy.entrance_conditions ||
                 ''
         ).trim(),
-        exit_conditions: String(
-            restScene.exit_conditions || restScene.exit_condition || legacy.exit_conditions || ''
-        ).trim(),
+        exit_conditions: stripMetaSequenceRefs(
+            String(
+                restScene.exit_conditions || restScene.exit_condition || legacy.exit_conditions || ''
+            ).trim()
+        ),
         micro_conflict_and_tactic: String(
             restScene.micro_conflict_and_tactic || legacyMicroAlias || ''
         ).trim(),

@@ -79,9 +79,15 @@ export async function runTier01ConceptCall(args: {
     const writingMode = asString(baselineStory.writing_mode) || 'novel';
     const isAudioDrama = isAudioDramaStory(baselineStory);
     const modeLabel = formatWritingModeLabel(writingMode);
-    const { pov: lockedPov, tense: lockedTense } = storyNarration(baselineStory.style);
+    const baseStyle = asRecord(baselineStory.style);
+    const { pov: lockedPov, tense: lockedTense } = storyNarration(baseStyle);
+    const lockedPovNote = asString(baseStyle.pov_note).trim();
+    const lockedAuthors = asString(baseStyle.authorial_triangulation).trim();
     const storyScaleBlock = `<story_scale>Target length: ~${wordTarget.toLocaleString()} words (${bookTypeLabel}). Format: ${modeLabel}.</story_scale>`;
-    const narrationLockBlock = `<narration_lock>POV: ${lockedPov} | Tense: ${lockedTense}</narration_lock>`;
+    const narrationLockBlock = `<narration_lock>POV: ${lockedPov} | Tense: ${lockedTense}${lockedPovNote ? ` | ${lockedPovNote}` : ''}</narration_lock>`;
+    const toneLockBlock = lockedAuthors
+        ? `\n<tone_lock>Authorial influences: ${lockedAuthors}. Keep these exact authors in <tone_and_atmosphere><authorial_triangulation> and harmonize persona, mood, sensory directive, pacing, and prose style with them.</tone_lock>`
+        : '';
     const audioDramaBlock = formatAudioDramaPlanningBlock(baselineStory, 'concept');
 
     const trimmedAuthorNote = (authorNoteToUse || '').trim();
@@ -99,7 +105,7 @@ export async function runTier01ConceptCall(args: {
         : '';
 
     // Series blocks are empty strings for a standalone story; never include story.title.
-    let finalPrompt = `${storyScaleBlock}\n${narrationLockBlock}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}\n\n${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>${authorDirBlock}${writerPickedFormBlock}`;
+    let finalPrompt = `${storyScaleBlock}\n${narrationLockBlock}${toneLockBlock}${audioDramaBlock ? `\n\n${audioDramaBlock}` : ''}\n\n${formatSeriesContext(baselineStory)}${formatSerialCastBlock(baselineStory as Partial<Story>)}${formatSeriesConceptRules(baselineStory)}<concept>${conceptToUse}</concept>${authorDirBlock}${writerPickedFormBlock}`;
     const primer =
         loreTextToUse && loreTextToUse.trim().length > 0
             ? await distillLore(ctx, loreTextToUse, { storyId: newStoryId })
@@ -264,15 +270,16 @@ Output Schema:
     }</syntactic_rhythm>
     <anti_patterns>One specific stylistic crutch this book must avoid, paired with the stronger craft habit to use instead.</anti_patterns>
   </writing_style_description>
-  <heart_of_the_dilemma>A single, universal human dilemma (1-2 sentences in everyday language, calibrated to this genre) that all characters reflect from different angles.</heart_of_the_dilemma>
-  <status_quo>Multi-paragraph grounding of the opening equilibrium before the plot breaks loose: include 3–5 named canonical anchor locations, active daily routines and pressures, governing institutional or cultural rules, and a subtle hairline fracture.</status_quo>
+  <heart_of_the_dilemma>A single, open human dilemma (1-2 sentences in everyday language, calibrated to this story's actual genre and emotional register) that all characters reflect from different angles.</heart_of_the_dilemma>
+  <status_quo>Multi-paragraph grounding of the opening world in motion before the main turn breaks loose: include 3–5 named canonical anchor locations scaled to the premise's real footprint, active relationships and everyday dynamics already underway, a subtle hairline fracture, and concrete ordinary details that set up the coming turn.</status_quo>
   <character_briefs>
-    <!-- CORE ENSEMBLE MANDATE: C1 through C4 reflect the 4 perspectives on <heart_of_the_dilemma>.
+    <!-- CORE ENSEMBLE MANDATE: Preserve every character name given in <concept> or <author_note> verbatim (borrow only an omitted surname from <name_bank> if full names fit the setting).
+         C1 through C4 reflect the 4 perspectives on <heart_of_the_dilemma>, interpreted faithfully through the premise's actual relationships (never forcing bitter villainy onto allies or co-conspirators):
          C1: MAIN_CHARACTER (Protagonist with Safety Habit)
          C2: THE_CHALLENGER (The New Way / Foil who pulls C1 out of their comfort zone)
-         C3: THE_COMFORTER (The Safe Way / Warm validating ally who enables the Safety Habit)
-         C4: THE_WARNING (The Cost / Mirror character who took the Safety Habit too far)
-         C5-C6 (Optional): Supporting cast if <story_scale> and premise require a wider ensemble.
+         C3: THE_COMFORTER (The Safe Way / Warm ally or soothing presence connected to C1's Safety Habit)
+         C4: THE_WARNING (The Extreme / Mirror character reflecting the boundary or unfiltered edge of the dilemma—antagonist in conflict genres, or bold/reckless contrast in allied-group/romance/quiet genres)
+         C5-C6 (Supporting, when warranted): Cast 1–2 Status-Quo Supporting Characters (<role>Supporting</role>) whenever the premise calls for a wider ensemble OR the protagonist's normal life before C2–C4 arrive involves people on-page (family, spouse, coworkers, friends), omitting them only for compact short forms or solitary-isolation premises.
          <role> is ONLY a 1-3 word label (Protagonist, Ensemble Main, Antagonist, Love Interest, Mentor, Foil, Confidant, Supporting, Side, Minor). -->
     <brief>
       <id>C1</id>
@@ -312,16 +319,17 @@ Output Schema:
       <id>C4</id>
       <name>Warning Name</name>
       <corner_role>THE_WARNING</corner_role>
-      <role>Antagonist, Rival, Opponent or another 1-3 word label</role>
-      <summary>Who they are and how they show what happens when the Safety Habit is taken too far (2-4 sentences).</summary>
-      <how_they_ended_up>How years of following this defensive path or extreme version shaped their life.</how_they_ended_up>
-      <human_sympathy>Why they are deeply human and understandable rather than an arbitrary villain.</human_sympathy>
-      <the_wake_up_call>The mirror they hold up to C1's future.</the_wake_up_call>
-      <core_flaw>Their hardened rigidity, obsession, or defensive isolation.</core_flaw>
-      <core_desire>Their driving pursuit and why their path collides with C1.</core_desire>
+      <role>Antagonist, Rival, Foil, Love Interest or another 1-3 word label matching the premise</role>
+      <summary>Who they are and how they embody the unfiltered extreme or cautionary edge of the central dilemma (2-4 sentences).</summary>
+      <how_they_ended_up>How following this extreme path or impulse shaped their outlook and life.</how_they_ended_up>
+      <human_sympathy>Why they are deeply human, charismatic, or understandable rather than a caricature.</human_sympathy>
+      <the_wake_up_call>The mirror or temptation they hold up to C1's future.</the_wake_up_call>
+      <core_flaw>Their blind spot, rigidity, recklessness, or compulsion (calibrated to the premise).</core_flaw>
+      <core_desire>Their driving pursuit and how their path intersects or collides with C1.</core_desire>
     </brief>
   </character_briefs>
   <relationship_matrix>
+    <!-- Calibrate every dynamic and <trust_level> (1-10) to the real starting bonds in <concept>, including C5-C6 status-quo relationships when cast. -->
     <relationship>
       <source_id>C1</source_id>
       <target_id>C2</target_id>
@@ -332,16 +340,16 @@ Output Schema:
     <relationship>
       <source_id>C1</source_id>
       <target_id>C3</target_id>
-      <dynamic_summary>Warm solidarity and protective comfort with the Comforter.</dynamic_summary>
-      <hidden_tension>Unspoken fear of outgrowing or disappointing each other if C1 changes.</hidden_tension>
+      <dynamic_summary>Warm solidarity, comfort, or validating pull with the Comforter.</dynamic_summary>
+      <hidden_tension>Unspoken complication or quiet cost beneath their ease together.</hidden_tension>
       <trust_level>8</trust_level>
     </relationship>
     <relationship>
       <source_id>C1</source_id>
       <target_id>C4</target_id>
-      <dynamic_summary>Rivalry, pressure, or uneasy recognition with the Warning.</dynamic_summary>
-      <hidden_tension>What C1 refuses to admit they have in common with C4.</hidden_tension>
-      <trust_level>2</trust_level>
+      <dynamic_summary>Premise-true tension, rivalry, intrigue, or uneasy recognition with the Warning.</dynamic_summary>
+      <hidden_tension>What C1 resists admitting about C4 or their shared pull.</hidden_tension>
+      <trust_level>4</trust_level>
     </relationship>
     <relationship>
       <source_id>C2</source_id>
@@ -353,9 +361,9 @@ Output Schema:
     <relationship>
       <source_id>C2</source_id>
       <target_id>C4</target_id>
-      <dynamic_summary>Cross-corner tie or friction between Challenger and Warning.</dynamic_summary>
-      <hidden_tension>Shared history, competing loyalty, or opposing stake that fuels subplots.</hidden_tension>
-      <trust_level>3</trust_level>
+      <dynamic_summary>Premise-true alliance, friendship, or cross-corner friction between Challenger and Warning.</dynamic_summary>
+      <hidden_tension>Shared history, competing style, or unspoken stake that fuels subplots.</hidden_tension>
+      <trust_level>6</trust_level>
     </relationship>
   </relationship_matrix>
   <tracking_slots><!-- Optional: comma-separated slot keys from <available_tracking_slots> to track for this story (omit to use genre defaults). --></tracking_slots>

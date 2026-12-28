@@ -16,6 +16,7 @@ import {
 import { isCastFieldLocked } from '@/domain/cast';
 import { isRevealDueThisBook } from '@/domain/series';
 import {
+    clueMatchesSceneCast,
     formOf,
     getRevealSeq,
     isSecretRevealScene,
@@ -140,13 +141,19 @@ export async function commitAndArchiveSceneProse(args: {
                       }
                   }
                   if (Array.isArray(sCopy.clue_schedule)) {
+                      const prevCast = asArray<CastMember>(prev.cast);
                       const updatedSchedule = asArray<Record<string, unknown>>(
                           sCopy.clue_schedule
                       ).map((clue) => {
+                          const explicitSceneNum = Number(clue.scene_number || 0);
+                          const matchesScene =
+                              explicitSceneNum > 0
+                                  ? explicitSceneNum === currentSceneNumForVault
+                                  : clueMatchesSceneCast(clue.behavioral_directive, prevCast, scene);
                           if (
                               Number(clue.sequence_number) === currentSeqNumForVault &&
-                              (Number(clue.scene_number || 1) === currentSceneNumForVault ||
-                                  !clue.scene_number)
+                              matchesScene &&
+                              !clue.seeded_in_prose
                           ) {
                               return {
                                   ...clue,

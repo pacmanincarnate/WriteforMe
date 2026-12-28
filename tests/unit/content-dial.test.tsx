@@ -7,6 +7,7 @@ import {
     contentDialFromPreset,
     contentDialPreset,
     contentDialXml,
+    formatMacroContentLimitsXml,
     getAuthorNoteXml,
     normalizeContentDial
 } from '@/domain/story';
@@ -29,8 +30,12 @@ describe('the content dial', () => {
         expect(normalizeContentDial(undefined)).toBeNull();
         expect(normalizeContentDial({ veils: ['torture'] })).toBeNull();
         expect(normalizeContentDial({ levels: { violence: 9, sex: -2, horror: '1', cruelty: 'x' }, veils: ['self-harm', 'bogus', 'torture'] })).toEqual({
-            levels: { violence: 3, sex: 0, horror: 1, cruelty: 3, drugs: 3 },
+            levels: { violence: 3, sex: 0, horror: 1, cruelty: 3 },
             veils: ['torture', 'self-harm']
+        });
+        expect(normalizeContentDial({ levels: { sex: 2, horror: '', violence: null }, veils: [] })).toEqual({
+            levels: { sex: 2 },
+            veils: []
         });
     });
 
@@ -45,6 +50,34 @@ describe('the content dial', () => {
         expect(xml).toContain('a limit is a ceiling, not a target');
         expect(xml).toContain('Every character in a sexual or romantic scene is an adult.');
         expect(contentDialXml(contentDialFromPreset('restrained'))).not.toContain('Fade to black');
+    });
+
+    it('omits categories that are turned off and sends nothing when all are off with no veils', () => {
+        const romanceOnly = { levels: { sex: 3 }, veils: [] };
+        expect(contentDialPreset(romanceOnly)).toBe('custom');
+
+        const fullXml = contentDialXml(romanceOnly);
+        expect(fullXml).toContain('- Sex: unflinching: explicit and on the page, in full.');
+        expect(fullXml).not.toContain('Violence');
+        expect(fullXml).not.toContain('Horror');
+        expect(fullXml).not.toContain('Cruelty');
+        expect(fullXml).not.toContain('Drugs');
+
+        const macroXml = formatMacroContentLimitsXml(romanceOnly);
+        expect(macroXml).toContain('- Sex: unflinching: explicit and on the page, in full.');
+        expect(macroXml).not.toContain('Violence');
+        expect(macroXml).not.toContain('Horror');
+        expect(macroXml).not.toContain('Cruelty');
+        expect(macroXml).not.toContain('Drugs');
+
+        expect(contentDialXml({ levels: {}, veils: [] })).toBe('');
+        expect(formatMacroContentLimitsXml({ levels: {}, veils: [] })).toBe('');
+
+        const veilOnly = { levels: {}, veils: ['torture'] };
+        expect(contentDialXml(veilOnly)).toContain('- Fade to black: torture.');
+        expect(contentDialXml(veilOnly)).not.toContain('Violence');
+        expect(formatMacroContentLimitsXml(veilOnly)).toContain('- Fade to black: torture.');
+        expect(formatMacroContentLimitsXml(veilOnly)).not.toContain('Horror');
     });
 
     it('makes unflinching a commitment, in the dial and in the intimacy lens', () => {
@@ -131,6 +164,12 @@ describe('the dial panel', () => {
 
         change(host.querySelector('select[aria-label="Sex level"]')!, '0');
         expect(normalizeContentDial(box.story.content_dial)?.levels).toEqual({ violence: 2, sex: 0, horror: 2, cruelty: 2, drugs: 2 });
+        expect(host.querySelector<HTMLSelectElement>('select[aria-label="Content dial preset"]')!.value).toBe('custom');
+
+        change(host.querySelector('select[aria-label="Horror level"]')!, '');
+        expect(normalizeContentDial(box.story.content_dial)?.levels).toEqual({ violence: 2, sex: 0, cruelty: 2, drugs: 2 });
+        expect(contentDialXml(box.story.content_dial)).not.toContain('Horror');
+        expect(host.querySelector<HTMLSelectElement>('select[aria-label="Horror level"]')!.value).toBe('');
         expect(host.querySelector<HTMLSelectElement>('select[aria-label="Content dial preset"]')!.value).toBe('custom');
 
         const veil = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Torture')!;

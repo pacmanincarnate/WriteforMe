@@ -62,22 +62,37 @@ function neededShare(total: number, isCoreClause = false): number {
 }
 
 /**
- * Full-truth telling words plus each sentence's lead clause before an em-dash or semicolon
- * (when long enough to be meaningful). Trailing prop lists after an em-dash are intentionally
- * excluded so innocent setting details do not trigger scrubbing.
+ * Full-truth telling words plus each sentence's independent clauses: for semicolon-separated
+ * sentences, every clause (up to any em-dash prop list) is checked when long enough to be
+ * meaningful; for em-dash-only sentences, only the lead clause before the em-dash is checked so
+ * trailing prop lists do not trigger false positives.
  */
 function secretMatchSets(truth: string, ignore: readonly string[] = []): Array<{ words: string[]; core: boolean }> {
     const full = tellingWords(truth, ignore);
     const sets: Array<{ words: string[]; core: boolean }> = full.length >= 2 ? [{ words: full, core: false }] : [];
+    const seen = new Set<string>(sets.map((s) => s.words.join('|')));
+    const pushClause = (clauseText: string) => {
+        const trimmed = clauseText.trim();
+        if (!trimmed) return;
+        const words = tellingWords(trimmed, ignore);
+        if (words.length >= 4 && words.length < full.length) {
+            const key = words.join('|');
+            if (!seen.has(key)) {
+                seen.add(key);
+                sets.push({ words, core: true });
+            }
+        }
+    };
     const sentences = String(truth || '').match(SENTENCE) || [];
     for (const rawSentence of sentences) {
         const trimmed = rawSentence.trim();
         if (!/[;\u2014]/.test(trimmed)) continue;
-        const leadClause = trimmed.split(/[;\u2014]/)[0].trim();
-        if (!leadClause) continue;
-        const words = tellingWords(leadClause, ignore);
-        if (words.length >= 4 && words.length < full.length) {
-            sets.push({ words, core: true });
+        if (trimmed.includes(';')) {
+            for (const semiClause of trimmed.split(';')) {
+                pushClause(semiClause.split('\u2014')[0]);
+            }
+        } else {
+            pushClause(trimmed.split('\u2014')[0]);
         }
     }
     return sets;

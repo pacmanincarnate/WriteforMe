@@ -57,10 +57,14 @@ export const GENRE_STORY_FORMS: StoryForm[] = [
         [
             [
                 'The Crime',
-                'A crime, the person who takes it on, and the first facts.',
+                'The investigator’s normal world, the crime that disrupts it, and the first facts.',
                 [
-                    ['The Crime', 'What happened, seen incompletely.', 'inciting'],
-                    ['The Investigator', 'Who takes the case and why it matters to them.'],
+                    [
+                        'The Investigator',
+                        'Who will take the case: their ordinary world, relationships, methods, and baseline before the central crime disrupts it.',
+                        'status_quo'
+                    ],
+                    ['The Crime', 'What happened, seen incompletely, pulling the investigator in.', 'inciting'],
                     ['First Clues', 'The scene, the facts and the first oddity.', 'lock_in']
                 ]
             ],
@@ -100,9 +104,13 @@ export const GENRE_STORY_FORMS: StoryForm[] = [
         [
             [
                 'Threat',
-                'A danger, a lead dragged into it, and a deadline.',
+                'A grounded baseline with a rising shadow, a lead dragged into danger, and a deadline.',
                 [
-                    ['The Threat', 'The danger shown before the lead knows of it.'],
+                    [
+                        'The Threat',
+                        'The lead’s ordinary life, competence, and relationships—with the first shadow of the danger closing in before they are dragged into it.',
+                        'status_quo'
+                    ],
                     ['Pulled In', 'The lead becomes involved against their will.', 'inciting'],
                     ['The Clock', 'A deadline is set.', 'lock_in']
                 ]

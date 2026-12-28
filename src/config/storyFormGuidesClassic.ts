@@ -29,9 +29,9 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec>
         sequenceGuides: [
             {
                 title: 'Status Quo & Inciting Disruption',
-                purpose: 'Let the ordinary world breathe as its own small story before an oblique disruption tilts it off-axis.',
-                craftMove: 'Anchor daily competence, a key relationship, and one quiet imperfection before the catalyst intrudes sideways.',
-                watchOut: 'Instead of rushing past normal life in two lines, earn the reader’s attachment to what is about to be risked.'
+                purpose: 'Run a self-contained opening mini-arc—introducing the world, active relationships (including supporting cast), and foreshadowed complications—before an oblique disruption tilts life off-axis.',
+                craftMove: 'Give the lead a concrete everyday pursuit with live interpersonal friction, anchor what they stand to lose or crave, and plant the ordinary details that let the catalyst land causally.',
+                watchOut: 'Replace static solo-routine montages or two-line rushed setups with active scenes where lived-in interactions and small complications carry real momentum.'
             },
             {
                 title: 'Predicament, Resistance & Lock-In',

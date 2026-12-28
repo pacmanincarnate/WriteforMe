@@ -143,6 +143,25 @@ export async function createStoryEntityFromSetup(
             : [];
 
     const baseTemplate = createDefaultStoryTemplate(newStoryId) as unknown as PipelineStory;
+    const styleSeed = setupDraft.inputStyleSeed;
+    const isAudioDramaMode = capturedWritingMode === 'audio_drama';
+    const seededStyle =
+        styleSeed &&
+        ((!isAudioDramaMode && (styleSeed.pov || styleSeed.tense || styleSeed.pov_note)) ||
+            styleSeed.authorial_triangulation ||
+            styleSeed.mood)
+            ? {
+                  ...asRecord(baseTemplate.style),
+                  ...(!isAudioDramaMode && styleSeed.pov ? { pov: styleSeed.pov } : {}),
+                  ...(!isAudioDramaMode && styleSeed.tense ? { tense: styleSeed.tense } : {}),
+                  ...(!isAudioDramaMode && styleSeed.pov_note ? { pov_note: styleSeed.pov_note } : {}),
+                  ...(styleSeed.authorial_triangulation
+                      ? { authorial_triangulation: styleSeed.authorial_triangulation }
+                      : {}),
+                  ...(styleSeed.mood ? { mood: styleSeed.mood } : {})
+              }
+            : null;
+
     const createdStory: PipelineStory = {
         ...baseTemplate,
         id: newStoryId,
@@ -152,6 +171,7 @@ export async function createStoryEntityFromSetup(
         target_word_count: resolvedTargetWords,
         concept: conceptToUse,
         author_note: capturedAuthorNote,
+        ...(seededStyle ? { style: seededStyle } : {}),
         ...(capturedContentPreset ? { content_dial: contentDialFromPreset(capturedContentPreset) } : {}),
         // The story keeps its own copy of the form, so a later change to the bank does not reshape it.
         ...(capturedForm

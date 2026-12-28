@@ -107,7 +107,7 @@ export const GENRE_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec> =
             {
                 actNumber: 1,
                 title: 'The Crime',
-                focus: 'Present the mystery incompletely, ground the investigator’s personal stake, and gather the first telling oddities.'
+                focus: 'Ground the investigator’s baseline world and methods, present the mystery incompletely, and gather the first telling oddities.'
             },
             {
                 actNumber: 2,
@@ -122,16 +122,16 @@ export const GENRE_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec> =
         ],
         sequenceGuides: [
             {
-                title: 'The Crime',
-                purpose: 'Establish the crime or central mystery as seen through incomplete, biased witnesses.',
-                craftMove: 'Anchor physical anomalies in plain sight with natural, everyday explanations.',
-                watchOut: 'Keep the culprit’s true motive hidden while giving the scene immediate human weight.'
+                title: 'The Investigator',
+                purpose: 'Establish the investigator’s ordinary world, daily craft, relationships, and the personal blind spot or quiet obligation before the central case erupts.',
+                craftMove: 'Ground deduction in lived-in routine, everyday friction, and supporting cast before the crime breaks the surface.',
+                watchOut: 'Give the opening its own small localized tension and foreshadowing rather than stalling in static exposition.'
             },
             {
-                title: 'The Investigator',
-                purpose: 'Show who takes the case, their investigative method, and why this puzzle hooks them personally.',
-                craftMove: 'Link the case to a personal blind spot or quiet obligation that makes walking away impossible.',
-                watchOut: 'Ground deduction in observation and tradecraft rather than effortless genius.'
+                title: 'The Crime',
+                purpose: 'Establish the crime or central mystery as seen through incomplete, biased witnesses, pulling the investigator in.',
+                craftMove: 'Anchor physical anomalies in plain sight with natural, everyday explanations.',
+                watchOut: 'Keep the culprit’s true motive hidden while giving the scene immediate human weight.'
             },
             {
                 title: 'First Clues',
@@ -190,7 +190,7 @@ export const GENRE_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec> =
             {
                 actNumber: 1,
                 title: 'Threat',
-                focus: 'Show the danger’s reach, drag the lead into its path, and lock in an unforgiving clock.'
+                focus: 'Establish the lead’s lived-in baseline as the danger’s shadow appears, drag the lead into its path, and lock in an unforgiving clock.'
             },
             {
                 actNumber: 2,
@@ -206,9 +206,9 @@ export const GENRE_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec> =
         sequenceGuides: [
             {
                 title: 'The Threat',
-                purpose: 'Demonstrate the competence and reach of the danger before the lead understands it.',
-                craftMove: 'Establish clear rules and stakes so the threat feels physical and immediate.',
-                watchOut: 'Keep the antagonist’s actions grounded in realistic reach rather than magic omniscience.'
+                purpose: 'Ground the lead’s ordinary life, competence, and relationships while demonstrating the first shadow of the danger before the lead is dragged into it.',
+                craftMove: 'Pair lived-in everyday pursuit and relational stakes with clear rules and physical reach of the approaching threat.',
+                watchOut: 'Keep the lead’s baseline active and relatable while keeping the antagonist’s reach grounded rather than omniscient.'
             },
             {
                 title: 'Pulled In',

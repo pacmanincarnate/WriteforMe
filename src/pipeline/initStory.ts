@@ -216,9 +216,29 @@ export async function initStory(
         const baselineSeqRanges = asRecord(baselineRanges.scenes_per_sequence);
         const parsedStyleRec = asRecord(parsedStyleObj);
 
+        const baseStyle = asRecord(baselineStory.style);
+        const explicitPov = asString(baseStyle.pov).trim();
+        const explicitTense = asString(baseStyle.tense).trim();
+        const explicitPovNote = asString(baseStyle.pov_note).trim();
+        const explicitAuthors = asString(baseStyle.authorial_triangulation).trim();
+        const resolvedAuthors = explicitAuthors || parsedToneObj.authorialTriangulation;
+        const resolvedToneRaw = explicitAuthors
+            ? toneAtmosphere
+                ? /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i.test(toneAtmosphere)
+                    ? toneAtmosphere.replace(
+                          /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i,
+                          `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>`
+                      )
+                    : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>\n${toneAtmosphere}`
+                : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>`
+            : toneAtmosphere;
+
         const tier01Style = {
-            // The point of view and tense last picked on any story; nothing stored means the fallback.
+            // The point of view and tense last picked on any story; an explicit seed on this story wins.
             ...readRememberedNarration(),
+            ...(explicitPov ? { pov: explicitPov } : {}),
+            ...(explicitTense ? { tense: explicitTense } : {}),
+            ...(explicitPovNote ? { pov_note: explicitPovNote } : {}),
             genre: parsedGenreObj.primaryEngine || (genre ? stripXmlTags(genre) : 'Fiction'),
             genre_raw: genre,
             primary_engine: parsedGenreObj.primaryEngine,
@@ -226,10 +246,10 @@ export async function initStory(
             tropes_subverted: parsedGenreObj.ruthlesslySubverted,
             boundaries: parsedGenreObj.boundaries,
             mood:
-                parsedToneObj.authorialTriangulation ||
+                resolvedAuthors ||
                 (toneAtmosphere ? stripXmlTags(toneAtmosphere) : 'Dramatic'),
-            tone_raw: toneAtmosphere,
-            authorial_triangulation: parsedToneObj.authorialTriangulation,
+            tone_raw: resolvedToneRaw,
+            authorial_triangulation: resolvedAuthors,
             sensory_directive: parsedToneObj.sensoryDirective,
             writing_guide:
                 asString(parsedStyleRec.thematicLexicon) ||

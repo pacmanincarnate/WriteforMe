@@ -4,12 +4,14 @@
  */
 
 import { useEffect, useRef } from 'react';
+import type { PremiseStyleSeed } from '@/domain/story';
 import { useUiStore } from '@/stores';
 
 export interface StoryStart {
     title: string;
     concept: string;
     authorNote: string;
+    styleSeed?: PremiseStyleSeed | null;
 }
 
 const isSame = (a: StoryStart, b: StoryStart): boolean =>

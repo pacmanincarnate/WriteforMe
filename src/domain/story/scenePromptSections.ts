@@ -65,8 +65,10 @@ export function formatSceneStoryFoundationXml(
         parsedTone.authorialTriangulation ||
         (styleObj.mood ? stripXmlTags(String(styleObj.mood)) : 'Evocative and grounded');
     const sensory = str(parsedTone.sensoryDirective);
+    const povNote = str(styleObj.pov_note);
+    const povLabel = str(styleObj.pov);
     const toneXml = `<tone_and_atmosphere>
-  <authorial_triangulation>${triangulation}</authorial_triangulation>${sensory ? `\n  <sensory_directive>${sensory}</sensory_directive>` : ''}
+  <authorial_triangulation>${triangulation}</authorial_triangulation>${sensory ? `\n  <sensory_directive>${sensory}</sensory_directive>` : ''}${povNote ? `\n  <pov_directive>${povLabel ? `${escapeXml(povLabel)} — ` : ''}${escapeXml(povNote)}</pov_directive>` : ''}
 </tone_and_atmosphere>`;
 
     return { overallInfoXml, genreXml, toneXml };

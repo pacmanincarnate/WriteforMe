@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-    SEQUENCES_PER_PLANNER_CALL,
     DEFAULT_STORY_FORM_ID,
+    SEQUENCES_PER_PLANNER_CALL,
     STORY_FORM_BANK,
     STORY_FORM_LIMITS,
     bankStoryForm
 } from '@/config';
+import { CLASSIC_STORY_FORMS } from '@/config/storyFormBankClassic';
+import { GENRE_STORY_FORMS } from '@/config/storyFormBankGenre';
 import {
     bookendsShape,
     formActCount,
@@ -119,5 +121,14 @@ describe('story form bank', () => {
         expect(scene).toContain('not built on conflict');
         expect(scene).not.toContain('active_act_function');
         expect(formatStoryFormXml(kisho)).toContain('<form_note>');
+    });
+
+    it('gives every classic and genre novel form an opening status_quo sequence', () => {
+        const novelForms = [...CLASSIC_STORY_FORMS, ...GENRE_STORY_FORMS];
+        for (const form of novelForms) {
+            const sequences = formSequences(form);
+            expect(sequences[0]?.role, `${form.id} Sequence 1 role`).toBe('status_quo');
+            expect(bookendsShape(form).first, `${form.id} first anchored sequence`).toBeGreaterThanOrEqual(2);
+        }
     });
 });

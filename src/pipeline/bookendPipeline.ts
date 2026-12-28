@@ -7,6 +7,7 @@
 
 import {
     auditBookendEntriesAgainstSecrets,
+    auditBookendSpineIntegrity,
     auditDestinationAgainstSecrets,
     bookendsShape,
     buildGenreToneBlocks,
@@ -18,6 +19,7 @@ import {
     formatDestinationXml,
     formatFixedPointsXml,
     formatLockedSequencesXml,
+    formatRoundTargetsXml,
     formatSecretsDueForRound,
     formatSpineXml,
     formatStoryFormXml,
@@ -283,18 +285,19 @@ export async function planSpine(ctx: PipelineRuntimeContext): Promise<SpineEntry
                 totalSequences: shape.count,
                 isHeldFn
             });
+            const roundTargetsXml = formatRoundTargetsXml(round, spine, destination, shape);
             const basePrompt = `${context}
 ${formatDestinationXml(destination)}
 
 ${lockedXml}${formatSpineXml(spine)}
 
 ${secretsDueBlock}<anchor_these_sequences>${round.join(', ')}</anchor_these_sequences>
-
+${roundTargetsXml ? `\n${roundTargetsXml}\n` : ''}
 ANCHOR ONLY THE SEQUENCES ASKED FOR`;
-            let secretTimingCorrection = '';
+            let correctionBlock = '';
             const entries = await askTwice(async (attempt) => {
-                const prompt = secretTimingCorrection
-                    ? `${basePrompt}\n\n${secretTimingCorrection}`
+                const prompt = correctionBlock
+                    ? `${basePrompt}\n\n${correctionBlock}`
                     : basePrompt;
                 const found = parseSpineEntries(
                     await ctx.callAI(
@@ -307,6 +310,7 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                     round
                 );
                 if (found.length !== round.length) return null;
+                const correctionParts: string[] = [];
                 if (secrets.length > 0) {
                     const audit = auditBookendEntriesAgainstSecrets(found, secrets, castNames, {
                         totalSequences: shape.count,
@@ -321,11 +325,28 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                             )
                             .join('; ');
                         if (attempt === 1) {
-                            secretTimingCorrection = `<secret_timing_correction>\nYour previous anchors prematurely disclosed unrevealed secret(s): ${details}. Keep those sequences free of the secret truth and revise.\n</secret_timing_correction>`;
-                            return null;
+                            correctionParts.push(
+                                `<secret_timing_correction>\nYour previous anchors prematurely disclosed unrevealed secret(s): ${details}. Keep those sequences free of the secret truth and revise.\n</secret_timing_correction>`
+                            );
+                        } else {
+                            console.warn(`[Bookends] Premature secret disclosure persisted after retry: ${details}`);
                         }
-                        console.warn(`[Bookends] Premature secret disclosure persisted after retry: ${details}`);
                     }
+                }
+                const integrityViolations = auditBookendSpineIntegrity(found, spine, destination, shape);
+                if (integrityViolations.length > 0) {
+                    const details = integrityViolations.map((v) => v.detail).join(' ');
+                    if (attempt === 1) {
+                        correctionParts.push(
+                            `<spine_integrity_correction>\nYour previous anchors violated sequence progression: ${details} Revise every flagged sequence so each opens cleanly after its predecessor and closes distinctly before its successor.\n</spine_integrity_correction>`
+                        );
+                    } else {
+                        console.warn(`[Bookends] Spine integrity violation persisted after retry: ${details}`);
+                    }
+                }
+                if (attempt === 1 && correctionParts.length > 0) {
+                    correctionBlock = correctionParts.join('\n\n');
+                    return null;
                 }
                 return found;
             });

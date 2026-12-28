@@ -85,8 +85,9 @@ export function buildStoryVoiceBlocks(storyToUse: ProseContextStoryInput = {}): 
         'Avoid melodrama, empty exposition, and repetitive stock phrasing.';
 
     const povDirective = NARRATION_POV_DIRECTIVES[pov] || pov;
+    const povNote = typeof styleObj.pov_note === 'string' ? styleObj.pov_note.trim() : '';
     const authorVoiceXml = `<author_voice>
-POV: ${povDirective}
+POV: ${povDirective}${povNote ? ` (${povNote})` : ''}
 Tense: ${tense}
 Voice: ${persona}
 Perspective & Rhythm: ${focalizerBias} ${syntacticRhythm}${thematicLexicon}

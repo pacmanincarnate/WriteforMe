@@ -9,6 +9,8 @@ import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { SecretEntry, SeriesSecretFields, Story, StoryForm } from '@/types';
 import { formActForSequence, formOf, formSecretDefaults, formSequenceCount } from './form';
 import { fairPlayLedgerForVaultSecret, isRevealDueThisBook } from '@/domain/series/secrets';
+import { clueMatchesSceneCast } from './clueCastPresence';
+export { clueMatchesSceneCast };
 export { matchesSecretReference, sceneStagesSecretReveal } from './secretMatching';
 
 export interface ClueScheduleItem {
@@ -379,10 +381,12 @@ export function isSecretRevealScene(
 export function getActiveClueDirectivesForScene(
     story: Partial<Story> | null | undefined,
     seqNum: number | string = 1,
-    sceneNum: number | string = 1
+    sceneNum: number | string = 1,
+    sceneObj?: Record<string, unknown> | null
 ): ActiveClueDirective[] {
     if (!story || !Array.isArray(story.secret_vault)) return [];
     const directives: ActiveClueDirective[] = [];
+    const castList = Array.isArray(story.cast) ? (story.cast as CastEntityLike[]) : [];
 
     const targetCoord = `${Number(seqNum) || 1}.${Number(sceneNum) || 1}`;
     story.secret_vault.forEach((sec) => {
@@ -405,7 +409,10 @@ export function getActiveClueDirectivesForScene(
         const clues = Array.isArray(sec.clue_schedule) ? (sec.clue_schedule as Array<Record<string, unknown>>) : [];
         clues.forEach((clue) => {
             const explicitClueScene = Number(clue.scene_number || 0);
-            const sceneMatches = explicitClueScene > 0 ? explicitClueScene === Number(sceneNum) : true;
+            const sceneMatches =
+                explicitClueScene > 0
+                    ? explicitClueScene === Number(sceneNum)
+                    : clueMatchesSceneCast(clue.behavioral_directive, castList, sceneObj);
             const seededAt =
                 typeof clue.seeded_in_scene === 'string' ? clue.seeded_in_scene.trim() : '';
             const seededBefore =

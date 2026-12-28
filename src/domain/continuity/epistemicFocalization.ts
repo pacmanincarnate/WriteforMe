@@ -421,7 +421,7 @@ export function compileEpistemicAsymmetryAndIrony(
     const parsedCoordObj = parseSceneCoordinates(sceneCoord, storyState);
     const curSeqNum = parsedCoordObj.sequence || 1;
     const curScnNum = parsedCoordObj.scene || 1;
-    const extraClues = getActiveClueDirectivesForScene(storyState, curSeqNum, curScnNum);
+    const extraClues = getActiveClueDirectivesForScene(storyState, curSeqNum, curScnNum, scene);
     extraClues.forEach((cl) => {
         if (cl.secret_id && handledSecretIds.has(cl.secret_id)) return;
         if (cl.secret_id) handledSecretIds.add(cl.secret_id);

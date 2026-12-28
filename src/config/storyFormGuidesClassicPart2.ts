@@ -238,12 +238,12 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
     },
     fichtean: {
         formRhythm:
-            'High-velocity, crisis-driven storytelling that opens mid-problem with zero preamble and climbs through interlocking crises where each fix triggers a worse fallout.',
+            'High-velocity, crisis-driven storytelling that grounds a taut, pressurized equilibrium in Sequence 1 and climbs through interlocking crises where each fix triggers a worse fallout.',
         actGuides: [
             {
                 actNumber: 1,
                 title: 'Crises',
-                focus: 'Launch straight into active trouble and escalate through four causal crises while weaving character history under pressure.'
+                focus: 'Ground the fragile baseline and key relationships in Sequence 1, then ignite and escalate through four causal crises while weaving character history under pressure.'
             },
             {
                 actNumber: 2,
@@ -258,10 +258,16 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
         ],
         sequenceGuides: [
             {
+                title: 'Before the Fall',
+                purpose: 'Establish the lived-in world, key relationships, and immediate local friction just before everything breaks.',
+                craftMove: 'Show who people are and what they stand to lose through an active everyday pursuit with a hairline crack.',
+                watchOut: 'Keep the opening lean and kinetic so it feels like a taut wire rather than static exposition.'
+            },
+            {
                 title: 'Opening Crisis',
-                purpose: 'Drop straight into an urgent problem already underway, revealing character through action.',
-                craftMove: 'Orient the reader via immediate tactile choices and stakes rather than setup.',
-                watchOut: 'Never pause for status-quo exposition; weave who people are into how they handle the fire.'
+                purpose: 'Ignite the urgent problem out of Sequence 1’s baseline, forcing immediate action.',
+                craftMove: 'Orient the reader via immediate tactile choices and stakes as the equilibrium snaps.',
+                watchOut: 'Keep the disruption tightly chained to the relationships and pressures seeded in Before the Fall.'
             },
             {
                 title: 'Second Crisis',

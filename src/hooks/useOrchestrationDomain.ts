@@ -105,7 +105,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         setSelectedAct, setActiveActTab, dismissToast, setCollapsedActs,
         inputConcept, inputTitle, inputAuthorNote, inputWritingMode,
         inputBookType, inputCustomWords, inputSeriesOpener, inputSeriesTitle,
-        inputSerial, inputSerialRotation, inputContentPreset, inputStoryForm
+        inputSerial, inputSerialRotation, inputContentPreset, inputStoryForm, inputStyleSeed
     } = params.shellDomain;
     const {
         loading, setLoading, continuousAutopilot, setContinuousAutopilot,
@@ -187,7 +187,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
             inputSeriesOpener,
             inputSeriesTitle,
             inputSerial,
-            inputSerialRotation, inputContentPreset, inputStoryForm,
+            inputSerialRotation, inputContentPreset, inputStoryForm, inputStyleSeed,
             importedLoreText
         }),
         clearSetupDraft,

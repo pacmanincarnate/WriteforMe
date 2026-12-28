@@ -186,6 +186,14 @@ export interface PipelineRuntimeContext {
         inputContentPreset?: string;
         /** Id of the story form picked from the bank; '' or absent is the default form. */
         inputStoryForm?: string;
+        /** Structured narration/tone seed transferred from a picked Story Idea. */
+        inputStyleSeed?: {
+            pov?: string;
+            tense?: string;
+            authorial_triangulation?: string;
+            mood?: string;
+            pov_note?: string;
+        } | null;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;
