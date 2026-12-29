@@ -115,7 +115,13 @@ export async function generateCharacterProfile(
     const castList = Array.isArray(storyCtx.cast) ? asArray<Record<string, unknown>>(storyCtx.cast) : [];
     const castListBlock =
         castList.length > 0
-            ? `<cast_list>\n${castList.map((c) => `- ${asString(c.name)} (${asString(c.role)}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''})`).join('\n')}\n</cast_list>\n`
+            ? `<cast_list>\n${castList
+                  .map((c) => {
+                      const oneLineSummary = asString(c.summary).replace(/\s+/g, ' ').trim();
+                      const rolePart = `${asString(c.role)}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''}`;
+                      return `- ${asString(c.name)} (${rolePart})${oneLineSummary ? `: ${oneLineSummary}` : ''}`;
+                  })
+                  .join('\n')}\n</cast_list>\n`
             : '';
 
     const currentStory = ctx.getStory();

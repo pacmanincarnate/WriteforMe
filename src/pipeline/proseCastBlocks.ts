@@ -178,8 +178,8 @@ export function buildCanonicalInterviewsBlock(
 
     const headerNote = includeMandate
         ? povMode === 'omniscient'
-            ? 'Use each character’s interview below to anchor their spoken voice, vocabulary, and mannerisms.\n'
-            : 'Use the pov_character interview to guide the scene’s narrative filter, thoughts, and voice; use other_present interviews to anchor their spoken dialogue and outward mannerisms.\n'
+            ? 'Use each character’s interview below to anchor their spoken voice, vocabulary, and mannerisms. Channel their rhythm and attitude into fresh phrasing for this scene rather than copying metaphors or lines verbatim from the interview.\n'
+            : 'Use the pov_character interview to guide the scene’s narrative filter, thoughts, and voice; use other_present interviews to anchor their spoken dialogue and outward mannerisms. Channel their rhythm and attitude into fresh phrasing for this scene rather than copying metaphors or lines verbatim from the interview.\n'
         : '';
 
     const interviewsBlock = interviews

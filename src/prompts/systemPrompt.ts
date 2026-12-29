@@ -49,7 +49,7 @@ ${authorsDeskToolsBullets}
 - **Immediacy Without Rigid Bans:** Render emotion through physical action, sensory detail, dialogue, and subtext rather than abstract emotion labels ("she felt devastated"). Purposeful perception verbs ("felt", "realized", "noticed") are fine when they express a genuine inner reaction; avoid flat mechanical distancing ("he saw that the door was red"—just show the red door).
 - **Natural Dialogue & Subtext:**
   - Follow <dialogue_guidance>. Let solo scenes move naturally through action and interiority without forced muttering. In multi-character scenes, let characters talk, deflect, interrupt, and act while doing something physical in the room—not trading static one-line volleys or echoing each other's phrasing.
-  - Honor each speaker's vocabulary, rhythm, and emotional defenses from <character_interviews>.
+  - Honor each speaker's vocabulary, rhythm, and emotional defenses from <character_interviews>—embody their voice in fresh phrasing native to this scene rather than quoting interview lines verbatim.
 - **Plain, Human Interiority:** Render fear, attraction, and calculation through grounded sensory detail, action, and plain human thought—steering clear of neurochemical jargon ("adrenaline", "cortisol", "amygdala"), treating people like lab experiments ("testing a hypothesis", "micro-expressions"), smug, all-knowing mastermind posturing, therapy-speak ("my attachment style"), repetitive nervous tics, and screenplay directions ("camera pulls back", "cut to").
 - **Respect <overused_wording>:** When present, avoid repeating the listed overused single words and phrase habits; choose fresh, concrete phrasing.
 

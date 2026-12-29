@@ -20,6 +20,7 @@ import { formatReturningInterviewBlock } from '@/domain/series';
 import {
     applyCascadingNameReplacements as domainApplyCascadingNameReplacements,
     auditEntityNamesAndPlaces as domainAuditEntityNamesAndPlaces,
+    auditInterviewQuality,
     extractCandidatePlaceNames as domainExtractCandidatePlaceNames
 } from '@/domain/slop';
 import {
@@ -167,7 +168,13 @@ export async function runTier02Interviews(args: {
         const interviewPrompt = `<user_concept>${conceptToUse}</user_concept>
 ${authorDirectionBlock}${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n` : ''}${formNoteBlock}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuo}</status_quo>
 <cast_list>
-${startingCast.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''})`).join('\n')}
+${startingCast
+    .map((c) => {
+        const oneLineSummary = asString(c.summary).replace(/\s+/g, ' ').trim();
+        const rolePart = `${c.role}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''}`;
+        return `- ${c.name} (${rolePart})${oneLineSummary ? `: ${oneLineSummary}` : ''}`;
+    })
+    .join('\n')}
 </cast_list>
 ${relsBlock}<character_briefs>
 <char_id>${asString(char.id)}</char_id>
@@ -209,6 +216,56 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         let interviewText = sanitizeInterviewTranscript(
             decodeXmlEntities(extractTag(interviewOutput, 'first_person_interview') || interviewOutput)
         );
+
+        // Triggered creation-time hygiene pass: replace ONLY flagged stock slop or internal phrase
+        // loops while strictly preserving the full 800–1,000 word interview length and voice.
+        if (interviewText && interviewText.length >= 200) {
+            const qualityAudit = auditInterviewQuality(
+                interviewText,
+                startingCast.map((c) => c.name)
+            );
+            if (!qualityAudit.clean) {
+                try {
+                    const issueBullets = [
+                        qualityAudit.repeatedPhrases.length > 0
+                            ? `- Over-repeated phrases inside the interview: ${qualityAudit.repeatedPhrases.map((p) => `"${p}"`).join(', ')}`
+                            : '',
+                        qualityAudit.hardSlopHits.length > 0
+                            ? `- Stock AI-slop phrases to replace with fresh, in-character wording: ${qualityAudit.hardSlopHits.map((p) => `"${p}"`).join(', ')}`
+                            : ''
+                    ]
+                        .filter(Boolean)
+                        .join('\n');
+                    const cleanupPrompt = `<character_name>${char.name}</character_name>
+<flagged_issues>
+${issueBullets}
+</flagged_issues>
+<original_interview>
+${interviewText}
+</original_interview>
+
+Revise ONLY the flagged repetitive or stock phrases in <original_interview> using fresh, grounded wording natural to ${char.name}'s voice. Preserve the FULL length (roughly the same word count — NEVER summarize or condense), every canonical fact, and every spoken rhythm. Return ONLY <first_person_interview>...</first_person_interview>.`;
+                    const cleanedRaw = await ctx.callAI(
+                        cleanupPrompt,
+                        'You are a careful literary copy editor polishing a character interview transcript. Preserve full length, voice, and every canonical fact; replace only flagged repetitive or cliché phrasing.',
+                        false,
+                        `Interview Hygiene (${char.name})`,
+                        'prose'
+                    );
+                    const cleanedCandidate = sanitizeInterviewTranscript(
+                        decodeXmlEntities(extractTag(cleanedRaw, 'first_person_interview') || '')
+                    );
+                    if (cleanedCandidate.length >= Math.floor(interviewText.length * 0.75)) {
+                        interviewText = cleanedCandidate;
+                    }
+                } catch (hygieneErr) {
+                    console.warn(
+                        `[initStory Tier 0.2] Interview hygiene pass warning for ${char.name}:`,
+                        hygieneErr
+                    );
+                }
+            }
+        }
 
         if (
             interviewText &&
