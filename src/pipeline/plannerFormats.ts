@@ -62,49 +62,49 @@ function actSchemaBlock(
                   ? 'Contrasting perspective, social current, or quiet external shift shaping the opening.'
                   : 'What opposing forces or rivals are doing off-screen based on what they know.',
               world: 'Canonical locations, customs, and world rules established here.',
-              knot1: 'First collision where pursuing one thread complicates another.',
-              cost1: 'Lasting commitment, lost option, or exposed vulnerability.',
+              knot1: 'First intersection where pursuing one thread complicates or reshapes another.',
+              cost1: 'Lasting commitment, trade-off, or newly exposed stake.',
               knot2: 'Escalating entanglement leading toward the act break.',
-              cost2: 'What previous safety net or easy exit closes for good.',
+              cost2: 'What familiar fallback, assumption, or easy exit closes for good.',
               plant: 'Concrete clue, cover detail, object, or promise seeded here.',
               payoff: 'Early setup paid off or inverted before the act closes.',
               expectation: 'What characters expect vs. what actually lands.',
-              pnr: `Concrete event closing ${label} that makes returning to the opening equilibrium impossible.`
+              pnr: `Concrete one-way turning event closing ${label} that makes returning to the opening equilibrium impossible.`
           }
         : isLast
           ? {
-                thematic: `Convergence and reckoning in ${label}: pay off the thematic question and establish the transformed aftermath.`,
-                dramatic: `Climactic escalation across ${range} (${map}) to the final resolution.`,
-                threads: `How remaining threads collide, pay off planted setups, and reach closure or intentional resonance.`,
-                character: `Behavioral proof of how the protagonist's choices resolve their opening safety habit and dilemma.`,
+                thematic: `Convergence and payoff in ${label}: answer the thematic question and establish the transformed aftermath in the genre's native tone.`,
+                dramatic: `Climactic momentum across ${range} (${map}) to the final resolution.`,
+                threads: `How remaining threads converge, pay off planted setups, and reach closure or intentional resonance.`,
+                character: `Behavioral proof of how the protagonist's choices resolve their opening default habit and dilemma.`,
                 issues: `Guard against rushed payoffs, unmotivated turns, or dropped setups in ${range}.`,
                 opposition: isPlain
                     ? 'How the contrasting element or perspective reconciles with what came before.'
-                    : 'How the opposing force commits everything in response to the protagonist\'s final move.',
+                    : 'How the opposing force or external pressure commits fully in response to the protagonist\'s final move.',
                 world: 'How the world, institutions, or community stand transformed after the climax.',
-                knot1: 'Penultimate collision forcing a costly choice across threads.',
-                cost1: 'Sacrifice or restraint required to reach the climax.',
+                knot1: 'Penultimate intersection requiring a decisive choice across threads.',
+                cost1: 'What must be risked, let go, or committed to reach the climax.',
                 knot2: 'Climactic confluence where main plot, relationship, and internal arc resolve as one.',
-                cost2: 'Permanent price paid for the final outcome.',
+                cost2: 'Lasting commitment, transformation, or price matched to the genre for the final outcome.',
                 plant: 'Final threshold detail or callback seeded for the closing image.',
                 payoff: 'Major earlier clue, promise, or secret paid off with hindsight inevitability.',
                 expectation: 'What the cast/reader expected vs. why the actual outcome is inevitable.',
                 pnr: `Concrete closing event or transformed equilibrium that settles ${label}.`
             }
           : {
-                thematic: `Sustained escalation across ${label}: deepen the central dilemma and reframe what is at stake across ${plural(act.sequences.length, 'sequence')}.`,
+                thematic: `Sustained progression across ${label}: deepen the central dilemma and reframe what is at stake across ${plural(act.sequences.length, 'sequence')}.`,
                 dramatic: `Cause-and-effect progression across ${range} (${map}) leading to the shift into ${next}.`,
-                threads: `How active threads braid, cross-pressure each other, and raise the cost of success in ${label}.`,
-                character: `How mounting pressure tests the protagonist's safety habit through living relationships and costly wins.`,
+                threads: `How active threads braid, cross-pressure each other, and raise the stakes of success in ${label}.`,
+                character: `How mounting momentum tests the protagonist's default habit through living relationships and consequential wins.`,
                 issues: `Guard against parallel non-colliding subplots, premature secret reveals, or repetitive beats in ${range}.`,
                 opposition: isPlain
                     ? 'Unexpected shift, outside element, or reframing perspective entering the story.'
-                    : 'How opposing forces adapt off-screen to the protagonist\'s moves and close loopholes.',
-                world: 'How the setting widens and canonical world pressures tighten.',
-                knot1: 'Mid-act collision where one thread\'s gain creates a crisis in another.',
-                cost1: 'Relational debt, compromise, or lost resource.',
-                knot2: 'Act-turning collision that reframes the stakes entering the next act.',
-                cost2: 'Irreversible loss or closed escape route.',
+                    : 'How opposing forces or external pressures adapt off-screen to the protagonist\'s moves.',
+                world: 'How the setting widens and canonical world dynamics deepen.',
+                knot1: 'Mid-act intersection where progress in one thread forces a real choice or adjustment in another.',
+                cost1: 'Relational trade-off, commitment, or newly raised personal stake.',
+                knot2: 'Act-turning shift that reframes what is at stake entering the next act.',
+                cost2: 'One-way consequence, shifted loyalty, or closed fallback.',
                 plant: 'Scheduled mid-story clue or benign cover detail planted under pressure.',
                 payoff: 'Earlier Act setup cashed in or reframed.',
                 expectation: 'What seemed true in Act I vs. the deeper reality revealed here.',
@@ -319,12 +319,12 @@ Output Schema:
       <canonical_locations>
         <location>Named location from world primer or relevant lore</location>
       </canonical_locations>
-      <description>A concise 3–5 sentence narrative overview mapping how this sequence opens, escalates through complications and character friction, and pivots at its climax.</description>
+      <description>A concise 3–5 sentence narrative overview mapping how this sequence opens, builds through discoveries, complications, and character dynamics, and pivots at its climax.</description>
       <thread_storylines>
         <thread_storyline>
           <thread_id>${firstThread}</thread_id>
           <storyline_advancement>What specifically develops, complicates, or changes for this thread here.</storyline_advancement>
-          <weaving_interaction>Concrete cross-pressure or trade-off where this thread complicates or collides with another active thread.</weaving_interaction>
+          <weaving_interaction>Concrete cross-pressure or trade-off where this thread complicates or intersects with another active thread.</weaving_interaction>
         </thread_storyline>
       </thread_storylines>
       <opposition_move>What rivals, institutions, or external pressures do off-stage based strictly on what they know (or the contrasting shift in a non-conflict form).</opposition_move>
@@ -351,7 +351,7 @@ Output Schema:
       <characters_in_focus>
         <character>${leadName}</character>
       </characters_in_focus>
-      <four_corner_movement>How events test the lead's safety habit through friction, tempting comfort, or an honest mirror.</four_corner_movement>
+      <four_corner_movement>How events test or stretch the lead's default habit through challenge, shared comfort, or an honest mirror.</four_corner_movement>
       <sequence_climax>The decisive turn or reversal resolving this sequence's dramatic question.</sequence_climax>
       <ending_hook>Exact terminal location, cast state, and causal launch into the next sequence (landing on the Act's Point of No Return on an Act's final sequence).</ending_hook>
       <next_sequence_boundary_guard>Specific upcoming turns, arrivals, or first-time introductions reserved strictly for Sequence N+1 (or final sequence resolution for Sequence ${total}).</next_sequence_boundary_guard>
