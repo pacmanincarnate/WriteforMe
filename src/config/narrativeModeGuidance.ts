@@ -136,7 +136,7 @@ export function inferNarrativeModeForScene(
     }
     if (
         canUse('KINETIC_ACTION') &&
-        /\b(?:action|actions|fight|fighting|combat|battle|flee|chase|pursuit|assault|strike|striking|shoot|shooting|gunfire|ambush|explosion|breach|accelerated physicality)\b/i.test(
+        /\b(?:kinetic action|fight|fighting|combat|battle|flee|chase|pursuit|sprint|assault|strike|striking|shoot|shooting|gunfire|ambush|explosion|breach|accelerated physicality)\b/i.test(
             text
         )
     ) {
@@ -207,8 +207,16 @@ export function inferNarrativeModeForScene(
         return 'EMOTIONAL_RUPTURE';
     }
     if (
+        canUse('WONDER_AND_DISCOVERY') &&
+        /\b(?:wonder|sense of wonder|awe|breakthrough|marvel\w*|astonish\w*|first contact|shared discovery|shared craft and curiosity|exhilarat\w*|discovery of)\b/i.test(
+            text
+        )
+    ) {
+        return 'WONDER_AND_DISCOVERY';
+    }
+    if (
         canUse('VERBAL_SPARRING') &&
-        /\b(?:sparring|argument|interrogat\w*|debate|negotiat\w*|confront|verbal|clash of words|inquiry|cross-examin\w*|accuse|accusation|standoff|bicker|direct engagement)\b/i.test(
+        /\b(?:sparring|argument|interrogat\w*|debate|negotiat\w*|confront|clash of words|inquiry|cross-examin\w*|accuse|accusation|standoff|bicker)\b/i.test(
             text
         )
     ) {
@@ -248,7 +256,7 @@ export function inferNarrativeModeForScene(
     }
     if (
         canUse('UNCERTAINTY') &&
-        /\b(?:uncertainty|alien|lost in the dark|disoriented|uncomprehend\w*|incomprehensible|void|bizarre|unknown|groping|perplex\w*|contradictory clues|impasse|dead end)\b/i.test(
+        /\b(?:uncertainty|lost in the dark|disoriented|uncomprehend\w*|incomprehensible|void|bizarre|unknown|groping|perplex\w*|contradictory clues|impasse|dead end)\b/i.test(
             text
         )
     ) {
