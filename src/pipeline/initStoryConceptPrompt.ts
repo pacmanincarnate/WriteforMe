@@ -242,10 +242,10 @@ Output Schema:
   }</synthesized_authorial_persona>
   <genre_pacing_and_dialogue_rules>${
       isAudioDrama
-          ? '3–5 practical acoustic-theater rules covering spoken-dialogue propulsion (75%–90% dialogue), concise Narrator staging, 2–4 voice scenes, and emotional stakes. Harmonize with <author_note> when present.'
-          : '3–5 practical editorial rules for dialogue balance, forward momentum, scene pace, and emotional stakes. Harmonize strictly with <author_note> when present (never add pacing cool-downs or wardrobe delays that contradict it).'
+          ? '3–5 practical acoustic-theater rules covering spoken-dialogue propulsion (75%–90% dialogue), concise Narrator staging, 2–4 voice scenes, tonal rhythm, and emotional stakes. Harmonize strictly with <author_note> when present.'
+          : '3–5 practical editorial rules for dialogue balance, forward momentum, tonal rhythm (balancing brisk propulsion with earned moments of wonder, warmth, humor, or breathing room native to the genre without stalling in aimless filler), and emotional stakes. Harmonize strictly with <author_note> when present.'
   }</genre_pacing_and_dialogue_rules>
-  <strict_anti_patterns>5–8 concrete behavioral/craft guardrails paired with affirmative alternatives protecting human agency and genre tone. Do not hardcode future scene timestamps, street addresses, or per-chapter tic quotas.</strict_anti_patterns>
+  <strict_anti_patterns>5–8 concrete behavioral/craft guardrails paired with affirmative alternatives protecting human agency, full-spectrum emotional physicality (not panic-body clichés), and genre tone. Do not hardcode future scene timestamps, street addresses, or per-chapter tic quotas.</strict_anti_patterns>
   <genre_classification>
     <primary_engine>Primary narrative engine and synthesized sub-genre (without diluting contrasting tones).</primary_engine>
     <played_straight>One genre convention this story will honor faithfully.</played_straight>
@@ -272,13 +272,14 @@ Output Schema:
   </writing_style_description>
   <premise_pillars>3–5 concise bullet points naming the inviolable core facts of the premise (roles, true vs. bluffed stakes, central relationship or comic engine, and core world rules) that downstream outlines and twists must preserve intact.</premise_pillars>
   <heart_of_the_dilemma>A single, open human dilemma (1-2 sentences in everyday language, calibrated to this story's actual genre and emotional register) that all characters reflect from different angles.</heart_of_the_dilemma>
-  <status_quo>Multi-paragraph grounding of the opening world in motion strictly BEFORE the inciting event breaks loose: include 3–5 named canonical anchor locations scaled to the premise's real footprint, active relationships and everyday dynamics already underway, a subtle hairline fracture, and concrete ordinary details that set up the coming turn without staging it early.</status_quo>
+  <status_quo>Multi-paragraph grounding of the opening world in motion strictly BEFORE the inciting event breaks loose: include 3–5 named canonical anchor locations scaled to the premise's real footprint, active relationships and everyday dynamics already underway, an active unaddressed tension, unmet longing, or hairline crack giving the world forward pull, and concrete ordinary details that set up the coming turn without staging it early.</status_quo>
   <character_briefs>
     <!-- CORE ENSEMBLE MANDATE: Preserve every character name given in <concept> or <author_note> verbatim (borrow only an omitted surname from <name_bank> if full names fit the setting).
+         ROMANCE & PAIRING FIDELITY: When <concept> or <author_note> calls for romance or courtship, keep the romantic leads relationally available for that courtship (unless an existing marriage/entanglement is explicitly in <concept>), and give any Love Interest human relational friction (pride, guardedness, stubbornness, competing loyalties, impulsive curiosity) rather than clinical cruelty or dehumanization.
          C1 through C4 reflect the 4 perspectives on <heart_of_the_dilemma>, interpreted faithfully through the premise's actual relationships (never forcing bitter villainy onto allies or co-conspirators):
-         C1: MAIN_CHARACTER (Protagonist with Safety Habit)
+         C1: MAIN_CHARACTER (Protagonist with Default Habit / Blind Spot)
          C2: THE_CHALLENGER (The New Way / Foil who pulls C1 out of their comfort zone)
-         C3: THE_COMFORTER (The Safe Way / Warm ally or soothing presence connected to C1's Safety Habit)
+         C3: THE_COMFORTER (The Familiar Way / Warm ally or loyal presence connected to C1's Default Habit)
          C4: THE_WARNING (The Extreme / Mirror character reflecting the boundary or unfiltered edge of the dilemma—antagonist in conflict genres, or bold/reckless contrast in allied-group/romance/quiet genres)
          C5 & C6 (MANDATORY Secondary Support Characters): Cast TWO grounded secondary supporting characters (<corner_role>SUPPORTING</corner_role>, <role>Supporting</role>) who anchor the protagonist's everyday <status_quo> community, workplace, or family so Sequence 1 plays out through live human dynamics. Omit C5–C6 ONLY for compact short stories or explicitly solitary-isolation premises.
          <role> is ONLY a 1-3 word label (Protagonist, Ensemble Main, Antagonist, Love Interest, Mentor, Foil, Confidant, Supporting, Side, Minor). -->
@@ -287,11 +288,11 @@ Output Schema:
       <name>Protagonist Name</name>
       <corner_role>MAIN_CHARACTER</corner_role>
       <role>Protagonist</role>
-      <summary>Who they are: their place in the world, their ordinary life, and their primary conflict (2-4 sentences).</summary>
-      <core_flaw>Their Safety Habit (the ingrained defense or assumption they rely on).</core_flaw>
+      <summary>Who they are: their place in the world, their ordinary life, and their primary pursuit or conflict (2-4 sentences).</summary>
+      <core_flaw>Their Default Habit or Blind Spot (the go-to strategy, pride, or protective assumption they rely on).</core_flaw>
       <why_it_makes_sense>Why this habit is understandable, practical, and earned in their past or work.</why_it_makes_sense>
-      <what_it_costs_them>The quiet toll, loneliness, or limitation this habit causes.</what_it_costs_them>
-      <core_desire>The deep human hunger beneath their choices.</core_desire>
+      <what_it_costs_them>What this habit complicates, misses, or quietly costs them in daily life.</what_it_costs_them>
+      <core_desire>The deep human yearning or aspiration beneath their choices.</core_desire>
     </brief>
     <brief>
       <id>C2</id>
@@ -299,9 +300,9 @@ Output Schema:
       <corner_role>THE_CHALLENGER</corner_role>
       <role>Foil, Love Interest, Mentor or another 1-3 word label</role>
       <summary>Who they are and how they pull the protagonist out of their comfort zone (2-4 sentences).</summary>
-      <way_of_living>How they naturally live the opposite approach to C1's Safety Habit.</way_of_living>
-      <why_it_is_appealing>Why their energy or perspective is magnetic or refreshing to C1.</why_it_is_appealing>
-      <core_flaw>Their own distinct blind spot or personal struggle (never an infallible saint or therapist).</core_flaw>
+      <way_of_living>How they naturally live the opposite approach to C1's Default Habit.</way_of_living>
+      <why_it_is_appealing>Why their energy, warmth, wit, or perspective is magnetic or refreshing to C1.</why_it_is_appealing>
+      <core_flaw>Their own distinct human blind spot or personal friction (never an infallible saint, detached clinician, or cruel manipulator unless the premise calls for a villain).</core_flaw>
       <core_desire>What they yearn for from life and their bond with C1.</core_desire>
     </brief>
     <brief>
@@ -309,12 +310,12 @@ Output Schema:
       <name>Comforter Name</name>
       <corner_role>THE_COMFORTER</corner_role>
       <role>Confidant, Mentor, Supporting or another 1-3 word label</role>
-      <summary>Who they are and how they validate and comfort C1 while enabling their limitation (2-4 sentences).</summary>
-      <shared_outlook>How they share, validate, or reinforce C1's Safety Habit.</shared_outlook>
-      <why_they_are_tempting>The genuine warmth, loyalty, safety, or understanding they offer.</why_they_are_tempting>
-      <the_hidden_trap>How their support quietly keeps C1 safe but stagnant.</the_hidden_trap>
-      <core_flaw>Their protective avoidance or fear of disruption.</core_flaw>
-      <core_desire>Their deep yearning for security, peace, or preserving the bond.</core_desire>
+      <summary>Who they are and how they share, validate, or ease C1's familiar way of living (2-4 sentences).</summary>
+      <shared_outlook>How they share, validate, or reinforce C1's Default Habit.</shared_outlook>
+      <why_they_are_tempting>The genuine warmth, loyalty, camaraderie, or understanding they offer.</why_they_are_tempting>
+      <the_hidden_trap>How their loyalty or shared comfort makes staying in the familiar lane tempting while complicating growth.</the_hidden_trap>
+      <core_flaw>Their blind spot, over-loyalty, or preference for familiar ground.</core_flaw>
+      <core_desire>Their yearning for stability, shared peace, or preserving the bond.</core_desire>
     </brief>
     <brief>
       <id>C4</id>
