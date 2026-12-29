@@ -6,6 +6,7 @@
  */
 
 import { sampleSequencePlanningSparks, type NarrativeModeDefinition } from '@/config';
+import { desiresOf } from '@/domain/cast';
 import { buildSceneContinuityParts } from '@/domain/continuity/scenePlannerContext';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import {
@@ -214,7 +215,13 @@ export function buildSceneSharedContext({
             ].filter(Boolean);
             const extrasSuffix = extras.length > 0 ? `, ${extras.join(', ')}` : '';
             const roleBadge = c.corner_role ? ` [${humanizeCornerRole(c.corner_role)}]` : '';
-            return `- ${c.name} (${c.role || 'Character'}${roleBadge}): Safety Habit / Flaw: ${str(c.core_flaw) || 'None'}, Yearning: ${str(c.core_desire) || 'None'}${extrasSuffix}`;
+            const wants = desiresOf(story as { user_edited?: Record<string, boolean | undefined> }, c, idx);
+            const lastingYearning = scrub(wants.lasting || str(c.core_desire)) || 'None';
+            const nowPursuit = wants.now ? scrub(wants.now) : '';
+            const desireSegment = nowPursuit && nowPursuit !== lastingYearning
+                ? `Yearning: ${lastingYearning} (Immediate Pursuit: ${nowPursuit})`
+                : `Yearning: ${lastingYearning}`;
+            return `- ${c.name} (${c.role || 'Character'}${roleBadge}): Safety Habit / Flaw: ${str(c.core_flaw) || 'None'}, ${desireSegment}${extrasSuffix}`;
         })
         .join('\n')}\n</cast_roster>`;
 

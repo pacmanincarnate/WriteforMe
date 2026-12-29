@@ -3,6 +3,39 @@
  * Scene/sequence context formatters, boundary guards, and Archivist blueprint context.
  */
 
+import { stripXmlTags } from '@/utils';
+
+/** Formats concise genre, tone, and optional author direction lines for downstream extractors and dialogue builders. */
+export function formatStoryRegisterLines(
+    story: Record<string, unknown> | null | undefined,
+    options: { includeAuthorNote?: boolean } = {}
+): string[] {
+    if (!story) return [];
+    const { includeAuthorNote = true } = options;
+    const style = (story.style && typeof story.style === 'object'
+        ? (story.style as Record<string, unknown>)
+        : {}) as Record<string, unknown>;
+    const clean = (val: unknown): string =>
+        typeof val === 'string' ? stripXmlTags(val).replace(/\s+/g, ' ').trim() : '';
+    const genre = clean(style.genre || story.genre);
+    const tone = clean(style.mood || story.mood);
+    const authorNote = includeAuthorNote ? clean(story.author_note) : '';
+    return [
+        genre ? `Genre: ${genre}` : '',
+        tone ? `Tone & Atmosphere: ${tone}` : '',
+        authorNote ? `Author Direction: ${authorNote}` : ''
+    ].filter(Boolean);
+}
+
+/** Wraps concise genre, tone, and optional author direction inside `<story_register>` (or '' when empty). */
+export function formatStoryRegisterXml(
+    story: Record<string, unknown> | null | undefined,
+    options: { includeAuthorNote?: boolean } = {}
+): string {
+    const lines = formatStoryRegisterLines(story, options);
+    return lines.length > 0 ? `<story_register>\n${lines.join('\n')}\n</story_register>` : '';
+}
+
 /** Formats hard facts, state changes, and relationship shifts planned inside a scene blueprint. */
 export function formatArchivistBlueprintContext(
     scene: Record<string, unknown> | null | undefined = {}

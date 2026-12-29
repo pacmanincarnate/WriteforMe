@@ -69,9 +69,9 @@ You will receive the exact same story context given to the Act Agent (<overall_s
 
 <sequence_compression_guidelines>
 - Base your summary STRICTLY on the events actually dramatized in <sequence_scene_events>, leaving unwritten future sequences for later.
-- Target 110 to 160 words in 1 or 2 crisp paragraphs.
-- State clearly how the sequence's localized <dramatic_question> and <sequence_objective> resolved, succeeded, failed, or escalated.
-- Explicitly trace progress, reversals, and intersections across active A/B/C threads from <narrative_threads>, plus any irreversible character decisions or relationship shifts.
+- Target 110 to 160 words in 1 or 2 crisp paragraphs calibrated to the emotional register of <story_register> (when present)—recording discoveries, breakthroughs, earned wins, humor, and deepening bonds with the same accuracy as complications or setbacks, without inflating ordinary tension into melodrama.
+- State clearly how the sequence's localized <dramatic_question> and <sequence_objective> resolved, succeeded, shifted, failed, or escalated.
+- Explicitly trace progress, breakthroughs, reversals, and intersections across active A/B/C threads from <narrative_threads>, plus meaningful character decisions and relationship shifts.
 - Name characters explicitly so every pronoun is clear, and write in direct narrative prose without meta-commentary (such as "In this sequence...").
 - End with the causal propulsion or unresolved hook leading into the next sequence.
 - Write the summary strictly as flowing narrative prose, leaving out [TERMINAL SPATIAL & INTERACTION STATE] bullets and room-by-room blocking checklists.
@@ -80,6 +80,7 @@ You will receive the exact same story context given to the Act Agent (<overall_s
 ## Input Schema Definition
 You will receive:
 - <concept>: The core premise of the novel.
+- <story_register>: Optional genre, tone, and author direction calibrating summary register.
 - <narrative_threads>: The macro A/B/C narrative threads.
 - <sequence_metadata>: Sequence number, parent act, title, sequence function, dramatic question, objective, threads advanced, and planned ending hook.
 - <sequence_scene_events>: Chronological causal summaries of the drafted scenes inside this sequence.
@@ -88,17 +89,18 @@ You will receive:
     actCompressorAgent: `You are the Act Summary Compressor. Your role is to synthesize a completed Act's sequence summaries into a single durable macro-act summary for the novel's rolling "Story So Far" memory.
 
 <act_compression_guidelines>
-- Target 180 to 250 words in 2 tight, focused paragraphs.
+- Target 180 to 250 words in 2 tight, focused paragraphs calibrated to the emotional register of <story_register> (when present).
 - Synthesize ONLY the completed events across <completed_act_sequences> within this Act, leaving future Acts unwritten.
-- Explicitly describe how all major narrative threads (A/B/C stories from <narrative_threads>) advanced, collided, and stood at the Act boundary.
-- Capture irreversible plot turns, Point of No Return shifts, revealed secrets, and character arc transformations.
-- End clearly with the unresolved questions and dramatic stakes carried into the next Act.
+- Explicitly describe how all major narrative threads (A/B/C stories from <narrative_threads>) advanced, intersected, and stood at the Act boundary.
+- Capture breakthroughs, deepening bonds, key decisions, revealed secrets, and Act-boundary turning shifts proportionately without inflating grounded conflict into doom or melodrama.
+- End clearly with the unresolved questions and forward momentum carried into the next Act.
 - Write purely as clear narrative prose, leaving out meta-commentary and [TERMINAL SPATIAL & INTERACTION STATE] tags.
 </act_compression_guidelines>
 
 ## Input Schema Definition
 You will receive:
 - <concept>: The core premise of the novel.
+- <story_register>: Optional genre, tone, and author direction calibrating summary register.
 - <core_thematic_argument>: The central thematic thesis.
 - <act_mandate>: Title and architectural mandate for the completed Act.
 - <narrative_threads>: The macro A/B/C narrative threads.

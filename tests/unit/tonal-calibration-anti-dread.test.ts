@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_STORY_FORM, NARRATIVE_MODES } from '@/config';
+import { characterBrief } from '@/domain/cast';
+import { createEmptyUnifiedMemory } from '@/domain/memory';
+import { computeSequenceLengthPlan } from '@/domain/story';
+import { buildSceneSharedContext } from '@/domain/story/scenePromptContext';
+import { buildPostSceneFrozenPrefix } from '@/pipeline/postSceneExtraction';
+import { buildProseContext, sanitizeActiveCast } from '@/pipeline/proseContext';
 import { runTier01ConceptCall } from '@/pipeline/initStoryConceptPrompt';
-import type { PipelineRuntimeContext, PipelineStory } from '@/pipeline';
-import { PROMPTS } from '@/prompts';
+import { compressCompletedAct, compressCompletedSequence } from '@/pipeline/storySoFarCompression';
+import type { CallAiFn, PipelineRuntimeContext, PipelineStory } from '@/pipeline';
+import { PROMPTS, SAFEGUARD_PROMPTS } from '@/prompts';
 import { requiredTagsOf } from '@/prompts/overrides';
 
 function makeMinimalConceptCtx(callAI: ReturnType<typeof vi.fn>) {
@@ -17,7 +25,13 @@ function makeMinimalConceptCtx(callAI: ReturnType<typeof vi.fn>) {
         setActivePipelineWork: () => {},
         setLoadingStep: () => {},
         getSlopConfig: () => ({ enableNameBank: false }),
+        getFeedbackLedger: () => ({}),
+        setFeedbackLedger: () => {},
+        getEnableReview: () => false,
+        getApiProvider: () => 'gemini',
         logPipelineValidation: () => {},
+        logPipelineError: () => {},
+        logPipelineDelay: () => {},
         callAI
     } as unknown as PipelineRuntimeContext;
     return { ctx, story };
@@ -51,4 +65,129 @@ describe('Tonal calibration & anti-dread pipeline guards', () => {
         expect(capturedPrompt).toContain('ROMANCE & PAIRING FIDELITY');
         expect(capturedPrompt).toContain('full-spectrum emotional physicality');
     });
+
+    it('PR 2: preserves dual desires (lasting + immediate pursuit) across prose, scene planner, and character lines while scrubbing secrets', () => {
+        const member = {
+            id: 'c1',
+            name: 'Thomas Wagner',
+            role: 'Protagonist',
+            initial_core_desire: 'Build a quiet, joyful life with his partner.',
+            core_desire: 'Calibrate the orbital reflector before sunset.',
+            core_flaw: 'Over-plans every encounter.',
+            details: { deep_profile: 'I always check the brass dial twice.' }
+        };
+        const story = {
+            id: 's_dual',
+            title: 'Luminous Orbit',
+            concept: 'A tender romantic space opera.',
+            author_note: 'Buoyant Verne-like curiosity and warmth.',
+            style: { pov: 'Third Person, Close', tense: 'Past Tense', genre: 'Romantic Space Opera', mood: 'Wonder and warmth' },
+            form: DEFAULT_STORY_FORM,
+            cast: [member],
+            sequences: [{ number: 1, parent_act: 1, title: 'Opening' }],
+            scenes: {
+                '0': [{ number: '1.1', title: 'Dome', pov_character: 'Thomas Wagner', characters_present: ['Thomas Wagner'], setting: 'Observatory' }]
+            }
+        };
+
+        const prosePrompt = buildProseContext({
+            storyToUse: story as never,
+            seq: 0,
+            s: 0,
+            scene: story.scenes['0'][0] as never,
+            activeCast: [member] as never
+        });
+        expect(prosePrompt).toContain('Core Desire: Build a quiet, joyful life with his partner.');
+        expect(prosePrompt).toContain('Immediate Pursuit: Calibrate the orbital reflector before sunset.');
+
+        const scenePrompt = buildSceneSharedContext({
+            story: story as never,
+            seqIdx: 0,
+            currentSequence: story.sequences[0] as never,
+            currentSeqNum: 1,
+            allNarrativeModes: NARRATIVE_MODES,
+            lengthPlan: computeSequenceLengthPlan(story as never, 0),
+            sequenceLoreBlock: ''
+        });
+        expect(scenePrompt).toContain(
+            'Yearning: Build a quiet, joyful life with his partner. (Immediate Pursuit: Calibrate the orbital reflector before sunset.)'
+        );
+
+        const brief = characterBrief({
+            member,
+            scene: { setting: 'Observatory' },
+            others: ['Julianna'],
+            storyRegister: 'Genre: Romantic Space Opera\nTone & Atmosphere: Wonder and warmth'
+        });
+        expect(brief).toContain('What you want most: Build a quiet, joyful life with his partner.');
+        expect(brief).toContain('What you are after right now: Calibrate the orbital reflector before sunset.');
+        expect(brief).toContain('<story_register>');
+        expect(SAFEGUARD_PROMPTS.characterLines).not.toContain('outweighs who you were before it');
+        expect(SAFEGUARD_PROMPTS.characterLines).toContain('<story_register>');
+
+        // Secret privacy: initial_core_desire is scrubbed just like core_desire
+        const scrubbed = sanitizeActiveCast(
+            [{ ...member, initial_core_desire: 'Hide the forged orbital passcodes from the council.' }],
+            [{ status: 'hidden', truth: 'The forged orbital passcodes came from the council vault.', title: 'Passcodes' }]
+        );
+        expect(scrubbed[0].initial_core_desire).not.toContain('forged orbital passcodes');
+    });
+
+    it('PR 2: injects <story_register> into Archivist frozen prefix and Story So Far sequence/act compressors', async () => {
+        const memory = createEmptyUnifiedMemory();
+        const storyState: PipelineStory = {
+            id: 's_reg',
+            title: 'Luminous Orbit',
+            concept: 'A tender romantic space opera.',
+            core_thematic_argument: 'Curiosity opens doors fear keeps shut.',
+            author_note: 'Buoyant Verne-like wonder.',
+            style: { genre: 'Romantic Space Opera', mood: 'Warm, curious, kinetic' },
+            cast: [{ id: 'c1', name: 'Thomas Wagner', role: 'Protagonist' }],
+            acts: [{ number: 1, title: 'Arrival', act_mandate: 'Establish the dome.' }],
+            sequences: [{ number: 1, parent_act: 1, title: 'First Signal' }],
+            scenes: { '0': [{ number: '1.1', title: 'Dome', summary: 'Thomas decodes the chime.' }] },
+            prose: { '0-0': 'Thomas tuned the brass receiver and smiled.' },
+            story_memory: {
+                scenes: { '0-0': { key: '0-0', seqIdx: 0, sceneIdx: 0, sceneNumber: '1.1', title: 'Dome', synopsis: 'Thomas decoded the chime.', updatedAt: 1 } },
+                sequences: { '0': { seqIdx: 0, seqNumber: 1, title: 'First Signal', parentAct: 1, summary: 'Thomas decoded the first signal and invited Julianna inside.', updatedAt: 1 } },
+                acts: {}
+            }
+        };
+
+        const { frozenPrefix } = buildPostSceneFrozenPrefix({
+            storyState,
+            scene: { title: 'Dome', description: 'Decode chime' },
+            memory,
+            activeCast: [{ id: 'c1', name: 'Thomas Wagner', role: 'Protagonist' }],
+            sceneCoord: '1.1',
+            effectiveStoryDay: 1,
+            isContinuous: false,
+            settingId: null,
+            proseText: 'Thomas tuned the brass receiver and smiled.'
+        });
+        expect(frozenPrefix).toContain('<story_register>');
+        expect(frozenPrefix).toContain('Genre: Romantic Space Opera');
+        expect(frozenPrefix).toContain('Author Direction: Buoyant Verne-like wonder.');
+
+        const seqCalls: string[] = [];
+        const seqAi = vi.fn<CallAiFn>(async (prompt) => {
+            seqCalls.push(String(prompt));
+            return `<response><compressed_sequence_summary>${'Thomas decoded the luminous signal with Julianna in the observatory. '.repeat(2)}</compressed_sequence_summary></response>`;
+        });
+        const ctxSeq = makeMinimalConceptCtx(seqAi).ctx;
+        await compressCompletedSequence(ctxSeq, storyState, 0);
+        expect(seqCalls[0]).toContain('<story_register>');
+        expect(seqCalls[0]).toContain('Romantic Space Opera');
+
+        const actCalls: string[] = [];
+        const actAi = vi.fn<CallAiFn>(async (prompt) => {
+            actCalls.push(String(prompt));
+            return `<response><compressed_summary>${'Act 1 establishes the observatory community and opens the luminous contact signal. '.repeat(2)}</compressed_summary></response>`;
+        });
+        const ctxAct = makeMinimalConceptCtx(actAi).ctx;
+        await compressCompletedAct(ctxAct, storyState, 1);
+        expect(actCalls[0]).toContain('<story_register>');
+        expect(actCalls[0]).toContain('Buoyant Verne-like wonder.');
+    });
 });
+

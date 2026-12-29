@@ -4,7 +4,7 @@
  * and humanized `<scene_cast>` profiles. Zero `<vocal_cadence>` is ever emitted here.
  */
 
-import { normalizeCastBoard, sideLine, sideOfMember } from '@/domain/cast';
+import { desiresOf, normalizeCastBoard, sideLine, sideOfMember } from '@/domain/cast';
 import { characterSheetBlock } from '@/domain/imports';
 import type {
     CanonicalInterviewsBlockOptions,
@@ -37,10 +37,17 @@ function humanizeCornerRole(rawRole: string): string {
 
 function formatCharacterCard(
     ch: ProseContextCastMember,
-    castBoard: ReturnType<typeof normalizeCastBoard>
+    castBoard: ReturnType<typeof normalizeCastBoard>,
+    storyToUse: ProseContextStoryInput,
+    index?: number
 ): string {
     const flaw = ch.core_flaw || ch.details?.history || '';
-    const desire = ch.core_desire || '';
+    const wants = desiresOf(
+        storyToUse as { user_edited?: Record<string, boolean | undefined> },
+        ch,
+        index
+    );
+    const lastingDesire = wants.lasting || (typeof ch.core_desire === 'string' ? ch.core_desire.trim() : '');
     const stands = sideLine(sideOfMember(castBoard, ch));
     const appearance =
         typeof ch.details?.appearance === 'string' ? ch.details.appearance.trim() : '';
@@ -57,7 +64,8 @@ function formatCharacterCard(
         lines.push(`  Dramatic Role: ${dramaticRole}`);
     }
     if (flaw) lines.push(`  Core Flaw / Defense: ${flaw}`);
-    if (desire) lines.push(`  Driving Desire: ${desire}`);
+    if (lastingDesire) lines.push(`  Core Desire: ${lastingDesire}`);
+    if (wants.now) lines.push(`  Immediate Pursuit: ${wants.now}`);
     if (ch.why_it_makes_sense) lines.push(`  Why their stance makes sense to them: ${ch.why_it_makes_sense}`);
     if (ch.what_it_costs_them) lines.push(`  What it costs them: ${ch.what_it_costs_them}`);
     if (ch.way_of_living) lines.push(`  Way of living: ${ch.way_of_living}`);
@@ -78,7 +86,7 @@ function formatCharacterCard(
  */
 export function buildActiveCharacterProfilesBlock(
     sanitizedActiveCast: ProseContextCastMember[],
-    _storyToUse: ProseContextStoryInput,
+    storyToUse: ProseContextStoryInput,
     castBoard: ReturnType<typeof normalizeCastBoard>,
     options: { povName?: string; povMode?: 'first' | 'close_third' | 'omniscient' } = {}
 ): string {
@@ -92,7 +100,7 @@ export function buildActiveCharacterProfilesBlock(
         validCast.some((ch) => String(ch.name || '').trim().toLowerCase() === povLower);
 
     if (!shouldSplitByPov) {
-        const cards = validCast.map((ch) => formatCharacterCard(ch, castBoard));
+        const cards = validCast.map((ch, idx) => formatCharacterCard(ch, castBoard, storyToUse, idx));
         return `<scene_cast>\n${cards.join('\n\n')}\n</scene_cast>`;
     }
 
@@ -104,12 +112,12 @@ export function buildActiveCharacterProfilesBlock(
     );
 
     const parts: string[] = [
-        `<pov_profile>\n${povMembers.map((ch) => formatCharacterCard(ch, castBoard)).join('\n\n')}\n</pov_profile>`
+        `<pov_profile>\n${povMembers.map((ch) => formatCharacterCard(ch, castBoard, storyToUse)).join('\n\n')}\n</pov_profile>`
     ];
     if (otherMembers.length > 0) {
         parts.push(`<other_cast>
 Show other characters' flaws, desires, and blind spots strictly through spoken dialogue, timing, and outward behavior—never state their private thoughts as fact.
-${otherMembers.map((ch) => formatCharacterCard(ch, castBoard)).join('\n\n')}
+${otherMembers.map((ch) => formatCharacterCard(ch, castBoard, storyToUse)).join('\n\n')}
 </other_cast>`);
     }
     return `<scene_cast>\n${parts.join('\n\n')}\n</scene_cast>`;

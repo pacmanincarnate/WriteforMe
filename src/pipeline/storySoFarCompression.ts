@@ -8,6 +8,7 @@ import {
     buildFallbackSceneDelta,
     ensureStoryMemory,
     extractProseText,
+    formatStoryRegisterXml,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta
 } from '@/domain/continuity';
@@ -141,9 +142,10 @@ export async function compressCompletedSequence(
         .filter(Boolean)
         .join(', ');
 
+    const storyRegisterXml = formatStoryRegisterXml(currentStory);
     const promptBody = `
 <concept>${asString(currentStory.concept)}</concept>
-
+${storyRegisterXml ? `\n${storyRegisterXml}\n` : ''}
 <narrative_threads>
 ${formatThreadsXml(currentStory)}
 </narrative_threads>
@@ -251,9 +253,10 @@ export async function compressCompletedAct(
 
     ctx.setLoadingStep?.(`Summing up Act ${actNumber}`);
 
+    const storyRegisterXml = formatStoryRegisterXml(currentStory);
     const promptBody = `
 <concept>${asString(currentStory.concept)}</concept>
-
+${storyRegisterXml ? `\n${storyRegisterXml}\n` : ''}
 <core_thematic_argument>${asString(currentStory.core_thematic_argument)}</core_thematic_argument>
 
 <act_mandate>

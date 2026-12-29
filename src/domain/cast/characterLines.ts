@@ -7,6 +7,8 @@
  * is read, and how the lines are shown to the writer.
  */
 
+import { desiresOf } from './desires';
+
 export type CharacterLinesMode = 'off' | 'key' | 'all';
 
 export const CHARACTER_LINES_CHOICES: ReadonlyArray<{ value: CharacterLinesMode; label: string }> = [
@@ -96,6 +98,10 @@ export interface CharacterBriefInput {
     knowledge?: Partial<CharacterBriefKnowledge>;
     /** Optional standing author direction for the story. */
     authorNote?: string;
+    /** Optional genre and tone register calibrating emotional expression. */
+    storyRegister?: string;
+    /** Optional story lock metadata used to resolve lasting vs. immediate desire. */
+    story?: { user_edited?: Record<string, boolean | undefined> } | null;
 }
 
 /** `value` up to `limit` characters, ending on a whole sentence where there is one. */
@@ -141,20 +147,23 @@ const block = (tag: string, parts: string[], separator = '\n'): string => {
  * they see the others, then the scene around them. It leaves out what the scene is planned to do,
  * how it turns and how it ends, since they cannot know that.
  */
-export function characterBrief({ member, scene, others, knowledge = {}, authorNote }: CharacterBriefInput): string {
+export function characterBrief({ member, scene, others, knowledge = {}, authorNote, storyRegister, story }: CharacterBriefInput): string {
     const name = text(member.name);
     const details = member.details || {};
     const profile = text(details.deep_profile) || text(member.deep_profile);
     const history = text(details.history).replace(/^\s*\[New\]:\s*/gim, '');
     const labelled = (label: string, value: unknown): string => (text(value) ? `${label}: ${text(value)}` : '');
     const views = knowledge.views || {};
+    const wants = desiresOf(story, member);
+    const lastingDesire = wants.lasting || text(member.core_desire);
 
     return [
         block('who_you_are', [
             `Name: ${name}`,
             labelled('Role in the story', member.role),
             labelled('Who you are', member.summary),
-            labelled('What you want most', member.core_desire),
+            labelled('What you want most', lastingDesire),
+            labelled('What you are after right now', wants.now),
             labelled('What gets in your way', member.core_flaw),
             history ? `Your life so far:\n${clipToSentence(history, CHARACTER_LINES_LIMITS.historyChars)}` : '',
             profile
@@ -196,6 +205,7 @@ export function characterBrief({ member, scene, others, knowledge = {}, authorNo
             innerLine(name, scene, others),
             others.length > 0 ? `Who is here with you: ${others.join(', ')}` : ''
         ]) || block('the_moment', ['A scene is about to begin.']),
+        block('story_register', [text(storyRegister)]),
         block('author_note', [text(authorNote)])
     ]
         .filter(Boolean)

@@ -15,7 +15,7 @@ import {
     wantsCharacterLines,
     type CharacterLines
 } from '@/domain/cast';
-import { characterKnowledgeAt, textTellsSecret, type ContinuityStoryState } from '@/domain/continuity';
+import { characterKnowledgeAt, formatStoryRegisterLines, textTellsSecret, type ContinuityStoryState } from '@/domain/continuity';
 import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
@@ -68,12 +68,17 @@ function briefFor(
         coord
     );
     const self = sanitizeActiveCast(cast, unknownSecrets as ReturnType<typeof unrevealedSecretsAt>)[cast.indexOf(member)];
+    const registerLines = formatStoryRegisterLines(story as Record<string, unknown>, { includeAuthorNote: false })
+        .map((line) => withoutUnknown(line))
+        .filter(Boolean);
     return characterBrief({
         member: self,
         scene: Object.fromEntries(SCENE_FIELDS.map((field) => [field, withoutUnknown(asString(scene[field]))])),
         others: others.map((other) => String(other.name)),
         knowledge,
-        authorNote: withoutUnknown(asString(story.author_note))
+        authorNote: withoutUnknown(asString(story.author_note)),
+        storyRegister: registerLines.join('\n'),
+        story: story as { user_edited?: Record<string, boolean | undefined> }
     }).replaceAll(PRIVATE_MOTIVATION_PLACEHOLDER, '');
 }
 

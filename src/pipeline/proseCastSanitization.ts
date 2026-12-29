@@ -95,6 +95,9 @@ export function sanitizeActiveCast(
                 if (typeof cloned.core_desire === 'string' && cloned.core_desire) {
                     cloned.core_desire = scrub(cloned.core_desire);
                 }
+                if (typeof cloned.initial_core_desire === 'string' && cloned.initial_core_desire) {
+                    cloned.initial_core_desire = scrub(cloned.initial_core_desire);
+                }
                 if (typeof cloned.core_flaw === 'string' && cloned.core_flaw) {
                     cloned.core_flaw = scrub(cloned.core_flaw);
                 }
