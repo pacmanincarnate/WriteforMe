@@ -151,6 +151,22 @@ export function inferNarrativeModeForScene(
         return 'BUILDING_ROMANCE';
     }
     if (
+        canUse('LIGHTHEARTED') &&
+        /\b(?:comedy|humor|banter|lighthearted|whimsical|laughter|playful|absurd|mischief|playful escalation)\b/i.test(
+            text
+        )
+    ) {
+        return 'LIGHTHEARTED';
+    }
+    if (
+        canUse('QUIET_SLICE_OF_LIFE') &&
+        /\b(?:slice of life|daily routine|ordinary routine|mundane errand|calm breather|domestic normalcy|sharing a meal|lazy afternoon|market stroll|quiet domesticity)\b/i.test(
+            text
+        )
+    ) {
+        return 'QUIET_SLICE_OF_LIFE';
+    }
+    if (
         canUse('COVER_AND_BLUFF') &&
         /\b(?:bluff|bluffing|undercover|fragile cover|maintain\w* cover|blown cover|disguise|impersonat\w*|alibi|high-stakes lie|deceiv\w*|conning|poker face)\b/i.test(
             text
@@ -167,12 +183,12 @@ export function inferNarrativeModeForScene(
         return 'ALTERED_STATE';
     }
     if (
-        canUse('ATMOSPHERIC_SUSPENSE') &&
-        /\b(?:suspense|stealth|dread|stalk|paranoia|shadow|shadows|creeping|danger|hunt|hunting|lurk|lurking|hide|hiding|infiltrat\w*|silent|trap|trapped|suspended tension)\b/i.test(
+        canUse('CRAFT_AND_PROCESS') &&
+        /\b(?:craft and process|surgery|surgical|forging|blacksmith\w*|repairing|lockpick\w*|rewir\w*|calibrat\w*|disarm\w* the|decrypt\w*|hacking|tinkering|craftsmanship|fabricat\w*|alchem\w*|shared craft)\b/i.test(
             text
         )
     ) {
-        return 'ATMOSPHERIC_SUSPENSE';
+        return 'CRAFT_AND_PROCESS';
     }
     if (
         canUse('SOCIAL_INTRIGUE') &&
@@ -207,12 +223,20 @@ export function inferNarrativeModeForScene(
         return 'PROCEDURAL_MYSTERY';
     }
     if (
-        canUse('CRAFT_AND_PROCESS') &&
-        /\b(?:craft and process|surgery|surgical|forging|blacksmith\w*|repairing|lockpick\w*|rewir\w*|calibrat\w*|disarm\w* the|decrypt\w*|hacking|tinkering|craftsmanship|fabricat\w*|alchem\w*)\b/i.test(
+        canUse('RELATIONAL') &&
+        /\b(?:relational|bond|friendship|platonic|allies|family|reunion|camaraderie|confide|trust|partner|partnering|comforting|vulnerability drop|warm rapport)\b/i.test(
             text
         )
     ) {
-        return 'CRAFT_AND_PROCESS';
+        return 'RELATIONAL';
+    }
+    if (
+        canUse('ATMOSPHERIC_SUSPENSE') &&
+        /\b(?:suspense|stealth|dread|stalk\w*|paranoia|creeping threat|pursuer|lurk|lurking|infiltrat\w*|ambush|hunted|closing in)\b/i.test(
+            text
+        )
+    ) {
+        return 'ATMOSPHERIC_SUSPENSE';
     }
     if (
         canUse('GRAND_SCALE') &&
@@ -239,14 +263,6 @@ export function inferNarrativeModeForScene(
         return 'REFLECTION';
     }
     if (
-        canUse('RELATIONAL') &&
-        /\b(?:relational|bond|friendship|platonic|allies|family|reunion|camaraderie|confide|trust|partner|partnering|comforting|vulnerability drop)\b/i.test(
-            text
-        )
-    ) {
-        return 'RELATIONAL';
-    }
-    if (
         canUse('ENVIRONMENTAL_IMMERSION') &&
         /\b(?:environment|immersion|landscape|explor\w*|ruins|arrival|wilderness|streets of|city|weather|terrain|travel|vista)\b/i.test(
             text
@@ -263,28 +279,12 @@ export function inferNarrativeModeForScene(
         return 'MORAL_DILEMMA';
     }
     if (
-        canUse('LIGHTHEARTED') &&
-        /\b(?:comedy|humor|banter|lighthearted|whimsical|laughter|relief|playful|absurd|mischief)\b/i.test(
-            text
-        )
-    ) {
-        return 'LIGHTHEARTED';
-    }
-    if (
         canUse('WORLD_BUILDING') &&
         /\b(?:world-building|world building|lore|history|culture|customs|tradition|ritual|mythology|ancient)\b/i.test(
             text
         )
     ) {
         return 'WORLD_BUILDING';
-    }
-    if (
-        canUse('QUIET_SLICE_OF_LIFE') &&
-        /\b(?:slice of life|daily routine|ordinary routine|mundane errand|calm breather|domestic normalcy|sharing a meal|lazy afternoon|market stroll)\b/i.test(
-            text
-        )
-    ) {
-        return 'QUIET_SLICE_OF_LIFE';
     }
 
     return 'BASELINE_NEUTRAL';

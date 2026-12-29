@@ -69,28 +69,28 @@ export const NARRATIVE_ACTS: Record<NarrativeActId, NarrativeActDefinition> = {
     ACT_2B: {
         id: 'ACT_2B',
         actNumber: 2,
-        title: 'Proactive Push, Tightening Pressure & Crisis',
+        title: 'Proactive Push, Compounding Stakes & Turning Test',
         sequenceScope: 'Sequences 5–6',
-        primaryJob: 'Proactive push under duress, narrowing exits, and compounding consequences.',
+        primaryJob: 'Proactive push, converging threads, and real consequences in the genre’s native currency.',
         pacingStakesRule:
-            'Converge existing threads and strip away safety nets; avoid introducing brand-new subplots.',
+            'Converge existing threads and test old assumptions; express pressure strictly in the story’s native genre tone.',
         context:
-            'Shift the protagonist from reacting to driving events as opposition intensifies and safety nets strip away toward the lowest point.',
+            'Shift the protagonist from reacting to driving events as earlier choices compound and easy shortcuts stop working.',
         prompt:
-            'Tighten the narrative vise with the relentless, narrowing pressure of late Act 2: the exploratory phase is over, and every choice now carries visible, compounding consequences. Center the scene on proactive agency under duress and erosion of safety nets—the POV character is actively pushing toward their goal with clearer eyes, yet external opposition, internal flaws, or competing loyalties steadily close off their easy exits (such as a trusted plan failing, an alliance fraying, or a personal compromise coming due). Let earlier planted threads and mistakes begin to collide rather than introducing brand-new subplots, so the reader feels the walls moving inward and the cost of failure growing unmistakable.'
+            'Move into the focused, proactive momentum of late Act 2: the exploratory phase is over, and every choice now carries clear, compounding consequences in the novel’s native genre currency. Center the scene on active commitment and converging threads—the POV character pushes toward their goal with clearer eyes while competing loyalties, old habits, or rising complications close off easy shortcuts (such as a clever workaround backfiring, a relationship requiring honesty, or a deadline arriving). Let earlier planted threads converge cleanly rather than introducing unrelated subplots, matching emotional intensity strictly to the story’s genre and tone.'
     },
     ACT_3: {
         id: 'ACT_3',
         actNumber: 3,
-        title: 'Convergence, Reckoning & Resonant Aftermath',
+        title: 'Convergence, Decisive Choice & Resonant Aftermath',
         sequenceScope: 'Sequences 7–8',
-        primaryJob: 'Convergence, decisive reckoning, transformation proof, and resonant aftermath.',
+        primaryJob: 'Convergence, decisive commitment, transformation proof, and resonant aftermath.',
         pacingStakesRule:
-            'Pay off planted threads through action; echo the opening to show irreversible change.',
+            'Pay off planted threads through action; echo the opening to show genuine change in the story’s own tone.',
         context:
-            "Converge established threads into decisive action, test the protagonist's transformation under maximum stakes, and close with a resonant echo of the beginning.",
+            "Converge established threads into decisive action, prove the protagonist's growth through choice, and close with a resonant echo of the beginning.",
         prompt:
-            "Bring the full weight of the novel into sharp, decisive focus: Act 3 is about payoff, reckoning, and irreversible commitment. Drive the scene through thematic convergence—pulling established relationships, earlier clues, and the protagonist's core inner struggle directly into the foreground so every beat resolves or transforms threads the reader has already invested in. Test the character's growth through behavioral proof (showing them make a choice or take a stand they would have been incapable of in Act 1) so transformation feels earned through action rather than declared in speeches. As the dust settles in the closing beats, weave in a structural echo—revisiting a familiar image, setting, or dynamic from the opening chapters—so the reader can feel in one glance how profoundly the character and their world have changed."
+            "Bring the novel's threads into sharp, rewarding focus: Act 3 is about payoff, decisive choice, and earned change. Drive the scene through thematic convergence—pulling established relationships, earlier setups, and the protagonist's core inner shift directly into the foreground so every beat resolves or transforms threads the reader has already invested in. Prove the character's growth through concrete action (showing them make a choice or take a stand they could not have managed in Act 1) rather than speeches. As the story settles into its closing beats, weave in a structural echo—revisiting a familiar image, setting, or dynamic from the opening chapters—so the reader feels in one glance how genuinely the character and their world have shifted, calibrated cleanly to the book's genre."
     }
 };
 
@@ -151,40 +151,40 @@ export const NARRATIVE_SEQUENCES: Record<NarrativeSequenceId, NarrativeSequenceD
         id: 'SEQUENCE_5',
         sequenceNumber: 5,
         parentActId: 'ACT_2B',
-        title: 'Proactive Push & Counter-Pressure',
+        title: 'Proactive Push & Adaptive Counter-Response',
         aiPitfallAddressed: 'One-note loudness; cartoonish opposition; forgetting internal flaw.',
         keyCraftElevation:
-            'Intelligent counter-strategy and pyrrhic victories (tactical wins with moral/relational debt).',
+            'Adaptive counter-response and mixed wins (tactical progress carrying a relational or personal trade-off).',
         context:
-            'Pit a sharper, proactive protagonist against an observant, adaptive opposing force, letting tactical victories quietly accumulate moral or relational debt.',
+            'Pit a sharper, proactive protagonist against an observant counterpart or evolving circumstance, letting practical wins carry a real personal or relational trade-off.',
         prompt:
-            "Tighten these scenes into a sharp, high-stakes chess match where both sides are thinking two moves ahead. Elevate the tension through intelligent counter-strategy: treat the opposing force—whether a rival, an institution, or escalating circumstances—as observant and adaptive, responding specifically to what it can realistically see and closing loopholes the protagonist counted on. Layer complexity with pyrrhic victories: let the protagonist's proactive push score genuine tactical gains that quietly carry a steep moral, emotional, or relational debt (for instance, securing an advantage by withholding a truth from an ally, or leaning too hard on their oldest defensive habit). Let the reader feel the unsettling tension of a character winning the battle while steadily compromising what matters most, steering cleanly toward a sobering setback."
+            "Build sharp, purposeful momentum where both the protagonist and the opposing pressure—whether a rival, social expectation, institution, or evolving circumstance—respond intelligently to what they can realistically see. Layer complexity with mixed wins: let the protagonist's proactive push score genuine progress that also introduces a meaningful trade-off in the story's native currency (such as winning an argument while straining a friendship, pulling off a bold bluff that raises expectations, or gaining ground by leaning too hard on an old habit). Keep tone strictly aligned with the novel's genre—witty, warm, romantic, or tense as appropriate—steering cleanly toward a consequential setback."
     },
     SEQUENCE_6: {
         id: 'SEQUENCE_6',
         sequenceNumber: 6,
         parentActId: 'ACT_2B',
-        title: 'Compounding Fallout & Lowest Point',
+        title: 'Compounding Fallout & Honest Impasse',
         aiPitfallAddressed: 'Random misery pile-on; melodramatic despair monologues.',
         keyCraftElevation:
-            'Tragic irony (self-authored collapse) and understated devastation via quiet specifics.',
+            'Self-authored setback (old habit coming due) and grounded, specific emotional truth.',
         context:
-            "Let the protagonist's own Act 1 blind spot help trigger the collapse, conveying rock bottom through quiet, specific absence and understated devastation.",
+            "Let the protagonist's own Act 1 habit help trigger the setback, conveying the low point through concrete, understated specifics matched to the genre.",
         prompt:
-            "Bring the full weight of earlier choices crashing together so the collapse feels both devastating and deeply earned. Anchor the turning point in tragic irony—ensure the crisis is triggered, at least in part, by the protagonist's own Act 1 flaw, defensive lie, or blind spot finally coming due alongside external pressure, making the defeat painfully personal. As backup plans and safety nets fall away across the sequence, deliver rock bottom through understated devastation: convey the darkest beat via quiet, concrete specifics—a broken ordinary routine, an empty chair, a small object left behind, or a conversation that simply stops—so restraint lets the reader feel the full hollowness of the loss. Leave the protagonist genuinely stripped of their old armor at the bottom of the trough, with only the raw truth left standing."
+            "Bring earlier choices together so the setback feels earned and deeply personal. Anchor the turning point in character truth—ensure the impasse grows, at least in part, out of the protagonist's own Act 1 default habit or blind spot colliding with events. Convey the low point through concrete, proportionate specifics matched to the novel's genre rather than melodrama (a quiet misunderstanding, a missed moment, an awkward silence, a stalled plan, or a genuine loss when the genre is dark). Leave the protagonist ready to face the real truth without hiding behind their old fallback."
     },
     SEQUENCE_7: {
         id: 'SEQUENCE_7',
         sequenceNumber: 7,
         parentActId: 'ACT_3',
-        title: 'Regroup, Renewed Resolve & Climax Threshold',
+        title: 'Regroup, Fresh Clarity & Climax Threshold',
         aiPitfallAddressed: 'Pep-talk flaw cures; last-minute magic-bullet finale plans.',
         keyCraftElevation:
-            'Costly clarity, earned resourcefulness, and threshold break forcing improvisation.',
+            'Earned clarity, grounded resourcefulness, and a fresh wrinkle demanding improvisation.',
         context:
-            'Ground the shift in reluctant, costly honesty, build the final push strictly from established tools and bonds, and break the plan at the threshold so the climax demands improvisation.',
+            'Ground the shift in honest self-awareness, build the final push from established tools and bonds, and introduce a live wrinkle at the threshold so the climax demands improvisation.',
         prompt:
-            "Turn the quiet stillness of rock bottom into hard-won, imperfect resolve that accelerates toward the climax. Open the turn with costly clarity—let the protagonist's shift in mindset arrive as reluctant, grounded honesty while they are still bruised and uncertain, accepting a painful truth they resisted all story rather than curing their flaw overnight. Build the final rally through earned resourcefulness, drawing strictly on established relationships, skills, and hard-won knowledge from earlier chapters so every piece of the push feels paid for. Then spring a sharp threshold break right before the finale—a sudden complication, shifting timeline, or unexpected sacrifice that shatters the neat plan on contact, propelling the protagonist into the climax forced to improvise under maximum stakes."
+            "Turn the pause of the low point into earned, human resolve that accelerates toward the finale. Open the turn with honest clarity—let the protagonist's shift in mindset arrive as grounded self-recognition rather than an overnight personality transplant. Build the final rally through established resourcefulness, drawing strictly on relationships, skills, and setups earned in earlier chapters. Then spring a sharp threshold wrinkle right before the finale—a timing shift, unexpected arrival, or comic/dramatic complication that pushes the neat plan off-script and asks the protagonist to improvise in the moment."
     },
     SEQUENCE_8: {
         id: 'SEQUENCE_8',
@@ -193,11 +193,11 @@ export const NARRATIVE_SEQUENCES: Record<NarrativeSequenceId, NarrativeSequenceD
         title: 'Climax & Resonant Resolution',
         aiPitfallAddressed: 'Thematic speeches; neat-bow epilogues; fortune-cookie endings.',
         keyCraftElevation:
-            'Thematic proof through sacrifice/restraint, textured aftermath, quiet structural echo.',
+            'Thematic proof through concrete choice, lived-in aftermath, quiet structural echo.',
         context:
-            'Prove transformation through a costly climactic choice, then land in a textured, slightly asymmetrical aftermath that quietly echoes Sequence 1.',
+            'Prove growth through a defining climactic choice in the genre’s native currency, then land in a textured, authentic aftermath that echoes Sequence 1.',
         prompt:
-            "Focus every beat of the climax into a decisive crucible where character and plot resolve as one. Deliver thematic proof through sacrifice or restraint—let the turning point hinge on a concrete, costly choice that only the transformed protagonist could make (such as releasing a lifelong grudge, risking something precious for another, or choosing truth over safety), proving who they have become entirely through action. Once the peak breaks, ease into a textured aftermath: honor the real human residue of the journey—a lingering ache, a changed dynamic, or a bittersweet trade-off alongside the victory—so the ending feels lived-in and true. Close on a quiet structural echo—a simple sensory image, gesture, or everyday moment that mirrors Sequence 1 in a transformed light—trusting the contrast itself to carry the story's lasting meaning."
+            "Focus the climax into a clear, decisive moment where character growth and plot resolve as one. Deliver thematic proof through concrete action—let the turning point hinge on a meaningful choice that only the changed protagonist could make (such as telling an honest truth, extending trust, stepping up openly, or letting go of a defensive habit), calibrated directly to the book's genre and tone. Once the peak resolves, ease into a lived-in aftermath that honors the real human texture of the journey—warm, joyful, wry, or bittersweet as the story calls for—and close on a quiet structural echo that mirrors Sequence 1 in a transformed light."
     }
 };
 
