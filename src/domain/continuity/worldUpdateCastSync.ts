@@ -15,6 +15,7 @@ import {
     isCastFieldLocked,
     upsertCastTimelineEntry
 } from '@/domain/cast';
+import { isCollectiveOrBackgroundName } from '@/domain/story/characterNameSanitizer';
 import { compareSceneCoordinates } from './ledgerCoordinates';
 import { findCastMember } from './entityIds';
 import type {
@@ -110,6 +111,7 @@ if (updates.cast_updates) {
 
 if (updates.new_characters) {
     updates.new_characters.forEach((nc) => {
+        if (!nc.name || isCollectiveOrBackgroundName(nc.name)) return;
         const matchedExisting = nc.name ? findCastMember(nc.name, newCast) : undefined;
         if (matchedExisting) {
             const existingIdx = newCast.indexOf(matchedExisting);

@@ -115,11 +115,70 @@ export function verifyQuoteEvidenceInProse(
     return assessQuoteEvidenceInProse(quote, proseText) !== 'ungrounded';
 }
 
-/** Minimal deterministic cleanup for stray LLM JSON punctuation artifacts (e.g. `",",` or trailing commas). */
+/**
+ * Escapes unescaped interior double-quotes and raw newlines/tabs inside JSON string literals
+ * produced by local/hosted LLMs (e.g. `"quote_evidence": "He said "no" quietly."`).
+ */
+function repairUnescapedJsonStrings(input: string): string {
+    let out = '';
+    let inString = false;
+    let escaped = false;
+    for (let i = 0; i < input.length; i += 1) {
+        const ch = input[i];
+        if (!inString) {
+            if (ch === '"') inString = true;
+            out += ch;
+            continue;
+        }
+        if (escaped) {
+            out += ch;
+            escaped = false;
+            continue;
+        }
+        if (ch === '\\') {
+            out += ch;
+            escaped = true;
+            continue;
+        }
+        if (ch === '\n') {
+            out += '\\n';
+            continue;
+        }
+        if (ch === '\r') {
+            continue;
+        }
+        if (ch === '\t') {
+            out += '\\t';
+            continue;
+        }
+        if (ch === '"') {
+            // Peek ahead past spaces/tabs/newlines to determine if this closes the JSON string.
+            let j = i + 1;
+            while (j < input.length && (input[j] === ' ' || input[j] === '\t' || input[j] === '\r' || input[j] === '\n')) {
+                j += 1;
+            }
+            const next = j < input.length ? input[j] : '';
+            const isClosingQuote =
+                next === '' || next === ',' || next === '}' || next === ']' || next === ':';
+            if (isClosingQuote) {
+                inString = false;
+                out += ch;
+            } else {
+                out += '\\"';
+            }
+            continue;
+        }
+        out += ch;
+    }
+    return out;
+}
+
+/** Minimal deterministic cleanup for stray LLM JSON punctuation artifacts (e.g. `",",`, trailing commas, unescaped inner quotes). */
 export function sanitizeArchivistJsonCandidate(candidate: string): string {
-    return candidate
+    const punctCleaned = candidate
         .replace(/",\s*",(?=\s*\r?\n\s*"[a-zA-Z0-9_]+"\s*:)/g, '",')
         .replace(/,\s*([}\]])/g, '$1');
+    return repairUnescapedJsonStrings(punctCleaned);
 }
 
 /** Parses JSON strictly first, falling back once to deterministic punctuation cleanup. */

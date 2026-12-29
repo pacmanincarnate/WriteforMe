@@ -42,6 +42,7 @@ import {
     nextSeasonForDayDelta,
     parseTransition,
     resolveBlueprintEntities,
+    resolveOrCreateEntity,
     rollbackMemoryForSingleScene,
     validateTransitionClock,
     type LegacyMigratableStory
@@ -49,7 +50,7 @@ import {
 import { applyLongformSceneReport } from '@/domain/serial';
 import { describeViolation } from '@/domain/series';
 import { applyCascadingNameReplacements as domainApplyCascadingNameReplacements } from '@/domain/slop';
-import { actForSequence, formOf, getSceneActiveCast, storySequenceCount, type ActiveCastMember } from '@/domain/story';
+import { actForSequence, formOf, getSceneActiveCast, isCollectiveOrBackgroundName, storySequenceCount, type ActiveCastMember } from '@/domain/story';
 import type { CastMember, SceneBlueprint, Story, UnifiedStoryMemory } from '@/types';
 import { throwIfModelStopped } from '@/services/llm';
 import {
@@ -351,6 +352,18 @@ export async function runPostSceneMemoryUpdate(
         const narrativeForCommit = synthesizeFallbackStoryEvents(narrative, activeCast, effectiveSynopsis, asString(scene.pov_character));
         if (narrativeForCommit) {
             reconcileInjuryStateSlots(workingMemory, narrativeForCommit, sceneCoord, effectiveStoryDay, diagnostics, activeCast);
+            // Route collective/background new_characters (e.g. "The Mob", "The Dockworkers") to
+            // memory group entities so they are tracked in world memory without polluting story.cast.
+            for (const nc of asArray<{ name?: string; description?: string }>(narrativeForCommit.new_characters)) {
+                const rawName = asString(nc?.name).trim();
+                if (rawName && isCollectiveOrBackgroundName(rawName)) {
+                    resolveOrCreateEntity(
+                        workingMemory,
+                        { primitive: 'group', subtype: 'faction', canonical_name: rawName },
+                        sceneCoord
+                    );
+                }
+            }
             const newCast = syncWorldUpdateCast(resultStory as unknown as WorldUpdateStoryState, narrativeForCommit, sceneCoord);
             for (const member of newCast) {
                 if (member?.name) ensureCharacterRefEntity(workingMemory, { id: member.id, name: member.name }, sceneCoord);

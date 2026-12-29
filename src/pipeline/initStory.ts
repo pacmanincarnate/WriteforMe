@@ -220,16 +220,32 @@ export async function initStory(
             uploadedLoreChunks,
             statusQuo,
             startingCast,
-            relationships: parsedRelationships
+            relationships: parsedRelationships,
+            extraTexts: {
+                styleDesc,
+                toneAtmosphere,
+                heartOfTheDilemma,
+                premisePillars,
+                authorialPersona,
+                genreRules,
+                strictAntiPatterns
+            }
         });
         startingCast = auditRes.startingCast;
-        const { auditedStatusQuo, relationships } = auditRes;
+        const { auditedStatusQuo, relationships, auditedExtraTexts } = auditRes;
+        const auditedStyleDesc = auditedExtraTexts.styleDesc ?? styleDesc;
+        const auditedToneAtmosphere = auditedExtraTexts.toneAtmosphere ?? toneAtmosphere;
+        const auditedHeartOfTheDilemma = auditedExtraTexts.heartOfTheDilemma ?? heartOfTheDilemma;
+        const auditedPremisePillars = auditedExtraTexts.premisePillars ?? premisePillars;
+        const auditedAuthorialPersona = auditedExtraTexts.authorialPersona ?? authorialPersona;
+        const auditedGenreRules = auditedExtraTexts.genreRules ?? genreRules;
+        const auditedStrictAntiPatterns = auditedExtraTexts.strictAntiPatterns ?? strictAntiPatterns;
 
         const parsedGenreObj = parseStructuredGenre(genre);
-        const parsedToneObj = parseStructuredTone(toneAtmosphere);
-        const parsedStyleObj = parseStructuredStyle(styleDesc);
+        const parsedToneObj = parseStructuredTone(auditedToneAtmosphere);
+        const parsedStyleObj = parseStructuredStyle(auditedStyleDesc);
         const cleanedStrictAntiPatterns = sanitizeDuplicateNeighborAddress(
-            strictAntiPatterns,
+            auditedStrictAntiPatterns,
             auditedStatusQuo,
             parsedGenreObj.boundaries
         );
@@ -263,15 +279,15 @@ export async function initStory(
         const explicitAuthors = asString(baseStyle.authorial_triangulation).trim();
         const resolvedAuthors = explicitAuthors || parsedToneObj.authorialTriangulation;
         const resolvedToneRaw = explicitAuthors
-            ? toneAtmosphere
-                ? /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i.test(toneAtmosphere)
-                    ? toneAtmosphere.replace(
+            ? auditedToneAtmosphere
+                ? /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i.test(auditedToneAtmosphere)
+                    ? auditedToneAtmosphere.replace(
                           /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i,
                           `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>`
                       )
-                    : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>\n${toneAtmosphere}`
+                    : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>\n${auditedToneAtmosphere}`
                 : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>`
-            : toneAtmosphere;
+            : auditedToneAtmosphere;
 
         const tier01Style = {
             // The point of view and tense last picked on any story; an explicit seed on this story wins.
@@ -287,14 +303,14 @@ export async function initStory(
             boundaries: parsedGenreObj.boundaries,
             mood:
                 resolvedAuthors ||
-                (toneAtmosphere ? stripXmlTags(toneAtmosphere) : 'Dramatic'),
+                (auditedToneAtmosphere ? stripXmlTags(auditedToneAtmosphere) : 'Dramatic'),
             tone_raw: resolvedToneRaw,
             authorial_triangulation: resolvedAuthors,
             sensory_directive: parsedToneObj.sensoryDirective,
             writing_guide:
                 asString(parsedStyleRec.thematicLexicon) ||
-                (styleDesc ? stripXmlTags(styleDesc) : 'Standard'),
-            style_raw: styleDesc,
+                (auditedStyleDesc ? stripXmlTags(auditedStyleDesc) : 'Standard'),
+            style_raw: auditedStyleDesc,
             focalizer_bias: parsedStyleObj.focalizerBias,
             thematic_lexicon: parsedStyleObj.thematicLexicon || asString(parsedStyleRec.thematicLexicon),
             syntactic_rhythm: parsedStyleObj.syntacticRhythm,
@@ -339,8 +355,8 @@ export async function initStory(
                 world_primer: primer || prev.world_primer || null,
                 writing_mode: prev.writing_mode || writingModeToUse || 'novel',
                 concept: prev.concept || conceptToUse,
-                premise_pillars: premisePillars || prev.premise_pillars || '',
-                heart_of_the_dilemma: heartOfTheDilemma,
+                premise_pillars: auditedPremisePillars || prev.premise_pillars || '',
+                heart_of_the_dilemma: auditedHeartOfTheDilemma,
                 author_note: prev.author_note !== undefined ? prev.author_note : authorNoteToUse,
                 book_type: prev.book_type || resolvedBookType,
                 target_word_count: prev.target_word_count || resolvedTargetWords,
@@ -350,8 +366,8 @@ export async function initStory(
                         ? prev.narrator_vocal_cadence
                         : narratorCadence,
                 narrator_voice_seed: prev.narrator_voice_seed || 718281,
-                synthesized_authorial_persona: authorialPersona,
-                genre_pacing_and_dialogue_rules: genreRules,
+                synthesized_authorial_persona: auditedAuthorialPersona,
+                genre_pacing_and_dialogue_rules: auditedGenreRules,
                 strict_anti_patterns: cleanedStrictAntiPatterns,
                 character_states: startingCharacterStates,
                 style: tier01Style,

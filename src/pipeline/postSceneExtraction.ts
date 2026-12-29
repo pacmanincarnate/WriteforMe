@@ -444,15 +444,18 @@ export async function extractPostSceneMemoryDeltas(
             : '';
     // On Basalt, temperature: 0 activates exact greedy decoding and bypasses server/pack penalties.
     const jsonRetryTemp = reviewProvider === 'basalt' ? 0 : 0.05;
+    // Enable structured JSON mode on hosted API providers that support it natively.
+    const useJsonMode =
+        reviewProvider === 'gemini' || reviewProvider === 'openrouter' || reviewProvider === 'nanogpt';
 
     const jsonRetrySuffix = '\n\nIMPORTANT: Your previous output was not valid JSON. Return strictly valid raw JSON matching the schema with properly escaped quotes and no stray trailing punctuation.';
     let narrative: PostSceneNarrativePayload | null = null;
     let raw1 = '';
     try {
-        raw1 = await ctx.callAI(call1Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2)', 'review', { temperature: 0.15 });
+        raw1 = await ctx.callAI(call1Prompt, PROMPTS.postSceneMemorySystem, useJsonMode, 'Archivist (1/2)', 'review', { temperature: 0.15 });
         narrative = parseArchivistJson<PostSceneNarrativePayload>(raw1);
         if (!narrative) {
-            const retryRaw1 = await ctx.callAI(`${call1Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2) (JSON retry)', 'review', { temperature: jsonRetryTemp });
+            const retryRaw1 = await ctx.callAI(`${call1Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, useJsonMode, 'Archivist (1/2) (JSON retry)', 'review', { temperature: jsonRetryTemp });
             const retryParsed1 = parseArchivistJson<PostSceneNarrativePayload>(retryRaw1);
             if (retryParsed1) { raw1 = retryRaw1; narrative = retryParsed1; }
         }
@@ -475,10 +478,10 @@ export async function extractPostSceneMemoryDeltas(
                   ]
               }
             : { temperature: 0.15 };
-        const raw2 = await ctx.callAI(call2Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2)', 'review', call2Extra);
+        const raw2 = await ctx.callAI(call2Prompt, PROMPTS.postSceneMemorySystem, useJsonMode, 'Archivist (2/2)', 'review', call2Extra);
         world = parseArchivistJson<PostSceneWorldPayload>(raw2);
         if (!world) {
-            const retryRaw2 = await ctx.callAI(`${call2Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2) (JSON retry)', 'review', { temperature: jsonRetryTemp });
+            const retryRaw2 = await ctx.callAI(`${call2Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, useJsonMode, 'Archivist (2/2) (JSON retry)', 'review', { temperature: jsonRetryTemp });
             world = parseArchivistJson<PostSceneWorldPayload>(retryRaw2);
         }
     } catch (err) {

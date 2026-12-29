@@ -13,6 +13,23 @@ import {
     type SurgicalEditReport
 } from './surgicalEditParser';
 
+const VALID_CONTRACTION_SUFFIX_RE = /^(?:s|t|re|ve|ll|d|m|clock|all|em|til|tis|twas)$/i;
+
+/** Detects malformed internal apostrophes inside non-contraction words (e.g. `ca'll`, `do'or`, `th'e`) newly introduced by a surgical patch. */
+function introducesMalformedInternalApostrophe(before: string, after: string): boolean {
+    const tokenRx = /\b([a-z]{2,})['’]([a-z]{2,})\b/g;
+    const beforeLower = before.toLowerCase();
+    let match: RegExpExecArray | null;
+    while ((match = tokenRx.exec(after)) !== null) {
+        const full = match[0];
+        const suffix = match[2];
+        if (VALID_CONTRACTION_SUFFIX_RE.test(suffix)) continue;
+        if (beforeLower.includes(full.toLowerCase())) continue;
+        return true;
+    }
+    return false;
+}
+
 /** Sequentially applies parsed prose surgical edits with boundary spacing protection. */
 export function applyParsedEdits(
     originalText: string,
@@ -142,6 +159,10 @@ export function applyParsedEdits(
 
         if (before === after) {
             fail('edit makes no change');
+            continue;
+        }
+        if (after && introducesMalformedInternalApostrophe(before, after)) {
+            fail('malformed internal apostrophe in replacement');
             continue;
         }
         report.text = pre + after + post;

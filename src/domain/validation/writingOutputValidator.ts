@@ -9,6 +9,7 @@ import { analyzeAudioDramaScriptFormatting, isAudioDramaScriptText } from '@/dom
 import { DEFAULT_SLOP_CONFIG, dialogueShapeAdvisories, isDialogueShapeHit, scanTextForSlop } from '@/domain/slop';
 import { resolveSceneDialogueProfile } from '@/pipeline/proseDialoguePacing';
 import type { SceneBlueprint } from '@/types';
+import { sanitizeAndAuditProseIntegrity } from './proseQuality';
 import type { ValidationContext } from './structuralReviewValidator';
 
 export function validateWritingAgentOutput(
@@ -156,6 +157,21 @@ export function validateWritingAgentOutput(
                 if (metaArtifactRegex.test(prose)) {
                     warnings.push(
                         'Writing Agent: Screenplay/cinematic meta-language detected (e.g., "camera pulls back", "cut to"). Narrate through character sensory perception, never cinematic stage directions.'
+                    );
+                }
+
+                const integrity = sanitizeAndAuditProseIntegrity(prose);
+                if (
+                    integrity.removedConsecutiveDuplicates > 0 ||
+                    integrity.nonConsecutiveDuplicateParagraphs > 0
+                ) {
+                    errors.push(
+                        `Writing Agent: Detected ${integrity.removedConsecutiveDuplicates + integrity.nonConsecutiveDuplicateParagraphs} verbatim duplicate paragraph(s); remove repeated prose blocks.`
+                    );
+                }
+                if (integrity.abortedSentenceRestarts > 0) {
+                    warnings.push(
+                        `Writing Agent: Detected ${integrity.abortedSentenceRestarts} aborted sentence restart(s) (repeated line after an interrupted dash); clean up the false start.`
                     );
                 }
             }

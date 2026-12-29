@@ -291,6 +291,69 @@ export function stripLeadingSceneHeader(prose: string, sceneTitle = ''): string 
     return lines.slice(idx).join('\n').trim();
 }
 
+export interface ProseIntegrityAudit {
+    prose: string;
+    repairedMidContractionBreaks: number;
+    removedConsecutiveDuplicates: number;
+    nonConsecutiveDuplicateParagraphs: number;
+    abortedSentenceRestarts: number;
+}
+
+const MID_CONTRACTION_BREAK_RE =
+    /\b([A-Za-z]{1,12}['’])\r?\n+(t|s|re|ve|ll|d|m)\b/g;
+
+const ABORTED_RESTART_RE =
+    /([A-Z][^.!?]{8,80})[—–-]\s*\r?\n+\s*\1/g;
+
+/**
+ * Zero-LLM prose integrity sanitizer & auditor:
+ * 1. Repairs mid-contraction linebreaks (e.g. `don'\nt` -> `don't`).
+ * 2. Strips verbatim consecutive duplicate paragraphs (>= 80 chars).
+ * 3. Audits non-consecutive duplicate paragraphs and aborted sentence restarts.
+ */
+export function sanitizeAndAuditProseIntegrity(prose: string): ProseIntegrityAudit {
+    let text = String(prose || '');
+    let repairedMidContractionBreaks = 0;
+    text = text.replace(MID_CONTRACTION_BREAK_RE, (_m, head: string, tail: string) => {
+        repairedMidContractionBreaks += 1;
+        return `${head}${tail}`;
+    });
+
+    const paragraphs = text.split(/\r?\n\s*\r?\n/);
+    const deduped: string[] = [];
+    const seenNorm = new Set<string>();
+    let removedConsecutiveDuplicates = 0;
+    let nonConsecutiveDuplicateParagraphs = 0;
+    let prevNorm = '';
+
+    for (const para of paragraphs) {
+        const trimmed = para.trim();
+        const norm = trimmed.toLowerCase().replace(/\s+/g, ' ');
+        if (norm.length >= 80) {
+            if (norm === prevNorm) {
+                removedConsecutiveDuplicates += 1;
+                continue;
+            }
+            if (seenNorm.has(norm)) {
+                nonConsecutiveDuplicateParagraphs += 1;
+            }
+            seenNorm.add(norm);
+        }
+        prevNorm = norm;
+        deduped.push(para);
+    }
+
+    const cleaned = deduped.join('\n\n');
+    const abortedMatches = cleaned.match(ABORTED_RESTART_RE) || [];
+    return {
+        prose: cleaned,
+        repairedMidContractionBreaks,
+        removedConsecutiveDuplicates,
+        nonConsecutiveDuplicateParagraphs,
+        abortedSentenceRestarts: abortedMatches.length
+    };
+}
+
 /** Extracts clean scene prose from `<prose_text>` XML fences and normalizes Audio Drama scripts. */
 export function parseWritingOutput(text: unknown): { prose: string } {
     if (!text || typeof text !== 'string') return { prose: '' };
@@ -324,7 +387,7 @@ export function parseWritingOutput(text: unknown): { prose: string } {
     if (rawProse && isAudioDramaScriptText(rawProse)) {
         rawProse = normalizeAudioDramaScript(rawProse);
     } else if (rawProse) {
-        rawProse = stripLeadingSceneHeader(rawProse);
+        rawProse = sanitizeAndAuditProseIntegrity(stripLeadingSceneHeader(rawProse)).prose;
     }
 
     return { prose: rawProse };
