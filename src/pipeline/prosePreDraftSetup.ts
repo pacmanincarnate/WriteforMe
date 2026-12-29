@@ -19,6 +19,22 @@ import {
 } from './context';
 import { getCharacterDetails } from './continuityPipeline';
 
+/** Detects leaked Chain-of-Thought or meta-reasoning inside `<revised_blueprint>` fields. */
+export function isBridgeMetaReasoning(txt: string): boolean {
+    const clean = String(txt || '').trim();
+    if (!clean) return false;
+    return (
+        /^(?:this\s+(?:bridging\s+)?scene\s+(?:serves|is|resolves|functions|establishes)|given\s+the\s+blueprint|the\s+blueprint\s+is\s+retained|this\s+scene\s+resolves|the\s+goal\s+is\s+to\s+resolve|resolves\s+continuity|no\s+changes?\s+(?:are\s+)?needed|return\s+(?:the\s+)?original|i\s+(?:must|need\s+to|will|should)\s+(?:reconcile|adjust|update|bridge|resolve)|reconciling\s+the\s+blueprint|no\s+bridge\s+(?:scene\s+)?is\s+needed)/i.test(
+            clean
+        ) ||
+        /\b(?:blueprint(?:'s|’s)?\s+(?:time\s+jump|setting|entrance|events)|contradicts\s+the\s+previous\s+scene|per\s+the\s+continuity\s+(?:audit|handoff|bridge)|must\s+be\s+adjusted\s+to\s+match)\b/i.test(
+            clean
+        )
+    );
+}
+
+const MAX_TRANSITION_JUMP_WORDS = 45;
+
 export function applyRevisedBlueprintFields(args: {
     ctx: PipelineRuntimeContext;
     storyToUse: PipelineStory;
@@ -50,10 +66,6 @@ export function applyRevisedBlueprintFields(args: {
         /<revised_blueprint(?:\s+[^>]*)?>([\s\S]*?)<\/revised_blueprint>/i
     );
     const revisedXML = revisedBlockMatch ? revisedBlockMatch[1] : continuityResultXML;
-    const isBridgeMetaReasoning = (txt: string) =>
-        /^(?:this\s+(?:bridging\s+)?scene\s+(?:serves|is|resolves|functions|establishes)|given\s+the\s+blueprint|the\s+blueprint\s+is\s+retained|this\s+scene\s+resolves|the\s+goal\s+is\s+to\s+resolve|resolves\s+continuity|no\s+changes?\s+(?:are\s+)?needed|return\s+(?:the\s+)?original)/i.test(
-            String(txt || '').trim()
-        );
 
     let newSetting: string | null = null;
     let newTransitionJump: string | null = null;
@@ -77,8 +89,10 @@ export function applyRevisedBlueprintFields(args: {
     const tjMatch = revisedXML.match(/<transition_jump>([\s\S]*?)<\/transition_jump>/i);
     if (tjMatch && tjMatch[1]) {
         const candidateTJ = tjMatch[1].trim();
+        const wordCount = candidateTJ.split(/\s+/).filter(Boolean).length;
         if (
             candidateTJ.length > 2 &&
+            wordCount <= MAX_TRANSITION_JUMP_WORDS &&
             candidateTJ !== asString(scene.transition_jump) &&
             !isBridgeMetaReasoning(candidateTJ)
         ) {

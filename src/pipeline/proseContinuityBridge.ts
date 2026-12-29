@@ -267,6 +267,52 @@ export async function runProseContinuityBridge(args: {
         const bridgeLedgerBlock = rawBridgeLedger
             ? `<story_state>\n${rawBridgeLedger}\n</story_state>`
             : '';
+
+        // Deterministic Custody & Location Pre-Diff: surface verified prior locations and item
+        // custody side-by-side against the upcoming blueprint so the Bridge Agent reconciles
+        // mismatches immediately without missing drifted props or teleported characters.
+        const preDiffLines: string[] = [];
+        const upcomingSettingLower = asString(scene.setting).toLowerCase();
+        for (const cn of rawBridgeCast) {
+            const nameStr =
+                typeof cn === 'string' ? cn.trim() : asString(asOptionalRecord(cn)?.name);
+            if (!nameStr) continue;
+            const cs =
+                asOptionalRecord(bridgeCharStatesObj[nameStr]) ||
+                asOptionalRecord(
+                    Object.values(bridgeCharStatesObj).find((st) => {
+                        const stRec = asOptionalRecord(st);
+                        return (
+                            stRec &&
+                            (asString(stRec.name).toLowerCase() === nameStr.toLowerCase() ||
+                                asString(stRec.character).toLowerCase() === nameStr.toLowerCase())
+                        );
+                    })
+                );
+            const trackedLoc = asString(cs?.location).trim();
+            if (trackedLoc && trackedLoc.toLowerCase() !== 'unspecified') {
+                const sameSpot =
+                    upcomingSettingLower &&
+                    (upcomingSettingLower.includes(trackedLoc.toLowerCase()) ||
+                        trackedLoc.toLowerCase().includes(upcomingSettingLower));
+                const flag =
+                    bridgeTrans.isContinuous && upcomingSettingLower && !sameSpot
+                        ? ' [CONTINUOUS-TRANSITION LOCATION MISMATCH — reconcile setting or transit]'
+                        : '';
+                preDiffLines.push(
+                    `- Character Location: ${nameStr} was last verified at "${trackedLoc}" (upcoming blueprint setting: "${asString(scene.setting) || 'Unspecified'}").${flag}`
+                );
+            }
+        }
+        for (const { object, holderName } of bridgePull.custodyFacts) {
+            const objLabel = formatEntityDisplayLabel(bridgeMem, object);
+            preDiffLines.push(`- Tracked Custody: ${objLabel} is currently held by / located at ${holderName}.`);
+        }
+        const preDiffBlock =
+            preDiffLines.length > 0
+                ? `\n<custody_and_location_pre_diff>\nVerified facts below outrank <upcoming_scene_blueprint> whenever they conflict:\n${preDiffLines.join('\n')}\n</custody_and_location_pre_diff>`
+                : '';
+
         const prevSeqForBridge =
             s === 0 && seq > 0 && Array.isArray(storyToUse.sequences)
                 ? asOptionalRecord(sequencesArr[seq - 1])
@@ -311,6 +357,7 @@ ${scenesList
 <previous_scene_prose>
 ${fullPreviousSceneProseText}
 </previous_scene_prose>
+${preDiffBlock}
 
 <upcoming_scene_blueprint>
 Title: ${asString(scene.title)}

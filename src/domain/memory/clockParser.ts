@@ -65,18 +65,25 @@ export function parseTransition(text: string | null | undefined): ParsedTransiti
     return { dayDelta: 0, isContinuous: false, timelineMode: 'linear' };
 }
 
-/** Extracts the best transition text from a scene blueprint (with legacy field fallbacks). */
+/** Extracts the best combined transition text from a scene blueprint (with legacy field fallbacks) so a day jump in `transition_jump` is never shadowed by a generic `transition_from_prev`. */
 export function extractSceneTransitionText(
     scene: Record<string, unknown> | null | undefined
 ): string {
     if (!scene) return '';
-    for (const key of ['transition_from_prev', 'opening_bridge', 'transition_jump']) {
+    const parts: string[] = [];
+    const seen = new Set<string>();
+    for (const key of ['transition_jump', 'transition_from_prev', 'opening_bridge']) {
         const val = scene[key];
-        if (typeof val === 'string' && val.trim().length > 0) {
-            return val.trim();
+        if (typeof val === 'string') {
+            const trimmed = val.trim();
+            const lower = trimmed.toLowerCase();
+            if (trimmed.length > 0 && !seen.has(lower)) {
+                seen.add(lower);
+                parts.push(trimmed);
+            }
         }
     }
-    return '';
+    return parts.join(' | ');
 }
 
 /** Computes the effective story day for a scene given the world clock and parsed transition. */
@@ -316,17 +323,30 @@ export function validateTransitionClock(args: {
     let dayDelta = effectiveStoryDay - prevDay;
 
     // Continuous overnight or next-weekday crossings (e.g. Thu night -> Fri night, Wed midnight -> Thu dawn)
-    // naturally roll story_day by +1 when no explicit day jump was parsed from transitionText.
+    // and non-continuous overnight evening/night -> dawn/morning jumps naturally roll story_day by +1
+    // (or by an explicit day jump stated in settingText) when no explicit day jump was parsed from transitionText.
     if (timelineMode === 'linear' && dayDelta === 0) {
-        const crossedMidnightToDaylight =
-            prevTod === 'midnight' && (explicitTod === 'dawn' || explicitTod === 'morning');
-        const nextCalendarWeekday =
-            prevWeekday !== null &&
-            explicitWeekday !== null &&
-            explicitWeekday === (prevWeekday + 1) % 7;
-        if (crossedMidnightToDaylight || nextCalendarWeekday) {
-            effectiveStoryDay = prevDay + 1;
-            dayDelta = 1;
+        const settingParsed = parseTransition(settingText);
+        if (settingParsed.timelineMode === 'linear' && settingParsed.dayDelta > 0) {
+            effectiveStoryDay = prevDay + settingParsed.dayDelta;
+            dayDelta = settingParsed.dayDelta;
+        } else {
+            const isContinuousTransition = parseTransition(transitionText).isContinuous;
+            const crossedMidnightToDaylight =
+                prevTod === 'midnight' && (explicitTod === 'dawn' || explicitTod === 'morning');
+            const crossedOvernightToDaylight =
+                !isContinuousTransition &&
+                !transTod &&
+                (prevTod === 'evening' || prevTod === 'night') &&
+                (explicitTod === 'dawn' || explicitTod === 'morning');
+            const nextCalendarWeekday =
+                prevWeekday !== null &&
+                explicitWeekday !== null &&
+                explicitWeekday === (prevWeekday + 1) % 7;
+            if (crossedMidnightToDaylight || crossedOvernightToDaylight || nextCalendarWeekday) {
+                effectiveStoryDay = prevDay + 1;
+                dayDelta = 1;
+            }
         }
     }
 
