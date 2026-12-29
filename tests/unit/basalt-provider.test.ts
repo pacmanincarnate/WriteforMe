@@ -82,7 +82,7 @@ describe('Basalt / local OpenAI-compatible provider', () => {
         expect(offline.models).toEqual([]);
     });
 
-    it('matches KoboldCPP sampler, stop, and reasoning parameters for Basalt', async () => {
+    it('sends Basalt-native Gemma-safe sampler, thinking, and penalty parameters (top_k 64, top_p 0.95, XTC off by default)', async () => {
         const sent = stubBasaltServer();
         const text = await callKoboldCPP(
             'http://localhost:8080/v1',
@@ -96,16 +96,22 @@ describe('Basalt / local OpenAI-compatible provider', () => {
         expect(sent).toHaveLength(1);
         expect(sent[0].url).toBe('http://localhost:8080/v1/chat/completions');
         expect(sent[0].body.model).toBe('mlx-community/gemma-4-12b');
-        expect(sent[0].body.sampler_order).toEqual([0, 1, 3, 4, 2, 5]);
-        expect(sent[0].body.order).toEqual([0, 1, 3, 4, 2, 5]);
+        expect(sent[0].body.top_k).toBe(64);
+        expect(sent[0].body.top_p).toBe(0.95);
         expect(sent[0].body.min_p).toBe(0.05);
-        expect(sent[0].body.dry_multiplier).toBe(0.8);
-        expect(sent[0].body.dry_base).toBe(1.75);
-        expect(sent[0].body.dry_allowed_length).toBe(2);
-        expect(sent[0].body.dry_range).toBe(2048);
-        expect(sent[0].body.xtc_probability).toBe(0.5);
-        expect(sent[0].body.xtc_threshold).toBe(0.1);
-        expect(sent[0].body.stop).toEqual(['<|im_end|>', '<|endoftext|>', '<|im_start|>']);
+        expect(sent[0].body.sampler_order).toBeUndefined();
+        expect(sent[0].body.order).toBeUndefined();
+        expect(sent[0].body.dry_multiplier).toBeUndefined();
+        expect(sent[0].body.dry_base).toBeUndefined();
+        expect(sent[0].body.dry_allowed_length).toBeUndefined();
+        expect(sent[0].body.dry_range).toBeUndefined();
+        expect(sent[0].body.dry_sequence_breakers).toBeUndefined();
+        expect(sent[0].body.xtc_probability).toBeUndefined();
+        expect(sent[0].body.xtc_threshold).toBeUndefined();
+        expect(sent[0].body.enable_thinking).toBe(false);
+        expect(sent[0].body.chat_template_kwargs).toEqual({ enable_thinking: false });
+        expect(sent[0].body.reasoning_effort).toBe('none');
+        expect(sent[0].body.stop).toBeUndefined();
 
         const basaltThinking = buildKoboldRequestPayload({
             opts: { provider: 'basalt', thinking: { enabled: true, budget: 4096 } },
@@ -114,6 +120,14 @@ describe('Basalt / local OpenAI-compatible provider', () => {
             isJson: false,
             modelId: 'qwen4'
         });
+        expect(basaltThinking.top_k).toBe(64);
+        expect(basaltThinking.top_p).toBe(0.95);
+        expect(basaltThinking.enable_thinking).toBe(true);
+        expect(basaltThinking.chat_template_kwargs).toEqual({ enable_thinking: true });
+        expect(basaltThinking.enable_reasoning).toBeUndefined();
+        expect(basaltThinking.reasoning_effort).toBe('medium');
+        expect(basaltThinking.reasoning_budget_tokens).toBe(4096);
+
         const koboldThinking = buildKoboldRequestPayload({
             opts: { provider: 'koboldcpp', thinking: { enabled: true, budget: 4096 } },
             systemPrompt: 'System',
@@ -121,8 +135,9 @@ describe('Basalt / local OpenAI-compatible provider', () => {
             isJson: false,
             modelId: 'qwen4'
         });
-        expect(basaltThinking).toEqual(koboldThinking);
-        expect(basaltThinking.enable_reasoning).toBe(true);
+        expect(koboldThinking.enable_reasoning).toBe(true);
+        expect(koboldThinking.dry_multiplier).toBe(0.5);
+        expect(koboldThinking.sampler_order).toEqual([0, 1, 3, 4, 2, 5]);
     });
 
     it('dispatches a pipeline call to Basalt and marks usage as local', async () => {
@@ -163,7 +178,8 @@ describe('Basalt / local OpenAI-compatible provider', () => {
         expect(logs[0]?.parameters).toMatchObject({
             provider: 'basalt',
             endpoint: 'http://localhost:8080/v1/chat/completions',
-            timeoutSeconds: 900
+            timeoutSeconds: 900,
+            temperature: 0.75
         });
         expect(isLocalCall({ provider: 'basalt' })).toBe(true);
     });

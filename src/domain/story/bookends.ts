@@ -302,7 +302,8 @@ export function sequencePlannerBookendsBlock(
 
     const visibleOpening = scrubAnchor(bookends.destination.opening);
     const visibleMidpoint = scrubAnchor(bookends.destination.midpoint);
-    const visibleClosing = scrubAnchor(bookends.destination.closing);
+    const hideClosing = options.batchTo !== undefined && options.batchTo < shape.count;
+    const visibleClosing = hideClosing ? null : scrubAnchor(bookends.destination.closing);
     const destinationParts = [
         visibleOpening ? anchorXml('first_turn', visibleOpening) : '',
         visibleMidpoint ? anchorXml('midpoint', visibleMidpoint) : '',
@@ -365,13 +366,13 @@ BOOKENDS DIRECTIVE: The story's ends were planned before its middle and are fixe
 
     const statusQuoBlock = hasStatusQuoDirective
         ? `<status_quo_directive>
-STATUS QUO DIRECTIVE: ${statusQuoRange} ${unanchoredStatusQuo.length > 1 ? 'are' : 'is'} not anchored—build ${statusQuoRange} as a live, self-contained opening mini-arc before <first_turn> that takes precedence over any default disruption cue in <story_form> or <sequence_form_guide>: ${
+STATUS QUO DIRECTIVE: ${statusQuoRange} ${unanchoredStatusQuo.length > 1 ? 'are' : 'is'} not anchored—build ${statusQuoRange} as a live, self-contained opening mini-arc rooted in the ordinary world BEFORE <first_turn> that takes precedence over any default disruption cue in <story_form> or <sequence_form_guide>: ${
               isPlain
                   ? 'introduce the people, place, everyday rhythm, and lived-in relationships through active human moments and subtle contrast, without manufacturing antagonism or ticking clocks.'
-                  : 'introduce the world, active relationships (including supporting cast), a concrete everyday pursuit with real interpersonal friction, what the lead stands to lose or crave, and grounded foreshadowing or setup of the complications <first_turn> will ignite—replacing static solo-routine montages with genuine forward movement.'
+                  : 'center the sequence’s <dramatic_question> and <sequence_climax> on a strictly ordinary, status-quo-native pursuit (daily livelihood, obligation, local friction, or active relationships with supporting cast) that proves why the protagonist guards their Safety Habit—planting grounded foreshadowing of coming pressures while keeping <first_turn> itself completely unstaged.'
           }${
               stopsAtThreshold
-                  ? ` Reserve everything from <first_turn> onward for Sequence ${shape.first}; the <ending_hook> of Sequence ${shape.first - 1} lands causally on the threshold of <first_turn> without staging it.`
+                  ? ` Reserve every event, discovery, or chase in <first_turn> strictly for Sequence ${shape.first}; bring the <ending_hook> of Sequence ${shape.first - 1} causally onto the threshold of <first_turn> without triggering it.`
                   : ''
           }
 </status_quo_directive>`
@@ -401,9 +402,9 @@ function statusQuoSceneBlock(
 `;
     }
     return `${heading}STATUS QUO DIRECTIVE:
-1. This sequence comes before the story's first turn. Build it as a self-contained opening mini-arc—not static solo routines—introducing the world, active relationships (including supporting cast when main co-leads arrive later), what the lead stands to lose or crave, and grounded foreshadowing or setup of the complications ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the coming first turn'} will ignite.
-2. Link these scenes causally around a concrete localized pursuit: each scene needs an active immediate want, live interpersonal friction or tangible obstacle, and a real shift in situation or tension that earns investment in what ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the coming first turn'} will disrupt (while keeping the main plot's first turn itself unplayed).
-3. ${firstTurnEvent ? '<story_heading> is a heading, not material. Keep everything from <first_turn_of_the_story> onward unplayed and unpredicted in this sequence; bring the final scene causally onto its threshold.' : 'Keep everything from the first turn onward unplayed and unpredicted in this sequence; bring the final scene causally onto its threshold.'}
+1. This sequence takes place BEFORE the story's first turn in the normal world under quiet stress. Build it as a self-contained opening mini-arc—never static solo routines and never an early preview of ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the first turn'}—introducing canonical locations, everyday stakes, active relationships (including secondary supporting cast C5–C6), and why the lead clings to their Safety Habit.
+2. Center Scenes 1 through N-1 on a strictly ordinary, status-quo-native pursuit: each scene needs an active immediate want, live interpersonal friction or practical obstacle, and a genuine shift in tension that earns reader investment before ${firstTurnEvent ? '<first_turn_of_the_story>' : 'the coming first turn'} breaks the world open.
+3. ${firstTurnEvent ? '<story_heading> is an UNWRITTEN FUTURE HORIZON, not material for this sequence. Keep every trigger event, discovery, or chase in <first_turn_of_the_story> completely unplayed and unpredicted across Scenes 1 through N-1; bring only the final closing beat of the last scene causally onto its threshold.' : 'Keep everything from the first turn onward completely unplayed and unpredicted across Scenes 1 through N-1; bring only the final closing beat of the last scene causally onto its threshold.'}
 `;
 }
 

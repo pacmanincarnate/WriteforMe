@@ -9,9 +9,11 @@ export {
     validateImportedSlopJson,
     buildEffectiveSlopData,
     exportSlopConfigAsJson,
+    shouldAutoNormalizeSmartQuotes,
     buildStoryGrandfatherSet,
     type EffectiveSlopData
 } from './config';
+export { normalizeSmartQuotesToAscii } from './slopTextSpans';
 export {
     scanTextForSlop,
     formatSlopAuditForPrompt

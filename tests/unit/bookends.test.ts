@@ -267,13 +267,16 @@ describe('planning the bookends', () => {
         expect(await planSpine(ctx)).toEqual([]);
     });
 
-    it('keeps the anchors it has when a round fails', async () => {
-        const { ctx, story } = context([spineReply([8, 2]), spineReply([4]), 'nothing', spineReply([7])], {
-            id: 's1',
-            bookends: { ...bookends(), spine: [] }
-        });
-        expect((await planSpine(ctx)).map((e) => e.number)).toEqual([2, 4, 8]);
-        expect(storyBookends(story())?.spine).toHaveLength(3);
+    it('salvages valid anchors and continues to remaining rounds when one sequence fails', async () => {
+        const { ctx, story } = context(
+            [spineReply([8, 2]), spineReply([4]), 'nothing', spineReply([7]), spineReply([6, 5])],
+            {
+                id: 's1',
+                bookends: { ...bookends(), spine: [] }
+            }
+        );
+        expect((await planSpine(ctx)).map((e) => e.number)).toEqual([2, 4, 5, 6, 7, 8]);
+        expect(storyBookends(story())?.spine).toHaveLength(6);
     });
 
     it('lets a Stop press through', async () => {

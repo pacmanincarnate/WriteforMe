@@ -44,7 +44,7 @@ Selecting a card closes the dialog and populates three editable fields on New St
 
 - **Story Title:** Genre-framed title anchored to the premise's hook.
 - **Concept:** Varied, grammar-polished pitch weaving mood, sub-genre, themes, and the dramatic situation hook.
-- **Author's Note:** `Tone & Mood:`, `Narrative Lens:` (when not Audio Drama), and `Authorial Voice:` with primary/secondary framing and both plot-free sentences from each author.
+- **Author's Note:** `Authorial Voice:` only, with primary/secondary framing and both plot-free sentences from each author (`Tone & Mood` lives in `Concept`, and `POV`/`Tense` are seeded directly into `story.style` so editing them later never creates stale free-text contradictions).
 
 ## Code
 

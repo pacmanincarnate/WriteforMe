@@ -59,6 +59,7 @@ export interface ProseQualityAnalysis {
 export interface ProseQualityOptions {
     slopConfig?: Partial<SlopConfig>;
     story?: Partial<Story> | null;
+    scene?: Record<string, unknown> | null;
     isAudioDrama?: boolean;
 }
 
@@ -188,13 +189,14 @@ export function analyzeProseQuality(
         slopConfig: (options?.slopConfig || DEFAULT_SLOP_CONFIG) as SlopConfig,
         customBannedPhrases: bannedPhrases,
         story: (options?.story || null) as Story | null,
+        scene: options?.scene || null,
         isAudioDrama: Boolean(options?.isAudioDrama)
     });
     const actionable = [
         ...(auditRes.hardHits || []),
         ...(auditRes.closerHits || []),
         ...(auditRes.clusteredFlagHits || [])
-    ];
+    ].filter((h) => h.categoryId !== 'smart_quotes');
     const bannedPhraseCount = actionable.length;
     const bannedMatches: string[] = [];
     const seenBm = new Set<string>();

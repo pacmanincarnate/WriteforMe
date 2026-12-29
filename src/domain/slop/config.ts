@@ -11,6 +11,7 @@ import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import {
     AI_SLOP_REGISTRY,
     DEFAULT_SLOP_CONFIG,
+    STOP_WORDS_SLOP,
     cloneJsonSafe,
     getAllDefaultItemLowerSet
 } from './slopDefaultConfig';
@@ -265,9 +266,19 @@ export function exportSlopConfigAsJson(slopConfig?: SlopConfig | null) {
     };
 }
 
+/**
+ * True when `smart_quotes` is set to `'hard'` (auto-fix). Smart quotes are normalized
+ * deterministically in code rather than routed through LLM rewrite passes.
+ */
+export function shouldAutoNormalizeSmartQuotes(slopConfig?: Partial<SlopConfig> | null): boolean {
+    if (!slopConfig || slopConfig.enableSlopAudit === false) return false;
+    const eff = buildEffectiveSlopData(slopConfig as SlopConfig);
+    return eff.patterns.some((p) => p.id === 'smart_quotes' && p.severity === 'hard');
+}
+
 export function buildStoryGrandfatherSet(
     story?: Partial<Story> | null,
-    options?: { includeCast?: boolean }
+    options?: { includeCast?: boolean; scene?: Record<string, unknown> | null }
 ): StoryGrandfatherSet {
     const opts = options || {};
     const includeCast = opts.includeCast !== false;
@@ -275,13 +286,15 @@ export function buildStoryGrandfatherSet(
     const tokenLower = new Set<string>();
 
     function addTerm(raw: unknown) {
-        const s = String(raw || '').trim();
+        const s = String(raw || '').trim().replace(/['’]s$/i, '');
         if (!s || s.length < 2) return;
         const low = s.toLowerCase();
+        if (STOP_WORDS_SLOP.has(low)) return;
         exactLower.add(low);
         const parts = low.split(/[\s,]+/).filter(Boolean);
         for (let i = 0; i < parts.length; i++) {
-            if (parts[i].length >= 2) tokenLower.add(parts[i]);
+            const cleaned = parts[i].replace(/['’]s$/i, '');
+            if (cleaned.length >= 2 && !STOP_WORDS_SLOP.has(cleaned)) tokenLower.add(cleaned);
         }
     }
 
@@ -319,6 +332,22 @@ export function buildStoryGrandfatherSet(
             }
         }
 
+        const epistemicEntities = (story.epistemic_graph as { entities?: Record<string, unknown> } | undefined)?.entities;
+        if (epistemicEntities && typeof epistemicEntities === 'object') {
+            Object.values(epistemicEntities).forEach((rawEnt) => {
+                const ent = rawEnt as {
+                    type?: string;
+                    name?: string;
+                    attributes?: { aliases?: unknown[] };
+                } | null;
+                if (!ent || ent.type === 'meta_reader' || ent.type === 'world') return;
+                addTerm(ent.name);
+                if (Array.isArray(ent.attributes?.aliases)) {
+                    ent.attributes.aliases.forEach((al) => addTerm(al));
+                }
+            });
+        }
+
         if (includeCast) {
             const castArr = Array.isArray(story.cast) ? story.cast : [];
             for (let ci = 0; ci < castArr.length; ci++) {
@@ -350,6 +379,12 @@ export function buildStoryGrandfatherSet(
                 if (ov && ov.pattern) addTerm(ov.pattern);
             }
         }
+    }
+
+    if (opts.scene && typeof opts.scene === 'object') {
+        extractCapitalizedFromUserText(opts.scene.title);
+        extractCapitalizedFromUserText(opts.scene.setting);
+        extractCapitalizedFromUserText(opts.scene.setting_anchor);
     }
 
     return {

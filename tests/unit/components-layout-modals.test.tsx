@@ -175,7 +175,8 @@ describe('Phase 5H: StudioSidebar, StudioHeader, and remaining modals', () => {
         );
 
         expect(container.textContent).toContain('The Salt Observatory');
-        expect(container.textContent).toContain('Antigravity MCP');
+        expect(container.textContent).toContain('MCP');
+        expect(container.textContent).not.toContain('Antigravity MCP');
 
         const menuBtn = container.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement;
         act(() => {

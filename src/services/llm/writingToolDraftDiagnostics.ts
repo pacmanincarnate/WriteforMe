@@ -96,6 +96,7 @@ export function runDraftDiagnostics(
         slopConfig: (context.slopConfig || DEFAULT_SLOP_CONFIG) as SlopConfig,
         customBannedPhrases: customBanned,
         story: (context.story || null) as Story | null,
+        scene: (context.currentScene as Record<string, unknown> | undefined) || null,
         isAudioDrama
     });
     const clinicalMatches =
@@ -108,6 +109,7 @@ export function runDraftDiagnostics(
         ...(slopAudit.clusteredFlagHits || []),
         ...(slopAudit.flagHits || [])
     ]
+        .filter((h) => h.categoryId !== 'smart_quotes')
         .map((h) => String(h.match || '').trim())
         .concat(clinicalMatches.map((m) => m.trim()))
         .filter(Boolean);

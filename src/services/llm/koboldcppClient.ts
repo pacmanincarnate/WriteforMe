@@ -9,7 +9,10 @@ import { fetchWithTimeout, resolveBasaltRequestUrl } from '@/services/http';
 import { withCloudActivity, withLocalGpuLease } from '@/services/vram';
 import { isCliBridgeProvider } from '@/types';
 import { cleanJson, extractReasoningAndContent } from '@/utils';
-import { buildKoboldRequestPayload } from './koboldcppRequestBuilder';
+import {
+    buildKoboldRequestPayload,
+    stripBasaltUnsupportedSamplers
+} from './koboldcppRequestBuilder';
 import {
     isCloudModelName,
     isLocalKoboldUrl,
@@ -236,10 +239,34 @@ export async function callKoboldCPP(
                 basaltAvailableModels = [];
             }
         }
+        let cachedErrText: string | null = null;
+        if (!response.ok && opts.provider === 'basalt' && response.status === 400) {
+            // Basalt gates extended samplers (e.g. XTC, DRY, adaptive-p) behind --more-samplers.
+            // Strip rejected sampler groups and retry so requests succeed even when the flag is off.
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const errText = await response.text();
+                const { nextPayload, strippedKeys } = stripBasaltUnsupportedSamplers(
+                    payload,
+                    errText
+                );
+                if (strippedKeys.length === 0) {
+                    cachedErrText = errText;
+                    break;
+                }
+                console.warn(
+                    `[Basalt] Server rejected ${strippedKeys.join(', ')} (--more-samplers is off); retrying without them. Start Basalt with --more-samplers to enable extended samplers.`
+                );
+                payload = nextPayload;
+                response = await runFetch();
+                if (response.ok || response.status !== 400) {
+                    break;
+                }
+            }
+        }
         forgetStop();
 
         if (!response.ok) {
-            const errText = await response.text();
+            const errText = cachedErrText ?? (await response.text());
             const availableSuffix =
                 opts.provider === 'basalt' &&
                 response.status === 404 &&

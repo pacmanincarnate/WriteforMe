@@ -13,6 +13,8 @@ import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import {
     buildEarlierSceneIndexContent,
     compileActiveState,
+    formatBridgeDestinationNote,
+    formatWriterTransitionHorizon,
     getSequenceScenesList,
     isPreCatalystSequenceOneScene,
     type ContinuityStoryState
@@ -282,22 +284,12 @@ export function buildProseContext({
               .map((v) => String(v).trim())
               .join(' — ');
 
-    const bridgeHandoffNote = (() => {
-        if (!scene?.is_bridge_scene) return '';
-        const seqScenesList =
-            storyToUse.scenes?.[`${seq}`] ||
-            storyToUse.scenes?.[`${seq}-0`] ||
-            storyToUse.scenes?.[`0-${seq}`] ||
-            storyToUse.scenes?.['0-0'] ||
-            [];
-        const targetNextScene = (seqScenesList[s + 1] ||
-            scene.bridged_to_scene_snapshot ||
-            null) as (SceneBlueprint & Record<string, unknown>) | null;
-        if (!targetNextScene) return '';
-        return `Bridge Destination: Deliver the characters physically and situationally to ${
-            targetNextScene.setting || 'the next scene’s starting threshold'
-        } ready for ${targetNextScene.entrance_conditions || 'the next handoff'}.`;
-    })();
+    const bridgeHandoffNote = formatBridgeDestinationNote(
+        storyToUse as Partial<Story> & Record<string, unknown>,
+        scene,
+        seq,
+        s
+    );
 
     const resolvedLensPrompt = (injectionPrompt || narrativeModeObj?.prompt || '').trim();
     const hasActiveNonNeutralStyle = Boolean(
@@ -373,10 +365,21 @@ export function buildProseContext({
         .filter(Boolean)
         .join('\n');
 
+    const transitionHorizonNote = formatWriterTransitionHorizon({
+        storyToUse: storyToUse as Partial<Story> & Record<string, unknown>,
+        seq,
+        s,
+        sequenceData: seqObj,
+        gateSeq1,
+        unrevealedSecrets,
+        castNames: sanitizedActiveCast.map((c) => String(c?.name || '')).filter(Boolean)
+    });
+
     const closingGroup = [
         `Ending Target: ${scene.exit_conditions || scene.exit_condition || 'Resolved scene beat'} — Closing Beat: ${
             scene.exit_hook || 'Lead naturally forward without rushing past this scene.'
         }`,
+        transitionHorizonNote,
         bridgeHandoffNote,
         gateSeq1
             ? 'Sequence 1 Opening Phase: Let the ordinary world breathe first; do not rush ahead to later disruptions.'

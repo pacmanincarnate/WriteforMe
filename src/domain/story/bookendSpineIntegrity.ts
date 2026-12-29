@@ -123,15 +123,30 @@ export function auditBookendSpineIntegrity(
             const opensDup = tokenOverlap(entryToks.opens, otherToks.opens);
             const closesDup = tokenOverlap(entryToks.closes, otherToks.closes);
             const combinedDup = tokenOverlap(entryToks.both, otherToks.both);
+            const isAdjacent = Math.abs(entry.number - other.number) === 1;
 
             const separateMatch =
                 opensDup.minSize >= 4 &&
                 closesDup.minSize >= 4 &&
                 opensDup.ratio >= 0.65 &&
                 closesDup.ratio >= 0.65;
-            const combinedMatch = combinedDup.minSize >= 6 && combinedDup.ratio >= 0.72;
+            // Adjacent sequences legitimately share their seam (N.opens == (N-1).closes), so only
+            // flag combined overlap on non-adjacent sequences; on adjacent pairs also catch A->B / B->A loops.
+            const adjacentLoop =
+                isAdjacent &&
+                (() => {
+                    const cross1 = tokenOverlap(entryToks.opens, otherToks.closes);
+                    const cross2 = tokenOverlap(entryToks.closes, otherToks.opens);
+                    return (
+                        cross1.minSize >= 4 &&
+                        cross2.minSize >= 4 &&
+                        cross1.ratio >= 0.65 &&
+                        cross2.ratio >= 0.65
+                    );
+                })();
+            const combinedMatch = !isAdjacent && combinedDup.minSize >= 6 && combinedDup.ratio >= 0.72;
 
-            if (separateMatch || combinedMatch) {
+            if (separateMatch || adjacentLoop || combinedMatch) {
                 flaggedDuplicates.add(pairKey);
                 violations.push({
                     kind: 'duplicate_anchor',

@@ -12,8 +12,9 @@
  */
 import type { SecretEntry, SecretLeakRecord } from '@/types';
 import { splitScene, withParagraphsReplaced } from '@/domain/continuity/deadCharacters';
+import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { computeChangeRatio } from '@/domain/editing';
-import { formOf, getRevealSeq, secretCoverStoryText } from '@/domain/story';
+import { bookendsShape, formOf, getRevealSeq, secretCoverStoryText } from '@/domain/story';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
 import { getFeatureOptions } from '@/stores';
@@ -168,22 +169,63 @@ function plannedCluesBlock(secrets: SecretEntry[], sequenceNumber: number): stri
     return lines.length > 0 ? `<planned_clues>\n${lines.join('\n')}\n</planned_clues>\n\n` : '';
 }
 
-function scenePovBlock(secrets: SecretEntry[], scene?: Record<string, unknown>): string {
+function scenePovBlock(
+    secrets: SecretEntry[],
+    scene?: Record<string, unknown>,
+    story?: PipelineStory,
+    sequenceNumber = 1
+): string {
     const pov = asString(scene?.pov_character);
-    if (!pov) return '';
     const povLower = pov.toLowerCase();
-    const knows = secrets
-        .filter((sec) => {
-            const knowers = asArray<unknown>(sec.known_by_characters || sec.known_by);
-            return knowers.some((k) => asString(k).toLowerCase().includes(povLower));
-        })
-        .map((sec) => asString(sec.id))
-        .filter(Boolean);
-    return (
-        `<scene_pov>\nPOV: ${pov}` +
-        (knows.length > 0 ? `\nSecrets POV character personally knows (subtext allowed, still do not state truth to the reader): ${knows.join(', ')}` : '') +
-        `\n</scene_pov>\n\n`
-    );
+    const knows = pov
+        ? secrets
+              .filter((sec) => {
+                  const knowers = asArray<unknown>(sec.known_by_characters || sec.known_by);
+                  return knowers.some((k) => asString(k).toLowerCase().includes(povLower));
+              })
+              .map((sec) => asString(sec.id))
+              .filter(Boolean)
+        : [];
+
+    const castNames = story
+        ? asArray<Record<string, unknown>>(story.cast).map((c) => asString(c.name)).filter(Boolean)
+        : [];
+    const scrubVisible = (raw: string): string => {
+        let out = raw.trim();
+        if (!out) return '';
+        for (const sec of secrets) {
+            out = scrubSecretFromText(out, { truth: asString(sec.truth) }, {
+                placeholder: '',
+                titlePlaceholder: '',
+                ignoreWords: castNames
+            });
+        }
+        return out.replace(/\s{2,}/g, ' ').trim();
+    };
+    const visibleParts: string[] = [];
+    if (story) {
+        const conceptSurface = scrubVisible(asString(story.concept));
+        if (conceptSurface) visibleParts.push(`Premise: ${conceptSurface}`);
+        const shape = bookendsShape(formOf(story as never));
+        if (sequenceNumber >= shape.first) {
+            const incitingSurface = scrubVisible(asString(story.inciting_incident));
+            if (incitingSurface) visibleParts.push(`Already-staged inciting surface event: ${incitingSurface}`);
+        }
+    }
+    const sceneGoalSurface = scrubVisible(asString(scene?.objective || scene?.goal));
+    if (sceneGoalSurface) visibleParts.push(`Current scene surface focus: ${sceneGoalSurface}`);
+
+    if (!pov && visibleParts.length === 0) return '';
+    const lines = [
+        pov ? `POV: ${pov}` : '',
+        knows.length > 0
+            ? `Secrets POV character personally knows (subtext allowed, still do not state truth to the reader): ${knows.join(', ')}`
+            : '',
+        visibleParts.length > 0
+            ? `Already-visible public premise/surface facts (legitimate story texture, NOT secret leaks unless prose reveals the concealed cause in <truth>): ${visibleParts.join(' | ')}`
+            : ''
+    ].filter(Boolean);
+    return `<scene_pov>\n${lines.join('\n')}\n</scene_pov>\n\n`;
 }
 
 interface ParagraphLeakGroup {
@@ -314,7 +356,7 @@ export async function checkSceneForSecretLeaks(
 
     const { xml, ids, titles, coverById } = secretsBlock(secrets, story);
     const cluesXml = plannedCluesBlock(secrets, sequenceNumber);
-    const povXml = scenePovBlock(secrets, scene);
+    const povXml = scenePovBlock(secrets, scene, story, sequenceNumber);
 
     let candidates: SecretLeak[];
     let droppedHints = 0;

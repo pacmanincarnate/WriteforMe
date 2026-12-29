@@ -4,6 +4,7 @@
  */
 
 import type { Story } from '@/types';
+import { scrubSecretFromText, type ScrubbableSecret } from './secretScrub';
 import { formatSceneCharactersList, getSequenceScenesList } from './sceneTextHelpers';
 import { isPreCatalystSequenceOneScene } from './scenePlannerContext';
 
@@ -11,6 +12,94 @@ export interface UpcomingBoundaryGuardResult {
     xmlBlock: string;
     auditSummary: string;
     isSequenceBoundary: boolean;
+}
+
+/**
+ * Formats a compact, affirmatively framed transition-horizon note for the Writing Agent inside
+ * `<scene_brief>`: states ONLY the unwritten next scene's opening threshold (setting + starting
+ * posture, scrubbed of unrevealed secrets, never its events or turns) so the writer knows where
+ * to stop and what state to hand off into without mistaking the next scene for material to write.
+ */
+export function formatWriterTransitionHorizon(args: {
+    storyToUse?: Partial<Story> & Record<string, unknown>;
+    seq?: number;
+    s?: number;
+    sequenceData?: Record<string, unknown> | null;
+    gateSeq1?: boolean;
+    unrevealedSecrets?: ReadonlyArray<ScrubbableSecret>;
+    castNames?: readonly string[];
+}): string {
+    const {
+        storyToUse = {},
+        seq = 0,
+        s = 0,
+        sequenceData = null,
+        gateSeq1 = false,
+        unrevealedSecrets = [],
+        castNames = []
+    } = args;
+    if (gateSeq1) return '';
+
+    const scrub = (txt: unknown): string => {
+        let out = String(txt || '').trim();
+        if (!out) return '';
+        for (const sec of unrevealedSecrets) {
+            out = scrubSecretFromText(out, sec, {
+                placeholder: '',
+                titlePlaceholder: '',
+                ignoreWords: castNames
+            });
+        }
+        return out.replace(/\s{2,}/g, ' ').trim();
+    };
+
+    const effectiveScenes = getSequenceScenesList(storyToUse, seq);
+    const nextSceneInSeq = s + 1 < effectiveScenes.length ? effectiveScenes[s + 1] : null;
+    const seqNum = Number(sequenceData?.number || seq + 1);
+
+    if (nextSceneInSeq) {
+        const nextNum = String(nextSceneInSeq.number || `${seqNum}.${s + 2}`);
+        const nextSetting = scrub(nextSceneInSeq.setting);
+        const nextEntrance = scrub(nextSceneInSeq.entrance_conditions || nextSceneInSeq.entrance_condition);
+        const nextJump = scrub(nextSceneInSeq.transition_jump);
+        const threshold = [
+            nextSetting ? `Setting: ${nextSetting}` : '',
+            nextJump ? `Cut Type: ${nextJump}` : '',
+            nextEntrance ? `Opening Posture: ${nextEntrance}` : ''
+        ]
+            .filter(Boolean)
+            .join(' | ');
+        if (!threshold) return '';
+        return `Transition Horizon — NEXT SCENE (UNWRITTEN FUTURE — DO NOT DRAMATIZE OR ENTER THIS SCENE YET): Scene ${nextNum} will open AFTER your scene ends (${threshold}). End your scene cleanly on your Ending Target BEFORE that next scene begins, leaving characters in the exact physical position, emotional residue, and companion state that sets up a seamless transition to meet that opening.`;
+    }
+
+    const sequencesArr = Array.isArray(storyToUse.sequences)
+        ? (storyToUse.sequences as Array<Record<string, unknown>>)
+        : [];
+    const nextSeq = seq + 1 < sequencesArr.length ? sequencesArr[seq + 1] : null;
+    if (!nextSeq) return '';
+    const nextSeqNum = Number(nextSeq.number || seq + 2);
+    const nextStart = scrub(nextSeq.starting_state);
+    if (!nextStart) return '';
+    return `Transition Horizon — NEXT SEQUENCE (UNWRITTEN FUTURE — DO NOT DRAMATIZE OR ENTER THIS SEQUENCE YET): Sequence ${nextSeqNum} will open AFTER your scene ends ("${nextStart}"). End your scene cleanly on your Ending Target BEFORE Sequence ${nextSeqNum} begins, positioning the cast on the exact physical and causal threshold that hands off cleanly into that opening.`;
+}
+
+/** Formats the arrival destination note for an inserted bridge scene. */
+export function formatBridgeDestinationNote(
+    storyToUse: Partial<Story> & Record<string, unknown>,
+    scene: Record<string, unknown>,
+    seq: number,
+    s: number
+): string {
+    if (!scene?.is_bridge_scene) return '';
+    const seqScenesList = getSequenceScenesList(storyToUse, seq);
+    const targetNextScene = (seqScenesList[s + 1] ||
+        scene.bridged_to_scene_snapshot ||
+        null) as Record<string, unknown> | null;
+    if (!targetNextScene) return '';
+    return `Bridge Destination: Deliver the characters physically and situationally to ${
+        String(targetNextScene.setting || '') || 'the next scene’s starting threshold'
+    } ready for ${String(targetNextScene.entrance_conditions || '') || 'the next handoff'}.`;
 }
 
 /** Builds anti-preemption and terminal handoff guard metadata for the Writing and Auditing Agents. */

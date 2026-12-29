@@ -30,11 +30,6 @@ export interface ConceptTextInput {
 }
 
 export interface AuthorNoteInput {
-    primaryMood: string;
-    moodShade: string;
-    subGenre: string;
-    pov: string | null;
-    tense: string | null;
     authors: readonly PremiseAuthorText[];
 }
 
@@ -222,22 +217,20 @@ export function buildConceptText(input: ConceptTextInput): string {
     return polishSentence(frames[index] ?? frames[0]);
 }
 
-/** Builds clean, non-redundant Author's Note prose carrying both plot-free sentences per author. */
+/** Builds concise Author's Note prose carrying only the plot-free authorial craft traits. */
 export function buildAuthorNoteText(input: AuthorNoteInput): string {
-    const mood = formatMoodDescriptor(input.primaryMood, input.moodShade, input.subGenre);
-    const parts = [`Tone & Mood: ${mood.noteLabel}.`];
-    if (input.pov && input.tense) {
-        parts.push(`Narrative Lens: ${input.pov}, ${input.tense.toLowerCase()} tense.`);
-    }
     const [lead, second] = input.authors;
     if (lead && second) {
-        parts.push(
-            `Authorial Voice: Voice inspired by ${lead.name}, edged with ${second.name}. ${lead.craft} ${second.craft}`
-        );
-    } else if (lead) {
-        parts.push(`Authorial Voice: Voice inspired by ${lead.name}. ${lead.craft}`);
+        return `Authorial Voice: Voice inspired by ${lead.name}, edged with ${second.name}. ${lead.craft} ${second.craft}`
+            .replace(/\s+/g, ' ')
+            .trim();
     }
-    return parts.join(' ').replace(/\s+/g, ' ').trim();
+    if (lead) {
+        return `Authorial Voice: Voice inspired by ${lead.name}. ${lead.craft}`
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+    return '';
 }
 
 /** Returns the first sentence of a multi-sentence craft note (used on compact picker cards). */

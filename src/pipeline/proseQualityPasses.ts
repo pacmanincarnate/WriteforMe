@@ -10,7 +10,13 @@ import {
     getSequenceScenesList,
     type ContinuityStoryState
 } from '@/domain/continuity';
-import { formatSlopAuditForPrompt, phraseHabitsFound, scanTextForSlop } from '@/domain/slop';
+import {
+    formatSlopAuditForPrompt,
+    normalizeSmartQuotesToAscii,
+    phraseHabitsFound,
+    scanTextForSlop,
+    shouldAutoNormalizeSmartQuotes
+} from '@/domain/slop';
 import { formOf, getRevealSeq, sceneCraftFor, storySequenceCount } from '@/domain/story';
 import { isHiddenThisBook } from '@/domain/series/secrets';
 import { analyzeProseQuality, stripLeadingSceneHeader } from '@/domain/validation';
@@ -132,6 +138,11 @@ export async function runProseQualityPasses(args: {
     // PHASE 4B: Style & Sensory Polish Pass (gated when draft already passes slop & rhythm checks)
     if (enableStylePolish && finalProseText && finalProseText.length > 200 && !isAudioDramaStory) {
         try {
+            const autoFixSmartQuotes = shouldAutoNormalizeSmartQuotes(slopConfig);
+            if (autoFixSmartQuotes) {
+                finalProseText = normalizeSmartQuotesToAscii(finalProseText);
+            }
+
             const draftWordCount = finalProseText.split(/\s+/).length;
             const minAllowedWords = Math.round(draftWordCount * 0.9);
             const maxAllowedWords = Math.round(draftWordCount * 1.1);
@@ -142,17 +153,21 @@ export async function runProseQualityPasses(args: {
                           slopConfig,
                           customBannedPhrases: bannedPhrases,
                           story: storyToUse as Partial<Story>,
+                          scene,
                           isAudioDrama: false
                       })
                     : null;
             const prePolishMetrics = analyzeProseQuality(finalProseText, bannedPhrases, {
                 slopConfig,
                 story: storyToUse as Partial<Story>,
+                scene,
                 isAudioDrama: false
             });
+            // Gate full-scene polish on real surgical-level slop defects (hard hits, closers,
+            // clustered flags, excess rhetorical patterns) rather than minor single-word density notes.
             const needsStylePolish =
                 Boolean(dInst?.trim()) ||
-                Boolean(prePolishSlopAudit?.summary?.hasActionableItems) ||
+                Boolean(prePolishSlopAudit?.summary?.shouldTriggerSurgicalGate) ||
                 prePolishMetrics.adverbDensity > 1.2 ||
                 (prePolishMetrics.wordCount >= 120 && prePolishMetrics.rhythmVariance < 5.0);
 
@@ -166,8 +181,11 @@ export async function runProseQualityPasses(args: {
                 );
             } else {
                 ctx.setLoadingStep('Polishing the style');
-                const prePolishSlopBlock = prePolishSlopAudit?.summary?.hasActionableItems
-                    ? `<detected_slop_audit>\nThe following AI-slop defects, scene-closing tells, or clustered cliché patterns were detected in the draft below. Resolve hard defects and trailing scene-closers completely, and rework repeated fallbacks naturally:\n${formatSlopAuditForPrompt(prePolishSlopAudit, { maxItems: 12, includeSentences: true })}\n</detected_slop_audit>\n\n`
+                const formattedSlopLines = prePolishSlopAudit?.summary?.shouldTriggerSurgicalGate
+                    ? formatSlopAuditForPrompt(prePolishSlopAudit, { maxItems: 12, includeSentences: true })
+                    : '';
+                const prePolishSlopBlock = formattedSlopLines
+                    ? `<detected_slop_audit>\nThe following AI-slop defects, scene-closing tells, or clustered cliché patterns were detected in the draft below. Resolve hard defects and trailing scene-closers completely, and rework repeated fallbacks naturally:\n${formattedSlopLines}\n</detected_slop_audit>\n\n`
                     : '';
 
                 const polishSeqNum = Number(sequenceData?.number || seq + 1) || 1;
@@ -275,7 +293,9 @@ ${
                     polishedWordCount >= minAllowedWords &&
                     polishedWordCount <= Math.round(draftWordCount * 1.15)
                 ) {
-                    finalProseText = extractedPolished.trim();
+                    finalProseText = autoFixSmartQuotes
+                        ? normalizeSmartQuotesToAscii(extractedPolished.trim())
+                        : extractedPolished.trim();
                     ctx.logPipelineValidation(
                         `Style Polish Check (Sequence ${seq + 1}, Scene ${s + 1})`,
                         true,

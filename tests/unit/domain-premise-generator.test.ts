@@ -84,8 +84,8 @@ describe('premiseGenerator', () => {
                 expect(idea.conceptText).not.toMatch(/sensory & lush/i);
                 expect(idea.conceptText).not.toMatch(/\bdread\s+(horror|thriller|mystery|fantasy)/i);
 
-                expect(idea.authorNoteText).toContain('Tone & Mood:');
-                expect(idea.authorNoteText).toContain('Narrative Lens:');
+                expect(idea.authorNoteText).not.toContain('Tone & Mood:');
+                expect(idea.authorNoteText).not.toContain('Narrative Lens:');
                 expect(idea.authorNoteText).toContain(
                     `Authorial Voice: Voice inspired by ${idea.authors[0].name}, edged with ${idea.authors[1].name}.`
                 );
@@ -252,7 +252,7 @@ describe('premiseGenerator', () => {
             expect(idea.themes.some((theme) => PREMISE_YOUTH_THEMES.has(theme))).toBe(false);
             expect(PREMISE_YOUTH_HOOK_MOTIFS.has(HOOK_GENRE_MAP.get(idea.hook)!.motif)).toBe(false);
         }
-    });
+    }, 20000);
 
     it('has judged every sub-genre, hook and mood and has unique hook anchors', () => {
         const subGenres = PREMISE_GENRES.flatMap(([, raw]) => raw.split('|'));

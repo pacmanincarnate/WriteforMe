@@ -126,7 +126,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                             title="Connected on port 3002"
                         >
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Antigravity MCP
+                            MCP
                         </span>
                     )}
                 </div>

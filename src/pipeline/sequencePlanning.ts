@@ -7,6 +7,7 @@
  * See `docs/STORY_FORMS.md` and `docs/SECRET_KEEPING.md`.
  */
 import {
+    auditSequencePlanCoherence,
     buildSequenceSharedContext,
     formOf,
     formSequenceCount,
@@ -120,17 +121,23 @@ BEGIN SEQUENCE CRITIQUE REVIEW`,
 
 ${sequencePlannerFormat(form(), batch, threads, castNames)}`,
             parserFn: (text) => ({ sequences: parseSequencesXML(text, form(), batch) }),
-            // Series only: the plan for the last sequences must respect the ending contract.
-            gateFn:
-                scope.to === formSequenceCount(form())
-                    ? (genOutput) =>
-                          auditTextAgainstContract(
-                              ctx,
-                              ctx.getStory(),
-                              finalSequenceBlocks(genOutput),
-                              'plan'
-                          )
-                    : undefined,
+            gateFn: async (genOutput, parsedData) => {
+                const errors = auditSequencePlanCoherence(
+                    (parsedData?.sequences || []) as unknown as Array<Record<string, unknown>>,
+                    ctx.getStory() || context,
+                    form()
+                );
+                if (scope.to === formSequenceCount(form())) {
+                    const contractErrors = await auditTextAgainstContract(
+                        ctx,
+                        ctx.getStory(),
+                        finalSequenceBlocks(genOutput),
+                        'plan'
+                    );
+                    errors.push(...contractErrors);
+                }
+                return errors;
+            },
             modelSize: 'dev',
             spawningContext: 'Novel Sequence Architecture',
             parentTierFailFn: async (reasons) => {

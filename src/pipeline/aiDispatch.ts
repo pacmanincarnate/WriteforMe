@@ -166,12 +166,20 @@ export async function dispatchAI(
 
     const isStructuredExtraction =
         logLower.startsWith('archivist') || logLower.includes('canon gate');
+    const isSurgicalEditor = !isWritingAgent && logLower.includes('surgical');
+    const isSurgicalOrExtraction =
+        isStructuredExtraction ||
+        isSurgicalEditor ||
+        logLower.includes('continuity auditor') ||
+        isJson;
     const resolvedTemperature =
         explicitTemperature !== undefined
             ? explicitTemperature
             : isStructuredExtraction
               ? 0.15
-              : undefined;
+              : isSurgicalEditor
+                ? 0.25
+                : undefined;
 
     const requestParameters = buildDispatchRequestParameters({
         targetProvider,
@@ -181,6 +189,9 @@ export async function dispatchAI(
         isJson,
         agentMaxTokens,
         koboldSamplerSettings,
+        isWritingAgent,
+        isCreativeArchitecture,
+        isSurgicalOrExtraction,
         apiTimeoutSec,
         timeoutMs,
         thinkingConfig,
@@ -233,6 +244,7 @@ export async function dispatchAI(
         thinking: { ...thinkingConfig },
         max_tokens: agentMaxTokens,
         isWritingAgent,
+        isCreativeArchitecture,
         isAudioDrama: isAudioDramaMode,
         writing_mode: isAudioDramaMode ? 'audio_drama' : activeStoryForCall?.writing_mode,
         logName,

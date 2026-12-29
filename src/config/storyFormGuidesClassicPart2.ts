@@ -242,7 +242,7 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
         actGuides: [
             {
                 actNumber: 1,
-                title: 'Crises',
+                title: 'Baseline & Crises',
                 focus: 'Ground the fragile baseline and key relationships in Sequence 1, then ignite and escalate through four causal crises while weaving character history under pressure.'
             },
             {

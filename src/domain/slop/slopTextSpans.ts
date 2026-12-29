@@ -5,6 +5,14 @@
 
 import { escapeRx, isAsciiAlnum, isAsciiLetter } from './slopDefaultConfig';
 
+/** Deterministically replaces curly/smart quotation marks and apostrophes with plain ASCII quotes. */
+export function normalizeSmartQuotesToAscii(text: string): string {
+    if (!text) return '';
+    return String(text)
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201c\u201d]/g, '"');
+}
+
 export function isAtSentenceStart(text: string, pos: number): boolean {
     let i = pos - 1;
     while (i >= 0 && ' \t"\'“‘*_('.indexOf(text[i]) !== -1) {

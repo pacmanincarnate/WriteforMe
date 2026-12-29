@@ -7,6 +7,7 @@
 
 import { CLOUD_API_URLS, DEFAULT_SERVICE_URLS, DEFAULT_TOKEN_LIMITS } from '@/config';
 import {
+    buildBasaltSamplerSummary,
     callGemini,
     callKoboldCPP,
     callAnthropic,
@@ -78,6 +79,9 @@ export interface DispatchRequestParametersInput {
     isJson: boolean;
     agentMaxTokens: number;
     koboldSamplerSettings: KoboldSamplerSettings;
+    isWritingAgent?: boolean;
+    isCreativeArchitecture?: boolean;
+    isSurgicalOrExtraction?: boolean;
     apiTimeoutSec: number;
     timeoutMs: number;
     thinkingConfig: Required<LlmThinkingConfig>;
@@ -96,6 +100,9 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         isJson,
         agentMaxTokens,
         koboldSamplerSettings,
+        isWritingAgent = false,
+        isCreativeArchitecture = false,
+        isSurgicalOrExtraction = false,
         apiTimeoutSec,
         timeoutMs,
         thinkingConfig,
@@ -104,6 +111,16 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         basaltUrl,
         temperature: explicitTemperature
     } = input;
+
+    const basaltSampler =
+        targetProvider === 'basalt'
+            ? buildBasaltSamplerSummary({
+                  isWritingAgent,
+                  isCreativeArchitecture,
+                  isSurgicalOrExtraction,
+                  ...(explicitTemperature !== undefined ? { temperature: explicitTemperature } : {})
+              })
+            : null;
 
     const requestParameters: Record<string, unknown> = {
         provider: targetProvider,
@@ -121,8 +138,11 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
                     ? 0.85
                     : targetProvider === 'koboldcpp'
                       ? koboldSamplerSettings.temperature
-                      : 0.8,
+                      : basaltSampler
+                        ? basaltSampler.temperature
+                        : 0.8,
         ...(targetProvider === 'koboldcpp' ? { sampler: koboldSamplerSettings } : {}),
+        ...(basaltSampler ? { sampler: basaltSampler } : {}),
         timeoutSeconds:
             isLocalProvider(targetProvider) ? 15 * 60 : apiTimeoutSec,
         timeoutMs,

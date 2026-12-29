@@ -438,6 +438,13 @@ export async function extractPostSceneMemoryDeltas(
     }`;
     const call2Prompt = `${frozenPrefix}\n\n${CACHE_POINT}\n\n${PROMPTS.postSceneWorldTask}`;
 
+    const reviewProvider =
+        typeof ctx.getEffectiveModelConfig === 'function'
+            ? ctx.getEffectiveModelConfig('review')?.provider || ''
+            : '';
+    // On Basalt, temperature: 0 activates exact greedy decoding and bypasses server/pack penalties.
+    const jsonRetryTemp = reviewProvider === 'basalt' ? 0 : 0.05;
+
     const jsonRetrySuffix = '\n\nIMPORTANT: Your previous output was not valid JSON. Return strictly valid raw JSON matching the schema with properly escaped quotes and no stray trailing punctuation.';
     let narrative: PostSceneNarrativePayload | null = null;
     let raw1 = '';
@@ -445,7 +452,7 @@ export async function extractPostSceneMemoryDeltas(
         raw1 = await ctx.callAI(call1Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2)', 'review', { temperature: 0.15 });
         narrative = parseArchivistJson<PostSceneNarrativePayload>(raw1);
         if (!narrative) {
-            const retryRaw1 = await ctx.callAI(`${call1Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2) (JSON retry)', 'review', { temperature: 0.05 });
+            const retryRaw1 = await ctx.callAI(`${call1Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (1/2) (JSON retry)', 'review', { temperature: jsonRetryTemp });
             const retryParsed1 = parseArchivistJson<PostSceneNarrativePayload>(retryRaw1);
             if (retryParsed1) { raw1 = retryRaw1; narrative = retryParsed1; }
         }
@@ -455,9 +462,8 @@ export async function extractPostSceneMemoryDeltas(
 
     let world: PostSceneWorldPayload | null = null;
     try {
-        const provider = typeof ctx.getEffectiveModelConfig === 'function' ? ctx.getEffectiveModelConfig('review')?.provider || '' : '';
         // Only chain multi-turn when Call 1 parsed cleanly; malformed JSON must never prime Call 2.
-        const useMultiTurn = Boolean(narrative && raw1 && provider && provider !== 'gemini');
+        const useMultiTurn = Boolean(narrative && raw1 && reviewProvider && reviewProvider !== 'gemini');
         const call2Extra = useMultiTurn
             ? {
                   temperature: 0.15,
@@ -472,7 +478,7 @@ export async function extractPostSceneMemoryDeltas(
         const raw2 = await ctx.callAI(call2Prompt, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2)', 'review', call2Extra);
         world = parseArchivistJson<PostSceneWorldPayload>(raw2);
         if (!world) {
-            const retryRaw2 = await ctx.callAI(`${call2Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2) (JSON retry)', 'review', { temperature: 0.05 });
+            const retryRaw2 = await ctx.callAI(`${call2Prompt}${jsonRetrySuffix}`, PROMPTS.postSceneMemorySystem, false, 'Archivist (2/2) (JSON retry)', 'review', { temperature: jsonRetryTemp });
             world = parseArchivistJson<PostSceneWorldPayload>(retryRaw2);
         }
     } catch (err) {
