@@ -148,6 +148,23 @@ export function buildSceneContinuityParts(
                       .join('\n')
                 : '  (No scene blueprints planned yet for previous sequence.)';
 
+        const lastPrevCoord = `${prevSeqNum}.${prevSeqScenes.length}`;
+        const rawHandoffs = Array.isArray(storyState.memory?.scene_handoffs)
+            ? storyState.memory.scene_handoffs
+            : [];
+        const lastPrevHandoff = rawHandoffs.find((h) => h.coord === lastPrevCoord);
+        const alreadyStagedLines: string[] = [];
+        if (lastPrevHandoff && Array.isArray(lastPrevHandoff.bullets)) {
+            for (const b of lastPrevHandoff.bullets) {
+                const cleanB = scrub(String(b || '').trim());
+                if (cleanB) alreadyStagedLines.push(`- ${cleanB}`);
+            }
+        }
+        const alreadyStagedBlock =
+            alreadyStagedLines.length > 0
+                ? `\n\n<already_staged_on_page>\nThese events, positions, and custody states were already dramatized at the close of Sequence ${prevSeqNum}. Open Sequence ${seqNum} in their immediate aftermath without re-staging or undoing them:\n${alreadyStagedLines.join('\n')}\n</already_staged_on_page>`
+                : '';
+
         previousSequenceXml = `<previous_sequence>
 Previous Sequence ${prevSeqNum}: "${scrub(String(prevSeq.title || `Sequence ${prevSeqNum}`))}"
 - Sequence Objective: ${scrub(String(prevSeq.sequence_objective || ''))}
@@ -155,7 +172,7 @@ Previous Sequence ${prevSeqNum}: "${scrub(String(prevSeq.title || `Sequence ${pr
 - Sequence Ending Hook: ${scrub(String(prevSeq.ending_hook || ''))}
 
 Scenes Already Established in Sequence ${prevSeqNum}:
-${prevScenesSummary}${prevProseTail ? `\n\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
+${prevScenesSummary}${alreadyStagedBlock}${prevProseTail ? `\n\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
 </previous_sequence>`;
     }
 
