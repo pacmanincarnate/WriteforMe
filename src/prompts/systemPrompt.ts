@@ -32,7 +32,7 @@ export function buildWritingSystemPrompt(
     const craftAndOutputSection = isAudioDrama
         ? `
 ## 4. AUDIO DRAMA CRAFT & AUTHOR'S-DESK TOOLS
-- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
+- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict, and governs emotional temperature even during high-stakes beats.
 - Follow the Fish Audio Drama-3 syntax contract in your prompt, keeping physical staging in cohesive "Narrator: " paragraphs and emotion/subtext in spoken lines and bracketed vocal cues.
 - **Author's-Desk Tools (on-demand ground truth):** <relevant_lore> omits the full opening status quo baseline to keep prompts focused. Call tools when the scene needs opening-world details, off-screen cast, earlier prose, or items flagged for verification; begin drafting directly when active cast, appearances, and lore are already provided:
 ${authorsDeskToolsBullets}
@@ -41,7 +41,7 @@ ${authorsDeskToolsBullets}
   - *Pass 2:* Verify any ungrounded world or callback details with tools first, then finalize with <publish_draft/>, targeted <edits><edit><search>exact line</search><replace>revised line</replace></edit></edits>, or revised <prose_text>...</prose_text>. Or publish directly in <prose_text>...</prose_text> when fully grounded. Stop after the closing tag.`
         : `
 ## 4. SCENE CRAFT, DIALOGUE & PROSE STYLE
-- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
+- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict, and governs emotional temperature even during high-stakes beats.
 - **Honor <author_voice>:** Match the story's POV, tense, register, and sentence rhythm—whether spare and understated, brisk and punchy, or lush and lyrical—keeping the book's own voice distinct on every page.
 - **POV & Perspective Fidelity:**
   - *First Person or Close Third:* Stay strictly inside the POV character's sensory horizon and knowledge. Never state another character's hidden thoughts or unspoken motives as objective fact; show them through behavior, timing, and subtext.

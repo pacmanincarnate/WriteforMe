@@ -61,14 +61,14 @@ Output Schema:
       <opening_state>Exact physical positions, held items, injuries, and prior-interaction awareness as the scene opens</opening_state>
       <staging_and_atmosphere>One concise paragraph (3–5 sentences) grounding spatial layout, usable props/obstacles, ambient life, and mood.</staging_and_atmosphere>
       <goal>What the POV character enters wanting</goal>
-      <immediate_friction>What resists or complicates that goal right away in the room</immediate_friction>
+      <immediate_friction>What resists, complicates, puzzles, or sparks against that goal right away in the room</immediate_friction>
       <physical_activity>Concrete everyday or genre-native physical task characters are actively doing</physical_activity>
-      <scene_events>One focused paragraph (100–160 words) mapping 3–4 milestones: opening circumstance, central encounter, decisive turn, and closing state—summarizing what happens without scripting dialogue lines or blow-by-blow choreography.</scene_events>
-      <pov_inner_tension>What the POV character is quietly protecting, yearning for, or afraid to admit</pov_inner_tension>
-      <counterpart_pressure>What the counterpart visibly pushes for, offers, or guards in the room (observable agenda)</counterpart_pressure>
+      <scene_events>One focused paragraph (100–160 words) mapping 3–4 milestones: opening circumstance, central encounter or discovery, decisive turn, and closing state—summarizing what happens without scripting dialogue lines or blow-by-blow choreography.</scene_events>
+      <pov_inner_tension>What the POV character is quietly protecting, yearning for, curious about, or reluctant to admit</pov_inner_tension>
+      <counterpart_pressure>What the counterpart visibly pushes for, offers, tests, teases, or guards in the room (observable agenda)</counterpart_pressure>
       <turning_point>The grounded gesture, slip, discovery, or choice where the balance shifts</turning_point>
       <stakes_shift>Start State -> End State</stakes_shift>
-      <scene_dynamics>1–2 contrasting dynamics from the palette (e.g., Subtextual Evasion, Environmental Friction)</scene_dynamics>
+      <scene_dynamics>1–2 contrasting dynamics from the palette (e.g., Shared Discovery, Subtextual Evasion, Playful Banter, Environmental Friction)</scene_dynamics>
       <active_threads>
         <thread id="${firstThread}">What specifically advances or complicates for this thread here</thread>
       </active_threads>
@@ -80,7 +80,7 @@ Output Schema:
         <!-- Optional: include only when a bond meaningfully shifts in this scene -->
         <shift from="${leadName}" to="${secondName}" feeling="New dynamic or tension" trigger="Concrete moment that shifted it" />
       </relationship_shift>
-      <secret_tension>LOW | MODERATE | HIGH</secret_tension>
+      <secret_tension>NONE | LOW | MODERATE | HIGH</secret_tension>
       <knowledge_shifts>
         <!-- Optional: include only when a character's awareness changes on-page via a concrete trigger.${revealHint} -->
         <shift character="${leadName}" about="Target fact or secret ID" change="SUSPECTS | LEARNS | DOUBTS" trigger="Concrete observable detail or slip" />

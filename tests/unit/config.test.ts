@@ -119,6 +119,7 @@ describe('Config Banks & Audio Settings Migration', () => {
             'PROCEDURAL_MYSTERY',
             'WORLD_BUILDING',
             'ENVIRONMENTAL_IMMERSION',
+            'WONDER_AND_DISCOVERY',
             'UNCERTAINTY',
             'REFLECTION',
             'MORAL_DILEMMA',
@@ -128,7 +129,7 @@ describe('Config Banks & Audio Settings Migration', () => {
             'BUILDING_ROMANCE',
             'INTIMACY_COORDINATOR'
         ];
-        expect(Object.keys(NARRATIVE_MODES)).toHaveLength(22);
+        expect(Object.keys(NARRATIVE_MODES)).toHaveLength(23);
         expect(Object.keys(NARRATIVE_MODES)).toEqual(expectedIds);
         for (const retiredId of ['ORGANIC_EXPOSITION', 'REVELATION', 'CATHARTIC_INTIMACY']) {
             expect(NARRATIVE_MODES[retiredId]).toBeUndefined();
@@ -149,6 +150,7 @@ describe('Config Banks & Audio Settings Migration', () => {
             'ATMOSPHERIC_SUSPENSE',
             'VERBAL_SPARRING',
             'WORLD_BUILDING',
+            'WONDER_AND_DISCOVERY',
             'UNCERTAINTY',
             'INTIMACY_COORDINATOR'
         ]) {
@@ -173,6 +175,9 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(inferNarrativeModeForScene({ scene_events: 'Court politics at the royal gala behind polite etiquette.' })).toBe('SOCIAL_INTRIGUE');
         expect(inferNarrativeModeForScene({ scene_events: 'A raw confrontation and bitter breakup after betrayal.' })).toBe('EMOTIONAL_RUPTURE');
         expect(inferNarrativeModeForScene({ scene_events: 'Trapped in a fever dream and panic spiral.' })).toBe('ALTERED_STATE');
+        expect(inferNarrativeModeForScene({ scene_events: 'A scientific breakthrough and sense of wonder at first contact.' })).toBe('WONDER_AND_DISCOVERY');
+        expect(inferNarrativeModeForScene({ scene_events: 'She decides on her next action at the observatory.' })).toBe('BASELINE_NEUTRAL');
+        expect(inferNarrativeModeForScene({ scene_events: 'They chart an alien star map over morning tea.' })).toBe('BASELINE_NEUTRAL');
         expect(inferNarrativeModeForScene({ scene_events: 'Their romance deepens into consensual physical intimacy.' })).toBe('INTIMACY_COORDINATOR');
 
         expect(resolveNarrativeModeId('CATHARTIC_INTIMACY', NARRATIVE_MODES)).toBe('INTIMACY_COORDINATOR');

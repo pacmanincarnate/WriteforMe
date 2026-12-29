@@ -4,14 +4,16 @@ import {
     NARRATIVE_ACTS,
     NARRATIVE_MODES,
     NARRATIVE_SEQUENCES,
-    STORY_FORM_SEQUENCE_GUIDES
+    STORY_FORM_SEQUENCE_GUIDES,
+    inferNarrativeModeForScene
 } from '@/config';
 import { characterBrief } from '@/domain/cast';
 import { createEmptyUnifiedMemory } from '@/domain/memory';
 import { computeSequenceLengthPlan } from '@/domain/story';
 import { buildSceneSharedContext } from '@/domain/story/scenePromptContext';
+import { formatSceneStoryFoundationXml } from '@/domain/story/scenePromptSections';
 import { buildPostSceneFrozenPrefix } from '@/pipeline/postSceneExtraction';
-import { actPlannerFormat, sequencePlannerFormat } from '@/pipeline/plannerFormats';
+import { actPlannerFormat, scenePlannerFormat, sequencePlannerFormat } from '@/pipeline/plannerFormats';
 import { buildProseContext, sanitizeActiveCast } from '@/pipeline/proseContext';
 import { runTier01ConceptCall } from '@/pipeline/initStoryConceptPrompt';
 import { buildStoryArcGeneratorPrompt } from '@/pipeline/storyArcPromptsBuilder';
@@ -256,6 +258,45 @@ describe('Tonal calibration & anti-dread pipeline guards', () => {
         expect(seqFmt).toContain('test or stretch the lead\'s default habit');
 
         expect(BOOKENDS_PROMPTS.bookendsDestination).toContain('one-way commitment, realization, or closed fallback');
+    });
+
+    it('PR 5: surfaces authorial voice to Scene Planner, fixes secret_tension NONE, adds WONDER_AND_DISCOVERY, and stops stress misfires', () => {
+        const { toneXml } = formatSceneStoryFoundationXml({
+            synthesized_authorial_persona: 'Buoyant Jules Verne & Adrian Tchaikovsky narrator.',
+            genre_pacing_and_dialogue_rules: 'Pair crisp dialogue propulsion with moments of genuine wonder.',
+            style: {
+                mood: 'Lucid curiosity and warmth',
+                writing_guide: '<syntactic_rhythm>Brisk luminous clauses.</syntactic_rhythm><thematic_lexicon>Optics and brass.</thematic_lexicon>'
+            }
+        });
+        expect(toneXml).toContain('<authorial_persona>Buoyant Jules Verne &amp; Adrian Tchaikovsky narrator.</authorial_persona>');
+        expect(toneXml).toContain('<pacing_and_dialogue_rules>Pair crisp dialogue propulsion with moments of genuine wonder.</pacing_and_dialogue_rules>');
+        expect(toneXml).toContain('<prose_rhythm>Brisk luminous clauses. Optics and brass.</prose_rhythm>');
+
+        const sceneFmt = scenePlannerFormat({
+            seqNumber: 2,
+            idealScenes: 4,
+            floor: 3,
+            rangeMin: 3,
+            rangeMax: 5,
+            threads: [{ id: 'T1', name: 'Contact' }],
+            castNames: ['Thomas', 'Julianna']
+        });
+        expect(sceneFmt).toContain('<secret_tension>NONE | LOW | MODERATE | HIGH</secret_tension>');
+        expect(sceneFmt).toContain('Shared Discovery');
+
+        expect(NARRATIVE_MODES.WONDER_AND_DISCOVERY.category).toBe('Discovery & World');
+        expect(NARRATIVE_MODES.GRAND_SCALE.prompt).not.toContain('trembling hand');
+        expect(NARRATIVE_MODES.QUIET_SLICE_OF_LIFE.prompt).not.toContain('everything the characters have endured');
+        expect(inferNarrativeModeForScene({ goal: 'Take decisive action on the telescope calibration' })).toBe('CRAFT_AND_PROCESS');
+        expect(inferNarrativeModeForScene({ goal: 'Take decisive action on the harbor schedule' })).toBe('BASELINE_NEUTRAL');
+        expect(inferNarrativeModeForScene({ goal: 'Map the alien nebula frequencies with wonder' })).toBe('WONDER_AND_DISCOVERY');
+
+        expect(PROMPTS.writingAgent.length).toBeLessThanOrEqual(8500);
+        expect(PROMPTS.writingAgent).toContain('governs emotional temperature even during high-stakes beats');
+        expect(PROMPTS.writingReview).toContain('adaptable spoken seeds');
+        expect(requiredTagsOf(PROMPTS.scenePlannerAgent)).toEqual([]);
+        expect(requiredTagsOf(PROMPTS.sceneReview)).toEqual([]);
     });
 });
 

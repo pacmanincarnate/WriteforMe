@@ -73,9 +73,9 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         id: 'QUIET_SLICE_OF_LIFE',
         category: 'Baseline & Pacing',
         context:
-            'Grounded, low-stakes normalcy—sharing a meal, walking a market, or enjoying an ordinary routine as a calm breather between heavy arcs.',
+            'Grounded, low-stakes everyday life—sharing a meal, walking a market, or enjoying an ordinary routine with warmth and specificity.',
         prompt:
-            'Offer the reader a restorative, unhurried pause—a warm window into ordinary life that reminds us who these characters are when the storm is quiet. Use unhurried dialogue tangents—easy small talk, minor preferences, or gentle banter that reveals personality without serving an urgent plot goal—paired with earned contrast, letting simple everyday pleasures (a shared meal, morning light, a familiar errand) carry quiet emotional richness because of everything the characters have endured. Keep the pacing relaxed and the sensory details simple, specific, and grounded in the present moment, giving the story breathing room so the reader feels what normal life looks like for these people and why it matters.'
+            'Offer the reader an unhurried, lived-in window into ordinary life that reveals who these characters are in their natural rhythm. Use easy dialogue tangents—small talk, personal quirks, or affectionate banter that reveals personality without serving an urgent plot deadline—paired with tactile everyday pleasures (a shared meal, morning light, a familiar errand, a workspace routine) that carry warmth and charm in their own right. Keep the pacing relaxed and the sensory details concrete, observant, and anchored in the present moment so the reader delights in the characters’ world and companionship.'
     },
     KINETIC_ACTION: {
         id: 'KINETIC_ACTION',
@@ -99,9 +99,9 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         id: 'GRAND_SCALE',
         category: 'Action & Tension',
         context:
-            'In-the-moment macro-scale set pieces (armies, disasters, orbital dockings, massive crowds) experienced through a grounded human vantage point.',
+            'In-the-moment macro-scale set pieces (orbital dockings, vast natural phenomena, expeditions, fleets, festivals, or disasters) experienced through a grounded human vantage point.',
         prompt:
-            "Open the frame wide so the reader feels the breathtaking, humbling weight of something far larger than any single person. Anchor that magnitude through scale-by-contrast—placing one small, vulnerable human detail directly beside a vast force (for example, a lone figure shielding their eyes as a horizon fills with motion, or a trembling hand steadying against vibrating ground)—so the sheer size feels visceral rather than distant. Build momentum with anaphora and rhythmic swell, letting sweeping, layered sentences gather cadence as visuals, ground-level vibration, and immense sound converge. Keep the spectacle filtered through the POV character's limited vantage point; if others are nearby, weave in brief, shouted or hushed human reactions shaped by the sheer volume of the moment so the scale stays rooted in lived experience."
+            "Open the frame wide so the reader feels the breathtaking magnitude of something far larger than any single person—whether exhilarating awe, civic splendor, or perilous scale matched to the story's genre. Anchor that magnitude through scale-by-contrast—placing one crisp, specific human detail directly beside a vast phenomenon (for example, a lone figure shading their eyes as a horizon fills with motion, or a brass instrument needle swinging past its mark as engines wake)—so the sheer size feels visceral rather than distant. Build momentum with anaphora and rhythmic swell, letting sweeping, layered sentences gather cadence as visuals, vibration, and sound converge. Keep the spectacle filtered through the POV character's vantage point; if others are nearby, weave in brief, lively or hushed human reactions shaped by the sheer volume of the moment so the scale stays rooted in lived experience."
     },
     COVER_AND_BLUFF: {
         id: 'COVER_AND_BLUFF',
@@ -171,23 +171,33 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         prompt:
             "Slow the reader's stride and invite them to inhabit this place fully, turning setting into a living mood rather than a painted backdrop. Use proximity layering—guiding attention smoothly from the wide feel of light, air, and architecture down to two or three sharply observed close-up textures—so the space becomes vivid and memorable while staying crisp. Bring the surroundings to life with active, mood-colored verbs (letting light pool, wind worry at an edge, or shadows lengthen) and filter every impression through subjective POV so the location reflects the character's wonder, nostalgia, or unease. Match the sentence rhythm to the character's movement—whether strolling through the space or absorbing it from a still vantage point—weaving brief, grounded impressions naturally into the atmosphere."
     },
+    WONDER_AND_DISCOVERY: {
+        id: 'WONDER_AND_DISCOVERY',
+        category: 'Discovery & World',
+        context:
+            'Exhilarating awe, scientific or magical breakthroughs, inventive exploration, and first-contact curiosity driven by active observation and lucid excitement.',
+        prompt:
+            "Charge the scene with crisp curiosity, imaginative precision, and the exhilarating thrill of understanding something genuinely new. Keep discovery active rather than passive scenery description: drive each beat through hands-on inquiry—testing a hypothesis, adjusting an instrument, tracing an unfamiliar mechanism, or comparing lively observations with a companion—so wonder earns forward momentum through concrete surprises and small practical snags. Translate alien, arcane, or monumental phenomena into lucid, tactile sensory clarity (light, geometry, sound, motion, proportion) filtered through the POV character's fascination and expertise. Let sentence cadence brighten and quicken as scattered details snap into a breathtaking realization that widens the characters' horizon.",
+        boundaryNote:
+            'Use for awe, breakthroughs, scientific or magical discovery, and exhilarating exploration. Use PROCEDURAL_MYSTERY for methodical clue-solving and UNCERTAINTY for stalled dead ends.'
+    },
     UNCERTAINTY: {
         id: 'UNCERTAINTY',
         category: 'Discovery & World',
         context:
-            'Navigating strange occurrences, contradictory clues, or a strategic impasse where characters are lucid but genuinely do not know what is happening or how to proceed.',
+            'Navigating strange occurrences, contradictory clues, or a strategic impasse where characters are lucid and actively testing what does not yet fit together.',
         prompt:
-            "Settle the scene into lucid, uneasy perplexity—the quiet friction of clear-headed characters facing something strange or hitting a dead end with no obvious next move. Use contradictory framing by placing two plain, undeniable observations side by side that refuse to fit together (for example, a familiar place behaving by unfamiliar rules, or two solid facts pointing in opposite directions), keeping the prose itself crisp and clear so the reader experiences the exact puzzle the characters are facing. Show hesitant, half-formed guesses, false starts, and unanswered questions left hanging in silence to capture the weight of stalled momentum. Match the mood to your novel's genre—whether quiet curiosity, unease, or mounting frustration—letting dialogue among multiple characters reflect competing theories and honest admissions of not knowing what comes next, or following a lone character's careful, unresolved probing.",
+            "Settle the scene into lucid curiosity or perplexity—the crisp friction of clear-headed characters facing something unexpected or hitting an impasse with no obvious next move. Use contradictory framing by placing two plain, undeniable observations side by side that refuse to fit together (for example, a familiar place behaving by unfamiliar rules, or two solid facts pointing in opposite directions), keeping the prose itself sharp and legible so the reader experiences the exact puzzle the characters are facing. Show active guesses, false starts, and open questions to capture the energy of an unsolved puzzle. Match the mood strictly to your novel's genre—whether intrigued curiosity, wry amusement, unease, or mounting frustration—letting dialogue among multiple characters reflect competing theories and candid exchanges, or following a lone character's careful probing.",
         boundaryNote:
-            'Use for lucid confusion or strategic impasse. Use ATMOSPHERIC_SUSPENSE for suspected danger/stealth, PROCEDURAL_MYSTERY for methodical clue-solving, and ALTERED_STATE for compromised perception.'
+            'Use for lucid confusion or strategic impasse. Use WONDER_AND_DISCOVERY for exhilarating breakthroughs, ATMOSPHERIC_SUSPENSE for suspected danger/stealth, PROCEDURAL_MYSTERY for methodical clue-solving, and ALTERED_STATE for compromised perception.'
     },
     REFLECTION: {
         id: 'REFLECTION',
         category: 'Emotion & Interiority',
         context:
-            'Quiet aftermath scenes where a POV character processes grief, trauma, or major change through grounded, embodied memory.',
+            'Quiet aftermath or turning-point scenes where a POV character processes a major realization, relief, longing, change, or loss through grounded, embodied memory.',
         prompt:
-            'Let the pace soften into quiet, unhurried stillness as the POV character absorbs the weight of what has happened. Anchor their inner world with an objective correlative and associative sensory triggers—allowing an ordinary, present-moment detail (such as the warmth of a mug, a familiar sound outside, or the rhythm of a simple household task) to unexpectedly pull up a memory or mirror their grief, relief, or change. Slip smoothly into free indirect discourse so thoughts and memories surface in natural, human waves rather than tidy speeches, keeping the character physically grounded in the room so emotion stays embodied and real. If another character is already present in the scene, keep their presence gentle and understated, letting shared quiet carry as much comfort as spoken words; if the POV character is alone, let the solitude hold the full depth of the beat.'
+            'Let the pace soften into quiet, unhurried stillness as the POV character absorbs the meaning of what has shifted. Anchor their inner world with an objective correlative and associative sensory triggers—allowing an ordinary, present-moment detail (such as the warmth of a mug, evening light through a window, or the rhythm of a simple task) to unexpectedly pull up a memory or mirror their relief, wonder, longing, or grief. Slip smoothly into free indirect discourse so thoughts and memories surface in natural, human waves rather than tidy speeches, keeping the character physically grounded in the room so emotion stays embodied and real. If another character is already present in the scene, keep their presence gentle and understated, letting shared quiet carry as much resonance as spoken words; if the POV character is alone, let the solitude hold the full depth of the beat.'
     },
     MORAL_DILEMMA: {
         id: 'MORAL_DILEMMA',
@@ -258,6 +268,7 @@ export const NARRATIVE_MODE_ICONS: Record<string, string> = {
     PROCEDURAL_MYSTERY: 'search',
     WORLD_BUILDING: 'scroll',
     ENVIRONMENTAL_IMMERSION: 'compass',
+    WONDER_AND_DISCOVERY: 'sparkles',
     UNCERTAINTY: 'help-circle',
     REFLECTION: 'brain',
     MORAL_DILEMMA: 'scale',

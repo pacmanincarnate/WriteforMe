@@ -2835,6 +2835,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "author_note",
       "author_voice",
       "character_interviews",
+      "character_lines",
       "character_sheets",
       "dialogue_guidance",
       "earlier_scene_index",
