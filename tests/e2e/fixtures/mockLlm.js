@@ -29,6 +29,17 @@
         };
     };
 
+    const SCENE_SETTINGS = [
+        'Oakhaven Harbor Quay',
+        'Customs Ledger Office',
+        'Outer Breakwater Pier',
+        'Drydock Slipway Shed',
+        'Harbor Watchtower Loft',
+        'Maritime Chart Cellar',
+        'Saltmarsh Causeway Tollhouse',
+        'Granite Lighthouse Spiral'
+    ];
+
     const SCENE_EXIT_HOOKS = [
         'Lanterns flicker across the granite breakwater as storm bells toll.',
         'Footsteps retreat behind stacked timber crates near the customs gate.',
@@ -115,6 +126,8 @@
         const scenes = [];
         for (let i = 1; i <= count; i++) {
             const exitHook = SCENE_EXIT_HOOKS[(seq * 3 + i - 1) % SCENE_EXIT_HOOKS.length];
+            const settingName = SCENE_SETTINGS[(seq * 2 + i - 1) % SCENE_SETTINGS.length];
+            const transitionCue = i === 1 ? 'Opening of the sequence' : 'An hour later across the harbor';
             scenes.push(template
                 .replace(/<scene_id>[\s\S]*?<\/scene_id>/, `<scene_id>${seq}.${i}</scene_id>`)
                 .replace(/<title>[\s\S]*?<\/title>/, `<title>Mock Scene ${seq}.${i}</title>`)
@@ -123,8 +136,9 @@
                 .replace(/<dominant_narrative_mode>[\s\S]*?<\/dominant_narrative_mode>/, `<dominant_narrative_mode>${i % 2 ? 'RELATIONAL' : 'REFLECTION'}</dominant_narrative_mode>`)
                 .replace(/<pov_character>[\s\S]*?<\/pov_character>/, `<pov_character>${pov}</pov_character>`)
                 .replace(/<characters_present>[\s\S]*?<\/characters_present>/, `<characters_present>${cast.slice(0, 2).join(', ') || pov}</characters_present>`)
-                .replace(/<setting>[\s\S]*?<\/setting>/, `<setting>Oakhaven Harbor Quay, Sequence ${seq}</setting>`)
-                .replace(/<staging_and_atmosphere>[\s\S]*?<\/staging_and_atmosphere>/, `<staging_and_atmosphere>Salt wind sweeps across the wet timber quay where harbor lanterns swing above stacked crates and ledger benches.</staging_and_atmosphere>`)
+                .replace(/<setting>[\s\S]*?<\/setting>/, `<setting>${settingName}, Sequence ${seq}</setting>`)
+                .replace(/<transition_from_prev>[\s\S]*?<\/transition_from_prev>/, `<transition_from_prev>${transitionCue}</transition_from_prev>`)
+                .replace(/<staging_and_atmosphere>[\s\S]*?<\/staging_and_atmosphere>/, `<staging_and_atmosphere>Salt wind sweeps across ${settingName} where harbor lanterns swing above stacked crates and ledger benches.</staging_and_atmosphere>`)
                 .replace(/<goal>[\s\S]*?<\/goal>/, `<goal>Verify the manifest discrepancy before the tide shifts.</goal>`)
                 .replace(/<scene_events>[\s\S]*?<\/scene_events>/, `<scene_events>${pov} arrives at the harbor bench, tests the locked manifest drawer against rising suspicion, and uncovers a smudged tally mark that forces an immediate change of plan before exiting.</scene_events>`)
                 .replace(/<turning_point>[\s\S]*?<\/turning_point>/, `<turning_point>${pov} spots the freshly scraped seal wax on the ledger edge.</turning_point>`)
