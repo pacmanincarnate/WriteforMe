@@ -61,17 +61,17 @@ export const DEFAULT_STORY_FORM: StoryForm = {
         },
         {
             number: 2,
-            title: 'Confrontation, The Midpoint Shift & Dark Night',
+            title: 'Confrontation, The Midpoint Shift & Core Test',
             label: 'Confrontation',
-            function: 'Confrontation: rising attempts, the midpoint shift, and the lowest point.',
+            function: 'Confrontation: rising attempts, the midpoint shift, and the core test.',
             sequences: [
                 {
                     number: 3,
                     title: 'First Attempt & Early Friction',
                     function: 'First Attempt & Early Friction',
                     guidance:
-                        'Chain scenes with tight "therefore/but" causal momentum, productive ally friction, and competent failure against deeper new-territory rules.',
-                    summary: 'A first attempt that meets more than expected.',
+                        'Chain scenes with tight "therefore/but" causal momentum, independent ally agendas, and a smart initial push that wins partial traction while exposing deeper new-territory rules.',
+                    summary: 'A first attempt that gains ground while revealing deeper rules.',
                     weight: 0.13
                 },
                 {
@@ -79,7 +79,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     title: 'Escalating Tests & Midpoint Shift',
                     function: 'Escalating Tests & Midpoint Shift',
                     guidance:
-                        'Entangle B-story bonds with external stakes, carve out earned contrast before the turn, and pivot on a Midpoint that retroactively recontextualizes earlier details.',
+                        'Entangle B-story bonds with external stakes, carve out earned contrast before the turn, and pivot on a Midpoint discovery, commitment, or reversal that retroactively recontextualizes earlier details.',
                     summary: 'Harder tests, then a turn that changes what the story is about.',
                     role: 'midpoint',
                     weight: 0.15
@@ -89,17 +89,17 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     title: 'Proactive Push & Counter-Pressure',
                     function: 'Proactive Push & Counter-Pressure',
                     guidance:
-                        'Pit proactive effort against observant, adaptive opposition, yielding pyrrhic victories that accumulate moral or relational debt.',
-                    summary: 'The lead pushes forward and the opposition pushes back.',
+                        'Pit proactive effort against observant, adaptive counter-pressure, yielding mixed or consequential wins that introduce a real personal, relational, or tactical trade-off.',
+                    summary: 'The lead pushes forward and the opposition adapts.',
                     weight: 0.13
                 },
                 {
                     number: 6,
-                    title: 'Compounding Fallout & Lowest Point',
-                    function: 'Compounding Fallout & Lowest Point',
+                    title: 'Compounding Fallout & Core Impasse',
+                    function: 'Compounding Fallout & Core Impasse',
                     guidance:
-                        'Anchor rock bottom in tragic irony (the opening flaw coming due) and understated devastation through quiet concrete specifics rather than despair monologues.',
-                    summary: 'The costs pile up to the lowest point.',
+                        'Root the turning setback or impasse in the opening blind spot coming due, conveyed through concrete specifics scaled cleanly to the story’s genre rather than melodrama.',
+                    summary: 'Earlier choices converge into a defining impasse.',
                     role: 'low_point',
                     weight: 0.14
                 }
@@ -113,10 +113,10 @@ export const DEFAULT_STORY_FORM: StoryForm = {
             sequences: [
                 {
                     number: 7,
-                    title: 'Regroup, Renewed Resolve & Climax Threshold',
-                    function: 'Regroup, Renewed Resolve & Climax Threshold',
+                    title: 'Regroup, Fresh Clarity & Climax Threshold',
+                    function: 'Regroup, Fresh Clarity & Climax Threshold',
                     guidance:
-                        'Open with reluctant, costly clarity, assemble the rally strictly from earned resources/bonds, and break the plan at the threshold to force improvisation.',
+                        'Open with earned self-recognition, assemble the final push strictly from established tools and bonds, and introduce a live threshold complication that demands improvisation.',
                     summary: 'The lead regroups and reaches the final confrontation.',
                     role: 'climax',
                     weight: 0.15
@@ -126,7 +126,7 @@ export const DEFAULT_STORY_FORM: StoryForm = {
                     title: 'Climax & Resonant Resolution',
                     function: 'Climax & Resonant Resolution',
                     guidance:
-                        'Deliver thematic proof through sacrifice or restraint, honor a textured bittersweet aftermath, and close on a quiet structural echo of the opening sequence.',
+                        'Deliver thematic proof through a defining choice in the story’s native currency, honor a lived-in aftermath matched to the book’s emotional register, and close on a quiet structural echo of the opening sequence.',
                     summary: 'The climax, and the changed life after it.',
                     role: 'resolution',
                     weight: 0.09
