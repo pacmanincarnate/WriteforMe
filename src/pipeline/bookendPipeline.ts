@@ -28,6 +28,7 @@ import {
     parseDestination,
     parseSpineEntries,
     reconcileSecretVaultWithBookends,
+    reconcileSpineSeams,
     storyBookends,
     type SpineEntry,
     type StoryBookends,
@@ -279,9 +280,9 @@ export async function planSpine(ctx: PipelineRuntimeContext): Promise<SpineEntry
         for (const rawRound of shape.rounds) {
             let remaining = rawRound.filter((n) => !lockedSet.has(n));
             if (remaining.length === 0) continue;
-            ctx.setLoadingStep(`Sequence ${remaining.join(', ')}, from the ends inward`);
+            ctx.setLoadingStep(`Anchoring Sequence ${remaining.join(', ')}`);
             let correctionBlock = '';
-            const maxAttempts = 2;
+            const maxAttempts = 3;
 
             for (let attempt = 1; attempt <= maxAttempts && remaining.length > 0; attempt += 1) {
                 const label = `Bookends Anchors (Sequence ${remaining.join(', ')})`;
@@ -354,11 +355,9 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                     }
                 }
 
-                // Salvage every clean entry immediately so partial rounds never lose valid anchors.
-                const cleanEntries =
-                    attempt < maxAttempts
-                        ? found.filter((e) => !badSeqNums.has(e.number))
-                        : found;
+                // Salvage only clean entries; never force-commit broken anchors on final retry so
+                // downstream Sequence Planners are never trapped by a looping or duplicating anchor.
+                const cleanEntries = found.filter((e) => !badSeqNums.has(e.number));
                 for (const entry of cleanEntries) {
                     if (!spine.some((s) => s.number === entry.number)) {
                         spine.push(entry);
@@ -377,7 +376,7 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
             }
             if (remaining.length > 0) {
                 console.warn(
-                    `[Bookends] Could not anchor sequence ${remaining.join(', ')}; continuing with remaining rounds.`
+                    `[Bookends] Leaving sequence ${remaining.join(', ')} unanchored after retries; Sequence Planner will derive it from neighboring anchors.`
                 );
             }
         }
@@ -385,12 +384,12 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
         if (isModelStop(e)) throw e;
         console.warn('[Bookends] Sequence anchoring failed; keeping the anchors made so far:', e);
     }
-    spine.sort((a, b) => a.number - b.number);
+    const finalSpine = reconcileSpineSeams(spine, destination, shape);
     const reconciled =
-        secrets.length > 0 && spine.length > 0
+        secrets.length > 0 && finalSpine.length > 0
             ? reconcileSecretVaultWithBookends(
                   secrets as Array<Record<string, unknown>>,
-                  spine,
+                  finalSpine,
                   castNames,
                   { totalSequences: shape.count, isHeldFn, resolveActNumber }
               )
@@ -403,8 +402,8 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
     }
     await saveBookends(
         ctx,
-        { destination, spine },
+        { destination, spine: finalSpine },
         reconciled.shifts.length > 0 ? reconciled.secretVault : undefined
     );
-    return spine;
+    return finalSpine;
 }

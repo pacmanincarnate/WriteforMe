@@ -322,7 +322,7 @@ describe('bookends safeguards', () => {
             ]
         };
         const { ctx, prompts, story } = context(
-            [spineReply([8, 2]), spineReply([7, 3]), spineReply([6, 5])],
+            [spineReply([2, 3]), spineReply([5, 6]), spineReply([7, 8])],
             storyStart
         );
         const spine = await planSpine(ctx);

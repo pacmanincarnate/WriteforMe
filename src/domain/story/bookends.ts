@@ -65,6 +65,12 @@ export interface BookendsShape {
  * The fixed points of a form. The first turn opens the form's `inciting` sequence, or the one
  * after its `status_quo` sequence, or the second; the midpoint closes its `midpoint` sequence, or
  * the middle one.
+ *
+ * Sequences from `first` through `count` are anchored in chronological half-chaining rounds:
+ * first half (`first..midpoint`) in forward chunks of 2 ending on `midpoint`, then second half
+ * (`midpoint+1..count`) in forward chunks of 2 ending on `count`. Every sequence therefore sees
+ * its immediate predecessor already anchored (or directly above it in the same round), eliminating
+ * outside-in collision loops while keeping round count minimal.
  */
 export function bookendsShape(form: StoryForm): BookendsShape {
     const count = formSequenceCount(form);
@@ -76,15 +82,21 @@ export function bookendsShape(form: StoryForm): BookendsShape {
         Math.max(first, role('midpoint') ?? Math.ceil((first + count) / 2) - 1)
     );
 
-    const rounds: number[][] = [first === count ? [count] : [count, first]];
-    if (midpoint !== first && midpoint !== count) rounds.push([midpoint]);
-    const rest: number[] = [];
-    for (let n = first + 1; n < count; n++) if (n !== midpoint) rest.push(n);
-    while (rest.length > 0) {
-        const late = rest.pop() as number;
-        const early = rest.shift();
-        rounds.push(early === undefined ? [late] : [late, early]);
-    }
+    const chunkChronological = (start: number, end: number): number[][] => {
+        const chunks: number[][] = [];
+        for (let n = start; n <= end; n += 2) {
+            chunks.push(n + 1 <= end ? [n, n + 1] : [n]);
+        }
+        return chunks;
+    };
+
+    const rounds: number[][] =
+        first === count
+            ? [[count]]
+            : [
+                  ...chunkChronological(first, midpoint),
+                  ...(midpoint < count ? chunkChronological(midpoint + 1, count) : [])
+              ];
     return { count, first, midpoint, rounds };
 }
 
@@ -271,7 +283,7 @@ export function actPlannerBookendsBlock(story: unknown): string {
             : `<first_turn> opens Sequence ${shape.first}.`;
     const escalationRule = isPlain
         ? 'Build each act around how its turn deepens or recasts what came before, honoring the non-conflict shape in <story_form>.'
-        : `What is at stake must be larger at <midpoint> than at <first_turn>, and larger again at <closing_scene> (unless <story_form>'s <form_note> sets a different shape): name in each <act_mandate> what the act adds to what can be lost.`;
+        : `The central stakes (what can be won, lost, risked, or transformed in this story's genre) must carry greater weight at <midpoint> than at <first_turn>, and greater weight again at <closing_scene> (unless <story_form>'s <form_note> sets a different shape): name in each <act_mandate> how the act deepens or raises what is at stake.`;
     return `${formatDestinationXml(bookends.destination)}
 
 DESTINATION DIRECTIVE: The three events in <story_destination> are already decided. ${statusQuo} Sequence ${shape.midpoint} ends on <midpoint>, and the final act ends on <closing_scene>. From <first_turn> on, build every act toward the next of them. ${escalationRule}
@@ -351,7 +363,7 @@ export function sequencePlannerBookendsBlock(
     ].filter(Boolean);
     const escalationClause = isPlain
         ? ` From Sequence ${shape.first} on, each sequence develops the situation or deepens the contrast toward the turn and conclusion.`
-        : ` From Sequence ${shape.first} on, each sequence raises what can be lost or closes off a way back (unless <story_form>'s <form_note> sets a different shape).`;
+        : ` From Sequence ${shape.first} on, each sequence deepens what is at stake in this genre or narrows the path back to the old normal (unless <story_form>'s <form_note> sets a different shape).`;
 
     const directiveBlock =
         destinationXml || spine
@@ -461,7 +473,7 @@ export function scenePlannerBookendsBlock(
         : '';
     const stakesClause = isPlain
         ? 'Keep <stakes_shift> in its usual "Start State -> End State" form, and make the End State name what has shifted in understanding, contrast, or situation by the end of the scene.'
-        : 'Keep <stakes_shift> in its usual "Start State -> End State" form, and make the End State name what can now be lost that could not be lost before the scene.';
+        : 'Keep <stakes_shift> in its usual "Start State -> End State" form, and make the End State name what has concretely shifted in risk, leverage, relationship, or commitment by the end of the scene.';
     const stagingRule = landsOnNext && hasNext
         ? `This sequence ends on ${nextName}: its final scene stages that event in full.${
               !isLast
