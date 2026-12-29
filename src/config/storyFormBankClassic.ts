@@ -116,19 +116,19 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
                 ]
             ],
             [
-                'Descent',
-                'The character leaves what they know and learns to live in it.',
+                'Crossing',
+                'The character leaves what they know and learns to live in a new arena.',
                 [
                     ['The Unfamiliar', 'They enter a situation they do not know.', 'lock_in'],
                     ['Adaptation', 'They learn to operate in it.']
                 ]
             ],
             [
-                'Chaos',
-                'The want is met and the bill arrives.',
+                'Reckoning',
+                'The want is met and its real consequence arrives.',
                 [
                     ['The Find', 'They get what they wanted.', 'midpoint'],
-                    ['The Price', 'They pay heavily for it.', 'low_point']
+                    ['The Price', 'They pay the real price of getting it.', 'low_point']
                 ]
             ],
             [
@@ -195,7 +195,7 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
             ],
             [
                 'Act 2',
-                'The new world delivers on the premise, turns at the midpoint and takes everything away.',
+                'The new world delivers on the premise, turns at the midpoint and tests everything the lead relies on.',
                 [
                     ['Crossing Over', 'The lead chooses the new world.', 'lock_in'],
                     ['B Story', 'A second relationship that carries the theme.'],

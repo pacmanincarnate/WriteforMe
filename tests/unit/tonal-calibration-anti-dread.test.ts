@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_STORY_FORM, NARRATIVE_MODES } from '@/config';
+import {
+    DEFAULT_STORY_FORM,
+    NARRATIVE_ACTS,
+    NARRATIVE_MODES,
+    NARRATIVE_SEQUENCES,
+    STORY_FORM_SEQUENCE_GUIDES
+} from '@/config';
 import { characterBrief } from '@/domain/cast';
 import { createEmptyUnifiedMemory } from '@/domain/memory';
 import { computeSequenceLengthPlan } from '@/domain/story';
@@ -9,7 +15,7 @@ import { buildProseContext, sanitizeActiveCast } from '@/pipeline/proseContext';
 import { runTier01ConceptCall } from '@/pipeline/initStoryConceptPrompt';
 import { compressCompletedAct, compressCompletedSequence } from '@/pipeline/storySoFarCompression';
 import type { CallAiFn, PipelineRuntimeContext, PipelineStory } from '@/pipeline';
-import { PROMPTS, SAFEGUARD_PROMPTS } from '@/prompts';
+import { PROMPTS, SAFEGUARD_PROMPTS, STORY_FORM_PROMPTS } from '@/prompts';
 import { requiredTagsOf } from '@/prompts/overrides';
 
 function makeMinimalConceptCtx(callAI: ReturnType<typeof vi.fn>) {
@@ -188,6 +194,28 @@ describe('Tonal calibration & anti-dread pipeline guards', () => {
         await compressCompletedAct(ctxAct, storyState, 1);
         expect(actCalls[0]).toContain('<story_register>');
         expect(actCalls[0]).toContain('Buoyant Verne-like wonder.');
+    });
+
+    it('PR 3: calibrates storyFormChooser, DEFAULT_STORY_FORM, story_circle, and early-act craft without grimdark defaults', () => {
+        expect(STORY_FORM_PROMPTS.storyFormChooser).toContain('genre-blended romances');
+        expect(STORY_FORM_PROMPTS.storyFormChooser).toContain('romantic space opera');
+        expect(STORY_FORM_PROMPTS.storyFormChooser).toContain('<author_direction>');
+
+        const defaultGuidance = DEFAULT_STORY_FORM.acts
+            .flatMap((a) => [a.title, a.function, ...a.sequences.map((s) => `${s.title} ${s.guidance || ''}`)])
+            .join(' ');
+        expect(defaultGuidance).not.toMatch(/pyrrhic victories|tragic irony|understated devastation|bittersweet aftermath/i);
+        expect(defaultGuidance).toContain('mixed or consequential wins');
+
+        const storyCircleText = JSON.stringify(STORY_FORM_SEQUENCE_GUIDES.story_circle);
+        expect(storyCircleText).not.toMatch(/under relentless pressure|deeper trap|moral or personal guardrails/i);
+        expect(storyCircleText).toContain('genuine breakthrough');
+
+        expect(NARRATIVE_ACTS.ACT_1.prompt).not.toContain('gravity of Act 1');
+        expect(NARRATIVE_SEQUENCES.SEQUENCE_3.prompt).not.toContain('competent failure');
+        expect(NARRATIVE_SEQUENCES.SEQUENCE_3.prompt).toContain('partial breakthrough');
+        expect(NARRATIVE_SEQUENCES.SEQUENCE_4.prompt).not.toContain('maximum emotional drop');
+        expect(NARRATIVE_SEQUENCES.SEQUENCE_4.prompt).toContain('sharp dramatic contrast');
     });
 });
 
