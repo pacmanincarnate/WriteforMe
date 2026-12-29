@@ -159,7 +159,7 @@ export function parseConceptRelationships(
     return relationships;
 }
 
-/** Audits Tier 0.1 cast and status-quo places, cascading any renames through cast, prose, and relationships. */
+/** Audits Tier 0.1 cast and status-quo places, cascading any renames through cast, prose, extra foundation fields, and relationships. */
 export async function auditTier01Entities(args: {
     ctx: PipelineRuntimeContext;
     conceptToUse: string;
@@ -169,10 +169,13 @@ export async function auditTier01Entities(args: {
     statusQuo: string;
     startingCast: Array<CastMember & Record<string, unknown>>;
     relationships: Record<string, RelationshipEntry>;
+    extraTexts?: Record<string, string>;
 }): Promise<{
     startingCast: Array<CastMember & Record<string, unknown>>;
     auditedStatusQuo: string;
     relationships: Record<string, RelationshipEntry>;
+    auditedExtraTexts: Record<string, string>;
+    renameMap: Record<string, string>;
 }> {
     const {
         ctx,
@@ -182,7 +185,8 @@ export async function auditTier01Entities(args: {
         uploadedLoreChunks,
         statusQuo,
         startingCast,
-        relationships
+        relationships,
+        extraTexts = {}
     } = args;
     const auditFn = ctx.auditEntityNamesAndPlaces || domainAuditEntityNamesAndPlaces;
     const extractPlacesFn = ctx.extractCandidatePlaceNames || domainExtractCandidatePlaceNames;
@@ -191,6 +195,8 @@ export async function auditTier01Entities(args: {
     let auditedStatusQuo = statusQuo || '';
     let nextCast = startingCast;
     let nextRelsOut = relationships;
+    const auditedExtraTexts: Record<string, string> = { ...extraTexts };
+    let appliedRenameMap: Record<string, string> = {};
     if (nameAuditMode(slopConfig) !== 'off') {
         try {
             const tier01CtxStory: PipelineStory = {
@@ -216,6 +222,7 @@ export async function auditTier01Entities(args: {
                     cast: nextCast
                 });
                 if (Object.keys(renameMap).length > 0) {
+                    appliedRenameMap = renameMap;
                     nextCast = nextCast.map((c) => {
                         const cascaded = cascadeStringFields(
                             c,
@@ -230,6 +237,11 @@ export async function auditTier01Entities(args: {
                         };
                     });
                     auditedStatusQuo = replaceFn(auditedStatusQuo, renameMap);
+                    for (const key of Object.keys(auditedExtraTexts)) {
+                        if (typeof auditedExtraTexts[key] === 'string' && auditedExtraTexts[key]) {
+                            auditedExtraTexts[key] = replaceFn(auditedExtraTexts[key], renameMap);
+                        }
+                    }
                     const nextRels: Record<string, RelationshipEntry> = {};
                     Object.keys(nextRelsOut).forEach((rk) => {
                         const parts = rk.split('->');
@@ -279,7 +291,9 @@ export async function auditTier01Entities(args: {
     return {
         startingCast: nextCast,
         auditedStatusQuo,
-        relationships: nextRelsOut
+        relationships: nextRelsOut,
+        auditedExtraTexts,
+        renameMap: appliedRenameMap
     };
 }
 

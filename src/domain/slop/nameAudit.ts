@@ -260,15 +260,76 @@ export function auditEntityNamesAndPlaces(params?: AuditEntityNamesParams): Enti
     };
 }
 
+const NAME_TITLE_PREFIXES = new Set([
+    'mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'professor', 'capt', 'captain', 'lt', 'lieutenant',
+    'sgt', 'sergeant', 'det', 'detective', 'inspector', 'officer', 'sir', 'lady', 'lord',
+    'father', 'mother', 'sister', 'brother', 'uncle', 'aunt', 'king', 'queen', 'prince', 'princess',
+    'the', 'a', 'an', 'old', 'young', 'little', 'big'
+]);
+
+/**
+ * Replaces renamed entity/character names throughout `text`, expanding unambiguous multi-word
+ * personal names (e.g. `"Julian Mercer" -> "Arthur Hale"`) to also cascade standalone given-name
+ * and surname tokens (`"Julian"` / `"Julian's"` -> `"Arthur"` / `"Arthur's"`) without colliding
+ * with other names in `renameMap`.
+ */
 export function applyCascadingNameReplacements(text: string, renameMap?: Record<string, string> | null): string {
     if (!text || typeof text !== 'string' || !renameMap) return text;
-    const entries = Object.keys(renameMap)
+    const directEntries = Object.keys(renameMap)
         .filter((k) => k && renameMap[k] && k !== renameMap[k])
         .sort((a, b) => b.length - a.length);
+
+    // Derive unambiguous single-token given/surname replacements for multi-word personal renames.
+    const tokenCandidates = new Map<string, Set<string>>();
+    const allNewTokens = new Set<string>();
+    for (const oldName of directEntries) {
+        const newName = renameMap[oldName];
+        for (const t of newName.trim().split(/\s+/)) {
+            if (t.length >= 3) allNewTokens.add(t.toLowerCase());
+        }
+    }
+    for (const oldName of directEntries) {
+        const newName = renameMap[oldName];
+        const oldParts = oldName.trim().split(/\s+/);
+        const newParts = newName.trim().split(/\s+/);
+        if (oldParts.length < 2 || newParts.length < 2) continue;
+        if (NAME_TITLE_PREFIXES.has(oldParts[0].toLowerCase().replace(/\.$/, ''))) continue;
+
+        const pairs: Array<[string, string]> = [
+            [oldParts[0], newParts[0]],
+            [oldParts[oldParts.length - 1], newParts[newParts.length - 1]]
+        ];
+        for (const [oTok, nTok] of pairs) {
+            const oClean = oTok.replace(/[^A-Za-z'-]/g, '');
+            const nClean = nTok.replace(/[^A-Za-z'-]/g, '');
+            if (
+                oClean.length < 3 ||
+                nClean.length < 3 ||
+                oClean.toLowerCase() === nClean.toLowerCase() ||
+                NAME_TITLE_PREFIXES.has(oClean.toLowerCase()) ||
+                allNewTokens.has(oClean.toLowerCase())
+            ) {
+                continue;
+            }
+            const set = tokenCandidates.get(oClean) || new Set<string>();
+            set.add(nClean);
+            tokenCandidates.set(oClean, set);
+        }
+    }
+
+    const combinedMap: Record<string, string> = {};
+    for (const k of directEntries) combinedMap[k] = renameMap[k];
+    for (const [oTok, targets] of tokenCandidates.entries()) {
+        if (targets.size === 1 && !combinedMap[oTok]) {
+            combinedMap[oTok] = [...targets][0];
+        }
+    }
+
+    const entries = Object.keys(combinedMap).sort((a, b) => b.length - a.length);
     let out = text;
     for (let i = 0; i < entries.length; i++) {
         const oldName = entries[i];
-        const newName = renameMap[oldName];
+        const newName = combinedMap[oldName];
         const rx = new RegExp(escapeRx(oldName), 'g');
         out = out.replace(rx, (matched, offset, fullStr) => {
             const prev = offset > 0 ? fullStr[offset - 1] : '';
