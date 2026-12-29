@@ -11,11 +11,13 @@ import { createEmptyUnifiedMemory } from '@/domain/memory';
 import { computeSequenceLengthPlan } from '@/domain/story';
 import { buildSceneSharedContext } from '@/domain/story/scenePromptContext';
 import { buildPostSceneFrozenPrefix } from '@/pipeline/postSceneExtraction';
+import { actPlannerFormat, sequencePlannerFormat } from '@/pipeline/plannerFormats';
 import { buildProseContext, sanitizeActiveCast } from '@/pipeline/proseContext';
 import { runTier01ConceptCall } from '@/pipeline/initStoryConceptPrompt';
+import { buildStoryArcGeneratorPrompt } from '@/pipeline/storyArcPromptsBuilder';
 import { compressCompletedAct, compressCompletedSequence } from '@/pipeline/storySoFarCompression';
 import type { CallAiFn, PipelineRuntimeContext, PipelineStory } from '@/pipeline';
-import { PROMPTS, SAFEGUARD_PROMPTS, STORY_FORM_PROMPTS } from '@/prompts';
+import { BOOKENDS_PROMPTS, PROMPTS, SAFEGUARD_PROMPTS, STORY_FORM_PROMPTS } from '@/prompts';
 import { requiredTagsOf } from '@/prompts/overrides';
 
 function makeMinimalConceptCtx(callAI: ReturnType<typeof vi.fn>) {
@@ -216,6 +218,44 @@ describe('Tonal calibration & anti-dread pipeline guards', () => {
         expect(NARRATIVE_SEQUENCES.SEQUENCE_3.prompt).toContain('partial breakthrough');
         expect(NARRATIVE_SEQUENCES.SEQUENCE_4.prompt).not.toContain('maximum emotional drop');
         expect(NARRATIVE_SEQUENCES.SEQUENCE_4.prompt).toContain('sharp dramatic contrast');
+    });
+
+    it('PR 4: reframes Story Arc, Act, Sequence, and Bookends schemas around consequential trade-offs without dropping XML tags', () => {
+        const arcPrompt = buildStoryArcGeneratorPrompt({
+            concept: 'A tender romantic space opera.',
+            heartOfTheDilemma: 'Solitude vs. curiosity.',
+            arcLoreBlocks: '',
+            pillarsBlock: '',
+            style: { genre: 'Romantic Space Opera', mood: 'Wonder' },
+            statusQuo: 'Quiet orbital dome.',
+            castList: [{ id: 'c1', name: 'Thomas', role: 'Protagonist' }],
+            authorNoteStory: { form: DEFAULT_STORY_FORM }
+        });
+        expect(arcPrompt).toContain('<collision_tradeoff>');
+        expect(arcPrompt).not.toContain('forces a real compromise or crisis');
+        expect(arcPrompt).not.toContain('psychological battle');
+
+        const actFmt = actPlannerFormat(
+            DEFAULT_STORY_FORM,
+            [{ id: 'T1', name: 'Contact' }, { id: 'T2', name: 'Courtship' }],
+            ['Thomas', 'Julianna']
+        );
+        expect(actFmt).toContain('<irreversible_cost>');
+        expect(actFmt).toContain('<point_of_no_return>');
+        expect(actFmt).not.toContain('creates a crisis');
+        expect(actFmt).not.toContain('Irreversible loss or closed escape route');
+        expect(actFmt).not.toContain('Permanent price paid');
+
+        const seqFmt = sequencePlannerFormat(
+            DEFAULT_STORY_FORM,
+            null,
+            [{ id: 'T1', name: 'Contact' }],
+            ['Thomas', 'Julianna']
+        );
+        expect(seqFmt).toContain('<four_corner_movement>');
+        expect(seqFmt).toContain('test or stretch the lead\'s default habit');
+
+        expect(BOOKENDS_PROMPTS.bookendsDestination).toContain('one-way commitment, realization, or closed fallback');
     });
 });
 

@@ -19,7 +19,7 @@ You will receive the story's genre and tone register, <story_form> (listing ever
    - Fix <midpoint> third: the turning event that closes the midpoint sequence, making <closing_scene> causally possible and the pre-turn normal impossible to restore.
 3. Genre-Native Stakes & No Return:
    - Write <stakes> in 1 sentence naming what is concretely at stake in this genre (what can be won, lost, risked, or transformed). Unless <story_form>'s <form_note> specifies a non-escalating or non-conflict shape, ensure the stakes carry greater weight at <midpoint> than at <first_turn>, and greater weight again at <closing_scene>.
-   - Write <no_return> in 1 sentence naming the specific door or fallback this event closes for good.
+   - Write <no_return> in 1 sentence naming the specific one-way commitment, realization, or closed fallback that makes returning to the prior equilibrium impossible.
 4. Cast & Secret Discipline:
    - Use the exact character names from the cast list across all three fixed points so every anchor stays aligned with the cast.
    - Honour every planned secret, twist, and series rule you are shown, keeping each secret hidden until its planned reveal (and never disclosing any secret marked HELD for a later book). When any planned secret is scheduled for a sequence AFTER <midpoint>, keep <midpoint> completely free of that secret's truth and anchor <midpoint> on a distinct escalation or reversal so the secret lands once at its planned reveal sequence.
