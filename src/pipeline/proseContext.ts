@@ -420,6 +420,7 @@ ${resolvedLensPrompt}
         if (passages.length === 0) return '';
         const built = buildOverusedWordingBlock({
             recentSceneTexts: passages.map((p) => p.text),
+            interviewTexts: activeCast.map((ch) => String(ch?.details?.deep_profile || ch?.deep_profile || '').trim()).filter((t) => t.length >= 20),
             ignoreWords: ignoreOpts.ignoreWords
         });
         if (built) return built;

@@ -57,8 +57,11 @@ export {
     type DetectOverusedSingleWordsOptions
 } from './phrases';
 export {
+    auditInterviewQuality,
     buildOverusedWordingBlock,
-    type BuildOverusedWordingOptions
+    detectInterviewEchoesInProse,
+    type BuildOverusedWordingOptions,
+    type InterviewQualityAudit
 } from './overusedWording';
 export {
     CUSTOM_SLOP_LIST,
