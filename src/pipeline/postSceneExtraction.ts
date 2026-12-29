@@ -9,6 +9,7 @@
 import { MEMORY_LIMITS, WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import {
     formatArchivistBlueprintContext,
+    formatStoryRegisterXml,
     normalizeEntityId,
     selectActivePropositionsForPrompt,
     type CastUpdateDelta,
@@ -388,6 +389,7 @@ export function buildPostSceneFrozenPrefix(
     const blocks: string[] = [
         `<scene_coord>${sceneCoord}</scene_coord>`,
         `<world_clock>${clockLabel}</world_clock>`,
+        ...(formatStoryRegisterXml(storyState) ? [formatStoryRegisterXml(storyState)] : []),
         `<cast_list>\n${activeCast.map((c) => c.name).join(', ') || 'None'}\n</cast_list>`
     ];
     if (priorHandoff && priorHandoff.bullets.length > 0) {

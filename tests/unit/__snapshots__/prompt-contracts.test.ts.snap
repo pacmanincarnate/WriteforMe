@@ -122,6 +122,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "core_thematic_argument",
       "narrative_threads",
       "output_format_description",
+      "story_register",
     ],
     "requiredFields": [],
     "requiredTags": [
@@ -1470,6 +1471,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "precision_rules",
       "scene_coord",
       "scene_text",
+      "story_register",
       "target_epistemic_deltas",
       "task_scope",
     ],
@@ -1542,6 +1544,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "previous_scene_handoff",
       "scene_coord",
       "scene_text",
+      "story_register",
       "task_scope",
     ],
     "requiredFields": [
@@ -2222,6 +2225,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "sequence_metadata",
       "sequence_objective",
       "sequence_scene_events",
+      "story_register",
     ],
     "requiredFields": [],
     "requiredTags": [
@@ -2439,6 +2443,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "sequence_metadata",
       "sequence_objective",
       "sequence_scene_events",
+      "story_register",
     ],
     "requiredFields": [],
     "requiredTags": [
@@ -2903,6 +2908,7 @@ exports[`prompt contracts > keeps every tag, JSON field, token and marker the ap
       "how_you_feel",
       "how_you_see_them",
       "line",
+      "story_register",
       "the_moment",
       "wants",
       "what_you_know",

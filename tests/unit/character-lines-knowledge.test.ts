@@ -245,7 +245,7 @@ describe('what each character is told about the story so far', () => {
         expect(mara).toContain('You are sure of this: The rain tore the page (Dov Hale told you)');
         expect(mara).toContain('You suspect this: Dov burned papers by the slip (Pell Ames told you)');
         expect(mara).toContain('You are sure of this: The books are in order.');
-        expect(mara).toContain('What you want most: To learn what Dov burned.');
+        expect(mara).toContain('What you want most: To keep the harbor open.\nWhat you are after right now: To learn what Dov burned.');
         expect(mara).toContain('Mood: Coldly angry\nWhat is bothering you: What he burned\nYour body: Dry again');
         expect(mara).toContain('What you have with you:\n- Torn Page');
         expect(mara).toContain('Dov Hale: No longer trusts him. Trust: Distrustful. Unspoken: Plans to catch him out.');
@@ -256,7 +256,7 @@ describe('what each character is told about the story so far', () => {
     });
 
     it('puts the character first and the scene after', () => {
-        const order = ['who_you_are', 'what_you_know', 'how_you_feel', 'how_you_see_them', 'the_moment', 'author_note'];
+        const order = ['who_you_are', 'what_you_know', 'how_you_feel', 'how_you_see_them', 'the_moment', 'story_register', 'author_note'];
         const found = order.map((tag) => mara.indexOf(`<${tag}>`));
         expect(found.every((at) => at >= 0)).toBe(true);
         expect([...found].sort((a, b) => a - b)).toEqual(found);
