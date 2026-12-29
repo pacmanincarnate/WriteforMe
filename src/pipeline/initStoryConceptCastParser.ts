@@ -24,6 +24,7 @@ export interface ParsedConceptFoundation {
     styleDesc: string;
     toneAtmosphere: string;
     statusQuo: string;
+    premisePillars: string;
     heartOfTheDilemma: string;
     authorialPersona: string;
     genreRules: string;
@@ -53,6 +54,7 @@ export function parseConceptFoundation(args: {
     const toneAtmosphere = extractTag(conceptOutput, 'tone_and_atmosphere');
     const statusQuo =
         extractTag(conceptOutput, 'status_quo') || extractTag(conceptOutput, 'world_bible');
+    const premisePillars = extractTag(conceptOutput, 'premise_pillars') || '';
     const heartOfTheDilemma = extractTag(conceptOutput, 'heart_of_the_dilemma') || '';
     const authorialPersona = extractTag(conceptOutput, 'synthesized_authorial_persona') || '';
     const genreRules = extractTag(conceptOutput, 'genre_pacing_and_dialogue_rules') || '';
@@ -321,6 +323,7 @@ export function parseConceptFoundation(args: {
         styleDesc,
         toneAtmosphere,
         statusQuo,
+        premisePillars,
         heartOfTheDilemma,
         authorialPersona,
         genreRules,

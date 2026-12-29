@@ -33,6 +33,17 @@ export interface SceneValidationInput {
     errors: string[];
 }
 
+/** Normalizes a stakes/value state label by stripping parenthetical or hedging qualifiers so cosmetic rewrites cannot disguise flat shifts. */
+function normalizeValueState(raw: unknown): string {
+    return String(raw || '')
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/,\s*(?:for now|temporarily|barely|at a cost|with strain|under pressure|for the moment)\b.*$/i, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 /** Validates Scene Agent output against count floor/ceiling, bridge rules, cast, rich fields, and secret discipline. */
 export function validateSceneStructuralOutput({
     tierName,
@@ -126,21 +137,22 @@ export function validateSceneStructuralOutput({
         .map((c) => c.name)
         .filter((n): n is string => Boolean(n));
 
+    let flatValueShiftCount = 0;
     for (let i = 0; i < scenes.length; i++) {
         const sc = scenes[i];
         const scLabel = String(sc.number || sc.parsed_scene_id || i + 1);
         const valShift = sc.value_shift as { start_state?: string; end_state?: string } | undefined;
         const rawType = String(sc.scene_type || sc.type || '').toUpperCase();
+        const normStart = normalizeValueState(valShift?.start_state);
+        const normEnd = normalizeValueState(valShift?.end_state);
+        const isFlatShift = Boolean(normStart && normEnd && normStart === normEnd);
+        if (isFlatShift) flatValueShiftCount += 1;
         if (
             tierName === 'Scene Agent' &&
             (!valShift || !valShift.start_state || !valShift.end_state)
         ) {
             errors.push(`${tierName}: Scene ${scLabel} has missing stakes shift`);
-        } else if (
-            valShift &&
-            valShift.start_state &&
-            valShift.start_state === valShift.end_state
-        ) {
+        } else if (isFlatShift) {
             if (!rawType.includes('SEQUEL') && !rawType.includes('REACTIVE')) {
                 errors.push(`${tierName}: Scene ${scLabel} has flat value shift`);
             }
@@ -222,6 +234,61 @@ export function validateSceneStructuralOutput({
                     );
                 }
             }
+        }
+    }
+
+    // Sequence net-turn check: a full non-plain sequence of 3+ scenes must not end with every scene flat.
+    if (
+        tierName === 'Scene Agent' &&
+        form.craft !== 'plain' &&
+        scenes.length >= 3 &&
+        flatValueShiftCount === scenes.length
+    ) {
+        errors.push(
+            `${tierName}: Every scene in this sequence has a flat stakes shift; ensure the sequence produces a genuine net change in leverage, risk, or relationship state.`
+        );
+    }
+
+    // Multi-POV rotation enforcement when story.style specifies rotating/multiple narrators.
+    const styleObj = (storyObj.style && typeof storyObj.style === 'object'
+        ? (storyObj.style as Record<string, unknown>)
+        : {}) as Record<string, unknown>;
+    const povStr = String(styleObj.pov || '');
+    const povNoteStr = String(styleObj.pov_note || '');
+    const requiresMultiPov =
+        /\b(?:multiple|rotating|dual)\b/i.test(povStr) ||
+        /\b(?:rotat(?:e|ing)\b|multiple\s+(?:first|third|pov|narrators?))\b/i.test(povNoteStr);
+    if (tierName === 'Scene Agent' && requiresMultiPov && scenes.length >= 3) {
+        const distinctPovs = new Set(
+            scenes
+                .map((sc) => String(sc.pov_character || '').trim().toLowerCase())
+                .filter(Boolean)
+        );
+        if (distinctPovs.size === 1) {
+            errors.push(
+                `${tierName}: Story specifies rotating/multiple POV (${povStr || povNoteStr}), but all ${scenes.length} scenes are locked to a single <pov_character>; rotate POV across the named narrators.`
+            );
+        }
+    }
+
+    // Adaptive Act 1 breadth: when Sequence 1 has 3+ scenes, 3+ cast, and a multi-location status quo,
+    // avoid locking every scene into the exact same single room/setting.
+    const statusQuoText = String(storyObj.status_quo || '').trim();
+    if (
+        tierName === 'Scene Agent' &&
+        enforceRich &&
+        seqNum === 1 &&
+        scenes.length >= 3 &&
+        (context.cast || []).length >= 3 &&
+        statusQuoText.length >= 200
+    ) {
+        const distinctSettings = new Set(
+            scenes.map((sc) => String(sc.setting || '').trim().toLowerCase()).filter(Boolean)
+        );
+        if (distinctSettings.size === 1) {
+            errors.push(
+                `${tierName}: All ${scenes.length} Sequence 1 scenes occur in the exact same setting; vary scenes across the named anchor locations established in <status_quo> to ground the opening world.`
+            );
         }
     }
 

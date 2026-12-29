@@ -42,6 +42,8 @@ export interface NormalizedSecretEntry extends SecretEntry {
         scene_hint: string;
         trigger_condition?: string;
     };
+    introduced_at_sequence?: number;
+    introduced_at_coord?: string;
     status: string;
     clue_schedule: ClueScheduleItem[];
 }
@@ -235,6 +237,8 @@ export function normalizeSecretVault(
                 );
             }
 
+            const introSeq = Number(s.introduced_at_sequence || 0);
+            const introCoord = typeof s.introduced_at_coord === 'string' ? s.introduced_at_coord.trim() : '';
             return {
                 ...pickSeriesSecretFields(s),
                 id,
@@ -247,6 +251,8 @@ export function normalizeSecretVault(
                 concealed_from_characters: concealedFrom,
                 reader_status: readerStatus,
                 reveal_anchor: revealAnchor,
+                ...(Number.isFinite(introSeq) && introSeq > 1 ? { introduced_at_sequence: inForm(introSeq, 1) } : {}),
+                ...(introCoord ? { introduced_at_coord: introCoord } : {}),
                 status: (typeof s.status === 'string' && s.status) || 'dormant',
                 clue_schedule: clueSchedule
             };

@@ -63,9 +63,10 @@ export function buildStoryArcSharedContext({
     const scaleLine = `<story_scale>${wordTarget.toLocaleString()} words (${bookTypeLabel}${modeSuffix}) across ${formActCount(arcForm)} acts and ${formSequenceCount(arcForm)} sequences.</story_scale>`;
     const audioDramaBlock = formatAudioDramaPlanningBlock(authorNoteStory, 'arc');
 
+    const premisePillars = asString(storyRec.premise_pillars).trim();
     const overallInfo = `<overall_story_information>
 <concept>${concept}</concept>
-${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}<status_quo>${statusQuo}</status_quo>
+${premisePillars ? `<premise_pillars>\n${premisePillars}\n</premise_pillars>\n` : ''}${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}<status_quo>${statusQuo}</status_quo>
 ${scaleLine}
 </overall_story_information>`;
 
@@ -211,6 +212,7 @@ Output Schema:
       <public_cover_story>The plausible baseline narrative believed prior to reveal.</public_cover_story>
       <known_by>Comma-separated bare character names from &lt;cast_list&gt; who know at story start (no parenthetical notes)</known_by>
       <concealed_from>Comma-separated bare character names from &lt;cast_list&gt; who are deceived at story start (no parenthetical notes)</concealed_from>
+      <introduced_at_sequence>1</introduced_at_sequence>
       <reveal_target_act>${revealAct}</reveal_target_act>
       <reveal_target_sequence>${revealSeq}</reveal_target_sequence>
       <climax_impact>How exposing this truth forces or transforms the protagonist's climactic choice.</climax_impact>

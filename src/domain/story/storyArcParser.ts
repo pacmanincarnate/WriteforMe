@@ -373,6 +373,7 @@ export function parseStoryArcXml(
             extractTag(sBlock, 'concealed_from') || extractTag(sBlock, 'concealed_from_characters') || '';
         const targetAct = extractTag(sBlock, 'reveal_target_act') || extractTag(sBlock, 'act');
         const targetSeq = extractTag(sBlock, 'reveal_target_sequence') || extractTag(sBlock, 'sequence');
+        const introducedAtSeqRaw = Number(extractTag(sBlock, 'introduced_at_sequence') || 0);
         const climaxImpact = extractTag(sBlock, 'climax_impact').trim();
 
         const clueSchedule: Array<Record<string, unknown>> = [];
@@ -413,6 +414,7 @@ export function parseStoryArcXml(
             concealed_from: concealedFrom,
             reveal_target_act: targetAct,
             reveal_target_sequence: targetSeq,
+            ...(introducedAtSeqRaw > 1 ? { introduced_at_sequence: introducedAtSeqRaw } : {}),
             ...(climaxImpact ? { climax_impact: climaxImpact } : {}),
             clue_schedule: clueSchedule
         });
