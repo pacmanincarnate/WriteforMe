@@ -90,6 +90,7 @@ function buildChoiceContext(story: PipelineStory): string {
 
     const sections = [
         line('concept', story.concept),
+        line('premise_pillars', story.premise_pillars),
         line('heart_of_the_dilemma', story.heart_of_the_dilemma),
         line('status_quo', story.status_quo),
         styleBlocks,

@@ -270,8 +270,9 @@ Output Schema:
     }</syntactic_rhythm>
     <anti_patterns>One specific stylistic crutch this book must avoid, paired with the stronger craft habit to use instead.</anti_patterns>
   </writing_style_description>
+  <premise_pillars>3–5 concise bullet points naming the inviolable core facts of the premise (roles, true vs. bluffed stakes, central relationship or comic engine, and core world rules) that downstream outlines and twists must preserve intact.</premise_pillars>
   <heart_of_the_dilemma>A single, open human dilemma (1-2 sentences in everyday language, calibrated to this story's actual genre and emotional register) that all characters reflect from different angles.</heart_of_the_dilemma>
-  <status_quo>Multi-paragraph grounding of the opening world in motion before the main turn breaks loose: include 3–5 named canonical anchor locations scaled to the premise's real footprint, active relationships and everyday dynamics already underway, a subtle hairline fracture, and concrete ordinary details that set up the coming turn.</status_quo>
+  <status_quo>Multi-paragraph grounding of the opening world in motion strictly BEFORE the inciting event breaks loose: include 3–5 named canonical anchor locations scaled to the premise's real footprint, active relationships and everyday dynamics already underway, a subtle hairline fracture, and concrete ordinary details that set up the coming turn without staging it early.</status_quo>
   <character_briefs>
     <!-- CORE ENSEMBLE MANDATE: Preserve every character name given in <concept> or <author_note> verbatim (borrow only an omitted surname from <name_bank> if full names fit the setting).
          C1 through C4 reflect the 4 perspectives on <heart_of_the_dilemma>, interpreted faithfully through the premise's actual relationships (never forcing bitter villainy onto allies or co-conspirators):

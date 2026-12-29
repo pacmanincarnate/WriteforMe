@@ -185,6 +185,14 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
             firstClue.benign_reason || coverText || 'Plausible situational stress or distraction.'
         );
 
+        const introducedAtSeq = Number(sec.introduced_at_sequence || 0);
+        const activationCoord =
+            typeof sec.introduced_at_coord === 'string' && sec.introduced_at_coord.trim()
+                ? sec.introduced_at_coord.trim()
+                : Number.isFinite(introducedAtSeq) && introducedAtSeq > 1
+                  ? `${Math.trunc(introducedAtSeq)}.1`
+                  : '0.0';
+
         followSource(propositions, propTruthId, truthText);
         followSource(propositions, propCoverId, coverText);
         if (!propositions[propTruthId] && truthText) {
@@ -197,7 +205,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                 benign_behavioral_tell: tell,
                 benign_cover_interpretation: coverReason,
                 objective_truth: sec.category === 'red_herring' ? 'FALSE' : 'TRUE',
-                world_valid_from_scene: '0.0',
+                world_valid_from_scene: activationCoord,
                 world_valid_to_scene: null,
                 secret_id: sId,
                 activation_context: ['INVESTIGATION', 'HIGH_STAKES_DIALOGUE', 'CONFRONTATION', 'REVELATION'],
@@ -215,7 +223,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                 benign_behavioral_tell: 'Normal everyday routine and public demeanor.',
                 benign_cover_interpretation: 'Baseline reality accepted by the community.',
                 objective_truth: 'FALSE',
-                world_valid_from_scene: '0.0',
+                world_valid_from_scene: activationCoord,
                 world_valid_to_scene: null,
                 secret_id: sId,
                 activation_context: ['BASELINE_STATUS_QUO'],
@@ -234,7 +242,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                     confidence: 1.0,
                     source_type: 'DIRECT_OBSERVATION',
                     source_agent_id: null,
-                    acquired_at_scene: '0.0',
+                    acquired_at_scene: activationCoord,
                     invalidated_at_scene: null,
                     emotional_charge: 0.85
                 });
@@ -265,7 +273,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                     confidence: 0.85,
                     source_type: 'TOLD_BY_AGENT',
                     source_agent_id: primaryHolder,
-                    acquired_at_scene: '0.0',
+                    acquired_at_scene: activationCoord,
                     invalidated_at_scene: null,
                     emotional_charge: -0.5
                 });
@@ -284,7 +292,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                     confidence: 1.0,
                     source_type: 'DIRECT_OBSERVATION',
                     source_agent_id: null,
-                    acquired_at_scene: '0.0',
+                    acquired_at_scene: activationCoord,
                     invalidated_at_scene: null,
                     emotional_charge: 0.9
                 });
@@ -309,7 +317,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                         target_agent_id: cId,
                         proposition_id: propTruthId,
                         assumed_stance: 'UNAWARE',
-                        acquired_at_scene: '0.0',
+                        acquired_at_scene: activationCoord,
                         invalidated_at_scene: null,
                         archived: false
                     });
