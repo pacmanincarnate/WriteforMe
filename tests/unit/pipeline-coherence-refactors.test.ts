@@ -11,10 +11,13 @@ import { GENRE_FORM_SEQUENCE_GUIDES } from '@/config/storyFormGuidesGenre';
 import { scrubSecretFromText, textTellsSecret } from '@/domain/continuity/secretScrub';
 import {
     auditBookendSpineIntegrity,
+    auditScenePlanCoherence,
+    auditSequencePlanCoherence,
     bookendsShape,
     computeSequenceLengthPlan,
     formSequences,
     formatRoundTargetsXml,
+    reconcileSpineSeams,
     scenePlannerBookendsBlock,
     type SpineEntry,
     type StoryDestination
@@ -131,23 +134,22 @@ describe('pipeline coherence refactors', () => {
         expect(xml).toContain('Lead directly into Sequence 4');
     });
 
-    it('retries planSpine once with <spine_integrity_correction> when an anchor opens on closing_scene', async () => {
+    it('retries planSpine with <spine_integrity_correction> when an anchor opens on closing_scene and never commits broken anchors on final retry', async () => {
         const prompts: string[] = [];
+        // Rounds for DEFAULT_STORY_FORM are [[2, 3], [4], [5, 6], [7, 8]].
         const replies = [
-            // Round 1 attempt 1: Seq 8 opens on closing_scene
+            `<response><sequence_anchor><number>2</number><opens>${DESTINATION.opening.event}</opens><closes>Elena locks the bridge door against Marcus.</closes><stakes>Ship.</stakes></sequence_anchor><sequence_anchor><number>3</number><opens>O3</opens><closes>C3</closes><stakes>S3</stakes></sequence_anchor></response>`,
+            `<response><sequence_anchor><number>4</number><opens>O4</opens><closes>${DESTINATION.midpoint.event}</closes><stakes>S4</stakes></sequence_anchor></response>`,
+            `<response><sequence_anchor><number>5</number><opens>O5</opens><closes>C5</closes><stakes>S5</stakes></sequence_anchor><sequence_anchor><number>6</number><opens>O6</opens><closes>C6</closes><stakes>S6</stakes></sequence_anchor></response>`,
+            // Round 4 attempt 1: Seq 8 opens on closing_scene, Seq 7 is valid
             `<response>
+              <sequence_anchor><number>7</number><opens>O7</opens><closes>C7</closes><stakes>S7</stakes></sequence_anchor>
               <sequence_anchor><number>8</number><opens>${DESTINATION.closing.event}</opens><closes>${DESTINATION.closing.event}</closes><stakes>All.</stakes></sequence_anchor>
-              <sequence_anchor><number>2</number><opens>${DESTINATION.opening.event}</opens><closes>Elena locks the bridge door against Marcus.</closes><stakes>Ship.</stakes></sequence_anchor>
             </response>`,
-            // Round 1 retry: fixed Seq 8
+            // Round 4 retry: fixed Seq 8
             `<response>
               <sequence_anchor><number>8</number><opens>Elena fights her way into the burning engine room to reach the core release lever.</opens><closes>${DESTINATION.closing.event}</closes><stakes>All.</stakes></sequence_anchor>
-              <sequence_anchor><number>2</number><opens>${DESTINATION.opening.event}</opens><closes>Elena locks the bridge door against Marcus.</closes><stakes>Ship.</stakes></sequence_anchor>
-            </response>`,
-            // Remaining rounds minimal valid
-            `<response><sequence_anchor><number>4</number><opens>O4</opens><closes>${DESTINATION.midpoint.event}</closes><stakes>S4</stakes></sequence_anchor></response>`,
-            `<response><sequence_anchor><number>7</number><opens>O7</opens><closes>C7</closes><stakes>S7</stakes></sequence_anchor><sequence_anchor><number>3</number><opens>O3</opens><closes>C3</closes><stakes>S3</stakes></sequence_anchor></response>`,
-            `<response><sequence_anchor><number>6</number><opens>O6</opens><closes>C6</closes><stakes>S6</stakes></sequence_anchor><sequence_anchor><number>5</number><opens>O5</opens><closes>C5</closes><stakes>S5</stakes></sequence_anchor></response>`
+            </response>`
         ];
         let story: Record<string, unknown> = {
             id: 's_spine',
@@ -170,9 +172,90 @@ describe('pipeline coherence refactors', () => {
 
         const spine = await planSpine(ctx);
         expect(prompts).toHaveLength(5);
-        expect(prompts[1]).toContain('<spine_integrity_correction>');
-        expect(prompts[1]).toContain('prematurely stages <closing_scene>');
+        expect(prompts[4]).toContain('<spine_integrity_correction>');
+        expect(prompts[4]).toContain('prematurely stages <closing_scene>');
         expect(spine.find((e) => e.number === 8)?.opens).toContain('burning engine room');
+    });
+
+    it('flags independent duplicate <closes>, reconciles verbatim seam copies, and catches outline rewinds and teleports', () => {
+        const shape = bookendsShape(DEFAULT_STORY_FORM);
+        const existing: SpineEntry[] = [
+            {
+                number: 5,
+                opens: 'Elena confronts Marcus in the flooded cargo bay over the missing transponder.',
+                closes: 'The station siren blares as security shutters slam down across the main docking concourse.',
+                stakes: 'Escape cut off.'
+            }
+        ];
+        const dupClosesOnly: SpineEntry[] = [
+            {
+                number: 6,
+                opens: 'Mara reroutes auxiliary power through the maintenance crawlspace beneath the deck.',
+                closes: 'The station siren blares as security shutters slam down across the main docking concourse.',
+                stakes: 'Same ending.'
+            }
+        ];
+        const dupViolations = auditBookendSpineIntegrity(dupClosesOnly, existing, DESTINATION, shape);
+        expect(dupViolations.some((v) => v.kind === 'duplicate_anchor')).toBe(true);
+
+        const reconciled = reconcileSpineSeams(
+            [
+                existing[0],
+                {
+                    number: 6,
+                    opens: existing[0].closes,
+                    closes: 'Elena pries open the manual hatch to the observation gantry.',
+                    stakes: 'One route left.'
+                }
+            ],
+            DESTINATION,
+            shape
+        );
+        expect(reconciled).toHaveLength(2);
+        expect(reconciled[1].opens).toContain('In the immediate aftermath of Sequence 5');
+
+        const seqRewindIssues = auditSequencePlanCoherence(
+            [
+                { number: 2, starting_state: 'Start 2', sequence_climax: 'Climax 2', ending_hook: 'Elena seals the cracked observatory hatch behind the fleeing salvage crew.' },
+                { number: 3, starting_state: 'After sealing the hatch, they reach the corridor.', sequence_climax: 'Climax 3', ending_hook: 'Marcus cuts the power relay to the bridge.' },
+                { number: 4, starting_state: 'Elena seals the cracked observatory hatch behind the fleeing salvage crew.', sequence_climax: 'Climax 4', ending_hook: 'They board the shuttle.' }
+            ],
+            {},
+            DEFAULT_STORY_FORM
+        );
+        expect(seqRewindIssues.some((msg) => msg.includes('rewinds to non-adjacent Sequence 2'))).toBe(true);
+
+        const sceneIssues = auditScenePlanCoherence(
+            [
+                {
+                    setting: 'Dockside Crane Yard',
+                    scene_events: 'Elena intercepts the harbor clerk beside the cargo manifest locker.',
+                    exit_hook: 'The brass ledger disappears into the clerk coat pocket.'
+                },
+                {
+                    setting: 'Mountain Observatory Dome',
+                    transition_from_prev: 'Continuous, seconds later.',
+                    scene_events: 'Elena climbs the telescope catwalk while Marcus argues with the director.',
+                    exit_hook: 'The director locks the dome shutters.'
+                },
+                {
+                    setting: 'Mountain Observatory Dome',
+                    scene_events: 'Marcus detonates the relay tower and reveals the fake distress signal.',
+                    exit_hook: 'The relay collapses into the ravine.'
+                }
+            ],
+            {
+                sequences: [
+                    { number: 2, ending_hook: 'Elena intercepts the harbor clerk beside the cargo manifest locker.' },
+                    { number: 3, sequence_climax: 'Marcus detonates the relay tower and reveals the fake distress signal.' }
+                ]
+            },
+            2,
+            DEFAULT_STORY_FORM
+        );
+        expect(sceneIssues.some((msg) => msg.includes('prematurely stages Sequence 2\'s ending_hook'))).toBe(true);
+        expect(sceneIssues.some((msg) => msg.includes('crosses the Sequence 3 boundary'))).toBe(true);
+        expect(sceneIssues.some((msg) => msg.includes('declares a continuous transition'))).toBe(true);
     });
 
     it('scrubs independent semicolon clauses without false-positive scrubbing trailing em-dash prop lists', () => {

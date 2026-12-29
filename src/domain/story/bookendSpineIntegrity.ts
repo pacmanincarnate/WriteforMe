@@ -125,13 +125,12 @@ export function auditBookendSpineIntegrity(
             const combinedDup = tokenOverlap(entryToks.both, otherToks.both);
             const isAdjacent = Math.abs(entry.number - other.number) === 1;
 
-            const separateMatch =
-                opensDup.minSize >= 4 &&
-                closesDup.minSize >= 4 &&
-                opensDup.ratio >= 0.65 &&
-                closesDup.ratio >= 0.65;
-            // Adjacent sequences legitimately share their seam (N.opens == (N-1).closes), so only
-            // flag combined overlap on non-adjacent sequences; on adjacent pairs also catch A->B / B->A loops.
+            // Two distinct sequences must never open on the same event OR close on the same event,
+            // even if their opposite ends differ.
+            const opensMatch = opensDup.minSize >= 4 && opensDup.ratio >= 0.60;
+            const closesMatch = closesDup.minSize >= 4 && closesDup.ratio >= 0.60;
+            // Adjacent sequences legitimately share their seam (N.opens continues from (N-1).closes),
+            // so only flag combined overlap on non-adjacent sequences; on adjacent pairs also catch A->B / B->A loops.
             const adjacentLoop =
                 isAdjacent &&
                 (() => {
@@ -140,19 +139,19 @@ export function auditBookendSpineIntegrity(
                     return (
                         cross1.minSize >= 4 &&
                         cross2.minSize >= 4 &&
-                        cross1.ratio >= 0.65 &&
-                        cross2.ratio >= 0.65
+                        cross1.ratio >= 0.60 &&
+                        cross2.ratio >= 0.60
                     );
                 })();
             const combinedMatch = !isAdjacent && combinedDup.minSize >= 6 && combinedDup.ratio >= 0.72;
 
-            if (separateMatch || adjacentLoop || combinedMatch) {
+            if (opensMatch || closesMatch || adjacentLoop || combinedMatch) {
                 flaggedDuplicates.add(pairKey);
                 violations.push({
                     kind: 'duplicate_anchor',
                     sequenceNumber: entry.number,
                     conflictingSequence: other.number,
-                    detail: `Sequence ${entry.number} duplicates Sequence ${other.number}'s anchor instead of covering its own distinct arc.`
+                    detail: `Sequence ${entry.number} duplicates Sequence ${other.number}'s ${opensMatch && !closesMatch ? '<opens>' : closesMatch && !opensMatch ? '<closes>' : 'anchor'} instead of covering its own distinct arc.`
                 });
             }
         }
@@ -160,7 +159,7 @@ export function auditBookendSpineIntegrity(
         // 4. Non-adjacent rewind (e.g. Sequence 3 opening on Sequence 1/first_turn or Sequence N opening on N-2)
         if (entry.number > shape.first) {
             const firstTurnRewind = tokenOverlap(entryToks.opens, firstTurnTokens);
-            if (firstTurnRewind.minSize >= 4 && firstTurnRewind.ratio >= 0.65) {
+            if (firstTurnRewind.minSize >= 4 && firstTurnRewind.ratio >= 0.60) {
                 violations.push({
                     kind: 'non_adjacent_rewind',
                     sequenceNumber: entry.number,
@@ -176,7 +175,7 @@ export function auditBookendSpineIntegrity(
         const matchesAdjacentPrev = prevAdjacentCloses
             ? (() => {
                   const m = tokenOverlap(entryToks.opens, prevAdjacentCloses);
-                  return m.minSize >= 4 && m.ratio >= 0.65;
+                  return m.minSize >= 4 && m.ratio >= 0.60;
               })()
             : false;
 
@@ -186,7 +185,7 @@ export function auditBookendSpineIntegrity(
                 const earlierCloses = tokensByNumber.get(earlier.number)?.closes;
                 if (!earlierCloses) continue;
                 const rewindMatch = tokenOverlap(entryToks.opens, earlierCloses);
-                if (rewindMatch.minSize >= 4 && rewindMatch.ratio >= 0.65) {
+                if (rewindMatch.minSize >= 4 && rewindMatch.ratio >= 0.60) {
                     violations.push({
                         kind: 'non_adjacent_rewind',
                         sequenceNumber: entry.number,
@@ -204,7 +203,8 @@ export function auditBookendSpineIntegrity(
 
 /**
  * Formats explicit per-target neighbor contracts (`<anchor_boundaries>`) for a `planSpine` round
- * so the model sees exact `<opens_must>` and `<closes_must>` boundaries for every requested sequence.
+ * so the model sees exact `<opens_must>` and `<closes_must>` boundaries for every requested sequence,
+ * including Trigger-vs-Reaction seam handoffs and intra-round chronological chaining.
  */
 export function formatRoundTargetsXml(
     round: readonly number[],
@@ -214,6 +214,7 @@ export function formatRoundTargetsXml(
 ): string {
     if (round.length === 0) return '';
     const byNum = new Map<number, SpineEntry>(existingSpine.map((e) => [e.number, e]));
+    const roundSet = new Set(round);
     const targets = round.map((num) => {
         const prev = byNum.get(num - 1);
         const next = byNum.get(num + 1);
@@ -221,7 +222,9 @@ export function formatRoundTargetsXml(
         if (num === shape.first) {
             opensMust = `Open directly on <first_turn>: "${destination.opening.event}"`;
         } else if (prev) {
-            opensMust = `Continue directly from Sequence ${num - 1}'s <closes>: "${prev.closes}"`;
+            opensMust = `Continue directly from Sequence ${num - 1}'s <closes> in its immediate aftermath/reaction without re-staging that trigger event: "${prev.closes}"`;
+        } else if (roundSet.has(num - 1)) {
+            opensMust = `Continue directly from Sequence ${num - 1}'s <closes> (anchored above in this round) in its immediate aftermath/reaction without re-staging that trigger event.`;
         } else {
             opensMust = `Open on a distinct event AFTER Sequence ${shape.first} and BEFORE Sequence ${num}'s <closes> (never on <closing_scene> or an earlier non-adjacent sequence).`;
         }
@@ -232,9 +235,11 @@ export function formatRoundTargetsXml(
         } else if (num === shape.midpoint) {
             closesMust = `Close directly on <midpoint>: "${destination.midpoint.event}"`;
         } else if (next) {
-            closesMust = `Lead directly into Sequence ${num + 1}'s <opens>: "${next.opens}"`;
+            closesMust = `Lead directly into Sequence ${num + 1}'s <opens> as the trigger beat: "${next.opens}"`;
+        } else if (roundSet.has(num + 1)) {
+            closesMust = `Close on a distinct trigger beat that leads directly into Sequence ${num + 1}'s <opens> below.`;
         } else {
-            closesMust = `Close on a distinct escalation event BEFORE Sequence ${num + 1} (distinct from <opens>).`;
+            closesMust = `Close on a distinct turning-point trigger BEFORE Sequence ${num + 1} (distinct from <opens>).`;
         }
 
         return `  <target sequence="${num}">
@@ -245,6 +250,51 @@ export function formatRoundTargetsXml(
 
     return `<anchor_boundaries>
 ${targets.join('\n')}
-  <never_do>Never open any sequence on <closing_scene>, never duplicate another sequence's anchor, never open and close on the same event, and never rewind to a non-adjacent earlier sequence.</never_do>
+  <never_do>Never open any sequence on <closing_scene>, never duplicate another sequence's <opens> or <closes>, never open and close on the same event, and never rewind to a non-adjacent earlier sequence.</never_do>
 </anchor_boundaries>`;
+}
+
+const AFTERMATH_PREFIX_RE = /^(?:in the immediate aftermath|immediately following|picking up (?:directly )?after|moments after|following the)\b/i;
+
+/**
+ * Deterministic post-pass run before saving `story.bookends.spine`.
+ * 1. Drops any residual duplicate/looping later anchor that would trap downstream planners.
+ * 2. Prevents verbatim seam cloning (`N.opens` === `(N-1).closes`) from causing double-dramatization
+ *    by framing identical seam openings as the immediate aftermath/reaction.
+ */
+export function reconcileSpineSeams(
+    spine: readonly SpineEntry[],
+    destination: StoryDestination,
+    shape: BookendsShape
+): SpineEntry[] {
+    if (spine.length === 0) return [];
+    const sorted = [...spine]
+        .sort((a, b) => a.number - b.number)
+        .map((e) => ({ ...e }));
+
+    const kept: SpineEntry[] = [];
+    for (const entry of sorted) {
+        const violations = auditBookendSpineIntegrity([entry], kept, destination, shape);
+        const hasFatal = violations.some(
+            (v) =>
+                v.kind === 'opens_on_closing_scene' ||
+                v.kind === 'duplicate_anchor' ||
+                v.kind === 'static_sequence' ||
+                v.kind === 'non_adjacent_rewind'
+        );
+        if (hasFatal) continue;
+
+        const prev = kept.find((k) => k.number === entry.number - 1);
+        if (prev && !AFTERMATH_PREFIX_RE.test(entry.opens.trim())) {
+            const seamMatch = tokenOverlap(contentTokenSet(entry.opens), contentTokenSet(prev.closes));
+            const exactSame =
+                entry.opens.trim().toLowerCase() === prev.closes.trim().toLowerCase();
+            if (exactSame || (seamMatch.minSize >= 5 && seamMatch.ratio >= 0.90)) {
+                entry.opens = `In the immediate aftermath of Sequence ${prev.number}'s closing turn — without re-staging it — ${entry.opens.trim().charAt(0).toLowerCase()}${entry.opens.trim().slice(1)}`;
+            }
+        }
+        kept.push(entry);
+    }
+
+    return kept;
 }

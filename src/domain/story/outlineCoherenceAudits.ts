@@ -150,11 +150,32 @@ export function auditSequencePlanCoherence(
                     `Sequence ${numA} and Sequence ${numB} duplicate the same starting_state; each sequence must open where the preceding sequence closed.`
                 );
             }
+
+            // 5. Non-adjacent rewind: Sequence B must not open on a non-adjacent earlier Sequence A's ending_hook.
+            if (numB - numA >= 2) {
+                const startB = contentTokens(b.starting_state);
+                const rewind = overlap(startB, endA);
+                const prevB = sorted.find((s) => Number(s?.number || 0) === numB - 1);
+                const matchesPrev = prevB
+                    ? (() => {
+                          const m = overlap(startB, contentTokens(prevB.ending_hook));
+                          return m.minSize >= 5 && m.ratio >= 0.65;
+                      })()
+                    : false;
+                if (!matchesPrev && rewind.minSize >= 5 && rewind.ratio >= 0.65) {
+                    issues.push(
+                        `Sequence ${numB} starting_state rewinds to non-adjacent Sequence ${numA}'s ending_hook; open Sequence ${numB} in the immediate aftermath of Sequence ${numB - 1}'s ending_hook instead.`
+                    );
+                }
+            }
         }
     }
 
     return issues;
 }
+
+const CONTINUOUS_TRANSITION_RE =
+    /\b(?:continuous|immediate(?:ly)?|seconds later|moments later|without a break|picks up right where)\b/i;
 
 /**
  * Deterministic coherence audit for parsed Scene Agent output.
@@ -171,6 +192,12 @@ export function auditScenePlanCoherence(
     const shape = bookendsShape(form);
     const bookends = storyBookends(story);
     const issues: string[] = [];
+
+    const storySequences = Array.isArray(story?.sequences)
+        ? (story.sequences as Array<Record<string, unknown>>)
+        : [];
+    const currentSeq = storySequences.find((s) => Number(s?.number || 0) === currentSeqNum);
+    const nextSeq = storySequences.find((s) => Number(s?.number || 0) === currentSeqNum + 1);
 
     // 1. Sequence 1 scenes before the final threshold scene must not stage the inciting incident early.
     if (currentSeqNum < shape.first && scenes.length >= 3) {
@@ -192,15 +219,70 @@ export function auditScenePlanCoherence(
         }
     }
 
-    // 2. Adjacent scenes must not repeat essentially identical exit hooks.
+    // 2. Non-final scenes must not prematurely stage the sequence's own ending_hook.
+    if (scenes.length >= 3 && currentSeq?.ending_hook) {
+        const seqEndTokens = contentTokens(currentSeq.ending_hook);
+        if (seqEndTokens.size >= 5) {
+            for (let i = 0; i < scenes.length - 1; i++) {
+                const sc = scenes[i];
+                const body = `${String(sc?.scene_events || '')} ${String(sc?.exit_hook || '')}`;
+                const match = overlap(contentTokens(body), seqEndTokens);
+                if (match.minSize >= 5 && match.ratio >= 0.72) {
+                    issues.push(
+                        `Scene ${currentSeqNum}.${i + 1} prematurely stages Sequence ${currentSeqNum}'s ending_hook; reserve the sequence's closing turn for the final scene (${currentSeqNum}.${scenes.length}).`
+                    );
+                    break;
+                }
+            }
+        }
+    }
+
+    // 3. Enforce next-sequence boundary across ALL scenes (including N.last): never stage nextSeq's climax early.
+    if (nextSeq?.sequence_climax) {
+        const nextClimaxTokens = contentTokens(nextSeq.sequence_climax);
+        if (nextClimaxTokens.size >= 5) {
+            for (let i = 0; i < scenes.length; i++) {
+                const sc = scenes[i];
+                const body = `${String(sc?.goal || sc?.objective || '')} ${String(sc?.scene_events || '')} ${String(sc?.exit_hook || '')}`;
+                const match = overlap(contentTokens(body), nextClimaxTokens);
+                if (match.minSize >= 5 && match.ratio >= 0.68) {
+                    issues.push(
+                        `Scene ${currentSeqNum}.${i + 1} crosses the Sequence ${currentSeqNum + 1} boundary by staging Sequence ${currentSeqNum + 1}'s climax early; hold that turn strictly for Sequence ${currentSeqNum + 1}.`
+                    );
+                    break;
+                }
+            }
+        }
+    }
+
+    // 4. Adjacent scenes must not repeat essentially identical exit hooks, and continuous transitions
+    //    must not teleport between unrelated settings without a departure/travel cue.
     for (let i = 0; i < scenes.length - 1; i++) {
-        const hookA = contentTokens(scenes[i]?.exit_hook);
-        const hookB = contentTokens(scenes[i + 1]?.exit_hook);
+        const scA = scenes[i];
+        const scB = scenes[i + 1];
+        const hookA = contentTokens(scA?.exit_hook);
+        const hookB = contentTokens(scB?.exit_hook);
         const dup = overlap(hookA, hookB);
         if (dup.minSize >= 5 && dup.ratio >= 0.78) {
             issues.push(
                 `Scene ${currentSeqNum}.${i + 1} and Scene ${currentSeqNum}.${i + 2} end on near-identical exit hooks; vary the tactical obstacle, arena, and outcome so adjacent scenes escalate instead of looping.`
             );
+        }
+
+        const transB = String(scB?.transition_from_prev || '').trim();
+        if (CONTINUOUS_TRANSITION_RE.test(transB)) {
+            const setA = contentTokens(scA?.setting);
+            const setB = contentTokens(scB?.setting);
+            if (setA.size >= 3 && setB.size >= 3 && overlap(setA, setB).ratio === 0) {
+                const exitBridgeTokens = contentTokens(
+                    `${String(scA?.exit_hook || '')} ${String(scA?.exit_conditions || '')} ${transB}`
+                );
+                if (overlap(exitBridgeTokens, setB).ratio === 0) {
+                    issues.push(
+                        `Scene ${currentSeqNum}.${i + 2} declares a continuous transition from Scene ${currentSeqNum}.${i + 1} but jumps from "${String(scA?.setting || '')}" to unrelated setting "${String(scB?.setting || '')}" without a travel or departure beat; align the setting or specify a time-and-travel transition.`
+                    );
+                }
+            }
         }
     }
 
