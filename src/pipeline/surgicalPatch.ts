@@ -17,8 +17,10 @@ import {
 import {
     formatSlopAuditForPrompt,
     groupSlopHits,
+    normalizeSmartQuotesToAscii,
     reportOfGroup,
     scanTextForSlop,
+    shouldAutoNormalizeSmartQuotes,
     type SlopHitGroup
 } from '@/domain/slop';
 import { getSurgicalPromptForMode, PROMPTS } from '@/prompts';
@@ -233,24 +235,64 @@ export async function handleRunManualSlopClean(
     await markRestorePoint(ctx, `Before fixing slop in Scene ${sequenceIndex + 1}.${sceneIdx + 1}`, story);
     ctx.setIsRunningManualSlopClean?.(true);
     try {
+        const slopConfig = ctx.getSlopConfig();
+        const scenesForSeq = asRecord(story.scenes)[String(sequenceIndex)];
+        const sceneRecord = Array.isArray(scenesForSeq)
+            ? asOptionalRecord(scenesForSeq[sceneIdx])
+            : undefined;
         const isAudioMode =
             asString(story.writing_mode) === 'audio_drama' || isAudioDramaScriptText(currentProse);
-        const audit = scanTextForSlop(currentProse, {
-            slopConfig: ctx.getSlopConfig(),
+        const autoFixSmartQuotes = group === 'main' && shouldAutoNormalizeSmartQuotes(slopConfig);
+        const workingProse = autoFixSmartQuotes
+            ? normalizeSmartQuotesToAscii(currentProse)
+            : currentProse;
+        const quotesNormalized = workingProse !== currentProse;
+
+        const audit = scanTextForSlop(workingProse, {
+            slopConfig,
             customBannedPhrases: ctx.getBannedPhrases(),
             story: story as Partial<Story>,
+            scene: sceneRecord || null,
             isAudioDrama: isAudioMode
         });
         const hits = groupSlopHits(audit)[group];
-        if (hits.length === 0) {
+        const auditLines =
+            hits.length > 0
+                ? formatSlopAuditForPrompt(reportOfGroup(audit, group), {
+                      maxItems: Math.max(20, hits.length),
+                      includeSentences: true
+                  })
+                : '';
+        if (hits.length === 0 || !auditLines.trim()) {
+            if (quotesNormalized) {
+                const updatedStory = ctx.setStory((prev) => {
+                    const prevProseMap = asRecord(prev.prose);
+                    const prevEntry = asRecord(prevProseMap[sId]);
+                    return {
+                        ...prev,
+                        prose: {
+                            ...prevProseMap,
+                            [sId]: {
+                                ...prevEntry,
+                                final: workingProse,
+                                draft:
+                                    prevEntry.draft && !prevEntry.final ? workingProse : prevEntry.draft,
+                                slop_cleaned_at: Date.now()
+                            }
+                        }
+                    };
+                });
+                const updatedId = asString(updatedStory?.id);
+                if (updatedId) {
+                    await storyStore.saveStory(updatedId, updatedStory);
+                }
+                ctx.showToast('Straightened curly quotes', 'success');
+                return;
+            }
             ctx.showToast('Nothing to fix in this scene', 'success');
             return;
         }
-        const auditLines = formatSlopAuditForPrompt(reportOfGroup(audit, group), {
-            maxItems: Math.max(20, hits.length),
-            includeSentences: true
-        });
-        const surgicalPrompt = `\n<original_text>\n${currentProse}\n</original_text>\n\n<banned_words_detected>\n${auditLines}\n</banned_words_detected>\n`;
+        const surgicalPrompt = `\n<original_text>\n${workingProse}\n</original_text>\n\n<banned_words_detected>\n${auditLines}\n</banned_words_detected>\n`;
         const sysPrompt = getSurgicalPromptForMode(PROMPTS.surgicalEditorBannedWords, isAudioMode);
         const surgicalRes = await ctx.callAI(
             surgicalPrompt,
@@ -260,13 +302,16 @@ export async function handleRunManualSlopClean(
             'review'
         );
         const report = await applySurgicalEditsWithRetry(ctx, {
-            originalText: currentProse,
+            originalText: workingProse,
             blocksText: surgicalRes,
             systemPrompt: sysPrompt,
             logName: 'Surgical Editor (AI Slop - Manual Clean)',
             modelSize: 'review'
         });
-        const cleanedText = isAudioMode ? normalizeAudioDramaScript(report.text) : report.text;
+        let cleanedText = isAudioMode ? normalizeAudioDramaScript(report.text) : report.text;
+        if (cleanedText && autoFixSmartQuotes) {
+            cleanedText = normalizeSmartQuotesToAscii(cleanedText);
+        }
         if (cleanedText && cleanedText !== currentProse) {
             const updatedStory = ctx.setStory((prev) => {
                 const prevProseMap = asRecord(prev.prose);

@@ -11,13 +11,14 @@ The story keeps certain truths from the reader until a planned reveal. You are g
 
 Decide, for each secret, whether a reader who has NO outline and reads only this scene would now KNOW the core secret truth: because the prose states it, paraphrases it unmistakably, or exposes a signature hidden fact (such as a secret record's exact entry count, a hidden crime, or a secret identity).
 
-What is NOT a leak:
+What is NOT a leak (treat these as legitimate story texture and leave them out):
+- Already-visible premise or surface phenomena listed in <scene_pov>, <planned_clues>, or <cover_story>—such as a visible glowing mark, physical burn, pulsing relic, bodily sensation, or active pursuit—so long as the prose does NOT explicitly state or reveal the concealed underlying origin, hidden mechanism, or secret identity inside <truth>.
 - An incidental prop, setting detail, or routine object mentioned only as background inside a secret's <truth> (for example, a coat on a hook, a lit window, or moving a bottle) that does not reveal the core secret on its own.
 - Anything listed in <planned_clues> or compatible with <cover_story>, told plainly.
 - Subtle behavior, tension, or a hint that only makes sense once the truth is already known. Planted clues are wanted.
 - A character suspecting or guessing wrongly, or suspecting without confirmation.
 
-Classify every reported item with <severity>:
+Report a leak ONLY when the passage explicitly states or unmistakably reveals the concealed underlying explanation or hidden fact inside <truth>. Classify every reported item with <severity>:
 - spoiler: A first-time reader would now know the secret's core truth or signature hidden fact.
 - near_spoiler: Strongly points to the core secret beyond normal foreshadowing.
 - clue_or_prop: Minor detail or prop that does NOT reveal the core secret on its own (prefer omitting these entirely).
@@ -39,8 +40,8 @@ FORMATTING DIRECTIVE: Return ONLY this XML. Use an empty <leaks></leaks> when no
 Read only the passage in <passage>. Answer one question: does this passage explicitly confirm a hidden secret, secret record, secret plan, private confession, or hidden past event that a character is concealing?
 
 Rules:
-- Ordinary props, setting details, everyday habits, a lit lamp, a coat, moving an object, or vague emotional tension are NOT confirmed secrets.
-- If the passage only shows ordinary action, atmosphere, or ambiguous subtext without confirming a specific hidden fact, respond with the single word: NONE
+- Ordinary props, setting details, everyday habits, a lit lamp, a coat, moving an object, vague emotional tension, or visible physical/supernatural symptoms (such as a glowing mark, pain, pulsing heat, or an active chase) that do NOT explain their hidden origin or concealed conspiracy are NOT confirmed secrets.
+- If the passage only shows ordinary action, visible surface symptoms, atmosphere, or ambiguous subtext without confirming a specific concealed past crime, hidden identity, secret mechanism, or private conspiracy, respond with the single word: NONE
 - Otherwise, write one short sentence naming the exact hidden fact a first-time reader now knows for certain from this passage alone. Do not speculate beyond what is written.`,
 
     secretRedaction: `You are a line editor removing premature secret spoilers from a novel without flattening its style or clues.

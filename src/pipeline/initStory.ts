@@ -23,7 +23,11 @@ import {
     sanitizeDuplicateNeighborAddress
 } from './initStoryConceptAudit';
 import { parseConceptFoundation } from './initStoryConceptCastParser';
-import { recoverTier01CharacterBriefs, runTier01ConceptCall } from './initStoryConceptPrompt';
+import {
+    recoverTier01CharacterBriefs,
+    recoverTier01StatusQuo,
+    runTier01ConceptCall
+} from './initStoryConceptPrompt';
 import {
     activateCreatedStory,
     createStoryEntityFromSetup,
@@ -112,7 +116,6 @@ export async function initStory(
             genre,
             styleDesc,
             toneAtmosphere,
-            statusQuo,
             heartOfTheDilemma,
             authorialPersona,
             genreRules,
@@ -120,6 +123,7 @@ export async function initStory(
             narratorCadence
         } = parsedFoundation;
 
+        let statusQuo = parsedFoundation.statusQuo;
         let startingCast = parsedFoundation.startingCast;
         let relationshipSourceOutput = conceptOutput;
 
@@ -161,6 +165,41 @@ export async function initStory(
 
         if (startingCast.length === 0) {
             throw new Error('The model sent no characters, not even when asked again. Start it once more.');
+        }
+
+        if (!statusQuo || statusQuo.trim().length < 10) {
+            ctx.setLoadingStep('Grounding the opening status quo');
+            ctx.logPipelineValidation(
+                'Conceptual Development Status Quo',
+                false,
+                'The opening status quo was missing or incomplete.',
+                null,
+                { tierName: 'Conceptual Development', actionTaken: 'Asked for the status quo again.' }
+            );
+            const castSummary = startingCast
+                .map((c) => `- ${c.name} (${c.role || 'Character'}): ${c.summary || c.core_flaw || ''}`)
+                .join('\n');
+            const sqRecovery = await recoverTier01StatusQuo({
+                ctx,
+                conceptToUse,
+                authorNote: authorNoteToUse,
+                heartOfTheDilemma,
+                genre,
+                toneAtmosphere,
+                castSummary
+            });
+            const recoveredSq = parseConceptFoundation({
+                ctx,
+                conceptOutput: sqRecovery,
+                conceptToUse,
+                seriesReturningCast: [],
+                allowPlaceholderFallback: false
+            }).statusQuo;
+            if (recoveredSq && recoveredSq.trim().length >= 10) {
+                statusQuo = recoveredSq.trim();
+            } else if (sqRecovery && sqRecovery.trim().length >= 10) {
+                statusQuo = stripXmlTags(sqRecovery).trim();
+            }
         }
 
         const parsedRelationships = parseConceptRelationships(relationshipSourceOutput, startingCast);

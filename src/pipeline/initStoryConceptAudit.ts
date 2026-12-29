@@ -19,7 +19,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { reportRenames } from './continuityBannedEntityRepair';
+import { cascadeStringFields, reportRenames } from './continuityBannedEntityRepair';
 import { repairBannedEntitiesWithAI } from './continuityPipeline';
 
 export interface RelationshipEntry {
@@ -212,20 +212,20 @@ export async function auditTier01Entities(args: {
                     violations: tier01Audit.violations,
                     existingNames: nextCast.map((c) => c.name),
                     storyContext: `${conceptToUse || ''}\n${auditedStatusQuo}`,
-                    story: tier01CtxStory
+                    story: tier01CtxStory,
+                    cast: nextCast
                 });
                 if (Object.keys(renameMap).length > 0) {
                     nextCast = nextCast.map((c) => {
-                        const nextDesire = replaceFn(c.core_desire || '', renameMap);
+                        const cascaded = cascadeStringFields(
+                            c,
+                            renameMap,
+                            replaceFn
+                        ) as CastMember & Record<string, unknown>;
+                        const nextName = renameMap[c.name] || replaceFn(c.name, renameMap);
                         return {
-                            ...c,
-                            name: renameMap[c.name] || replaceFn(c.name, renameMap),
-                            core_flaw: replaceFn(c.core_flaw || '', renameMap),
-                            core_desire: nextDesire,
-                            initial_core_desire:
-                                typeof c.initial_core_desire === 'string'
-                                    ? replaceFn(c.initial_core_desire, renameMap)
-                                    : nextDesire,
+                            ...cascaded,
+                            name: nextName,
                             vocal_cadence: replaceFn(asString(c.vocal_cadence), renameMap)
                         };
                     });

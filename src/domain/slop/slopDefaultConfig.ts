@@ -173,9 +173,14 @@ export const PREFIX_DERIVATIVE_NAME_CATS = new Set<string>([
 ]);
 
 export const STOP_WORDS_SLOP = new Set<string>((
-    "a an the and or but if of to in on at by for with from as is was were be been are it its it's he she " +
+    "a an the and or but if of to in on at by for with from as is was were be been being are it its it's he she " +
     "they them his her their him i you we me my your our this that these those there here not no so do did does had has " +
-    "have what which who whom when where why how all any some into out up down over under then than too very just"
+    "have what which who whom whose when where why how all any some into onto out up down over under then than too very just " +
+    "like more most back away through against toward towards beneath below above across around behind beside between beyond " +
+    "before after during inside outside without within until while still even ever never always again every " +
+    "something nothing anything everything someone anyone everyone another other others " +
+    "could would should might must shall also because though although whether " +
+    "himself herself itself themselves ourselves yourself"
 ).split(/\s+/));
 
 export const DEFAULT_SLOP_CONFIG: SlopConfig = {

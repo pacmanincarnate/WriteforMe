@@ -14,7 +14,14 @@ import {
 } from '@/domain/continuity';
 import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
 import { isStatusQuoTopic, resolveBlueprintEntities, walkPlaceParentChain } from '@/domain/memory';
-import { formatSlopAuditForPrompt, groupSlopHits, scanTextForSlop, slopFindings } from '@/domain/slop';
+import {
+    formatSlopAuditForPrompt,
+    groupSlopHits,
+    normalizeSmartQuotesToAscii,
+    scanTextForSlop,
+    shouldAutoNormalizeSmartQuotes,
+    slopFindings
+} from '@/domain/slop';
 import { getSurgicalPromptForMode, PROMPTS } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
 import type { CastMember, SceneBlueprint, Sequence, SlopConfig, Story, UnifiedStoryMemory } from '@/types';
@@ -128,10 +135,22 @@ export async function runPostWriteAudits(args: {
         (bp) => !activeNames.some((an) => an.toLowerCase() === bp.toLowerCase())
     );
     const isAudioDramaScene = isAudioDramaStory || isAudioDramaScriptText(finalProseText);
+    // Review set to Flag: the audit is logged and the Surgical Editor is not called.
+    const reviewFlagOnly = getFeatureOptions().reviewFlagOnly;
+    // Straighten smart quotes deterministically in code before scanning so curly apostrophes
+    // never trigger LLM surgical rewrites or crowd out real prose findings.
+    if (
+        enableReview &&
+        !reviewFlagOnly &&
+        shouldAutoNormalizeSmartQuotes(slopConfig)
+    ) {
+        finalProseText = normalizeSmartQuotesToAscii(finalProseText);
+    }
     const slopAudit = scanTextForSlop(finalProseText, {
         slopConfig,
         customBannedPhrases: safeBannedPhrases,
         story: storyToUse as Partial<Story>,
+        scene,
         isAudioDrama: isAudioDramaScene
     });
     const slopGateTripped = Boolean(
@@ -139,15 +158,16 @@ export async function runPostWriteAudits(args: {
             slopConfig?.enableSlopAudit !== false &&
             slopAudit?.summary?.shouldTriggerSurgicalGate
     );
-    // Review set to Flag: the audit is logged and the Surgical Editor is not called.
-    const reviewFlagOnly = getFeatureOptions().reviewFlagOnly;
-    const shouldTriggerSlopSurgical = slopGateTripped && !reviewFlagOnly;
+    const auditLines =
+        slopGateTripped && slopAudit
+            ? formatSlopAuditForPrompt(slopAudit, {
+                  maxItems: 18,
+                  includeSentences: true
+              })
+            : '';
+    const shouldTriggerSlopSurgical = slopGateTripped && !reviewFlagOnly && Boolean(auditLines.trim());
 
     if (shouldTriggerSlopSurgical && slopAudit) {
-        const auditLines = formatSlopAuditForPrompt(slopAudit, {
-            maxItems: 18,
-            includeSentences: true
-        });
         ctx.logPipelineValidation(`Slop Check ${where}`, false, slopFindings(slopAudit), null, {
             tierName: 'Writing Agent',
             actionTaken: 'It went back with these notes.'
@@ -180,9 +200,12 @@ ${auditLines}
             logName: 'Surgical Editor (AI Slop)',
             modelSize: 'review'
         });
-        const patchedProse = isAudioDramaScene
+        let patchedProse = isAudioDramaScene
             ? normalizeAudioDramaScript(surgicalReport.text)
             : surgicalReport.text;
+        if (patchedProse && shouldAutoNormalizeSmartQuotes(slopConfig)) {
+            patchedProse = normalizeSmartQuotesToAscii(patchedProse);
+        }
         if (patchedProse && patchedProse !== finalProseText) {
             finalProseText = patchedProse;
             ctx.logPipelineValidation(`Slop Repair ${where}`, true, surgicalReport.summary, null, {
@@ -194,7 +217,7 @@ ${auditLines}
                 actionTaken: 'The scene is kept as written.'
             });
         }
-    } else if (slopGateTripped && slopAudit) {
+    } else if (slopGateTripped && reviewFlagOnly && slopAudit) {
         ctx.logPipelineValidation(`Slop Check ${where}`, false, slopFindings(slopAudit), null, {
             tierName: 'Writing Agent',
             actionTaken: 'Checks are set to flag, so it was kept as written.'

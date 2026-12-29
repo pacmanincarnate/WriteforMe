@@ -126,7 +126,11 @@ export interface LlmCallOptions {
     writingMode?: string;
     temperature?: number;
     top_p?: number;
+    top_k?: number;
     min_p?: number;
+    repetition_penalty?: number;
+    presence_penalty?: number;
+    frequency_penalty?: number;
     cacheSplitIndex?: number;
     /** Earlier points, found by comparing with the step's last prompt, that also get a cache mark. */
     cacheSharedPoints?: number[];

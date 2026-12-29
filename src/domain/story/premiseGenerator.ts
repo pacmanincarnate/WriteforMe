@@ -215,14 +215,7 @@ export function dealStoryPremises(
         const voiceSummary =
             authors.length >= 2 ? `${authors[0].name} meets ${authors[1].name}` : authors[0].name;
         const craftHint = firstCraftSentence(authors[0].craft);
-        const authorNoteText = buildAuthorNoteText({
-            primaryMood,
-            moodShade,
-            subGenre: subEntry.name,
-            pov,
-            tense,
-            authors
-        });
+        const authorNoteText = buildAuthorNoteText({ authors });
 
         ideas.push({
             id: `idea_${i}_${subEntry.name}`,

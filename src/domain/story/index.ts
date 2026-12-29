@@ -77,6 +77,7 @@ export * from './sceneFill';
 export * from './bookends';
 export * from './bookendSecretAlignment';
 export * from './bookendSpineIntegrity';
+export * from './outlineCoherenceAudits';
 export * from './form';
 export * from './formChoice';
 export * from './formEdit';

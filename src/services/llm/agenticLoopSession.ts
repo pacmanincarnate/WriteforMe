@@ -13,6 +13,7 @@ import { takeCachePoint } from '@/domain/prompt/cacheLayout';
 import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
 import { capLog } from '@/domain/story/logCap';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider } from '@/types';
+import { buildBasaltSamplerSummary } from './koboldcppRequestBuilder';
 import { costLogFields } from './llmCallCost';
 import {
     DEFAULT_PROMPT_LOG_CAP,
@@ -157,6 +158,16 @@ OUTPUT PROTOCOL:
             isJson: false,
             maxTokens: resolvedMaxTokens,
             temperature: resolvedTemp,
+            ...(effectiveProvider === 'basalt'
+                ? {
+                      sampler: buildBasaltSamplerSummary({
+                          isWritingAgent: true,
+                          isCreativeArchitecture: false,
+                          isSurgicalOrExtraction: false,
+                          temperature: resolvedTemp
+                      })
+                  }
+                : {}),
             timeoutSeconds:
                 isLocalProvider(effectiveProvider)
                     ? 15 * 60

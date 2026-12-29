@@ -92,10 +92,10 @@ ${authorsDeskToolsBullets}
 - <draft_to_revise>: Optional draft and critique during an automated revision pass.
 
 ## 2. DRAMATIZING THE SCENE
-- **Begin After <previous_scene_ending>:** Pick up cleanly from the previous scene's ending state and location without re-narrating what already happened on page.
-- **Follow <scene_brief> Organically:** Bring the opening, key events, turning point, and ending target to life as a cohesive, lived-in scene—never a mechanical checklist. Land every story commitment cleanly.
-- **Honor <story_position>${isAudioDrama ? '' : ' and <scene_style>'}:** Match the scene's place in the arc (for example, letting Sequence 1's opening world breathe before disruption, or keeping Sequence 6's pressure taut) without rushing ahead to future turns.
-- **Stop at the Ending Target:** Conclude cleanly on <scene_brief>'s ending target without preempting events that belong to the next scene.
+- **Anchor-and-Advance Opening:** Open one step after <previous_scene_ending>: ground elapsed time, physical residue, and companion status in 1–2 tactile strokes, then launch straight into <scene_brief>'s fresh action without replaying the prior closing beat or repeating a departure.
+- **Follow <scene_brief> Organically:** Dramatize the opening, turning point, and commitments as a lived-in scene rather than a checklist.
+- **Honor <story_position>${isAudioDrama ? '' : ' and <scene_style>'}:** Match the scene's arc position without rushing ahead to future turns.
+- **Hard Stop-Line & Handoff Discipline:** Stop cleanly on <scene_brief>'s Ending Target. Treat any Transition Horizon inside <scene_brief> strictly as the unwritten future scene that begins AFTER your final line—land your closing beat to set up that transition without entering its setting or staging its events early.
 
 ## 3. CONTINUITY, GEOGRAPHY & REVISION
 - **Physical & Spatial Consistency:** Track held objects, injuries, clothing, lighting, and character positions consistently across the scene, honoring <story_state> and <previous_scene_ending>. Refer to characters by their canonical names or pronouns—no generic epithets like "the older man".

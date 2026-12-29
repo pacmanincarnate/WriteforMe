@@ -255,7 +255,7 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
         'Establishes a taut, lived-in baseline, then climbs through one crisis after another. Good for fast pace with a grounded opening.',
         [
             [
-                'Crises',
+                'Baseline & Crises',
                 'A taut baseline followed by one crisis after another, each caused by the last.',
                 [
                     [

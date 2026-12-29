@@ -279,7 +279,7 @@ Output Schema:
          C2: THE_CHALLENGER (The New Way / Foil who pulls C1 out of their comfort zone)
          C3: THE_COMFORTER (The Safe Way / Warm ally or soothing presence connected to C1's Safety Habit)
          C4: THE_WARNING (The Extreme / Mirror character reflecting the boundary or unfiltered edge of the dilemma—antagonist in conflict genres, or bold/reckless contrast in allied-group/romance/quiet genres)
-         C5-C6 (Supporting, when warranted): Cast 1–2 Status-Quo Supporting Characters (<role>Supporting</role>) whenever the premise calls for a wider ensemble OR the protagonist's normal life before C2–C4 arrive involves people on-page (family, spouse, coworkers, friends), omitting them only for compact short forms or solitary-isolation premises.
+         C5 & C6 (MANDATORY Secondary Support Characters): Cast TWO grounded secondary supporting characters (<corner_role>SUPPORTING</corner_role>, <role>Supporting</role>) who anchor the protagonist's everyday <status_quo> community, workplace, or family so Sequence 1 plays out through live human dynamics. Omit C5–C6 ONLY for compact short stories or explicitly solitary-isolation premises.
          <role> is ONLY a 1-3 word label (Protagonist, Ensemble Main, Antagonist, Love Interest, Mentor, Foil, Confidant, Supporting, Side, Minor). -->
     <brief>
       <id>C1</id>
@@ -327,9 +327,27 @@ Output Schema:
       <core_flaw>Their blind spot, rigidity, recklessness, or compulsion (calibrated to the premise).</core_flaw>
       <core_desire>Their driving pursuit and how their path intersects or collides with C1.</core_desire>
     </brief>
+    <brief>
+      <id>C5</id>
+      <name>Secondary Support Name 1</name>
+      <corner_role>SUPPORTING</corner_role>
+      <role>Supporting</role>
+      <summary>A grounded everyday figure in C1's <status_quo> world (coworker, neighbor, family member, trader, or peer) whose routines and stakes make the opening world feel alive (2-3 sentences).</summary>
+      <core_flaw>Their everyday blind spot, loyalty, or self-interest.</core_flaw>
+      <core_desire>Their concrete everyday goal or stake in this community.</core_desire>
+    </brief>
+    <brief>
+      <id>C6</id>
+      <name>Secondary Support Name 2</name>
+      <corner_role>SUPPORTING</corner_role>
+      <role>Supporting</role>
+      <summary>A second grounded everyday figure in the <status_quo> world (local rival, boss, friend, informant, or fixture) who brings social friction or texture to Sequence 1 and recurring scenes (2-3 sentences).</summary>
+      <core_flaw>Their practical limitation, bias, or stubborn habit.</core_flaw>
+      <core_desire>What they protect, trade, or push for in their daily life.</core_desire>
+    </brief>
   </character_briefs>
   <relationship_matrix>
-    <!-- Calibrate every dynamic and <trust_level> (1-10) to the real starting bonds in <concept>, including C5-C6 status-quo relationships when cast. -->
+    <!-- Calibrate every dynamic and <trust_level> (1-10) to the real starting bonds in <concept>, including C1's and supporting ties with C5 and C6. -->
     <relationship>
       <source_id>C1</source_id>
       <target_id>C2</target_id>
@@ -364,6 +382,20 @@ Output Schema:
       <dynamic_summary>Premise-true alliance, friendship, or cross-corner friction between Challenger and Warning.</dynamic_summary>
       <hidden_tension>Shared history, competing style, or unspoken stake that fuels subplots.</hidden_tension>
       <trust_level>6</trust_level>
+    </relationship>
+    <relationship>
+      <source_id>C1</source_id>
+      <target_id>C5</target_id>
+      <dynamic_summary>Everyday working, family, or community bond grounding C1's <status_quo> routine.</dynamic_summary>
+      <hidden_tension>Small practical obligation, expectation, or unspoken friction before the main plot hits.</hidden_tension>
+      <trust_level>6</trust_level>
+    </relationship>
+    <relationship>
+      <source_id>C1</source_id>
+      <target_id>C6</target_id>
+      <dynamic_summary>Everyday social friction, trade tie, or neighborhood dynamic that complicates C1's normal life.</dynamic_summary>
+      <hidden_tension>Practical leverage, envy, or conflicting interest in the opening world.</hidden_tension>
+      <trust_level>4</trust_level>
     </relationship>
   </relationship_matrix>
   <tracking_slots><!-- Optional: comma-separated slot keys from <available_tracking_slots> to track for this story (omit to use genre defaults). --></tracking_slots>
@@ -419,43 +451,4 @@ BEGIN DEVELOPING CONCEPTUAL FOUNDATION`;
     return { conceptOutput, primer, indexedUploadedChunks, seriesReturningCast };
 }
 
-/** Focused cast-recovery call when Tier 0.1 omitted `<character_briefs>`. */
-export async function recoverTier01CharacterBriefs(args: {
-    ctx: PipelineRuntimeContext;
-    conceptToUse: string;
-    authorNote?: string;
-    heartOfTheDilemma: string;
-    statusQuo: string;
-    genre: string;
-    toneAtmosphere: string;
-    seriesReturningCast: Array<Record<string, unknown> & { name: string }>;
-}): Promise<string> {
-    const {
-        ctx,
-        conceptToUse,
-        authorNote = '',
-        heartOfTheDilemma,
-        statusQuo,
-        genre,
-        toneAtmosphere,
-        seriesReturningCast
-    } = args;
-    const trimmedAuthorNote = authorNote.trim();
-    const authorNoteBlock = trimmedAuthorNote ? `\n<author_note>\n${trimmedAuthorNote}\n</author_note>` : '';
-    const returningBlock =
-        seriesReturningCast.length > 0
-            ? `\n<returning_cast>\n${seriesReturningCast.map((r) => `- ${r.name}`).join('\n')}\n</returning_cast>`
-            : '';
-    const recoveryPrompt = `<concept>${conceptToUse}</concept>${authorNoteBlock}
-${genre ? `<genre>${genre}</genre>\n` : ''}${toneAtmosphere ? `<tone>${toneAtmosphere}</tone>\n` : ''}${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}${statusQuo ? `<status_quo>${statusQuo}</status_quo>\n` : ''}${returningBlock}
-
-Your previous Conceptual Development response omitted the core ensemble. Output ONLY <response><character_briefs>...</character_briefs><relationship_matrix>...</relationship_matrix></response> with 3–4 named characters (MAIN_CHARACTER C1, THE_CHALLENGER C2, THE_COMFORTER C3, optional THE_WARNING C4) grounded in <concept> and <status_quo>. Every <name> must be a real character name from the story, never a genre label or city name.`;
-
-    return ctx.callAI(
-        recoveryPrompt,
-        PROMPTS.conceptualDevelopment,
-        false,
-        'Conceptual Development (0.1) - Cast Recovery',
-        'dev'
-    );
-}
+export { recoverTier01CharacterBriefs, recoverTier01StatusQuo } from './initStoryConceptRecovery';

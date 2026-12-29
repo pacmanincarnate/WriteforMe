@@ -445,8 +445,8 @@ export function buildKoboldSamplerSettings({
             : isCreativeArchitecture
               ? ['</', '/>', '\n\n', '```']
               : ['\n', ',', ':', '{', '}', '[', ']', '<', '>', '"'],
-        xtc_probability: isWritingAgent && !isAudioDramaMode ? 0.5 : 0.0,
-        xtc_threshold: 0.1,
+        xtc_probability: isWritingAgent && !isAudioDramaMode ? 0.3 : 0.0,
+        xtc_threshold: 0.15,
         adaptive_p: 0.0,
         adaptive_p_decay: 0.9
     };

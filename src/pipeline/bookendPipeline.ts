@@ -277,25 +277,27 @@ export async function planSpine(ctx: PipelineRuntimeContext): Promise<SpineEntry
     try {
         const context = buildBookendsStoryContext(story);
         for (const rawRound of shape.rounds) {
-            const round = rawRound.filter((n) => !lockedSet.has(n));
-            if (round.length === 0) continue;
-            ctx.setLoadingStep(`Sequence ${round.join(', ')}, from the ends inward`);
-            const label = `Bookends Anchors (Sequence ${round.join(', ')})`;
-            const secretsDueBlock = formatSecretsDueForRound(secrets, round, {
-                totalSequences: shape.count,
-                isHeldFn
-            });
-            const roundTargetsXml = formatRoundTargetsXml(round, spine, destination, shape);
-            const basePrompt = `${context}
+            let remaining = rawRound.filter((n) => !lockedSet.has(n));
+            if (remaining.length === 0) continue;
+            ctx.setLoadingStep(`Sequence ${remaining.join(', ')}, from the ends inward`);
+            let correctionBlock = '';
+            const maxAttempts = 2;
+
+            for (let attempt = 1; attempt <= maxAttempts && remaining.length > 0; attempt += 1) {
+                const label = `Bookends Anchors (Sequence ${remaining.join(', ')})`;
+                const secretsDueBlock = formatSecretsDueForRound(secrets, remaining, {
+                    totalSequences: shape.count,
+                    isHeldFn
+                });
+                const roundTargetsXml = formatRoundTargetsXml(remaining, spine, destination, shape);
+                const basePrompt = `${context}
 ${formatDestinationXml(destination)}
 
 ${lockedXml}${formatSpineXml(spine)}
 
-${secretsDueBlock}<anchor_these_sequences>${round.join(', ')}</anchor_these_sequences>
+${secretsDueBlock}<anchor_these_sequences>${remaining.join(', ')}</anchor_these_sequences>
 ${roundTargetsXml ? `\n${roundTargetsXml}\n` : ''}
 ANCHOR ONLY THE SEQUENCES ASKED FOR`;
-            let correctionBlock = '';
-            const entries = await askTwice(async (attempt) => {
                 const prompt = correctionBlock
                     ? `${basePrompt}\n\n${correctionBlock}`
                     : basePrompt;
@@ -307,9 +309,14 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                         attempt === 1 ? label : `${label} (Retry)`,
                         'dev'
                     ),
-                    round
+                    remaining
                 );
-                if (found.length !== round.length) return null;
+                if (found.length === 0) {
+                    correctionBlock = `<spine_integrity_correction>\nNo valid <sequence_anchor> blocks were parsed for Sequence ${remaining.join(', ')}. Return one complete <sequence_anchor> with <number>, <opens>, <closes>, and <stakes> for each requested sequence.\n</spine_integrity_correction>`;
+                    continue;
+                }
+
+                const badSeqNums = new Set<number>();
                 const correctionParts: string[] = [];
                 if (secrets.length > 0) {
                     const audit = auditBookendEntriesAgainstSecrets(found, secrets, castNames, {
@@ -318,13 +325,14 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                     });
                     if (audit.premature.length > 0) {
                         const details = audit.premature
-                            .map((m) =>
-                                m.held
+                            .map((m) => {
+                                badSeqNums.add(m.sequenceNumber);
+                                return m.held
                                     ? `"${m.title}" in Sequence ${m.sequenceNumber} (held for a later book)`
-                                    : `"${m.title}" in Sequence ${m.sequenceNumber} (scheduled for Sequence ${m.plannedSeq})`
-                            )
+                                    : `"${m.title}" in Sequence ${m.sequenceNumber} (scheduled for Sequence ${m.plannedSeq})`;
+                            })
                             .join('; ');
-                        if (attempt === 1) {
+                        if (attempt < maxAttempts) {
                             correctionParts.push(
                                 `<secret_timing_correction>\nYour previous anchors prematurely disclosed unrevealed secret(s): ${details}. Keep those sequences free of the secret truth and revise.\n</secret_timing_correction>`
                             );
@@ -335,8 +343,9 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                 }
                 const integrityViolations = auditBookendSpineIntegrity(found, spine, destination, shape);
                 if (integrityViolations.length > 0) {
+                    integrityViolations.forEach((v) => badSeqNums.add(v.sequenceNumber));
                     const details = integrityViolations.map((v) => v.detail).join(' ');
-                    if (attempt === 1) {
+                    if (attempt < maxAttempts) {
                         correctionParts.push(
                             `<spine_integrity_correction>\nYour previous anchors violated sequence progression: ${details} Revise every flagged sequence so each opens cleanly after its predecessor and closes distinctly before its successor.\n</spine_integrity_correction>`
                         );
@@ -344,17 +353,33 @@ ANCHOR ONLY THE SEQUENCES ASKED FOR`;
                         console.warn(`[Bookends] Spine integrity violation persisted after retry: ${details}`);
                     }
                 }
-                if (attempt === 1 && correctionParts.length > 0) {
-                    correctionBlock = correctionParts.join('\n\n');
-                    return null;
+
+                // Salvage every clean entry immediately so partial rounds never lose valid anchors.
+                const cleanEntries =
+                    attempt < maxAttempts
+                        ? found.filter((e) => !badSeqNums.has(e.number))
+                        : found;
+                for (const entry of cleanEntries) {
+                    if (!spine.some((s) => s.number === entry.number)) {
+                        spine.push(entry);
+                    }
                 }
-                return found;
-            });
-            if (!entries) {
-                console.warn(`[Bookends] No usable anchors for sequence ${round.join(', ')}; stopping the spine there.`);
-                break;
+                const anchoredNow = new Set(spine.map((e) => e.number));
+                remaining = remaining.filter((n) => !anchoredNow.has(n));
+                if (remaining.length > 0 && attempt < maxAttempts) {
+                    if (correctionParts.length === 0) {
+                        correctionParts.push(
+                            `<spine_integrity_correction>\nSequence ${remaining.join(', ')} was missing from your previous reply. Return one complete <sequence_anchor> for Sequence ${remaining.join(', ')}.\n</spine_integrity_correction>`
+                        );
+                    }
+                    correctionBlock = correctionParts.join('\n\n');
+                }
             }
-            spine.push(...entries);
+            if (remaining.length > 0) {
+                console.warn(
+                    `[Bookends] Could not anchor sequence ${remaining.join(', ')}; continuing with remaining rounds.`
+                );
+            }
         }
     } catch (e) {
         if (isModelStop(e)) throw e;

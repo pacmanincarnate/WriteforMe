@@ -38,6 +38,7 @@ export interface ScanTextForSlopOptions {
     isAudioDrama?: boolean;
     hardOnly?: boolean;
     story?: Partial<Story> | null;
+    scene?: Record<string, unknown> | null;
     grandfatherCast?: boolean;
 }
 
@@ -48,7 +49,10 @@ export function scanTextForSlop(text: string, options?: ScanTextForSlopOptions):
     const effData = buildEffectiveSlopData(slopConfig, opts.customBannedPhrases);
     const isAudioDrama = Boolean(opts.isAudioDrama);
     const hardOnly = Boolean(opts.hardOnly);
-    const grandfather = buildStoryGrandfatherSet(opts.story, { includeCast: opts.grandfatherCast !== false });
+    const grandfather = buildStoryGrandfatherSet(opts.story, {
+        includeCast: opts.grandfatherCast !== false,
+        scene: opts.scene
+    });
 
     const wordsAll = rawText.match(/[A-Za-z'’]+/g) || [];
     const wordCount = wordsAll.length;
@@ -282,6 +286,9 @@ export function formatSlopAuditForPrompt(
 
     function pushLine(tag: string, hit: SlopHit) {
         if (lines.length >= maxItems) return;
+        // Curly quotes are straightened deterministically in code and must never crowd out
+        // real prose findings or trigger LLM search/replace rewrites.
+        if (hit.categoryId === 'smart_quotes') return;
         const key = `${tag}::${hit.categoryId}::${hit.match.toLowerCase()}::${hit.line}`;
         if (seen.has(key)) return;
         seen.add(key);

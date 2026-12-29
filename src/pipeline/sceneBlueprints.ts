@@ -11,6 +11,7 @@ import { NARRATIVE_MODES, type NarrativeModeDefinition } from '@/config';
 import {
     actForSequence,
     activeBookSecrets,
+    auditScenePlanCoherence,
     ensureCharacter,
     formOf,
     formSequenceCount,
@@ -207,16 +208,25 @@ ${scenePlannerFormat(formatArgs)}`,
                     allNarrativeModes
                 })
             }),
-            gateFn:
-                currentSeqNum === formSequenceCount(form)
-                    ? (genOutput) =>
-                          auditTextAgainstContract(
-                              ctx,
-                              liveStoryFn() as PipelineStory,
-                              genOutput,
-                              'plan'
-                          )
-                    : undefined,
+            gateFn: async (genOutput, parsedData) => {
+                const liveNow = liveStoryFn() as PipelineStory;
+                const errors = auditScenePlanCoherence(
+                    (parsedData?.scenes || []) as Array<Record<string, unknown>>,
+                    liveNow,
+                    currentSeqNum,
+                    form
+                );
+                if (currentSeqNum === formSequenceCount(form)) {
+                    const contractErrors = await auditTextAgainstContract(
+                        ctx,
+                        liveNow,
+                        genOutput,
+                        'plan'
+                    );
+                    errors.push(...contractErrors);
+                }
+                return errors;
+            },
             spawningContext: `Sequence ${currentSeqNum} Scene Blueprints`,
             parentTierFailFn: async (reasons) => {
                 ctx.setFeedbackLedger((prev) => ({

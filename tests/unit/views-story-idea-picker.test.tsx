@@ -80,7 +80,8 @@ describe('StoryIdeaPicker', () => {
         expect(pick.concept.length).toBeGreaterThan(20);
         expect(pick.concept).not.toMatch(/sensory & lush/i);
         expect(pick.authorNote).toMatch(/Authorial Voice: Voice inspired by .+, edged with .+\./);
-        expect(pick.authorNote).toContain('Narrative Lens:');
+        expect(pick.authorNote).not.toContain('Tone & Mood:');
+        expect(pick.authorNote).not.toContain('Narrative Lens:');
         expect(pick.styleSeed?.pov).toMatch(/^(First Person|Third Person, (Close|Omniscient))$/);
         expect(pick.styleSeed?.tense).toMatch(/^(Past|Present) Tense$/);
         expect(pick.styleSeed?.authorial_triangulation?.length).toBeGreaterThan(3);
