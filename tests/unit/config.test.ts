@@ -155,10 +155,17 @@ describe('Config Banks & Audio Settings Migration', () => {
             expect(NARRATIVE_MODES[boundaryId].boundaryNote).toBeTruthy();
         }
 
-        expect(Object.keys(STRUCTURAL_MODALITIES)).toHaveLength(11);
+        expect(Object.keys(STRUCTURAL_MODALITIES)).toHaveLength(16);
+        expect(STRUCTURAL_MODALITIES.PLAYFUL_ESCALATION.category).toBe('Interpersonal Dynamics');
+        expect(STRUCTURAL_MODALITIES.WARM_RAPPORT.category).toBe('Interpersonal Dynamics');
+        expect(STRUCTURAL_MODALITIES.SHARED_CRAFT_AND_CURIOSITY.category).toBe('Internal Mechanics');
+        expect(STRUCTURAL_MODALITIES.HOPEFUL_MOMENTUM.category).toBe('Internal Mechanics');
+        expect(STRUCTURAL_MODALITIES.QUIET_DOMESTICITY.category).toBe('Environmental Mechanics');
         expect(inferNarrativeModeForScene({ goal: 'Interrogate the suspect in verbal sparring' })).toBe('VERBAL_SPARRING');
         expect(inferNarrativeModeForScene({ title: 'Quiet morning' })).toBe('REFLECTION');
         expect(inferNarrativeModeForScene({ title: 'Breakfast at the diner' })).toBe('BASELINE_NEUTRAL');
+        expect(inferNarrativeModeForScene({ title: 'Evening shadows at the tea shop', scene_events: 'Sharing a meal during a calm breather of domestic normalcy.' })).toBe('QUIET_SLICE_OF_LIFE');
+        expect(inferNarrativeModeForScene({ scene_events: 'Playful banter and absurd comedy while hiding a surprise cake.' })).toBe('LIGHTHEARTED');
         expect(inferNarrativeModeForScene({ scene_events: 'Over the next few weeks, a time skip montage of training.' })).toBe('MONTAGE_SUMMARY');
         expect(inferNarrativeModeForScene({ scene_events: 'Sharing a meal during a calm breather of domestic normalcy.' })).toBe('QUIET_SLICE_OF_LIFE');
         expect(inferNarrativeModeForScene({ goal: 'Maintain a fragile cover and bluff past the checkpoint.' })).toBe('COVER_AND_BLUFF');
