@@ -14,7 +14,7 @@ import {
 import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
 import { compareSceneCoordinates, formatSceneCoord, parseSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
-import type { UnifiedStoryMemory } from '@/types/memory';
+import type { TimeOfDay, UnifiedStoryMemory } from '@/types/memory';
 import { rebuildAttachedToHeads } from './custodyStore';
 import { rebuildActiveHeads } from './stateStore';
 
@@ -26,20 +26,36 @@ export interface RollbackableStory extends ContinuityStoryState {
 function recomputeWorldClock(memory: UnifiedStoryMemory, storyState: ContinuityStoryState): void {
     let bestCoord = '0.0';
     let bestDay = 0;
+    let bestWeekday: number | undefined;
+    let bestTimeOfDay: TimeOfDay | undefined;
 
     for (const handoff of memory.scene_handoffs) {
         if (compareSceneCoordinates(handoff.coord, bestCoord, storyState) >= 0) {
             bestCoord = handoff.coord;
             bestDay = handoff.story_day;
+            bestWeekday =
+                typeof handoff.weekday === 'number' && handoff.weekday >= 0 && handoff.weekday <= 6
+                    ? handoff.weekday
+                    : undefined;
+            bestTimeOfDay = handoff.time_of_day ?? undefined;
         }
     }
     for (const slot of memory.state_slots) {
         if (compareSceneCoordinates(slot.created_coord, bestCoord, storyState) > 0) {
             bestCoord = slot.created_coord;
-            bestDay = Math.max(bestDay, slot.valid_from_day);
+            if (slot.valid_from_day > bestDay) {
+                bestDay = slot.valid_from_day;
+                bestWeekday = undefined;
+                bestTimeOfDay = undefined;
+            }
         }
     }
-    memory.world_clock = { story_day: bestDay, last_coord: bestCoord };
+    memory.world_clock = {
+        story_day: bestDay,
+        last_coord: bestCoord,
+        ...(bestWeekday !== undefined ? { weekday: bestWeekday } : {}),
+        ...(bestTimeOfDay !== undefined ? { time_of_day: bestTimeOfDay } : {})
+    };
 }
 
 function revertAliasRecords(

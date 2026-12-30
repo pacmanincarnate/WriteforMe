@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { createEmptyUnifiedMemory, rollbackMemoryForSequence } from '@/domain/memory';
 import { parseTimeOfDay, validateTransitionClock } from '@/domain/memory/clockParser';
 import { auditScenePlanCoherence } from '@/domain/story/outlineCoherenceAudits';
 import { validateSceneStructuralOutput } from '@/domain/validation/sceneStructuralValidator';
+import { tryParseJsonWithSanitize } from '@/pipeline/postSceneVerify';
 import type { CastMember } from '@/types';
 
 const CAST: CastMember[] = [
@@ -227,5 +229,54 @@ describe('Gap 4 — World clock 24-hour parsing and opening clock seeding', () =
         expect(nextDaySeeded.effectiveStoryDay).toBe(1);
         expect(nextDaySeeded.effectiveWeekday).toBe(3);
         expect(nextDaySeeded.effectiveTimeOfDay).toBe('morning');
+    });
+
+    it('preserves world_clock weekday and time_of_day across sequence rollback', () => {
+        const memory = createEmptyUnifiedMemory();
+        memory.scene_handoffs.push(
+            { coord: '1.3', story_day: 0, weekday: 2, time_of_day: 'evening', bullets: ['Ducts'] },
+            { coord: '1.5', story_day: 0, weekday: 2, time_of_day: 'night', bullets: ['Bridge'] },
+            { coord: '2.1', story_day: 0, weekday: 2, time_of_day: 'night', bullets: ['Sweep'] }
+        );
+        memory.world_clock = { story_day: 0, last_coord: '2.1', weekday: 2, time_of_day: 'night' };
+        const story = { memory };
+
+        rollbackMemoryForSequence(story, 2);
+
+        expect(memory.world_clock).toEqual({
+            story_day: 0,
+            last_coord: '1.5',
+            weekday: 2,
+            time_of_day: 'night'
+        });
+    });
+});
+
+describe('Archivist JSON sanitizer — comment, markdown, and dropped-quote recovery', () => {
+    it('strips JS block/line comments, stray markdown asterisks, and repairs missing opening key quotes while preserving URLs in strings', () => {
+        const malformed = `{
+  "scene_synopsis": "Hector checks https://archive.local/log // keeps slash inside string",
+  "relationship_updates": [
+    {
+      "trust_level": 3,
+tersed_tension": "Earnestness feels heavy."
+    }
+**],
+  "epistemic_transitions": [
+    {
+      "proposition_id": "prop_1"
+    }
+    /* Note: prop_core_lie_char_c1 is not acquired here. */
+  ] // trailing line comment
+}`;
+        const parsed = tryParseJsonWithSanitize<Record<string, unknown>>(malformed);
+        expect(parsed).not.toBeNull();
+        expect(parsed?.scene_synopsis).toBe(
+            'Hector checks https://archive.local/log // keeps slash inside string'
+        );
+        expect(
+            (parsed?.relationship_updates as Array<Record<string, unknown>>)?.[0]?.tersed_tension
+        ).toBe('Earnestness feels heavy.');
+        expect(Array.isArray(parsed?.epistemic_transitions)).toBe(true);
     });
 });

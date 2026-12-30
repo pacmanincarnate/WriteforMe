@@ -158,7 +158,7 @@ export async function runPostSceneMemoryUpdate(
         const clockFallbackText = [
             asString(scene.atmospheric_overview),
             asString(scene.entrance_conditions),
-            finalProseText.slice(0, 600)
+            finalProseText.slice(0, 2400)
         ]
             .filter(Boolean)
             .join(' ');
