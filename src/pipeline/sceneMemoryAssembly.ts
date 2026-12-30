@@ -113,6 +113,12 @@ export async function assembleSceneMemoryContext(args: {
         transition,
         scene.timeline_mode
     );
+    const clockFallbackText = [
+        asString(scene.atmospheric_overview),
+        asString(scene.entrance_conditions)
+    ]
+        .filter(Boolean)
+        .join(' ');
     const clockCheck = validateTransitionClock({
         prevClock: {
             ...(memory.world_clock || { story_day: 0, last_coord: '0.0' }),
@@ -121,6 +127,7 @@ export async function assembleSceneMemoryContext(args: {
         nextDay: computedStoryDay,
         transitionText: rawTransitionText,
         settingText: asString(scene.setting || scene.location),
+        fallbackText: clockFallbackText,
         timelineMode
     });
     const effectiveStoryDay = clockCheck.effectiveStoryDay;

@@ -155,11 +155,19 @@ export async function runPostSceneMemoryUpdate(
             transition,
             scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
         );
+        const clockFallbackText = [
+            asString(scene.atmospheric_overview),
+            asString(scene.entrance_conditions),
+            finalProseText.slice(0, 600)
+        ]
+            .filter(Boolean)
+            .join(' ');
         const clockCheck = validateTransitionClock({
             prevClock: { ...workingMemory.world_clock, story_day: baseStoryDay },
             nextDay: computedStoryDay,
             transitionText,
             settingText: asString(scene.setting || scene.location),
+            fallbackText: clockFallbackText,
             timelineMode
         });
         const effectiveStoryDay = clockCheck.effectiveStoryDay;

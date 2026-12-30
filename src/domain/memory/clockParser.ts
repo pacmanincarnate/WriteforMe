@@ -215,12 +215,43 @@ export function parseWeekday(text: string | null | undefined): number | null {
     return idx !== -1 ? idx : null;
 }
 
-/** Extracts the best explicit time-of-day cue, preferring explicit clock times (e.g. `"twelve thirty a.m."`) over trailing adjectives (`"cold night"`) and ignoring backward prop references like `"from noon"`. */
+const CLOCK_12H_RX = /\b(1[0-2]|[1-9])(?::([0-5]\d))?\s*(a\.m\.|p\.m\.|am\b|pm\b)/gi;
+const CLOCK_24H_RX = /\b(0\d|1[3-9]|2[0-3]):([0-5]\d)(?:\s*(?:hours?|hrs?))?\b(?!\s*(?:a\.m\.|p\.m\.|am\b|pm\b))/gi;
+
+function hourToTimeOfDay(hour24: number): TimeOfDay {
+    if (hour24 <= 3) return 'midnight';
+    if (hour24 <= 5) return 'dawn';
+    if (hour24 <= 11) return 'morning';
+    if (hour24 <= 13) return 'midday';
+    if (hour24 <= 16) return 'afternoon';
+    if (hour24 <= 18) return 'evening';
+    return 'night';
+}
+
+/** Extracts the best explicit time-of-day cue, preferring explicit clock times (12-hour or 24-hour, e.g. `"twelve thirty a.m."` or `"04:00"`) over trailing adjectives (`"cold night"`) and ignoring backward prop references like `"from noon"`. */
 export function parseTimeOfDay(text: string | null | undefined): TimeOfDay | null {
     const clean = String(text ?? '').replace(BACKWARD_TIME_REF_RX, ' ').trim();
     if (!clean) return null;
     let bestClock: { tod: TimeOfDay; endIdx: number } | null = null;
     let bestWord: { tod: TimeOfDay; endIdx: number } | null = null;
+
+    for (const m of clean.matchAll(CLOCK_12H_RX)) {
+        const rawHour = parseInt(m[1], 10);
+        const isPm = m[3].toLowerCase().startsWith('p');
+        const hour24 = isPm ? (rawHour === 12 ? 12 : rawHour + 12) : rawHour === 12 ? 0 : rawHour;
+        const endIdx = (m.index ?? 0) + m[0].length;
+        if (!bestClock || endIdx >= bestClock.endIdx) {
+            bestClock = { tod: hourToTimeOfDay(hour24), endIdx };
+        }
+    }
+    for (const m of clean.matchAll(CLOCK_24H_RX)) {
+        const hour24 = parseInt(m[1], 10);
+        const endIdx = (m.index ?? 0) + m[0].length;
+        if (!bestClock || endIdx >= bestClock.endIdx) {
+            bestClock = { tod: hourToTimeOfDay(hour24), endIdx };
+        }
+    }
+
     for (const { tod, rx, isClockTime } of TIME_OF_DAY_PATTERNS) {
         const globalRx = new RegExp(rx.source, 'gi');
         let match: RegExpExecArray | null;
@@ -306,9 +337,11 @@ export function validateTransitionClock(args: {
     nextDay: number;
     transitionText: string;
     settingText?: string;
+    /** Secondary staging/prose text used strictly to seed an unset clock (`prevTod === null` or fresh day) without overriding explicit cues. */
+    fallbackText?: string;
     timelineMode: TimelineMode;
 }): ClockValidationResult {
-    const { prevClock, nextDay, transitionText, settingText = '', timelineMode } = args;
+    const { prevClock, nextDay, transitionText, settingText = '', fallbackText = '', timelineMode } = args;
     const prevDay = Number.isFinite(prevClock?.story_day) ? Number(prevClock!.story_day) : 0;
     const prevWeekday =
         typeof prevClock?.weekday === 'number' && prevClock.weekday >= 0 && prevClock.weekday <= 6
@@ -316,9 +349,13 @@ export function validateTransitionClock(args: {
             : null;
     const prevTod = prevClock?.time_of_day ?? null;
 
-    const explicitWeekday = parseWeekday(transitionText) ?? parseWeekday(settingText);
+    const explicitWeekday =
+        parseWeekday(transitionText) ??
+        parseWeekday(settingText) ??
+        (prevWeekday === null && fallbackText ? parseWeekday(fallbackText) : null);
     const transTod = parseTimeOfDay(transitionText);
-    const explicitTod = transTod ?? parseTimeOfDay(settingText);
+    const settingTod = parseTimeOfDay(settingText);
+    const explicitTod = transTod ?? settingTod;
     let effectiveStoryDay = nextDay;
     let dayDelta = effectiveStoryDay - prevDay;
 
@@ -355,7 +392,11 @@ export function validateTransitionClock(args: {
             ? (prevWeekday + dayDelta) % 7
             : null;
     const effectiveWeekday = explicitWeekday ?? derivedWeekday ?? prevWeekday;
-    const rawEffectiveTod = explicitTod ?? (dayDelta === 0 ? prevTod : null);
+    const seededFallbackTod =
+        !explicitTod && (prevTod === null || dayDelta > 0) && fallbackText
+            ? parseTimeOfDay(fallbackText)
+            : null;
+    const rawEffectiveTod = explicitTod ?? seededFallbackTod ?? (dayDelta === 0 ? prevTod : null);
     // Avoid regressing time_of_day on same-day scenes when only descriptive setting prose names an earlier time
     // (e.g. `midnight -> night` or `night -> evening`).
     const effectiveTimeOfDay =
