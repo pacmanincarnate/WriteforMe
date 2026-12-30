@@ -163,16 +163,57 @@ export function validateWritingAgentOutput(
                 const integrity = sanitizeAndAuditProseIntegrity(prose);
                 if (
                     integrity.removedConsecutiveDuplicates > 0 ||
+                    integrity.removedDuplicateBlocks > 0 ||
                     integrity.nonConsecutiveDuplicateParagraphs > 0
                 ) {
                     errors.push(
-                        `Writing Agent: Detected ${integrity.removedConsecutiveDuplicates + integrity.nonConsecutiveDuplicateParagraphs} verbatim duplicate paragraph(s); remove repeated prose blocks.`
+                        `Writing Agent: Detected ${integrity.removedConsecutiveDuplicates + integrity.removedDuplicateBlocks + integrity.nonConsecutiveDuplicateParagraphs} verbatim duplicate paragraph(s)/block(s); remove repeated prose blocks.`
+                    );
+                }
+                if (integrity.truncatedParagraphs > 0) {
+                    errors.push(
+                        `Writing Agent: Detected ${integrity.truncatedParagraphs} truncated paragraph(s) ending mid-contraction (e.g., "doesn'"); complete or repair the cut-off sentence.`
                     );
                 }
                 if (integrity.abortedSentenceRestarts > 0) {
                     warnings.push(
                         `Writing Agent: Detected ${integrity.abortedSentenceRestarts} aborted sentence restart(s) (repeated line after an interrupted dash); clean up the false start.`
                     );
+                }
+
+                // Deterministic POV-lock guard: catch full or sustained First/Third person flips in non-quoted narrative.
+                const lockedPov = String(
+                    (context?.story as { style?: { pov?: string } } | undefined)?.style?.pov || ''
+                ).trim();
+                if (lockedPov) {
+                    const narrativeOnly = proseWithoutDialogue.replace(/\*[^*\n]{2,200}\*/g, ' ');
+                    const narrativeWords = narrativeOnly.trim().split(/\s+/).filter(Boolean).length;
+                    const firstPersonHits =
+                        (narrativeOnly.match(/\b(?:I|I['’](?:m|ve|ll|d))\b/g) || []).length +
+                        (narrativeOnly.match(/\b(?:me|my|mine|myself|we|we['’](?:re|ve|ll|d)|us|our|ours|ourselves)\b/gi) || []).length;
+                    const thirdPersonHits =
+                        (narrativeOnly.match(/\b(?:he|him|his|himself|she|her|hers|herself|they|them|their|theirs)\b/gi) || []).length;
+                    const expectsThird = /\bthird\b/i.test(lockedPov) && !/\bfirst\b/i.test(lockedPov);
+                    const expectsFirst = /\bfirst\b/i.test(lockedPov) && !/\bthird\b/i.test(lockedPov);
+                    if (
+                        expectsThird &&
+                        narrativeWords >= 100 &&
+                        firstPersonHits >= 6 &&
+                        firstPersonHits / Math.max(1, firstPersonHits + thirdPersonHits) >= 0.25
+                    ) {
+                        errors.push(
+                            `Writing Agent: POV violation — story is locked to ${lockedPov}, but non-dialogue narration slipped into First Person (${firstPersonHits} first-person pronoun hits). Rewrite narrative strictly in Third Person.`
+                        );
+                    } else if (
+                        expectsFirst &&
+                        narrativeWords >= 100 &&
+                        firstPersonHits === 0 &&
+                        thirdPersonHits >= 12
+                    ) {
+                        errors.push(
+                            `Writing Agent: POV violation — story is locked to ${lockedPov}, but non-dialogue narration slipped into Third Person (0 first-person pronouns vs. ${thirdPersonHits} third-person pronouns). Rewrite narrative in First Person.`
+                        );
+                    }
                 }
             }
 
