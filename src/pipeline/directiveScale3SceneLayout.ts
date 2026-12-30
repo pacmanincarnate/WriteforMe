@@ -23,13 +23,10 @@ export async function runScale3SceneLayoutAction(
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         seqIdx,
         sceneIdx,
         sceneKey,
         details,
-        logMessage,
         rekeyResultScenes
     } = params;
     let story: PipelineStory = params.currentStory;
@@ -109,7 +106,6 @@ export async function runScale3SceneLayoutAction(
             character_voice_directives: asString(details.character_voice_directives),
             epistemic_friction_level:
                 asString(details.epistemic_friction_level) || 'MODERATE',
-            activation_contexts: asString(details.activation_contexts),
             entrance_conditions: asString(details.entrance_conditions),
             exit_conditions: asString(details.exit_conditions),
             scene_type:
@@ -165,16 +161,11 @@ export async function runScale3SceneLayoutAction(
         });
         resultMessage = `Added Scene ${sequenceNum}.${insertIdx + 1} ("${asString(newScene.title)}").`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'DELETE_SCENE') {
         const scenesMap = asRecord(story.scenes);
         const seqScenes = [...asArray<Record<string, unknown>>(scenesMap[sceneKey])];
 
         if (seqScenes[sceneIdx]) {
-            const deletedSceneTitle = asString(seqScenes[sceneIdx].title);
             const nextBeats = { ...asRecord(story.beats) };
             const nextProse = { ...asRecord(story.prose) };
             const numScenes = seqScenes.length;
@@ -221,13 +212,9 @@ export async function runScale3SceneLayoutAction(
                         : key;
             });
             ctx.setStory(story);
-            logMessage(
-                `[Action ${actionNum}/${totalActions}] Success: Deleted Scene "${deletedSceneTitle}" at index ${sceneIdx}.`,
-                'success'
-            );
         } else {
             throw new Error(
-                `Scene at index ${sceneIdx} in Sequence ${seqIdx + 1} not found.`
+                `Scene ${seqIdx + 1}.${sceneIdx + 1} is not in the outline`
             );
         }
     } else if (action.action_type === 'MOVE_SCENE') {
@@ -247,14 +234,14 @@ export async function runScale3SceneLayoutAction(
             ) ||
             !/^\d+$/.test(String(details.to_idx ?? ''))
         ) {
-            throw new Error('MOVE_SCENE only supports moves within a sequence');
+            throw new Error('A scene can only move within its own sequence');
         }
         const toIdx = Number(details.to_idx);
         const scenesMap = asRecord(story.scenes);
         const seqScenes = asArray<Record<string, unknown>>(scenesMap[sceneKey]);
         if (!seqScenes[sceneIdx] || toIdx >= seqScenes.length) {
             throw new Error(
-                'MOVE_SCENE source and destination must be existing scenes in the sequence.'
+                'That place is not in the sequence'
             );
         }
         const order = seqScenes.map((_, idx) => idx);
@@ -294,10 +281,6 @@ export async function runScale3SceneLayoutAction(
         });
         resultMessage = `Moved Scene ${sceneIdx + 1} to position ${toIdx + 1} in Sequence ${seqIdx + 1}.`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else {
         return { handled: false, story };
     }

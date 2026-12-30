@@ -4,7 +4,7 @@
  * resolves each line from its chunk_audio/error messages with sanitization fallback.
  */
 
-import { mapCharacterToKokoroVoice } from '@/domain/audio';
+import { kokoroVoiceOf, type AudioStoryLike } from '@/domain/audio';
 import { sanitizeAudioBlob } from './codec';
 import type { TtsChunkInput } from './synthesizerTypes';
 interface KokoroWindowHooks {
@@ -21,7 +21,7 @@ const getKokoroHooks = (): KokoroWindowHooks | undefined =>
 interface KokoroBackendParams {
     chunk: TtsChunkInput;
     kokoroWorkerRef: { current: Worker | null } | null;
-    voiceDescription: string;
+    story: AudioStoryLike | null | undefined;
     speakerLabel: string;
     spokenTextOnly: string;
     spokenWordCount: number;
@@ -31,16 +31,13 @@ interface KokoroBackendParams {
 export async function synthesizeViaKokoroBackend({
     chunk,
     kokoroWorkerRef,
-    voiceDescription,
+    story,
     speakerLabel,
     spokenTextOnly,
     spokenWordCount,
     signal
 }: KokoroBackendParams): Promise<string> {
-    const mappedVoice = mapCharacterToKokoroVoice(
-        voiceDescription,
-        chunk.speaker || speakerLabel
-    );
+    const mappedVoice = kokoroVoiceOf(chunk.speaker || speakerLabel, story);
     const hooks = getKokoroHooks();
     if (!kokoroWorkerRef || !kokoroWorkerRef.current) {
         if (hooks?._ellipsisGetOrCreateTtsWorker) {

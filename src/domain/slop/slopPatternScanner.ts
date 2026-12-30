@@ -15,6 +15,7 @@ import {
     ASSISTANT_NARRATION_ONLY_ITEMS,
     DEFAULT_SLOP_CONFIG,
     NO_DERIVATIVE_NAME_CATS,
+    PERSON_NAME_CATS,
     PREFIX_DERIVATIVE_NAME_CATS
 } from './slopDefaultConfig';
 import { buildEffectiveSlopData, buildStoryGrandfatherSet } from './config';
@@ -24,6 +25,7 @@ import {
     extractTrailingSentenceSpan,
     findBoundaryMatches,
     isAtSentenceStart,
+    isPlaceOrThing,
     lineOfPos,
     snippetAt
 } from './slopTextSpans';
@@ -36,6 +38,7 @@ export interface ScanTextForSlopOptions {
     isAudioDrama?: boolean;
     hardOnly?: boolean;
     story?: Partial<Story> | null;
+    scene?: Record<string, unknown> | null;
     grandfatherCast?: boolean;
 }
 
@@ -46,7 +49,10 @@ export function scanTextForSlop(text: string, options?: ScanTextForSlopOptions):
     const effData = buildEffectiveSlopData(slopConfig, opts.customBannedPhrases);
     const isAudioDrama = Boolean(opts.isAudioDrama);
     const hardOnly = Boolean(opts.hardOnly);
-    const grandfather = buildStoryGrandfatherSet(opts.story, { includeCast: opts.grandfatherCast !== false });
+    const grandfather = buildStoryGrandfatherSet(opts.story, {
+        includeCast: opts.grandfatherCast !== false,
+        scene: opts.scene
+    });
 
     const wordsAll = rawText.match(/[A-Za-z'’]+/g) || [];
     const wordCount = wordsAll.length;
@@ -109,6 +115,7 @@ export function scanTextForSlop(text: string, options?: ScanTextForSlopOptions):
                 if (cat.id === 'names_word' && isAtSentenceStart(rawText, f.start)) continue;
                 if (cat.match === 'name' && AMBIGUOUS_SENTENCE_START_NAMES.has(item) && isAtSentenceStart(rawText, f.start)) continue;
                 if (NO_DERIVATIVE_NAME_CATS.has(cat.id) && f.match.length > item.length) continue;
+                if (PERSON_NAME_CATS.has(cat.id) && AMBIGUOUS_SENTENCE_START_NAMES.has(item) && isPlaceOrThing(rawText, f.start, f.end)) continue;
 
                 const inTrailing = f.start >= trailingSpan.start && f.start < trailingSpan.end;
                 const isCloser = (cat.id === 'scene_closers' && inTrailing);
@@ -142,7 +149,7 @@ export function scanTextForSlop(text: string, options?: ScanTextForSlopOptions):
             closerHits.push(makeHit(
                 'high_closer',
                 'scene_closers',
-                'Scene-closing tells',
+                'Stock scene endings',
                 mc[0],
                 absStart,
                 absEnd,
@@ -279,6 +286,9 @@ export function formatSlopAuditForPrompt(
 
     function pushLine(tag: string, hit: SlopHit) {
         if (lines.length >= maxItems) return;
+        // Curly quotes are straightened deterministically in code and must never crowd out
+        // real prose findings or trigger LLM search/replace rewrites.
+        if (hit.categoryId === 'smart_quotes') return;
         const key = `${tag}::${hit.categoryId}::${hit.match.toLowerCase()}::${hit.line}`;
         if (seen.has(key)) return;
         seen.add(key);

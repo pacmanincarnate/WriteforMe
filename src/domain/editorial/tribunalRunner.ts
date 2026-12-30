@@ -6,6 +6,7 @@
 import { PROMPTS } from '@/prompts';
 import { extractTag } from '@/utils';
 import { normalizeIntentionalOverrides } from '@/domain/story';
+import { isExemptFromEdits } from './novelIgnore';
 import { escapeHarnessXml } from './xmlNormalization';
 import type { AestheticConstitution, AuthorVoiceDNA, EditorialCallAIFn, FullManuscriptTelemetryReport } from './nlpTelemetryTypes';
 import type { NarrativeStateGraph } from './stateGraphCompiler';
@@ -31,18 +32,12 @@ export async function conveneAdversarialTribunal(
     void _nsg;
     const tribunalCases: TribunalCase[] = [];
     const verifiedTickets: EditorialTicket[] = [];
-    const overrides = normalizeIntentionalOverrides(constitution?.intentionalOverrides) as Array<{
-        scope?: string;
-        rule_type?: string;
-    }>;
+    const rules = normalizeIntentionalOverrides(constitution?.intentionalOverrides);
 
     for (let i = 0; i < dossiers.length; i++) {
         const dos = dossiers[i];
-        const isIgnored = overrides.some(
-            (ov) =>
-                (ov.scope === 'GLOBAL' || ov.scope === dos.sceneId || ov.scope === dos.startAnchor) &&
-                (ov.rule_type === 'ALL' || dos.category.includes(String(ov.rule_type || '')))
-        );
+        const isIgnored = isExemptFromEdits(dos, rules);
+        let isArgued = false;
 
         let E =
             dos.citedEvidence && dos.citedEvidence.length > 0 && dos.citedEvidence[0].verbatimQuote
@@ -86,6 +81,8 @@ export async function conveneAdversarialTribunal(
                 if (dArg) defenseArg = dArg.trim();
                 if (jRat) judicialRationale = jRat.trim();
 
+                isArgued = Boolean(pArg || dArg || jRat);
+
                 const rubric = parseTribunalRubric(tribRaw);
                 if (rubric) ({ E, I, D, C, R } = rubric);
                 judgeVerdict = (tribRaw.match(
@@ -124,6 +121,7 @@ export async function conveneAdversarialTribunal(
             dossierId: dos.id,
             wave: dos.proposedWave,
             category: dos.category,
+            summary: dos.summary,
             sceneId: dos.sceneId,
             displayCoord: dos.displayCoord,
             startAnchor: dos.startAnchor,
@@ -146,6 +144,8 @@ export async function conveneAdversarialTribunal(
             rubricScores: { E, I, D, C, R },
             priorityScore,
             verdict,
+            isArgued,
+            isExempt: isIgnored,
             ticket
         });
 

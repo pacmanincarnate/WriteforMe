@@ -1,12 +1,12 @@
 /**
  * @module hooks/useShellModals
- * State and openers for three app-level dialogs: the generic text edit dialog, the escalation
- * intervention dialog and the failed-beat critique dialog. Extracted from the legacy shell in
- * Phase 7.
+ * State and openers for three app-level dialogs: the generic text edit dialog, the question about
+ * a step that did not pass its checks, and what the reviewer objects to in a kept scene.
  */
 
 import { useCallback, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import type { InterventionModalPayload } from '@/pipeline/context';
 
 type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 type Setter<T> = Dispatch<SetStateAction<T>>;
@@ -18,22 +18,12 @@ export interface EditModalState {
     onConfirm: ((newValue: string) => void) | null;
 }
 
-export interface InterventionModalState {
-    isOpen: boolean;
-    tierName: string;
-    deviationReasons: unknown[];
-    rawOutput: string;
-    /** Called with the user's choice, for example 'abort'. */
-    onResolve: ((choice: string, payload?: unknown) => void) | null;
-}
-
 export interface CritiqueModalState {
     isOpen: boolean;
-    beatNumber: number | string | null;
     critique: string;
 }
 
-export const NO_CRITIQUE_TEXT = 'No critique available.';
+export const NO_CRITIQUE_TEXT = 'No reason was given.';
 
 export interface UseShellModalsParams {
     showToast: (message: string, variant?: ToastVariant) => void;
@@ -42,13 +32,13 @@ export interface UseShellModalsParams {
 export interface UseShellModalsResult {
     editingState: EditModalState;
     setEditingState: Setter<EditModalState>;
-    interventionState: InterventionModalState;
-    setInterventionState: Setter<InterventionModalState>;
+    interventionState: InterventionModalPayload;
+    setInterventionState: Setter<InterventionModalPayload>;
     critiqueState: CritiqueModalState;
     setCritiqueState: Setter<CritiqueModalState>;
     /** Opens the edit dialog; confirming calls `onConfirm`, closes the dialog and toasts. */
     openEditModal: (title: string, value: string | null | undefined, onConfirm: (newValue: string) => void) => void;
-    openCritiqueModal: (beatNumber: number | string | null, critique?: string | null) => void;
+    openCritiqueModal: (critique?: string | null) => void;
 }
 
 export function useShellModals({ showToast }: UseShellModalsParams): UseShellModalsResult {
@@ -58,21 +48,21 @@ export function useShellModals({ showToast }: UseShellModalsParams): UseShellMod
         value: '',
         onConfirm: null
     });
-    const [interventionState, setInterventionState] = useState<InterventionModalState>({
+    const [interventionState, setInterventionState] = useState<InterventionModalPayload>({
         isOpen: false,
         tierName: '',
         deviationReasons: [],
         rawOutput: '',
+        canKeep: false,
         onResolve: null
     });
     const [critiqueState, setCritiqueState] = useState<CritiqueModalState>({
         isOpen: false,
-        beatNumber: null,
         critique: ''
     });
 
-    const openCritiqueModal = useCallback<UseShellModalsResult['openCritiqueModal']>((beatNumber, critique) => {
-        setCritiqueState({ isOpen: true, beatNumber, critique: critique || NO_CRITIQUE_TEXT });
+    const openCritiqueModal = useCallback<UseShellModalsResult['openCritiqueModal']>((critique) => {
+        setCritiqueState({ isOpen: true, critique: critique || NO_CRITIQUE_TEXT });
     }, []);
 
     const openEditModal = useCallback<UseShellModalsResult['openEditModal']>(
@@ -82,9 +72,10 @@ export function useShellModals({ showToast }: UseShellModalsParams): UseShellMod
                 title,
                 value: value || '',
                 onConfirm: (newValue) => {
-                    onConfirm(newValue);
                     setEditingState((prev) => ({ ...prev, isOpen: false }));
-                    showToast(`${title} updated!`, 'success');
+                    // First, so that whatever the saving itself has to say is not covered by it.
+                    showToast(`${title} saved`, 'success');
+                    onConfirm(newValue);
                 }
             });
         },

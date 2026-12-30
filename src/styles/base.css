@@ -1,3 +1,13 @@
+        /* A page with its own row of buttons at the bottom marks it `data-bottom-bar`: what floats
+           there (notices, Back to top) then stands above it. */
+        :root {
+            --bottom-bar: 0px;
+        }
+
+        :root:has([data-bottom-bar]) {
+            --bottom-bar: 4rem;
+        }
+
         .font-serif {
             font-family: 'Newsreader', 'Cormorant Garamond', 'Merriweather', Georgia, serif;
             font-feature-settings: "kern", "liga", "clig", "calt";
@@ -25,7 +35,7 @@
             transform: scale(0.97) !important;
         }
 
-        /* Interface Font (config/appearance.ts). The Reading Room's page text keeps its own font,
+        /* Interface font (config/appearance.ts). The Reading Room's page text keeps its own font,
            code keeps its monospace, and a book cover keeps its lettering. */
         :root:is([data-font='atkinson'], [data-font='opendyslexic']) body
             *:not(svg, svg *, code, code *, pre, pre *, .reader-prose, .reader-prose *, .reader-text, .reader-text *, .book-cover-frame *, [data-own-font], [data-own-font] *) {
@@ -43,7 +53,7 @@
             container: app / inline-size;
         }
 
-        /* Interface Size (config/appearance.ts) sets the root font size, which icons drawn at a
+        /* Interface size (config/appearance.ts) sets the root font size, which icons drawn at a
            pixel `size` would not follow. Icons sized by a w-/h- class already do. */
         svg.lucide:not([class*=' w-']):not([class*=' h-']) {
             zoom: var(--ui-scale, 1);

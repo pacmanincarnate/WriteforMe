@@ -11,6 +11,7 @@ import {
     type StoryBookends
 } from '@/domain/story';
 import { DEFAULT_STORY_FORM } from '@/config/storyForms';
+import { WRITING_SETTING_TITLES } from '@/config/writingSettings';
 import { clearBookends, planDestination, planSpine } from '@/pipeline/bookendPipeline';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { listEditablePrompts } from '@/prompts/overrides';
@@ -82,10 +83,10 @@ describe('reading the fixed points', () => {
         expect(parseSpineEntries(reply, [8, 1, 2]).map((e) => e.number)).toEqual([8, 1]);
     });
 
-    it('anchors sequences 2 to 8 exactly once, ends first, and leaves sequence 1 alone', () => {
+    it('anchors sequences 2 to 8 in chronological half-chaining rounds and leaves sequence 1 alone', () => {
         const shape = bookendsShape(DEFAULT_STORY_FORM);
         expect(shape).toMatchObject({ count: 8, first: 2, midpoint: 4 });
-        expect(shape.rounds).toEqual([[8, 2], [4], [7, 3], [6, 5]]);
+        expect(shape.rounds).toEqual([[2, 3], [4], [5, 6], [7, 8]]);
     });
 
     it('takes the fixed points of another form from its roles', () => {
@@ -111,11 +112,19 @@ describe('reading the fixed points', () => {
         });
         const shape = bookendsShape(form);
         expect(shape).toMatchObject({ count: 12, first: 3, midpoint: 7 });
-        expect(shape.rounds[0]).toEqual([12, 3]);
-        expect(shape.rounds[1]).toEqual([7]);
+        expect(shape.rounds).toEqual([[3, 4], [5, 6], [7], [8, 9], [10, 11], [12]]);
         expect(shape.rounds.flat().sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
-        const story = { form, bookends: bookends() };
+        const story = {
+            form,
+            bookends: {
+                destination: parseDestination(DESTINATION_REPLY)!,
+                spine: parseSpineEntries(
+                    spineReply([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+                    [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                )
+            }
+        };
         expect(sequencePlannerBookendsBlock(story)).toContain('Sequences 1–2 are not anchored');
         expect(sequencePlannerBookendsBlock(story)).toContain('Sequence 7 ends on <midpoint>');
         expect(scenePlannerBookendsBlock(story, 1)).toContain('STATUS QUO DIRECTIVE');
@@ -222,7 +231,7 @@ describe('what the planners are told', () => {
 describe('planning the bookends', () => {
     beforeEach(() => vi.clearAllMocks());
 
-    it('fixes the destination, then anchors the sequences from the ends inward', async () => {
+    it('fixes the destination, then anchors the sequences in chronological half-chaining rounds', async () => {
         const { ctx, prompts, story } = context([DESTINATION_REPLY, ...bookendsShape(DEFAULT_STORY_FORM).rounds.map(spineReply)]);
         expect(await planDestination(ctx)).not.toBeNull();
         expect(storyBookends(story())?.spine).toEqual([]);
@@ -232,11 +241,11 @@ describe('planning the bookends', () => {
         expect(storyBookends(story())?.spine).toHaveLength(7);
 
         expect(prompts).toHaveLength(5);
-        expect(prompts[1]).toContain('<anchor_these_sequences>8, 2</anchor_these_sequences>');
+        expect(prompts[1]).toContain('<anchor_these_sequences>2, 3</anchor_these_sequences>');
         expect(prompts[1]).not.toContain('<sequence_spine>');
         // Each later round is shown what the earlier rounds fixed.
-        expect(prompts[2]).toContain('<closes>closes 8</closes>');
-        expect(prompts[4]).toContain('<opens>opens 7</opens>');
+        expect(prompts[2]).toContain('<closes>closes 3</closes>');
+        expect(prompts[4]).toContain('<closes>closes 6</closes>');
         // The shared story context opens every call, so the calls after the first read it from cache.
         const shared = prompts[0].slice(0, prompts[0].indexOf('FIX THE CLOSING SCENE'));
         expect(prompts[0]).toContain('THEN THE FIRST TURN');
@@ -257,13 +266,17 @@ describe('planning the bookends', () => {
         expect(await planSpine(ctx)).toEqual([]);
     });
 
-    it('keeps the anchors it has when a round fails', async () => {
-        const { ctx, story } = context([spineReply([8, 2]), spineReply([4]), 'nothing', spineReply([7])], {
-            id: 's1',
-            bookends: { ...bookends(), spine: [] }
-        });
-        expect((await planSpine(ctx)).map((e) => e.number)).toEqual([2, 4, 8]);
-        expect(storyBookends(story())?.spine).toHaveLength(3);
+    it('salvages valid anchors and continues to remaining rounds when one sequence fails', async () => {
+        // Rounds for DEFAULT_STORY_FORM are [[2, 3], [4], [5, 6], [7, 8]]; maxAttempts = 3.
+        const { ctx, story } = context(
+            [spineReply([2, 3]), spineReply([4]), 'nothing', spineReply([5]), 'nothing', spineReply([7, 8])],
+            {
+                id: 's1',
+                bookends: { ...bookends(), spine: [] }
+            }
+        );
+        expect((await planSpine(ctx)).map((e) => e.number)).toEqual([2, 3, 4, 5, 7, 8]);
+        expect(storyBookends(story())?.spine).toHaveLength(6);
     });
 
     it('lets a Stop press through', async () => {
@@ -287,7 +300,7 @@ describe('the switch and the prompts', () => {
     });
 
     it('lists both prompts for editing', () => {
-        const mine = listEditablePrompts({}).filter((p) => p.group === 'Bookends outline');
+        const mine = listEditablePrompts({}).filter((p) => p.label.startsWith(WRITING_SETTING_TITLES.bookends));
         expect(mine.map((p) => p.key)).toEqual(['bookendsDestination', 'bookendsSpine']);
         expect(mine.every((p) => p.description)).toBe(true);
     });

@@ -1,21 +1,25 @@
 /**
  * @module hooks/readerModeEntry
- * Reader mode entry: resolves the target sequence/scene/page from reading
- * progress or the current selection, queues pending scroll/page targets, and
- * switches the view to Reader.
+ * Reader mode entry: opens the scene asked for, or the place the reader left off
+ * at, queues pending scroll/page targets, and switches the view to Reader.
  */
 
 import { useCallback } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ReaderSettings } from '@/config';
-import type { ReadingProgressState, ReaderChapterItem } from './readerControllerTypes';
+import { readingStart, type ReadingStart } from '@/domain/story';
+import type { ReadingProgressState } from './readerControllerTypes';
+import { readSavedProgress } from './readerProgressStorage';
+
+/** A story being opened from the Bookshelf, before the app has switched to it. */
+export interface OpenedStory {
+    id: string;
+    story: Parameters<typeof readingStart>[0];
+}
 
 export interface UseReaderModeEntryParams {
+    story: OpenedStory['story'] | null | undefined;
     readingProgress: ReadingProgressState;
-    selectedSequence: number | null;
-    selectedScene: number | null;
-    readerPageIndex: number;
-    storyChapters: ReaderChapterItem[];
     pendingScrollTargetRef: MutableRefObject<{
         seqIdx: number;
         scIdx: number | null;
@@ -33,13 +37,10 @@ export interface UseReaderModeEntryParams {
     readerSettings: ReaderSettings;
 }
 
-/** Resumes or starts Reader mode at the saved progress or current selection. */
+/** Opens Reader mode at a given scene, or where the reader left off. */
 export function useReaderModeEntry({
+    story,
     readingProgress,
-    selectedSequence,
-    selectedScene,
-    readerPageIndex,
-    storyChapters,
     pendingScrollTargetRef,
     pendingTargetPageRef,
     pendingTargetSceneRef,
@@ -53,63 +54,31 @@ export function useReaderModeEntry({
     readerSettings
 }: UseReaderModeEntryParams) {
     const enterReaderMode = useCallback(
-        (seqIdx: number | null = null, scIdx: number | null = null) => {
-            let targetSeq = seqIdx;
-            let targetSc = scIdx;
-            let targetPage: number | null = null;
+        (seqIdx: number | null = null, scIdx: number | null = null, opened?: OpenedStory) => {
+            const start: ReadingStart =
+                seqIdx !== null
+                    ? { seqIdx, sceneIdx: scIdx ?? 0, saved: null }
+                    : opened
+                      ? readingStart(opened.story, readSavedProgress(opened.id))
+                      : readingStart(story || {}, readingProgress);
 
-            if (targetSeq === null) {
-                if (readingProgress.sequenceIndex !== undefined) {
-                    targetSeq = readingProgress.sequenceIndex;
-                    targetSc =
-                        readingProgress.sceneIndex !== undefined ? readingProgress.sceneIndex : 0;
-                    targetPage = readingProgress.pageIndex || 0;
-                } else if (selectedSequence !== null && selectedSequence !== undefined) {
-                    targetSeq = selectedSequence;
-                    targetSc =
-                        selectedScene !== null && selectedScene !== undefined ? selectedScene : 0;
-                    targetPage = readerPageIndex || 0;
-                } else {
-                    const firstWithProse =
-                        storyChapters.find((ch) => ch.hasAnyProse) || storyChapters[0];
-                    targetSeq = firstWithProse ? firstWithProse.seqIdx : 0;
-                    targetSc = 0;
-                    targetPage = 0;
-                }
-            }
-
-            setSelectedSequence(targetSeq);
-            setSelectedScene(targetSc !== null && targetSc !== undefined ? targetSc : 0);
-            setVisibleScrollChapter(targetSeq);
+            setSelectedSequence(start.seqIdx);
+            setSelectedScene(start.sceneIdx);
+            setVisibleScrollChapter(start.seqIdx);
 
             if (readerSettings.readingMode === 'scroll') {
                 pendingScrollTargetRef.current = {
-                    seqIdx: targetSeq,
-                    scIdx: targetSc,
-                    scrollRatio:
-                        seqIdx === null && readingProgress.scrollRatio
-                            ? readingProgress.scrollRatio
-                            : 0
+                    seqIdx: start.seqIdx,
+                    scIdx: start.sceneIdx,
+                    scrollRatio: start.saved?.scrollRatio ?? 0
                 };
-            } else if (seqIdx === null) {
-                if (targetPage !== null && targetPage !== undefined) {
-                    pendingTargetPageRef.current = targetPage;
-                    setReaderPageIndex(targetPage);
-                } else {
-                    pendingTargetPageRef.current = 0;
-                    setReaderPageIndex(0);
-                }
-                pendingTargetSceneRef.current = null;
-            } else if (targetSc !== null && targetSc !== undefined && targetSc > 0) {
-                pendingTargetSceneRef.current = { seqIdx: targetSeq, sceneIdx: targetSc };
+            } else if (!start.saved && start.sceneIdx > 0) {
+                pendingTargetSceneRef.current = { seqIdx: start.seqIdx, sceneIdx: start.sceneIdx };
                 pendingTargetPageRef.current = null;
-            } else if (targetPage !== null && targetPage !== undefined) {
-                pendingTargetPageRef.current = targetPage;
-                setReaderPageIndex(targetPage);
-                pendingTargetSceneRef.current = null;
             } else {
-                pendingTargetPageRef.current = 0;
-                setReaderPageIndex(0);
+                const page = start.saved?.pageIndex ?? 0;
+                pendingTargetPageRef.current = page;
+                setReaderPageIndex(page);
                 pendingTargetSceneRef.current = null;
             }
 
@@ -118,20 +87,14 @@ export function useReaderModeEntry({
             resetReaderHudTimer();
         },
         [
-            readerPageIndex,
             readerSettings.readingMode,
-            readingProgress.pageIndex,
-            readingProgress.sceneIndex,
-            readingProgress.scrollRatio,
-            readingProgress.sequenceIndex,
+            readingProgress,
             resetReaderHudTimer,
-            selectedScene,
-            selectedSequence,
             setIsSidebarOpen,
             setSelectedScene,
             setSelectedSequence,
             setView,
-            storyChapters
+            story
         ]
     );
 

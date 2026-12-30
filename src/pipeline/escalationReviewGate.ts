@@ -4,12 +4,13 @@
  * characters, and resolves PASS / flag-only acceptance or rejection reasons.
  */
 
-import { RETRY_LIMITS } from '@/config';
+import { tierWork } from '@/config';
 import { extractReviewStatus, type ExtractedReviewStatus } from '@/domain/validation';
 import { PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
 import { getFeatureOptions } from '@/stores';
 import { asString, type PipelineRuntimeContext, type PipelineStory } from './context';
-import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
+import { clearFeedbackForTier } from './escalationAcceptance';
+import { tryLog } from './escalationLog';
 import type { EscalationCharacterBrief } from './escalationTypes';
 
 export async function runReviewerAttempt(args: {
@@ -45,11 +46,10 @@ export async function runReviewerAttempt(args: {
         reviewerSystemPrompt,
         currentStory,
         enableNarrativeLenses,
-        activeActNum,
-        activeSceneNum,
         spawnBriefs
     } = args;
-    ctx.setLoadingStep(`Reviewing ${tierName}${chunkPrefix} output (Attempt ${attempt}/3)...`);
+    const log = tryLog({ ctx, tierName, attempt, chunkPrefix });
+    ctx.setLoadingStep('Checking it');
     const reviewPrompt = reviewerPromptFn(genOutput);
     let activeReviewerPrompt = reviewerSystemPrompt;
         if (
@@ -60,7 +60,6 @@ export async function runReviewerAttempt(args: {
         activeReviewerPrompt = enableNarrativeLenses
             ? PROMPTS.writingReviewRelaxed
             : stripNarrativeLensSchemaLine(PROMPTS.writingReviewRelaxed);
-        ctx.showToast('Using relaxed Writing Review Agent for final attempt...', 'info');
     }
 
     let reviewOutput = await ctx.callAI(
@@ -74,7 +73,6 @@ export async function runReviewerAttempt(args: {
 
     if (!reviewResult.isValid) {
         console.warn(`[${tierName}] Review output anomalous. Retrying review...`);
-        ctx.showToast('Review output anomalous. Retrying review...', 'info');
         reviewOutput = await ctx.callAI(
             reviewPrompt,
             activeReviewerPrompt,
@@ -97,50 +95,26 @@ export async function runReviewerAttempt(args: {
     await spawnBriefs(reviewBriefs);
 
     if (reviewStatus.trim().toUpperCase() === 'PASS') {
-        ctx.showToast(`${tierName} passed review!`);
         console.log(`[Pipeline - ${tierName}${chunkPrefix}] PASS on attempt ${attempt}`);
-        ctx.logPipelineValidation(
-            `${tierName} Review Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-            true,
-            critique || 'Reviewer approved output without deviation reasons.',
-            null,
-            {
-                attempt,
-                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                tierName,
-                type: 'review_gate',
-                actionTaken: 'Advancing to next pipeline step'
-            }
-        );
+        log.passed('Review Result', critique || 'Passed, with no notes.');
         clearFeedbackForTier(ctx, tierName);
-        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
         return { accepted: true };
     }
 
     const reviewFlagOnly = getFeatureOptions().reviewFlagOnly;
-    ctx.logPipelineValidation(
-        `${tierName} Review Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-        false,
-        reasons.length > 0 ? reasons : [critique || 'Reviewer rejected output.'],
-        null,
-        {
-            attempt,
-            maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-            tierName,
-            type: 'review_gate',
-            actionTaken: reviewFlagOnly
-                ? 'Flag only: output accepted as written'
-                : 'Checking RSI context and surgical editor repair options',
-            errors: reasons,
-            errorDetails: critique
-        }
+    const findings = reasons.length > 0 ? reasons : [critique || 'The reviewer said no and gave no reason.'];
+    log.failed(
+        'Review Result',
+        findings,
+        reviewFlagOnly ? 'Checks are set to flag, so it was kept as written.' : 'It went back with these notes.',
+        critique
     );
 
     // Review set to Flag: the reviewer's notes are in the log; nothing is repaired or redone.
     if (reviewFlagOnly) {
-        ctx.showToast(`${tierName} review flagged ${reasons.length || 1} issue(s). Accepted as written.`, 'warning');
+        const notes = findings.length === 1 ? 'a note' : `${findings.length} notes`;
+        ctx.showToast(`Kept ${tierWork(tierName)} as written. The check had ${notes}`, 'warning', { goTo: 'logs' });
         clearFeedbackForTier(ctx, tierName);
-        await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
         return { accepted: true };
     }
 

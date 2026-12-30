@@ -1,23 +1,3 @@
-export type PipelineStepId = string;
-
-export interface PipelineStep {
-    id: PipelineStepId;
-    label: string;
-    shortLabel?: string;
-    tier?: string;
-    description?: string;
-    [key: string]: unknown;
-}
-
-export interface PipelineStepSpec {
-    [stepId: string]: {
-        label?: string;
-        tier?: string;
-        phase?: string;
-        [key: string]: unknown;
-    };
-}
-
 export interface ReviewIssue {
     severity: string;
     category: string;
@@ -45,8 +25,6 @@ export interface SurgicalEditReport {
     summary?: string;
 }
 
-export type RollbackStage = 'tts' | 'prose' | 'scenes' | 'sequences' | 'acts';
-
 export interface PromptLogErrorRecord {
     attempt: number;
     error: string;
@@ -60,8 +38,6 @@ export interface PromptLogEntry extends Record<string, unknown> {
     isoTimestamp: string;
     function: string;
     stepId: number | null;
-    stepTier: string | null;
-    stepTitle: string | null;
     prompt: string;
     systemPrompt: string;
     finalSystemPrompt: string;
@@ -72,6 +48,8 @@ export interface PromptLogEntry extends Record<string, unknown> {
     provider: string;
     status: 'pending' | 'success' | 'error';
     isError?: boolean;
+    /** Ended by the author, so `status` is an error but nothing went wrong. */
+    isStopped?: boolean;
     attempts: number;
     maxRetries: number;
     pipelineAttempt: number | null;

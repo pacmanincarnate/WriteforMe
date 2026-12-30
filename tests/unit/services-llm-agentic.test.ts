@@ -156,9 +156,9 @@ describe('services/llm executeLocalTool', () => {
             'search_story_record',
             { query: 'Lantern', entity: 'Lantern' },
             baseContext
-        )) as { ok: boolean; continuity_facts: Array<{ key: string }> };
+        )) as { ok: boolean; continuity_facts: Array<{ key: string; value: string }> };
         expect(record.ok).toBe(true);
-        expect(record.continuity_facts[0].key).toBe('Lantern Oil');
+        expect(record.continuity_facts[0].value).toContain('Lantern Oil');
 
         const upcoming = await executeLocalTool(
             'check_upcoming_scene',

@@ -58,7 +58,6 @@ describe('useNovelIgnoreRules', () => {
     });
 
     function mount(initial: TestStory = { id: 's1' }, withSave = true) {
-        const toasts: Array<[string, string | undefined]> = [];
         const saves: Array<[string, TestStory]> = [];
         const box = { story: initial };
         let latest: UseNovelIgnoreRulesResult | null = null;
@@ -67,7 +66,6 @@ describe('useNovelIgnoreRules', () => {
                 setStory: (updater) => {
                     box.story = updater(box.story);
                 },
-                showToast: (m, v) => toasts.push([m, v]),
                 saveStory: withSave
                     ? (id, story) => {
                           saves.push([id, story]);
@@ -80,30 +78,27 @@ describe('useNovelIgnoreRules', () => {
         const root = createRoot(document.createElement('div'));
         roots.push(root);
         act(() => root.render(<Probe />));
-        return { current: () => latest as UseNovelIgnoreRulesResult, toasts, saves, box };
+        return { current: () => latest as UseNovelIgnoreRulesResult, saves, box };
     }
 
-    it('warns and does nothing when the pattern is blank', () => {
+    it('does nothing when the pattern is blank', () => {
         const h = mount();
-        act(() => h.current().setNovelIgnoreDraftRule((prev) => ({ ...prev, pattern: '   ' })));
-        act(() => h.current().handleAddNovelIgnoreRule());
-        expect(h.toasts).toEqual([['Enter a phrase or rule pattern for .novelignore.', 'warning']]);
+        act(() => h.current().handleAddNovelIgnoreRule({ pattern: '   ' }));
         expect(h.box.story.editorial_harness).toBeUndefined();
         expect(h.saves).toEqual([]);
     });
 
-    it('adds a rule, saves the story, clears only the pattern and tolerates a failed save', async () => {
+    it('adds a rule, saves the story and tolerates a failed save', async () => {
         const h = mount();
-        act(() => h.current().setNovelIgnoreDraftRule({ rule_type: 'ALLOW_PHRASE', scope: 'SCENE', pattern: ' ozone ', reason: 'voice' }));
-        act(() => h.current().handleAddNovelIgnoreRule());
+        act(() =>
+            h.current().handleAddNovelIgnoreRule({ rule_type: 'ALLOW_PHRASE', scope: 'SCENE', pattern: ' ozone ', reason: 'voice' })
+        );
         expect(getNovelIgnoreRules(h.box.story)).toEqual([
             { rule_type: 'ALLOW_PHRASE', scope: 'SCENE', pattern: 'ozone', reason: 'voice' }
         ]);
         expect(h.saves).toHaveLength(1);
         expect(h.saves[0][0]).toBe('s1');
         expect(h.saves[0][1]).toBe(h.box.story);
-        expect(h.current().novelIgnoreDraftRule).toEqual({ rule_type: 'ALLOW_PHRASE', scope: 'SCENE', pattern: '', reason: 'voice' });
-        expect(h.toasts).toEqual([['Added rule to .novelignore constitution.', 'success']]);
         await Promise.resolve();
     });
 
@@ -112,13 +107,11 @@ describe('useNovelIgnoreRules', () => {
         act(() => h.current().handleRemoveNovelIgnoreRule(0));
         expect(getNovelIgnoreRules(h.box.story)).toEqual([]);
         expect(h.saves).toHaveLength(1);
-        expect(h.toasts).toEqual([['Removed .novelignore exemption rule.', 'info']]);
     });
 
     it('skips the direct save for a story without an id or without a saver', () => {
         const noId = mount({});
-        act(() => noId.current().setNovelIgnoreDraftRule((prev) => ({ ...prev, pattern: 'a' })));
-        act(() => noId.current().handleAddNovelIgnoreRule());
+        act(() => noId.current().handleAddNovelIgnoreRule({ pattern: 'a' }));
         expect(noId.saves).toEqual([]);
         const noSaver = mount({ id: 's1' }, false);
         act(() => noSaver.current().handleRemoveNovelIgnoreRule(0));

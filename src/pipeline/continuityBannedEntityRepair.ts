@@ -21,6 +21,43 @@ export interface RepairBannedEntitiesParams {
     existingNames?: string[];
     storyContext?: string;
     story?: PipelineStory | null;
+    cast?: Array<CastMember & Record<string, unknown>>;
+}
+
+/** Infers grammatical pronouns (`he` | `she`) for a character from their profile and nearby context. */
+export function inferCharacterPronouns(
+    name: string,
+    storyContext = '',
+    castMember?: Record<string, unknown> | null
+): 'he' | 'she' | undefined {
+    const profileText = castMember
+        ? [
+              castMember.summary,
+              castMember.core_flaw,
+              castMember.core_desire,
+              castMember.why_it_makes_sense,
+              castMember.what_it_costs_them,
+              castMember.way_of_living,
+              castMember.shared_outlook,
+              castMember.how_they_ended_up
+          ]
+              .map((v) => (typeof v === 'string' ? v : ''))
+              .join(' ')
+        : '';
+    const firstWord = String(name || '').trim().split(/\s+/)[0] || '';
+    const nearbyContext =
+        firstWord && storyContext
+            ? (storyContext.match(/[^.!?\n]+[.!?]?/g) || [])
+                  .filter((s) => s.toLowerCase().includes(firstWord.toLowerCase()))
+                  .join(' ')
+            : '';
+    const sample = `${profileText} ${nearbyContext}`.toLowerCase();
+    if (!sample.trim()) return undefined;
+    const heCount = (sample.match(/\b(?:he|him|his|himself)\b/g) || []).length;
+    const sheCount = (sample.match(/\b(?:she|her|hers|herself)\b/g) || []).length;
+    if (heCount > sheCount && heCount >= 1) return 'he';
+    if (sheCount > heCount && sheCount >= 1) return 'she';
+    return undefined;
 }
 
 export interface RepairBannedEntitiesResult {
@@ -42,7 +79,11 @@ export function cascadeStringFields(
         return obj;
     }
     if (Array.isArray(obj)) {
-        return obj.map((item) => cascadeStringFields(item, renameMap, replaceFn));
+        return obj.map((item) =>
+            typeof item === 'string'
+                ? replaceFn(item, renameMap)
+                : cascadeStringFields(item, renameMap, replaceFn)
+        );
     }
     const copy: Record<string, unknown> = {};
     const record = obj as Record<string, unknown>;
@@ -58,6 +99,14 @@ export function cascadeStringFields(
     return copy;
 }
 
+/** Tells the author which names the story no longer has. */
+export function reportRenames(ctx: PipelineRuntimeContext, renameMap: Record<string, string>): void {
+    const pairs = Object.entries(renameMap).map(([from, to]) => `“${from}” is now “${to}”`);
+    if (pairs.length === 0) return;
+    const more = pairs.length > 3 ? `, and ${pairs.length - 3} more` : '';
+    ctx.showToast(`Stock names replaced: ${pairs.slice(0, 3).join(', ')}${more}`, 'info');
+}
+
 /** Repairs flagged banned entity/place names using AI with deterministic grounded fallback. */
 export async function repairBannedEntitiesWithAI(
     ctx: PipelineRuntimeContext,
@@ -65,7 +114,8 @@ export async function repairBannedEntitiesWithAI(
         violations = [],
         existingNames = [],
         storyContext = '',
-        story: ctxStory = null
+        story: ctxStory = null,
+        cast = []
     }: RepairBannedEntitiesParams = {}
 ): Promise<RepairBannedEntitiesResult> {
     if (!Array.isArray(violations) || violations.length === 0) {
@@ -77,7 +127,7 @@ export async function repairBannedEntitiesWithAI(
         ctx.logPipelineValidation('Stock Names', false, violations.map((v) => `${v.name}: ${v.reason}`), null, {
             tierName: 'Stock Names',
             type: 'name_audit',
-            actionTaken: 'Flag only: the names are kept as written.'
+            actionTaken: 'Checks are set to flag, so they were kept as written.'
         });
         ctx.showToast(`Stock names kept as written: ${names.join(', ')}`, 'warning', { goTo: 'logs' });
         return { renameMap: {}, usedFallback: false, remainingViolations: violations.slice() };
@@ -88,6 +138,19 @@ export async function repairBannedEntitiesWithAI(
     );
     let pending: EntityNameViolation[] = violations.slice();
     const auditFn = getAuditFn(ctx);
+    const castPool = cast.length > 0 ? cast : asArray<CastMember & Record<string, unknown>>(ctxStory?.cast);
+    const pronounsByName = new Map<string, 'he' | 'she'>();
+    for (const v of violations) {
+        if (v.entityType === 'place') continue;
+        const member = castPool.find(
+            (c) =>
+                (v.id && c.id === v.id) ||
+                asString(c.name).toLowerCase() === String(v.name || '').toLowerCase()
+        );
+        const inferred = inferCharacterPronouns(v.name, storyContext, member);
+        if (inferred) pronounsByName.set(v.name, inferred);
+    }
+
     // Real names for this story's time and place: offered to the model, and used if it fails twice.
     const nameRoll = violations.some((v) => v.entityType !== 'place')
         ? await createStoryNameRoll(ctx, {
@@ -97,9 +160,12 @@ export async function repairBannedEntitiesWithAI(
           }).catch(() => null)
         : null;
     const nameBankHint = nameRoll
-        ? `<name_bank>\nReal names people of this time and place carry. Prefer these for characters: ${Array.from(
-              { length: 8 },
-              (_, i) => nameRoll.draw(`repair-${i}`, { pronouns: i % 2 === 0 ? 'she' : 'he' }).full
+        ? `<name_bank>\nReal names people of this time and place carry (match the character's gender/pronouns):\n- Masculine: ${Array.from(
+              { length: 5 },
+              (_, i) => nameRoll.draw(`repair-m-${i}`, { pronouns: 'he' }).full
+          ).join(', ')}\n- Feminine: ${Array.from(
+              { length: 5 },
+              (_, i) => nameRoll.draw(`repair-f-${i}`, { pronouns: 'she' }).full
           ).join(', ')}\n</name_bank>\n`
         : '';
     const slopConfig = ctx.getSlopConfig();
@@ -124,7 +190,13 @@ export async function repairBannedEntitiesWithAI(
 
     for (let attempt = 1; attempt <= 2 && pending.length > 0; attempt++) {
         try {
-            const prompt = `<story_context>\n${String(storyContext || '').slice(0, 1400)}\n</story_context>\n<existing_cast_names>\n${Array.from(usedNamesLower).join(', ') || '(none)'}\n</existing_cast_names>\n<flagged_entities>\n${pending.map((v) => `- [${v.entityType || 'character'} | ${v.severity || 'hard'}] "${v.name}" -> ${v.reason}`).join('\n')}\n</flagged_entities>\n${nameBankHint}${attempt > 1 ? '<retry_note>Previous replacements were still flagged or collided with existing names. Provide fresh, culturally varied, everyday grounded names.</retry_note>\n' : ''}Output ONLY <replacements><replace old="..." new="..." /></replacements>.`;
+            const prompt = `<story_context>\n${String(storyContext || '').slice(0, 1400)}\n</story_context>\n<existing_cast_names>\n${Array.from(usedNamesLower).join(', ') || '(none)'}\n</existing_cast_names>\n<flagged_entities>\n${pending
+                .map((v) => {
+                    const p = pronounsByName.get(v.name);
+                    const pTag = p ? ` | pronouns: ${p === 'he' ? 'he/him' : 'she/her'}` : '';
+                    return `- [${v.entityType || 'character'} | ${v.severity || 'hard'}${pTag}] "${v.name}" -> ${v.reason}`;
+                })
+                .join('\n')}\n</flagged_entities>\n${nameBankHint}${attempt > 1 ? '<retry_note>Previous replacements were still flagged or collided with existing names. Provide fresh, culturally varied, everyday grounded names matching each character\'s pronouns.</retry_note>\n' : ''}Output ONLY <replacements><replace old="..." new="..." /></replacements>.`;
             const raw = await ctx.callAI(
                 prompt,
                 PROMPTS.entityNameRepair,
@@ -184,8 +256,12 @@ export async function repairBannedEntitiesWithAI(
             const pool = v.entityType === 'place' ? fallbackPlaces : fallbackNames;
             let pick: string | undefined;
             if (nameRoll && v.entityType !== 'place') {
-                // Drawn from the bank for the story's own time and place, the same shape as the old name.
-                const drawn = nameRoll.replacementFor(v.name, { surname: /^surnames/.test(v.categoryId) });
+                // Drawn from the bank for the story's own time and place, matching shape and pronouns.
+                const pronouns = pronounsByName.get(v.name);
+                const drawn = nameRoll.replacementFor(v.name, {
+                    surname: /^surnames/.test(v.categoryId),
+                    ...(pronouns ? { pronouns } : {})
+                });
                 if (drawn && !usedNamesLower.has(drawn.toLowerCase())) pick = drawn;
             }
             if (!pick) pick = pool.find((item) => !usedNamesLower.has(item.toLowerCase()));

@@ -67,19 +67,6 @@ export interface DesktopUpdaterState {
     checkedAt: string | null;
 }
 
-export interface DesktopUpdaterBridge {
-    isDesktop: true;
-    getState: () => Promise<{ ok: boolean; value?: DesktopUpdaterState; error?: string }>;
-    checkForUpdates: (opts?: {
-        manual?: boolean;
-    }) => Promise<{ ok: boolean; value?: DesktopUpdaterState; error?: string }>;
-    downloadAndInstall: () => Promise<{ ok: boolean; value?: unknown; error?: string }>;
-    cancelDownload: () => Promise<{ ok: boolean; value?: unknown; error?: string }>;
-    skipVersion: (version: string) => Promise<{ ok: boolean; value?: unknown; error?: string }>;
-    openReleaseNotes: (url?: string) => Promise<{ ok: boolean; value?: unknown; error?: string }>;
-    onStateChange: (cb: (state: DesktopUpdaterState) => void) => () => void;
-}
-
 export interface RemoteVersionManifest {
     version: string;
     buildId?: string;

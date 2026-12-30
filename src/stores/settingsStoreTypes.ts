@@ -83,7 +83,6 @@ export interface SettingsState {
     bannedPhrases: string[];
     slopConfig: SlopConfig;
     cascadeSceneChanges: boolean;
-    verifyDirectiveEdits: boolean;
     editorialUseDeepLLM: boolean;
     enableEditorialHarnessAutopilot: boolean;
     enableMcpBridge: boolean;

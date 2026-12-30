@@ -39,10 +39,10 @@ EllipsisProse now runs best as a **local application**. If you want to use local
 ## Getting Started
 
 1. **Configure your backends in Settings:**
-   - **Text Generation:** Supports **Gemini**, **OpenRouter**, **NanoGPT**, **Anthropic** (direct API key), **Claude Code** (see [ClaudeCodeUse.md](ClaudeCodeUse.md)), **Codex** (see [CodexUse.md](CodexUse.md)), or a local **KoboldCPP** instance. You can also assign separate models for planning, prose, and review, and adjust per-stage reasoning levels.
-   - **Image Generation (Covers & Scene Art):** Supports **Gemini**, **OpenRouter**, **OpenAI GPT Image**, or a local **ComfyUI** instance (with a curated 14-style prompt library and optional character portrait references).
+   - **Text Generation:** Supports **Gemini**, **OpenRouter**, **NanoGPT**, **Anthropic** (direct API key), **Claude Code** (see [ClaudeCodeUse.md](ClaudeCodeUse.md)), **Codex** (see [CodexUse.md](CodexUse.md)), or a local **KoboldCPP** instance. You can also give text and characters, or checks and memory, a model of their own, and choose how long the model thinks before it answers.
+   - **Pictures (Covers & Scene Art):** Supports **Gemini**, **OpenRouter**, **OpenAI GPT Image**, or a local **ComfyUI** instance (with a curated 14-style prompt library and optional character portrait references).
    - **Audio & Voices:** Uses **Audio.cpp** locally for multi-voice narration, **Drama-3** per-line audio drama synthesis, and optional **ACE-Step** background music under exported MP3s.
-   - **Lore Search Embeddings:** Uses built-in CPU embeddings (llama.cpp) or KoboldCPP when available.
+   - **Search by meaning:** Uses built-in CPU embeddings (llama.cpp) or KoboldCPP when available.
 
 2. **Create a story in New Story:**
    - Enter your **Story Prompt** (as brief or detailed as you like) and an optional **Author's Note** that guides every step of generation.
@@ -59,7 +59,7 @@ EllipsisProse now runs best as a **local application**. If you want to use local
 4. **Read, Edit & Export:**
    - Read your manuscript in the **Reading Room** with synchronized audio playback, keyboard shortcuts, and customizable typography, color schemes, and interface sizing.
    - Select any passage in the read view to **Edit** or **Rewrite** just that selection (with redline diffs, change tracking, and undo).
-   - Export your finished work from the **Overview** page's **Export** menu in **EPUB** (portable archive including sequence audio), **PDF** (print-ready), **Markdown**, **MP3**, or **Script** format.
+   - Export your finished work from the **Overview** page's **Export** menu in **EPUB** (portable archive including sequence audio, with or without the cast and lore), **PDF** (print-ready), **Markdown**, **MP3**, or **Script** format.
 
 ---
 
@@ -71,21 +71,21 @@ Reader-first Overview with live progress, folded sections, and a unified Export 
 ![EllipsisProse Story Overview](docs/screenshots/overview.png)
 
 ### New Story Setup
-Choose between **Novel**, **Full-Cast Novel**, and **Audio Drama**, set target length, and configure **Book Series** or **Serial Fiction** options:
+A sentence is enough to start. Set the length, and under **More options** choose **Novel**, **Full-Cast Novel** or **Audio Drama**, and a **Book Series** or **Serial Fiction**:
 
 ![New Story Setup](docs/screenshots/new-story.png)
 
-### Story Outline & Scene Studio
-Plan multi-act structures with sequence tactical questions, then open any scene in **Scene Studio** to manage its blueprint, POV, narrative lens, cast present, value shift, and manuscript prose:
+### Outline & Scenes
+Plan acts, sequences and scenes in the **Outline**, then open any scene in **Scenes** to read and change its plan and its text side by side:
 
-![Story Outline](docs/screenshots/structure.png)
+![Outline](docs/screenshots/structure.png)
 
-![Scene Studio](docs/screenshots/writer.png)
+![Scenes](docs/screenshots/writer.png)
 
-### Cast & Characters
-Browse the quick-jump **Cast Directory**, edit character roles and details in place, and run model-free **Cast Board & Checks**:
+### Cast
+Meet everyone in the story on short cards, **Open** one to read and edit their profile, backstory, interview, voice and what the story has made of them, and check the cast on the **Cast board**:
 
-![Cast & Characters](docs/screenshots/cast.png)
+![Cast](docs/screenshots/cast.png)
 
 ### Reading Room
 Read your finished chapters in a distraction-free literary layout with typography controls and integrated **Audio Playback**:
@@ -93,7 +93,7 @@ Read your finished chapters in a distraction-free literary layout with typograph
 ![Reading Room](docs/screenshots/reader.png)
 
 ### Settings & Author's Log
-Configure cloud or local text, image, audio, and embedding backends in **Settings**, and inspect every agent prompt, response, and token/cost breakdown in **Author's Log**:
+Configure cloud or local text, image, audio, and embedding backends in **Settings**, and see every call with its prompt, answer, tokens and cost in the **Author's Log**:
 
 ![Settings](docs/screenshots/settings.png)
 

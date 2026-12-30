@@ -7,6 +7,9 @@
 
 import { drawProseComplication } from '@/config';
 import { compareSceneCoordinates } from '@/domain/continuity';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import { searchCanonBm25 } from '@/services/rag/canonBm25';
+import type { UnifiedStoryMemory } from '@/types';
 import type { LocalToolExecContext } from './writingToolExecContext';
 import { redactToolSecrets } from './writingToolRecordCases';
 
@@ -55,18 +58,36 @@ export async function handleLookupWorldBible(
         }
     }
 
-    const loreList = Array.isArray(ctx.story.lore) ? ctx.story.lore : [];
-    for (const raw of loreList as Array<Record<string, unknown>>) {
-        const title = String(raw.topic || raw.title || 'World Note').trim();
-        const content = String(raw.detail || raw.content || raw.text || '').trim();
+    const memory: UnifiedStoryMemory =
+        (ctx.story.memory as UnifiedStoryMemory | undefined)?.version === 1
+            ? (ctx.story.memory as UnifiedStoryMemory)
+            : migrateLegacyStoryToUnifiedMemory({ ...ctx.story } as LegacyMigratableStory);
+    const eligibleCanon = memory.canon_entries.filter((e) => {
+        if (!e || e.status !== 'active') return false;
+        const validFrom = e.valid_from_coord || e.created_coord || '0.0';
+        if (
+            ctx.resolvedCoord &&
+            validFrom !== '0.0' &&
+            compareSceneCoordinates(validFrom, ctx.resolvedCoord, ctx.story) >= 0
+        ) {
+            return false;
+        }
+        return true;
+    });
+    const bm25Hits = searchCanonBm25(query, eligibleCanon, memory.entities, {
+        minBm25Score: 0.4,
+        limit: maxResults * 2
+    });
+    for (const h of bm25Hits) {
+        const title = String(h.entry.topic || h.entry.category || 'World Note').trim();
+        const content = String(h.entry.statement || '').trim();
         if (!content && !title) continue;
-        const score = lexicalScore(queryTokens, `${title} ${content}`);
-        if (score > 0 && !results.some((r) => r.title.toLowerCase() === title.toLowerCase())) {
+        if (!results.some((r) => r.title.toLowerCase() === title.toLowerCase() && r.content === content)) {
             results.push({
                 title: redactToolSecrets(title, ctx),
                 content: redactToolSecrets(content, ctx),
-                category: typeof raw.category === 'string' ? raw.category : undefined,
-                score
+                category: h.entry.category,
+                score: h.bm25Score / (h.bm25Score + 4)
             });
         }
     }

@@ -131,7 +131,7 @@ describe('InlineChoiceField', () => {
     });
 
     it('labels stored corner roles, and shows an unknown one as written', () => {
-        expect(cornerRoleLabel('THE_WARNING')).toBe('The Warning');
+        expect(cornerRoleLabel('THE_WARNING')).toBe('The warning');
         expect(cornerRoleLabel('RIVAL_MENTOR')).toBe('RIVAL MENTOR');
         expect(cornerRoleLabel(undefined)).toBe('');
     });

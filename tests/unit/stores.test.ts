@@ -21,8 +21,6 @@ describe('Phase 5C: Typed Zustand 5 stores and storage hydration', () => {
             loading: false,
             loadingStep: '',
             currentPipelineStep: null,
-            inspectedStepId: null,
-            generatingSceneKey: null,
             promptLog: []
         });
         hydrateAllStoresFromStorage();
@@ -32,6 +30,16 @@ describe('Phase 5C: Typed Zustand 5 stores and storage hydration', () => {
         vi.restoreAllMocks();
         localStorage.clear();
         sessionStorage.clear();
+    });
+
+    it('forgets the running step when the work ends, so the next work does not start under it', () => {
+        const { setLoading, setCurrentPipelineStep } = usePipelineStore.getState();
+        setLoading(true);
+        setCurrentPipelineStep(18);
+        setLoading(true);
+        expect(usePipelineStore.getState().currentPipelineStep).toBe(18);
+        setLoading(false);
+        expect(usePipelineStore.getState().currentPipelineStep).toBeNull();
     });
 
     it('hydrates settings from localStorage and migrates deprecated imageModel & ttsDevice values', () => {
@@ -91,9 +99,6 @@ describe('Phase 5C: Typed Zustand 5 stores and storage hydration', () => {
         const ui = useUiStore.getState();
         ui.setView('pipeline');
         expect(useUiStore.getState().view).toBe('pipeline');
-        expect(ui.isAutopilotProtectedView('pipeline')).toBe(true);
-        expect(ui.isAutopilotProtectedView('reader')).toBe(true);
-        expect(ui.isAutopilotProtectedView('setup')).toBe(false);
 
         ui.toggleInspectorMode();
         expect(useUiStore.getState().isInspectorMode).toBe(true);
@@ -179,9 +184,9 @@ describe('Phase 5C: Typed Zustand 5 stores and storage hydration', () => {
 
         const logs = usePipelineStore.getState().promptLog;
         expect(logs).toHaveLength(7);
-        expect(logs[0].function).toBe('[Audio Drama ERROR] Rendering Cue');
+        expect(logs[0].function).toBe('Rendering Cue');
         expect(logs[0].status).toBe('error');
-        expect(logs[1].function).toBe('[Audio Drama] Casting Voices');
+        expect(logs[1].function).toBe('Casting Voices');
         expect(logs[1].status).toBe('success');
         expect(logs[1].durationSec).toBe(4.5);
         expect(logs[2].status).toBe('running');

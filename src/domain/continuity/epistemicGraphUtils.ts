@@ -4,7 +4,8 @@
  * and fresh-graph initialization.
  */
 
-import { compareSceneCoordinates, type ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { findCastMember, normalizeEntityId } from './entityIds';
 import type {
     EpistemicBeliefEdge,
@@ -20,18 +21,30 @@ export function resolveEntityDisplayName(
     if (!entityIdOrName) return 'Character';
     const raw = String(entityIdOrName).trim();
     if (raw === 'meta_reader') return 'The Reader';
+    if (raw === 'world_main' || raw === 'entity_world') return 'World';
+    const memoryEntities = storyState?.memory?.entities;
+    if (memoryEntities?.[raw]?.canonical_name) {
+        return memoryEntities[raw].canonical_name;
+    }
     const cleanId = normalizeEntityId(raw);
+    if (memoryEntities?.[cleanId]?.canonical_name) {
+        return memoryEntities[cleanId].canonical_name;
+    }
     const graphEntities =
         ((storyState?.epistemic_graph as EpistemicGraph | undefined)?.entities) || {};
+    if (graphEntities[raw] && graphEntities[raw].name) {
+        return graphEntities[raw].name;
+    }
     if (graphEntities[cleanId] && graphEntities[cleanId].name) {
         return graphEntities[cleanId].name;
     }
     const castList = Array.isArray(storyState?.cast) ? storyState.cast : [];
     const foundCast = findCastMember(raw, castList);
     if (foundCast && foundCast.name) return foundCast.name;
-    if (!raw.startsWith('char_') && !raw.startsWith('obj_') && !raw.startsWith('loc_')) return raw;
+    const prefixRx = /^(?:char|obj|loc|world|place|conn|group)_/i;
+    if (!prefixRx.test(raw)) return raw;
     return raw
-        .replace(/^(?:char|obj|loc)_/i, '')
+        .replace(prefixRx, '')
         .split('_')
         .filter(Boolean)
         .map((w) => w.charAt(0).toUpperCase() + w.slice(1))

@@ -61,6 +61,7 @@ function writeNullableInt(key: string, value: number | null): void {
 function defaultToastDurationMs(type: ToastState['type'], options: ShowToastOptions): number {
     if (typeof options.durationMs === 'number') return options.durationMs;
     if (options.bookCard) return 14000;
+    if (options.actionLabel) return 10000;
     return type === 'error' ? 5000 : 3500;
 }
 
@@ -98,6 +99,7 @@ const DEFAULT_CONFIRM_MODAL_STATE: ConfirmModalState = {
     confirmLabel: 'Confirm',
     cancelLabel: 'Cancel',
     secondaryLabel: null,
+    isSecondaryDestructive: false,
     danger: false,
     warning: false,
     onConfirm: null,
@@ -128,6 +130,7 @@ function readInitialUiStorageSlice(): Pick<
     | 'libraryViewMode'
     | 'librarySortBy'
     | 'matrixView'
+    | 'isShowingSceneEdits'
 > {
     const seqSaved =
         readStorageNullableString(STORAGE_KEYS.selectedSequence) ||
@@ -144,7 +147,8 @@ function readInitialUiStorageSlice(): Pick<
         settingsTab: readStorageString(STORAGE_KEYS.settingsTab, 'models'),
         libraryViewMode: readStorageString(STORAGE_KEYS.libraryViewMode, 'grid'),
         librarySortBy: readStorageString(STORAGE_KEYS.librarySortBy, 'recent'),
-        matrixView: resolveDefaultMatrixView()
+        matrixView: resolveDefaultMatrixView(),
+        isShowingSceneEdits: readStorageBool(STORAGE_KEYS.showSceneEdits, false)
     };
 }
 
@@ -152,6 +156,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
     ...readInitialUiStorageSlice(),
     isSidebarOpen: false,
     librarySearchQuery: '',
+    thinkingByStep: null,
+    promptDrafts: {},
     toast: null,
     actionToasts: [],
     confirmModalState: DEFAULT_CONFIRM_MODAL_STATE,
@@ -170,11 +176,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
         );
         writeStorageValue(STORAGE_KEYS.view, next);
         return next;
-    },
-
-    isAutopilotProtectedView: (v) => {
-        const current = v ?? get().view;
-        return current === 'reader' || current === 'pipeline';
     },
 
     setSelectedAct: (nextOrUpdater) => {
@@ -242,6 +243,20 @@ export const useUiStore = create<UiStore>((set, get) => ({
         writeStorageValue(STORAGE_KEYS.settingsTab, tab);
     },
 
+    setThinkingByStep: (thinkingByStep) => set({ thinkingByStep }),
+
+    setPromptDraft: (key, text) => {
+        const promptDrafts = { ...get().promptDrafts };
+        if (text === null) delete promptDrafts[key];
+        else promptDrafts[key] = text;
+        set({ promptDrafts });
+    },
+
+    openModelSettings: () => {
+        get().setSettingsTab('models');
+        get().setView('settings');
+    },
+
     setLibraryViewMode: (mode) => {
         set({ libraryViewMode: mode });
         writeStorageValue(STORAGE_KEYS.libraryViewMode, mode);
@@ -261,17 +276,20 @@ export const useUiStore = create<UiStore>((set, get) => ({
         writeStorageValue(STORAGE_KEYS.matrixView, mode);
     },
 
-    setToast: (toast) => {
-        set({ toast });
+    setShowingSceneEdits: (isShowing) => {
+        set({ isShowingSceneEdits: isShowing });
+        writeStorageValue(STORAGE_KEYS.showSceneEdits, String(isShowing));
     },
 
     showToast: (message, type = 'success', options = null) => {
-        const { goTo, ...opts }: ShowToastOptions =
+        const { goTo, isRunEnd = false, ...opts }: ShowToastOptions =
             options && typeof options === 'object' ? options : {};
         const id = Date.now();
         if (goTo && goTo !== get().view) {
-            if (dismissedActionViews.has(goTo)) return;
-            set({ actionToasts: withActionToast(get().actionToasts, { id, message, type, goTo }) });
+            // An error answers something the author just did, so it is shown like a run that ended.
+            if (type !== 'error' && !isRunEnd && dismissedActionViews.has(goTo)) return;
+            const waiting: ToastState = { id, message, type, goTo, isRunEnd };
+            set({ actionToasts: withActionToast(get().actionToasts, waiting) });
             return;
         }
         clearToastTimer();
@@ -296,7 +314,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
     },
 
     openActionToast: (goTo) => {
-        get().setView(goTo);
+        // A toast only sends the author to Settings about the model service or its key.
+        if (goTo === 'settings') get().openModelSettings();
+        else get().setView(goTo);
     },
 
     clearActionToasts: () => {
@@ -304,20 +324,13 @@ export const useUiStore = create<UiStore>((set, get) => ({
         if (get().actionToasts.length > 0) set({ actionToasts: [] });
     },
 
-    setConfirmModalState: (nextOrUpdater) => {
-        const next =
-            typeof nextOrUpdater === 'function'
-                ? nextOrUpdater(get().confirmModalState)
-                : nextOrUpdater;
-        set({ confirmModalState: next });
-    },
-
     requestConfirm: ({
         title,
-        message,
+        message = '',
         confirmLabel = 'Confirm',
         cancelLabel = 'Cancel',
         secondaryLabel = null,
+        isSecondaryDestructive = false,
         danger = false,
         warning = false,
         onConfirm,
@@ -332,6 +345,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
                     confirmLabel,
                     cancelLabel,
                     secondaryLabel,
+                    isSecondaryDestructive,
                     danger,
                     warning,
                     onConfirm: () => {
@@ -360,20 +374,14 @@ export const useUiStore = create<UiStore>((set, get) => ({
             });
         }),
 
-    setFormModalState: (nextOrUpdater) => {
-        const next =
-            typeof nextOrUpdater === 'function'
-                ? nextOrUpdater(get().formModalState)
-                : nextOrUpdater;
-        set({ formModalState: next });
-    },
-
     openFormModal: ({
         title,
         subtitle = '',
         fields,
         submitLabel = 'Save',
         cancelLabel = 'Cancel',
+        removeLabel,
+        onRemove,
         onSubmit
     }) =>
         new Promise<Record<string, unknown> | null>((resolve) => {
@@ -385,6 +393,14 @@ export const useUiStore = create<UiStore>((set, get) => ({
                     fields,
                     submitLabel,
                     cancelLabel,
+                    removeLabel,
+                    onRemove: () => {
+                        set((state) => ({
+                            formModalState: { ...state.formModalState, isOpen: false }
+                        }));
+                        onRemove?.();
+                        resolve(null);
+                    },
                     onSubmit: (formData) => {
                         set((state) => ({
                             formModalState: { ...state.formModalState, isOpen: false }

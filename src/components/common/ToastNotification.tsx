@@ -79,7 +79,7 @@ function DismissButton({ message, onDismiss }: { message?: string; onDismiss: ()
         <button
             type="button"
             onClick={onDismiss}
-            className={`shrink-0 w-11 min-h-11 flex items-center justify-center rounded-r-2xl border-l border-current/10 hover:bg-wash transition-colors cursor-pointer ${FOCUS_RING}`}
+            className={`shrink-0 w-11 min-h-11 flex items-center justify-center rounded-r-2xl border-l border-edge hover:bg-wash transition-colors cursor-pointer ${FOCUS_RING}`}
             title="Dismiss"
             aria-label={message ? `Dismiss: ${message}` : 'Dismiss'}
         >
@@ -139,30 +139,39 @@ export function ToastNotification({
 }: ToastNotificationProps) {
     if (!toast && actionToasts.length === 0) return null;
     const bottom = toast?.bookCard
-        ? 'max(1.25rem, calc(1rem + env(safe-area-inset-bottom, 0px)))'
-        : 'max(1.5rem, calc(1rem + env(safe-area-inset-bottom, 0px)))';
+        ? 'calc(var(--bottom-bar) + max(1.25rem, calc(1rem + env(safe-area-inset-bottom, 0px))))'
+        : 'calc(var(--bottom-bar) + max(1.5rem, calc(1rem + env(safe-area-inset-bottom, 0px))))';
+    const isOnTop = position === 'top' && !toast?.bookCard;
+    const place = {
+        ...(isOnTop ? { top: 'max(4.5rem, calc(3.75rem + env(safe-area-inset-top, 0px)))' } : { bottom }),
+        right: 'max(1rem, calc(1rem + env(safe-area-inset-right, 0px)))',
+        left: 'max(1rem, calc(1rem + env(safe-area-inset-left, 0px)))'
+    };
+    const stack = `fixed flex ${isOnTop ? 'flex-col-reverse' : 'flex-col'} items-center gap-2 pointer-events-none`;
+    const passing = toast && <PassingToast toast={toast} onDismiss={onDismiss} theme={theme} />;
     return (
-        <section
-            aria-label="Notifications"
-            className="fixed z-50 flex flex-col items-center gap-2 pointer-events-none"
-            style={{
-                ...(position === 'top' && !toast?.bookCard
-                    ? { top: 'max(4.5rem, calc(3.75rem + env(safe-area-inset-top, 0px)))' }
-                    : { bottom }),
-                right: 'max(1rem, calc(1rem + env(safe-area-inset-right, 0px)))',
-                left: 'max(1rem, calc(1rem + env(safe-area-inset-left, 0px)))'
-            }}
-        >
-            {actionToasts.map((waiting) => (
-                <ActionToast
-                    key={waiting.goTo}
-                    toast={waiting}
-                    onOpen={() => waiting.goTo && onOpenAction?.(waiting.goTo)}
-                    onDismiss={() => waiting.goTo && onDismissAction?.(waiting.goTo)}
-                />
-            ))}
-            {toast && <PassingToast toast={toast} onDismiss={onDismiss} theme={theme} />}
-        </section>
+        <>
+            {actionToasts.length > 0 && (
+                <section aria-label="Notifications" className={`${stack} z-50`} style={place}>
+                    {actionToasts.map((waiting) => (
+                        <ActionToast
+                            key={waiting.goTo}
+                            toast={waiting}
+                            onOpen={() => waiting.goTo && onOpenAction?.(waiting.goTo)}
+                            onDismiss={() => waiting.goTo && onDismissAction?.(waiting.goTo)}
+                        />
+                    ))}
+                    {/* Keeps the room of the passing one, which is drawn over them. */}
+                    {passing && <div className="invisible w-full flex justify-center">{passing}</div>}
+                </section>
+            )}
+            {passing && (
+                // Over a reader that is open: what it says may be about what was just done in it.
+                <section aria-label="Notification" className={`${stack} z-[90]`} style={place}>
+                    {passing}
+                </section>
+            )}
+        </>
     );
 }
 
@@ -222,17 +231,17 @@ function PassingToast({
                     <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="text-[0.625rem] font-mono font-bold uppercase tracking-wider text-gold-ink flex items-center gap-1.5">
+                                <div className="text-xs font-bold text-gold-ink flex items-center gap-1.5">
                                     <CheckCircle size={11} className="text-sage-600 shrink-0" />
                                     <span>{bc.badge || 'Imported to Bookshelf'}</span>
                                 </div>
                                 <h4 className="font-serif font-bold text-sm text-ink-900 truncate mt-0.5">
                                     {bc.title || 'Untitled Story'}
                                 </h4>
-                                <p className="text-[0.6875rem] text-ink-500 truncate mt-0.5">
+                                <p className="text-xs text-ink-500 truncate mt-0.5">
                                     {bc.subtitle ||
                                         (audioCount > 0
-                                            ? `${audioCount} offline audio scene${audioCount === 1 ? '' : 's'} ready`
+                                            ? `${audioCount} recorded scene${audioCount === 1 ? '' : 's'}`
                                             : 'Ready to read & listen')}
                                 </p>
                             </div>
@@ -282,10 +291,9 @@ function PassingToast({
                                         bc.onStudio?.();
                                     }}
                                     className="py-1.5 px-2.5 rounded-xl bg-surface hover:bg-wash border border-edge-strong text-ink-700 text-xs font-semibold flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
-                                    title="Open Story Overview"
                                 >
                                     <Activity size={12} />
-                                    <span>Studio</span>
+                                    <span>{VIEW_LABELS.dashboard}</span>
                                 </button>
                             )}
                         </div>
@@ -313,7 +321,7 @@ function PassingToast({
                             onDismiss();
                             fn?.();
                         }}
-                        className="px-2.5 py-1 rounded-xl bg-gold text-white text-[0.6875rem] font-bold hover:opacity-90 active:scale-95 transition-all shrink-0 cursor-pointer"
+                        className="px-3 md:px-2.5 py-1 min-h-11 md:min-h-0 rounded-xl bg-btn text-btn-ink text-xs font-bold hover:bg-btn-hover active:scale-95 transition-all shrink-0 cursor-pointer"
                     >
                         {toast.actionLabel}
                     </button>

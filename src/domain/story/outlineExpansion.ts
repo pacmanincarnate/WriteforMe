@@ -45,9 +45,25 @@ export function toggleSequenceExpanded(expanded: ExpandedSequences, sequenceInde
     return { ...expanded, [sequenceIndex]: !expanded[sequenceIndex] };
 }
 
-/** Removes the lore item at `index` from world memory. */
-export function removeLoreAt<T extends { lore?: unknown[] }>(story: T, index: number): T {
+/** Removes a canon entry by ID (or legacy lore index when `idOrIndex` is a number). */
+export function removeLoreAt<
+    T extends { lore?: unknown[]; memory?: import('@/types').UnifiedStoryMemory }
+>(story: T, index: number): T {
     const lore = [...(story.lore || [])];
     lore.splice(index, 1);
     return { ...story, lore };
+}
+
+/** Removes a canon entry by ID from `story.memory.canon_entries`. */
+export function removeCanonEntryById<
+    T extends { memory?: import('@/types').UnifiedStoryMemory }
+>(story: T, canonId: string): T {
+    if (!story.memory || story.memory.version !== 1) return story;
+    return {
+        ...story,
+        memory: {
+            ...story.memory,
+            canon_entries: story.memory.canon_entries.filter((c) => c.id !== canonId)
+        }
+    };
 }

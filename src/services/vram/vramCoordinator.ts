@@ -341,16 +341,6 @@ export async function withLocalGpuLease<T>(
     }
 }
 
-/** Explicitly frees all resident local models across Desktop or browser mode. */
-export async function freeAllLocalVram(): Promise<void> {
-    const bridge = getDesktopBridge();
-    if (bridge?.freeAllVram) {
-        await bridge.freeAllVram().catch(() => {});
-        return;
-    }
-    await offloadBrowserIdleModalities();
-}
-
 /** Configures the browser-mode idle unload timeout (strictly for tests). */
 export function setBrowserIdleUnloadMsForTests(ms: number): void {
     _browserIdleMs = ms;

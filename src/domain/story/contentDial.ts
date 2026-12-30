@@ -48,7 +48,8 @@ export const CONTENT_VEIL_TOPICS: ReadonlyArray<{ id: string; label: string }> =
 ];
 
 export interface ContentDial {
-    levels: Record<ContentCategory, number>;
+    /** Levels set by the author; omitted categories receive no instruction in prompts. */
+    levels: Partial<Record<ContentCategory, number>>;
     /** Ids of the topics that fade to black. */
     veils: string[];
 }
@@ -73,28 +74,35 @@ export function normalizeContentDial(raw: unknown): ContentDial | null {
     const source = raw as Record<string, unknown>;
     const given = source.levels && typeof source.levels === 'object' ? (source.levels as Record<string, unknown>) : null;
     if (!given) return null;
-    const levels = {} as Record<ContentCategory, number>;
-    for (const category of CONTENT_CATEGORIES) levels[category] = level(given[category], 3);
+    const levels: Partial<Record<ContentCategory, number>> = {};
+    for (const category of CONTENT_CATEGORIES) {
+        const value = given[category];
+        if (value === undefined || value === null || value === '') continue;
+        levels[category] = level(value, 3);
+    }
     const veils = Array.isArray(source.veils)
         ? CONTENT_VEIL_TOPICS.map((topic) => topic.id).filter((id) => (source.veils as unknown[]).includes(id))
         : [];
     return { levels, veils };
 }
 
-/** The preset a dial matches, or 'custom' when its categories differ. */
+/** The preset a dial matches, or 'custom' when its categories differ or any is unset. */
 export function contentDialPreset(dial: ContentDial): ContentPreset | 'custom' {
     const values = CONTENT_CATEGORIES.map((category) => dial.levels[category]);
+    if (values.some((value) => typeof value !== 'number')) return 'custom';
     if (values.some((value) => value !== values[0])) return 'custom';
     const found = (Object.keys(CONTENT_PRESETS) as ContentPreset[]).find((name) => CONTENT_PRESETS[name] === values[0]);
     return found || 'custom';
 }
 
-/** The dial as a prompt block, or '' when the story has no dial. */
+/** The dial as a prompt block, or '' when the story has no dial or nothing turned on. */
 export function contentDialXml(rawDial: unknown): string {
     const dial = normalizeContentDial(rawDial);
     if (!dial) return '';
-    const lines = CONTENT_CATEGORIES.map(
-        (category) => `- ${CONTENT_CATEGORY_LABELS[category]}: ${CONTENT_LEVELS[dial.levels[category]]}.`
+    const activeCategories = CONTENT_CATEGORIES.filter((category) => typeof dial.levels[category] === 'number');
+    if (activeCategories.length === 0 && dial.veils.length === 0) return '';
+    const lines = activeCategories.map(
+        (category) => `- ${CONTENT_CATEGORY_LABELS[category]}: ${CONTENT_LEVELS[dial.levels[category]!]}.`
     );
     if (dial.veils.length > 0) {
         const named = dial.veils.map((id) => CONTENT_VEIL_TOPICS.find((topic) => topic.id === id)?.label.toLowerCase() || id);

@@ -1,12 +1,12 @@
 /**
  * @module views/reader/readerTypes
  * Strictly typed interfaces shared across ReaderView and its sub-components
- * (audio mini-player, Table of Contents drawer, and appearance drawer).
+ * (audio mini-player, contents drawer, and appearance drawer).
  */
 
 import type React from 'react';
 import type { ReaderSettings } from '@/config';
-import type { AudioStoryLike, DramaTurnLike } from '@/domain/audio';
+import type { AudioStoryLike, DramaTurnLike, HumanReadableTtsError } from '@/domain/audio';
 
 export interface ReaderSceneEntry {
     sceneKey: string;
@@ -30,7 +30,6 @@ export interface ReaderChapterEntry {
     summary?: string;
     hasAnyProse?: boolean;
     totalWords: number;
-    totalReadingTime?: number;
     scenes: ReaderSceneEntry[];
 }
 
@@ -63,14 +62,6 @@ export interface ReaderSceneAudioStatusResult {
     status: string;
 }
 
-export interface ReaderTtsErrorObject {
-    title: string;
-    message: string;
-    suggestedAction?: string;
-    actionLabel?: string;
-    allowSettings?: boolean;
-}
-
 export type ReaderPlayStoredOrLiveFn = (
     seqIdx: number,
     sceneIdx: number,
@@ -101,7 +92,6 @@ export interface ReaderViewProps {
         dir?: string,
         isProgrammatic?: boolean
     ) => void;
-    goToNextReaderChapter: () => void;
     goToPrevReaderChapter?: () => void;
     readerSettings: ReaderSettings;
     updateReaderSetting: (key: string, val: unknown) => void;
@@ -109,6 +99,8 @@ export interface ReaderViewProps {
     readerPageIndexRef?: React.MutableRefObject<number>;
     readerTotalPages: number;
     readerContainerWidth: number;
+    /** The step that is running, or '' while nothing is. */
+    runningStep?: string;
     readingProgress: ReaderProgressState;
     saveReadingProgress: (
         seqIdx: number,
@@ -149,10 +141,9 @@ export interface ReaderViewProps {
     setView: (view: string) => void;
     ttsStatus: string;
     ttsProgress: number;
-    ttsStatusMessage?: string;
     ttsActiveDevice?: string;
-    ttsError?: string | ReaderTtsErrorObject | null;
-    setTtsError?: (err: string | ReaderTtsErrorObject | null) => void;
+    ttsError?: HumanReadableTtsError | null;
+    setTtsError?: (err: HumanReadableTtsError | null) => void;
     ttsIsMiniPlayerVisible: boolean;
     setTtsIsMiniPlayerVisible?: (visible: boolean) => void;
     ttsQueue: ReaderTtsQueueChunk[];
@@ -167,7 +158,6 @@ export interface ReaderViewProps {
     initTtsEngine?: (forceDevice?: string | null) => void;
     showToast?: (message: string, type?: string) => void;
     changeTtsVoice?: (voiceId: string) => void;
-    scrollReaderToElement?: (targetEl: HTMLElement, smooth?: boolean) => void;
     visibleScrollSceneRef?: React.MutableRefObject<{ seqIdx: number; sceneIdx: number } | null>;
     isProgrammaticScrollRef?: React.MutableRefObject<boolean>;
     audioDramaSettings?: {
@@ -225,9 +215,8 @@ export interface ReaderAudioPlayerProps {
     playbackSpeed: number;
     ttsStatus: string;
     ttsProgress: number;
-    ttsStatusMessage?: string;
-    ttsError?: string | ReaderTtsErrorObject | null;
-    setTtsError?: (err: string | ReaderTtsErrorObject | null) => void;
+    ttsError?: HumanReadableTtsError | null;
+    setTtsError?: (err: HumanReadableTtsError | null) => void;
     ttsQueue: ReaderTtsQueueChunk[];
     ttsCurrentChunkIndex: number;
     ttsCurrentTime: number;

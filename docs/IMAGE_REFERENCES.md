@@ -1,8 +1,8 @@
 # Portraits as reference images
 
-When a character has a portrait, covers, scene illustrations and beat illustrations send it along with the prompt, so the person looks the same in every picture. There is no switch: it happens whenever the image provider can look at a picture and a portrait exists.
+When a character has a portrait, covers and scene illustrations send it along with the prompt, so the person looks the same in every picture. There is no switch: it happens whenever the image provider can look at a picture and a portrait exists.
 
-- **Who is sent:** a cover sends the main character (corner `MAIN_CHARACTER`). A scene or beat illustration sends the scene's cast, the main character first, then the other corners, then the rest, up to `MAX_IMAGE_REFERENCES` (4). Characters without a portrait are skipped. Portraits themselves are generated without references.
+- **Who is sent:** a cover sends the main character (corner `MAIN_CHARACTER`). A scene illustration sends the scene's cast, the main character first, then the other corners, then the rest, up to `MAX_IMAGE_REFERENCES` (4). Characters without a portrait are skipped. Portraits themselves are generated without references.
 - **The prompt** gains one closing paragraph naming each picture ("image 1 is Mara") and saying to use it for likeness only (`withReferenceNote`).
 - **OpenAI (GPT Image):** `POST /v1/images/edits`, multipart, portraits as `image[]`. A 400 or 404 falls back to the usual `/v1/images/generations` request. `dall-e-*` ids never get references.
 - **OpenRouter:** one `chat/completions` request with the portraits as `image_url` parts and `modalities: ["image", "text"]`. If the model refuses or returns no image, the usual `/images` request runs without them.

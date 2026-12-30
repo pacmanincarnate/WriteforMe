@@ -63,9 +63,10 @@ export function buildStoryArcSharedContext({
     const scaleLine = `<story_scale>${wordTarget.toLocaleString()} words (${bookTypeLabel}${modeSuffix}) across ${formActCount(arcForm)} acts and ${formSequenceCount(arcForm)} sequences.</story_scale>`;
     const audioDramaBlock = formatAudioDramaPlanningBlock(authorNoteStory, 'arc');
 
+    const premisePillars = asString(storyRec.premise_pillars).trim();
     const overallInfo = `<overall_story_information>
 <concept>${concept}</concept>
-${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}<status_quo>${statusQuo}</status_quo>
+${premisePillars ? `<premise_pillars>\n${premisePillars}\n</premise_pillars>\n` : ''}${heartOfTheDilemma ? `<heart_of_the_dilemma>${heartOfTheDilemma}</heart_of_the_dilemma>\n` : ''}<status_quo>${statusQuo}</status_quo>
 ${scaleLine}
 </overall_story_information>`;
 
@@ -162,32 +163,32 @@ Output Schema:
 <response>
   <global_arc>
     <core_thematic_argument>A compelling, debatable thematic conviction native to this genre — grounded in real human trade-offs rather than a moral platitude.</core_thematic_argument>
-    <starting_value_state>The protagonist's starting belief/condition (aligned with their Safety Habit).</starting_value_state>
-    <ending_value_state>The protagonist's ending belief/condition (aligned with the hard-won Truth, or tragic cost).</ending_value_state>
+    <starting_value_state>The protagonist's starting belief/condition (aligned with their Default Habit).</starting_value_state>
+    <ending_value_state>The protagonist's ending belief/condition (earned transformation, fulfillment, or cost calibrated to the genre).</ending_value_state>
     <inciting_incident>The specific event that disrupts the opening status quo and launches the story.</inciting_incident>
     <counterforce_engine>Who or what pushes back off-stage (or the contrasting perspective in plain forms): what it rationally wants, what key facts it lacks or misreads, and how it adapts to the protagonist's choices.</counterforce_engine>
-    <major_surprises_and_twists>At least 2 major reversals. For each: what is expected, the in-character choice that triggers it, what actually happens, and why it is inevitable in hindsight.</major_surprises_and_twists>
-    <foundational_payoffs>Concrete promises to cash in at the climax: how an opening world or genre rule exacts its price, how an early object, skill, or debt returns transformed, and how the ending echoes the opening status quo.</foundational_payoffs>
+    <major_surprises_and_twists>At least 2 major turns or reversals. For each: what is expected, the in-character choice that triggers it, what actually happens, and why it is inevitable in hindsight.</major_surprises_and_twists>
+    <foundational_payoffs>Concrete promises to cash in at the climax: how an opening world or genre rule pays off in full, how an early object, skill, or bond returns transformed, and how the ending echoes the opening status quo.</foundational_payoffs>
   </global_arc>
 
   <narrative_threads>
     <thread>
       <thread_id>T1</thread_id>
       <name>Main Plot Thread (A-Story) Name</name>
-      <description>External conflict, physical stakes, and what drives the plot forward.</description>
-      <collision_tradeoff>How advancing T1 directly threatens, costs, or complicates T2 or T3.</collision_tradeoff>
+      <description>Primary external pursuit, concrete stakes, and what drives the plot forward.</description>
+      <collision_tradeoff>How advancing T1 pulls against, tests, or complicates T2 or T3.</collision_tradeoff>
     </thread>
     <thread>
       <thread_id>T2</thread_id>
       <name>Relationship / Thematic Mirror (B-Story) Name</name>
-      <description>The relationship dynamic testing the central dilemma.</description>
-      <collision_tradeoff>How pursuing T2 forces a real compromise or crisis in T1 or T3.</collision_tradeoff>
+      <description>The relationship dynamic exploring and testing the central dilemma.</description>
+      <collision_tradeoff>How investing in T2 complicates, redirects, or raises the personal stakes of T1 or T3.</collision_tradeoff>
     </thread>
     <thread>
       <thread_id>T3</thread_id>
       <name>Internal Arc (C-Story) Name</name>
-      <description>The internal psychological battle from Safety Habit to Truth.</description>
-      <collision_tradeoff>How clinging to the Safety Habit blocks T1 or strains T2.</collision_tradeoff>
+      <description>The internal shift from opening Default Habit or blind spot to earned realization.</description>
+      <collision_tradeoff>How clinging to the Default Habit complicates T1 or holds back T2.</collision_tradeoff>
     </thread>
   </narrative_threads>
 
@@ -195,10 +196,10 @@ Output Schema:
     <arc>
       <char_id>Exact Character Name (provide one arc block for every character in the cast list)</char_id>
       <corner_role>Corner role from the cast list (e.g., MAIN_CHARACTER)</corner_role>
-      <lie_believed>Their Safety Habit or outlook grounded in understandable human experience.</lie_believed>
+      <lie_believed>Their Default Habit or outlook grounded in understandable human experience.</lie_believed>
       <truth_needed>The specific realization or shift in priorities needed for authentic growth.</truth_needed>
-      <arc_catalyst>The specific dramatic event or relationship forcing the character to confront their comfort zone.</arc_catalyst>
-      <arc_description>Detailed journey from safety habit to transformed realization through messy human choices.</arc_description>
+      <arc_catalyst>The specific event, discovery, or relationship pulling the character beyond their familiar lane.</arc_catalyst>
+      <arc_description>Detailed journey from opening default habit to transformed realization through active, human choices.</arc_description>
       <web_pressure>How this character's choices pull, challenge, comfort, or mirror the other cast members.</web_pressure>
     </arc>
   </character_arcs>
@@ -211,6 +212,7 @@ Output Schema:
       <public_cover_story>The plausible baseline narrative believed prior to reveal.</public_cover_story>
       <known_by>Comma-separated bare character names from &lt;cast_list&gt; who know at story start (no parenthetical notes)</known_by>
       <concealed_from>Comma-separated bare character names from &lt;cast_list&gt; who are deceived at story start (no parenthetical notes)</concealed_from>
+      <introduced_at_sequence>1</introduced_at_sequence>
       <reveal_target_act>${revealAct}</reveal_target_act>
       <reveal_target_sequence>${revealSeq}</reveal_target_sequence>
       <climax_impact>How exposing this truth forces or transforms the protagonist's climactic choice.</climax_impact>

@@ -67,7 +67,7 @@ export async function exportSceneAudioMp3({
     const proseText = sceneAudioText(story, Number(seqIdx), Number(sceneIdx));
 
     if (!proseText.trim()) {
-        throw new Error('No drafted prose or script found for this scene.');
+        throw new Error('The scene has no text to read');
     }
 
     const runSettings: Partial<AudioDramaSettings> & Record<string, unknown> = {
@@ -307,7 +307,8 @@ export async function exportSceneAudioMp3({
                     settings: runSettings,
                     mainApiKey,
                     mainOpenRouterKey,
-                    kokoroWorkerRef
+                    kokoroWorkerRef,
+                    signal
                 });
                 chunk.audioUrl = audioUrl;
             } catch (synthErr) {
@@ -337,7 +338,8 @@ export async function exportSceneAudioMp3({
                             settings: runSettings,
                             mainApiKey,
                             mainOpenRouterKey,
-                            kokoroWorkerRef
+                            kokoroWorkerRef,
+                            signal
                         });
                         chunk.audioUrl = fallbackUrl;
                         fallbackSucceeded = true;
@@ -425,6 +427,7 @@ export async function exportSceneAudioMp3({
         cueTimeline: Array.isArray(stitchedMeta.cueTimeline) ? stitchedMeta.cueTimeline : [],
         textHash,
         voiceSigHash,
-        totalChunks: workingChunks.length
+        totalChunks: workingChunks.length,
+        ...(effectiveBackend !== backend ? { readBy: effectiveBackend } : {})
     };
 }

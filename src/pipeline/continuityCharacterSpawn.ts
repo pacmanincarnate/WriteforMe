@@ -9,6 +9,7 @@ import {
     extractPersonalizedReferenceTextFromInterview,
     getDeterministicVoiceSeed,
     isValidVoiceDesignProfile,
+    isVoiceOutdated,
     spokenSample,
     synthesizeVoiceDesignProfile,
     type AudioStoryLike,
@@ -29,7 +30,7 @@ import {
     humanizeCornerRoleLabel
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import type { CastMember, LoreItem } from '@/types';
+import type { CastMember } from '@/types';
 import { decodeXmlEntities, extractTag, listLines } from '@/utils';
 import {
     asArray,
@@ -39,6 +40,8 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { isStatusQuoTopic } from '@/domain/memory';
+import { getStoryMemoryForRead, retrievePlannerCanon } from './sceneMemoryAssembly';
 
 export interface CharacterProfileResult {
     deep_profile: string;
@@ -112,47 +115,44 @@ export async function generateCharacterProfile(
     const castList = Array.isArray(storyCtx.cast) ? asArray<Record<string, unknown>>(storyCtx.cast) : [];
     const castListBlock =
         castList.length > 0
-            ? `<cast_list>\n${castList.map((c) => `- ${asString(c.name)} (${asString(c.role)}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''})`).join('\n')}\n</cast_list>\n`
+            ? `<cast_list>\n${castList
+                  .map((c) => {
+                      const oneLineSummary = asString(c.summary).replace(/\s+/g, ' ').trim();
+                      const rolePart = `${asString(c.role)}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''}`;
+                      return `- ${asString(c.name)} (${rolePart})${oneLineSummary ? `: ${oneLineSummary}` : ''}`;
+                  })
+                  .join('\n')}\n</cast_list>\n`
             : '';
 
     const currentStory = ctx.getStory();
     const activePrimer =
         asString(storyCtx.world_primer) || asString(currentStory.world_primer) || null;
-    const fallbackLore = asArray<LoreItem>(storyCtx.lore || currentStory.lore);
-    const retrievedLoreDocs = await ctx.retrieveContext(
+    const readStory =
+        storyCtx.memory || storyCtx.lore ? storyCtx : currentStory;
+    const readMem = getStoryMemoryForRead(readStory);
+    const retrievedLoreDocs = await retrievePlannerCanon(
+        ctx,
+        readStory,
         `Character: ${charName} (${charRole})`,
-        0.6,
-        null,
-        fallbackLore
+        { limit: 6, excludeGlobalStatusQuo: true }
     );
-    const seenTopics = new Set(
-        retrievedLoreDocs
-            .map((d) => asString(asOptionalRecord(d)?.topic || asOptionalRecord(d)?.title).toLowerCase())
-            .filter(Boolean)
-    );
+    const seenIds = new Set(retrievedLoreDocs.map((d) => d.id));
     const nameNeedle = charName.trim().toLowerCase();
     const nameMatchedLore = nameNeedle
-        ? fallbackLore
+        ? readMem.canon_entries
               .filter((item) => {
-                  const topic = asString(item?.topic);
-                  const detail = asString(item?.detail || item?.content || item?.text);
-                  if (!topic && !detail) return false;
-                  const hay = `${topic} ${detail}`.toLowerCase();
-                  if (!hay.includes(nameNeedle)) return false;
-                  if (topic && seenTopics.has(topic.toLowerCase())) return false;
-                  if (topic) seenTopics.add(topic.toLowerCase());
-                  return true;
+                  if (item.status !== 'active' || seenIds.has(item.id) || isStatusQuoTopic(item.topic)) return false;
+                  const hay = `${item.topic || ''} ${item.statement}`.toLowerCase();
+                  return hay.includes(nameNeedle);
               })
-              .map((item) => {
-                  const topic = asString(item?.topic) || 'Character Lore';
-                  const detail = asString(item?.detail || item?.content || item?.text);
-                  return {
-                      ...item,
-                      title: topic,
-                      content: detail,
-                      score: 0.85
-                  };
-              })
+              .map((item) => ({
+                  id: item.id,
+                  title: item.topic || item.category,
+                  topic: item.topic || item.category,
+                  content: item.statement,
+                  detail: item.statement,
+                  score: 0.85
+              }))
         : [];
     const charLoreDocs = [...retrievedLoreDocs, ...nameMatchedLore].slice(0, 8);
     const charLoreBlocks = formatLoreForPrompt(activePrimer, charLoreDocs);
@@ -206,7 +206,7 @@ ${characterSheetBlock(charObj)}
 ${buildGenreToneBlocks(asRecord(storyCtx.style))}
 ${interviewGuidance.xmlBlock}`;
 
-    const prompt = `${contextBlock}\n\n${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${charName}. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}${loreInstruction} ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
+    const prompt = `${contextBlock}\n\n${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${charName}, anchored strictly to their established history and <status_quo> baseline (never foreshadowing unrevealed secrets or future plot turns). Aim for roughly 800–1,000 words of rich, voice-driven spoken answers. ${characterSheetBlock(charObj) ? 'The <character_sheet> is the author\'s own and is canon: keep every fact, trait, relationship and speech habit in it, and invent nothing that contradicts it. ' : ''}${loreInstruction} ${interviewGuidance.instructionLine}</instruction>\n\n<output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
@@ -266,7 +266,7 @@ export async function getCharacterDetails(
         return asString(charDetails.deep_profile);
     }
 
-    ctx.setLoadingStep(`Interviewing ${char.name}...`);
+    ctx.setLoadingStep(`Interviewing ${char.name}`);
     const currentStory = ctx.getStory();
     const castArr = asArray<CastMember>(currentStory.cast);
     const rels = asRecord(currentStory.relationships) as Record<string, Record<string, unknown>>;
@@ -304,7 +304,9 @@ export async function getCharacterDetails(
         cast: castArr,
         themes: currentStory.themes,
         style: currentStory.style,
-        relationships: buildRelationshipFrictionBlock(frictionCast, rels)
+        relationships: buildRelationshipFrictionBlock(frictionCast, rels),
+        ...(currentStory.memory ? { memory: currentStory.memory } : {}),
+        ...(currentStory.lore ? { lore: currentStory.lore } : {})
     };
 
     const profileResult = await generateCharacterProfile(ctx, charForProfile, storyContext);
@@ -345,7 +347,7 @@ export async function getCharacterDetails(
     if (!isCastFieldLocked(currentStory, target, 'vocal_cadence')) {
         if (isValidVoiceDesignProfile(cleanedInterviewCadence)) {
             target.vocal_cadence = cleanedInterviewCadence;
-        } else if (!isValidVoiceDesignProfile(asString(target.vocal_cadence))) {
+        } else if (isVoiceOutdated(target as VoiceCastMember, char.name)) {
             target.vocal_cadence = synthesizeVoiceDesignProfile(
                 target as VoiceCastMember,
                 char.name,

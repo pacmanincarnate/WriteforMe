@@ -1,6 +1,6 @@
 /**
  * @module domain/story/customNarrativeModes
- * Rules for user-defined narrative modes (Settings → Narrative Modes): id normalisation, draft
+ * Rules for the author's own narrative modes (Lenses in Settings): id normalisation, draft
  * validation, and cascading a renamed mode id through a story's scene blueprints.
  */
 
@@ -20,12 +20,13 @@ export type CustomModeValidation =
     | { ok: true; mode: NarrativeModeDefinition }
     | { ok: false; error: string };
 
-/** Mode ids are upper-case `A-Z`, digits and `_`; everything else is stripped. */
+/** A lens name as its id: `Dark cyberpunk` is `DARK_CYBERPUNK`. Anything but `A-Z`, digits and `_` is stripped. */
 export function normalizeCustomModeId(rawId: string): string {
     return String(rawId || '')
-        .trim()
         .toUpperCase()
-        .replace(/[^A-Z0-9_]/g, '');
+        .replace(/[\s_]+/g, '_')
+        .replace(/[^A-Z0-9_]/g, '')
+        .replace(/^_|_$/g, '');
 }
 
 /**
@@ -39,22 +40,22 @@ export function validateCustomModeDraft(
     editingModeId: string | null
 ): CustomModeValidation {
     const id = normalizeCustomModeId(draft.id);
-    if (!id) return { ok: false, error: 'Please enter a valid Mode ID.' };
+    if (!id) return { ok: false, error: 'The lens needs a name' };
     if (NARRATIVE_MODES[id]) {
-        return { ok: false, error: 'This Mode ID conflicts with a built-in narrative mode.' };
+        return { ok: false, error: 'A built-in lens has this name' };
     }
     if (editingModeId) {
         if (id !== editingModeId && customModes[id]) {
-            return { ok: false, error: 'Another custom narrative mode with this ID already exists.' };
+            return { ok: false, error: 'Another lens has this name' };
         }
     } else if (customModes[id]) {
-        return { ok: false, error: 'A narrative mode with this ID already exists.' };
+        return { ok: false, error: 'Another lens has this name' };
     }
     if (!draft.context.trim()) {
-        return { ok: false, error: 'Please enter a description context for the mode.' };
+        return { ok: false, error: 'Say when to use the lens' };
     }
     if (!draft.prompt.trim()) {
-        return { ok: false, error: 'Please enter prompt instructions for the mode.' };
+        return { ok: false, error: 'Say how scenes are written in it' };
     }
     return {
         ok: true,

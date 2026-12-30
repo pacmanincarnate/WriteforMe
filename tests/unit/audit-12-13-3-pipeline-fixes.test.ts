@@ -3,7 +3,6 @@ import { extractArcCharacterNameCandidates, mergeDiscoveredCastAliases } from '@
 import {
     commitEpistemicSceneDeltas,
     ensureEpistemicGraph,
-    formatCanonicalWorldFactsForArchivist,
     resolvePropositionMatch,
     selectActivePropositionsForPrompt,
     type ContinuityStoryState
@@ -16,7 +15,6 @@ import {
 } from '@/domain/story';
 import { validateStructuralOutput } from '@/domain/validation';
 import { parseConceptFoundation } from '@/pipeline/initStoryConceptCastParser';
-import { triggerLoreExtraction } from '@/pipeline/loreRagRebuild';
 import type { PipelineRuntimeContext } from '@/pipeline/context';
 import {
     flattenToolMessagesForFinalTurn,
@@ -158,74 +156,6 @@ describe('Uninvited Guests 12.13-3 Audit Fixes', () => {
         );
         expect(val.errors.some((e) => e.includes('unknown character'))).toBe(false);
         expect(originalCast).toHaveLength(1);
-    });
-
-    it('Issue #3: blocks unrevealed secret truths from Lore Extraction and Archivist canonical world facts', async () => {
-        const savedLore: unknown[] = [];
-        const secretVault = [
-            {
-                id: 'sec_3',
-                title: 'The Mirror',
-                truth: 'Megan has been uploading continuously to a four-member group chat with a mirror.',
-                status: 'seeded',
-                reveal_anchor: { sequence_number: 7 }
-            }
-        ];
-        const storyState = {
-            status_quo: 'Suburban house.',
-            cast: [{ name: 'Darren' }, { name: 'Megan Brown' }],
-            secret_vault: secretVault,
-            lore: [
-                {
-                    topic: 'Sociopolitical Rule: Megan Content Distribution',
-                    detail: 'Megan has been uploading continuously to a four-member group chat with a mirror.'
-                },
-                {
-                    topic: 'Geography: Kerrytown Market',
-                    detail: 'Saturday market with an espresso counter.'
-                }
-            ]
-        };
-
-        const ctx = {
-            getStory: () => storyState,
-            setStory: vi.fn((fn: (prev: Record<string, unknown>) => Record<string, unknown>) => {
-                const next = fn({ ...storyState });
-                savedLore.push(...((next.lore as unknown[]) || []));
-                return next;
-            }),
-            setRagStatus: vi.fn(),
-            showToast: vi.fn(),
-            retrieveContext: vi.fn(async () => []),
-            bumpRagIndexRevision: vi.fn(() => 1),
-            getEmbeddingService: vi.fn(() => null),
-            getVectorStore: vi.fn(() => null),
-            callAI: vi.fn(async () => `<extracted_lore>
-  <lore_entry>
-    <category>Sociopolitical Rule</category>
-    <title>Megan Upload Mirror</title>
-    <new_fact>Megan has been uploading continuously to a four-member group chat with a mirror.</new_fact>
-  </lore_entry>
-  <lore_entry>
-    <category>Geography</category>
-    <title>Felch Street Bakery</title>
-    <new_fact>A bakery on Felch Street opens at 5 a.m.</new_fact>
-  </lore_entry>
-</extracted_lore>`)
-        } as unknown as PipelineRuntimeContext;
-
-        await triggerLoreExtraction(ctx, '<sequences><sequence>Seq 4</sequence></sequences>', 2, 1);
-        const topics = savedLore.map((l) => (l as { topic?: string }).topic);
-        expect(topics).not.toContain('Sociopolitical Rule: Megan Upload Mirror');
-        expect(topics).toContain('Geography: Felch Street Bakery');
-
-        const archivistBlock = formatCanonicalWorldFactsForArchivist(
-            storyState as unknown as ContinuityStoryState,
-            [{ name: 'Megan Brown' }],
-            'Kerrytown Market'
-        );
-        expect(archivistBlock).toContain('Geography: Kerrytown Market');
-        expect(archivistBlock).not.toContain('four-member group chat');
     });
 
     it('Issue #4: pins SECRET_TRUTH in Archivist selection, matches by secret title, and syncs revealed secrets to POV', async () => {

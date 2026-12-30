@@ -1,11 +1,12 @@
 /**
  * @module views/structure/StructureHeaderView
- * Story header card: tier generation, reset stages, sequence weaving, and structure audio coverage.
+ * Story header card: the form's name, starting parts of the outline over, and the next step.
  */
 
 import { VIEW_LABELS } from '@/config';
-import { Layers, RefreshCw, Sparkles, StoryFormName, StoryResetDropdown } from '@/components';
+import { Layers, StoryFormName, StoryResetDropdown } from '@/components';
 import { storySequenceCount } from '@/domain/story';
+import { OutlineNextStep, type OutlineNextStepProps } from './OutlineNextStep';
 import type { StructureViewProps } from './structureViewTypes';
 
 type StructureHeaderViewProps = Pick<
@@ -17,9 +18,10 @@ type StructureHeaderViewProps = Pick<
     | 'handleResetStoryStage'
     | 'requestConfirm'
     | 'requestSequenceWeaving'
-> & {
-    hasStructure: boolean;
-};
+> &
+    OutlineNextStepProps & {
+        hasStructure: boolean;
+    };
 
 export function StructureHeaderView({
     story,
@@ -30,7 +32,29 @@ export function StructureHeaderView({
     requestConfirm,
     requestSequenceWeaving,
     hasStructure,
+    ...nextStep
 }: StructureHeaderViewProps) {
+    const remakes = [];
+    if (hasStructure) {
+        remakes.push({
+            label: 'Re-weave acts and sequences',
+            onSelect: () =>
+                requestConfirm({
+                    title: 'Re-weave the acts and sequences?',
+                    message: 'Both are planned again, and all scenes and their text are deleted. History keeps the ones you have now.',
+                    confirmLabel: 'Re-weave acts and sequences',
+                    danger: true,
+                    onConfirm: () => void generateActsAndSequences()
+                })
+        });
+    }
+    if ((story.sequences?.length ?? 0) >= storySequenceCount(story)) {
+        remakes.push({
+            label: 'Re-weave sequences',
+            onSelect: () => void requestSequenceWeaving()
+        });
+    }
+
     return (
                 <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
@@ -39,7 +63,7 @@ export function StructureHeaderView({
                         </h2>
                         <StoryFormName story={story} />
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="max-sm:w-full flex flex-wrap items-center gap-2.5">
                         <StoryResetDropdown
                             story={story}
                             onResetStage={handleResetStoryStage}
@@ -47,53 +71,14 @@ export function StructureHeaderView({
                             disabled={loading}
                             compact={true}
                             align="right"
+                            remakes={remakes}
                         />
-                        {!hasStructure ? (
-                            <button
-                                onClick={() => generateActsAndSequences()}
-                                disabled={loading}
-                                className="px-4 py-2.5 rounded-xl font-bold text-xs bg-btn hover:bg-btn-hover text-btn-ink shadow-sm transition-all active:scale-95 flex items-center gap-2 disabled:opacity-50"
-                            >
-                                <Sparkles size={14} className="text-amber-300 fill-current" />{' '}
-                                Generate Acts &amp; Sequences
-                            </button>
-                        ) : (
-                            <>
-                                <button
-                                    onClick={() => {
-                                        requestConfirm({
-                                            title: 'Regenerate Acts & Sequences?',
-                                            message:
-                                                'Regenerating will overwrite existing acts, sequences, and downstream outline structure. Are you sure you wish to continue?',
-                                            confirmLabel: 'Recreate Structure',
-                                            danger: true,
-                                            onConfirm: () => {
-                                                generateActsAndSequences();
-                                            }
-                                        });
-                                    }}
-                                    disabled={loading}
-                                    className="px-3.5 py-2 rounded-xl font-bold text-xs bg-surface hover:bg-lift border border-edge-strong text-ink-700 shadow-2xs transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50"
-                                >
-                                    <RefreshCw size={12} /> Recreate Acts
-                                </button>
-                                {(!story.sequences || story.sequences.length < storySequenceCount(story)) && (
-                                    <button
-                                        onClick={() => requestSequenceWeaving()}
-                                        disabled={loading}
-                                        className="px-4 py-2 rounded-xl font-bold text-xs bg-btn hover:bg-btn-hover text-btn-ink shadow-sm transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50"
-                                    >
-                                        <Sparkles
-                                            size={14}
-                                            className="text-amber-300 fill-current"
-                                        />{' '}
-                                        {!story.sequences || story.sequences.length === 0
-                                            ? 'Weave Sequences'
-                                            : 'Complete Sequences'}
-                                    </button>
-                                )}
-                            </>
-                        )}
+                        <OutlineNextStep
+                            {...nextStep}
+                            story={story}
+                            generateActsAndSequences={generateActsAndSequences}
+                            requestSequenceWeaving={requestSequenceWeaving}
+                        />
                     </div>
                 </div>
     );

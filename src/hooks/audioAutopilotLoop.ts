@@ -9,23 +9,33 @@
 
 import { useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { TTS_PIPELINE_TIERS, type AudioDramaSettings } from '@/config';
-import { computeSceneProseHash, sceneAudioText } from '@/domain/audio';
+import { othersReadNotice, readerName, tierOf, type AudioDramaSettings } from '@/config';
+import {
+    checkSceneRecording,
+    computeSceneProseHash,
+    recordingProblem,
+    sceneAudioText
+} from '@/domain/audio';
+import type { AudioRun } from '@/domain/story';
 import { removeSilentSequenceAudio, storedAudioHasVoice, type ExportedSceneAudioResult } from '@/services/audio';
 import { audioStore } from '@/services/storage';
-import { buildInitialAutopilotProgress, createPendingFinalizeFlusher, createSceneProgressHandler } from './audioAutopilotLoopSupport';
+import {
+    NEW_AUDIO_RUN,
+    createPendingFinalizeFlusher,
+    createSceneFailureReporter,
+    createSceneProgressHandler
+} from './audioAutopilotLoopSupport';
 import type { PendingFinalizeJob, PendingFinalizeJobHolder } from './audioAutopilotLoopSupport';
 import { getWindowGlobals } from './audioProductionTypes';
-import type { AudioAutopilotProgressState, UseAudioProductionParams, UseAudioProductionResult } from './audioProductionTypes';
+import type { UseAudioProductionParams, UseAudioProductionResult } from './audioProductionTypes';
 import type { AudioStoryRecord } from './useVoiceManagement';
 
 export interface UseAudioAutopilotLoopParams {
     generateAndStoreSceneAudio: UseAudioProductionResult['generateAndStoreSceneAudio'];
-    isStoredSceneAudioFresh: UseAudioProductionResult['isStoredSceneAudioFresh'];
     setIsAudioAutopilotRunning: Dispatch<SetStateAction<boolean>>;
     setLoading: Dispatch<SetStateAction<boolean>>;
     setLoadingStep: Dispatch<SetStateAction<string>>;
-    setAudioAutopilotProgress: Dispatch<SetStateAction<AudioAutopilotProgressState | null>>;
+    setAudioAutopilotProgress: Dispatch<SetStateAction<AudioRun | null>>;
     isAudioAutopilotRunning: boolean;
     isAudioAutopilotRunningRef: MutableRefObject<boolean>;
     audioAutopilotAbortRef: MutableRefObject<AbortController | null>;
@@ -37,7 +47,6 @@ export interface UseAudioAutopilotLoopParams {
 /** Owns the autopilot loop refs + production-loop effect; deps verbatim. */
 export function useAudioAutopilotLoop({
     generateAndStoreSceneAudio,
-    isStoredSceneAudioFresh,
     setIsAudioAutopilotRunning,
     setLoading,
     setLoadingStep,
@@ -51,8 +60,6 @@ export function useAudioAutopilotLoop({
 }: UseAudioAutopilotLoopParams) {
     const generateAndStoreSceneAudioRef = useRef(generateAndStoreSceneAudio);
     generateAndStoreSceneAudioRef.current = generateAndStoreSceneAudio;
-    const isStoredSceneAudioFreshRef = useRef(isStoredSceneAudioFresh);
-    isStoredSceneAudioFreshRef.current = isStoredSceneAudioFresh;
     const setLoadingRef = useRef(setLoading);
     setLoadingRef.current = setLoading;
     const setLoadingStepRef = useRef(setLoadingStep);
@@ -71,19 +78,7 @@ export function useAudioAutopilotLoop({
         audioAutopilotAbortRef.current = abortController;
 
         const runAudioLoop = async () => {
-            showToastRef.current(
-                'Audio Drama Autopilot started. Synthesizing scenes scene-by-scene...',
-                'info'
-            );
             setLoadingRef.current(true);
-            const tiers = Array.isArray(TTS_PIPELINE_TIERS) ? TTS_PIPELINE_TIERS : [];
-            const currentAudioCfg = audioDramaSettingsRef.current;
-            const resolvedTier = tiers.find((t) => t.id === currentAudioCfg?.backend) ||
-                tiers[Number(currentAudioCfg?.pipelineTier)] || {
-                    shortLabel: 'Hybrid Breeze 2 & Drama-3'
-                };
-            const backendLabel = resolvedTier.shortLabel || 'Hybrid Breeze 2 & Drama-3';
-            let loopWasCompleted = false;
             const win = getWindowGlobals();
             const activeAudioStore = win.audioStore || audioStore;
 
@@ -96,48 +91,49 @@ export function useAudioAutopilotLoop({
                 let processedScenes = 0;
                 let skippedScenes = 0;
                 let failedScenes = 0;
-                let totalEligibleScenes = 0;
+                const readByOthers: string[] = [];
 
-                for (let sIdx = 0; sIdx < seqCount; sIdx++) {
-                    const rawScenes =
-                        (initialStory?.scenes &&
-                            (initialStory.scenes[sIdx] || initialStory.scenes[String(sIdx)])) ||
-                        [];
-                    const sceneList = Array.isArray(rawScenes) ? rawScenes : [];
-                    for (let scIdx = 0; scIdx < sceneList.length; scIdx++) {
-                        const proseText = sceneAudioText(initialStory, sIdx, scIdx);
-                        if (proseText && proseText.trim()) {
-                            totalEligibleScenes++;
-                        }
-                    }
-                }
-
-                if (totalEligibleScenes === 0) {
-                    showToastRef.current(
-                        'No drafted scenes found in story to generate audio for.',
-                        'warning'
-                    );
+                const hasText = Array.from({ length: seqCount }).some((_, sIdx) =>
+                    (initialStory?.scenes?.[sIdx] || []).some((_scene: unknown, scIdx: number) =>
+                        sceneAudioText(initialStory, sIdx, scIdx)?.trim()
+                    )
+                );
+                if (!hasText) {
+                    showToastRef.current('No scene has text to record yet', 'warning');
                     setIsAudioAutopilotRunning(false);
                     isAudioAutopilotRunningRef.current = false;
                     setLoadingRef.current(false);
                     return;
                 }
 
-                setAudioAutopilotProgressRef.current(
-                    buildInitialAutopilotProgress(totalEligibleScenes, backendLabel)
-                );
+                setAudioAutopilotProgressRef.current(NEW_AUDIO_RUN);
 
-                const finalizeJobHolder: PendingFinalizeJobHolder = { job: null };
-                const flushPendingFinalize = createPendingFinalizeFlusher({
-                    holder: finalizeJobHolder,
+                const reportFailure = createSceneFailureReporter({
                     setAudioAutopilotProgressRef,
                     showToastRef,
                     win,
                     getFreshStory,
-                    onSceneProcessed: () => processedScenes++,
-                    onSceneFailed: () => failedScenes++,
-                    getProcessedScenes: () => processedScenes,
-                    getFailedScenes: () => failedScenes
+                    getBackend: () => audioDramaSettingsRef.current?.backend
+                });
+                const onSceneFailed = (seqIdx: number, sceneIdx: number, error: unknown) => {
+                    failedScenes++;
+                    reportFailure(seqIdx, sceneIdx, error);
+                };
+                const finalizeJobHolder: PendingFinalizeJobHolder = { job: null };
+                const flushPendingFinalize = createPendingFinalizeFlusher({
+                    holder: finalizeJobHolder,
+                    setAudioAutopilotProgressRef,
+                    onSceneProcessed: ({ readBy }) => {
+                        processedScenes++;
+                        if (!readBy) return;
+                        readByOthers.push(readerName(tierOf(readBy)));
+                        // Said with the first scene, while there is something to stop. The voice of the
+                        // device can never be recorded, which the question before the run has said.
+                        const chosen = audioDramaSettingsRef.current?.backend;
+                        if (readByOthers.length > 1 || tierOf(chosen) === 0) return;
+                        showToastRef.current(othersReadNotice(chosen, readBy), 'warning', { durationMs: 0 });
+                    },
+                    onSceneFailed
                 });
 
                 // Voiceless scenes are redone below; stitched sequences made from them go first.
@@ -157,12 +153,6 @@ export function useAudioAutopilotLoop({
                         break;
                     }
                     const seqStory = getFreshStory();
-                    const seqMetaObj = (seqStory?.sequences?.[sIdx] || {}) as {
-                        number?: number | string;
-                        title?: string;
-                    };
-                    const seqNumDisplay = seqMetaObj?.number || sIdx + 1;
-                    const seqTitleDisplay = seqMetaObj?.title || `Sequence ${sIdx + 1}`;
                     const rawScenes =
                         (seqStory?.scenes &&
                             (seqStory.scenes[sIdx] || seqStory.scenes[String(sIdx)])) ||
@@ -201,12 +191,7 @@ export function useAudioAutopilotLoop({
                         }
 
                         const postCheckStory = getFreshStory();
-                        const apFreshness = isStoredSceneAudioFreshRef.current(
-                            existingMeta,
-                            proseText,
-                            postCheckStory,
-                            audioDramaSettingsRef.current
-                        );
+                        const apFreshness = checkSceneRecording(existingMeta, proseText, postCheckStory);
                         if (
                             existingMeta &&
                             existingMeta.textHash === currentProseHash &&
@@ -214,48 +199,23 @@ export function useAudioAutopilotLoop({
                             (await storedAudioHasVoice(existingMeta.blob).catch(() => true))
                         ) {
                             skippedScenes++;
-                            setAudioAutopilotProgressRef.current((prev) =>
-                                prev ? { ...prev, alreadyCachedScenes: skippedScenes } : prev
-                            );
                             continue;
                         }
-
-                        const sceneMetaObj = ((postCheckStory?.scenes?.[sIdx] ||
-                            postCheckStory?.scenes?.[String(sIdx)] ||
-                            sceneList)[scIdx] || {}) as { title?: string };
-                        const curSceneTitle = sceneMetaObj?.title || `Scene ${scIdx + 1}`;
-                        const curSceneLabel = `Scene ${seqNumDisplay}.${scIdx + 1}`;
-                        const curOrder =
-                            processedScenes +
-                            skippedScenes +
-                            failedScenes +
-                            (finalizeJobHolder.job ? 1 : 0) +
-                            1;
 
                         setAudioAutopilotProgressRef.current((prev) =>
                             prev
                                 ? {
                                       ...prev,
-                                      currentSceneOrder: curOrder,
                                       currentSeqIdx: sIdx,
                                       currentSceneIdx: scIdx,
-                                      currentSeqTitle: seqTitleDisplay,
-                                      currentSceneTitle: curSceneTitle,
-                                      currentSceneLabel: curSceneLabel,
                                       activeStageId: 'parsing',
-                                      stageLabel: 'Script Parsing & Dialogue Cues',
-                                      stageMessage: 'Preparing scene script...',
                                       stagePct: 5,
-                                      chunkCurrent: null,
-                                      chunkTotal: null,
                                       activeSpeaker: null
                                   }
                                 : prev
                         );
 
-                        setLoadingStepRef.current(
-                            `Audio Autopilot: Generating Scene ${sIdx + 1}.${scIdx + 1} (${curOrder}/${totalEligibleScenes})...`
-                        );
+                        setLoadingStepRef.current(`Scene ${sIdx + 1}.${scIdx + 1}`);
                         try {
                             const audioRes = await generateAndStoreSceneAudioRef.current(
                                 sIdx,
@@ -282,10 +242,6 @@ export function useAudioAutopilotLoop({
                                 seqIdx: sIdx,
                                 sceneIdx: scIdx,
                                 sId,
-                                sceneLabel: curSceneLabel,
-                                shortLabel: `${seqNumDisplay}.${scIdx + 1}`,
-                                seqTitle: seqTitleDisplay,
-                                sceneTitle: curSceneTitle,
                                 promise:
                                     'finalize' in audioRes &&
                                     typeof audioRes.finalize === 'function'
@@ -311,46 +267,7 @@ export function useAudioAutopilotLoop({
                             ) {
                                 break;
                             }
-                            failedScenes++;
-                            setAudioAutopilotProgressRef.current((prev) =>
-                                prev
-                                    ? {
-                                          ...prev,
-                                          failedScenes,
-                                          errorSceneIds: prev.errorSceneIds.includes(sId)
-                                              ? prev.errorSceneIds
-                                              : [...prev.errorSceneIds, sId],
-                                          recentErrors: [
-                                              {
-                                                  sceneLabel: curSceneLabel,
-                                                  message: errMessage,
-                                                  timestamp: new Date().toLocaleTimeString()
-                                              },
-                                              ...(prev.recentErrors || [])
-                                          ].slice(0, 6)
-                                      }
-                                    : prev
-                            );
-                            console.error(
-                                `[Audio Autopilot] Error in Scene ${sIdx + 1}.${scIdx + 1}:`,
-                                sceneErr
-                            );
-                            if (typeof win.logAudioDramaPipelineStageError === 'function') {
-                                win.logAudioDramaPipelineStageError(
-                                    'audio_autopilot_scene',
-                                    `Audio Autopilot failed on Scene ${sIdx + 1}.${scIdx + 1}`,
-                                    sceneErr,
-                                    {
-                                        storyId: getFreshStory()?.id,
-                                        seqIdx: sIdx,
-                                        sceneIdx: scIdx
-                                    }
-                                );
-                            }
-                            showToastRef.current(
-                                `Audio Autopilot: Scene ${sIdx + 1}.${scIdx + 1} error: ${errMessage}`,
-                                'warning'
-                            );
+                            onSceneFailed(sIdx, scIdx, sceneErr);
                         }
                     }
                 }
@@ -362,18 +279,18 @@ export function useAudioAutopilotLoop({
                     isAudioAutopilotRunningRef.current &&
                     !abortController.signal.aborted
                 ) {
-                    loopWasCompleted = true;
-                    if (failedScenes > 0) {
-                        showToastRef.current(
-                            `Audio Drama Autopilot finished with ${failedScenes} error(s): ${processedScenes} saved, ${skippedScenes} previously cached.`,
-                            'warning'
-                        );
-                    } else {
-                        showToastRef.current(
-                            `🎉 Audio Drama Autopilot Complete! Generated ${processedScenes} scene MP3s (${skippedScenes} previously cached).`,
-                            'success'
-                        );
-                    }
+                    const isOther = readByOthers.length > 0 && tierOf(audioDramaSettingsRef.current?.backend) > 0;
+                    const others = isOther
+                        ? `. ${readByOthers[0]} read ${readByOthers.length} of them`
+                        : '';
+                    const recorded = processedScenes + skippedScenes;
+                    const done =
+                        failedScenes > 0
+                            ? `Audio Autopilot ended: ${recorded} of ${recorded + failedScenes} scenes are recorded`
+                            : 'Every written scene is recorded';
+                    const isClean = failedScenes === 0 && !isOther;
+                    if (isClean) showToastRef.current(done, 'success');
+                    else showToastRef.current(`${done}${others}`, 'warning', { durationMs: 0 });
                 }
             } catch (loopErr) {
                 const errName =
@@ -397,21 +314,14 @@ export function useAudioAutopilotLoop({
                             loopErr
                         );
                     }
-                    showToastRef.current(`Audio Autopilot halted: ${errMessage}`, 'error');
+                    const problem = recordingProblem(loopErr, audioDramaSettingsRef.current?.backend);
+                    showToastRef.current(`Audio Autopilot stopped: ${problem}`, 'error', { durationMs: 0 });
                 }
             } finally {
                 if (audioAutopilotAbortRef.current === abortController) {
                     audioAutopilotAbortRef.current = null;
                 }
-                setAudioAutopilotProgressRef.current((prev) =>
-                    prev
-                        ? {
-                              ...prev,
-                              status: loopWasCompleted ? 'complete' : 'paused',
-                              activeSpeaker: null
-                          }
-                        : prev
-                );
+                setAudioAutopilotProgressRef.current((prev) => prev && { ...prev, activeSpeaker: null });
                 setIsAudioAutopilotRunning(false);
                 isAudioAutopilotRunningRef.current = false;
                 setLoadingRef.current(false);

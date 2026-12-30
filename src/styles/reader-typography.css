@@ -26,6 +26,7 @@
         }
 
         .reader-theme-sepia {
+            --gold-ink: #7A5C28;
             background-color: #F5EEDB !important;
             color: #382E24 !important;
         }
@@ -126,7 +127,7 @@
             width: 56px !important;
             max-width: 25% !important;
             margin: 2.5rem auto !important;
-            background: var(--gold, #B48A3C) !important;
+            background: var(--accent-gold) !important;
             opacity: 0.55;
             display: block;
             clear: both;
@@ -164,12 +165,9 @@
         }
 
         .reader-chapter-number {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.72rem;
+            font-size: 0.75rem;
             font-weight: 700;
-            letter-spacing: 0.25em;
-            text-transform: uppercase;
-            color: var(--gold, #B48A3C);
+            color: var(--gold-ink);
             margin-bottom: 0.65rem;
         }
 

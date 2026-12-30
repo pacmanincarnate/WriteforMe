@@ -1,11 +1,11 @@
 /**
  * @module views/settings/SettingsLocalEmbedding
- * The built-in embedding provider UI: prefers KoboldCPP's embedding endpoint when available and
- * otherwise configures and runs the bundled CPU llama.cpp model.
+ * The built-in search by meaning: KoboldCPP does it while it runs with an embedding model, and
+ * otherwise the bundled llama.cpp model, which is downloaded and started here.
  */
 
 import React, { useEffect, useState } from 'react';
-import { RefreshCw } from '@/components';
+import { RefreshCw, SettingMenu } from '@/components';
 import { useLocalEmbeddingSetup } from '@/hooks';
 import {
     probeKoboldEmbeddingAvailability,
@@ -16,7 +16,7 @@ import {
 const megabytes = (bytes: number): string => `${Math.round(bytes / 1e6)} MB`;
 
 function optionLabel(model: LocalEmbeddingModel): string {
-    return `${model.name} · ${model.source || megabytes(model.bytes)}`;
+    return `${model.name}, ${model.source || megabytes(model.bytes)}`;
 }
 
 function Progress({ status, retry }: { status: LocalEmbeddingStatus; retry: () => void }) {
@@ -34,7 +34,7 @@ function Progress({ status, retry }: { status: LocalEmbeddingStatus; retry: () =
                 >
                     <div className="h-full bg-btn transition-all" style={{ width: `${percent}%` }} />
                 </div>
-                <p className="text-xs text-ink-500 font-mono">
+                <p className="text-xs text-ink-500 tabular-nums">
                     {megabytes(status.received)} of {megabytes(status.total)}
                 </p>
             </div>
@@ -100,8 +100,8 @@ export const SettingsLocalEmbedding: React.FC<SettingsLocalEmbeddingProps> = ({ 
 
     if (koboldProbe === 'available') {
         return (
-            <p className="text-xs text-sage-700 font-medium" role="status">
-                KoboldCPP embeddings active ({koboldUrl}) — using KoboldCPP ahead of built-in llama.cpp.
+            <p className="text-xs text-ink-700" role="status">
+                KoboldCPP is running and does this for you, with its own model.
             </p>
         );
     }
@@ -110,25 +110,15 @@ export const SettingsLocalEmbedding: React.FC<SettingsLocalEmbeddingProps> = ({ 
     const listed = status.models.some((m) => m.id === modelId);
     return (
         <div className="space-y-2.5">
-            <select
-                aria-label="Embedding model"
-                value={modelId}
-                onChange={(e) => choose(e.target.value)}
-                className="w-full bg-surface border border-edge-strong rounded-xl px-3.5 py-2 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors font-mono"
-            >
+            <SettingMenu isWide name="Search model" value={modelId} onChange={choose}>
                 {!listed && <option value={modelId}>{modelId.replace(/^file:/, '')}</option>}
                 {status.models.map((m) => (
                     <option key={m.id} value={m.id}>
                         {optionLabel(m)}
                     </option>
                 ))}
-            </select>
+            </SettingMenu>
             <Progress status={status} retry={retry} />
-            {koboldUrl && (
-                <p className="text-[0.6875rem] text-ink-500">
-                    KoboldCPP embeddings are used automatically ahead of llama.cpp whenever KoboldCPP is running with embeddings enabled.
-                </p>
-            )}
         </div>
     );
 };

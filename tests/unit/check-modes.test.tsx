@@ -1,5 +1,5 @@
 /**
- * Off / Flag / Auto-Fix: the scale, the migration from the old switches, each check's flag-only
+ * Off / Flag / Auto-fix: the scale, the migration from the old switches, each check's flag-only
  * path, and the settings rows. See docs/CHECK_MODES.md.
  */
 import React, { act } from 'react';
@@ -7,12 +7,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChoiceBar } from '@/components/common';
 import { CHECK_MODE_CHOICES, SLOP_SEVERITY_CHOICES, checkModeFromStored } from '@/domain/checks/checkMode';
-import { phraseHabitsFound, recentScenePassages } from '@/domain/slop';
+import { DEFAULT_SLOP_CONFIG, phraseHabitsFound, recentScenePassages } from '@/domain/slop';
 import { buildProseContext, type CallAiFn, type PipelineRuntimeContext } from '@/pipeline';
 import { checkSceneForTheDead } from '@/pipeline/deadCheck';
 import { checkSceneForSecretLeaks } from '@/pipeline/secretLeak';
 import { DEFAULT_FEATURE_OPTIONS, normalizeFeatureOptions, useFeatureOptionsStore } from '@/stores';
-import { SettingsFeatureOptions } from '@/views/settings/SettingsFeatureOptions';
+import type { SlopConfig } from '@/types';
+import { SettingsWritingChecks } from '@/views/settings/SettingsWritingChecks';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,12 +27,12 @@ afterEach(() => {
 });
 
 describe('the scale', () => {
-    it('reads Off, Flag, Auto-Fix in that order, for checks and for slop severities', () => {
-        expect(CHECK_MODE_CHOICES.map((c) => c.label)).toEqual(['Off', 'Flag', 'Auto-Fix']);
+    it('reads Off, Flag, Auto-fix in that order, for checks and for slop severities', () => {
+        expect(CHECK_MODE_CHOICES.map((c) => c.label)).toEqual(['Off', 'Flag', 'Auto-fix']);
         expect(SLOP_SEVERITY_CHOICES).toEqual([
             { value: 'off', label: 'Off' },
             { value: 'flag', label: 'Flag' },
-            { value: 'hard', label: 'Auto-Fix' }
+            { value: 'hard', label: 'Auto-fix' }
         ]);
     });
 
@@ -51,17 +52,22 @@ describe('flag only', () => {
     const quote = '"She sank the ferry herself and blamed the tide," he said.';
     const prose = `${'The fog sat on the water while the dockhands argued about the rota and nobody won. '.repeat(3)}${quote} Nobody answered him.`;
 
-    it('names a secret leak with one call and leaves the scene as written', async () => {
+    it('names a secret leak, verifies it blind, and leaves the scene as written', async () => {
         setOptions({ secretLeakCheck: 'flag' });
-        const callAI = vi.fn(async () => `<leaks><leak><secret_id>S1</secret_id><quote>${quote}</quote><why>States it.</why></leak></leaks>`);
+        const callAI = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>
+            String(label).endsWith(': Verify')
+                ? 'Confirms she sank the ferry herself.'
+                : `<leaks><leak><secret_id>S1</secret_id><severity>spoiler</severity><quote>${quote}</quote><why>States it.</why></leak></leaks>`
+        );
         const result = await checkSceneForSecretLeaks(ctx(callAI as unknown as CallAiFn), {
             story: { secret_vault: [{ id: 'S1', status: 'hidden', truth: 'Ilse sank the ferry herself', reveal_anchor: { sequence_number: 7 } }] },
             sequenceNumber: 1,
             prose
         });
-        expect(callAI).toHaveBeenCalledTimes(1);
+        expect(callAI).toHaveBeenCalledTimes(2);
         expect(result).toMatchObject({ prose, fixed: false, checked: true, flagOnly: true });
         expect(result.leaks).toHaveLength(1);
+        expect(result.remainingLeaks).toHaveLength(1);
     });
 
     it('names the dead in a scene without any call or rewrite', async () => {
@@ -117,17 +123,34 @@ describe('the settings rows', () => {
     });
 
     it('shows each check on the scale and says what the chosen state does', () => {
-        act(() => root.render(<SettingsFeatureOptions />));
-        for (const name of ['Secret Leak Check', 'Dead Character Check', 'Repeated Phrase Watch']) {
-            expect(radios(name).find((r) => r.checked)?.value).toBe('fix');
-        }
-        expect(container.textContent).toContain('rewritten out of the passage');
-        act(() => radios('Secret Leak Check')[1].click());
+        const setEnableReview = vi.fn();
+        const setSlopConfig = vi.fn();
+        act(() =>
+            root.render(
+                <SettingsWritingChecks
+                    enableReview
+                    setEnableReview={setEnableReview}
+                    slopConfig={DEFAULT_SLOP_CONFIG}
+                    setSlopConfig={setSlopConfig}
+                />
+            )
+        );
+        const names = ['Reviewer', 'Secrets told too early', 'Dead characters', 'Repeated phrases', 'Stock names and places'];
+        for (const name of names) expect(radios(name).find((r) => r.checked)?.value).toBe('fix');
+        expect(container.textContent).toContain('Rewritten out of the scene');
+        act(() => radios('Secrets told too early')[1].click());
         expect(useFeatureOptionsStore.getState().options.secretLeakCheck).toBe('flag');
-        expect(container.textContent).toContain("A secret told before its reveal is noted in the Author's Log.");
-        expect(container.textContent).not.toContain('rewritten out of the passage');
-        act(() => radios('Secret Leak Check')[0].click());
-        expect(container.textContent).not.toContain('A secret told');
+        expect(container.textContent).toContain("Noted in the Author's Log and on the scene");
+        expect(container.textContent).not.toContain('Rewritten out of the scene');
+        act(() => radios('Secrets told too early')[0].click());
+        expect(container.textContent).not.toContain('Noted in');
+
+        act(() => radios('Reviewer')[1].click());
+        expect(setEnableReview).toHaveBeenCalledWith(true);
+        expect(useFeatureOptionsStore.getState().options.reviewFlagOnly).toBe(true);
+        act(() => radios('Stock names and places')[0].click());
+        const update = setSlopConfig.mock.calls[0][0] as (prev: SlopConfig) => SlopConfig;
+        expect(update(DEFAULT_SLOP_CONFIG).enableUpstreamNameAudit).toBe(false);
     });
 });
 

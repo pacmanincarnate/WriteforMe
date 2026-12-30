@@ -1,6 +1,6 @@
 # Build a world from a pitch
 
-On the **Lore** page, open **Build a world from a pitch**, describe the world in a few sentences, pick a size and press **Build World**. The idea comes from Prosperos Worldsmith's new-world wizard, which asks for a world in parts and checks each part in code before asking for the next.
+On the **World** page, open **Build a world from a pitch**, describe the world in a few sentences, pick a size and press **Build world**. The idea comes from Prosperos Worldsmith's new-world wizard, which asks for a world in parts and checks each part in code before asking for the next.
 
 ## How it is built
 
@@ -18,7 +18,7 @@ Each answer is one JSON object. Before the next part is asked for it is checked 
 
 A part with problems is asked for once more, with the problems listed. If the second answer still has problems, the build stops and nothing is added. Each later part is shown the parts already accepted, so the factions use the real place names and the history is about the real factions.
 
-The model is also shown the story's title, genre and tone, and the topics of the lore the story already has, so the new world does not repeat or contradict them.
+The model is also shown the story's title, genre and tone, and the topics of the facts the story already has, so the new world does not repeat or contradict them.
 
 ## What you get
 
@@ -28,7 +28,7 @@ The structured world draft is also saved on `story.generated_world`, and **Overv
 
 ## Cost
 
-Three model calls, or up to six when parts have to be asked for again (plus RAG indexing for the new lore entries). Stop works as usual and leaves nothing behind.
+Three model calls, or up to six when parts have to be asked for again (plus filing the new facts for the search). Stop works as usual and leaves nothing behind.
 
 ## Limits
 

@@ -5,7 +5,7 @@
  * refs, touch-drag state, and the scroll/page-slide/HUD timer helpers.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Owns every Reader UI state slice; takes no external inputs. */
 export function useReaderUiState() {
@@ -73,6 +73,12 @@ export function useReaderUiState() {
             setPageSlideDirection(null);
         }, 300);
     }, []);
+    useEffect(
+        () => () => {
+            if (pageSlideTimerRef.current) clearTimeout(pageSlideTimerRef.current);
+        },
+        []
+    );
 
     const toggleReaderHud = useCallback((forceState?: boolean) => {
         if (hudTimeoutRef.current) clearTimeout(hudTimeoutRef.current);

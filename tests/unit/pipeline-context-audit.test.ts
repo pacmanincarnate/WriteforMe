@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
+    commitEpistemicSceneDeltas,
     ensureEpistemicGraph
 } from '@/domain/continuity';
-import { DEFAULT_SLOP_CONFIG } from '@/domain/slop';
 import {
     getSecretRevealDirectiveForScene,
     isSecretRevealScene,
@@ -13,95 +13,9 @@ import {
     buildDirectiveReviewContext,
     buildStoryArcGeneratorPrompt,
     buildStoryArcReviewerPrompt,
-    handleWorldUpdates,
-    type CallAiFn,
-    type PipelineRuntimeContext,
     type PipelineStory
 } from '@/pipeline';
 import { executeLocalTool } from '@/services/llm';
-
-function makeTestContext(
-    initialStory: PipelineStory,
-    callAiImpl: CallAiFn
-): {
-    ctx: PipelineRuntimeContext;
-    getStorySnapshot: () => PipelineStory;
-} {
-    let storyState: PipelineStory = { ...initialStory };
-    let ragStatus = 'idle';
-    let isRebuildingRag = false;
-    let ragRev = 0;
-    let feedbackLedger: Record<string, string[]> = {};
-
-    const ctx: PipelineRuntimeContext = {
-        getStory: () => storyState,
-        setStory: (updaterOrValue) => {
-            storyState =
-                typeof updaterOrValue === 'function'
-                    ? updaterOrValue(storyState)
-                    : updaterOrValue;
-            return storyState;
-        },
-        getActiveStoryId: () => String(storyState.id || 'story_audit_test'),
-        updateStoryById: async (_id, updaterOrPatch) => {
-            storyState =
-                typeof updaterOrPatch === 'function'
-                    ? updaterOrPatch(storyState)
-                    : { ...storyState, ...updaterOrPatch };
-            return storyState;
-        },
-        getModelSettings: () => ({ apiProvider: 'gemini' }),
-        getEffectiveModelConfig: () => ({
-            provider: 'gemini',
-            model: 'gemini-2.0-flash',
-            isFallback: false
-        }),
-        getApiProvider: () => 'gemini',
-        getEnableReview: () => true,
-        getEnableNarrativeLenses: () => true,
-        getSlopConfig: () => DEFAULT_SLOP_CONFIG,
-        getBannedPhrases: () => [],
-        getFeedbackLedger: () => feedbackLedger,
-        setFeedbackLedger: (updater) => {
-            feedbackLedger =
-                typeof updater === 'function' ? updater(feedbackLedger) : updater;
-        },
-        setFailedReviewCritiques: vi.fn(),
-        setInterventionState: vi.fn(),
-        setLoading: vi.fn(),
-        setLoadingStep: vi.fn(),
-        setWorldPrimer: (primer) => {
-            storyState = { ...storyState, world_primer: primer };
-        },
-        setRagStatus: (s) => {
-            ragStatus = s;
-        },
-        getRagStatus: () => ragStatus,
-        setIsRebuildingRag: (b) => {
-            isRebuildingRag = b;
-        },
-        getIsRebuildingRag: () => isRebuildingRag,
-        showToast: vi.fn(),
-        logPipelineValidation: vi.fn(),
-        logPipelineError: vi.fn(),
-        getVectorStore: () => null,
-        getGraphManager: () => null,
-        getEmbeddingService: () => null,
-        getRagIndexRevision: () => ragRev,
-        bumpRagIndexRevision: () => {
-            ragRev += 1;
-            return ragRev;
-        },
-        getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
-        callAI: callAiImpl
-    };
-
-    return {
-        ctx,
-        getStorySnapshot: () => storyState
-    };
-}
 
 describe('pipeline context audit regressions', () => {
     it('aligns secret reveal directive injection and state transition on the climax scene', () => {
@@ -170,7 +84,7 @@ describe('pipeline context audit regressions', () => {
         expect(isSecretRevealScene(hintSecret, 5, 2, { number: '5.2', title: 'Following the Oil Trail' }, 4)).toBe(true);
     });
 
-    it('records canonical seq.scn GESM coordinates and valid_from_scene in handleWorldUpdates for Act 2/3 scenes', async () => {
+    it('records canonical seq.scn GESM coordinates in commitEpistemicSceneDeltas for Act 2/3 scenes', async () => {
         const story: PipelineStory = {
             id: 'story_world_coord',
             title: 'Salt Ledger',
@@ -179,7 +93,6 @@ describe('pipeline context audit regressions', () => {
                 { id: 'c_marcus', name: 'Marcus Cole', role: 'Ally' }
             ],
             lore: [],
-            continuity_ledger: [],
             sequences: [
                 { number: 1, parent_act: 1, title: 'Seq 1' },
                 { number: 2, parent_act: 1, title: 'Seq 2' },
@@ -204,63 +117,40 @@ describe('pipeline context audit regressions', () => {
             tell_seeded_scenes: []
         };
 
-        const callAI = vi.fn(async () => '');
-        const { ctx } = makeTestContext(story, callAI);
-
-        // Pass Act 2 ("2") and numeric scene 2 in Sequence 5 via sceneObj
-        const updated = await handleWorldUpdates(
-            ctx,
-            {
-                lore_updates: [
-                    {
-                        topic: 'Sunken Drydock Seal',
-                        detail: 'Old brass stamp recovered under Berth 5.'
-                    }
-                ],
-                epistemic_transitions: [
-                    {
-                        operation: 'ACQUIRE',
-                        holder_id: 'Elena Vance',
-                        proposition_id: 'prop_customs_seal',
-                        stance: 'BELIEVES_TRUE',
-                        confidence: 0.92
-                    }
-                ]
-            },
-            2,
-            '5.2',
+        await commitEpistemicSceneDeltas(
             story,
+            [
+                {
+                    operation: 'ACQUIRE',
+                    holder_id: 'Elena Vance',
+                    proposition_id: 'prop_customs_seal',
+                    stance: 'BELIEVES_TRUE',
+                    confidence: 0.92
+                }
+            ],
+            '5.2',
             { number: '5.2', sequence_number: 5, pov_character: 'Elena Vance' }
         );
-
-        const updatedGraph = ensureEpistemicGraph(updated || {});
-        const acquiredEdge = updatedGraph.holds_belief_edges.find(
+        const acquiredEdge = ensureEpistemicGraph(story).holds_belief_edges.find(
             (e) => e.proposition_id === 'prop_customs_seal'
         );
         expect(acquiredEdge?.acquired_at_scene).toBe('5.2');
-        expect((updated?.lore as Array<Record<string, unknown>>)?.[0]?.valid_from_act).toBe(2);
-        expect((updated?.lore as Array<Record<string, unknown>>)?.[0]?.valid_from_scene).toBe(2);
 
-        // Also check numeric activeSceneNum with sceneObj.sequence_number = 5 (never uses actNum as seq!)
-        const updatedNumeric = await handleWorldUpdates(
-            ctx,
-            {
-                epistemic_transitions: [
-                    {
-                        operation: 'ACQUIRE',
-                        holder_id: 'Marcus Cole',
-                        proposition_id: 'prop_customs_seal',
-                        stance: 'SUSPECTS_TRUE',
-                        confidence: 0.55
-                    }
-                ]
-            },
-            2,
-            3,
+        await commitEpistemicSceneDeltas(
             story,
+            [
+                {
+                    operation: 'ACQUIRE',
+                    holder_id: 'Marcus Cole',
+                    proposition_id: 'prop_customs_seal',
+                    stance: 'SUSPECTS_TRUE',
+                    confidence: 0.55
+                }
+            ],
+            '5.3',
             { sequence_number: 5, pov_character: 'Marcus Cole' }
         );
-        const numericGraph = ensureEpistemicGraph(updatedNumeric || {});
+        const numericGraph = ensureEpistemicGraph(story);
         const marcusEdge = numericGraph.holds_belief_edges.find(
             (e) => e.holder_id === 'char_c_marcus' && e.proposition_id === 'prop_customs_seal'
         );

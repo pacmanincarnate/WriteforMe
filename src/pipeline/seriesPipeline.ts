@@ -122,13 +122,12 @@ export async function runSeriesArchitect(
     const existingThreads = normalizeOpenThreads(story.open_threads, book);
     const cast = asArray<CastMember & Record<string, unknown>>(story.cast);
 
-    ctx.setLoadingStep(`Series Architect: planning Book ${book} within the series...`);
+    ctx.setLoadingStep(`Planning Book ${book}`);
     ctx.setActivePipelineWork?.({
         mode: 'novel',
         phase: 1,
-        elementType: 'arc',
+        elementType: 'series',
         title: `Series Plan (Book ${book})`,
-        subStep: 'Series Architect',
         startedAt: Date.now()
     });
 
@@ -161,7 +160,7 @@ ${ARCHITECT_OUTPUT_FORMAT}`;
         console.warn('[runSeriesArchitect] Series Architect call failed, using a minimal plan:', err);
         ctx.logPipelineError('Series Architect', extractErrorMessage(err), null, {
             tierName: 'Series Architect',
-            actionTaken: 'Continuing with a minimal series plan'
+            actionTaken: 'It went on with a bare series plan.'
         });
     }
 
@@ -179,13 +178,13 @@ ${ARCHITECT_OUTPUT_FORMAT}`;
     const vault = materializeSeriesSecrets(story.secret_vault, parsed.plan, book);
 
     ctx.logPipelineValidation(
-        'Series Architect',
+        'Series Architect Result',
         parsed.parsed,
         parsed.parsed
-            ? `Series plan ready: ${threads.filter(isThreadOpen).length} open series threads, ${parsed.plan.secrets.length} series secrets, Book ${book} question set.`
-            : 'Could not read a series plan from the output. Continuing with a minimal plan.',
+            ? `${threads.filter(isThreadOpen).length} open threads and ${parsed.plan.secrets.length} secrets for the series, and a question for Book ${book}.`
+            : 'The answer was not in the form the app reads.',
         null,
-        { tierName: 'Series Architect', type: 'structural_gate', actionTaken: 'Proceeding to Tier 1.1 Story Arc Planner' }
+        { tierName: 'Series Architect', actionTaken: 'It went on with a bare series plan.' }
     );
 
     const updated = await ctx.updateStoryById(storyId, (prev) => ({

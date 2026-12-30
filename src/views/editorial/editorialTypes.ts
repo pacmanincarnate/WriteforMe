@@ -1,126 +1,19 @@
 /**
  * @module views/editorial/editorialTypes
- * Shared TypeScript interfaces for the Autonomous Editorial Harness view (`view === 'editorial'`).
+ * What the Polish page reads and calls (`view === 'editorial'`).
  */
 
 import type React from 'react';
-import type { SlopConfig } from '@/types';
+import type { DraftedStorySceneItem, MemoryTraceEntry, NovelIgnoreRuleDraft, PolishHarness, SceneMeasures } from '@/domain/editorial';
 
-export interface EditorialSceneEntry {
-    sceneId: string;
-    seqIdx: number;
-    sceneIdx: number;
-    title: string;
-    normalized: {
-        wordCount: number;
-        [key: string]: unknown;
-    };
+/** A written scene, as the page names it and points at it. */
+export type PolishScene = Pick<DraftedStorySceneItem, 'sceneId' | 'seqIdx' | 'sceneIdx' | 'displayCoord' | 'title'>;
+
+export interface EditorialVoice {
+    syntacticCadence?: { meanWords?: number | string };
+    perceptualProfile?: { dialogueRatio?: number };
+    exemplars?: Array<{ verbatimText?: string }>;
     [key: string]: unknown;
-}
-
-export interface EditorialSlopViolationItem {
-    severity?: string;
-    category?: string;
-    categoryLabel?: string;
-    term?: string;
-    phrase?: string;
-    [key: string]: unknown;
-}
-
-export interface EditorialSceneTelemetry {
-    sentenceLengthCV: number;
-    meanPsychicDistance: number;
-    filterWordDensityPer1k: number;
-    lexicalEchoes?: unknown[];
-    whiteRoomSpans?: unknown[];
-    closerViolations?: unknown[];
-    hardSlopViolations?: unknown[];
-    flagSlopViolations?: unknown[];
-    rhetoricalViolations?: unknown[];
-    slopViolations?: EditorialSlopViolationItem[];
-    [key: string]: unknown;
-}
-
-export interface EditorialLayer0Score {
-    dTotal?: number;
-    axisScores?: {
-        d1_causal?: number | string;
-        d2_subtext?: number | string;
-        d3_value_shift?: number | string;
-        d4_epistemic?: number | string;
-        d5_pacing?: number | string;
-        [key: string]: unknown;
-    };
-    takeawaySummary?: string;
-    [key: string]: unknown;
-}
-
-export interface EditorialTribunalCase {
-    dossierId?: string;
-    priorityScore?: number;
-    verdict?: string;
-    prosecutorArgument?: string;
-    defenseArgument?: string;
-    judicialRationale?: string;
-    rubricScores?: {
-        E?: number | string;
-        I?: number | string;
-        D?: number | string;
-        C?: number | string;
-        R?: number | string;
-        [key: string]: unknown;
-    };
-    ticket?: {
-        sceneId?: string;
-        category?: string;
-        wave?: string;
-        startAnchor?: string;
-        surgicalDirective?: string;
-        [key: string]: unknown;
-    };
-    [key: string]: unknown;
-}
-
-export interface EditorialGateResult {
-    gate: string;
-    passed: boolean;
-    details?: string;
-}
-
-export interface EditorialAttemptHistoryItem {
-    attempt: number;
-    failedGates?: string[];
-    feedback?: {
-        diagnostic?: string;
-        correction?: string;
-    };
-    proposedSpan?: string;
-}
-
-export interface EditorialTransactionItem {
-    transactionId: string;
-    sceneId?: string;
-    startAnchor?: string;
-    endAnchor?: string;
-    priorityScore?: number | string;
-    status?: string;
-    attempts_used?: number;
-    beforeProse?: string;
-    beforeSpan?: string;
-    afterSpan?: string;
-    combinedDirective?: string;
-    gateResults?: EditorialGateResult[];
-    attemptHistory?: EditorialAttemptHistoryItem[];
-    /** Why the edit did not commit (text changed, conflict, failed gates). */
-    skipReason?: string;
-    [key: string]: unknown;
-}
-
-export interface EditorialWaveItem {
-    waveId: string;
-    name: string;
-    specialistAgent?: string;
-    transactions?: EditorialTransactionItem[];
 }
 
 export interface EditorialHarnessLogEntry {
@@ -131,88 +24,17 @@ export interface EditorialHarnessLogEntry {
     message: string;
 }
 
+export interface EditorialHarness extends PolishHarness {
+    lastRunAt?: string | number;
+    fullTelemetry?: { sceneTelemetryMap?: Record<string, SceneMeasures>; [key: string]: unknown } | null;
+    layer0Map?: Record<string, { takeawaySummary?: string; memoryTraces?: MemoryTraceEntry[]; [key: string]: unknown }>;
+    voiceDna?: EditorialVoice | null;
+    logs?: EditorialHarnessLogEntry[];
+    [key: string]: unknown;
+}
+
 export interface EditorialStory {
-    acts?: Array<Record<string, unknown>>;
-    sequences?: Array<{ number?: number; [key: string]: unknown }>;
-    cast?: unknown[];
-    lore?: unknown[];
-    editorial_harness?: {
-        lastRunAt?: number;
-        preRunProseSnapshot?: unknown;
-        customConstitutionOverrides?: unknown;
-        novelignore?: unknown;
-        constitution?: {
-            intentionalOverrides?: unknown;
-            genreAndSubgenre?: {
-                primary?: string;
-                audienceExpectationTier?: string;
-            };
-            genreContract?: {
-                primaryGenre?: string;
-            };
-            narrativePOVContract?: {
-                globalType?: string;
-                psychicDistanceRange?: { min?: number; max?: number };
-            };
-            authorialDirectives?: {
-                persona?: string;
-                strictAntiPatterns?: string;
-            };
-            [key: string]: unknown;
-        };
-        fullTelemetry?: {
-            sceneTelemetryMap?: Record<string, EditorialSceneTelemetry>;
-            [key: string]: unknown;
-        };
-        voiceDna?: {
-            syntacticCadence?: {
-                meanWords?: number | string;
-                stdDevWords?: number | string;
-                coeffOfVariation?: number | string;
-                hypotaxisRatio?: number | string;
-            };
-            perceptualProfile?: {
-                baselinePsychicDistance?: number | string;
-                filterVerbRate?: number | string;
-                dialogueRatio?: number;
-            };
-            signatureLexicon?: Array<string | { lemma?: string; count?: number }>;
-            exemplars?: Array<{
-                source_anchor?: string;
-                mode?: string;
-                stylisticNotes?: string;
-                verbatimText?: string;
-            }>;
-            [key: string]: unknown;
-        };
-        nsg?: {
-            threadsLedger?: unknown[];
-            totalWords?: number;
-            [key: string]: unknown;
-        };
-        layer0Map?: Record<string, EditorialLayer0Score>;
-        tribunalResult?: {
-            tribunalCases?: EditorialTribunalCase[];
-            deliberations?: EditorialTribunalCase[];
-            verifiedTickets?: unknown[];
-            [key: string]: unknown;
-        };
-        editPlan?: {
-            allTransactions?: unknown[];
-            total_transactions?: number;
-            waves?: EditorialWaveItem[];
-            [key: string]: unknown;
-        };
-        summary?: {
-            meanDivergence?: number | string;
-            dismissedTicketsCount?: number;
-            committedTransactions?: number;
-            verifiedTicketsCount?: number;
-            [key: string]: unknown;
-        };
-        logs?: EditorialHarnessLogEntry[];
-        [key: string]: unknown;
-    };
+    editorial_harness?: EditorialHarness;
     [key: string]: unknown;
 }
 
@@ -226,10 +48,10 @@ export interface EditorialToolArgsState {
     [key: string]: unknown;
 }
 
-export interface NovelIgnoreDraftRuleState {
-    rule_type: string;
-    pattern: string;
-    [key: string]: unknown;
+export interface PolishRunOptions {
+    mode: string;
+    scopeSceneId: string;
+    useLLM?: boolean;
 }
 
 export interface EditorialViewProps {
@@ -239,30 +61,20 @@ export interface EditorialViewProps {
     isInspectorMode: boolean;
     selectedSequence: number | null;
     selectedScene: number | null;
-    bannedPhrases: string[];
-    slopConfig: SlopConfig;
-    editorialHarnessTab: string;
-    setEditorialHarnessTab: (tab: string) => void;
+    /** Opens a scene in Scenes. */
+    openScene: (sequence: number, scene: number) => void;
+    /** Any step is running, this one or another. */
+    isBusy: boolean;
+    isRunningEditorialHarness: boolean;
     editorialScopeSceneId: string;
     setEditorialScopeSceneId: (sceneId: string) => void;
     editorialUseDeepLLM: boolean;
     setEditorialUseDeepLLM: (useDeep: boolean) => void;
-    enableEditorialHarnessAutopilot: boolean;
-    setEnableEditorialHarnessAutopilot: (enabled: boolean) => void;
-    isRunningEditorialHarness: boolean;
-    editorialHarnessPhase: string;
-    editorialHarnessProgress: number;
-    runAutonomousEditorialHarness: (opts: {
-        mode: string;
-        scopeSceneId: string;
-        useLLM?: boolean;
-    }) => void | Promise<void>;
+    runAutonomousEditorialHarness: (opts: PolishRunOptions) => void | Promise<void>;
     revertAllHarnessTransactions: () => void | Promise<void>;
     executeSingleHarnessTransaction: (transactionId: string) => void | Promise<void>;
     revertHarnessTransaction: (transactionId: string) => void | Promise<void>;
-    novelIgnoreDraftRule: NovelIgnoreDraftRuleState;
-    setNovelIgnoreDraftRule: React.Dispatch<React.SetStateAction<NovelIgnoreDraftRuleState>>;
-    handleAddNovelIgnoreRule: () => void;
+    handleAddNovelIgnoreRule: (rule: NovelIgnoreRuleDraft) => void;
     handleRemoveNovelIgnoreRule: (index: number) => void;
     editorialToolName: string;
     setEditorialToolName: (toolName: string) => void;
@@ -270,4 +82,11 @@ export interface EditorialViewProps {
     setEditorialToolArgs: React.Dispatch<React.SetStateAction<EditorialToolArgsState>>;
     editorialToolOutput: unknown;
     handleRunHarnessInspectorTool: () => void | Promise<void>;
+}
+
+/** "Scene 1.2 · Signal Fire", or without the title when it has none of its own. */
+export function polishSceneName(scene: PolishScene | undefined): string {
+    if (!scene) return 'A scene that is gone';
+    const name = `Scene ${scene.displayCoord}`;
+    return !scene.title || /^scene \d+\.\d+$/i.test(scene.title) ? name : `${name} · ${scene.title}`;
 }

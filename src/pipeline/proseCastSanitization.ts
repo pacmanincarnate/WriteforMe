@@ -4,16 +4,48 @@
  */
 
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { isSecretRevealedBefore } from '@/domain/continuity/secretTimeline';
+import { isHiddenThisBook } from '@/domain/series/secrets';
+import { formOf, getRevealSeq } from '@/domain/story';
+import type { CastMember, SecretEntry, Story } from '@/types';
 import type { ProseContextCastMember, ProseContextStoryInput } from './proseContextTypes';
-/** The secrets the story has not revealed by this sequence. */
-export function unrevealedSecretsAt(storyToUse: ProseContextStoryInput, currentSeqNum: number) {
-    return Array.isArray(storyToUse.secret_vault)
-        ? storyToUse.secret_vault.filter(
-              (sec) =>
-                  sec.status !== 'revealed' &&
-                  Number(sec.reveal_anchor?.sequence_number || 7) > currentSeqNum
-          )
-        : [];
+
+/** Stands in a profile where an unrevealed truth was scrubbed. */
+export const PRIVATE_MOTIVATION_PLACEHOLDER = '[Private Personal Motivation]';
+
+/** Merges projected point-in-time cast fields into a scene's `activeCast` list without dropping Narrator. */
+export function mergeProjectedActiveCast(
+    activeCast: ProseContextCastMember[] | null | undefined,
+    projectedCastList: ReadonlyArray<CastMember> | null | undefined
+): ProseContextCastMember[] {
+    const list = Array.isArray(projectedCastList) ? projectedCastList : [];
+    return (activeCast || []).map((ch) => {
+        if (!ch || ch.name === 'Narrator') return ch;
+        const match = list.find(
+            (pc) =>
+                (ch.id && pc.id && pc.id === ch.id) ||
+                (ch.name && pc.name && pc.name.toLowerCase() === ch.name.toLowerCase())
+        );
+        return match ? ({ ...ch, ...match } as ProseContextCastMember) : ch;
+    });
+}
+
+/** The secrets the story has not revealed by this sequence (including series secrets held for later books). */
+export function unrevealedSecretsAt(
+    storyToUse: ProseContextStoryInput,
+    currentSeqNum: number,
+    targetCoord?: string
+) {
+    if (!Array.isArray(storyToUse?.secret_vault)) return [];
+    const form = formOf(storyToUse as Partial<Story>);
+    const effectiveCoord = targetCoord || `${currentSeqNum}.1`;
+    return storyToUse.secret_vault.filter((sec) => {
+        if (!sec || isSecretRevealedBefore(sec as SecretEntry, effectiveCoord, storyToUse as never)) {
+            return false;
+        }
+        if (isHiddenThisBook(sec as SecretEntry, storyToUse as Partial<Story>)) return true;
+        return getRevealSeq(sec as Record<string, unknown>, form) > currentSeqNum;
+    });
 }
 
 /** The cast as a prompt may show it: cover-story masks applied and unrevealed truths scrubbed. */
@@ -47,7 +79,7 @@ export function sanitizeActiveCast(
                 // The exact truth, and any sentence that tells it in another word order.
                 const scrub = (value: string): string =>
                     scrubSecretFromText(value, sec, {
-                        placeholder: '[Private Personal Motivation]',
+                        placeholder: PRIVATE_MOTIVATION_PLACEHOLDER,
                         ignoreWords: castNameWords
                     });
                 if (cloned.details.deep_profile) cloned.details.deep_profile = scrub(cloned.details.deep_profile);
@@ -59,6 +91,16 @@ export function sanitizeActiveCast(
                 }
                 if (typeof cloned.details.sheet === 'string') cloned.details.sheet = scrub(cloned.details.sheet);
                 if (cloned.deep_profile) cloned.deep_profile = scrub(cloned.deep_profile);
+                if (typeof cloned.summary === 'string' && cloned.summary) cloned.summary = scrub(cloned.summary);
+                if (typeof cloned.core_desire === 'string' && cloned.core_desire) {
+                    cloned.core_desire = scrub(cloned.core_desire);
+                }
+                if (typeof cloned.initial_core_desire === 'string' && cloned.initial_core_desire) {
+                    cloned.initial_core_desire = scrub(cloned.initial_core_desire);
+                }
+                if (typeof cloned.core_flaw === 'string' && cloned.core_flaw) {
+                    cloned.core_flaw = scrub(cloned.core_flaw);
+                }
             }
         });
         return cloned;

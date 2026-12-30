@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep, waitForAppMount } from '../lib/cdpSession.mjs';
-import { buildSeedFixtureScript, EXPECTED_PROMPT_KEYS } from '../lib/seedFixture.mjs';
+import { buildSeedFixtureScript, EXPECTED_LEGACY_PROMPT_KEYS, EXPECTED_MODERN_PROMPT_KEYS } from '../lib/seedFixture.mjs';
 import { runPersistenceEditorSuite } from './persistenceEditorSuite.mjs';
 
-export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUrl, screenshotDir, results }) {
+export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUrl, screenshotDir, results, isLegacy = false }) {
     const assert = (name, cond, detail = '') => {
         if (cond) {
             results.passed.push(name);
@@ -19,8 +19,9 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
     const mountState = await waitForAppMount(cdp, baseUrl);
     assert('App mounts into #root (>2000 bytes)', mountState.rootLen > 2000, `len=${mountState.rootLen}`);
 
+    const expectedKeys = isLegacy ? EXPECTED_LEGACY_PROMPT_KEYS : EXPECTED_MODERN_PROMPT_KEYS;
     const promptCheck = await cdp.eval(`(() => {
-        const expected = ${JSON.stringify(EXPECTED_PROMPT_KEYS)};
+        const expected = ${JSON.stringify(expectedKeys)};
         const keys = Object.keys(window.PROMPTS || {});
         const missing = expected.filter(k => !keys.includes(k));
         return { count: keys.length, missing };
@@ -95,7 +96,7 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
 
     // Toggle Dark Mode & capture library_dark
     const lightBg = await cdp.eval(`getComputedStyle(document.documentElement).getPropertyValue('--bg-void').trim()`, false);
-    await clickButton('Toggle Theme', 'aria-label');
+    await clickButton('Use dark mode', 'aria-label');
     await sleep(250);
     const darkInfo = await cdp.eval(`({
         hasDarkClass: document.documentElement.classList.contains('dark'),
@@ -110,7 +111,7 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
     assert('View [settings] renders cleanly', mainLen > 100, `len=${mainLen}`);
     await capture('settings_dark');
 
-    await clickButton('Toggle Theme', 'aria-label');
+    await clickButton('Use light mode', 'aria-label');
     await sleep(250);
 
     await clickButton('New Story', 'title');
@@ -119,16 +120,16 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
     assert('View [setup] renders cleanly', mainLen > 100, `len=${mainLen}`);
     await capture('setup_light');
 
-    await clickButton('Overview & World Bible', 'title');
+    await clickButton('Overview', 'title');
     await sleep(300);
     mainLen = await cdp.eval(`document.querySelector('main')?.innerText.length || 0`, false);
     assert('View [dashboard] renders cleanly', mainLen > 100, `len=${mainLen}`);
 
     for (const [viewKey, label] of [
-        ['cast', 'Cast & Characters'],
-        ['relationships', 'Character Dynamics'],
-        ['lore', 'World & Archives'],
-        ['inspector', 'Memory Search']
+        ['cast', 'Cast'],
+        ['relationships', 'Dynamics'],
+        ['lore', 'World'],
+        ['inspector', 'Memory']
     ]) {
         const res = await clickButton(label, 'text');
         await sleep(250);
@@ -140,11 +141,11 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
     await sleep(250);
     assert('View [pipeline] renders cleanly', (await cdp.eval(`document.querySelector('main')?.innerText.length || 0`, false)) > 50);
 
-    await clickButton("Author's Log (LLM Logs)", 'title');
+    await clickButton("Author's Log", 'title');
     await sleep(250);
     assert('View [logs] renders cleanly', (await cdp.eval(`document.querySelector('main')?.innerText.length || 0`, false)) > 50);
 
-    await clickButton('Novel Structure', 'title');
+    await clickButton('Outline', 'title');
     await sleep(300);
     assert('View [structure] renders cleanly', (await cdp.eval(`document.querySelector('main')?.innerText.length || 0`, false)) > 50);
 
@@ -154,7 +155,7 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
 
     const scnClick = await clickButton('1.1. The Salt-Stained Page', 'text');
     await sleep(300);
-    await clickButton('Manuscript', 'text');
+    await clickButton('Text', 'text');
     await sleep(250);
     const writerInfo = await cdp.eval(`(() => {
         const m = document.querySelector('main');
@@ -166,8 +167,8 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
     await capture('writer_light');
 
     for (const [viewKey, label] of [
-        ['directive', 'Request Change'],
-        ['editorial', 'Developmental Polish']
+        ['directive', 'Change'],
+        ['editorial', 'Polish']
     ]) {
         const res = await clickButton(label, 'text');
         await sleep(250);
@@ -175,7 +176,7 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
         assert(`View [${viewKey}] renders cleanly`, res.clicked && len > 50, JSON.stringify({ res, len }));
     }
 
-    await clickButton('Reading & Listening Room', 'title');
+    await clickButton('Reading Room', 'title');
     await sleep(400);
     const readerText = await cdp.eval(`document.querySelector('main')?.innerText || ''`, false);
     assert('View [reader] renders story prose cleanly', readerText.includes('The Salt Clock') || readerText.includes('iron-gall ink'), `len=${readerText.length}`);
@@ -267,8 +268,7 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
         const g = window.ensureEpistemicGraph(testStory);
         await window.commitEpistemicSceneDeltas(testStory, [], '1.1');
         const activeState = window.compileActiveState(testStory, testStory.scenes['0'][0], testStory.cast);
-        const ledger = window.formatContinuityLedgerForPrompt(testStory, { act: 1, scene: 1 });
-        out.gesmOk = Boolean(g && activeState && typeof ledger === 'string');
+        out.gesmOk = Boolean(g && activeState);
 
         // Validators, Surgical Edits, Length Control, Rollback
         const valRes = window.validateStructuralOutput('Act Agent', {
@@ -289,7 +289,8 @@ export async function runCoreSuite({ cdp, exceptions, badStaticResponses, baseUr
         const scnTarget = window.computeSceneWordTarget({ book_type: 'novel', sequences: testStory.sequences, scenes: testStory.scenes }, 0, 0);
         out.lengthTargetOk = (seqPlan?.sequenceBudget > 0) && (scnTarget?.targetWords > 0);
         const rolled = window.buildRolledBackStoryState(testStory, 'acts');
-        out.rollbackOk = Array.isArray(rolled?.nextStory?.acts) && rolled.nextStory.acts.length === 0 && rolled.nextStory.lore.length === 1;
+        const keptLore = rolled?.nextStory?.memory?.canon_entries?.length ?? rolled?.nextStory?.lore?.length ?? 0;
+        out.rollbackOk = Array.isArray(rolled?.nextStory?.acts) && rolled.nextStory.acts.length === 0 && keptLore === 1;
 
         // Audio Drama & Voice Resolution
         const scriptSample = 'Narrator: The bell rang.\\nMaren: [quietly] Who lit the lamp?\\nTomas: (sighs)\\nMaren: *Never mind the tide.*';

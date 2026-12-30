@@ -73,26 +73,37 @@ export function ContentDialPanel<TStory extends ContentDialStory>({ story, setSt
             {dial && (
                 <>
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                        {CONTENT_CATEGORIES.map((category) => (
-                            <label key={category} className="space-y-1 text-xs text-ink-700">
-                                <span className="block font-bold">{CONTENT_CATEGORY_LABELS[category]}</span>
-                                <select
-                                    value={dial.levels[category]}
-                                    onChange={(e) =>
-                                        save({ ...dial, levels: { ...dial.levels, [category]: Number(e.target.value) } })
-                                    }
-                                    aria-label={`${CONTENT_CATEGORY_LABELS[category]} level`}
-                                    title={CONTENT_LEVELS[dial.levels[category]]}
-                                    className={field}
-                                >
-                                    {CONTENT_LEVEL_NAMES.map((name, index) => (
-                                        <option key={name} value={index}>
-                                            {index} · {name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                        ))}
+                        {CONTENT_CATEGORIES.map((category) => {
+                            const currentLevel = dial.levels[category];
+                            return (
+                                <label key={category} className="space-y-1 text-xs text-ink-700">
+                                    <span className="block font-bold">{CONTENT_CATEGORY_LABELS[category]}</span>
+                                    <select
+                                        value={currentLevel ?? ''}
+                                        onChange={(e) => {
+                                            const nextLevels = { ...dial.levels };
+                                            if (e.target.value === '') delete nextLevels[category];
+                                            else nextLevels[category] = Number(e.target.value);
+                                            save({ ...dial, levels: nextLevels });
+                                        }}
+                                        aria-label={`${CONTENT_CATEGORY_LABELS[category]} level`}
+                                        title={
+                                            currentLevel !== undefined
+                                                ? CONTENT_LEVELS[currentLevel]
+                                                : 'No instruction sent for this category'
+                                        }
+                                        className={`${field}${currentLevel === undefined ? ' text-ink-500' : ''}`}
+                                    >
+                                        <option value="">Not set</option>
+                                        {CONTENT_LEVEL_NAMES.map((name, index) => (
+                                            <option key={name} value={index}>
+                                                {index} · {name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            );
+                        })}
                     </div>
                     <div className="space-y-1.5">
                         <span className="block text-xs font-bold text-ink-700">Always fade to black</span>

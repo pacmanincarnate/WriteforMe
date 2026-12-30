@@ -3,9 +3,11 @@
  * The frame every "read one thing at full size" view shares: a large dialog (full screen on a
  * phone) with a title, previous/next arrows and a close button. Escape closes it, the arrow
  * keys step, and focus goes back to whatever opened it. The character and scene readers fill it.
+ * A field that is being typed in is left first, so what saves on blur is saved on every way out.
+ * Without `onClose` only the buttons in it lead out, for a question that needs an answer.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from '@/components/icons';
 
@@ -20,7 +22,7 @@ export interface ReaderDialogProps {
     subtitle?: React.ReactNode;
     /** Sits before the title, e.g. a portrait thumbnail or a scene number. */
     lead?: React.ReactNode;
-    onClose: () => void;
+    onClose?: () => void;
     /** Moves to the previous (-1) or next (1) item. Leave out to hide the arrows. */
     onStep?: (delta: -1 | 1) => void;
     hasPrevious?: boolean;
@@ -49,6 +51,12 @@ const isTyping = (target: EventTarget | null): boolean =>
     (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ||
         target.getAttribute('role') === 'combobox');
 
+/** Leaves the field that is being typed in, as a press on a button does not on every phone. */
+export function leaveField(): void {
+    const field = document.activeElement;
+    if (isTyping(field)) (field as HTMLElement).blur();
+}
+
 export function ReaderDialog({
     className = '',
     label,
@@ -69,13 +77,24 @@ export function ReaderDialog({
 }: ReaderDialogProps) {
     const rootRef = useRef<HTMLDivElement | null>(null);
     const closeRef = useRef<HTMLButtonElement | null>(null);
+    const panelRef = useRef<HTMLDivElement | null>(null);
 
     // Focus moves into the dialog and goes back to whatever opened it.
+    const [opener] = useState(() => document.activeElement as HTMLElement | null);
     useEffect(() => {
-        const opener = document.activeElement as HTMLElement | null;
-        closeRef.current?.focus();
+        // A field inside may already have taken it: the name of something just added.
+        if (!rootRef.current?.contains(document.activeElement)) (closeRef.current ?? panelRef.current)?.focus();
         return () => opener?.focus?.();
-    }, []);
+    }, [opener]);
+
+    const close = () => {
+        leaveField();
+        onClose?.();
+    };
+    const step = (delta: -1 | 1) => {
+        leaveField();
+        onStep?.(delta);
+    };
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -83,11 +102,10 @@ export function ReaderDialog({
             const target = e.target instanceof HTMLElement ? e.target : null;
             const outside =
                 target && target !== document.body && !rootRef.current?.contains(target);
-            if (outside || e.defaultPrevented) return;
-            // Escape still closes from a menu; a text field keeps it for itself.
-            const escapeFromMenu = e.key === 'Escape' && target?.tagName === 'SELECT';
-            if (e.key !== 'Tab' && !escapeFromMenu && (isTyping(target) || onKeyFirst?.(e.key)))
-                return;
+            if (outside || e.defaultPrevented || e.isComposing) return;
+            // A text field keeps its keys, except Escape; one that cancels on it says so above.
+            const typing = isTyping(target) && e.key !== 'Escape';
+            if (e.key !== 'Tab' && (typing || onKeyFirst?.(e.key))) return;
             // Tab stays inside the dialog: the page behind it is not reachable while it is open.
             if (e.key === 'Tab' && rootRef.current) {
                 const stops = Array.from(
@@ -103,7 +121,10 @@ export function ReaderDialog({
                 }
                 return;
             }
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape') {
+                leaveField();
+                onClose?.();
+            }
             if (target?.getAttribute('role') === 'tab') return;
             if (e.key === 'ArrowLeft' && hasPrevious) onStep?.(-1);
             if (e.key === 'ArrowRight' && hasNext) onStep?.(1);
@@ -121,23 +142,32 @@ export function ReaderDialog({
             aria-modal="true"
             aria-label={label}
             onClick={(e) => {
-                if (e.target === e.currentTarget) onClose();
+                if (e.target === e.currentTarget) close();
             }}
         >
             {/* Only the panel moves. A blurred, animated backdrop redraws the whole page behind it
                 on every frame, which made opening stutter on a long outline. */}
             <div
-                className={`animate-fade-in bg-surface w-full h-full md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden ${
+                ref={panelRef}
+                tabIndex={-1}
+                className={`outline-none animate-fade-in bg-surface w-full h-full md:rounded-2xl md:border md:border-edge shadow-xl flex flex-col overflow-hidden ${
                     compact ? 'md:h-auto md:max-h-full md:max-w-xl' : 'md:max-w-5xl'
                 }`}
             >
                 <header className="flex items-center gap-3 px-4 md:px-6 py-3 border-b border-edge">
                     {lead}
                     <div className="min-w-0 flex-1">
-                        <h2 className="font-serif font-bold text-lg leading-snug text-ink-900 line-clamp-2 md:line-clamp-1 break-words">
+                        <h2
+                            // Clamping cuts off the edge of a title that is a field.
+                            className={`font-serif font-bold text-lg leading-snug text-ink-900 ${
+                                typeof title === 'string'
+                                    ? 'line-clamp-2 md:line-clamp-1 break-words'
+                                    : ''
+                            }`}
+                        >
                             {title}
                         </h2>
-                        {subtitle && <p className="text-xs text-ink-500 truncate">{subtitle}</p>}
+                        {subtitle && <p className="text-xs text-ink-500 line-clamp-2 md:line-clamp-1 break-words">{subtitle}</p>}
                     </div>
                     {onStep && (
                         <>
@@ -146,7 +176,7 @@ export function ReaderDialog({
                                 className={READER_ICON_BUTTON}
                                 aria-label={`Previous ${noun}`}
                                 disabled={!hasPrevious}
-                                onClick={() => onStep(-1)}
+                                onClick={() => step(-1)}
                             >
                                 <ChevronLeft size={18} />
                             </button>
@@ -155,21 +185,23 @@ export function ReaderDialog({
                                 className={READER_ICON_BUTTON}
                                 aria-label={`Next ${noun}`}
                                 disabled={!hasNext}
-                                onClick={() => onStep(1)}
+                                onClick={() => step(1)}
                             >
                                 <ChevronRight size={18} />
                             </button>
                         </>
                     )}
-                    <button
-                        ref={closeRef}
-                        type="button"
-                        className={`${READER_ICON_BUTTON} ml-2`}
-                        aria-label="Close"
-                        onClick={onClose}
-                    >
-                        <X size={18} />
-                    </button>
+                    {onClose && (
+                        <button
+                            ref={closeRef}
+                            type="button"
+                            className={`${READER_ICON_BUTTON} ml-2`}
+                            aria-label="Close"
+                            onClick={close}
+                        >
+                            <X size={18} />
+                        </button>
+                    )}
                 </header>
                 {bar}
                 <div className="flex-1 min-h-0 flex">{children}</div>

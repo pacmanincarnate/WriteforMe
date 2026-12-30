@@ -77,6 +77,7 @@ export interface LocalToolContext {
     bannedPhrases?: string[];
     customBannedPhrases?: string[];
     ignoreWords?: string[];
+    verifyViaToolHints?: string[];
     semanticLoreSearch?: (query: string, topK?: number) => Promise<SemanticLoreHit[]>;
 }
 
@@ -84,7 +85,7 @@ export const WRITING_AGENT_TOOLS: LlmToolDefinition[] = [
     {
         name: 'lookup_world_bible',
         description:
-            'Look up world-bible entries, factions, geography, magic/tech rules, or cultural details relevant to this scene.',
+            'Look up opening status quo details (house layouts, schedules, recurring routines), world-bible entries, factions, geography, magic/tech rules, or cultural details relevant to this scene.',
         parameters: {
             type: 'object',
             properties: {

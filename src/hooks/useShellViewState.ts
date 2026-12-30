@@ -3,61 +3,25 @@
  * Small pieces of view state the shell hands to more than one view.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { STORAGE_KEYS } from '@/config';
-import { safeLocalStorageSet } from '@/utils';
+import { useSettingsStore } from '@/stores';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
-
-export const NARRATIVE_LENSES_STORAGE_KEY = STORAGE_KEYS.enableNarrativeLensesV2;
-/** Older builds read this key; it is still written so a downgrade keeps the preference. */
-export const NARRATIVE_LENSES_LEGACY_STORAGE_KEY = STORAGE_KEYS.enableNarrativeLenses;
 
 /**
  * Master toggle for Narrative Lenses. On by default, so narrative styles shape scene drafting
  * unless the user turned them off.
  */
 export function useNarrativeLensesToggle(): [boolean, Setter<boolean>] {
-    const [enabled, setEnabled] = useState(() => {
-        const stored = localStorage.getItem(NARRATIVE_LENSES_STORAGE_KEY);
-        return stored !== null ? stored === 'true' : true;
-    });
-    useEffect(() => {
-        safeLocalStorageSet(NARRATIVE_LENSES_STORAGE_KEY, enabled);
-        safeLocalStorageSet(NARRATIVE_LENSES_LEGACY_STORAGE_KEY, enabled);
-    }, [enabled]);
+    const enabled = useSettingsStore((state) => state.enableNarrativeLenses);
+    const setEnabled = useCallback<Setter<boolean>>((next) => {
+        const { enableNarrativeLenses, updateSetting } = useSettingsStore.getState();
+        const value = typeof next === 'function' ? next(enableNarrativeLenses) : next;
+        updateSetting('enableNarrativeLenses', value, STORAGE_KEYS.enableNarrativeLensesV2);
+    }, []);
     return [enabled, setEnabled];
-}
-
-export interface SettingsDisclosureParams {
-    reviewModel?: unknown;
-    proseModel?: unknown;
-    reviewProvider?: unknown;
-    proseProvider?: unknown;
-}
-
-export interface UseSettingsDisclosuresResult {
-    showAdvancedModelRouting: boolean;
-    setShowAdvancedModelRouting: Setter<boolean>;
-    showOtherApiKeys: boolean;
-    setShowOtherApiKeys: Setter<boolean>;
-}
-
-/** True when any per-role model or provider override is set, so its section should start open. */
-export function hasModelRoutingOverrides(params: SettingsDisclosureParams): boolean {
-    return [params.reviewModel, params.proseModel, params.reviewProvider, params.proseProvider].some(
-        (value) => typeof value === 'string' && value.length > 0
-    );
-}
-
-/** Which collapsible Settings sections are open. Decided once, from the settings at first render. */
-export function useSettingsDisclosures(params: SettingsDisclosureParams): UseSettingsDisclosuresResult {
-    const [showAdvancedModelRouting, setShowAdvancedModelRouting] = useState(() =>
-        hasModelRoutingOverrides(params)
-    );
-    const [showOtherApiKeys, setShowOtherApiKeys] = useState(false);
-    return { showAdvancedModelRouting, setShowAdvancedModelRouting, showOtherApiKeys, setShowOtherApiKeys };
 }
 
 export interface UseAudioFollowStateResult {

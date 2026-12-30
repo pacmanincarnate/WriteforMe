@@ -6,7 +6,7 @@
 
 import { CLOUD_API_URLS, DEFAULT_LLM_MODELS, DEFAULT_TOKEN_LIMITS } from '@/config';
 import { fetchWithTimeout } from '@/services/http';
-import { cleanJson, extractReasoningAndContent } from '@/utils';
+import { cleanJson, extractReasoningAndContent, plainErrorText } from '@/utils';
 import type {
     GeminiFunctionCall,
     GeminiFullResult,
@@ -41,7 +41,7 @@ export async function callGemini(
 ): Promise<unknown> {
     try {
         const key = apiKey ? apiKey.trim() : '';
-        if (!key) throw new Error('API Key is missing. Please add it in Settings.');
+        if (!key) throw new Error('Gemini API Key is missing. Please add it in Settings.');
         const modelId = (model || DEFAULT_LLM_MODELS.gemini).replace(/^(google\/|models\/)+/, '');
 
         const requestedTokens =
@@ -50,7 +50,7 @@ export async function callGemini(
 
         const hasTools = Boolean(options.tools && Array.isArray(options.tools) && options.tools.length > 0);
         const generationConfig: Record<string, unknown> = {
-            temperature: 0.8,
+            temperature: options.temperature !== undefined ? options.temperature : 0.8,
             ...(isJson && !hasTools ? { responseMimeType: 'application/json' } : {})
         };
 
@@ -133,7 +133,15 @@ export async function callGemini(
             },
             options.timeout
         );
-        if (!response.ok) throw new Error(`API Error: ${response.status}`);
+        if (!response.ok) {
+            const said = new Error(plainErrorText(await response.text().catch(() => '')));
+            // Gemini answers a bad key with 400, as if the request were wrong.
+            if (/api key not valid|API_KEY_INVALID/i.test(said.message)) {
+                throw new Error('Gemini Authorization Failed (401)', { cause: said });
+            }
+            // Its own words go in the cause: they hold numbers that read like a status.
+            throw new Error(`Gemini Error: ${response.status}`, { cause: said });
+        }
         const responseText = await response.text();
         if (!responseText || !responseText.trim()) {
             throw new Error('Gemini returned an empty response body.');

@@ -1,125 +1,106 @@
 /**
  * @module views/cast/CastCards
- * The list of character cards and the large reader that any of them opens.
+ * Everyone in the story, and the reader that any of them opens in.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CharacterCard, CharacterReader, type ReaderSectionId } from '@/components';
+import { VIEW_LABELS, tierOf } from '@/config';
+import { desiresOf } from '@/domain/cast';
+import { deadCharacters, withDeadMark, type DeadMark } from '@/domain/continuity/deadCharacters';
 import type { CastCharacterRecord, CastViewProps } from './CastView';
-import { castCardAnchorId } from './CastQuickJumpBar';
+import { CharacterVoice } from './CharacterVoice';
 
 export interface CastCardsProps extends Pick<
     CastViewProps,
-    | 'story'
-    | 'setView'
-    | 'loadedImages'
-    | 'portraitLoading'
-    | 'isAnyAudioPlaying'
-    | 'isAuditioningVoice'
-    | 'openEditModal'
-    | 'generateCharacterPortrait'
-    | 'uploadCharacterPortrait'
-    | 'removeCharacterPortrait'
-    | 'handleRerollCharacterSeed'
-    | 'handleResetCharacterReferenceText'
-    | 'testAuditionCharacterVoice'
-    | 'stopAllAudioPlayback'
+    'story' | 'setStory' | 'setView' | 'audio' | 'loadedImages' | 'portraitLoading' | 'openEditModal'
+    | 'generateCharacterPortrait' | 'uploadCharacterPortrait' | 'removeCharacterPortrait'
 > {
-    saveCastField: (c: CastCharacterRecord, i: number, field: string, newValue: string) => void;
+    saveField: (member: CastCharacterRecord, index: number, field: string, value: string) => string | void;
+    /** Asks first; calls back once the character is gone. */
+    removeCharacter: (index: number, onRemoved: () => void) => void;
 }
 
-interface ReaderTarget {
-    index: number;
-    section?: ReaderSectionId;
-}
-
-export function CastCards({
-    story,
-    setView,
-    loadedImages,
-    portraitLoading,
-    isAnyAudioPlaying,
-    isAuditioningVoice,
-    openEditModal,
-    saveCastField,
-    generateCharacterPortrait,
-    uploadCharacterPortrait,
-    removeCharacterPortrait,
-    handleRerollCharacterSeed,
-    handleResetCharacterReferenceText,
-    testAuditionCharacterVoice,
-    stopAllAudioPlayback
-}: CastCardsProps) {
-    const [reader, setReaderState] = useState<ReaderTarget | null>(null);
-    // Read reopens on the tab last read, so going through the cast stays on, say, Interview.
-    const [lastSection, setLastSection] = useState<ReaderSectionId | undefined>();
-    const setReader = (next: ReaderTarget | null) => {
-        if (next?.section) setLastSection(next.section);
-        setReaderState(next);
-    };
+export function CastCards(props: CastCardsProps) {
+    const { story, setStory, audio, loadedImages, portraitLoading, openEditModal, saveField } = props;
+    const [reading, setReading] = useState<number | null>(null);
+    // The next character opens on the tab last read, so going through the cast stays on, say, Interview.
+    const [section, setSection] = useState<ReaderSectionId | undefined>();
     const cast = story.cast || [];
-    const reading = reader ? cast[reader.index] : null;
-    const portraitOf = (c: CastCharacterRecord) => loadedImages.portraits?.[c.id || ''] ?? null;
-    const editField = (
-        c: CastCharacterRecord,
-        i: number,
-        field: string,
-        title: string,
-        val?: string
-    ) => openEditModal(title, val || '', (newValue) => saveCastField(c, i, field, newValue));
+    const list = useRef<HTMLUListElement | null>(null);
+    // The card that opened the reader is gone with its character, so the cast takes the focus.
+    const afterRemoval = () => {
+        setReading(null);
+        setTimeout(() => list.current?.focus({ preventScroll: true }));
+    };
+    const dead = new Set(deadCharacters(story).map(({ name }) => name.toLowerCase()));
+    const portraitOf = (member: CastCharacterRecord) => loadedImages.portraits?.[member.id || ''] ?? null;
+    const open = reading === null ? null : cast[reading];
+    const wants = open && desiresOf(story, open, reading ?? undefined);
+    const mark = (index: number, as: DeadMark) =>
+        setStory((prev) => ({
+            ...prev,
+            cast: (prev.cast || []).map((member, i) => (i === index ? withDeadMark(member, as) : member))
+        }));
 
     return (
-        <div className="flex flex-col gap-6">
-            {cast.map((c, i) => (
-                <div key={i} id={castCardAnchorId(i)} className="scroll-mt-4">
-                    <CharacterCard
-                        c={c}
-                        story={story}
-                        onAuditionVoice={testAuditionCharacterVoice}
-                        onRecalibrateVoice={(target) =>
-                            testAuditionCharacterVoice(target, { forceRecalibrate: true })
-                        }
-                        onRerollVoiceSeed={handleRerollCharacterSeed}
-                        isAuditioningVoice={isAuditioningVoice}
-                        isAnyAudioPlaying={isAnyAudioPlaying}
-                        stopAllAudioPlayback={stopAllAudioPlayback}
-                        portraitSrc={portraitOf(c)}
-                        portraitLoading={!!portraitLoading[c.id || '']}
-                        onGeneratePortrait={generateCharacterPortrait}
-                        onUploadPortrait={uploadCharacterPortrait}
-                        onRemovePortrait={removeCharacterPortrait}
-                        onEdit={(field, title, val) => {
-                            if (field === 'reset_reference_text') {
-                                handleResetCharacterReferenceText(c);
-                                return;
-                            }
-                            editField(c, i, field, title, val);
-                        }}
-                        onEditInline={(field, value) => saveCastField(c, i, field, value)}
-                        onNavigateView={setView}
-                        onRead={(section) => setReader({ index: i, section: section || lastSection })}
-                    />
-                </div>
-            ))}
-            {reader && reading && (
+        <>
+            <ul ref={list} tabIndex={-1} aria-label={VIEW_LABELS.cast} className="outline-none grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {cast.map((member, index) => (
+                    <li key={member.id || index} className="min-w-0">
+                        <CharacterCard
+                            character={{ ...member, core_desire: desiresOf(story, member, index).lasting }}
+                            portraitSrc={portraitOf(member)}
+                            isDead={dead.has(String(member.name || '').trim().toLowerCase())}
+                            onOpen={() => {
+                                setSection(undefined);
+                                setReading(index);
+                            }}
+                        />
+                    </li>
+                ))}
+            </ul>
+            {open && wants && reading !== null && (
                 <CharacterReader
-                    character={reading}
-                    section={reader.section}
-                    portraitSrc={portraitOf(reading)}
-                    onClose={() => setReader(null)}
-                    onSectionChange={(section) => setReader({ index: reader.index, section })}
-                    onStep={
-                        cast.length > 1
-                            ? (delta) => setReader({ ...reader, index: reader.index + delta })
-                            : undefined
+                    character={{ ...open, core_desire: wants.lasting }}
+                    wantsNow={wants.now}
+                    story={story}
+                    section={section}
+                    onSectionChange={setSection}
+                    portraitSrc={portraitOf(open)}
+                    portraitActions={{
+                        isWorking: Boolean(portraitLoading[open.id || '']),
+                        onGenerate: () => props.generateCharacterPortrait(open),
+                        onUpload: (file) => props.uploadCharacterPortrait(open, file),
+                        onRemove: () => props.removeCharacterPortrait(open)
+                    }}
+                    voice={
+                        // The voice of the device reads everyone alike.
+                        tierOf(audio.audioDramaSettings.backend) > 0 && (
+                            <CharacterVoice
+                                key={open.id || reading}
+                                character={open}
+                                index={reading}
+                                story={story}
+                                audio={audio}
+                            />
+                        )
                     }
-                    hasPrevious={reader.index > 0}
-                    hasNext={reader.index < cast.length - 1}
-                    onEdit={(field, title, val) =>
-                        editField(reading, reader.index, field, title, val)
+                    onClose={() => setReading(null)}
+                    onStep={cast.length > 1 ? (delta) => setReading(reading + delta) : undefined}
+                    hasPrevious={reading > 0}
+                    hasNext={reading < cast.length - 1}
+                    onNavigateView={props.setView}
+                    onMark={(as) => mark(reading, as)}
+                    onRemove={() => props.removeCharacter(reading, afterRemoval)}
+                    onEdit={(field, label, text) =>
+                        openEditModal(`${open.name}: ${label}`, text, (next) =>
+                            saveField(open, reading, field, next)
+                        )
                     }
+                    onEditInline={(field, value) => saveField(open, reading, field, value)}
                 />
             )}
-        </div>
+        </>
     );
 }

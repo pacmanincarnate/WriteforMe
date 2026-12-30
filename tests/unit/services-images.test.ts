@@ -124,14 +124,14 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
     it('dispatches generateImage across validation errors, Gemini migration/legacy, OpenRouter, and unsupported providers', async () => {
         await expect(
             generateImage('Test prompt', '1:1', { provider: 'gemini', apiKey: '' })
-        ).rejects.toThrow('API key for provider "gemini" is not configured');
+        ).rejects.toThrow('Gemini API Key is missing');
 
         await expect(
             generateImage('Test prompt', '1:1', {
                 provider: 'comfyui',
                 comfy: { unet: '', clip: 'clip', vae: 'vae' }
             })
-        ).rejects.toThrow('ComfyUI: choose the Krea 2 diffusion model');
+        ).rejects.toThrow('ComfyUI needs a model, a text encoder and a VAE, chosen in Settings');
 
         await expect(
             generateImage('Test prompt', '1:1', { provider: 'unknown_provider', apiKey: 'k' })

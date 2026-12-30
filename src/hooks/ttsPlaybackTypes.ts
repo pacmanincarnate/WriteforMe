@@ -15,7 +15,6 @@ import {
 } from '@/domain/audio';
 import { type KokoroWorkerHandle } from '@/services/audio';
 import { type AudioStore, type SceneAudioMeta } from '@/services/storage';
-import type { SceneAudioFreshnessResult } from './useAudioProduction';
 import type { FlatReaderSceneItem } from './useReaderController';
 import type {
     AudioStoryRecord,
@@ -42,7 +41,6 @@ export interface ResolvedLiveTtsTierInfo {
     backend: string;
     engineLabel: string;
     demotedFrom: number | null;
-    demotedFromLabel: string | null;
 }
 
 export interface PlaySceneAudioOptions {
@@ -102,15 +100,6 @@ export interface UseTtsPlaybackParams {
         seqIdx: number,
         sceneIdx: number
     ) => string;
-    isStoredSceneAudioFresh: (
-        metaOrRecord:
-            | { textHash?: string; voiceSigHash?: string; updatedAt?: number }
-            | null
-            | undefined,
-        proseText: string,
-        storyObj?: AudioStoryRecord | null,
-        settingsObj?: AudioDramaSettings
-    ) => SceneAudioFreshnessResult;
     ttsStatusRef: MutableRefObject<string>;
     ttsPlayingSceneRef: MutableRefObject<TtsPlayingSceneLocation | null>;
     setIsFollowingAudio: Dispatch<SetStateAction<boolean>>;
@@ -126,10 +115,9 @@ export interface UseTtsPlaybackResult {
     isTtsBusyOrPlaying: boolean;
     isAnyAudioPlaying: boolean;
     ttsProgress: number;
-    ttsStatusMessage: string;
     ttsActiveDevice: string | null;
-    ttsError: string | HumanReadableTtsError | null;
-    setTtsError: Dispatch<SetStateAction<string | HumanReadableTtsError | null>>;
+    ttsError: HumanReadableTtsError | null;
+    setTtsError: Dispatch<SetStateAction<HumanReadableTtsError | null>>;
     setTtsCurrentTime: Dispatch<SetStateAction<number>>;
     requestChunkAudio: (
         chunkIdx: number,
@@ -230,12 +218,11 @@ export interface TtsPlaybackStateSlice {
     setIsPlayingMasterSceneMp3: Dispatch<SetStateAction<boolean>>;
     setTtsActiveDevice: Dispatch<SetStateAction<string | null>>;
     setTtsCurrentChunkIndex: Dispatch<SetStateAction<number>>;
-    setTtsError: Dispatch<SetStateAction<string | HumanReadableTtsError | null>>;
+    setTtsError: Dispatch<SetStateAction<HumanReadableTtsError | null>>;
     setTtsIsMiniPlayerVisible: Dispatch<SetStateAction<boolean>>;
     setTtsProgress: Dispatch<SetStateAction<number>>;
     setTtsQueue: Dispatch<SetStateAction<SharedTtsQueueItem[]>>;
     setTtsStatus: Dispatch<SetStateAction<string>>;
-    setTtsStatusMessage: Dispatch<SetStateAction<string>>;
     ttsAbortControllersRef: MutableRefObject<Map<number, AbortController>>;
     ttsAutoPlayNextRef: MutableRefObject<boolean>;
     ttsAwaitedChunkRef: MutableRefObject<number | null>;
@@ -271,7 +258,6 @@ export type TtsPlaybackSharedState = Pick<
     | 'getSceneProseText'
     | 'isAuditioningVoice'
     | 'isFollowingAudioRef'
-    | 'isStoredSceneAudioFresh'
     | 'jumpToReaderScene'
     | 'readerSettingsRef'
     | 'selectedScene'

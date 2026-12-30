@@ -9,10 +9,12 @@ import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider } from '@
 import { callAnthropic } from './anthropic';
 import {
     extractDraftIfPresent,
-    handleDraftOrFinalText
+    handleDraftOrFinalText,
+    recordInlineDraftWithTools
 } from './agenticLoopDraftHandler';
 import {
     getToolProgressLabel,
+    WRITING_PROGRESS,
     parseToolArgs,
     type AgenticLoopSession
 } from './agenticLoopTypes';
@@ -20,7 +22,7 @@ import { callKoboldCPP } from './koboldcpp';
 import type { LlmCallOptions, LlmChatMessage, OpenAICompatibleFullResult } from './llmTypes';
 import { callNanoGPT } from './nanogpt';
 import { callOpenRouter } from './openrouter';
-import { WRITING_AGENT_TOOLS, executeLocalTool, runDraftDiagnostics } from './tools';
+import { WRITING_AGENT_TOOLS, executeLocalTool } from './tools';
 
 /**
  * Flattens native `tool_calls` and `role: 'tool'` messages into plain `assistant`/`user`
@@ -69,20 +71,6 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
         waitForToolStep,
         runLoggedAgenticTurn
     } = session;
-    const providerLabel =
-        effectiveProvider === 'koboldcpp'
-            ? 'KoboldCPP'
-            : effectiveProvider === 'basalt'
-              ? 'Basalt'
-              : effectiveProvider === 'codex'
-                ? 'Codex'
-                : effectiveProvider === 'claude'
-                  ? 'Claude Code'
-                  : effectiveProvider === 'nanogpt'
-                    ? 'nano-GPT'
-                    : effectiveProvider === 'anthropic'
-                      ? 'Anthropic'
-                      : 'OpenRouter';
 
     const messages: LlmChatMessage[] = [
         { role: 'system', content: systemPrompt },
@@ -92,9 +80,7 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
     let fallbackXmlPrompt = `${prompt}\n${toolXmlDocumentation}`;
 
     while (state.currentTurn <= maxTurns) {
-        if (onProgress) {
-            onProgress(`Agentic Loop (${providerLabel}): Turn ${state.currentTurn}/${maxTurns}...`);
-        }
+        onProgress?.(WRITING_PROGRESS);
 
         let response: OpenAICompatibleFullResult | null = null;
         let turnResponseText = '';
@@ -232,7 +218,9 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                     const targetUrl =
                         isCliBridgeProvider(effectiveProvider)
                             ? baseUrl || CLI_BRIDGE_DEFAULT_URLS[effectiveProvider]
-                            : baseUrl || DEFAULT_SERVICE_URLS.koboldcpp;
+                            : effectiveProvider === 'basalt'
+                              ? baseUrl || DEFAULT_SERVICE_URLS.basalt
+                              : baseUrl || DEFAULT_SERVICE_URLS.koboldcpp;
                     return callKoboldCPP(
                         targetUrl,
                         model,
@@ -255,11 +243,13 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
         }
 
         const inlineDraft = extractDraftIfPresent(turnResponseText);
-        if (inlineDraft) {
-            state.latestDraftProse = inlineDraft;
-        }
 
         if (toolCalls.length > 0) {
+            const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+            const inlineCheck = recordInlineDraftWithTools(inlineDraft, session, isFinalTurnNext);
+            if (inlineCheck.shouldFinalize) {
+                break;
+            }
             messages.push(
                 response?.message || {
                     role: 'assistant',
@@ -271,17 +261,10 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
             for (const tc of toolCalls) {
                 const name = tc.function?.name || '';
                 const args = parseToolArgs(tc.function?.arguments);
-                const toolLabel = getToolProgressLabel(name, args);
-
-                if (onProgress) {
-                    onProgress(
-                        `Agentic Loop (${providerLabel}) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
-                    );
-                }
+                onProgress?.(getToolProgressLabel(name, args));
                 await waitForToolStep();
 
                 const toolRes = await executeLocalTool(name, args, context);
-                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
                 const turnNotice = isFinalTurnNext
                     ? `Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize your scene now with <publish_draft/>, <edits>, or <prose_text>...</prose_text>.`
                     : state.currentTurn === maxTurns - 2 && state.draftCount === 0
@@ -290,8 +273,8 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                 const toolPayload: Record<string, unknown> = {
                     ...toolRes,
                     ...(turnNotice ? { _turn_notice: turnNotice } : {}),
-                    ...(inlineDraft
-                        ? { _draft_self_check: runDraftDiagnostics(inlineDraft, context, isFinalTurnNext) }
+                    ...(inlineCheck.diagnostics
+                        ? { _draft_self_check: inlineCheck.diagnostics }
                         : {})
                 };
 
@@ -309,18 +292,17 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                 )
             );
             if (xmlToolMatches.length > 0) {
+                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
+                const inlineCheck = recordInlineDraftWithTools(inlineDraft, session, isFinalTurnNext);
+                if (inlineCheck.shouldFinalize) {
+                    break;
+                }
                 const resultBlocks: string[] = [];
                 const toolNamesCalled: string[] = [];
                 for (const tcMatch of xmlToolMatches) {
                     const toolName = tcMatch[1].trim();
                     const parsedArgs = parseToolArgs(tcMatch[2]);
-                    const toolLabel = getToolProgressLabel(toolName, parsedArgs);
-
-                    if (onProgress) {
-                        onProgress(
-                            `Agentic Loop (${providerLabel}) [Turn ${state.currentTurn}/${maxTurns}]: Executing ${toolLabel}...`
-                        );
-                    }
+                    onProgress?.(getToolProgressLabel(toolName, parsedArgs));
                     await waitForToolStep();
 
                     const res = await executeLocalTool(toolName, parsedArgs, context);
@@ -330,12 +312,11 @@ export async function runOpenAiCompatAgenticLoop(session: AgenticLoopSession): P
                     );
                 }
 
-                const isFinalTurnNext = state.currentTurn >= maxTurns - 1;
                 const turnNotice = isFinalTurnNext
                     ? `\n(Turn ${state.currentTurn} of ${maxTurns}. FINAL TURN NEXT: Tools are disabled on your next turn. Finalize the scene now using <publish_draft/>, <edits>, or <prose_text>...</prose_text>.)`
                     : '';
-                const diagBlock = inlineDraft
-                    ? `\n\n${runDraftDiagnostics(inlineDraft, context, isFinalTurnNext)}`
+                const diagBlock = inlineCheck.diagnostics
+                    ? `\n\n${inlineCheck.diagnostics}`
                     : '';
 
                 if (useNativeTools) {

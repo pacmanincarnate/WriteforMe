@@ -7,16 +7,18 @@
 import { DEFAULT_SERVICE_URLS, DEFAULT_TOKEN_LIMITS } from '@/config';
 import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audio';
 import { buildUpcomingBoundaryGuardInfo } from '@/domain/continuity';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { isSeriesStory } from '@/domain/series';
 import { storyNarration, type SceneWordTarget } from '@/domain/story';
-import { parseWritingOutput, validateStructuralOutput } from '@/domain/validation';
+import { parseWritingOutput, stripLeadingSceneHeader, validateStructuralOutput } from '@/domain/validation';
 import { AUDIO_DRAMA_SYNTAX_CONTRACT_CARD, PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
-import { callAgenticLoop, resolveRole } from '@/services/llm';
+import { callAgenticLoop, resolveRole, WRITING_PROGRESS } from '@/services/llm';
 import { CLI_BRIDGE_DEFAULT_URLS, isLocalProvider, type SlopConfig, type Story } from '@/types';
 import { extractTag, safeJsonStringify } from '@/utils';
 import { asArray, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { DIRECTIVE_REVIEW_OUTPUT_FORMAT_SCHEMA } from './directiveReview';
 import { runAgentWithEscalation } from './escalation';
+import { searchCanonForTool } from './sceneMemoryAssembly';
 import { auditTextAgainstContract } from './seriesPipeline';
 
 export async function runSceneDraftingStep(args: {
@@ -45,6 +47,7 @@ export async function runSceneDraftingStep(args: {
     customBannedPhrases?: string[];
     ignoreWords?: string[];
     dialogueProfile?: import('./proseDialoguePacing').SceneDialogueProfile;
+    verifyViaToolHints?: string[];
     getProseContext: (overrides?: {
         suppressPriorDraftContext?: boolean;
         recentReviewNotes?: string;
@@ -52,6 +55,8 @@ export async function runSceneDraftingStep(args: {
 }): Promise<{
     finalProseText: string;
     rawDraft: string;
+    /** What the checks still object to in a text that Autopilot kept. Empty when there is nothing. */
+    openCritique: string;
 }> {
     const {
         ctx,
@@ -79,6 +84,7 @@ export async function runSceneDraftingStep(args: {
         customBannedPhrases = [],
         ignoreWords = [],
         dialogueProfile,
+        verifyViaToolHints = [],
         getProseContext
     } = args;
     const activeRole = resolveRole('prose', 'Writing Agent');
@@ -111,8 +117,15 @@ export async function runSceneDraftingStep(args: {
           : 'close_third';
     const povName = asString(scene.pov_character) || asString(activeCast[0]?.name);
 
+    const currentCoord = `${Number(sequenceData?.number || seq + 1)}.${s + 1}`;
+    const projectedToolStory = projectStoryBeforeCoord(
+        storyToUse as Record<string, unknown>,
+        currentCoord,
+        { mode: 'prose' }
+    ) as PipelineStory;
+
     const toolContext = {
-        story: storyToUse as Partial<Story> & Record<string, unknown>,
+        story: projectedToolStory as Partial<Story> & Record<string, unknown>,
         writing_mode: asString(storyToUse.writing_mode),
         currentScene: scene,
         nextScene: nextScene || undefined,
@@ -123,7 +136,7 @@ export async function runSceneDraftingStep(args: {
         currentSceneCritique: forceFullRewrite ? '' : existingCritique,
         sequenceData,
         sceneNumber: s + 1,
-        currentCoord: `${Number(sequenceData?.number || seq + 1)}.${s + 1}`,
+        currentCoord,
         forceFullRewrite,
         povMode,
         povName,
@@ -134,19 +147,16 @@ export async function runSceneDraftingStep(args: {
         bannedPhrases,
         customBannedPhrases,
         ignoreWords,
+        verifyViaToolHints,
         semanticLoreSearch: async (query: string, topK = 4) => {
-            const hits = await ctx.retrieveContext(
-                query,
-                0.55,
-                (meta) =>
-                    !meta.valid_from_act ||
-                    Number(meta.valid_from_act) <= Number(sequenceData.parent_act || 1),
-                asArray(storyToUse.lore)
-            );
-            return hits.slice(0, topK).map((h) => ({
-                title: asString(h.metadata?.topic) || 'World Note',
-                content: h.text,
-                category: asString(h.metadata?.category) || undefined
+            const hits = await searchCanonForTool(ctx, projectedToolStory, query, topK, {
+                targetCoord: currentCoord,
+                strictBefore: true
+            });
+            return hits.map((h) => ({
+                title: h.topic || 'World Note',
+                content: h.detail,
+                category: h.authority
             }));
         }
     };
@@ -156,7 +166,7 @@ export async function runSceneDraftingStep(args: {
     let rawDraft = '';
 
     try {
-        ctx.setLoadingStep(`Agentic Writer: Crafting scene prose via ${targetProvider}...`);
+        ctx.setLoadingStep(WRITING_PROGRESS);
         const agenticResult = await callAgenticLoop({
             provider: targetProvider,
             model: modelToUse,
@@ -176,7 +186,7 @@ ${
                 agentType: 'writing',
                 isAudioDrama: isAudioDramaStory,
                 writing_mode: asString(storyToUse.writing_mode),
-                logName: 'Writing Agent (Agentic Loop)',
+                logName: 'Writing Agent',
                 modelRole: activeRole,
                 onPromptLog: ctx.setPromptLog as
                     | ((updater: (prev: Record<string, unknown>[]) => Record<string, unknown>[]) => void)
@@ -394,21 +404,14 @@ BEGIN PROSE CRITIQUE REVIEW`;
             finalProseText = finalProseText.substring(0, coTMatch).trim();
         }
 
-        let startIdx = 0;
-        const lines = finalProseText.split('\n');
-        while (startIdx < lines.length) {
-            const trimmedLine = lines[startIdx].trim();
-            if (trimmedLine.startsWith('#') || trimmedLine === '') startIdx++;
-            else break;
-        }
-        finalProseText = lines.slice(startIdx).join('\n').replace(/^---\s*/, '').trim();
-
         if (isAudioDramaStory || isAudioDramaScriptText(finalProseText)) {
             finalProseText = normalizeAudioDramaScript(finalProseText);
+        } else {
+            finalProseText = stripLeadingSceneHeader(finalProseText, asString(scene.title));
         }
         if (rawDraft && (isAudioDramaStory || isAudioDramaScriptText(rawDraft))) {
             rawDraft = normalizeAudioDramaScript(rawDraft);
         }
     }
-    return { finalProseText, rawDraft };
+    return { finalProseText, rawDraft, openCritique: proseResult.failed ? proseResult.critique || '' : '' };
 }

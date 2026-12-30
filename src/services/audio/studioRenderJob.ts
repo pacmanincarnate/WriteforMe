@@ -101,7 +101,7 @@ export async function runStudioRenderJob({
             undefined,
             { scope, targetSeq, targetScene }
         );
-        throw new Error('No drafted prose or script found to render audio.');
+        throw new Error('The scene has no text to read');
     }
 
     logAudioStageStart(
@@ -202,7 +202,7 @@ export async function runStudioRenderJob({
     }
 
     if (allChunks.length === 0) {
-        throw new Error('No speakable audio drama chunks generated.');
+        throw new Error('The scene has no line that can be spoken');
     }
 
     const speakersSet = new Set<string>();

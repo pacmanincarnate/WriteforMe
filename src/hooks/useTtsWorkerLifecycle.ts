@@ -5,7 +5,8 @@
  */
 
 import { useCallback } from 'react';
-import { DEFAULT_TTS_MODELS, STORAGE_KEYS } from '@/config';
+import { DEFAULT_TTS_MODELS, otherVoicesNotice, STORAGE_KEYS } from '@/config';
+import { getHumanReadableTtsError } from '@/domain/audio';
 import {
     clearKokoroModelCache,
     createKokoroWorker,
@@ -18,6 +19,7 @@ import {
     type InitTtsEngineFn,
     type TtsFnRefs,
     type TtsPlaybackActionHandlers,
+    type TtsPlaybackSharedState,
     type TtsPlaybackStateSlice,
     type UseTtsPlaybackParams
 } from './ttsPlaybackTypes';
@@ -32,7 +34,6 @@ type UseTtsWorkerLifecycleParams = Pick<
         | 'setTtsError'
         | 'setTtsIsMiniPlayerVisible'
         | 'setTtsProgress'
-        | 'setTtsStatusMessage'
         | 'ttsAutoPlayNextRef'
         | 'ttsCadenceTimerRef'
         | 'ttsCurrentChunkIndexRef'
@@ -42,6 +43,7 @@ type UseTtsWorkerLifecycleParams = Pick<
         TtsPlaybackActionHandlers,
         'setTtsQueueAndRef' | 'setTtsStatusAndRef' | 'clearTtsWatchdog'
     > &
+    Pick<TtsPlaybackSharedState, 'showToastRef'> &
     Pick<
         TtsFnRefs,
         | 'changeTtsVoiceFnRef'
@@ -67,7 +69,7 @@ export function useTtsWorkerLifecycle(
         setTtsProgress,
         setTtsQueueAndRef,
         setTtsStatusAndRef,
-        setTtsStatusMessage,
+        showToastRef,
         speakChunkWithSpeechSynthesisFnRef,
         ttsAutoPlayNextRef,
         ttsCadenceTimerRef,
@@ -81,6 +83,30 @@ export function useTtsWorkerLifecycle(
     const getOrCreateTtsWorker = useCallback((): KokoroWorkerHandle | null => {
         if (ttsWorkerRef.current) return ttsWorkerRef.current;
         const win = getTtsWindow();
+        const tell = (error: unknown) => {
+            // With nothing being read aloud it is a recording that failed, and that says so itself.
+            if (ttsQueueRef.current.length === 0) {
+                setTtsStatusAndRef('idle');
+                return;
+            }
+            setTtsError(getHumanReadableTtsError(error, 'kokoro'));
+            setTtsStatusAndRef('error');
+        };
+        /** On a phone the device reads on by itself. */
+        const isReadByDevice = (): boolean => {
+            const isReading = ttsQueueRef.current.length > 0;
+            if (!isReading || !isMobileDevice() || readerSettingsRef.current.ttsVoice === 'system_native') return false;
+            changeTtsVoiceFnRef.current('system_native');
+            showToastRef.current(otherVoicesNotice(1, 0), 'info');
+            const lineIdx = ttsCurrentChunkIndexRef.current;
+            if (ttsQueueRef.current[lineIdx]) {
+                speakChunkWithSpeechSynthesisFnRef.current(lineIdx);
+            } else {
+                setTtsStatusAndRef('idle');
+                setTtsIsMiniPlayerVisible(false);
+            }
+            return true;
+        };
         try {
             const worker = createKokoroWorker();
             worker.onmessage = (
@@ -91,20 +117,17 @@ export function useTtsWorkerLifecycle(
                     error?: string;
                     status?: string;
                     progress?: number;
-                    message?: string;
                     device?: string;
                 }>
             ) => {
                 if (e.data?.id && String(e.data.id).startsWith('ad_')) return;
 
-                const { type, payload, error, status, progress, message, device } = e.data || {};
+                const { type, payload, error, status, progress, device } = e.data || {};
                 if (type === 'status') {
                     if (status) setTtsStatusAndRef(status);
                     if (typeof progress === 'number') setTtsProgress(progress);
-                    if (message) setTtsStatusMessage(message);
                 } else if (type === 'progress') {
                     if (typeof progress === 'number') setTtsProgress(progress);
-                    if (message) setTtsStatusMessage(message);
                 } else if (type === 'pong') {
                     // Worker responded to health check ping
                 } else if (type === 'ready') {
@@ -112,13 +135,9 @@ export function useTtsWorkerLifecycle(
                     win._ellipsisKokoroInitializing = false;
                     setTtsProgress(100);
                     setTtsActiveDevice(device || 'wasm');
-                    setTtsStatusMessage(
-                        message || `Kokoro TTS ready (${(device || 'wasm').toUpperCase()})`
-                    );
                     setTtsError(null);
                     if (ttsAutoPlayNextRef.current) {
                         setTtsStatusAndRef('generating');
-                        setTtsStatusMessage('Synthesizing audio...');
                         const idx = ttsCurrentChunkIndexRef.current;
                         requestChunkAudioFnRef.current(idx);
                         primeLookaheadBufferFnRef.current(idx);
@@ -157,59 +176,20 @@ export function useTtsWorkerLifecycle(
                     win._ellipsisKokoroInitializing = false;
                     clearTtsWatchdog();
                     console.error('Kokoro TTS Worker error:', error);
-                    const fallbackIdx = ttsCurrentChunkIndexRef.current;
-                    if (
-                        isMobileDevice() &&
-                        readerSettingsRef.current.ttsVoice !== 'system_native'
-                    ) {
-                        changeTtsVoiceFnRef.current('system_native');
-                        setTtsError(
-                            'Switched to System Voice (neural engine unavailable on this device)'
-                        );
-                        setTtsStatusAndRef('error');
-                        if (ttsQueueRef.current.length > 0 && ttsQueueRef.current[fallbackIdx]) {
-                            speakChunkWithSpeechSynthesisFnRef.current(fallbackIdx);
-                        } else {
-                            setTtsIsMiniPlayerVisible(false);
-                        }
-                    } else {
-                        setTtsError(error || 'Kokoro TTS inference error');
-                        setTtsStatusAndRef('error');
-                    }
+                    if (!isReadByDevice()) tell(error);
                 }
             };
             worker.onerror = (wErr) => {
                 win._ellipsisKokoroInitializing = false;
                 clearTtsWatchdog();
                 console.error('Worker lifecycle error:', wErr);
-                if (isMobileDevice() && readerSettingsRef.current.ttsVoice !== 'system_native') {
-                    changeTtsVoiceFnRef.current('system_native');
-                    setTtsError(
-                        'Switched to System Voice (neural engine unavailable on this device)'
-                    );
-                    setTtsStatusAndRef('error');
-                    const fallbackIdx = ttsCurrentChunkIndexRef.current;
-                    if (ttsQueueRef.current.length > 0 && ttsQueueRef.current[fallbackIdx]) {
-                        speakChunkWithSpeechSynthesisFnRef.current(fallbackIdx);
-                    } else {
-                        setTtsIsMiniPlayerVisible(false);
-                    }
-                } else {
-                    const msg =
-                        wErr && wErr.message
-                            ? wErr.message
-                            : 'TTS Worker error. If running directly from file://, consider using a local server (e.g. node server.js or Live Server).';
-                    setTtsError(msg);
-                    setTtsStatusAndRef('error');
-                }
+                if (!isReadByDevice()) tell(wErr);
             };
             ttsWorkerRef.current = worker;
             return worker;
         } catch (err) {
             console.error('Failed to create Kokoro Worker:', err);
-            const message = err instanceof Error ? err.message : 'Worker initialization failed';
-            setTtsError(message);
-            setTtsStatusAndRef('error');
+            tell(err);
             return null;
         }
     }, [
@@ -228,7 +208,6 @@ export function useTtsWorkerLifecycle(
                 setTtsError(null);
                 setTtsActiveDevice('system');
                 setTtsProgress(100);
-                setTtsStatusMessage('System Voice ready (Device Native)');
                 setTtsStatusAndRef('ready');
                 return true;
             }
@@ -253,7 +232,6 @@ export function useTtsWorkerLifecycle(
             setTtsError(null);
             setTtsStatusAndRef('loading-library');
             setTtsProgress(5);
-            setTtsStatusMessage('Initializing Kokoro ML environment...');
 
             const worker = getOrCreateTtsWorker();
             if (!worker) return false;

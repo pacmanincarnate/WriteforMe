@@ -2,10 +2,11 @@
  * @module domain/story/board
  * The story as a board: one column per sequence of its form, under its acts, and one lane per
  * plot thread or per point of view. Every scene is a card in the cell where its sequence and
- * lane meet; a sequence with no scenes yet shows its plan there instead. Pure: the Story Board
+ * lane meet; a sequence that still needs scenes shows its plan there. Pure: the Story Board
  * view only draws what this returns. See `docs/STORY_BOARD.md`.
  */
 import { formOf, formSequences } from './form';
+import { isSceneUnplanned, missingSceneCount } from './sceneFill';
 
 export type BoardLaneMode = 'thread' | 'pov';
 
@@ -27,7 +28,7 @@ export interface BoardCard {
     state: BoardCardState;
 }
 
-/** What a sequence with no scenes yet plans for one lane, in place of its cards. */
+/** What a sequence that still needs scenes plans for one lane. */
 export interface BoardPlaceholder {
     seqIdx: number;
     laneId: string;
@@ -74,19 +75,10 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 const list = (value: unknown): Rec[] =>
     Array.isArray(value) ? (value.filter((v) => v && typeof v === 'object') as Rec[]) : [];
 
-/** The plan fields that make a scene more than a title. */
-const PLAN_FIELDS = ['scene_events', 'synopsis', 'objective', 'goal', 'description', 'summary'];
-
 function hasProse(entry: unknown): boolean {
     if (typeof entry === 'string') return entry.trim().length > 0;
     const rec = entry as Rec | null | undefined;
     return Boolean(rec && (text(rec.final) || text(rec.draft)));
-}
-
-/** A scene with a title and nothing planned under it. */
-export function isSceneUnplanned(scene: object | null | undefined): boolean {
-    const rec = (scene || {}) as Rec;
-    return !PLAN_FIELDS.some((field) => text(rec[field]));
 }
 
 function cardState(scene: Rec, prose: unknown): BoardCardState {
@@ -179,12 +171,17 @@ export function buildStoryBoard(story: object | null | undefined, mode: BoardLan
         })
     );
 
-    // What stands in a column until it has a scene. By thread, the plan's own line for each
-    // thread; otherwise one line for the sequence, which belongs to no lane.
-    const empty = columns.filter(({ seqIdx }) => list(scenes[String(seqIdx)]).length === 0);
+    // What stands in a column until its scenes are planned: a scene the author starts by hand
+    // is written with the plan in view. By thread, the plan's own line for each thread;
+    // otherwise one line for the sequence, which belongs to no lane.
+    const open = columns.filter(
+        ({ seqIdx }) =>
+            !cards.some((card) => card.seqIdx === seqIdx && card.state !== 'titled') ||
+            missingSceneCount(s, seqIdx) > 0
+    );
     const threadPlaceholders: BoardPlaceholder[] =
         mode === 'thread'
-            ? empty.flatMap(({ seqIdx }) =>
+            ? open.flatMap(({ seqIdx }) =>
                   [...threadPlans(sequences[seqIdx] || {})].map(([laneId, line]) => ({
                       seqIdx,
                       laneId,
@@ -210,7 +207,7 @@ export function buildStoryBoard(story: object | null | undefined, mode: BoardLan
         lanes.push({ id: '', name: lanes.length === 0 ? '' : BOARD_NO_LANE[mode], tone: -1 });
     }
     // A sequence's own line sits in the top row, under its header, and never makes a row.
-    const placeholders = empty.flatMap(({ seqIdx }): BoardPlaceholder[] => {
+    const placeholders = open.flatMap(({ seqIdx }): BoardPlaceholder[] => {
         const perThread = threadPlaceholders.filter((p) => p.seqIdx === seqIdx);
         if (perThread.length) return perThread;
         const line = sequenceLine(sequences[seqIdx], beats[seqIdx] || {});

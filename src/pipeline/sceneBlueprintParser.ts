@@ -97,24 +97,44 @@ export function parseSceneBlueprints(
     );
     const storyCast = asArray<CastMember>(storyToUse.cast);
 
-        for (let idx = 0; idx < sceneBlocks.length; idx++) {
-            parsed.push(
-                parseSceneBlueprintBlock({
-                    block: sceneBlocks[idx],
-                    idx,
-                    seqIdx,
-                    currentSeqNum,
-                    storyToUse,
-                    allNarrativeModes,
-                    allModalities,
-                    prevModalityHand:
-                        idx > 0
-                            ? parsed[idx - 1]?.modality_hand
-                            : prevSeqScenes[prevSeqScenes.length - 1]?.modality_hand,
-                    storyCast
-                })
-            );
+    const defaultLeadPov = String(
+        storyCast.find((c) => c?.corner_role === 'MAIN_CHARACTER')?.name ||
+            storyCast[0]?.name ||
+            ''
+    ).trim();
+    const prevSeqLastPov = String(
+        prevSeqScenes[prevSeqScenes.length - 1]?.pov_character || ''
+    ).trim();
+
+    for (let idx = 0; idx < sceneBlocks.length; idx++) {
+        const sceneObj = parseSceneBlueprintBlock({
+            block: sceneBlocks[idx],
+            idx,
+            seqIdx,
+            currentSeqNum,
+            storyToUse,
+            allNarrativeModes,
+            allModalities,
+            prevModalityHand:
+                idx > 0
+                    ? parsed[idx - 1]?.modality_hand
+                    : prevSeqScenes[prevSeqScenes.length - 1]?.modality_hand,
+            storyCast
+        });
+        if (!String(sceneObj.pov_character || '').trim()) {
+            const fallbackPov =
+                (idx > 0 ? String(parsed[idx - 1]?.pov_character || '').trim() : '') ||
+                prevSeqLastPov ||
+                (Array.isArray(sceneObj.characters_present)
+                    ? String(sceneObj.characters_present[0] || '').trim()
+                    : '') ||
+                defaultLeadPov;
+            if (fallbackPov) {
+                sceneObj.pov_character = fallbackPov;
+            }
         }
+        parsed.push(sceneObj);
+    }
 
     if (
         parsed.length > 1 &&

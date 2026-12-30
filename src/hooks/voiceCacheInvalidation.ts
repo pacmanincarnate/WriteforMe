@@ -1,336 +1,230 @@
 /**
  * @module hooks/voiceCacheInvalidation
- * Multi-layer voice/audio cache invalidation: speaker-voice cache clearing
- * across the TTS queue, Studio Bridge, voice IDB, and AudioStore scene/sequence
- * audio, plus the commitVoiceEditUpdate story-mutation helper.
+ * The one way to change a voice of the cast (`commitVoiceEditUpdate`), and what goes with the old
+ * voice: its sample, the lines waiting to be played and the joined sequences. The recorded scenes
+ * stay. They count as old (`checkSceneRecording`) until they are recorded again.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { DEFAULT_SERVICE_URLS, type AudioDramaSettings } from '@/config';
-import { parseAudioDramaScript, type VoiceCastMember } from '@/domain/audio';
+import type { AudioDramaSettings } from '@/config';
+import {
+    checkSceneRecording,
+    resolveSpeakerVoiceIdentity,
+    sceneAudioText,
+    scenesWithOtherVoices,
+    type VoiceCastMember
+} from '@/domain/audio';
 import { resolveCharacter } from '@/domain/story';
 import { fetchWithTimeout } from '@/services/http';
-import {
-    audioStore,
-    studioCacheStore,
-    storyStore,
-    type SceneAudioMeta
-} from '@/services/storage';
+import { audioStore, studioCacheStore, storyStore, type SceneAudioMeta } from '@/services/storage';
 import type { CastMember } from '@/types';
 import { collectSpeakerAliases, getWindowStores } from './speakerAliasResolver';
-import type { AudioStoryRecord, SharedTtsQueueItem } from './voiceManagementTypes';
+import type { AudioStoryRecord, SharedTtsQueueItem, ToastOptionsLike } from './voiceManagementTypes';
+import { audioStudioUrl } from './voicesThatRead';
 
 export interface UseVoiceCacheInvalidationParams {
     story: AudioStoryRecord | null | undefined;
     storyRef: MutableRefObject<AudioStoryRecord | null>;
     setStory: Dispatch<SetStateAction<AudioStoryRecord | null>>;
-    ttsQueueRef: MutableRefObject<SharedTtsQueueItem[]>;
-    setTtsQueueAndRefRef: MutableRefObject<
+    showToastRef: MutableRefObject<
         (
-            valOrFn:
-                | SharedTtsQueueItem[]
-                | ((prev: SharedTtsQueueItem[]) => SharedTtsQueueItem[])
+            message: string,
+            variant?: 'success' | 'error' | 'info' | 'warning',
+            options?: ToastOptionsLike | null
         ) => void
     >;
+    ttsQueueRef: MutableRefObject<SharedTtsQueueItem[]>;
+    setTtsQueueAndRefRef: MutableRefObject<
+        (valOrFn: SharedTtsQueueItem[] | ((prev: SharedTtsQueueItem[]) => SharedTtsQueueItem[])) => void
+    >;
     availableSceneAudioMapRef: MutableRefObject<Record<string, SceneAudioMeta>>;
-    setAvailableSceneAudioMapRef: MutableRefObject<
-        Dispatch<SetStateAction<Record<string, SceneAudioMeta>>>
-    >;
-    refreshAvailableSceneAudioRef: MutableRefObject<
-        (targetStoryId?: string) => Promise<void>
-    >;
+    refreshAvailableSceneAudioRef: MutableRefObject<(targetStoryId?: string) => Promise<void>>;
     audioDramaSettingsRef: MutableRefObject<AudioDramaSettings>;
     voiceInvalidationPromiseRef: MutableRefObject<Promise<void>>;
 }
 
-/** Speaker cache invalidation chain + voice-edit story commit; deps verbatim. */
+type Speaker = VoiceCastMember | string;
+
+/** The voice a story as given has for a speaker. With its id it would be read as it is open now. */
+const voiceIn = (story: AudioStoryRecord, speaker: Speaker): string =>
+    resolveSpeakerVoiceIdentity(speaker, { ...story, id: '' }).sigHash;
+
+type CommitVoiceEdit = (
+    speaker: Speaker,
+    updaterFn: (prev: AudioStoryRecord) => AudioStoryRecord | null | undefined,
+    /** An undo brings back the date of the last change too: recordings from before it count by that. */
+    isUndo?: boolean
+) => AudioStoryRecord | null;
+
+/** What an edit of a voice changed, as it was before. Null when that was changed again since. */
+function withoutChange(
+    now: AudioStoryRecord,
+    before: AudioStoryRecord,
+    after: AudioStoryRecord
+): AudioStoryRecord | null {
+    const changed = Object.keys({ ...before, ...after }).filter((key) => before[key] !== after[key]);
+    if (now.id !== after.id || changed.some((key) => now[key] !== after[key])) return null;
+    return { ...now, ...Object.fromEntries(changed.map((key) => [key, before[key]])) };
+}
+
+/** Says whether a name in a script means this speaker. */
+function speakerMatcher(speaker: Speaker, story: AudioStoryRecord): (name: unknown) => boolean {
+    const { matchedChar, aliases } = collectSpeakerAliases(speaker, story);
+    const known = aliases.map((alias) => alias.toLowerCase());
+    const cast = (story.cast?.length ? story.cast : story.characters || []) as unknown as CastMember[];
+    return (name) => {
+        const said = String(name || '')
+            .trim()
+            .toLowerCase();
+        if (!said) return false;
+        if (known.some((a) => said === a || said.startsWith(`${a} `) || a.startsWith(`${said} `)))
+            return true;
+        const found = matchedChar && resolveCharacter(said, cast);
+        return Boolean(
+            found &&
+            ((matchedChar.id && found.id === matchedChar.id) ||
+                found.name?.toLowerCase() === String(matchedChar.name || '').toLowerCase())
+        );
+    };
+}
+
+/** Deletes the samples that the audio studio keeps for speakers of one story. */
+export function deleteStudioVoices(
+    settings: AudioDramaSettings | null,
+    storyId: string,
+    speakerAliases: string[]
+): Promise<Response> {
+    return fetchWithTimeout(
+        `${audioStudioUrl(settings?.studioBridgeUrl)}/voices/invalidate`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ storyId, speakerAliases })
+        },
+        3000
+    );
+}
+
 export function useVoiceCacheInvalidation({
     story,
     storyRef,
     setStory,
+    showToastRef,
     ttsQueueRef,
     setTtsQueueAndRefRef,
     availableSceneAudioMapRef,
-    setAvailableSceneAudioMapRef,
     refreshAvailableSceneAudioRef,
     audioDramaSettingsRef,
     voiceInvalidationPromiseRef
 }: UseVoiceCacheInvalidationParams) {
-    const invalidateSpeakerVoiceCache = useCallback(
-        (
-            speakerName: VoiceCastMember | string,
-            storyObj: AudioStoryRecord | null = null,
-            opts: { clearBridgeWav?: boolean; clearVoiceIdb?: boolean } = {}
-        ): Promise<void> => {
-            const clearBridgeWav = opts?.clearBridgeWav !== false;
-            const clearVoiceIdb = opts?.clearVoiceIdb !== false;
-            const activeStory = storyObj || storyRef.current || story || null;
-            if (storyObj && typeof storyObj === 'object') {
-                storyObj.audio_cast_updated_at = Date.now();
-            }
-            const rawStoryId = String(activeStory?.id || activeStory?.title || 'story');
-            const cleanStoryId = rawStoryId.replace(/[^a-zA-Z0-9_-]/g, '_');
-            const { canonicalSpeaker, matchedChar, aliases } = collectSpeakerAliases(
-                speakerName,
-                activeStory
-            );
-            const aliasLowerSet = new Set(aliases.map((a) => a.toLowerCase()));
-            const isNarratorEdit = canonicalSpeaker.toUpperCase() === 'NARRATOR';
-            const castList: VoiceCastMember[] =
-                Array.isArray(activeStory?.cast) && activeStory.cast.length > 0
-                    ? activeStory.cast
-                    : Array.isArray(activeStory?.characters)
-                      ? activeStory.characters
-                      : [];
+    /** Lines of the speaker that are ready to play are made again in the new voice. */
+    const dropWaitingLines = useCallback(
+        (speaker: Speaker, nextStory: AudioStoryRecord) => {
+            const isSpeaker = speakerMatcher(speaker, nextStory);
+            let isChanged = false;
+            const lines = (ttsQueueRef.current || []).map((line) => {
+                const names = [
+                    line?.speaker || 'Narrator',
+                    ...(line?.speakers || []),
+                    ...(line?.turns || []).map((turn) => turn?.speakerKey || turn?.speaker)
+                ];
+                if (!line?.audioUrl || !names.some(isSpeaker)) return line;
+                URL.revokeObjectURL(line.audioUrl);
+                isChanged = true;
+                return { ...line, audioUrl: undefined, status: 'pending' };
+            });
+            if (isChanged) setTtsQueueAndRefRef.current(lines);
+        },
+        [ttsQueueRef, setTtsQueueAndRefRef]
+    );
 
-            const matchesSpeakerOrAlias = (nameVal: unknown): boolean => {
-                const val = String(nameVal || '').trim();
-                if (!val) return false;
-                const lower = val.toLowerCase();
-                if (aliasLowerSet.has(lower)) return true;
-                if (!isNarratorEdit && matchedChar) {
-                    const res = resolveCharacter(val, castList as unknown as CastMember[]);
-                    if (
-                        res &&
-                        ((matchedChar.id && res.id === matchedChar.id) ||
-                            (matchedChar.name &&
-                                res.name?.toLowerCase() === String(matchedChar.name).toLowerCase()))
-                    ) {
-                        return true;
-                    }
-                }
-                return aliases.some((a) => {
-                    const al = a.toLowerCase();
-                    return lower === al || lower.startsWith(`${al} `) || al.startsWith(`${lower} `);
+    const forgetOldVoice = useCallback(
+        async (speaker: Speaker, nextStory: AudioStoryRecord, changedScenes: string[]) => {
+            const storyId = String(nextStory.id || nextStory.title || 'story');
+            const cleanStoryId = storyId.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const { canonicalSpeaker, aliases } = collectSpeakerAliases(speaker, nextStory);
+            const stores = getWindowStores();
+            const samples = stores.studioCacheStore || studioCacheStore;
+            const recordings = stores.audioStore || audioStore;
+            const sequences = new Set(changedScenes.map((key) => Number(key.split('-')[0])));
+            // Each of these is made again when it is missing, so one that cannot be cleared is no harm.
+            await Promise.allSettled([
+                samples?.clearVoicesForSpeaker?.(cleanStoryId, canonicalSpeaker, aliases),
+                samples?.clearRendersForStory?.(cleanStoryId),
+                deleteStudioVoices(audioDramaSettingsRef.current, cleanStoryId, aliases),
+                ...[...sequences].map((seqIdx) => recordings?.deleteSequenceAudio?.(storyId, seqIdx))
+            ]);
+            if (storyRef.current?.id === storyId) await refreshAvailableSceneAudioRef.current?.(storyId);
+        },
+        [storyRef, audioDramaSettingsRef, refreshAvailableSceneAudioRef]
+    );
+
+    const commitRef = useRef<CommitVoiceEdit>(() => null);
+    const commitVoiceEditUpdate: CommitVoiceEdit = useCallback(
+        (speaker, updaterFn, isUndo = false) => {
+            const baseStory = storyRef.current || story;
+            if (!baseStory) return null;
+            const draft = updaterFn(baseStory);
+            if (!draft || draft === baseStory) return null;
+            const isOtherVoice = voiceIn(baseStory, speaker) !== voiceIn(draft, speaker);
+            const nextStory: AudioStoryRecord = isOtherVoice && !isUndo
+                ? { ...draft, audio_cast_updated_at: Date.now() }
+                : draft;
+            storyRef.current = nextStory;
+            setStory(nextStory);
+            if (nextStory.id) {
+                storyStore.saveStory(nextStory.id, nextStory).catch((err) => {
+                    console.warn('[commitVoiceEditUpdate] Story save warning:', err);
                 });
-            };
-
-            if (ttsQueueRef?.current && Array.isArray(ttsQueueRef.current)) {
-                let didClearChunk = false;
-                const updatedQ = ttsQueueRef.current.map((ch) => {
-                    const hitLead = matchesSpeakerOrAlias(ch?.speaker || 'Narrator');
-                    const hitMulti =
-                        Array.isArray(ch?.speakers) && ch.speakers.some(matchesSpeakerOrAlias);
-                    const hitTurns =
-                        Array.isArray(ch?.turns) &&
-                        ch.turns.some((t) => matchesSpeakerOrAlias(t?.speakerKey || t?.speaker));
-                    if (ch && ch.audioUrl && (hitLead || hitMulti || hitTurns)) {
-                        try {
-                            URL.revokeObjectURL(ch.audioUrl);
-                        } catch {
-                            // Ignore revoke failure
-                        }
-                        didClearChunk = true;
-                        return { ...ch, audioUrl: undefined, status: 'pending' };
-                    }
-                    return ch;
-                });
-                if (didClearChunk) {
-                    setTtsQueueAndRefRef.current(updatedQ);
-                }
             }
+            if (!isOtherVoice) return nextStory;
 
-            const runInvalidation = async (): Promise<void> => {
-                try {
-                    const cacheTasks: Array<Promise<unknown>> = [];
-                    const winStores = getWindowStores();
-                    const activeStudioCache = winStores.studioCacheStore || studioCacheStore;
-                    if (activeStudioCache) {
-                        if (
-                            clearVoiceIdb &&
-                            typeof activeStudioCache.clearVoicesForSpeaker === 'function'
-                        ) {
-                            cacheTasks.push(
-                                activeStudioCache
-                                    .clearVoicesForSpeaker(cleanStoryId, canonicalSpeaker, aliases)
-                                    .catch(() => {})
-                            );
-                        }
-                        if (typeof activeStudioCache.clearRendersForStory === 'function') {
-                            cacheTasks.push(
-                                activeStudioCache.clearRendersForStory(cleanStoryId).catch(() => {})
-                            );
-                        }
-                    }
-
-                    if (clearBridgeWav) {
-                        const effCfg = audioDramaSettingsRef.current;
-                        let bridgeUrl = String(
-                            effCfg?.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
-                        )
-                            .trim()
-                            .replace(/\/+$/, '');
-                        if (bridgeUrl) {
-                            if (!/^https?:\/\//i.test(bridgeUrl)) {
-                                bridgeUrl = `http://${bridgeUrl}`;
-                            }
-                            cacheTasks.push(
-                                fetchWithTimeout(
-                                    `${bridgeUrl}/voices/invalidate`,
-                                    {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                            storyId: cleanStoryId,
-                                            speakerAliases: aliases
-                                        })
-                                    },
-                                    3000
-                                ).catch(() => null)
-                            );
-                        }
-                    }
-
-                    await Promise.all(cacheTasks);
-
-                    const activeAudioStore = winStores.audioStore || audioStore;
-                    if (activeAudioStore && rawStoryId) {
-                        const aliasRegexes = aliases
-                            .filter((a) => a.length >= 2)
-                            .map(
-                                (a) =>
-                                    new RegExp(
-                                        `\\b${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
-                                        'i'
-                                    )
-                            );
-                        const sceneAudioSnapshot = { ...(availableSceneAudioMapRef.current || {}) };
-                        const metaList = await activeAudioStore
-                            .listStoryAudioMeta(rawStoryId)
-                            .catch(() => []);
-                        const affectedSeqs = new Set<number>();
-
-                        for (const m of metaList || []) {
-                            const seqIdxNum = Number(m?.seqIdx);
-                            const sceneIdxNum = Number(m?.sceneIdx);
-                            if (!Number.isFinite(seqIdxNum) || !Number.isFinite(sceneIdxNum)) {
-                                continue;
-                            }
-                            let touchesSpeaker = isNarratorEdit;
-                            if (!touchesSpeaker) {
-                                const proseObj =
-                                    activeStory?.prose?.[`${seqIdxNum}-${sceneIdxNum}`];
-                                const proseText =
-                                    typeof proseObj === 'object' && proseObj !== null
-                                        ? String(proseObj.final || proseObj.draft || '')
-                                        : String(proseObj || '');
-                                if (!proseText) {
-                                    touchesSpeaker = true;
-                                } else {
-                                    try {
-                                        const turns = parseAudioDramaScript(proseText, {
-                                            raw: true,
-                                            collapseNarrator: false
-                                        });
-                                        if (
-                                            Array.isArray(turns) &&
-                                            turns.some((t) => {
-                                                const rec = t as unknown as Record<string, unknown>;
-                                                return matchesSpeakerOrAlias(
-                                                    rec?.speakerKey || t?.speaker
-                                                );
-                                            })
-                                        ) {
-                                            touchesSpeaker = true;
-                                        }
-                                    } catch {
-                                        // Fallback to regex matching below
-                                    }
-                                    if (
-                                        !touchesSpeaker &&
-                                        aliasRegexes.some((rx) => rx.test(proseText))
-                                    ) {
-                                        touchesSpeaker = true;
-                                    }
-                                }
-                            }
-                            if (touchesSpeaker) {
-                                affectedSeqs.add(seqIdxNum);
-                                delete sceneAudioSnapshot[`${seqIdxNum}-${sceneIdxNum}`];
-                                if (typeof activeAudioStore.deleteSceneAudio === 'function') {
-                                    await activeAudioStore
-                                        .deleteSceneAudio(rawStoryId, seqIdxNum, sceneIdxNum)
-                                        .catch(() => {});
-                                }
-                            }
-                        }
-
-                        if (typeof activeAudioStore.deleteSequenceAudio === 'function') {
-                            const seqMetas =
-                                typeof activeAudioStore.listStorySequenceAudioMeta === 'function'
-                                    ? await activeAudioStore
-                                          .listStorySequenceAudioMeta(rawStoryId)
-                                          .catch(() => [])
-                                    : [];
-                            for (const sm of seqMetas || []) {
-                                const sIdx = Number(sm?.seqIdx);
-                                if (
-                                    Number.isFinite(sIdx) &&
-                                    (isNarratorEdit || affectedSeqs.has(sIdx))
-                                ) {
-                                    await activeAudioStore
-                                        .deleteSequenceAudio(rawStoryId, sIdx)
-                                        .catch(() => {});
-                                }
-                            }
-                        }
-
-                        if ((storyRef.current || story)?.id === rawStoryId) {
-                            availableSceneAudioMapRef.current = sceneAudioSnapshot;
-                            setAvailableSceneAudioMapRef.current(sceneAudioSnapshot);
-                            if (typeof refreshAvailableSceneAudioRef.current === 'function') {
-                                await refreshAvailableSceneAudioRef.current(rawStoryId);
-                            }
-                        }
-                    }
-                } catch (invErr) {
-                    console.warn(
-                        '[invalidateSpeakerVoiceCache] Cache invalidation warning:',
-                        invErr
-                    );
-                }
-            };
-
-            const nextChain = (voiceInvalidationPromiseRef.current || Promise.resolve())
+            dropWaitingLines(speaker, nextStory);
+            const changedScenes = scenesWithOtherVoices(baseStory, nextStory);
+            voiceInvalidationPromiseRef.current = voiceInvalidationPromiseRef.current
                 .catch(() => {})
-                .then(runInvalidation);
-            voiceInvalidationPromiseRef.current = nextChain;
-            return nextChain;
+                .then(() => forgetOldVoice(speaker, nextStory, changedScenes));
+
+            // Going back to a voice makes the scenes that were recorded with it right again.
+            const recorded = changedScenes.filter((key) => {
+                const [sequence, scene] = key.split('-').map(Number);
+                const text = sceneAudioText(nextStory, sequence, scene);
+                const recording = availableSceneAudioMapRef.current?.[key];
+                return (
+                    checkSceneRecording(recording, text, { ...nextStory, id: '' }).reason === 'voice_changed'
+                );
+            }).length;
+            if (recorded > 0) {
+                const { canonicalSpeaker } = collectSpeakerAliases(speaker, nextStory);
+                const whose = canonicalSpeaker === 'NARRATOR' ? 'the narrator' : canonicalSpeaker;
+                const old =
+                    recorded === 1 ? '1 recorded scene still has' : `${recorded} recorded scenes still have`;
+                const goBack = (): void => {
+                    const back = (now: AudioStoryRecord) => withoutChange(now, baseStory, nextStory);
+                    if (commitRef.current(speaker, back, true)) showToastRef.current('The old voice is back', 'success');
+                    else showToastRef.current('The new voice stays: the cast has changed since', 'warning');
+                };
+                showToastRef.current(`${old} the old voice of ${whose}`, 'info', {
+                    actionLabel: 'Undo',
+                    onAction: goBack
+                });
+            }
+            return nextStory;
         },
         [
             story,
             storyRef,
-            ttsQueueRef,
-            setTtsQueueAndRefRef,
+            setStory,
+            showToastRef,
             availableSceneAudioMapRef,
-            setAvailableSceneAudioMapRef,
-            refreshAvailableSceneAudioRef
+            voiceInvalidationPromiseRef,
+            dropWaitingLines,
+            forgetOldVoice
         ]
     );
 
-    const commitVoiceEditUpdate = useCallback(
-        (
-            speakerName: VoiceCastMember | string,
-            updaterFn: (prev: AudioStoryRecord) => AudioStoryRecord | null | undefined
-        ): AudioStoryRecord | null => {
-            const baseStory = storyRef.current || story;
-            if (!baseStory) return null;
-            const draftNext = updaterFn(baseStory);
-            if (!draftNext || draftNext === baseStory) return null;
-            const nextState: AudioStoryRecord = { ...draftNext, audio_cast_updated_at: Date.now() };
-            storyRef.current = nextState;
-            setStory(nextState);
-            void invalidateSpeakerVoiceCache(speakerName, nextState);
-            if (nextState.id && typeof storyStore?.saveStory === 'function') {
-                storyStore.saveStory(nextState.id, nextState).catch((err) => {
-                    console.warn('[commitVoiceEditUpdate] Story save warning:', err);
-                });
-            }
-            return nextState;
-        },
-        [story, storyRef, setStory, invalidateSpeakerVoiceCache]
-    );
+    commitRef.current = commitVoiceEditUpdate;
 
-    return { invalidateSpeakerVoiceCache, commitVoiceEditUpdate };
+    return { commitVoiceEditUpdate };
 }

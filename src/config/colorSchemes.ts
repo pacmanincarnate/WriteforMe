@@ -49,8 +49,10 @@ export const COLOR_SCHEMES: ColorScheme[] = [
     tinted('ash', 'Ash', '#6B6B6B', '#1F1F1F', '#2B2B2B', '#EDEDED')
 ];
 
+export const COLOR_SCHEME_TITLE = 'Colours';
+
 export const COLOR_SCHEME_LABELS = {
-    system: 'Match System',
+    system: 'Match system',
     custom: 'Custom'
 } as const;
 

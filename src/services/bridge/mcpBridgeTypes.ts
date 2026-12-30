@@ -19,7 +19,6 @@ export const BRIDGE_PROVIDERS = [
     'codex',
     'claude'
 ] as const;
-export type BridgeProvider = (typeof BRIDGE_PROVIDERS)[number];
 
 /** Sub-actions accepted by `triggerPipelineStep`. Keep in sync with the enum in `mcp-server/index.mjs`. */
 export const BRIDGE_PIPELINE_STEPS = [
@@ -31,7 +30,6 @@ export const BRIDGE_PIPELINE_STEPS = [
     'scenes',
     'prose'
 ] as const;
-export type BridgePipelineStep = (typeof BRIDGE_PIPELINE_STEPS)[number];
 
 export const BRIDGE_ACTIONS = [
     'getStatus',
@@ -47,7 +45,6 @@ export const BRIDGE_ACTIONS = [
     'injectFeedback',
     'getLogs'
 ] as const;
-export type BridgeAction = (typeof BRIDGE_ACTIONS)[number];
 
 type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 

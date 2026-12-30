@@ -7,6 +7,7 @@
 
 import type { Dispatch, MutableRefObject, SetStateAction, TouchEvent } from 'react';
 import type { ReaderSettings } from '@/config';
+import type { OpenedStory } from './readerModeEntry';
 
 export interface ReaderSceneItem {
     seqIdx: number;
@@ -28,7 +29,6 @@ export interface ReaderChapterItem {
     sequence: Record<string, unknown>;
     scenes: ReaderSceneItem[];
     totalWords: number;
-    totalReadingTime: number;
     hasAnyProse: boolean;
 }
 
@@ -133,7 +133,7 @@ export interface UseReaderControllerResult {
     goToNextReaderScene: () => void;
     turnReaderPage: (delta: number, isProgrammatic?: boolean) => void;
     returnToActiveAudio: () => void;
-    enterReaderMode: (seqIdx?: number | null, scIdx?: number | null) => void;
+    enterReaderMode: (seqIdx?: number | null, scIdx?: number | null, opened?: OpenedStory) => void;
     toggleFullscreen: () => void;
     handleReaderTouchStart: (e: TouchEvent<HTMLElement>) => void;
     handleReaderTouchMove: (e: TouchEvent<HTMLElement>) => void;

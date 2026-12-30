@@ -116,19 +116,19 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
                 ]
             ],
             [
-                'Descent',
-                'The character leaves what they know and learns to live in it.',
+                'Crossing',
+                'The character leaves what they know and learns to live in a new arena.',
                 [
                     ['The Unfamiliar', 'They enter a situation they do not know.', 'lock_in'],
                     ['Adaptation', 'They learn to operate in it.']
                 ]
             ],
             [
-                'Chaos',
-                'The want is met and the bill arrives.',
+                'Reckoning',
+                'The want is met and its real consequence arrives.',
                 [
                     ['The Find', 'They get what they wanted.', 'midpoint'],
-                    ['The Price', 'They pay heavily for it.', 'low_point']
+                    ['The Price', 'They pay the real price of getting it.', 'low_point']
                 ]
             ],
             [
@@ -195,7 +195,7 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
             ],
             [
                 'Act 2',
-                'The new world delivers on the premise, turns at the midpoint and takes everything away.',
+                'The new world delivers on the premise, turns at the midpoint and tests everything the lead relies on.',
                 [
                     ['Crossing Over', 'The lead chooses the new world.', 'lock_in'],
                     ['B Story', 'A second relationship that carries the theme.'],
@@ -252,13 +252,18 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
     form(
         'fichtean',
         'Fichtean Curve',
-        'Starts in trouble and climbs through one crisis after another. Good for pace with little setup.',
+        'Establishes a taut, lived-in baseline, then climbs through one crisis after another. Good for fast pace with a grounded opening.',
         [
             [
-                'Crises',
-                'One crisis after another, each caused by the last.',
+                'Baseline & Crises',
+                'A taut baseline followed by one crisis after another, each caused by the last.',
                 [
-                    ['Opening Crisis', 'Begin with a problem already under way.', 'inciting'],
+                    [
+                        'Before the Fall',
+                        'The fragile equilibrium, key relationships, and immediate pressure already humming before the first crisis erupts.',
+                        'status_quo'
+                    ],
+                    ['Opening Crisis', 'The problem erupts out of the opening baseline.', 'inciting'],
                     ['Second Crisis', 'The fix causes a worse problem.'],
                     ['Third Crisis', 'Backstory surfaces under pressure.', 'midpoint'],
                     ['Fourth Crisis', 'The last option narrows to one.', 'low_point']
@@ -277,7 +282,7 @@ export const CLASSIC_STORY_FORMS: StoryForm[] = [
         ],
         {
             planner_note:
-                'This form has no setup stretch. The first sequence opens inside a problem already under way; who people are and how the world works is shown while they deal with it.'
+                'Sequence 1 establishes a taut, lived-in equilibrium charged with immediate local friction so the Opening Crisis erupts naturally out of it; from Sequence 2 onward, each fix triggers a sharper crisis.'
         }
     ),
     form(

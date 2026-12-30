@@ -44,16 +44,15 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
         vi.restoreAllMocks();
     });
 
-    it('switches all 5 tabs and drives Models, Pipeline, Audio Drama, Appearance, and Danger actions', () => {
+    it('switches its tabs and drives an action of each', () => {
         const setApiKey = vi.fn();
         const setImageProvider = vi.fn();
         const setEnableReview = vi.fn();
         const setEnableMcpBridge = vi.fn();
-        const handleAddBannedPhrase = vi.fn();
+        const handleAddSlopCategoryItem = vi.fn();
         const updateAudioDramaSetting = vi.fn();
         const testAuditionCharacterVoice = vi.fn();
-        const handleRerollCharacterSeed = vi.fn();
-        const setTheme = vi.fn();
+        const handleSetVoiceSeed = vi.fn();
         const handleExport = vi.fn();
         const handleDeleteStory = vi.fn();
 
@@ -72,10 +71,7 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
 
         const SettingsHarness: React.FC = () => {
             const [tab, setTab] = useState<string>('models');
-            const [showRouting, setShowRouting] = useState<boolean>(false);
             const [slopConfig, setSlopConfig] = useState(DEFAULT_SLOP_CONFIG);
-            const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-            const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({});
             const [story, setStory] = useState<SettingsStory>(sampleStory);
             const comfyRefreshId = useRef<number>(0);
 
@@ -136,8 +132,6 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     basaltModelsList={[]}
                     basaltStatus={{ online: false }}
                     refreshBasaltModels={vi.fn()}
-                    showOtherApiKeys={false}
-                    setShowOtherApiKeys={vi.fn()}
                     savedModels={[]}
                     saveModel={vi.fn()}
                     deleteModel={vi.fn()}
@@ -147,8 +141,6 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     searchResults={[]}
                     isModelDropdownOpen={false}
                     setIsModelDropdownOpen={vi.fn()}
-                    showAdvancedModelRouting={showRouting}
-                    setShowAdvancedModelRouting={setShowRouting}
                     getEffectiveModelConfig={() => ({ provider: 'gemini', model: 'gemini-2.5-pro' })}
                     reviewProvider=""
                     setReviewProvider={vi.fn()}
@@ -228,12 +220,15 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     setThinkingBudgetStoryArc={vi.fn()}
                     thinkingBudgetAct={4096}
                     setThinkingBudgetAct={vi.fn()}
+                    enableThinkingAct
                     setEnableThinkingAct={vi.fn()}
                     thinkingBudgetScene={4096}
                     setThinkingBudgetScene={vi.fn()}
+                    enableThinkingScene
                     setEnableThinkingScene={vi.fn()}
                     thinkingBudgetWriting={4096}
                     setThinkingBudgetWriting={vi.fn()}
+                    enableThinkingWriting
                     setEnableThinkingWriting={vi.fn()}
                     enableNarrativeLenses={true}
                     setEnableNarrativeLenses={vi.fn()}
@@ -254,19 +249,8 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     slopConfig={slopConfig}
                     setSlopConfig={setSlopConfig}
                     bannedPhrases={['crimson orb']}
-                    slopSearchQuery=""
-                    setSlopSearchQuery={vi.fn()}
-                    expandedSlopGroups={expandedGroups}
-                    setExpandedSlopGroups={setExpandedGroups}
-                    expandedSlopCategories={expandedCats}
-                    setExpandedSlopCategories={setExpandedCats}
-                    newBannedPhraseInput=""
-                    setNewBannedPhraseInput={vi.fn()}
-                    newCategoryItemInputs={{}}
-                    setNewCategoryItemInputs={vi.fn()}
                     handleSetSlopCategorySeverity={vi.fn()}
-                    handleAddBannedPhrase={handleAddBannedPhrase}
-                    handleAddSlopCategoryItem={vi.fn()}
+                    handleAddSlopCategoryItem={handleAddSlopCategoryItem}
                     handleRemoveSlopCategoryItem={vi.fn()}
                     handleImportSlopJson={vi.fn()}
                     handleExportSlopJson={vi.fn()}
@@ -276,30 +260,23 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
                     setStory={setStory}
                     audioDramaSettings={{ ...DEFAULT_AUDIO_DRAMA_SETTINGS, backend: 'hybrid', pipelineTier: 4 } as AudioDramaSettings}
                     updateAudioDramaSetting={updateAudioDramaSetting}
-                    ttsActiveDevice="wasm"
-                    isAuditioningVoice={false}
-                    isAnyAudioPlaying={false}
+                    auditioningTarget={null}
                     stopAllAudioPlayback={vi.fn()}
                     testAuditionCharacterVoice={testAuditionCharacterVoice}
                     handleResetAllVoiceAndAudioCaches={vi.fn()}
                     handleEditNarratorSeed={vi.fn()}
-                    handleRerollNarratorSeed={vi.fn()}
                     handleEditNarratorVoiceProfile={vi.fn()}
                     handleEditNarratorReferenceText={vi.fn()}
                     handleResetNarratorReferenceText={vi.fn()}
                     handleEditCharacterSeed={vi.fn()}
-                    handleRerollCharacterSeed={handleRerollCharacterSeed}
+                    handleSetVoiceSeed={handleSetVoiceSeed}
                     handleEditCharacterVoiceProfile={vi.fn()}
                     handleEditCharacterReferenceText={vi.fn()}
                     handleResetCharacterReferenceText={vi.fn()}
-                    theme="light"
-                    setTheme={setTheme}
                     customImageStyles={[]}
                     setCustomImageStyles={vi.fn()}
-                    newStyleName=""
-                    setNewStyleName={vi.fn()}
-                    newStyleDesc=""
-                    setNewStyleDesc={vi.fn()}
+                    imageStyleDraft={null}
+                    setImageStyleDraft={vi.fn()}
                     availableSceneAudioMap={{}}
                     loading={false}
                     handleExport={handleExport}
@@ -312,21 +289,18 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
 
         renderIntoRoot(<SettingsHarness />);
 
-        // Tab 1: Model Options
+        // Tab 1: Models
         expect(container.textContent).toContain('Settings');
-        expect(container.textContent).toContain('1. Choose AI Provider');
-        act(() => {
-            findButton('Advanced: Multi-Model Pipeline Routing').click();
-        });
-        expect(container.textContent).toContain('Embedding Provider (RAG)');
+        expect(container.textContent).toContain('AI service');
+        expect(container.textContent).toContain('Search the story by meaning');
 
-        // Tab 2: Pipeline Settings
+        // Tab 2: Writing
         act(() => {
-            findButton('Pipeline Settings').click();
+            findButton('Writing').click();
         });
-        expect(container.textContent).toContain('AI Slop & Naming Audit');
+        expect(container.textContent).toContain('Slop audit');
         const reviewChoices = Array.from(
-            container.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Pipeline Review Agents"] input')
+            container.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Reviewer"] input')
         );
         expect(reviewChoices.map((choice) => [choice.value, choice.checked])).toEqual([['off', false], ['flag', false], ['fix', true]]);
         act(() => {
@@ -334,55 +308,45 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
         });
         expect(setEnableReview).toHaveBeenCalledWith(false);
 
-        const mcpToggle = container.querySelector('button[aria-label="Toggle Antigravity MCP Bridge"]') as HTMLButtonElement;
+        const mcpToggle = container.querySelector('button[aria-label="Toggle Antigravity MCP bridge"]') as HTMLButtonElement;
         act(() => {
             mcpToggle.click();
         });
         expect(setEnableMcpBridge).toHaveBeenCalledWith(true);
 
-        // Expand Custom User Phrases in Slop Audit & trigger Add
+        const ownWord = container.querySelector<HTMLInputElement>('input[aria-label="Add to Your own words"]')!;
         act(() => {
-            findButton('Custom User Phrases').click();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(ownWord, 'gossamer');
+            ownWord.dispatchEvent(new Event('input', { bubbles: true }));
         });
         act(() => {
-            findButton('Custom User Rules').click();
+            ownWord.form?.requestSubmit();
         });
-        const addPhraseBtns = Array.from(container.querySelectorAll('button')).filter(
-            (b) => b.textContent?.trim() === 'Add'
-        );
-        expect(addPhraseBtns.length).toBeGreaterThan(0);
-        act(() => {
-            addPhraseBtns[addPhraseBtns.length - 1].click();
-        });
-        expect(handleAddBannedPhrase).toHaveBeenCalledTimes(1);
+        expect(handleAddSlopCategoryItem).toHaveBeenCalledWith('custom_user', 'gossamer');
 
-        // Tab 3: Audio Drama
+        // Tab 3: Audio
         act(() => {
-            findButton('Audio Drama').click();
+            findButton('Audio').click();
         });
-        expect(container.textContent).toContain('Audio Drama Multi-Voice Production');
-        const tierButtons = Array.from(
-            container.querySelectorAll('[aria-label="TTS Generation Pipeline"] [role="radio"]')
-        );
-        expect(tierButtons.length).toBe(5);
-        expect(tierButtons.filter((b) => b.getAttribute('aria-checked') === 'true').length).toBe(1);
-        expect(container.textContent).toContain('Drama-3 Per-Line');
-        expect(container.textContent).toContain('Nora Vale');
+        expect(container.textContent).toContain('Drama-3 line by line');
         act(() => {
-            findButton('Audition Voice').click();
+            container.querySelector<HTMLButtonElement>('[aria-label="Play the voice of Nora Vale"]')!.click();
         });
-        expect(testAuditionCharacterVoice).toHaveBeenCalledWith(
-            expect.objectContaining({ name: 'Nora Vale' })
-        );
-        const charReroll = container.querySelector('button[title="Re-roll Seed for Nora Vale"]') as HTMLButtonElement;
+        expect(testAuditionCharacterVoice).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nora Vale' }));
         act(() => {
-            charReroll.click();
+            [...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
+                .find((row) => row.textContent?.trim() === 'Nora Vale')!
+                .click();
         });
-        expect(handleRerollCharacterSeed).toHaveBeenCalledWith(
-            expect.objectContaining({ name: 'Nora Vale' })
+        act(() => {
+            findButton('Try another voice').click();
+        });
+        expect(handleSetVoiceSeed).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'Nora Vale' }),
+            expect.any(Number)
         );
 
-        // Tab 4: Appearance
+        // Tab 5: Appearance
         act(() => {
             findButton('Appearance').click();
         });
@@ -402,16 +366,16 @@ describe('Phase 5G: SettingsView across all 5 tabs', () => {
         expect(useSettingsStore.getState().theme).toBe('light');
         expect(document.documentElement.style.getPropertyValue('--bg-surface')).toBe('');
 
-        // Tab 5: Danger
+        // Tab 6: Data
         act(() => {
-            findButton('Danger').click();
+            findButton('Data').click();
         });
         act(() => {
-            findButton('Export Database JSON').click();
+            findButton('Export').click();
         });
         expect(handleExport).toHaveBeenCalledTimes(1);
         act(() => {
-            findButton('Erase All App Data').click();
+            findButton('Delete all stories').click();
         });
         expect(handleDeleteStory).toHaveBeenCalledTimes(1);
     });

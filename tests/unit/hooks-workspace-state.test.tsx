@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     DEFAULT_EDITORIAL_TOOL_ARGS,
     DIRECTIVE_CASCADE_STORAGE_KEY,
-    DIRECTIVE_VERIFY_STORAGE_KEY,
     EDITORIAL_AUTOPILOT_STORAGE_KEY,
     EDITORIAL_DEEP_LLM_STORAGE_KEY,
     readPersistedBoolean,
@@ -84,40 +83,53 @@ describe('useDirectiveWorkspaceState', () => {
             directiveInput: '',
             directivePlan: null,
             isPlanningDirective: false,
-            directivePlanPhase: null,
             directiveUndoSnapshot: null,
             isExecutingDirective: false,
-            directiveExecutionLogs: [],
-            directiveProgress: 0,
-            protectWrittenProse: true,
+            protectWrittenProse: false,
             cascadeSceneChanges: true,
-            verifyDirectiveEdits: true,
             directiveRefinement: '',
             directivePlanHistory: [],
             expandedDirectiveActions: {}
         });
     });
 
-    it('restores and persists the cascade and verify options', () => {
+    it('restores and persists the cascade option', () => {
         localStorage.setItem(DIRECTIVE_CASCADE_STORAGE_KEY, 'false');
         const h = mountHook(useDirectiveWorkspaceState);
         expect(h().cascadeSceneChanges).toBe(false);
-        expect(h().verifyDirectiveEdits).toBe(true);
-        act(() => {
-            h().setCascadeSceneChanges(true);
-            h().setVerifyDirectiveEdits(false);
-        });
+        act(() => h().setCascadeSceneChanges(true));
         expect(localStorage.getItem(DIRECTIVE_CASCADE_STORAGE_KEY)).toBe('true');
-        expect(localStorage.getItem(DIRECTIVE_VERIFY_STORAGE_KEY)).toBe('false');
+    });
+
+    it('keeps a discarded plan, and lets go of plans when another story opens', () => {
+        const plan = { evaluation: 'x', scope_kind: 'local', consistency_notes: '', actions: [] };
+        let storyId = 's1';
+        const h = mountHook(() => useDirectiveWorkspaceState(storyId));
+        act(() => {
+            h().setDirectiveInput('She should lie.');
+            h().setDirectivePlan(plan);
+            h().setDirectiveUndoSnapshot({ id: 's1' });
+        });
+        act(() => h().discardDirectivePlan());
+        expect(h()).toMatchObject({ directivePlan: null, directivePlanHistory: [plan], directiveUndoSnapshot: null });
+        act(() => h().restorePreviousDirectivePlan());
+        expect(h()).toMatchObject({ directivePlan: plan, directivePlanHistory: [], directiveInput: 'She should lie.' });
+
+        act(() => h().setDirectiveUndoSnapshot({ id: 's1' }));
+        storyId = 's2';
+        act(() => h().setDirectiveRefinement('Shorter.'));
+        expect(h()).toMatchObject({ directivePlan: null, directiveUndoSnapshot: null, directiveInput: 'She should lie.' });
+
+        act(() => h().setDirectivePlan(plan));
+        act(() => h().startNewDirectiveRequest());
+        expect(h()).toMatchObject({ directivePlan: null, directivePlanHistory: [], directiveInput: '' });
     });
 
     it('does not persist protectWrittenProse', () => {
         const h = mountHook(useDirectiveWorkspaceState);
-        act(() => h().setProtectWrittenProse(false));
-        expect(h().protectWrittenProse).toBe(false);
-        expect(Object.keys(localStorage).sort()).toEqual(
-            [DIRECTIVE_CASCADE_STORAGE_KEY, DIRECTIVE_VERIFY_STORAGE_KEY].sort()
-        );
+        act(() => h().setProtectWrittenProse(true));
+        expect(h().protectWrittenProse).toBe(true);
+        expect(Object.keys(localStorage)).toEqual([DIRECTIVE_CASCADE_STORAGE_KEY]);
     });
 });
 
@@ -126,9 +138,6 @@ describe('useEditorialHarnessState', () => {
         const h = mountHook(useEditorialHarnessState);
         expect(h()).toMatchObject({
             isRunningEditorialHarness: false,
-            editorialHarnessPhase: '',
-            editorialHarnessProgress: 0,
-            editorialHarnessTab: 'overview',
             editorialScopeSceneId: 'ALL',
             editorialUseDeepLLM: false,
             enableEditorialHarnessAutopilot: true,

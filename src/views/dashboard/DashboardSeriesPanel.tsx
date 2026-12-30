@@ -125,7 +125,7 @@ export function DashboardSeriesPanel({
                     type="button"
                     disabled={loading}
                     onClick={askForNextBook}
-                    className="px-3.5 py-2 rounded-xl bg-gold text-white text-xs font-bold disabled:opacity-50 hover:opacity-90 transition-opacity"
+                    className="px-3.5 py-2 rounded-xl bg-surface hover:bg-wash border border-edge-strong text-ink-900 text-xs font-bold disabled:opacity-50 transition-colors"
                 >
                     Start a sequel
                 </button>
@@ -163,7 +163,7 @@ export function DashboardSeriesPanel({
     const planField = (label: string, value: string, onSave: (val: string) => void) => (
         <div className="p-4 bg-inset rounded-xl border border-edge-strong space-y-1.5">
             <div className="flex justify-between items-center">
-                <span className="text-xs font-bold font-mono uppercase tracking-wider text-ink-500">
+                <span className="text-xs font-bold text-ink-500">
                     {label}
                 </span>
                 <EditButton title={label} value={value} onSave={() => openEditModal(label, value, onSave)} />
@@ -176,7 +176,7 @@ export function DashboardSeriesPanel({
 
     const bookFields = (book: BookPlan, heading: string) => (
         <div className="space-y-2.5">
-            <h4 className="text-xs font-bold text-ink-800 font-mono uppercase tracking-wider">
+            <h4 className="text-xs font-bold text-ink-800">
                 {heading}
                 <span className="ml-2 font-normal normal-case text-ink-400">{book.role.replace('_', ' ')}</span>
             </h4>
@@ -197,8 +197,8 @@ export function DashboardSeriesPanel({
     return (
         <div className="bg-surface p-6 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-6">
             <div className="flex flex-wrap justify-between items-center gap-3">
-                <h3 className="text-xs font-bold text-gold-ink uppercase tracking-wider font-mono flex items-center gap-2">
-                    <Layers size={15} /> Series Plan
+                <h3 className="text-xs font-bold text-gold-ink flex items-center gap-2">
+                    <Layers size={15} /> Series plan
                     <span className="px-2 py-0.5 rounded bg-mist-100 text-ink-600 normal-case tracking-normal">
                         Book {series.book_number}
                     </span>
@@ -209,7 +209,7 @@ export function DashboardSeriesPanel({
                         disabled={loading || !drafted}
                         title={drafted ? '' : 'Write this book first. The next book starts from where it ends.'}
                         onClick={askForNextBook}
-                        className="px-3.5 py-2 rounded-xl bg-gold text-white text-xs font-bold disabled:opacity-50 hover:opacity-90 transition-opacity"
+                        className="px-3.5 py-2 rounded-xl bg-btn text-btn-ink text-xs font-bold disabled:opacity-50 hover:bg-btn-hover transition-opacity"
                     >
                         Start Book {series.book_number + 1}
                     </button>
@@ -223,7 +223,7 @@ export function DashboardSeriesPanel({
             {violations.length > 0 && (
                 <div className="p-4 rounded-xl border border-ember-edge bg-ember-tint text-ember-900 space-y-2">
                     <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold font-mono uppercase tracking-wider">
+                        <span className="text-xs font-bold">
                             Ending contract warnings ({violations.length})
                         </span>
                         <button
@@ -257,7 +257,7 @@ export function DashboardSeriesPanel({
                     )}
                     {plan.long_arcs.length > 0 && (
                         <div className="p-4 bg-inset rounded-xl border border-edge-strong space-y-2">
-                            <span className="text-xs font-bold font-mono uppercase tracking-wider text-ink-500">
+                            <span className="text-xs font-bold text-ink-500">
                                 Long character arcs
                             </span>
                             {plan.long_arcs.map((arc) => (
@@ -272,7 +272,7 @@ export function DashboardSeriesPanel({
                     {nextBook && bookFields(nextBook, `Next book sketch (Book ${nextBook.book_number})`)}
                     {plan.secrets.length > 0 && (
                         <div className="p-4 bg-inset rounded-xl border border-edge-strong space-y-3">
-                            <span className="text-xs font-bold font-mono uppercase tracking-wider text-ink-500">
+                            <span className="text-xs font-bold text-ink-500">
                                 Series secrets ({plan.secrets.length})
                             </span>
                             {plan.secrets.map((sec) => (
@@ -281,7 +281,7 @@ export function DashboardSeriesPanel({
                                     <ol className="text-xs text-ink-700 space-y-1 list-decimal pl-4">
                                         {sec.layers.map((layer) => (
                                             <li key={layer.layer}>
-                                                <span className="font-mono text-ink-500">
+                                                <span className="tabular-nums text-ink-500">
                                                     Book {layer.reveal_book},{' '}
                                                     {layer.status === 'revealed' ? 'revealed' : 'hidden'}:
                                                 </span>{' '}
@@ -303,7 +303,7 @@ export function DashboardSeriesPanel({
 
             {series.previous_books.length > 0 && (
                 <div className="space-y-2.5">
-                    <h4 className="text-xs font-bold text-ink-800 font-mono uppercase tracking-wider">
+                    <h4 className="text-xs font-bold text-ink-800">
                         Earlier books
                     </h4>
                     {series.previous_books.map((b) => (
@@ -321,7 +321,7 @@ export function DashboardSeriesPanel({
 
             <div className="space-y-3.5">
                 <div className="flex justify-between items-center">
-                    <h4 className="text-xs font-bold text-ink-800 font-mono uppercase tracking-wider flex items-center gap-2">
+                    <h4 className="text-xs font-bold text-ink-800 flex items-center gap-2">
                         <GitBranch size={14} /> Series threads ({openCount} open)
                     </h4>
                     <button
@@ -385,14 +385,14 @@ export function DashboardSeriesPanel({
                             <div className="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-edge-strong">
                                 <div className="flex flex-wrap items-center gap-2 font-bold font-serif text-ink-900 text-sm">
                                     <span>{t.title}</span>
-                                    <span className="text-xs font-mono text-ink-400 font-bold px-1.5 py-0.5 rounded bg-mist-100">
+                                    <span className="font-sans text-xs tabular-nums text-ink-400 font-bold px-1.5 py-0.5 rounded bg-mist-100">
                                         {t.id}
                                     </span>
-                                    <span className="text-xs font-mono font-normal text-ink-500">
+                                    <span className="font-sans text-xs tabular-nums font-normal text-ink-500">
                                         from Book {t.origin_book}
                                     </span>
                                     {t.source === 'model' && (
-                                        <span className="text-xs font-mono font-normal px-1.5 py-0.5 rounded bg-mist-100 text-ink-600">
+                                        <span className="font-sans text-xs font-normal px-1.5 py-0.5 rounded bg-mist-100 text-ink-600">
                                             opened by the model
                                         </span>
                                     )}
@@ -412,11 +412,11 @@ export function DashboardSeriesPanel({
                                     <button
                                         type="button"
                                         title="Remove this thread"
-                                        className="text-ink-400 hover:text-rose-600 transition-colors"
+                                        className="text-ink-400 hover:text-blush-600 transition-colors"
                                         onClick={() =>
                                             requestConfirm({
                                                 title: 'Remove this series thread?',
-                                                message: `"${t.title}" will no longer be tracked or planned into later books.`,
+                                                message: `“${t.title}” is no longer followed or planned into later books.`,
                                                 confirmLabel: 'Remove',
                                                 danger: true,
                                                 onConfirm: () =>

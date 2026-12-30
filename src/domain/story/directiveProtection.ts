@@ -1,34 +1,56 @@
 /**
  * @module domain/story/directiveProtection
- * Written-prose protection boundary checks for structural directive actions.
+ * What a plan may do to scenes that are written: to their outline, to their text, or to both.
  */
 
 import type { Story } from '@/types';
 import { actForSequence } from './storySequenceReindex';
 import { formOf } from './form';
 import {
-    DIRECTIVE_PROSE_SAFE_ACTIONS,
     DIRECTIVE_STRUCTURAL_ACTIONS,
+    DIRECTIVE_TEXT_ACTIONS,
     type DirectiveActionInput
 } from './directiveActionCatalog';
 
-/** Checks whether a structural directive action is blocked by the written-prose boundary. */
+/** What may change in scenes that are written. Both parts may, unless a rule says otherwise. */
+export interface WrittenSceneRules {
+    /** Only the text may change: the outline stays as it is up to the last written scene. */
+    protectWrittenProse?: boolean;
+    /** The text follows a change to the outline. Off, the text stays as it is. */
+    cascadeSceneChanges?: boolean;
+}
+
+const sceneOf = (action: DirectiveActionInput): string =>
+    `${Number(action.target_sequence_idx ?? action.target_seq_idx ?? 0)}-${Number(action.target_scene_idx ?? 0)}`;
+
+/** A later step of the plan edits this scene's text itself, so it need not be edited to match. */
+export function hasLaterTextChange(
+    actions: readonly DirectiveActionInput[],
+    step: number,
+    sceneId: string
+): boolean {
+    return actions
+        .slice(step + 1)
+        .some(
+            (next) =>
+                next.skipped !== true && DIRECTIVE_TEXT_ACTIONS.has(next.action_type || '') && sceneOf(next) === sceneId
+        );
+}
+
+/** Whether a change touches a written part that the author asked to leave alone. */
 export function isActionBlockedByProtection(
     action: DirectiveActionInput,
     story: Partial<Story> & Record<string, unknown>,
-    protectWrittenProse: boolean
+    { protectWrittenProse = false, cascadeSceneChanges = true }: WrittenSceneRules
 ): boolean {
-    if (
-        !protectWrittenProse ||
-        DIRECTIVE_PROSE_SAFE_ACTIONS.has(action.action_type || '') ||
-        !DIRECTIVE_STRUCTURAL_ACTIONS.has(action.action_type || '')
-    ) {
-        return false;
+    const proseMap = (story.prose || {}) as Record<string, { final?: string } | undefined>;
+    if (DIRECTIVE_TEXT_ACTIONS.has(action.action_type || '')) {
+        return !protectWrittenProse && !cascadeSceneChanges && Boolean(proseMap[sceneOf(action)]?.final);
     }
+    if (!protectWrittenProse || !DIRECTIVE_STRUCTURAL_ACTIONS.has(action.action_type || '')) return false;
 
     let latestWrittenSequence = -1;
     let latestWrittenScene = -1;
-    const proseMap = (story.prose || {}) as Record<string, { final?: string } | undefined>;
     (story.sequences || []).forEach((_seq, seqIdx) => {
         (story.scenes?.[`${seqIdx}`] || []).forEach((_scene, sceneIdx) => {
             if (proseMap[`${seqIdx}-${sceneIdx}`]?.final) {

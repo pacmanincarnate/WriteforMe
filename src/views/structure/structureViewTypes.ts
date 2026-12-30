@@ -3,7 +3,7 @@
  * Shared TypeScript interfaces for the Acts & Sequences outline view.
  */
 
-import type { SceneRowData } from '@/components';
+import type { OpenPlanForm, SceneRowData } from '@/components';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
 import type {
     ActEndHandoff,
@@ -34,6 +34,7 @@ export interface StructureSequenceItem {
     sequence_function?: string;
     tactical_question?: string;
     four_corner_movement?: string;
+    dramatic_question?: string;
     description?: string;
     summary?: string;
     canonical_locations?: string[];
@@ -91,9 +92,12 @@ export interface StructureViewProps {
     toggleSequence: (seqIdx: number) => void;
     toggleAllSequencesInAct: (actIdx: number, shouldExpand: boolean, seqIndices: number[]) => void;
     loading: boolean;
+    /** The step that is running, in words; '' while nothing runs. */
+    runningStep: string;
+    /** Opens the scene in Scene Studio and starts writing it. */
+    writeScene: (seqIdx: number, sceneIdx: number) => void;
     enableNarrativeLenses: boolean;
     allNarrativeModes: Record<string, unknown>;
-    getModeIcon: (modeKey: string) => string;
     getSceneProseText: (storyObj: StructureStory, seqIdx: number, sceneIdx: number) => string;
     getSceneAudioStatus: (seqIdx: number, sceneIdx: number) => { status?: string };
     availableSceneAudioMap: Record<string, unknown>;
@@ -130,5 +134,7 @@ export interface StructureViewProps {
         patch: Record<string, unknown>
     ) => void;
     openEditModal: (title: string, initialVal: string, onSave: (val: string) => void) => void;
+    /** Opens the small form dialog. */
+    openFormModal: OpenPlanForm;
     showToast: (msg: string, type?: string, options?: Record<string, unknown>) => void;
 }

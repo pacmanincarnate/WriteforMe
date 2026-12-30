@@ -4,6 +4,7 @@
  * and Story-Aware Structural Surgical Editor, plus unified downstream Act formatting.
  */
 
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { isHiddenThisBook } from '@/domain/series';
 import type {
@@ -44,8 +45,7 @@ const str = (val: unknown): string => (typeof val === 'string' ? val.trim() : va
 export function filterActLoreItems<T extends Partial<LoreItem>>(lore: ReadonlyArray<T>): T[] {
     return (lore || []).filter((item) => {
         if (!item) return false;
-        const topic = str(item.topic).toLowerCase();
-        return topic !== 'status quo setting' && topic !== 'world bible setting';
+        return !isStatusQuoTopic(str(item.topic));
     });
 }
 
@@ -53,8 +53,10 @@ export function filterActLoreItems<T extends Partial<LoreItem>>(lore: ReadonlyAr
 export function formatMacroContentLimitsXml(rawDial: unknown): string {
     const dial = normalizeContentDial(rawDial);
     if (!dial) return '';
-    const lines = CONTENT_CATEGORIES.map(
-        (category) => `- ${CONTENT_CATEGORY_LABELS[category]}: ${CONTENT_LEVELS[dial.levels[category]]}.`
+    const activeCategories = CONTENT_CATEGORIES.filter((category) => typeof dial.levels[category] === 'number');
+    if (activeCategories.length === 0 && dial.veils.length === 0) return '';
+    const lines = activeCategories.map(
+        (category) => `- ${CONTENT_CATEGORY_LABELS[category]}: ${CONTENT_LEVELS[dial.levels[category]!]}.`
     );
     if (dial.veils.length > 0) {
         const named = dial.veils.map(

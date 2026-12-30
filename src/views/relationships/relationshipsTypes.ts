@@ -1,33 +1,12 @@
 /**
  * @module views/relationships/relationshipsTypes
- * Shared TypeScript interfaces for the Character Relationships matrix view.
+ * Shared TypeScript interfaces for the Dynamics page.
  */
 
 import type React from 'react';
 import type { StudioFormField } from '@/components';
-
-export interface RelationshipHistoryEntry {
-    chapter: string;
-    change: string;
-}
-
-export interface RelationshipRecord {
-    current: string;
-    hidden_tension?: string;
-    trust_level?: number | string;
-    history?: RelationshipHistoryEntry[];
-    [key: string]: unknown;
-}
-
-export interface SelectedRelationshipState {
-    key: string;
-    from: string;
-    to: string;
-    current: string;
-    hidden_tension?: string;
-    trust_level: number;
-    history: RelationshipHistoryEntry[];
-}
+import type { RelationshipPair } from '@/domain/story';
+import type { Relationship } from '@/types';
 
 export interface RelationshipsCastMember {
     id?: string;
@@ -37,7 +16,7 @@ export interface RelationshipsCastMember {
 
 export interface RelationshipsStory {
     cast?: RelationshipsCastMember[];
-    relationships?: Record<string, RelationshipRecord>;
+    relationships?: Record<string, Relationship>;
     lore?: unknown[];
     sequences?: Array<{ number?: number }>;
     [key: string]: unknown;
@@ -61,14 +40,24 @@ export interface RelationshipsRequestConfirmOptions {
     onConfirm?: () => void;
 }
 
+/** What the grid and the list are given: the cast, how each sees the others, and the pair being read. */
+export interface RelationshipPickerProps {
+    cast: RelationshipsCastMember[];
+    relationships: Record<string, Relationship>;
+    portraits: Record<string, string | null> | undefined;
+    shown: RelationshipPair | null;
+    /** Opens the pair, or asks for its feeling where it has none. */
+    onPick: (pair: RelationshipPair) => void;
+    /** The pair's card, for a list that opens it under the row. */
+    detailsOf: (pair: RelationshipPair, inRow: boolean) => React.ReactNode;
+}
+
 export interface RelationshipsViewProps {
     view: string;
     setView: (viewId: string) => void;
     story: RelationshipsStory;
     setStory: (
-        updaterOrValue:
-            | RelationshipsStory
-            | ((prev: RelationshipsStory) => RelationshipsStory)
+        updaterOrValue: RelationshipsStory | ((prev: RelationshipsStory) => RelationshipsStory)
     ) => void;
     isInspectorMode: boolean;
     selectedSequence: number | null;
@@ -82,17 +71,8 @@ export interface RelationshipsViewProps {
     matrixScroll: { left: boolean; right: boolean };
     matrixScrollRef: React.RefObject<HTMLDivElement>;
     measureMatrixScroll: () => void;
-    selectedRel: SelectedRelationshipState | null;
-    setSelectedRel: (
-        nextOrUpdater:
-            | SelectedRelationshipState
-            | null
-            | ((prev: SelectedRelationshipState | null) => SelectedRelationshipState | null)
-    ) => void;
-    selectMatrixRelationship: (
-        fromChar: RelationshipsCastMember,
-        toChar: RelationshipsCastMember
-    ) => void;
+    selectedPair: RelationshipPair | null;
+    setSelectedPair: (pair: RelationshipPair | null) => void;
     openFormModal: (opts: RelationshipsOpenFormOptions) => unknown;
     requestConfirm: (opts: RelationshipsRequestConfirmOptions) => unknown;
     showToast: (msg: string, type?: string) => void;

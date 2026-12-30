@@ -14,13 +14,13 @@ export interface VoiceCastMember extends Partial<CastMember> {
     archetype?: string;
     voice?: unknown;
     reference_text?: string;
+    /** The Kokoro voice they keep (`kokoroVoices.ts`). */
+    kokoro_voice?: string;
     way_of_living?: string;
     why_it_makes_sense?: string;
     what_it_costs_them?: string;
     shared_outlook?: string;
     how_they_ended_up?: string;
-    sceneEmotions?: string;
-    sceneDialogueSample?: string;
     details?: {
         history?: string;
         deep_profile?: string;
@@ -74,10 +74,8 @@ export interface HumanReadableTtsError {
     type: string;
     title: string;
     message: string;
-    suggestedAction: string;
-    actionLabel: string;
-    secondaryAction: string;
-    secondaryLabel: string;
+    /** Which voice can step in, or `skip_line` when another voice would not help. */
+    suggestedAction: 'switch_to_browser' | 'switch_to_system' | 'skip_line';
     allowSettings: boolean;
 }
 
@@ -86,6 +84,8 @@ export interface AudioStorageRecordLike {
     seqIdx?: number | string;
     sceneIdx?: number | string;
     includedSceneIndices?: Array<number | string>;
+    /** The text of each scene in a joined recording, as `computeSceneProseHash` gives it. */
+    sceneHashes?: Record<string, string>;
     [key: string]: unknown;
 }
 
@@ -131,10 +131,6 @@ export interface StoryAudioExportPlan {
     coveredSceneCount: number;
     totalSeqs: number;
     coveredSeqCount: number;
-    missingBeforeLast: AudioExportSlot[];
-    missingAfterLast: AudioExportSlot[];
-    missingBeforeSummary: string;
-    missingAfterSummary: string;
 }
 
 export const RAIN_SENTENCE =

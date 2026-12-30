@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Icon, Sparkles, X } from '@/components/icons';
+import { Icon, X } from '@/components/icons';
 import { AVAILABLE_ICONS } from '@/config';
 
 export interface IconPickerModalProps {
@@ -26,8 +26,7 @@ export const IconPickerModal: React.FC<IconPickerModalProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in">
             <div className="bg-surface border border-edge-strong w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden">
                 <div className="p-4 sm:p-5 border-b border-edge-strong flex justify-between items-center bg-mist-50/80">
-                    <h3 className="text-sm font-bold text-ink-900 flex items-center gap-2 font-serif">
-                        <Sparkles size={16} className="text-gold-ink" />
+                    <h3 className="text-sm font-bold text-ink-900 font-serif">
                         Select Mode Icon
                     </h3>
                     <button
@@ -62,7 +61,7 @@ export const IconPickerModal: React.FC<IconPickerModalProps> = ({
                         })}
                     </div>
                     <div className="mt-4 text-center">
-                        <p className="text-[0.625rem] text-ink-500 font-medium font-mono">
+                        <p className="text-xs text-ink-500 font-medium tabular-nums">
                             Currently selected:{' '}
                             <span className="text-gold-ink font-bold">
                                 {AVAILABLE_ICONS.find((ico) => ico.value === newModeIcon)?.label || newModeIcon}

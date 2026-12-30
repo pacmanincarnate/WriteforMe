@@ -83,7 +83,7 @@ describe('letting the outline pick a story form', () => {
         expect(formOf(story()).name).toBe('Mystery');
         expect(storySequenceCount(story())).toBe(10);
         expect(storyStore.saveStory).toHaveBeenCalledWith('s1', story());
-        expect(toasts).toEqual(['Story Form: Mystery']);
+        expect(toasts).toEqual(['Story form: Mystery']);
         expect(prompts[0]).toContain('A body in the canal.');
         expect(prompts[0]).toContain('<story_form_bank>');
         // Asked once: the next outline keeps the form it has.

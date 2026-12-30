@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from 'react';
 import type { MutableRefObject } from 'react';
+import { sequenceTitle } from '@/domain/story';
 import { countWords, readingMinutes } from '@/utils';
 import type { FlatReaderSceneItem, ReaderChapterItem, ReaderSceneItem } from './readerControllerTypes';
 
@@ -60,19 +61,17 @@ export function useReaderChapterModel({
             });
 
             const totalWords = scenesWithData.reduce((sum, sc) => sum + sc.wordCount, 0);
-            const totalReadingTime = scenesWithData.reduce((sum, sc) => sum + sc.readingTime, 0);
             const hasAnyProse = scenesWithData.some((sc) => sc.hasProse);
 
             list.push({
                 chapterIndex: seqIdx,
                 seqIdx,
                 chapterNumber: (seq.number as string | number) || seqIdx + 1,
-                title: String(seq.title || `Chapter ${String(seq.number || seqIdx + 1)}`),
+                title: sequenceTitle(seq.title),
                 summary: String(seq.summary || ''),
                 sequence: seq,
                 scenes: scenesWithData,
                 totalWords,
-                totalReadingTime,
                 hasAnyProse
             });
         });

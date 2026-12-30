@@ -1,25 +1,33 @@
 /**
  * @module hooks/storyAudioActions
- * Story-level audio actions: full-novel MP3 export with missing/incomplete
- * confirm flows, TTS-artifact teardown (autopilot stop + audio/cache purge),
- * and the Audio Autopilot run/queue toggle. Dependency arrays verbatim.
+ * Audio of the whole story: download it as one MP3, clear all of it when the story is reset, and
+ * start, queue or stop Audio Autopilot.
  */
 
 import { useCallback } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { buildStoryAudioExportPlan, type AudioStorageRecordLike } from '@/domain/audio';
-import { stitchExportMp3 } from '@/services/audio';
-import { downloadBlob } from '@/services/browser';
-import { buildStoryExportFilename } from '@/services/export';
+import { recordingVoices } from '@/config';
+import {
+    askAboutStoryGaps,
+    buildStoryAudioExportPlan,
+    askAboutAudioRun,
+    outOfDateRecordings,
+    type AudioStorageRecordLike
+} from '@/domain/audio';
 import {
     audioStore,
     studioCacheStore,
     type SceneAudioMeta,
     type SequenceAudioMeta
 } from '@/services/storage';
+import { problemInWords } from '@/utils';
+import { reportAudioFailure, runAudioJob } from './audioJob';
 import { getWindowGlobals } from './audioProductionTypes';
-import type { UseAudioProductionParams } from './audioProductionTypes';
+import type { StoryAudioSummaryInfo, UseAudioProductionParams } from './audioProductionTypes';
+import { downloadMp3 } from './mp3Download';
 import type { ToastOptionsLike } from './useVoiceManagement';
+
+const NO_AUDIO_YET = 'No scene is recorded yet. Audio Autopilot records them all';
 
 export type UseStoryAudioActionsParams = Pick<
     UseAudioProductionParams,
@@ -31,6 +39,7 @@ export type UseStoryAudioActionsParams = Pick<
     | 'setAudioAutopilotProgress'
     | 'availableSceneAudioMapRef'
 > & {
+    storyAudioSummary: StoryAudioSummaryInfo;
     isExportingStoryAudio: boolean;
     isExportingSequenceAudio: boolean;
     isExportingSceneAudio: boolean;
@@ -41,7 +50,6 @@ export type UseStoryAudioActionsParams = Pick<
     isAudioAutopilotQueuedRef: MutableRefObject<boolean>;
     audioAutopilotAbortRef: MutableRefObject<AbortController | null>;
     continuousAutopilotRef: MutableRefObject<boolean>;
-    warnNoMusic: (reason: string) => void;
     showToastRef: MutableRefObject<
         (
             message: string,
@@ -54,7 +62,6 @@ export type UseStoryAudioActionsParams = Pick<
     setAvailableSequenceAudioMap: Dispatch<SetStateAction<Record<string, SequenceAudioMeta>>>;
 };
 
-/** Story download + artifact teardown + autopilot toggle; deps verbatim. */
 export function useStoryAudioActions({
     isExportingStoryAudio,
     isExportingSequenceAudio,
@@ -68,9 +75,9 @@ export function useStoryAudioActions({
     continuousAutopilotRef,
     story,
     storyRef,
+    storyAudioSummary,
     requestConfirm,
     showToastRef,
-    warnNoMusic,
     setIsExportingStoryAudio,
     audioDramaSettingsRef,
     stopTtsPlaybackRef,
@@ -79,113 +86,60 @@ export function useStoryAudioActions({
     setAvailableSceneAudioMap,
     setAvailableSequenceAudioMap
 }: UseStoryAudioActionsParams) {
-    const handleDownloadStoryAudio = useCallback(async () => {
+    const handleDownloadStoryAudio = async () => {
         if (isExportingStoryAudio || isExportingSequenceAudio || isExportingSceneAudio) return;
 
         const currentStory = storyRef.current || story;
         const activeAudioStore = getWindowGlobals().audioStore || audioStore;
         if (!currentStory?.id || !activeAudioStore) {
-            showToastRef.current('No story audio storage available.', 'warning');
+            showToastRef.current(NO_AUDIO_YET, 'warning');
             return;
         }
 
-        let allSceneRecords: AudioStorageRecordLike[];
-        let allSeqRecords: AudioStorageRecordLike[] = [];
+        let scenes: AudioStorageRecordLike[];
+        let sequences: AudioStorageRecordLike[];
         try {
-            allSceneRecords = (await activeAudioStore.getAllStoryAudioRecords(
+            scenes = (await activeAudioStore.getAllStoryAudioRecords(
                 currentStory.id
             )) as unknown as AudioStorageRecordLike[];
-            if (typeof activeAudioStore.getAllStorySequenceAudioRecords === 'function') {
-                allSeqRecords = (await activeAudioStore.getAllStorySequenceAudioRecords(
-                    currentStory.id
-                )) as unknown as AudioStorageRecordLike[];
-            }
+            sequences = ((await activeAudioStore.getAllStorySequenceAudioRecords?.(currentStory.id)) ||
+                []) as unknown as AudioStorageRecordLike[];
         } catch (err) {
             console.error('Failed reading AudioStore for full novel export:', err);
-            const message = err instanceof Error ? err.message : 'Unknown error';
-            showToastRef.current(`Failed reading stored audio: ${message}`, 'error');
+            showToastRef.current(`The recordings could not be read: ${problemInWords(err)}`, 'error');
             return;
         }
 
-        const plan = buildStoryAudioExportPlan(currentStory, allSceneRecords, allSeqRecords);
-
+        const plan = buildStoryAudioExportPlan(currentStory, scenes, sequences);
         if (plan.items.length === 0) {
-            showToastRef.current(
-                'No generated scene or sequence audio found yet. Run Audio Autopilot or generate scene/sequence audio first.',
-                'warning'
-            );
+            showToastRef.current(NO_AUDIO_YET, 'warning');
             return;
         }
-
-        if (plan.status === 'missing_in_structure') {
-            let msg = `Audio is missing within the story structure for: ${plan.missingBeforeSummary}.`;
-            if (plan.missingAfterLast.length > 0 && plan.missingAfterSummary) {
-                msg += `\n\nTrailing item(s) without audio: ${plan.missingAfterSummary}.`;
-            }
-            msg += `\n\nCurrently ${plan.coveredSceneCount} of ${plan.totalOutlinedScenes} scenes (${plan.coveredSeqCount} of ${plan.totalSeqs} sequences) have audio. Exporting will skip the missing scenes/sequences without duplicating overlapping audio. Continue?`;
-            const confirmed = await requestConfirm({
-                title: 'Missing Scenes in Story Structure',
-                message: msg,
-                confirmLabel: 'Export Available Audio',
-                cancelLabel: 'Cancel',
-                warning: true
-            });
-            if (!confirmed) return;
-        } else if (plan.status === 'incomplete') {
-            const msg = `Story MP3 is incomplete: audio is available for ${plan.coveredSceneCount} of ${plan.totalOutlinedScenes} scenes (${plan.coveredSeqCount} of ${plan.totalSeqs} sequences).\n\nNot yet generated: ${plan.missingAfterSummary}.\n\nDo you want to stitch and export the available audio as an incomplete Story MP3?`;
-            const confirmed = await requestConfirm({
-                title: 'Incomplete Story MP3',
-                message: msg,
-                confirmLabel: 'Export Incomplete MP3',
-                cancelLabel: 'Cancel',
-                warning: true
-            });
-            if (!confirmed) return;
-        }
+        const old = outOfDateRecordings(scenes, currentStory);
+        const isWhole = plan.status === 'complete' && old.length === 0;
+        if (!isWhole && !(await requestConfirm(askAboutStoryGaps(plan, old)))) return;
 
         setIsExportingStoryAudio(true);
-        showToastRef.current(
-            `Stitching full story MP3 (${plan.items.length} audio clip${plan.items.length === 1 ? '' : 's'})...`,
-            'info'
-        );
-
         try {
-            const mp3Blob = await stitchExportMp3(currentStory, plan.items, {
-                settings: audioDramaSettingsRef.current,
-                onUnavailable: warnNoMusic,
-                onProgress: ({ current, total, label }) => {
-                    if (total > 1) {
-                        showToastRef.current(
-                            `Stitching Novel MP3 (${current}/${total}: ${label})...`,
-                            'info'
-                        );
-                    }
-                }
+            await runAudioJob('Making the MP3 of the story', async (job) => {
+                await downloadMp3({
+                    story: currentStory,
+                    clips: plan.items,
+                    name: 'The story',
+                    format: 'full_mp3',
+                    settings: audioDramaSettingsRef.current,
+                    job,
+                    showToast: showToastRef.current
+                });
             });
-
-            const fileName = buildStoryExportFilename(currentStory, {
-                format: 'full_mp3',
-                ext: 'mp3',
-                increment: true
-            });
-
-            downloadBlob(mp3Blob, fileName);
-            showToastRef.current(`Full story MP3 downloaded: ${fileName}`, 'success');
         } catch (err) {
             console.error('Failed to export full story MP3:', err);
-            const message = err instanceof Error ? err.message : 'Unknown error';
-            showToastRef.current(`Story MP3 export failed: ${message}`, 'error');
+            const { backend } = audioDramaSettingsRef.current;
+            reportAudioFailure(showToastRef.current, 'The story was not downloaded', err, backend);
         } finally {
             setIsExportingStoryAudio(false);
         }
-    }, [
-        isExportingStoryAudio,
-        isExportingSequenceAudio,
-        isExportingSceneAudio,
-        story,
-        storyRef,
-        requestConfirm
-    ]);
+    };
 
     const clearStoryTtsArtifacts = useCallback(
         async (targetStoryId: string) => {
@@ -250,25 +204,32 @@ export function useStoryAudioActions({
                 }
                 audioAutopilotAbortRef.current = null;
             }
-            showToastRef.current('Audio Drama Autopilot paused.', 'info');
             return;
         }
         if (continuousAutopilotRef.current) {
-            setIsAudioAutopilotQueued((prev) => {
-                const next = !prev;
-                isAudioAutopilotQueuedRef.current = next;
-                showToastRef.current(
-                    next
-                        ? 'Audio Drama Autopilot queued: will run automatically after story autopilot completes.'
-                        : 'Audio Drama Autopilot unqueued.',
-                    'info'
-                );
-                return next;
-            });
+            const isQueued = !isAudioAutopilotQueuedRef.current;
+            isAudioAutopilotQueuedRef.current = isQueued;
+            setIsAudioAutopilotQueued(isQueued);
+            if (isQueued) showToastRef.current('The audio starts when Autopilot finishes', 'info');
             return;
         }
-        setIsAudioAutopilotRunning(true);
-    }, [isAudioAutopilotRunning]);
+        const start = () => setIsAudioAutopilotRunning(true);
+        const { scenesToRecord, staleCount, wordsToRecord } = storyAudioSummary;
+        // Nothing left as far as this can tell: the run looks at the files, says so, or repairs them.
+        if (scenesToRecord === 0) {
+            start();
+            return;
+        }
+        requestConfirm({
+            ...askAboutAudioRun({
+                scenes: scenesToRecord,
+                replaced: staleCount,
+                words: wordsToRecord,
+                voices: recordingVoices(audioDramaSettingsRef.current)
+            }),
+            onConfirm: start
+        });
+    }, [isAudioAutopilotRunning, storyAudioSummary, requestConfirm, audioDramaSettingsRef]);
 
     return { handleDownloadStoryAudio, clearStoryTtsArtifacts, handleToggleAudioAutopilot };
 }

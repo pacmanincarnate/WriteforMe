@@ -7,19 +7,20 @@
 import {
     applyParsedEdits,
     computeChangeRatio,
+    LargeChangeError,
     SURGICAL_MAX_CHANGE_RATIO,
     type AppliedSurgicalEdit
 } from '@/domain/editing';
+import { isModelStop } from '@/services/llm';
+import { problemInWords } from '@/utils';
 import {
     asArray,
     asOptionalRecord,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import type { DirectiveLogFn } from './directiveConsistencyReview';
 import type {
     DirectiveActionHandlerResult,
     DirectiveActionParams
@@ -34,24 +35,17 @@ export async function runScale4ProseAction(
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         seqIdx,
         sceneIdx,
         sceneKey,
         sId,
-        details,
-        logMessage
+        details
     } = params;
     let story: PipelineStory = params.currentStory;
     let resultMessage = '';
     let appliedEditsForAction: AppliedSurgicalEdit[] | undefined;
 
     if (action.action_type === 'SURGICAL_PATCH_PROSE') {
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Applying surgical prose patch to Scene ${sceneIdx + 1}...`,
-            'running'
-        );
         if (details.find_text && !details.instructions) {
             const proseMap = asRecord(story.prose);
             const proseObj = asRecord(proseMap[sId]);
@@ -61,7 +55,7 @@ export async function runScale4ProseAction(
                     : asString(proseObj.final);
             if (!currentProse.trim()) {
                 throw new Error(
-                    `Scene ${sceneIdx + 1} has no written prose yet. Generate prose first or use Write Prose.`
+                    `Scene ${seqIdx + 1}.${sceneIdx + 1} has no text yet`
                 );
             }
             const findText = asString(details.find_text);
@@ -75,7 +69,7 @@ export async function runScale4ProseAction(
             ]);
             if (!report.applied.length) {
                 throw new Error(
-                    `find_text not found in Scene ${sceneIdx + 1} prose: "${findText.slice(0, 60)}"`
+                    `These words are not in the scene: "${findText.slice(0, 60)}"`
                 );
             }
             const changeRatio = computeChangeRatio(currentProse, report.text);
@@ -83,9 +77,7 @@ export async function runScale4ProseAction(
                 changeRatio > SURGICAL_MAX_CHANGE_RATIO &&
                 action.allow_large_change !== true
             ) {
-                throw new Error(
-                    `Edit rejected: would change ${Math.round(changeRatio * 100)}% of the scene (limit 60%)`
-                );
+                throw new LargeChangeError(changeRatio);
             }
             const prose: Record<string, unknown> = { ...proseObj, final: report.text };
             delete prose.stale;
@@ -94,9 +86,7 @@ export async function runScale4ProseAction(
                 prose: { ...proseMap, [sId]: prose }
             };
             appliedEditsForAction = report.applied as AppliedSurgicalEdit[];
-            resultMessage =
-                report.summary ||
-                `Applied direct patch to Scene ${sceneIdx + 1} prose.`;
+            resultMessage = report.summary;
         } else {
             const patched = await applySurgicalProsePatch(ctx, {
                 story: story,
@@ -114,10 +104,6 @@ export async function runScale4ProseAction(
             resultMessage = patched.message;
         }
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'LINE_EDIT_PROSE') {
         const proseMap = asRecord(story.prose);
         const proseObj = asRecord(proseMap[sId]);
@@ -127,7 +113,7 @@ export async function runScale4ProseAction(
                 : asString(proseObj.final);
 
         if (!currentProse.trim()) {
-            throw new Error(`Scene ${sceneIdx + 1} has no written prose yet to line-edit.`);
+            throw new Error(`Scene ${seqIdx + 1}.${sceneIdx + 1} has no text yet`);
         }
 
         const edits: Array<{ find: string; replace: string }> = [
@@ -158,7 +144,7 @@ export async function runScale4ProseAction(
             ]);
             if (!report.applied.length) {
                 misses.push(
-                    `find_text not found in Scene ${sceneIdx + 1} prose: "${(edit.find || '').slice(0, 60)}"`
+                    `These words are not in the scene: "${(edit.find || '').slice(0, 60)}"`
                 );
                 continue;
             }
@@ -168,10 +154,10 @@ export async function runScale4ProseAction(
         }
         if (appliedEdits === 0) {
             throw new Error(
-                misses.join('; ') || `No line edits provided for Scene ${sceneIdx + 1} prose.`
+                misses.join('; ') || 'It has no words to replace'
             );
         }
-        resultMessage = `Applied ${appliedEdits} line edit(s) to Scene ${sceneIdx + 1} prose.${misses.length ? ` Misses: ${misses.join('; ')}` : ''}`;
+        resultMessage = `Applied ${appliedEdits} line edit(s) to Scene ${sceneIdx + 1} prose.${misses.length ? ` ${misses.join('; ')}` : ''}`;
 
         story = {
             ...story,
@@ -181,15 +167,7 @@ export async function runScale4ProseAction(
             }
         };
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'REWRITE_PROSE') {
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Running Writing Agent for Scene ${sceneIdx + 1}...`,
-            'running'
-        );
 
         const modeToUse = details.mode_override || details.dominant_narrative_mode;
         if (modeToUse !== undefined) {
@@ -218,10 +196,6 @@ export async function runScale4ProseAction(
                 asString(details.instructions),
                 { forceFullRewrite: true }
             )) || story;
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: Rewrote prose for Scene ${sceneIdx + 1}.`,
-            'success'
-        );
     } else {
         return { handled: false, story };
     }
@@ -240,26 +214,20 @@ export async function applySceneCascadeToProse(args: {
     ctx: PipelineRuntimeContext;
     story: PipelineStory;
     action: DirectiveActionItem;
-    actionNum: number;
-    totalActions: number;
     seqIdx: number;
     sceneIdx: number;
     sId: string;
     cascadeInstructions: string;
     cascadeSceneChanges: boolean;
-    logMessage: DirectiveLogFn;
 }): Promise<{ story: PipelineStory; cascadeResult: SceneCascadeResult | undefined }> {
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         seqIdx,
         sceneIdx,
         sId,
         cascadeInstructions,
-        cascadeSceneChanges,
-        logMessage
+        cascadeSceneChanges
     } = args;
     let story: PipelineStory = args.story;
     let cascadeResult: SceneCascadeResult | undefined;
@@ -268,12 +236,7 @@ export async function applySceneCascadeToProse(args: {
         asOptionalRecord(asRecord(story.prose)[sId])?.final
     );
     if (cascadeInstructions && postCascadeCheckFinal) {
-        const cascadeLabel = `[Action ${actionNum}/${totalActions} · cascade]`;
         if (cascadeSceneChanges) {
-            logMessage(
-                `${cascadeLabel} Applying scene blueprint changes to written prose...`,
-                'running'
-            );
             try {
                 const patched = await applySurgicalProsePatch(ctx, {
                     story: story,
@@ -289,19 +252,16 @@ export async function applySceneCascadeToProse(args: {
                     message: patched.message,
                     appliedEdits: patched.appliedEdits
                 };
-                logMessage(`${cascadeLabel} Success: ${patched.message}`, 'success');
             } catch (err) {
-                const message = extractErrorMessage(err);
-                cascadeResult = { status: 'failed', message, appliedEdits: [] };
-                logMessage(`${cascadeLabel} Failed: ${message}`, 'error');
+                if (isModelStop(err)) throw err;
+                cascadeResult = { status: 'failed', message: problemInWords(err), appliedEdits: [] };
             }
         } else {
             cascadeResult = {
                 status: 'skipped',
-                message: 'Scene blueprint changes applied; prose cascade is disabled.',
+                message: 'The text still follows the old plan.',
                 appliedEdits: []
             };
-            logMessage(`${cascadeLabel} Skipped: ${cascadeResult.message}`, 'pending');
         }
 
         if (cascadeResult.status !== 'applied') {
@@ -315,8 +275,8 @@ export async function applySceneCascadeToProse(args: {
                         stale: {
                             reason:
                                 cascadeResult.status === 'failed'
-                                    ? 'Scene-to-prose cascade failed.'
-                                    : 'Scene blueprint changed with prose cascade disabled.',
+                                    ? 'The plan changed and the text could not follow.'
+                                    : 'The plan changed and the text was left as it was.',
                             at: Date.now()
                         }
                     }

@@ -18,11 +18,10 @@ export {
     HARNESS_MAX_ATTEMPTS
 } from './editorialHarnessTypes';
 export { buildEditorPatchPrompt } from './editorialPatchPrompt';
-export { buildPreRunProseSnapshot, runHarnessTransaction } from './editorialTransactionRunner';
+export { runHarnessTransaction } from './editorialTransactionRunner';
 export { runAutonomousEditorialHarness } from './editorialHarnessRunner';
 export {
     executeSingleHarnessTransaction,
     revertAllHarnessTransactions,
-    revertHarnessTransaction,
-    undoCommittedSpan
+    revertHarnessTransaction
 } from './editorialRollback';

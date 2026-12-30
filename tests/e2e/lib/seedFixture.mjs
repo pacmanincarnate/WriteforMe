@@ -1,4 +1,4 @@
-export const EXPECTED_PROMPT_KEYS = [
+export const EXPECTED_LEGACY_PROMPT_KEYS = [
     'scenePlannerAgent', 'conceptualDevelopment', 'characterDevelopment', 'storyArc', 'arcReview',
     'actAgent', 'actReview', 'storySoFarAgent', 'continuityBridgeAgent', 'bridgeSceneGeneratorAgent',
     'actCompressorAgent', 'sequenceAgent', 'sequenceReview', 'sceneRosterAgent', 'sceneRosterReview',
@@ -14,6 +14,13 @@ export const EXPECTED_PROMPT_KEYS = [
     'macroStructuralArchitectAgent', 'mesoSceneSurgeonAgent', 'microLineStylistAgent', 'patchArbiterAgent',
     'writing', 'characterDeveloper', 'storyArcPlanner', 'actDivisionPlanner', 'sequencePlanner', 'sceneRosterPlanner'
 ];
+
+export const EXPECTED_MODERN_PROMPT_KEYS = [
+    ...EXPECTED_LEGACY_PROMPT_KEYS.filter((k) => k !== 'archivist' && k !== 'loreExtraction'),
+    'postSceneMemorySystem', 'postSceneNarrativeTask', 'postSceneWorldTask', 'canonCollisionClassifier'
+];
+
+export const EXPECTED_PROMPT_KEYS = EXPECTED_MODERN_PROMPT_KEYS;
 
 export function buildSeedFixtureScript() {
     return `(async () => {

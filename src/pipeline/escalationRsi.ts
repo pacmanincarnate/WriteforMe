@@ -4,9 +4,9 @@
  * missing story context, inject it and re-attempt instead of escalating.
  */
 
-import { RETRY_LIMITS } from '@/config';
 import { checkAndExecuteRSI } from './continuityPipeline';
 import type { PipelineRuntimeContext, PipelineStory } from './context';
+import { tryLog } from './escalationLog';
 
 export async function tryRsiAutoContext(args: {
     ctx: PipelineRuntimeContext;
@@ -30,26 +30,9 @@ export async function tryRsiAutoContext(args: {
     if (rsiExecuted) {
         const attemptCount = rsiAttemptsCount + 1;
         console.log(`[RSI Executed] Count: ${attemptCount}`);
-        ctx.showToast(
-            `RSI auto-injected missing story context. Retrying ${tierName}...`,
-            'info'
-        );
-        const nextAction =
-            attemptCount > 2
-                ? `Exceeded RSI patch limit. Escalating to Attempt ${attempt + 1}/3`
-                : `Auto-injected missing story context into world/character state. Re-attempting ${tierName} (Attempt ${attempt}/3)`;
-        ctx.logPipelineValidation(
-            `${tierName} RSI Auto-Context (Attempt ${attempt}/3)${chunkPrefix}`,
-            true,
-            'RSI automatically resolved missing world or character context from review feedback.',
-            null,
-            {
-                attempt,
-                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                tierName,
-                type: 'rsi_patch',
-                actionTaken: nextAction
-            }
+        tryLog({ ctx, tierName, attempt, chunkPrefix }).passed(
+            'Missing Facts',
+            'The review missed something the story had not set up. It was added to the story.'
         );
         if (attemptCount > 2) {
             console.warn(`${tierName} review failed repeatedly with RSI. Escalating.`);

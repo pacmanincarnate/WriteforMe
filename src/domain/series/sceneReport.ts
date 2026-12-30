@@ -56,7 +56,7 @@ export function applySeriesSceneReport(
     if (!isSeriesStory(story) || !report) return { patch: {}, openedThreads: [], newViolations: [] };
     const book = story.series.book_number;
     const updated = applyOpenThreadUpdates(story.open_threads, report.open_thread_updates, sceneLabel, book);
-    const limits = limitsOverride ?? seriesThreadLimits((story as Record<string, unknown>).target_word_count ?? story.target_words);
+    const limits = limitsOverride ?? seriesThreadLimits((story as Record<string, unknown>).target_word_count);
     const { threads, accepted } = acceptThreadCandidates(updated, report.new_thread_candidates, limits, book, sceneLabel);
     const { secrets, leaks } = applySecretEvents(story, report.secret_events, sceneLabel);
 

@@ -1,13 +1,21 @@
 /**
  * @module pipeline/escalationIntervention
- * Exhausted-attempts handling: autopilot fallbacks (last valid draft, prose fallback,
- * or abort) and the human-in-the-loop InterventionModal retry/edit/accept flow.
+ * What happens when no try passed the checks. Autopilot keeps the last version that can be read.
+ * Otherwise the author is asked: keep it, write it again, or give it up.
  */
 
-import { RETRY_LIMITS } from '@/config';
+import { RETRY_LIMITS, tierWork } from '@/config';
+import { findingsText, withThreadNames, type NamedThread } from '@/domain/story';
+import { ModelStopError } from '@/services/llm';
 import { extractTag } from '@/utils';
-import { extractErrorMessage, type PipelineRuntimeContext } from './context';
+import { asArray, asString, type PipelineRuntimeContext } from './context';
 import type { EscalationCharacterBrief, EscalationResult } from './escalationTypes';
+
+/** The threads of the story, to name them where the draft and the findings have their codes. */
+const threadsOf = (ctx: PipelineRuntimeContext): NamedThread[] =>
+    asArray<Record<string, unknown>>(ctx.getStory()?.threads)
+        .map((thread) => ({ id: asString(thread.id), name: asString(thread.name) }))
+        .filter(({ id, name }) => id && name);
 
 export async function handleEscalationExhausted<TParsed>(args: {
     ctx: PipelineRuntimeContext;
@@ -35,109 +43,76 @@ export async function handleEscalationExhausted<TParsed>(args: {
         isAutopilot,
         retry
     } = args;
-    // All 3 attempts failed.
-    console.error(`Escalation failed at ${tierName}. Last deviation reasons:`, deviationReasons);
-    const finalAction = isAutopilot
-        ? lastParsedData
-            ? 'Autopilot: proceeding with last valid draft'
-            : tierName === 'Writing Agent'
-              ? 'Autopilot: falling back to raw prose draft'
-              : 'Autopilot: aborting pipeline with preserved story state'
-        : 'Opening Intervention Modal for user decision (Retry, Edit, or Accept)';
-    ctx.logPipelineError(
-        `${tierName} Escalation Failure (All 3 Attempts Exhausted)${chunkPrefix}`,
-        'Agent failed after 3 escalation attempts.',
-        `Cumulative deviation reasons:\n${deviationReasons.map((r) => `- ${r}`).join('\n')}\n\nLast Critique:\n${lastCritique || '(None)'}`,
-        {
-            attempt: 3,
-            maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-            tierName,
-            actionTaken: finalAction,
-            errors: deviationReasons
-        }
-    );
+    console.error(`${tierName}: no version passed. Last reasons:`, deviationReasons);
+    const work = tierWork(tierName);
+    const kept: EscalationResult<TParsed> | null = lastParsedData && {
+        genOutput: lastGenOutput,
+        parsedData: lastParsedData,
+        spawnedBriefs
+    };
+    const isScene = tierName === 'Writing Agent';
+    const threads = threadsOf(ctx);
+    const reasonsToRead = deviationReasons.map((reason) => withThreadNames(reason, threads));
+    /** The last text of a scene that nobody has said yes to: the scene then says what is wrong with it. */
+    const keptScene = (): EscalationResult<TParsed> => ({
+        genOutput: lastGenOutput,
+        parsedData: {
+            prose: extractTag(lastGenOutput, 'prose_text') || lastGenOutput
+        } as unknown as TParsed,
+        failed: true,
+        critique: findingsText(reasonsToRead),
+        spawnedBriefs
+    });
+
+    ctx.logPipelineValidation(`${tierName} Out of Tries${chunkPrefix}`, false, deviationReasons, null, {
+        tierName,
+        attempt: RETRY_LIMITS.escalationMaxAttempts,
+        maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
+        errors: deviationReasons,
+        errorDetails: lastCritique,
+        actionTaken: !isAutopilot
+            ? 'You were asked what to do with the last version.'
+            : kept || isScene
+              ? 'Autopilot kept the last version.'
+              : 'No version could be read, so nothing was kept.'
+    });
 
     if (isAutopilot) {
-        if (lastParsedData) {
-            ctx.showToast(
-                `Autopilot: Proceeding with last valid ${tierName} despite validation warnings.`,
-                'warning'
-            );
-            return { genOutput: lastGenOutput, parsedData: lastParsedData, spawnedBriefs };
+        if (!kept && !isScene) {
+            throw new Error(`No version of ${work} could be read. The Author's Log has the answers.`);
         }
-        if (tierName === 'Writing Agent') {
-            ctx.showToast(
-                'Writing Agent failed. Fallback: using last version of prose.',
-                'warning'
-            );
-            const fallbackProse = extractTag(lastGenOutput, 'prose_text') || lastGenOutput;
-            return {
-                genOutput: lastGenOutput,
-                parsedData: { prose: fallbackProse } as unknown as TParsed,
-                failed: true,
-                critique: lastCritique,
-                spawnedBriefs
-            };
-        }
-        ctx.showToast(`Generation failed at ${tierName}. Story state preserved.`, 'error');
-        throw new Error(`Generation failed at ${tierName} after max retry attempts.`);
+        ctx.showToast(`Kept the last version of ${work}, which did not pass the checks`, 'warning', {
+            goTo: 'logs'
+        });
+        return isScene ? keptScene() : kept!;
     }
 
-    ctx.showToast(`Verification failed at ${tierName}. Awaiting intervention...`, 'warning');
+    const parse = parserFn ?? ((raw: string) => ({ raw, genOutput: raw }) as unknown as TParsed);
+    let lastVersion: TParsed | null = null;
+    try {
+        lastVersion = parse(lastGenOutput);
+        if (isScene && !(lastVersion as { prose?: string }).prose?.trim()) lastVersion = null;
+    } catch {
+        // The dialog says so, and does not offer to keep it.
+    }
+    ctx.setLoadingStep('Waiting for your answer');
     return new Promise<EscalationResult<TParsed>>((resolve, reject) => {
         ctx.setInterventionState({
             isOpen: true,
             tierName,
-            deviationReasons,
-            rawOutput: lastGenOutput || deviationReasons.join('\n'),
-            onResolve: async (action, editedText) => {
+            deviationReasons: reasonsToRead,
+            rawOutput: isScene ? lastGenOutput : withThreadNames(lastGenOutput, threads),
+            canKeep: Boolean(lastVersion),
+            onResolve: (action) => {
                 ctx.setInterventionState((prev) => ({ ...prev, isOpen: false }));
-                if (action === 'accept') {
-                    const textToParse = editedText || lastGenOutput;
-                    try {
-                        const effectiveParser =
-                            typeof parserFn === 'function'
-                                ? parserFn
-                                : (raw: string) => ({ raw, genOutput: raw }) as unknown as TParsed;
-                        const resolvedData = effectiveParser(textToParse);
-                        ctx.showToast(`Proceeding with selected draft for ${tierName}.`, 'success');
-                        resolve({ genOutput: textToParse, parsedData: resolvedData, spawnedBriefs });
-                    } catch (err) {
-                        ctx.showToast(
-                            `Parser failed on edited text: ${extractErrorMessage(err)}`,
-                            'error'
-                        );
-                        reject(err);
-                    }
+                if (action === 'accept' && lastVersion) {
+                    resolve({ genOutput: lastGenOutput, parsedData: lastVersion, spawnedBriefs });
                 } else if (action === 'retry') {
-                    ctx.showToast(`Restarting generation for ${tierName}...`, 'info');
-                    try {
-                        resolve(await retry());
-                    } catch (err) {
-                        reject(err);
-                    }
+                    ctx.setLoadingStep('Trying again');
+                    retry().then(resolve, reject);
                 } else {
-                    if (tierName === 'Writing Agent') {
-                        ctx.showToast(
-                            'Writing Agent failed. Fallback: using last version of prose.',
-                            'warning'
-                        );
-                        const fallbackProse =
-                            extractTag(lastGenOutput, 'prose_text') || lastGenOutput;
-                        resolve({
-                            genOutput: lastGenOutput,
-                            parsedData: { prose: fallbackProse } as unknown as TParsed,
-                            failed: true,
-                            critique: lastCritique,
-                            spawnedBriefs
-                        });
-                        return;
-                    }
-                    ctx.showToast(
-                        `Generation cancelled at ${tierName}. Story state preserved.`,
-                        'warning'
-                    );
-                    reject(new Error(`Generation cancelled at ${tierName}.`));
+                    // The author ended the step, as a press on Stop does.
+                    reject(new ModelStopError(`You discarded ${work}.`));
                 }
             }
         });

@@ -1,6 +1,7 @@
 /**
  * @module services/rag/vectorStore
- * IndexedDB-backed semantic vector store supporting cosine-similarity search and redundancy checks.
+ * IndexedDB-backed semantic vector store supporting storyId-scoped cosine search,
+ * incremental deletion, and redundancy checks.
  */
 
 import { IDB_DATABASES } from '@/config';
@@ -12,6 +13,7 @@ const VECTORS_STORE = VECTOR_DB.stores.vectors;
 
 export interface VectorRecord<TMeta = Record<string, unknown>> {
     id: string;
+    storyId?: string;
     text: string;
     vector: number[];
     metadata: TMeta;
@@ -24,13 +26,21 @@ export interface ScoredVectorRecord<TMeta = Record<string, unknown>> extends Vec
 
 /** IndexedDB semantic vector store backed by `ResilientIdbStore`. */
 export class VectorStore extends ResilientIdbStore {
-    constructor(dbName: string = VECTOR_DB.name) {
-        super(dbName, VECTOR_DB.version);
+    constructor(dbName: string = VECTOR_DB.name, version: number = VECTOR_DB.version) {
+        super(dbName, version);
     }
 
-    override onUpgrade(db: IDBDatabase): void {
+    override onUpgrade(db: IDBDatabase, event: IDBVersionChangeEvent): void {
+        let store: IDBObjectStore;
         if (!db.objectStoreNames.contains(VECTORS_STORE)) {
-            db.createObjectStore(VECTORS_STORE, { keyPath: 'id' });
+            store = db.createObjectStore(VECTORS_STORE, { keyPath: 'id' });
+        } else {
+            const tx = (event.target as IDBOpenDBRequest | null)?.transaction;
+            if (!tx) return;
+            store = tx.objectStore(VECTORS_STORE);
+        }
+        if (this.version >= 2 && !store.indexNames.contains('storyId')) {
+            store.createIndex('storyId', 'storyId', { unique: false });
         }
     }
 
@@ -38,10 +48,24 @@ export class VectorStore extends ResilientIdbStore {
         id: string,
         text: string,
         vector: number[],
-        metadata: TMeta = {} as TMeta
+        metadata: TMeta = {} as TMeta,
+        storyId?: string
     ): Promise<void> {
+        const metaStoryId =
+            metadata && typeof metadata === 'object' && typeof (metadata as { storyId?: unknown }).storyId === 'string'
+                ? (metadata as unknown as { storyId: string }).storyId
+                : undefined;
+        const resolvedStoryId = storyId ?? metaStoryId;
         return this.runTransaction<void>(VECTORS_STORE, 'readwrite', (tx, _db, resolve) => {
-            tx.objectStore(VECTORS_STORE).put({ id, text, vector, metadata, timestamp: Date.now() });
+            const record: VectorRecord<TMeta> = {
+                id,
+                ...(resolvedStoryId ? { storyId: resolvedStoryId } : {}),
+                text,
+                vector,
+                metadata,
+                timestamp: Date.now()
+            };
+            tx.objectStore(VECTORS_STORE).put(record);
             tx.oncomplete = () => resolve();
         });
     }
@@ -59,14 +83,51 @@ export class VectorStore extends ResilientIdbStore {
         );
     }
 
+    async getByStory<TMeta = Record<string, unknown>>(
+        storyId: string
+    ): Promise<VectorRecord<TMeta>[]> {
+        if (!storyId) return [];
+        return this.runTransaction<VectorRecord<TMeta>[]>(
+            VECTORS_STORE,
+            'readonly',
+            (tx, _db, resolve, reject) => {
+                const store = tx.objectStore(VECTORS_STORE);
+                if (store.indexNames.contains('storyId')) {
+                    const request = store.index('storyId').getAll(IDBKeyRange.only(storyId));
+                    request.onsuccess = () =>
+                        resolve((request.result as VectorRecord<TMeta>[] | undefined) || []);
+                    request.onerror = () => reject(request.error);
+                    return;
+                }
+                const request = store.getAll();
+                request.onsuccess = () => {
+                    const all = (request.result as VectorRecord<TMeta>[] | undefined) || [];
+                    resolve(
+                        all.filter((rec) => {
+                            const metaSid =
+                                rec.metadata && typeof rec.metadata === 'object'
+                                    ? (rec.metadata as { storyId?: unknown }).storyId
+                                    : undefined;
+                            return rec.storyId === storyId || metaSid === storyId;
+                        })
+                    );
+                };
+                request.onerror = () => reject(request.error);
+            }
+        );
+    }
+
     async search<TMeta = Record<string, unknown>>(
         queryVector: number[],
         limit = 5,
         threshold = 0.0,
-        filterFn: ((metadata: TMeta) => boolean) | null = null
+        filterFn: ((metadata: TMeta) => boolean) | null = null,
+        storyId?: string
     ): Promise<ScoredVectorRecord<TMeta>[]> {
-        const allItems = await this.getAll<TMeta>();
-        const scored: ScoredVectorRecord<TMeta>[] = allItems.map((item) => ({
+        const items = storyId
+            ? await this.getByStory<TMeta>(storyId)
+            : await this.getAll<TMeta>();
+        const scored: ScoredVectorRecord<TMeta>[] = items.map((item) => ({
             ...item,
             score: cosineSimilarity(queryVector, item.vector)
         }));
@@ -81,10 +142,33 @@ export class VectorStore extends ResilientIdbStore {
 
     async checkRedundancy<TMeta = Record<string, unknown>>(
         queryVector: number[],
-        threshold = 0.85
+        threshold = 0.85,
+        storyId?: string,
+        filterFn: ((metadata: TMeta) => boolean) | null = null
     ): Promise<ScoredVectorRecord<TMeta> | null> {
-        const results = await this.search<TMeta>(queryVector, 1, threshold);
+        const results = await this.search<TMeta>(queryVector, 1, threshold, filterFn, storyId);
         return results.length > 0 ? results[0] : null;
+    }
+
+    async deleteById(id: string): Promise<void> {
+        if (!id) return;
+        return this.runTransaction<void>(VECTORS_STORE, 'readwrite', (tx, _db, resolve) => {
+            tx.objectStore(VECTORS_STORE).delete(id);
+            tx.oncomplete = () => resolve();
+        });
+    }
+
+    async clearStory(storyId: string): Promise<void> {
+        if (!storyId) return;
+        const records = await this.getByStory(storyId);
+        if (records.length === 0) return;
+        return this.runTransaction<void>(VECTORS_STORE, 'readwrite', (tx, _db, resolve) => {
+            const store = tx.objectStore(VECTORS_STORE);
+            for (const rec of records) {
+                store.delete(rec.id);
+            }
+            tx.oncomplete = () => resolve();
+        });
     }
 
     async clear(): Promise<void> {

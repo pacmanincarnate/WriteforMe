@@ -22,6 +22,47 @@ export function extractDraftIfPresent(text: string): string | null {
     return null;
 }
 
+export interface InlineDraftCheck {
+    shouldFinalize: boolean;
+    isRepeated: boolean;
+    diagnostics?: string;
+}
+
+function normalizeDraftForCompare(text: string): string {
+    return String(text || '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Tracks an inline `<draft_prose>` emitted alongside tool calls across both runners.
+ * Increments `state.draftCount` for new drafts and stops repeated identical `<draft_prose>`
+ * loops (Scene 3.4 bug) by finalizing once `draftCount >= 2`, `currentTurn >= maxTurns`,
+ * or an identical draft is resubmitted.
+ */
+export function recordInlineDraftWithTools(
+    inlineDraft: string | null,
+    session: AgenticLoopSession,
+    isFinalTurnNext: boolean
+): InlineDraftCheck {
+    if (!inlineDraft) return { shouldFinalize: false, isRepeated: false };
+    const { state, maxTurns, context } = session;
+    const isRepeated =
+        Boolean(state.latestDraftProse) &&
+        normalizeDraftForCompare(inlineDraft) === normalizeDraftForCompare(state.latestDraftProse);
+    state.latestDraftProse = inlineDraft;
+    if (!isRepeated) {
+        state.draftCount += 1;
+    }
+    if (isRepeated || state.draftCount >= 2 || state.currentTurn >= maxTurns) {
+        state.finalProseResult = inlineDraft;
+        return { shouldFinalize: true, isRepeated };
+    }
+    return {
+        shouldFinalize: false,
+        isRepeated: false,
+        diagnostics: runDraftDiagnostics(inlineDraft, context, isFinalTurnNext)
+    };
+}
+
 /**
  * Interprets a non-tool Writing Agent response according to the Two-Stage XML contract:
  * 1. `<publish_draft/>` -> commits `state.latestDraftProse`

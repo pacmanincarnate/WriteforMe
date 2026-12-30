@@ -1,13 +1,15 @@
 /**
  * @module views/lore/WorldBuilderPanel
- * "Build a world from a pitch" on the Lore page. The author writes a few sentences and picks a
+ * "Build a world from a pitch" on the World page. The author writes a few sentences and picks a
  * size; the world is written in three checked parts, converted into story lore, indexed, and
  * saved for inspection from Overview.
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { FoldedSection } from '@/components';
 import { WORLD_PITCH_MAX_CHARS, WORLD_SIZES, type WorldSize } from '@/domain/lore';
 import type { WorldBuildRequest, WorldBuildResult } from '@/pipeline/worldBuilderPipeline';
+import { problemInWords } from '@/utils';
 
 export interface WorldBuilderPanelProps {
     buildWorld: (request: WorldBuildRequest) => Promise<WorldBuildResult>;
@@ -34,30 +36,23 @@ export function WorldBuilderPanel({ buildWorld, showToast }: WorldBuilderPanelPr
             if (result.ok) {
                 showToast(
                     result.added > 0
-                        ? `The world is built: ${result.added} lore entries added and indexed for the story.`
-                        : 'The world was built, and all entries were already present in your lore.',
+                        ? `The world is written: ${result.added === 1 ? '1 fact' : `${result.added} facts`} added.`
+                        : 'The world is written, and every fact in it was already here',
                     result.added > 0 ? 'success' : 'info'
                 );
             } else {
                 setProblem(result.problem);
             }
         } catch (err) {
-            setProblem(err instanceof Error ? err.message : String(err));
+            setProblem(problemInWords(err));
         } finally {
             setBusy(false);
         }
     };
 
     return (
-        <details className="bg-surface p-5 rounded-2xl border border-edge-soft shadow-sm" data-testid="world-builder">
-            <summary className="cursor-pointer text-sm font-bold text-ink-900 font-serif">Build a world from a pitch</summary>
-            <div className="mt-3 space-y-3">
-                <p className="text-xs text-ink-500">
-                    Describe the world in a few sentences. It is written in three parts (the land, then the peoples and
-                    factions, then the history and rules), and each part is checked against the ones before it. When
-                    finished, the world is added directly to your story&apos;s lore and can be viewed from Overview. This
-                    makes three model calls, or up to six if a part has to be asked for again.
-                </p>
+        <FoldedSection title="Build a world from a pitch">
+            <div className="space-y-3">
                 <textarea
                     value={pitch}
                     onChange={(e) => setPitch(e.target.value.slice(0, WORLD_PITCH_MAX_CHARS))}
@@ -71,7 +66,7 @@ export function WorldBuilderPanel({ buildWorld, showToast }: WorldBuilderPanelPr
                         value={size}
                         onChange={(e) => setSize(e.target.value as WorldSize)}
                         aria-label="World size"
-                        className="px-2.5 py-2 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
+                        className="px-2.5 py-2 min-h-11 md:min-h-0 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge"
                     >
                         {(Object.keys(SIZE_LABELS) as WorldSize[]).map((value) => (
                             <option key={value} value={value}>
@@ -83,10 +78,11 @@ export function WorldBuilderPanel({ buildWorld, showToast }: WorldBuilderPanelPr
                         type="button"
                         disabled={busy || !pitch.trim()}
                         onClick={() => void build()}
-                        className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-4 py-2 rounded-xl transition-all shadow-sm disabled:opacity-50 cursor-pointer"
+                        className="text-xs bg-btn hover:bg-btn-hover text-btn-ink font-bold px-4 py-2 min-h-11 md:min-h-0 rounded-xl transition-all shadow-sm disabled:opacity-50 cursor-pointer"
                     >
-                        {busy ? 'Building…' : 'Build World'}
+                        {busy ? 'Building…' : 'Build world'}
                     </button>
+                    <span className="text-xs text-ink-500">Three model calls, or up to six</span>
                 </div>
                 {problem && (
                     <p role="alert" className="text-xs text-ink-700 border border-edge-strong rounded-lg px-3 py-2 bg-wash">
@@ -94,6 +90,6 @@ export function WorldBuilderPanel({ buildWorld, showToast }: WorldBuilderPanelPr
                     </p>
                 )}
             </div>
-        </details>
+        </FoldedSection>
     );
 }

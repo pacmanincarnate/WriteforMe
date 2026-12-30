@@ -266,13 +266,13 @@ function registerIpc() {
                 notifyMainBackendEvent({
                     type: 'pack-complete',
                     packId,
-                    message: `${pack?.name || packId} downloaded.`,
+                    message: `${pack?.name || packId} downloaded`,
                     level: 'success'
                 });
             } else if (key === 'text-model') {
                 notifyMainBackendEvent({
                     type: 'model-complete',
-                    message: 'KoboldCpp model downloaded and selected.',
+                    message: 'The model is downloaded and in use',
                     level: 'success'
                 });
             } else {
@@ -280,7 +280,7 @@ function registerIpc() {
                 notifyMainBackendEvent({
                     type: 'install-complete',
                     backendId: key,
-                    message: `${b.name} installed successfully.`,
+                    message: `${b.name} installed`,
                     level: 'success'
                 });
                 // Do not eagerly start KoboldCpp or ComfyUI after install so they start silently on demand.
@@ -296,13 +296,13 @@ function registerIpc() {
                 notifyMainBackendEvent({
                     type: 'pack-error',
                     packId,
-                    message: `${pack?.name || packId} download failed: ${err.message}`,
+                    message: `${pack?.name || packId} was not downloaded: ${err.message}`,
                     level: 'error'
                 });
             } else if (key === 'text-model') {
                 notifyMainBackendEvent({
                     type: 'model-error',
-                    message: `Model download failed: ${err.message}`,
+                    message: `The model was not downloaded: ${err.message}`,
                     level: 'error'
                 });
             } else {
@@ -310,7 +310,7 @@ function registerIpc() {
                 notifyMainBackendEvent({
                     type: 'install-error',
                     backendId: key,
-                    message: `${b.name} install failed: ${err.message}`,
+                    message: `${b.name} was not installed: ${err.message}`,
                     level: 'error'
                 });
             }
@@ -403,7 +403,7 @@ function registerIpc() {
             () => notifyMainBackendEvent({
                 type: 'kobold-starting',
                 backendId: 'koboldcpp',
-                message: 'Starting KoboldCpp and loading model…',
+                message: 'KoboldCpp is starting',
                 level: 'info',
                 always: true
             })

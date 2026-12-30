@@ -1,12 +1,13 @@
 /**
  * @module pipeline/editorialTransactionRunner
  * One transaction through edit -> 4 gates -> feedback (up to HARNESS_MAX_ATTEMPTS
- * rounds), plus the outcome/prose/snapshot helpers shared with the rollback module.
+ * rounds), plus the outcome and prose helpers shared with the rollback module.
  */
 
 import {
     applyManuscriptPatchToScene,
     compileGateFailureFeedback,
+    isEditRuledOut,
     runFourGateVerificationSuite,
     runSceneNlpTelemetry,
     type AestheticConstitution,
@@ -58,6 +59,20 @@ export async function runHarnessTransaction({
     label: string;
 }): Promise<HarnessTransactionOutcome> {
     const beforeProse = sceneItem.proseText;
+    // A rule can be added after the review that planned this edit.
+    if (isEditRuledOut(tx.tickets, (constitution?.intentionalOverrides || []) as Array<Record<string, unknown>>)) {
+        return {
+            status: 'SKIPPED_RULE',
+            attemptsUsed: 0,
+            attemptHistory: [],
+            beforeProse,
+            afterProse: beforeProse,
+            beforeSpan: tx.verbatimOriginal,
+            afterSpan: tx.verbatimOriginal,
+            gateResults: [],
+            reason: 'The author asked to leave this as it is.'
+        };
+    }
     const preTelemetry = runSceneNlpTelemetry(sceneItem, story, bannedPhrases, slopConfig);
     const canCallLLM = useLLM && typeof callAI === 'function';
     const attemptHistory: HarnessAttemptHistoryEntry[] = [];
@@ -202,36 +217,6 @@ export function recordOutcome(
 }
 
 /** Writes patched prose into a prose map, keeping the entry's other fields. */
-export function writePatchedProse(
-    proseMap: Record<string, unknown>,
-    proseKey: string,
-    text: string,
-    transactionId: string
-): void {
-    proseMap[proseKey] = {
-        ...asRecord(proseMap[proseKey]),
-        final: text,
-        draft: text,
-        editorial_harness_patched: true,
-        last_patch_tx: transactionId
-    };
-}
-
-/**
- * The snapshot "Revert all" restores. A scene keeps its old entry only while harness edits from an
- * earlier run are still live in it; every other scene is snapshotted as it is now. Before, the
- * first run's snapshot was kept forever, so "Revert all" could restore a months-old version of a
- * scene the author had rewritten by hand, and scenes written later had no entry at all.
- */
-export function buildPreRunProseSnapshot(
-    existingSnapshot: unknown,
-    touchedProseKeys: readonly string[],
-    currentProse: unknown
-): Record<string, unknown> {
-    const previous = asRecord(existingSnapshot);
-    const snapshot = JSON.parse(JSON.stringify(currentProse || {})) as Record<string, unknown>;
-    for (const key of touchedProseKeys) {
-        if (key in previous) snapshot[key] = previous[key];
-    }
-    return snapshot;
+export function writePatchedProse(proseMap: Record<string, unknown>, proseKey: string, text: string): void {
+    proseMap[proseKey] = { ...asRecord(proseMap[proseKey]), final: text, draft: text };
 }

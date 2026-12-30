@@ -105,9 +105,8 @@ export async function ensureSpeakerMasterVoice(
 
     if (!synthRes.ok) {
         const errText = await synthRes.text().catch(() => '');
-        throw new Error(
-            `Master voice synthesis failed for "${normalizedSpk}": ${errText || synthRes.statusText}`
-        );
+        // The status tells `problemInWords` what to say; who the voice is for is said by the caller.
+        throw new Error(`Audio.cpp answered with an error (${synthRes.status}): ${errText || synthRes.statusText}`);
     }
 
     const masterBlob = await synthRes.blob();

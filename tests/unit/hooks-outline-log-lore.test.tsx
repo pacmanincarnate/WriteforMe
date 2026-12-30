@@ -2,19 +2,15 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-    buildLogDetailModal,
     removeLoreAt,
-    resolveLogDetailRequest,
     sequenceIndicesForAct,
     setSequencesExpanded,
     toggleSequenceExpanded
 } from '@/domain/story';
 import {
-    useLogDetailModal,
     useOutlineExpansion,
     useStoryEditors,
     type EditorStory,
-    type UseLogDetailModalResult,
     type UseOutlineExpansionResult
 } from '@/hooks';
 
@@ -33,68 +29,6 @@ function render(Probe: () => null): void {
     roots.push(root);
     act(() => root.render(<Probe />));
 }
-
-const entry = {
-    id: 'log-7',
-    function: 'Writing Agent',
-    timestamp: '10:00',
-    modelUsed: 'm1',
-    tokensUsed: 100,
-    thinkingTokens: 30,
-    systemPrompt: ' sys ',
-    prompt: ' user words here ',
-    reasoningText: 'because',
-    response: 'the prose'
-};
-
-describe('log detail (pure)', () => {
-    it('resolves every call form', () => {
-        expect(resolveLogDetailRequest('thinking', entry)).toEqual({ type: 'thinking', entry });
-        expect(resolveLogDetailRequest(entry, 'prompt')).toEqual({ type: 'prompt', entry });
-        expect(resolveLogDetailRequest(entry, undefined)).toEqual({ type: 'verbose', entry });
-        expect(resolveLogDetailRequest(42, entry)).toEqual({ type: 'verbose', entry });
-        expect(resolveLogDetailRequest('response', 'log-7', [null, entry])).toEqual({ type: 'response', entry });
-        expect(resolveLogDetailRequest('log-7', 'thinking', [entry])).toEqual({ type: 'thinking', entry });
-        expect(resolveLogDetailRequest('response', 'missing', [entry])).toBeNull();
-        expect(resolveLogDetailRequest('verbose', undefined, [entry])).toBeNull();
-    });
-
-    it('builds the four views', () => {
-        const verbose = buildLogDetailModal('verbose', entry);
-        expect(verbose).toMatchObject({
-            isOpen: true,
-            type: 'verbose',
-            title: 'Complete Verbose Dossier & Parameters',
-            functionName: 'Writing Agent',
-            timestamp: '10:00',
-            model: 'm1',
-            tokens: 100,
-            entry
-        });
-        expect(verbose.content).toContain('Writing Agent');
-        expect(buildLogDetailModal('thinking', entry)).toMatchObject({ type: 'thinking', tokens: 30, content: 'because' });
-        expect(buildLogDetailModal('prompt', entry)).toMatchObject({
-            type: 'prompt',
-            content: '=== SYSTEM PROMPT ===\n\nsys\n\n=== USER PROMPT & INPUT DATA ===\n\nuser words here',
-            tokens: 20
-        });
-        expect(buildLogDetailModal('response', entry)).toMatchObject({ type: 'response', tokens: 70, content: 'the prose' });
-        expect(buildLogDetailModal('anything-else', entry).type).toBe('response');
-    });
-
-    it('falls back when an entry is sparse', () => {
-        const bare = { function: 'f' };
-        expect(buildLogDetailModal('thinking', bare)).toMatchObject({ tokens: 0, model: '' });
-        expect(buildLogDetailModal('thinking', bare).content).toMatch(/No internal thinking/);
-        expect(buildLogDetailModal('prompt', bare).content).toBe('(No prompt context recorded for this step.)');
-        expect(buildLogDetailModal('prompt', { ...bare, finalSystemPrompt: 'final', systemPrompt: 'old', promptTokens: 5 })).toMatchObject({
-            content: '=== SYSTEM PROMPT ===\n\nfinal\n\n',
-            tokens: 5
-        });
-        expect(buildLogDetailModal('response', bare)).toMatchObject({ tokens: null, content: '(No response output recorded.)' });
-        expect(buildLogDetailModal('response', { responseSnippet: 'snip', responseTokens: 3 })).toMatchObject({ tokens: 3, content: 'snip' });
-    });
-});
 
 describe('outline expansion and lore removal (pure)', () => {
     const story = {
@@ -132,23 +66,6 @@ describe('outline expansion and lore removal (pure)', () => {
 });
 
 describe('hooks', () => {
-    it('useLogDetailModal opens by entry or id and ignores unknown ids', () => {
-        let latest: UseLogDetailModalResult | null = null;
-        render(function Probe() {
-            latest = useLogDetailModal({ promptLog: [entry] });
-            return null;
-        });
-        const h = () => latest as UseLogDetailModalResult;
-        expect(h().logModalState).toMatchObject({ isOpen: false, type: 'verbose', entry: null });
-        act(() => h().openLogDetailModal('response', 'nope'));
-        expect(h().logModalState.isOpen).toBe(false);
-        act(() => h().openLogDetailModal('response', 'log-7'));
-        expect(h().logModalState).toMatchObject({ isOpen: true, type: 'response', content: 'the prose' });
-        act(() => h().setLogModalState((prev) => ({ ...prev, isOpen: false })));
-        act(() => h().openLogDetailModal(entry));
-        expect(h().logModalState).toMatchObject({ isOpen: true, type: 'verbose' });
-    });
-
     it('useOutlineExpansion toggles one sequence, a whole act, or explicit targets', () => {
         let latest: UseOutlineExpansionResult | null = null;
         const story = { acts: [{ number: 1 }, { number: 2 }], sequences: [{ parent_act: 1 }, { parent_act: 2 }, { parent_act: 2 }] };
@@ -187,12 +104,12 @@ describe('hooks', () => {
             return null;
         });
         act(() => handleDeleteLore?.(0));
-        expect(confirms[0].title).toBe('Delete Lore Item?');
+        expect(confirms[0].title).toBe('Delete this fact?');
         expect(box.story.lore).toEqual(['a', 'b']);
         act(() => {
             void confirms[0].onConfirm();
         });
         expect(box.story.lore).toEqual(['b']);
-        expect(toasts).toEqual([['Lore item deleted.', 'info']]);
+        expect(toasts).toEqual([['Fact deleted', 'info']]);
     });
 });

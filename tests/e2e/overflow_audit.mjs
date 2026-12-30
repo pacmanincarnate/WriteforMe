@@ -1,10 +1,11 @@
 /**
- * Overflow audit: does anything roll off the page?
+ * Overflow audit: does anything roll off the page, and can all of it be read?
  *
  * Opens every screen of the built app with a story full of long names
  * (tests/e2e/fixtures/longStory.mjs), at a desktop and a phone width, and fails when a piece of
  * text, an image or a control is cut off, pokes out of its box, or needs a sideways scroll to be
- * reached. What counts is in tests/e2e/lib/findOverflow.mjs.
+ * reached. What counts is in tests/e2e/lib/findOverflow.mjs. At the first width it also fails on
+ * text that is too small or too faint, in light and in dark: tests/e2e/lib/readableText.mjs.
  *
  *   npm run test:overflow                         against dist/ (run `npm run build` first)
  *   npm run test:overflow -- --url http://localhost:5173    against a running dev server
@@ -12,7 +13,7 @@
  *   npm run test:overflow -- --screenshots scratch/overflow save a PNG of every screen it checks
  *
  *   npm run test:overflow -- --widen 0                      turn off the font allowance (below)
- *   npm run test:overflow -- --scale 125                    every width at this Interface Size
+ *   npm run test:overflow -- --scale 125                    every width at this Interface size
  *   npm run test:overflow -- --widths 1024,1279             these window widths instead
  *
  * Text is set 0.05em wider per letter than the app draws it. Fonts differ from machine to machine
@@ -31,17 +32,18 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { resolveChromeFlags, resolveChromePath } from './lib/chrome.mjs';
 import { findOverflow } from './lib/findOverflow.mjs';
+import { findUnreadableText } from './lib/readableText.mjs';
 import { LONG_LOG_ENTRIES, LONG_STORY_ID, buildLongStory, buildShelfStories } from './fixtures/longStory.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /**
- * `scale` is the Interface Size setting (Settings > Appearance), in percent. Growing the
+ * `scale` is the Interface size setting (Settings > Appearance), in percent. Growing the
  * interface lays the page out like a narrower window, so the large sizes are checked too, and a
  * laptop width sits between the tablet and desktop layouts.
  */
 const VIEWPORTS = [
-    { id: 'desktop', width: 1375, height: 900 },
+    { id: 'desktop', width: 1375, height: 900, themes: ['light', 'dark'] },
     { id: 'laptop', width: 1100, height: 800 },
     { id: 'tablet', width: 820, height: 1180 },
     { id: 'phone', width: 390, height: 844 },
@@ -52,31 +54,67 @@ const VIEWPORTS = [
 /** Runs in the page: opens the first scene from the sidebar, so the Writer has a scene to show. */
 function openFirstScene() {
     const row = [...document.querySelectorAll('button')].find((b) => /^\s*1\.1\b/.test(b.textContent));
-    row?.click();
+    if (!row) throw new Error('No scene to open in the sidebar');
+    row.click();
 }
 
-/** Runs in the page: opens the first sequence's Scene Studio from the outline. */
-function openFirstSequence() {
+/** Runs in the page: opens the first sequence's page from the Outline, by the button on its card. */
+async function openFirstSequence() {
+    const painted = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.setView('structure');
-    return new Promise((resolve) => {
-        requestAnimationFrame(() => {
-            [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Dashboard')?.click();
-            resolve();
-        });
-    });
+    await painted();
+    // The Outline keeps the act that was looked at last.
+    document.querySelector('main .act-node-btn')?.click();
+    await painted();
+    const card = document.querySelector('main button[aria-label^="Sequence 1:"]')?.closest('.border-l-4');
+    const button = [...(card?.querySelectorAll('button') || [])].find((b) => b.textContent.trim() === 'Open');
+    if (!button) throw new Error('No sequence to open on the Outline');
+    button.click();
+}
+
+/** Runs in the page: unfolds More Options on New Story. */
+function openMoreOptions() {
+    document.querySelector('main details summary')?.click();
+}
+
+/** Runs in the page: opens every group on Settings > Prompts and the first text of each. */
+async function openPrompts() {
+    const painted = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const folded = () => [...document.querySelectorAll('main section button[aria-expanded="false"]')];
+    [...document.querySelectorAll('main h2 + nav > button')].find((b) => b.textContent.trim() === 'Prompts').click();
+    await painted();
+    const groups = folded();
+    groups.forEach((group) => group.click());
+    await painted();
+    const opened = (group) => document.getElementById(group.getAttribute('aria-controls'));
+    groups.forEach((group) => opened(group).querySelector('button').click());
+}
+
+/** Runs in the page: opens every voice of the story and the Audio.cpp group on Settings > Audio. */
+async function openVoices() {
+    const painted = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    [...document.querySelectorAll('main h2 + nav > button')].find((b) => b.textContent.trim() === 'Audio').click();
+    await painted();
+    document.querySelectorAll('main section button[aria-expanded="false"]').forEach((row) => row.click());
+}
+
+/** Runs in the page: opens the first character of the cast. */
+function openFirstCharacter() {
+    document.querySelector('main .character-card button[aria-label^="Open"]').click();
 }
 
 /**
  * One entry per screen. `view` is the id `setView` takes. `before` runs in the page once the
  * screen is up. `each` names controls to click one at a time (tabs, mostly), auditing after each
- * click, so every tab's content is checked. `open` names one control that opens a menu, audited
- * while it is open.
+ * click, so every tab's content is checked. `open` names controls that open a menu or a window,
+ * audited while it is open.
  */
 const SCREENS = [
     { view: 'library' },
-    { view: 'setup', open: ['[data-testid="story-form-trigger"]', '[data-testid="story-idea-trigger"]'] },
+    { view: 'setup', before: openMoreOptions, open: ['[data-testid="story-form-trigger"]', '[data-testid="story-idea-trigger"]'] },
     { view: 'dashboard', open: '[data-testid="export-menu-trigger"]' },
     { view: 'cast' },
+    { view: 'cast', before: openFirstCharacter, each: '.character-reader [role="tab"]' },
     { view: 'relationships' },
     { view: 'lore' },
     { view: 'inspector' },
@@ -88,8 +126,10 @@ const SCREENS = [
     { view: 'editorial' },
     { view: 'pipeline' },
     { view: 'reader' },
-    { view: 'logs' },
-    { view: 'settings', each: 'main h2 + div > button' }
+    { view: 'logs', open: [1, 2, 3, 4].map((row) => `[data-testid="log-entries"] li:nth-child(${row}) button`) },
+    { view: 'settings', each: 'main h2 + nav > button' },
+    { view: 'settings', before: openPrompts },
+    { view: 'settings', before: openVoices }
 ];
 
 function parseArgs(argv) {
@@ -211,6 +251,12 @@ async function auditViewport(browser, baseUrl, viewport, opts) {
     const audit = async (label) => {
         await settle(page);
         const { findings } = await page.evaluate(findOverflow);
+        for (const theme of viewport.themes || []) {
+            await page.evaluate(showTheme, theme);
+            const unread = await page.evaluate(findUnreadableText);
+            findings.push(...unread.map((text) => ({ ...text, kind: 'unreadable', box: `${theme}|${text.owner}` })));
+        }
+        if (viewport.themes) await page.evaluate(showTheme, 'light');
         checked += 1;
         if (opts.screenshots) {
             fs.mkdirSync(opts.screenshots, { recursive: true });
@@ -262,6 +308,18 @@ const KIND_TEXT = {
     squeezed: 'squeezed into a column this wide'
 };
 
+/** Runs in the page. Colours are taken after they have changed, so nothing may fade over. */
+function showTheme(theme) {
+    if (!document.getElementById('no-fade')) {
+        const style = document.createElement('style');
+        style.id = 'no-fade';
+        style.textContent = '* { transition: none !important; }';
+        document.head.appendChild(style);
+    }
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.setAttribute('data-theme', theme);
+}
+
 /** One line per box: a tab bar that scrolls is one problem, not one per tab. */
 function groupByBox(findings) {
     const groups = new Map();
@@ -287,7 +345,7 @@ async function main() {
     let checked = 0;
     try {
         const viewports = opts.widths
-            ? opts.widths.map((width) => ({ id: `w${width}`, width, height: 900 }))
+            ? opts.widths.map((width, at) => ({ id: `w${width}`, width, height: 900, themes: at ? [] : ['light', 'dark'] }))
             : VIEWPORTS;
         for (const viewport of viewports) {
             const result = await auditViewport(browser, baseUrl, viewport, opts);
@@ -298,6 +356,12 @@ async function main() {
                 failed += groups.length;
                 console.error(`\n  [FAIL] ${label} at ${viewport.id} (${viewport.width}px)`);
                 for (const g of groups) {
+                    if (g.kind === 'unreadable') {
+                        const size = g.isSmall ? `${g.size} px, under 12` : `contrast ${g.ratio} to 1`;
+                        console.error(`    hard to read (${size}, ${g.box.split('|')[0]}): "${g.words}"`);
+                        console.error(`      element: ${g.owner}`);
+                        continue;
+                    }
                     const more = g.count > 1 ? ` (and ${g.count - 1} more in the same box)` : '';
                     const amount = g.kind === 'squeezed' ? `(${g.by}px)` : `by ${g.by}px`;
                     console.error(`    ${KIND_TEXT[g.kind]} ${amount}: "${g.text}"${more}`);

@@ -9,6 +9,9 @@ import {
     compileNarrativeStateGraph,
     getDraftedStoryScenesList,
     runFullManuscriptNlpTelemetry,
+    undoCommittedSpan,
+    undoEdits,
+    whyDropped,
     type AestheticConstitution,
     type AuthorVoiceDNA,
     type CompiledThreeWaveEditPlan,
@@ -16,19 +19,19 @@ import {
     type EditorialStoryInput,
     type NarrativeStateGraph
 } from '@/domain/editorial';
-import { locateNeedle } from '@/domain/editing';
 import { extractProseEntryText as proseEntryText } from '@/utils';
 import { storyStore } from '@/services/storage';
 import {
     asOptionalRecord,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
-import { HARNESS_MAX_ATTEMPTS, type ExtendedEditPlanTransaction } from './editorialHarnessTypes';
+import { type ExtendedEditPlanTransaction } from './editorialHarnessTypes';
 import { recordOutcome, runHarnessTransaction, writePatchedProse } from './editorialTransactionRunner';
+import { markRestorePoint } from './restorePoint';
+import { reportStepFailure } from './stepNotices';
 
 /** Finds a transaction in a plan by id (either spelling of the id field). */
 function findPlanTransaction(
@@ -44,28 +47,6 @@ function findPlanTransaction(
         if (found) return { tx: found, wave: w };
     }
     return null;
-}
-
-/**
- * Undoes one committed edit in `text`. Works when the scene is exactly as the edit left it, or when
- * the edit's replacement text appears exactly once (so other edits to the scene survive). Returns
- * null when neither holds: restoring the whole-scene snapshot then would silently throw away every
- * later change to the scene, which the old revert did.
- */
-export function undoCommittedSpan(
-    text: string,
-    tx: Pick<ExtendedEditPlanTransaction, 'beforeProse' | 'afterProse' | 'beforeSpan' | 'afterSpan'>
-): string | null {
-    if (tx.afterProse && tx.beforeProse !== undefined && text.trim() === tx.afterProse.trim()) {
-        return tx.beforeProse;
-    }
-    const after = tx.afterSpan || '';
-    if (!after.trim() || tx.beforeSpan === undefined) return null;
-    const match = locateNeedle(text, after, true);
-    if (!match) return null;
-    const again = locateNeedle(text.slice(match.end), after, true);
-    if (again) return null; // ambiguous: the replacement text occurs more than once
-    return text.slice(0, match.start) + tx.beforeSpan + text.slice(match.end);
 }
 
 /** Recomputes telemetry and the narrative graph after prose changed outside a full run. */
@@ -96,7 +77,7 @@ function recountSummary(harness: Record<string, unknown>): void {
         ...asRecord(harness.summary),
         committedTransactions: count('COMMITTED'),
         rolledBackTransactions: count('ROLLED_BACK'),
-        skippedTransactions: count('SKIPPED_STALE', 'SKIPPED_CONFLICT')
+        skippedTransactions: count('SKIPPED_STALE', 'SKIPPED_CONFLICT', 'SKIPPED_RULE')
     };
 }
 
@@ -110,9 +91,8 @@ export async function executeSingleHarnessTransaction(
     if (!currentHarness || !currentHarness.editPlan) return;
 
     ctx.setIsRunningEditorialHarness?.(true);
-    ctx.setEditorialHarnessPhase?.(
-        `Executing transaction ${transactionId} through 4-Gate CI/CD...`
-    );
+    ctx.setLoading(true);
+    ctx.setLoadingStep('Making the edit');
 
     const useLLM = ctx.getEditorialUseDeepLLM?.() ?? true;
 
@@ -122,7 +102,7 @@ export async function executeSingleHarnessTransaction(
         const editPlan = harness.editPlan as CompiledThreeWaveEditPlan;
         const found = findPlanTransaction(editPlan, transactionId);
         if (!found) {
-            ctx.showToast(`Transaction ${transactionId} not found.`, 'warning');
+            ctx.showToast('That passage is gone. Run the review again.', 'warning');
             return;
         }
         const { tx: targetTx, wave: targetWave } = found;
@@ -133,7 +113,7 @@ export async function executeSingleHarnessTransaction(
             );
         const liveScene = findScene(workingStory);
         if (!liveScene) {
-            ctx.showToast(`Target scene ${targetTx.sceneId} has no drafted prose.`, 'warning');
+            ctx.showToast('That scene has no text any more', 'warning');
             return;
         }
         const sKey = liveScene.proseKey;
@@ -150,10 +130,7 @@ export async function executeSingleHarnessTransaction(
         if (previousTx) {
             const restored = undoCommittedSpan(liveText, targetTx);
             if (restored === null) {
-                ctx.showToast(
-                    `Transaction ${transactionId} can't be re-run: its scene has changed since the edit. Run the review again to plan against the current text.`,
-                    'warning'
-                );
+                ctx.showToast('The scene has changed since this edit. Run the review again.', 'warning');
                 return;
             }
             evalStory = JSON.parse(JSON.stringify(workingStory)) as PipelineStory;
@@ -182,43 +159,18 @@ export async function executeSingleHarnessTransaction(
         if (outcome.status === 'COMMITTED') {
             recordOutcome(targetTx, outcome, sKey);
             const proseMap = asRecord(workingStory.prose);
-            writePatchedProse(proseMap, sKey, outcome.afterProse, targetTx.transactionId);
+            writePatchedProse(proseMap, sKey, outcome.afterProse);
             workingStory.prose = proseMap;
             proseChanged = true;
-
-            const touched = Array.isArray(harness.touchedProseKeys)
-                ? (harness.touchedProseKeys as string[])
-                : [];
-            if (!touched.includes(sKey)) {
-                harness.preRunProseSnapshot = {
-                    ...asRecord(harness.preRunProseSnapshot),
-                    [sKey]: { ...asRecord(asRecord(story.prose)[sKey]), final: outcome.beforeProse, draft: outcome.beforeProse }
-                };
-                harness.touchedProseKeys = [...touched, sKey];
-            }
             refreshHarnessAnalysis(ctx, harness, workingStory);
-            ctx.showToast(
-                `Transaction ${transactionId} PASSED all 4 CI/CD gates on round ${outcome.attemptsUsed}/${HARNESS_MAX_ATTEMPTS}!`,
-                'success'
-            );
         } else if (previousTx) {
             // The retry did not beat the gates; the edit that was already committed stays.
             Object.keys(targetTx).forEach((k) => delete (targetTx as Record<string, unknown>)[k]);
             Object.assign(targetTx, previousTx);
-            ctx.showToast(
-                `The re-run of ${transactionId} did not pass the gates (${outcome.reason}). The earlier committed edit was kept.`,
-                'warning'
-            );
+            ctx.showToast('No better edit was found, so the one you have stays', 'info');
         } else {
             recordOutcome(targetTx, outcome, sKey);
-            ctx.showToast(
-                outcome.status === 'SKIPPED_STALE'
-                    ? `Transaction ${transactionId} was skipped: ${outcome.reason}`
-                    : outcome.status === 'NO_OP_CLEAN'
-                      ? `Transaction ${transactionId} produced no change.`
-                      : `Transaction ${transactionId} was rolled back after ${outcome.attemptsUsed} feedback round(s) (${outcome.reason}).`,
-                'warning'
-            );
+            ctx.showToast(`Not edited. ${whyDropped(targetTx)}`, 'warning');
         }
         recountSummary(harness);
 
@@ -236,26 +188,24 @@ export async function executeSingleHarnessTransaction(
                     };
                 } else {
                     conflicted = true;
+                    targetTx.status = 'SKIPPED_CONFLICT';
                 }
             }
             return { ...prev, prose: nextProse, editorial_harness: harness };
         });
         if (conflicted) {
-            ctx.showToast(
-                `The scene changed while ${transactionId} ran, so your version was kept and the edit was not applied.`,
-                'warning'
-            );
+            ctx.showToast('You changed the scene while this ran, so your version was kept', 'warning');
         }
         const savedId = asString(finalTxStory?.id);
         if (savedId && savedId === storyId) {
             await storyStore.saveStory(savedId, finalTxStory);
         }
     } catch (err) {
-        console.error('[executeSingleHarnessTransaction] Error:', err);
-        ctx.showToast(`Failed to execute transaction: ${extractErrorMessage(err)}`, 'error');
+        reportStepFailure(ctx, 'Edit not made', err);
     } finally {
         ctx.setIsRunningEditorialHarness?.(false);
-        ctx.setEditorialHarnessPhase?.('');
+        ctx.setLoading(false);
+        ctx.setLoadingStep('');
     }
 }
 
@@ -271,7 +221,7 @@ export async function revertHarnessTransaction(
     const harness = asRecord(workingStory.editorial_harness);
     const found = findPlanTransaction(harness.editPlan as CompiledThreeWaveEditPlan, transactionId);
     if (!found) {
-        ctx.showToast('Transaction not found.', 'warning');
+        ctx.showToast('That edit is gone', 'warning');
         return;
     }
     const targetTx = found.tx;
@@ -279,17 +229,14 @@ export async function revertHarnessTransaction(
     const sKey = targetTx.proseKey || targetTx.sceneKey;
     const proseMap = asRecord(workingStory.prose);
     if (!sKey || !proseMap[sKey]) {
-        ctx.showToast('Target scene prose not found.', 'warning');
+        ctx.showToast('That scene has no text any more', 'warning');
         return;
     }
 
     const currentEntry = proseMap[sKey];
     const revertedProse = undoCommittedSpan(proseEntryText(currentEntry), targetTx);
     if (revertedProse === null) {
-        ctx.showToast(
-            `Can't revert ${transactionId} safely: the scene has changed since the edit and its text can't be found exactly once. Your current text was left as it is.`,
-            'warning'
-        );
+        ctx.showToast('The edited passage has changed since, so it was left as it is', 'warning');
         return;
     }
 
@@ -308,67 +255,48 @@ export async function revertHarnessTransaction(
     if (savedId) {
         await storyStore.saveStory(savedId, workingStory);
     }
-    ctx.showToast(`Reverted transaction ${transactionId}; the rest of the scene was kept.`, 'info');
 }
 
 /**
- * Restores every scene the harness edited to its pre-harness text and marks committed
- * transactions reverted. Scenes the harness never touched, including ones written after it ran,
- * are left alone; the old version replaced the whole prose map and deleted those.
+ * Takes back every edit that is still in the text, one by one, so what the author changed since
+ * stays. An edit whose passage has changed is left where it is, and the message says so.
  */
-export async function revertAllHarnessTransactions(
-    ctx: PipelineRuntimeContext
-): Promise<void> {
-    const story = ctx.getStory();
-    const storedHarness = asOptionalRecord(story.editorial_harness);
-    const snapshot = asOptionalRecord(storedHarness?.preRunProseSnapshot);
-    if (!snapshot) {
-        ctx.showToast('No pre-run manuscript snapshot found to restore.', 'warning');
-        return;
-    }
+export async function revertAllHarnessTransactions(ctx: PipelineRuntimeContext): Promise<void> {
+    await markRestorePoint(ctx, 'Before undoing the polish edits', ctx.getStory());
 
-    const workingStory = JSON.parse(JSON.stringify(story)) as PipelineStory;
+    const workingStory = JSON.parse(JSON.stringify(ctx.getStory())) as PipelineStory;
     const harness = asRecord(workingStory.editorial_harness);
     const editPlan = harness.editPlan as CompiledThreeWaveEditPlan | undefined;
-    const planTxs = (editPlan?.waves || []).flatMap(
-        (w) => (w.transactions || []) as ExtendedEditPlanTransaction[]
-    );
-    // Stories saved before touchedProseKeys existed also count scenes the plan edited (committed
-    // or individually reverted since) and scenes whose prose carries the harness's patch flag.
-    const touched = new Set<string>(
-        Array.isArray(harness.touchedProseKeys) ? (harness.touchedProseKeys as string[]) : []
-    );
-    planTxs.forEach((tx) => {
-        if ((tx.status === 'COMMITTED' || tx.status === 'REVERTED') && tx.proseKey) {
-            touched.add(tx.proseKey);
-        }
-    });
+    const edits = (editPlan?.waves || [])
+        .flatMap((wave) => (wave.transactions || []) as ExtendedEditPlanTransaction[])
+        .filter((tx) => tx.status === 'COMMITTED');
     const proseMap = asRecord(workingStory.prose);
-    Object.entries(proseMap).forEach(([key, entry]) => {
-        if (asOptionalRecord(entry)?.editorial_harness_patched) touched.add(key);
+    let undone = 0;
+    new Set(edits.map((tx) => tx.proseKey || '')).forEach((key) => {
+        if (!proseMap[key]) return;
+        const result = undoEdits(
+            proseEntryText(proseMap[key]),
+            edits.filter((tx) => tx.proseKey === key)
+        );
+        if (result.undone.length === 0) return;
+        writePatchedProse(proseMap, key, result.text);
+        result.undone.forEach((tx) => {
+            tx.status = 'REVERTED';
+        });
+        undone += result.undone.length;
     });
-
-    let restored = 0;
-    touched.forEach((key) => {
-        if (!(key in snapshot)) return;
-        proseMap[key] = JSON.parse(JSON.stringify(snapshot[key]));
-        restored++;
-    });
-    workingStory.prose = proseMap;
-    planTxs.forEach((tx) => {
-        if (tx.status === 'COMMITTED') tx.status = 'REVERTED';
-    });
-    harness.touchedProseKeys = [];
-    recountSummary(harness);
-    refreshHarnessAnalysis(ctx, harness, workingStory);
-
-    ctx.setStory(workingStory);
-    const savedId = asString(workingStory.id);
-    if (savedId) {
-        await storyStore.saveStory(savedId, workingStory);
+    const stuck = edits.length - undone;
+    if (undone > 0) {
+        workingStory.prose = proseMap;
+        recountSummary(harness);
+        refreshHarnessAnalysis(ctx, harness, workingStory);
+        ctx.setStory(workingStory);
+        const savedId = asString(workingStory.id);
+        if (savedId) await storyStore.saveStory(savedId, workingStory);
     }
+    const said = `${undone || 'No'} ${undone === 1 ? 'edit' : 'edits'} undone.`;
     ctx.showToast(
-        `Restored ${restored} scene(s) to their pre-harness text. Other scenes were left as they are.`,
-        'info'
+        stuck ? `${said} ${stuck} stayed, because the text there has changed since.` : said,
+        stuck ? 'warning' : 'info'
     );
 }

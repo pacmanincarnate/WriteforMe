@@ -19,6 +19,8 @@ export interface SceneAudioConfig {
     voiceSigHash?: string;
     cueCount?: number;
     cueTimeline?: unknown[] | null;
+    /** When it was recorded, for one that only changes place. Now, when left out. */
+    updatedAt?: number;
 }
 
 export interface SceneAudioSaveOptions {

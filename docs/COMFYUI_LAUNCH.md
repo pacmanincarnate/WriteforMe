@@ -1,6 +1,6 @@
 # Launch ComfyUI
 
-Settings, Image Generation shows **Launch ComfyUI** whenever ComfyUI is not answering and the page is able to start it. It starts ComfyUI headless (no browser tab, no window) with the flags the app needs: `--enable-cors-header`, `--disable-auto-launch`, `--listen 127.0.0.1` and the port from the ComfyUI URL field.
+Settings, Pictures shows **Launch ComfyUI** whenever ComfyUI is not answering and the page is able to start it. It starts ComfyUI headless (no browser tab, no window) with the flags the app needs: `--enable-cors-header`, `--disable-auto-launch`, `--listen 127.0.0.1` and the port from the ComfyUI address field.
 
 | How you run the app | Who starts ComfyUI | When it closes |
 | --- | --- | --- |

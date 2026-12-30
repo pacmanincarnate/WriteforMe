@@ -1,145 +1,47 @@
 /**
  * @module components/cards/LoreCard
- * Memoized World & Archives lore entry card with Act/Scene temporal scoping and inline edits.
+ * One fact about the world: its name, what is known of it, and a pencil that opens all of it.
  */
 
-import React, { useState } from 'react';
-import { Trash2 } from '@/components/icons';
+import React from 'react';
+import { canonFacts, canonName } from '@/domain/memory/canonEntryText';
+import type { CanonEntry } from '@/types';
+import { parseMarkdown } from '@/utils';
+import { CollapsibleProse } from '../common/CollapsibleProse';
 import { EditButton } from '../common/EditButton';
 
-export interface LoreEntryItem {
-    topic?: string;
-    detail?: string;
-    valid_from_act?: number;
-    valid_from_scene?: number;
-}
-
-export interface LoreActOption {
-    number?: number;
-    title?: string;
-}
-
-export interface LoreSceneOption {
-    number?: number;
-    title?: string;
-}
+export type LoreEntryItem = Partial<CanonEntry> & { detail?: string };
 
 export interface LoreCardProps {
     lore: LoreEntryItem;
-    index: number;
-    acts?: LoreActOption[];
-    scenesForAct?: LoreSceneOption[];
-    onUpdateAct?: (index: number, actNumber: number) => void;
-    onUpdateScene?: (index: number, sceneNumber: number) => void;
-    onEditTopic?: (topic?: string) => void;
-    onEditDetail?: (detail: string) => void;
-    onDelete?: (index: number) => void;
+    onEdit?: () => void;
 }
 
-/** Models often title an act "Act 1: ..."; the option already says which act it is. */
-function actTitleWithoutNumber(title?: string): string {
-    return (title || '').replace(/^Act\s+[0-9IVXLCDM]+[:\s-]*/i, '').trim();
-}
-
-export const LoreCard = React.memo(function LoreCard({
-    lore,
-    index,
-    acts = [],
-    scenesForAct = [],
-    onUpdateAct,
-    onUpdateScene,
-    onEditTopic,
-    onEditDetail,
-    onDelete
-}: LoreCardProps) {
-    const [isExpanded, setIsExpanded] = useState(false);
-    const detailText = lore?.detail || '';
-    const isLong = detailText.length > 240;
-
+export const LoreCard = React.memo(function LoreCard({ lore, onEdit }: LoreCardProps) {
+    const name = canonName(lore);
+    const facts = canonFacts(lore);
     return (
-        <div className="min-w-0 bg-surface rounded-2xl border border-edge p-5 transition-all hover:border-gold-edge shadow-sm space-y-3">
-            <div className="flex flex-col xl:flex-row justify-between items-start gap-3">
-                <h3 className="font-bold text-base font-serif text-ink-900 flex items-start gap-2 min-w-0 max-w-full">
-                    <span className="min-w-0 whitespace-normal break-words">{lore.topic}</span>
-                    <EditButton
-                        title={`Lore: ${lore.topic}`}
-                        value={lore.topic}
-                        onSave={() => onEditTopic?.(lore.topic)}
-                    />
-                </h3>
-                <div className="flex items-start gap-2 self-stretch xl:self-auto min-w-0 xl:shrink-0">
-                    <div className="flex flex-col gap-1 text-xs bg-inset p-2 rounded-xl border border-edge-strong flex-1 min-w-0 xl:min-w-[12.5rem] xl:max-w-xs">
-                        <div className="flex items-center justify-between gap-2 border-b border-edge-strong pb-1 mb-0.5">
-                            <span className="text-ink-400 font-mono font-bold uppercase text-[0.6875rem]">
-                                Valid Act
-                            </span>
-                            <select
-                                className="min-w-0 max-w-full bg-transparent text-ink-800 text-xs outline-none text-right cursor-pointer font-medium"
-                                value={lore.valid_from_act || 1}
-                                onChange={(e) => onUpdateAct?.(index, parseInt(e.target.value, 10))}
-                            >
-                                {acts.map((a) => (
-                                    <option key={a.number} value={a.number}>
-                                        Act {a.number}: {actTitleWithoutNumber(a.title).substring(0, 20)}...
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-ink-400 font-mono font-bold uppercase text-[0.6875rem]">
-                                Valid Scene
-                            </span>
-                            <select
-                                className="min-w-0 max-w-full bg-transparent text-ink-800 text-xs outline-none text-right cursor-pointer font-medium"
-                                value={lore.valid_from_scene || 1}
-                                onChange={(e) => onUpdateScene?.(index, parseInt(e.target.value, 10))}
-                            >
-                                {scenesForAct.length === 0 ? (
-                                    <option value="1">Scene 1</option>
-                                ) : (
-                                    scenesForAct.map((s) => (
-                                        <option key={s.number} value={s.number}>
-                                            Sc {s.number}: {s.title ? s.title.substring(0, 20) : ''}...
-                                        </option>
-                                    ))
-                                )}
-                            </select>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => onDelete?.(index)}
-                        className="p-2 text-ink-400 hover:text-blush-600 hover:bg-blush-tint rounded-lg transition-colors mt-0.5 cursor-pointer"
-                        title="Delete Lore Item"
-                    >
-                        <Trash2 size={15} />
-                    </button>
+        <article className="min-w-0 bg-surface rounded-2xl border border-edge p-5 shadow-sm space-y-2">
+            <div className="flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                    <h3 className="font-bold text-base font-serif text-ink-900 break-words">{name}</h3>
+                    {facts.length > 0 && (
+                        <p className="text-xs text-ink-500 break-words">{facts.join(' · ')}</p>
+                    )}
                 </div>
-            </div>
-
-            <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-2">
-                <div className="flex items-start gap-2">
-                    <p className="text-xs text-ink-700 leading-relaxed flex-1 whitespace-pre-wrap font-serif">
-                        {isLong && !isExpanded ? `${detailText.substring(0, 240)}…` : detailText}
-                    </p>
+                {onEdit && (
                     <EditButton
-                        title={`Lore Detail: ${lore.topic}`}
-                        value={detailText}
-                        onSave={() => onEditDetail?.(detailText)}
+                        title="fact"
+                        about={name}
+                        onSave={onEdit}
+                        className="shrink-0 max-md:w-11 max-md:h-11 max-md:-my-3 max-md:-mr-3"
                     />
-                </div>
-                {isLong && (
-                    <button
-                        type="button"
-                        onClick={() => setIsExpanded((prev) => !prev)}
-                        className="text-[0.6875rem] font-mono text-gold-ink hover:underline font-semibold block cursor-pointer"
-                    >
-                        {isExpanded
-                            ? 'Show less'
-                            : `Show full text (${detailText.length.toLocaleString()} chars)`}
-                    </button>
                 )}
             </div>
-        </div>
+            <CollapsibleProse
+                className="prose max-w-none text-sm text-ink-700 font-serif [&_p]:!text-sm [&_p]:!leading-relaxed [&_p:last-child]:!mb-0"
+                html={parseMarkdown(lore.statement ?? lore.detail ?? '')}
+            />
+        </article>
     );
 });

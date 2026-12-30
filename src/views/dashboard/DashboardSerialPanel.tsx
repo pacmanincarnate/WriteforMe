@@ -36,7 +36,7 @@ export function DashboardSerialPanel({ story }: DashboardSerialPanelProps) {
                 <ul className="space-y-1.5">
                     {threads.map((t) => (
                         <li key={t.id} className="text-xs text-ink-700 leading-relaxed">
-                            <span className="font-mono font-bold text-ink-400 mr-1.5">{t.id}</span>
+                            <span className="tabular-nums font-bold text-ink-400 mr-1.5">{t.id}</span>
                             <span className="font-semibold">{t.title}</span>
                             {t.owners.length > 0 && <span className="text-ink-500"> · {t.owners.join(', ')}</span>}
                             {t.parked && <span className="block text-ink-500">On hold since episode {t.parked.episode}: {t.parked.note}</span>}
@@ -49,7 +49,7 @@ export function DashboardSerialPanel({ story }: DashboardSerialPanelProps) {
 
     return (
         <div className="bg-surface p-6 sm:p-8 rounded-2xl border border-edge shadow-sm space-y-5">
-            <h3 className="text-xs font-bold text-gold-ink uppercase tracking-wider font-mono flex flex-wrap items-center gap-2">
+            <h3 className="text-xs font-bold text-gold-ink flex flex-wrap items-center gap-2">
                 <Layers size={15} /> Serial
                 <span className="px-2 py-0.5 rounded bg-mist-100 text-ink-600 normal-case tracking-normal">
                     Arc {summary.arc}

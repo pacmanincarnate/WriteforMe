@@ -110,7 +110,7 @@ export function compileAestheticConstitution(
     ${authorNote ? `<GlobalAuthorNote><![CDATA[${authorNote}]]></GlobalAuthorNote>` : ''}
   </AuthorialDirectives>
   <IntentionalOverrides>
-${existingOverrides.map((ov) => `    <IgnoreRule scope="${escapeHarnessXml(ov.scope || 'GLOBAL')}" rule_type="${escapeHarnessXml(ov.rule_type || 'STYLE_OVERRIDE')}" reason="${escapeHarnessXml(ov.reason || 'Authorial intent')}" />`).join('\n')}
+${existingOverrides.map((ov) => `    <IgnoreRule scope="${escapeHarnessXml(ov.scope || 'GLOBAL')}" rule_type="${escapeHarnessXml(ov.rule_type || 'STYLE_OVERRIDE')}"${ov.pattern ? ` pattern="${escapeHarnessXml(ov.pattern)}"` : ''} reason="${escapeHarnessXml(ov.reason || 'Authorial intent')}" />`).join('\n')}
   </IntentionalOverrides>
 </AestheticConstitution>`;
 

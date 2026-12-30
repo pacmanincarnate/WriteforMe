@@ -1,12 +1,13 @@
 /**
  * @module hooks/audioProductionTypes
  * Public contracts for audio production: scene freshness/status results,
- * story audio summary, autopilot progress/error state, scene-generation
+ * story audio summary, scene-generation
  * options, and the useAudioProduction parameter/result interfaces.
  */
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { AudioDramaSettings } from '@/config';
+import type { AudioRun } from '@/domain/story';
 import type { ExportedSceneAudioResult, KokoroWorkerHandle } from '@/services/audio';
 import {
     studioCacheStore,
@@ -21,11 +22,6 @@ import type {
     ToastOptionsLike
 } from './useVoiceManagement';
 
-export interface SceneAudioFreshnessResult {
-    fresh: boolean;
-    reason: string | null;
-}
-
 export interface SceneAudioStatusInfo {
     status: 'none' | 'stale' | 'ready';
     meta: SceneAudioMeta | null;
@@ -37,50 +33,9 @@ export interface StoryAudioSummaryInfo {
     staleCount: number;
     totalDrafted: number;
     totalScenes: number;
-}
-
-export interface AudioAutopilotErrorEntry {
-    sceneLabel: string;
-    message: string;
-    timestamp: string;
-}
-
-export interface AudioAutopilotLastCompletedScene {
-    seqIdx: number;
-    sceneIdx: number;
-    label: string;
-    seqTitle: string;
-    sceneTitle: string;
-    durationSec: number;
-    sizeBytes: number;
-    cueCount: number;
-    updatedAt: number;
-}
-
-export interface AudioAutopilotProgressState {
-    status: 'running' | 'paused' | 'complete';
-    startedAt: number;
-    totalEligibleScenes: number;
-    alreadyCachedScenes: number;
-    generatedScenes: number;
-    failedScenes: number;
-    currentSceneOrder: number;
-    currentSeqIdx: number | null;
-    currentSceneIdx: number | null;
-    currentSeqTitle: string | null;
-    currentSceneTitle: string | null;
-    currentSceneLabel: string | null;
-    activeStageId: string;
-    stageLabel: string;
-    stageMessage: string;
-    stagePct: number;
-    chunkCurrent: number | null;
-    chunkTotal: number | null;
-    activeSpeaker: string | null;
-    backendLabel: string;
-    lastCompletedScene: AudioAutopilotLastCompletedScene | null;
-    recentErrors: AudioAutopilotErrorEntry[];
-    errorSceneIds: string[];
+    /** Written scenes without audio that matches their text, and the words in them. */
+    scenesToRecord: number;
+    wordsToRecord: number;
 }
 
 export interface GenerateAndStoreSceneAudioOptions {
@@ -122,8 +77,7 @@ export interface UseAudioProductionParams {
     ttsQueueRef: MutableRefObject<SharedTtsQueueItem[]>;
     stopTtsPlaybackRef: MutableRefObject<() => void>;
     availableSceneAudioMapRef: MutableRefObject<Record<string, SceneAudioMeta>>;
-    audioAutopilotProgress: AudioAutopilotProgressState | null;
-    setAudioAutopilotProgress: Dispatch<SetStateAction<AudioAutopilotProgressState | null>>;
+    setAudioAutopilotProgress: Dispatch<SetStateAction<AudioRun | null>>;
 }
 
 export interface UseAudioProductionResult {
@@ -138,12 +92,6 @@ export interface UseAudioProductionResult {
         seqIdx: number,
         sceneIdx: number
     ) => string;
-    isStoredSceneAudioFresh: (
-        metaOrRecord: { textHash?: string; voiceSigHash?: string; updatedAt?: number } | null | undefined,
-        proseText: string,
-        storyObj?: AudioStoryRecord | null,
-        settingsObj?: AudioDramaSettings
-    ) => SceneAudioFreshnessResult;
     getSceneAudioStatus: (seqIdx: number, sceneIdx: number) => SceneAudioStatusInfo;
     storyAudioSummary: StoryAudioSummaryInfo;
     isExportingSceneAudio: boolean;

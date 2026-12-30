@@ -125,9 +125,8 @@ export function startAutopilotFromSetupExpr(title, concept) {
             el.dispatchEvent(new Event('change', { bubbles: true }));
             el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         };
-        const field = (prefix) => Array.from(document.querySelectorAll('input,textarea'))
-            .find((e) => (e.getAttribute('placeholder') || '').startsWith(prefix));
-        const title = field('Story Title');
+        const field = (name) => document.querySelector('main [aria-label="' + name + '"]');
+        const title = field('Title');
         const concept = field('Concept');
         if (!title || !concept) return { ok: false, reason: 'setup fields not found' };
         setVal(title, ${JSON.stringify(title)});
@@ -178,6 +177,9 @@ export async function runPipelineScenario({ cdp, exceptions, baseUrl, results, l
     };
 
     await cdp.send('Network.setBlockedURLs', { urls: PIPELINE_BLOCKED_URLS });
+    await waitForAppMount(cdp, baseUrl);
+    // Autopilot asks for a key before it starts. The mock answers every call, so any text will do.
+    await cdp.eval(`localStorage.setItem('gemini_api_key', 'golden-mock')`, false);
     await waitForAppMount(cdp, baseUrl);
     await sleep(600);
 

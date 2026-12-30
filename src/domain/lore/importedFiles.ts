@@ -30,7 +30,7 @@ export function removeImportedLoreFile(files: ReadonlyArray<ImportedLoreFile>, f
     return files.filter((item) => item.id !== fileId);
 }
 
-const plural = (count: number): string => (count === 1 ? '' : 's');
+const documents = (count: number): string => (count === 1 ? '1 document' : `${count} documents`);
 
 /** Toast for a Setup import batch: success, or which files could not be read. */
 export function describeLoreFileImport(
@@ -39,11 +39,11 @@ export function describeLoreFileImport(
 ): { message: string; variant: 'success' | 'error' } {
     if (failedNames.length) {
         return {
-            message: `Added ${loadedCount} file${plural(loadedCount)}. Could not load: ${failedNames.join(', ')}. Supported formats: .txt, .md, .docx, .pdf, .epub, .json, .csv.`,
+            message: `${loadedCount ? `${documents(loadedCount)} added. ` : ''}Not read: ${failedNames.join(', ')}. Text, Markdown, Word, PDF, EPUB, JSON and CSV files work.`,
             variant: 'error'
         };
     }
-    return { message: `${loadedCount} document${plural(loadedCount)} imported successfully!`, variant: 'success' };
+    return { message: `${documents(loadedCount)} added`, variant: 'success' };
 }
 
 /** File name without its extension, used as the document title of imported lore chunks. */

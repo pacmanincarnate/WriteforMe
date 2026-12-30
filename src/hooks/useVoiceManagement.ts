@@ -6,21 +6,21 @@
  * inline. Pure resolution helpers live in speakerAliasResolver.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     DEFAULT_AUDIO_DRAMA_SETTINGS,
-    DEFAULT_SERVICE_URLS,
     STORAGE_KEYS,
     TTS_PIPELINE_TIERS,
     migrateAudioDramaSettings,
     type AudioDramaSettings
 } from '@/config';
-import { fetchWithTimeout } from '@/services/http';
+import type { VoiceCastMember } from '@/domain/audio';
 import { audioStore, studioCacheStore, storyStore } from '@/services/storage';
-import { safeLocalStorageSet } from '@/utils';
+import { problemInWords, safeLocalStorageSet } from '@/utils';
 import { collectSpeakerAliases, getWindowStores } from './speakerAliasResolver';
 import { useVoiceAuditionState } from './voiceAuditionState';
-import { useVoiceCacheInvalidation } from './voiceCacheInvalidation';
+import { deleteStudioVoices, useVoiceCacheInvalidation } from './voiceCacheInvalidation';
+import { createResolveLiveTtsTier } from './ttsTierResolution';
 import { useVoiceProfileEditors } from './voiceProfileEditors';
 import { useVoiceTestAudition } from './voiceAuditionPlayer';
 import type {
@@ -143,24 +143,29 @@ export function useVoiceManagement(
         auditionAudioRef,
         auditionBlobUrlRef,
         auditionSessionIdRef,
+        stopMakingVoiceRef,
         voiceInvalidationPromiseRef,
         stopAuditionPlayback,
         stopAllAudioPlayback
     } = useVoiceAuditionState({ stopTtsPlaybackRef });
 
-    const { invalidateSpeakerVoiceCache, commitVoiceEditUpdate } = useVoiceCacheInvalidation({
+    const { commitVoiceEditUpdate } = useVoiceCacheInvalidation({
         story,
         storyRef,
         setStory,
+        showToastRef,
         ttsQueueRef,
         setTtsQueueAndRefRef,
         availableSceneAudioMapRef,
-        setAvailableSceneAudioMapRef,
         refreshAvailableSceneAudioRef,
         audioDramaSettingsRef,
         voiceInvalidationPromiseRef
     });
 
+    const resolveVoices = useMemo(
+        () => createResolveLiveTtsTier({ audioDramaSettingsRef, sessionTtsTierCapRef, ttsProbeCacheRef }),
+        []
+    );
     const { testAuditionCharacterVoice } = useVoiceTestAudition({
         story,
         storyRef,
@@ -171,6 +176,7 @@ export function useVoiceManagement(
         initTtsEngineRef,
         isAuditioningVoiceRef,
         auditionSessionIdRef,
+        stopMakingVoiceRef,
         voiceInvalidationPromiseRef,
         auditionAudioRef,
         auditionBlobUrlRef,
@@ -179,13 +185,12 @@ export function useVoiceManagement(
         showToastRef,
         getLlmKeysRef,
         audioDramaSettingsRef,
-        stopAllAudioPlayback,
-        invalidateSpeakerVoiceCache
+        resolveVoices,
+        stopAllAudioPlayback
     });
 
     const {
-        handleRerollCharacterSeed,
-        handleRerollNarratorSeed,
+        handleSetVoiceSeed,
         handleEditNarratorVoiceProfile,
         handleEditNarratorSeed,
         handleEditCharacterVoiceProfile,
@@ -201,23 +206,15 @@ export function useVoiceManagement(
         const rawStoryId = String(activeStory?.id || activeStory?.title || 'story');
         const cleanStoryId = rawStoryId.replace(/[^a-zA-Z0-9_-]/g, '_');
         void requestConfirm({
-            title: 'Reset All Voice & Audio Caches?',
+            title: 'Delete all voices and audio of this story?',
             message:
-                'This clears all calibrated Master Voice WAVs on the Audio Studio Bridge, cached voice metadata, Studio segment renders, and saved scene/sequence MP3s for the active story. Next audition or render will calibrate fresh voices.',
-            confirmLabel: 'Reset All Audio Caches',
+                'Every recorded scene goes, and so do the voices made for the cast. New voices are made with the next recording, and they can sound different.',
+            confirmLabel: 'Delete voices and audio',
             danger: true,
             onConfirm: async () => {
                 stopAllAudioPlayback();
                 try {
-                    const effCfg = audioDramaSettingsRef.current;
-                    let bridgeUrl = String(
-                        effCfg?.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
-                    )
-                        .trim()
-                        .replace(/\/+$/, '');
-                    if (bridgeUrl && !/^https?:\/\//i.test(bridgeUrl)) {
-                        bridgeUrl = `http://${bridgeUrl}`;
-                    }
+                    const cast = (activeStory?.cast || activeStory?.characters || []) as VoiceCastMember[];
                     const winStores = getWindowStores();
                     const activeStudioCache = winStores.studioCacheStore || studioCacheStore;
                     const activeAudioStore = winStores.audioStore || audioStore;
@@ -234,17 +231,13 @@ export function useVoiceManagement(
                         rawStoryId !== cleanStoryId && activeStudioCache?.clearRendersForStory
                             ? activeStudioCache.clearRendersForStory(cleanStoryId)
                             : Promise.resolve(),
-                        bridgeUrl
-                            ? fetchWithTimeout(
-                                  `${bridgeUrl}/voices/prune`,
-                                  {
-                                      method: 'POST',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({ deleteAll: true })
-                                  },
-                                  4000
-                              ).catch(() => null)
-                            : Promise.resolve(),
+                        deleteStudioVoices(
+                            audioDramaSettingsRef.current,
+                            cleanStoryId,
+                            ['Narrator', ...cast].flatMap(
+                                (speaker) => collectSpeakerAliases(speaker, activeStory).aliases
+                            )
+                        ).catch(() => null),
                         rawStoryId && activeAudioStore?.deleteStoryAudio
                             ? activeAudioStore.deleteStoryAudio(rawStoryId).catch(() => {})
                             : Promise.resolve()
@@ -264,16 +257,9 @@ export function useVoiceManagement(
                             storyStore.saveStory(bumped.id, bumped).catch(() => {});
                         }
                     }
-                    showToastRef.current(
-                        'Cleared all Master Voices, Studio renders, and saved scene audio for this story.',
-                        'success'
-                    );
+                    showToastRef.current('The voices and the audio of this story are deleted', 'success');
                 } catch (err) {
-                    const message = err instanceof Error ? err.message : String(err);
-                    showToastRef.current(
-                        `Failed clearing all voice/audio caches: ${message}`,
-                        'error'
-                    );
+                    showToastRef.current(`Not all of the audio could be deleted: ${problemInWords(err)}`, 'error');
                 }
             }
         });
@@ -300,13 +286,11 @@ export function useVoiceManagement(
         auditioningTarget,
         setAuditioningTarget,
         collectSpeakerAliases,
-        invalidateSpeakerVoiceCache,
         commitVoiceEditUpdate,
         stopAuditionPlayback,
         stopAllAudioPlayback,
         testAuditionCharacterVoice,
-        handleRerollCharacterSeed,
-        handleRerollNarratorSeed,
+        handleSetVoiceSeed,
         handleEditNarratorVoiceProfile,
         handleEditNarratorSeed,
         handleEditCharacterVoiceProfile,

@@ -1,10 +1,9 @@
 /**
  * @module pipeline/autopilotLimits
  * Reads the Autopilot limits the user set and the run's usage so far, and says whether the run
- * should pause. The token count comes from the usage meter. Money comes from the provider's own
- * account figures, read before the first step and again between steps, so it is what the
- * provider will really bill and not an estimate. Providers that report no such figure have no
- * money cap; the token cap covers them.
+ * should pause. Tokens and dollars come from the usage meter: a call costs what its provider
+ * charged, or its tokens at the list price. OpenRouter and nano-GPT also report what the account
+ * has spent, read before the first step and between steps; the higher of the two figures counts.
  */
 
 import {
@@ -56,12 +55,12 @@ async function readSpentSoFar(): Promise<number | null> {
 export async function autopilotCapPause(): Promise<string> {
     const options = getFeatureOptions();
     const meter = getUsageMeter();
-    let spent: number | null = null;
+    let spent = meter.usd;
     if (options.autopilotSpendCap > 0) {
         const soFar = await readSpentSoFar();
         if (soFar !== null) {
             if (meter.spendBaseline === null) setSpendBaseline(soFar);
-            else spent = Math.max(0, soFar - meter.spendBaseline);
+            else spent = Math.max(spent, soFar - meter.spendBaseline);
         }
     }
     return capPause(

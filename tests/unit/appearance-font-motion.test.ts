@@ -36,12 +36,12 @@ describe('interface font', () => {
 });
 
 describe('motion', () => {
-    it('keeps a known choice and falls back to Match System', () => {
+    it('keeps a known choice and falls back to Match system', () => {
         expect(cleanMotion('reduce')).toBe('reduce');
         expect(cleanMotion('wobble')).toBe('system');
     });
 
-    it('follows the computer on Match System', () => {
+    it('follows the computer on Match system', () => {
         applyMotionToDom('system');
         systemReduces(true);
         expect(prefersReducedMotion()).toBe(true);

@@ -107,6 +107,12 @@
             box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.72);
         }
 
+        /* An open menu is read over the page's text, so nothing shows through. */
+        .reader-tts-floating-bar[data-menu-open] { background: #FAF8F5; }
+        .reader-theme-sepia .reader-tts-floating-bar[data-menu-open] { background: #F5EEDB; }
+        .reader-theme-dark .reader-tts-floating-bar[data-menu-open] { background: #1C1C20; }
+        .reader-theme-oled .reader-tts-floating-bar[data-menu-open] { background: #0E0E10; }
+
         @media (prefers-reduced-transparency: reduce) {
             .reader-tts-floating-bar {
                 backdrop-filter: none !important;

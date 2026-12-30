@@ -1,29 +1,27 @@
 # Cast board and cast checks
 
-Two additions to the Cast page, in one panel above the character cards: **Cast Board & Checks**.
-Neither calls a model.
+The **Cast board** at the foot of the Cast page checks that the cast covers the story, and lays it
+out on four sides. Neither calls a model.
 
 ## Cast checks
 
-The Four-Corner Web is read in code, and anything that looks unfinished is listed with a reason
-and a fix. Nothing is blocked and nothing is changed; the list is advice.
+Every story here turns on a dilemma with four parts in it: the main character, the challenger, the
+comforter and the warning. Who has which is **Part in the dilemma** on the character's Profile. The
+four are read in code, and anything that looks unfinished is listed with a reason and a fix. Nothing is blocked and nothing is changed; the list is advice.
 
 | Check | Says |
 | --- | --- |
-| Missing corner | The web has no Main Character, Challenger, Comforter or Warning |
-| Two main characters | More than one character is set as the Main Character |
-| Empty corner fields | A corner has nothing for what its role asks (the Challenger's way of living, the Warning's wake-up call, and so on) |
-| No flaw or desire | A corner character still has the starting text, or nothing |
-| Same desire | Two corner characters want the same thing in the same words |
+| Missing part | No one is the main character, the challenger, the comforter or the warning |
+| Two main characters | More than one character is set as the main character |
+| Empty fields of a part | A character has nothing for what their part asks (the challenger's way of living, what the warning's life warns of, and so on) |
+| No flaw or desire | One of the four still has the starting text, or nothing |
+| Same desire | Two of the four want the same thing in the same words |
 | Same name | Two characters share a name |
 | Crowd | More than 12 characters |
 | Missing character | A relationship names someone who is not in the cast |
 
-Three notes always show when the corner is filled, as reminders of what makes it work: the
-Challenger should be tempting and still flawed, the Comforter safe and not sinister, the Warning
-someone the reader feels for.
-
-The count beside the panel title is the number of checks, not counting notes.
+The number of warnings stands beside the page's title. Pressing it opens the board and goes there.
+Without any there is no number.
 
 ## Cast board
 

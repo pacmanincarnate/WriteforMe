@@ -18,19 +18,20 @@ import {
     sanitizeScenePlotDelta,
     upsertSceneMemoryDelta
 } from '@/domain/continuity';
+import { sweepDuplicateEntitiesAtSequenceBoundary } from '@/domain/memory';
 import { formOf, parseActNumber } from '@/domain/story';
 import { storyStore } from '@/services/storage';
-import type { StoryMemory } from '@/types';
-import { countWords } from '@/utils';
+import type { StoryMemory, UnifiedStoryMemory } from '@/types';
 import {
     asArray,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { reportStepFailure } from './stepNotices';
 import { condenseDueCastEvents } from './castDigest';
+import { markRestorePoint } from './restorePoint';
 import {
     backfillDraftedSceneDeltas,
     compressCompletedAct,
@@ -122,6 +123,15 @@ export async function syncStorySoFarAfterScene(
             }
             workingStory = { ...workingStory, story_memory: memory };
         }
+        const unifiedMem = workingStory.memory as UnifiedStoryMemory | undefined;
+        if (unifiedMem && unifiedMem.version === 1) {
+            sweepDuplicateEntitiesAtSequenceBoundary(
+                unifiedMem,
+                workingStory.epistemic_graph as {
+                    propositions?: Record<string, { subject_id: string; object_id: string }>;
+                } | null
+            );
+        }
     }
 
     const pendingActs = findCompletedUnsummarizedActs(workingStory, memory);
@@ -146,11 +156,22 @@ export async function syncStorySoFarAfterScene(
             };
             workingStory = { ...workingStory, story_memory: memory };
         }
+        const unifiedMem = workingStory.memory as UnifiedStoryMemory | undefined;
+        if (unifiedMem && unifiedMem.version === 1) {
+            sweepDuplicateEntitiesAtSequenceBoundary(
+                unifiedMem,
+                workingStory.epistemic_graph as {
+                    propositions?: Record<string, { subject_id: string; object_id: string }>;
+                } | null
+            );
+        }
     }
 
     const renderedSoFar = renderStorySoFar(memory, workingStory);
     const committedStory = ctx.setStory((prev) => ({
         ...prev,
+        ...(workingStory.memory !== undefined ? { memory: workingStory.memory } : {}),
+        ...(workingStory.epistemic_graph !== undefined ? { epistemic_graph: workingStory.epistemic_graph } : {}),
         story_memory: memory,
         story_so_far: renderedSoFar
     }));
@@ -177,17 +198,19 @@ export async function rebuildStorySoFar(
     isAutopilot = false
 ): Promise<PipelineStory> {
     const baseStory = targetStory || ctx.getStory();
-    const beforeWords = countWords(asString(baseStory?.story_so_far));
 
     const proseMap = asRecord(baseStory?.prose);
     const hasDrafted = Object.values(proseMap).some((p) => Boolean(extractProseText(p)));
     if (!hasDrafted) {
-        ctx.showToast?.('Draft at least one scene before compressing Story So Far.', 'info');
+        ctx.showToast?.('There is no text to sum up yet', 'info');
         return baseStory;
     }
 
+    const isEdited = Boolean(ensureStoryMemory(baseStory.story_memory).manualBaseText);
+    if (isEdited) await markRestorePoint(ctx, 'Before summing up the story so far', baseStory);
+
     if (!isAutopilot) ctx.setLoading(true);
-    ctx.setLoadingStep('Rebuilding & compressing Story So Far memory...');
+    ctx.setLoadingStep('Summing up the story so far');
 
     try {
         const existingMem = ensureStoryMemory(baseStory.story_memory);
@@ -256,7 +279,6 @@ export async function rebuildStorySoFar(
         }
 
         const nextSoFar = renderStorySoFar(memory, workingStory);
-        const afterWords = countWords(nextSoFar);
 
         const committed = ctx.setStory((prev) => ({
             ...prev,
@@ -274,17 +296,15 @@ export async function rebuildStorySoFar(
         }
 
         ctx.showToast(
-            beforeWords > afterWords && beforeWords > 0
-                ? `Compressed Story So Far from ${beforeWords.toLocaleString()} to ${afterWords.toLocaleString()} words!`
-                : `Rebuilt Story So Far (${afterWords.toLocaleString()} words).`,
+            isEdited
+                ? 'Story so far summed up. Your edited version is in History'
+                : 'Story so far summed up',
             'success'
         );
 
         return committed;
     } catch (err) {
-        const msg = extractErrorMessage(err);
-        console.error('[rebuildStorySoFar] Compression failed:', err);
-        ctx.showToast(`Failed compressing Story So Far: ${msg}`, 'error');
+        reportStepFailure(ctx, 'Story so far not summed up', err);
         return baseStory;
     } finally {
         if (!isAutopilot) {

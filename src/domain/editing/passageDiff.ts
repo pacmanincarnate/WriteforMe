@@ -118,6 +118,36 @@ export function passageDiff(original: string, rewrite: string): PassageDiffPart[
 }
 
 /**
+ * Only what changed, for a text so long that the rest of it would hide the changes: a redline for
+ * each run of lines that is not the same. Empty when nothing but spaces and line breaks changed,
+ * and `null` when almost nothing of the original is left.
+ */
+export function changedLines(original: string, rewrite: string): PassageDiffPart[][] | null {
+    const ops = steps(original.split('\n'), rewrite.split('\n'));
+    if (!ops) return null;
+    const runs: { cut: string[]; added: string[] }[] = [{ cut: [], added: [] }];
+    for (const { kind, token } of ops) {
+        if (kind === 'same') runs.push({ cut: [], added: [] });
+        else runs[runs.length - 1][kind].push(token);
+    }
+    const isAnyLineKept = ops.some((op) => op.kind === 'same' && op.token.trim());
+    const found: PassageDiffPart[][] = [];
+    for (const run of runs) {
+        const cut = run.cut.join('\n').trim();
+        const added = run.added.join('\n').trim();
+        if (cut === added) continue;
+        const parts = cut && added ? passageDiff(cut, added) : null;
+        if (!parts && !isAnyLineKept) return null;
+        const whole: PassageDiffPart[] = [
+            { kind: 'cut', text: cut },
+            { kind: 'added', text: added }
+        ];
+        found.push(parts ?? whole.filter(({ text }) => text));
+    }
+    return found;
+}
+
+/**
  * Where the change shows in the rewrite, as offsets into it: what to mark in the scene once the
  * rewrite is in place. New words are marked; where words were only taken out, the word on each
  * side of the gap is. With no readable redline the whole rewrite is the change.

@@ -273,7 +273,7 @@ export async function checkForWebUpdate(
                 ? {
                       status: 'error',
                       update: null,
-                      error: 'Could not reach GitHub to check for updates.'
+                      error: 'The check for updates did not work: GitHub did not answer'
                   }
                 : { status: 'up-to-date', update: null };
         }
@@ -339,7 +339,7 @@ export async function checkForWebUpdate(
             return {
                 status: 'offline',
                 update: null,
-                error: 'You appear to be offline. Connect to the internet to check for updates.'
+                error: 'You are offline'
             };
         }
         return { status: 'up-to-date', update: null };

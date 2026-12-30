@@ -180,7 +180,7 @@ export async function synthesizeAudioDramaChunkRaw({
         return synthesizeViaKokoroBackend({
             chunk,
             kokoroWorkerRef,
-            voiceDescription,
+            story,
             speakerLabel,
             spokenTextOnly,
             spokenWordCount,

@@ -4,14 +4,50 @@
  * terms, then rewrites prose so each term links to its first mention's Appendix anchor.
  */
 
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
+import type { UnifiedStoryMemory } from '@/types';
 import { slugify } from '@/utils';
-import type { ExportLedgerFact } from './audioDramaTxtExport';
+import type { ExportLedgerFact, StoryExportInput } from './audioDramaTxtExport';
 import type {
     EpubCastEntity,
     FirstUseCitation,
     LinkableItem,
     SearchTermEntry
 } from './epubExportTypes';
+
+/** Who and what the appendix describes: the cast, and the lore and state that still hold. */
+export function appendixSubjects(story: StoryExportInput): {
+    castList: EpubCastEntity[];
+    ledgerList: ExportLedgerFact[];
+} {
+    const castList = Array.isArray(story.cast) ? (story.cast as EpubCastEntity[]) : [];
+    const stored = (story as { memory?: UnifiedStoryMemory }).memory;
+    const memory: UnifiedStoryMemory =
+        stored?.version === 1
+            ? stored
+            : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+    const ledgerList = [
+        ...memory.canon_entries
+            .filter((entry) => entry.status === 'active')
+            .map((entry) => ({
+                id: entry.id,
+                key: entry.topic || entry.category,
+                value: entry.statement,
+                category: `Lore (${entry.category})`,
+                status: 'active'
+            })),
+        ...memory.pinned_flags
+            .filter((flag) => flag.resolved_at_coord === null)
+            .map((flag) => ({
+                id: flag.id,
+                key: memory.entities[flag.entity_id]?.canonical_name || flag.entity_id,
+                value: flag.statement,
+                category: 'State',
+                status: 'active'
+            }))
+    ];
+    return { castList, ledgerList };
+}
 
 export function buildLinkableIndex(
     castList: EpubCastEntity[],

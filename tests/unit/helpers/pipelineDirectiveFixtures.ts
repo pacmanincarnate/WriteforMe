@@ -12,7 +12,6 @@ interface DirectiveTestHarness {
     getStorySnapshot: () => PipelineStory;
     getDirectivePlanSnapshot: () => DirectivePlan | null;
     getUndoSnapshot: () => PipelineStory | null;
-    getLogs: () => Array<{ id: number; text: string; status: string }>;
     toasts: Array<{ message: string; variant?: string }>;
     getConfirmCalled: () => boolean;
     getAutopilotFlag: () => boolean;
@@ -33,7 +32,6 @@ function makeDirectiveTestContext(
     let directiveUndoSnapshot: PipelineStory | null = null;
     let isPlanningDirective = false;
     let isExecutingDirective = false;
-    let directiveExecutionLogs: Array<{ id: number; text: string; status: string }> = [];
     let ragStatus = 'idle';
     let isRebuildingRag = false;
     let ragRev = 0;
@@ -108,7 +106,6 @@ function makeDirectiveTestContext(
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -116,7 +113,6 @@ function makeDirectiveTestContext(
             return ragRev;
         },
         getLoreImportVersion: () => 1,
-        retrieveContext: vi.fn(async () => []),
         callAI: callAiImpl,
         getDirectiveInput: () => options.directiveInput ?? 'Tighten tension in Scene 1.1.',
         getDirectivePlan: () => directivePlan,
@@ -132,15 +128,9 @@ function makeDirectiveTestContext(
         setIsPlanningDirective: (p) => {
             isPlanningDirective = p;
         },
-        setDirectivePlanPhase: vi.fn(),
         getIsExecutingDirective: () => isExecutingDirective,
         setIsExecutingDirective: (e) => {
             isExecutingDirective = e;
-        },
-        setDirectiveProgress: vi.fn(),
-        setDirectiveExecutionLogs: (updater) => {
-            directiveExecutionLogs =
-                typeof updater === 'function' ? updater(directiveExecutionLogs) : updater;
         },
         setDirectiveUndoSnapshot: (snap) => {
             directiveUndoSnapshot = snap;
@@ -148,14 +138,11 @@ function makeDirectiveTestContext(
         setDirectiveRefinement: vi.fn(),
         setExpandedDirectiveActions: vi.fn(),
         getProtectWrittenProse: () => false,
-        getCascadeSceneChanges: () => false,
-        getVerifyDirectiveEdits: () => true,
+        getCascadeSceneChanges: () => true,
         getEditorialScopeSceneId: () => 'ALL',
         getEditorialUseDeepLLM: () => false,
         getEnableEditorialHarnessAutopilot: () => options.editorialHarnessAutopilot ?? false,
         setIsRunningEditorialHarness: vi.fn(),
-        setEditorialHarnessPhase: vi.fn(),
-        setEditorialHarnessProgress: vi.fn(),
         getContinuousAutopilot: () => continuousAutopilot,
         setContinuousAutopilot: (r) => {
             continuousAutopilot = r;
@@ -172,8 +159,7 @@ function makeDirectiveTestContext(
         },
         getSetupDraft: () => ({ inputConcept: String(storyState.concept || '') }),
         getAllNarrativeModes: () => ({}),
-        logPipelineDelay: vi.fn(),
-        isAutopilotProtectedView: () => false
+        logPipelineDelay: vi.fn()
     };
 
     return {
@@ -181,7 +167,6 @@ function makeDirectiveTestContext(
         getStorySnapshot: () => storyState,
         getDirectivePlanSnapshot: () => directivePlan,
         getUndoSnapshot: () => directiveUndoSnapshot,
-        getLogs: () => directiveExecutionLogs,
         toasts,
         getConfirmCalled: () => confirmCalled,
         getAutopilotFlag: () => continuousAutopilot

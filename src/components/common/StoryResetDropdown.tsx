@@ -1,6 +1,7 @@
 /**
  * @module components/common/StoryResetDropdown
- * Viewport-aware dropdown menu for rolling back story stages (tts, prose, scenes, sequences, acts).
+ * The "Reset story" menu: what can be planned again, then what can be deleted, with how much there
+ * is of it. What goes with each part is said in the question that follows (`STORY_RESET_STAGES`).
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -10,11 +11,12 @@ import {
     Film,
     Layers,
     List,
+    RefreshCw,
     RotateCcw,
     VolumeX,
     type LucideIcon
 } from '@/components/icons';
-import type { StoryResetStageKey } from '@/domain/lifecycle';
+import { STORY_RESET_STAGES, type StoryResetStageKey } from '@/domain/lifecycle';
 
 export interface StoryResetDropdownProps {
     story?: {
@@ -30,16 +32,18 @@ export interface StoryResetDropdownProps {
     align?: 'left' | 'right';
     fullWidth?: boolean;
     dropUp?: boolean;
+    /** Parts that can be made again in one go; they stand above the parts to delete. */
+    remakes?: Array<{ label: string; onSelect: () => void }>;
 }
 
 interface ResetOption {
     stage: StoryResetStageKey;
-    label: string;
-    description: string;
-    badge: string;
+    count: number;
     icon: LucideIcon;
-    isFullReset?: boolean;
 }
+
+const ROW =
+    'w-full text-left px-3 rounded-xl min-h-11 flex items-center gap-2.5 text-xs font-bold text-ink-900 transition-colors';
 
 export function StoryResetDropdown({
     story,
@@ -49,7 +53,8 @@ export function StoryResetDropdown({
     compact = false,
     align = 'right',
     fullWidth = false,
-    dropUp = false
+    dropUp = false,
+    remakes = []
 }: StoryResetDropdownProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [menuHorizontalStyle, setMenuHorizontalStyle] = useState<{
@@ -144,44 +149,11 @@ export function StoryResetDropdown({
             : 0;
 
     const resetOptions: ResetOption[] = [
-        {
-            stage: 'tts',
-            label: 'Delete All Scene TTS',
-            description:
-                'Keep all prose, scenes, sequences & acts; remove all generated and stored scene TTS audio.',
-            badge: `${ttsAudioCount} audio`,
-            icon: VolumeX
-        },
-        {
-            stage: 'prose',
-            label: 'Delete All Prose',
-            description: 'Keep planned scenes, sequences & acts; remove prose & writing-time data.',
-            badge: `${proseCount} written`,
-            icon: Feather
-        },
-        {
-            stage: 'scenes',
-            label: 'Delete All Scenes',
-            description: 'Keep sequences & acts; remove all scenes, beats, prose & writing data.',
-            badge: `${sceneCount} scenes`,
-            icon: Film
-        },
-        {
-            stage: 'sequences',
-            label: 'Delete All Sequences',
-            description: 'Keep acts & initial arc; remove sequences, scenes & prose.',
-            badge: `${seqCount} seqs`,
-            icon: List
-        },
-        {
-            stage: 'acts',
-            label: 'Delete All Acts (Full Structure Reset)',
-            description:
-                'Roll back to pre-act structure; keep concept, initial cast, story arc & uploaded docs.',
-            badge: `${actCount} acts`,
-            icon: Layers,
-            isFullReset: true
-        }
+        { stage: 'tts', count: ttsAudioCount, icon: VolumeX },
+        { stage: 'prose', count: proseCount, icon: Feather },
+        { stage: 'scenes', count: sceneCount, icon: Film },
+        { stage: 'sequences', count: seqCount, icon: List },
+        { stage: 'acts', count: actCount, icon: Layers }
     ];
 
     const handleSelect = (stage: StoryResetStageKey) => {
@@ -202,12 +174,11 @@ export function StoryResetDropdown({
                 data-testid="story-reset-dropdown-trigger"
                 className={`${fullWidth ? 'w-full justify-between' : 'justify-center'} ${
                     compact ? 'px-3 py-2 text-xs' : 'px-3.5 py-2.5 text-xs'
-                } min-h-[2.375rem] rounded-xl font-bold bg-surface hover:bg-blush-tint border border-edge-strong hover:border-blush-edge text-ink-700 hover:text-blush-800 shadow-2xs transition-all active:scale-95 flex items-center gap-2 disabled:opacity-50 cursor-pointer`}
-                title="Roll back the story to an earlier pipeline stage"
+                } min-h-11 md:min-h-[2.375rem] rounded-xl font-bold bg-surface hover:bg-blush-tint border border-edge-strong hover:border-blush-edge text-ink-700 hover:text-blush-800 shadow-2xs transition-all active:scale-95 flex items-center gap-2 disabled:opacity-50 cursor-pointer`}
             >
                 <span className="flex items-center gap-1.5">
                     <RotateCcw size={13} className="text-blush-600 shrink-0" />
-                    <span>{compact ? 'Reset Story' : 'Reset Story Stage'}</span>
+                    <span>Reset story</span>
                 </span>
                 <ChevronDown
                     size={13}
@@ -221,64 +192,45 @@ export function StoryResetDropdown({
                 <div
                     ref={menuRef}
                     role="menu"
-                    aria-label="Reset story rollback options"
+                    aria-label="Reset story"
                     data-testid="story-reset-dropdown-menu"
                     style={menuHorizontalStyle || undefined}
                     className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} ${
                         effectiveDropUp ? 'bottom-full mb-2' : 'top-full mt-2'
                     } w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto z-50 rounded-2xl border border-edge-strong bg-surface shadow-2xl p-2 space-y-1 animate-fade-in`}
                 >
-                    <div className="px-2.5 py-1.5 border-b border-edge-soft flex items-center justify-between">
-                        <span className="text-[0.6875rem] font-bold uppercase tracking-wider font-mono text-ink-500">
-                            Rollback Stage
-                        </span>
-                        <span className="text-[0.625rem] font-mono text-emerald-700 dark:text-emerald-400">
-                            Keeps uploaded docs &amp; concept
-                        </span>
-                    </div>
-                    {resetOptions.map((opt) => {
-                        const IconComp = opt.icon;
-                        return (
-                            <button
-                                key={opt.stage}
-                                type="button"
-                                role="menuitem"
-                                data-testid={`reset-stage-${opt.stage}`}
-                                onClick={() => handleSelect(opt.stage)}
-                                className={`w-full text-left px-3 py-2.5 rounded-xl min-h-[2.75rem] flex items-start gap-2.5 transition-colors cursor-pointer ${
-                                    opt.isFullReset
-                                        ? 'hover:bg-blush-tint/80 border-t border-edge-soft/60 mt-1 pt-2.5'
-                                        : 'hover:bg-wash'
-                                }`}
-                            >
-                                <IconComp
-                                    size={15}
-                                    className={`${
-                                        opt.isFullReset ? 'text-crimson-600' : 'text-gold-ink'
-                                    } mt-0.5 shrink-0`}
-                                />
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span
-                                            className={`text-xs font-bold ${
-                                                opt.isFullReset
-                                                    ? 'text-blush-900 dark:text-rose-300'
-                                                    : 'text-ink-900'
-                                            }`}
-                                        >
-                                            {opt.label}
-                                        </span>
-                                        <span className="text-[0.625rem] font-mono px-1.5 py-0.5 rounded-full bg-inset border border-edge-soft text-ink-500 shrink-0">
-                                            {opt.badge}
-                                        </span>
-                                    </div>
-                                    <p className="text-[0.6875rem] text-ink-500 leading-snug mt-0.5">
-                                        {opt.description}
-                                    </p>
-                                </div>
-                            </button>
-                        );
-                    })}
+                    {remakes.map(({ label, onSelect }) => (
+                        <button
+                            key={label}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setIsOpen(false);
+                                onSelect();
+                            }}
+                            className={`${ROW} cursor-pointer hover:bg-wash`}
+                        >
+                            <RefreshCw size={15} className="text-gold-ink shrink-0" />
+                            {label}
+                        </button>
+                    ))}
+                    {resetOptions.map(({ stage, count, icon: Icon }, idx) => (
+                        <button
+                            key={stage}
+                            type="button"
+                            role="menuitem"
+                            data-testid={`reset-stage-${stage}`}
+                            disabled={count === 0}
+                            onClick={() => handleSelect(stage)}
+                            className={`${ROW} enabled:cursor-pointer enabled:hover:bg-blush-tint disabled:text-ink-500 disabled:font-medium ${
+                                idx === 0 && remakes.length > 0 ? 'border-t border-edge-soft rounded-t-none' : ''
+                            }`}
+                        >
+                            <Icon size={15} className="text-blush-600 shrink-0" />
+                            <span className="flex-1">Delete the {STORY_RESET_STAGES[stage].what}</span>
+                            <span className="font-medium tabular-nums text-ink-500">{count}</span>
+                        </button>
+                    ))}
                 </div>
             )}
         </div>

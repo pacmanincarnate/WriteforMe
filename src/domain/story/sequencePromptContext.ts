@@ -14,7 +14,7 @@ import { stripXmlTags } from '@/utils';
 import { formatMacroContentLimitsXml } from './actPromptContext';
 import { formatAudioDramaPlanningBlock } from './audioDramaPlanning';
 import { sequencePlannerBookendsBlock } from './bookends';
-import { LENGTH_CONTROL, scaledSceneFloor } from './bookLengthSpecs';
+import { LENGTH_CONTROL, sequenceSceneFloor, storyTargetWords } from './bookLengthSpecs';
 import {
     buildCharacterArcsBlock,
     buildRelationshipFrictionBlock,
@@ -109,7 +109,9 @@ function runwayLabel(idealScenes: number, weight: number, evenWeight: number): s
     const ratio = weight / Math.max(0.01, evenWeight);
     const sceneRange =
         idealScenes <= 2
-            ? 'roughly 2 scenes'
+            ? idealScenes === 1
+                ? 'a single scene'
+                : 'roughly 2 scenes'
             : `roughly ${Math.max(2, idealScenes - 1)}–${idealScenes + 1} scenes`;
     if (ratio >= 1.2) {
         return `Expansive centerpiece stretch (${sceneRange}) — ample runway to braid subplots, deepen friction, and let turns land`;
@@ -132,16 +134,12 @@ export function formatSequenceStoryScale(
     form: StoryForm,
     batch?: SequenceBatch | null
 ): string {
-    const wordTarget = Math.max(
-        10000,
-        Number(story.target_word_count) || LENGTH_CONTROL.DEFAULT_TARGET_WORDS
-    );
+    const wordTarget = storyTargetWords(story);
     const bookKey = str(story.book_type) || 'popular';
     const bookSpec = LENGTH_CONTROL.BOOK_TYPES[bookKey] || LENGTH_CONTROL.BOOK_TYPES.popular;
     const weights = formSequenceWeights(form);
     const total = formSequenceCount(form);
     const evenWeight = 1 / Math.max(1, total);
-    const floor = scaledSceneFloor(bookSpec.sceneFloor || 3, form);
 
     const from = batch?.from ?? 1;
     const to = batch?.to ?? total;
@@ -150,9 +148,10 @@ export function formatSequenceStoryScale(
         .filter((seq) => seq.number >= from && seq.number <= to)
         .map((seq) => {
             const w = weights[seq.number - 1] ?? evenWeight;
+            const budgetWords = wordTarget * w;
             const ideal = Math.max(
-                floor,
-                Math.round((wordTarget * w) / LENGTH_CONTROL.NOMINAL_SCENE_WORDS)
+                sequenceSceneFloor({ form, sequenceNumber: seq.number, bookType: bookKey, budgetWords }),
+                Math.round(budgetWords / LENGTH_CONTROL.NOMINAL_SCENE_WORDS)
             );
             return `- Sequence ${seq.number} (${seq.title}): ${runwayLabel(ideal, w, evenWeight)}.`;
         })
@@ -270,7 +269,11 @@ ${formatSequenceStoryScale(story, form, batch)}
             ? loreBlocksArg
             : formatLoreForPrompt(str(story.world_primer) || null, relevantLore);
     const seriesBlock = formatSeriesPlanningBlock(story as Partial<Story>, 'sequence').trim();
-    const bookendsBlock = sequencePlannerBookendsBlock(story).trim();
+    const bookendsBlock = sequencePlannerBookendsBlock(story, {
+        batchTo: batch.to,
+        futureSecrets,
+        castNames
+    }).trim();
     const lockedBlock = formatLockedSequencesXml(lockedSequences);
     const formXml = formatStoryFormXml(form);
 

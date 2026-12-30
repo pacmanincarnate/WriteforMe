@@ -36,7 +36,7 @@ export interface EditorialHarnessSummary {
     totalTransactions: number;
     committedTransactions: number;
     rolledBackTransactions: number;
-    /** Edits skipped because their target text changed before they ran. */
+    /** Edits skipped because their target text changed or a "Never change" rule covers them. */
     skippedTransactions: number;
 }
 
@@ -82,9 +82,6 @@ export interface EditorialHarnessState extends Record<string, unknown> {
         dismissedCount?: number;
     } | null;
     editPlan: CompiledThreeWaveEditPlan | null;
-    preRunProseSnapshot: Record<string, unknown>;
-    /** Scenes with harness edits that "Revert all" still has to undo. */
-    touchedProseKeys: string[];
     summary: EditorialHarnessSummary;
     logs: Array<{
         id: string;
@@ -103,7 +100,9 @@ export type HarnessTransactionStatus =
     | 'ROLLED_BACK'
     | 'NO_OP_CLEAN'
     | 'SKIPPED_STALE'
-    | 'SKIPPED_CONFLICT';
+    | 'SKIPPED_CONFLICT'
+    /** One of the author's "Never change" rules covers it. */
+    | 'SKIPPED_RULE';
 
 export interface HarnessTransactionOutcome {
     status: HarnessTransactionStatus;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBoardScene, moveBoardScene, sceneInLane } from '@/domain/story';
+import { addBoardScene, moveBoardScene, SCENE_MOVED_REASON, sceneInLane } from '@/domain/story';
 
 const story = () => ({
     sequences: [{ number: 1 }, { number: 2 }],
@@ -85,7 +85,11 @@ describe('moveBoardScene', () => {
         expect(result.story.scenes['1'][1].number).toBe('2.2');
         expect(result.story.prose).toEqual({
             '0-0': { final: 'The tide.' },
-            '1-1': { final: 'It rained.' }
+            // Its text was written for another place, so the Writer offers to patch it.
+            '1-1': {
+                final: 'It rained.',
+                stale: { reason: SCENE_MOVED_REASON, changedFields: [], at: expect.any(Number), moved_from: expect.any(String) }
+            }
         });
         expect(result.story.beats).toEqual({
             '0-0': [{ text: 'tide beat' }],

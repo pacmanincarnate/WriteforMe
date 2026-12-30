@@ -14,12 +14,16 @@ export interface EpubExportDependencies {
         Partial<Pick<AudioStore, 'getAllStorySequenceAudioRecords'>>;
     increment?: boolean;
     date?: Date;
+    /** Adds the cast and lore after the last chapter, and links the first mention of each to it. */
+    appendix?: boolean;
 }
 
 export interface EpubExportResult {
     blob: Blob;
     filename: string;
     audioCount: number;
+    /** How many of those have another text or other voices by now. */
+    oldAudioCount: number;
 }
 
 /** Mutable archive state (zip folders, manifest/spine/TOC accumulators) shared across builders. */
@@ -32,13 +36,17 @@ export interface EpubBuildContext {
     manifestItems: string[];
     spineItems: string[];
     tocPoints: string[];
-    navItems: Array<{ href: string; heading: string; level: number }>;
+    /** Pages in `Text/`, by file name, in reading order. */
+    navItems: Array<{ file: string; heading: string; level: number }>;
     playOrder: number;
 }
 export interface EpubAudioManifestItem {
     href: string;
     durationSec: number;
     textHash: string;
+    /** The voices, and when it was recorded: by these an import knows whether it is out of date. */
+    voiceSigHash: string;
+    updatedAt: number;
     cueCount: number;
     cueTimeline: unknown[] | null;
 }

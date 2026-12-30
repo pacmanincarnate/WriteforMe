@@ -186,7 +186,7 @@ describe('Story Domain: logFormatter', () => {
             'error'
         );
         expect(exported).toContain('Salt Clock');
-        expect(exported).toContain('Failures/Errors: 1');
+        expect(exported).toContain('1, 1 failed');
     });
 });
 

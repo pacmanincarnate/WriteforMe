@@ -21,7 +21,7 @@ import type {
 export async function runScale0EpistemicAction(
     params: DirectiveActionParams
 ): Promise<DirectiveActionHandlerResult> {
-    const { ctx, action, actionNum, totalActions, details, logMessage } = params;
+    const { ctx, action, details } = params;
     const story: PipelineStory = params.currentStory;
     let resultMessage: string;
 
@@ -58,10 +58,6 @@ export async function runScale0EpistemicAction(
         };
         resultMessage = `Added proposition "${newProp.id}": "${newProp.claim_text}".`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'MODIFY_EPISTEMIC_BELIEF') {
         const graph: EpistemicGraph = ensureEpistemicGraph(
             story as unknown as ContinuityStoryState
@@ -71,7 +67,7 @@ export async function runScale0EpistemicAction(
         const targetProp = resolvePropositionMatch(lookupKey, graph);
         if (!targetProp) {
             throw new Error(
-                `Proposition matching "${lookupKey}" not found in epistemic graph.`
+                `The story has no claim like "${lookupKey}" yet`
             );
         }
         const holderId = resolveEntityId(
@@ -124,10 +120,6 @@ export async function runScale0EpistemicAction(
 
         resultMessage = `Updated ${holderId} belief on "${targetProp.id}" to ${stance} (${Math.round(conf * 100)}%).`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else {
         return { handled: false, story };
     }

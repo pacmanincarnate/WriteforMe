@@ -49,16 +49,6 @@ function formatPublishedDate(iso: string | null): string | null {
     });
 }
 
-function environmentLabel(info: UpdateInfo): string {
-    if (info.environment === 'desktop') {
-        if (info.installMode === 'portable') return 'Desktop Portable';
-        if (info.installMode === 'nsis') return 'Desktop Installer';
-        return 'Desktop App';
-    }
-    if (info.environment === 'singlefile') return 'Portable HTML';
-    return 'Web App';
-}
-
 export function UpdateModal({
     isOpen,
     updateInfo,
@@ -105,14 +95,14 @@ export function UpdateModal({
     const primaryLabel = (() => {
         if (updateInfo.environment === 'desktop') {
             if (isDownloading) return 'Downloading…';
-            if (isVerifying) return 'Verifying Checksum…';
-            if (isInstalling) return 'Launching Updater…';
-            return 'Download & Update';
+            if (isVerifying) return 'Checking the file…';
+            if (isInstalling) return 'Installing…';
+            return 'Update';
         }
         if (updateInfo.environment === 'singlefile') {
-            return 'Download Latest Portable';
+            return 'Download';
         }
-        return isApplying ? 'Reloading…' : 'Hard Reload & Update';
+        return isApplying ? 'Reloading…' : 'Reload and update';
     })();
 
     return (
@@ -122,7 +112,7 @@ export function UpdateModal({
             aria-modal="true"
             aria-labelledby="update-modal-title"
         >
-            <div className="glass-modal w-full max-w-lg rounded-2xl p-6 shadow-2xl border border-edge/60 bg-surface/98 flex flex-col space-y-4 max-h-[88vh]">
+            <div className="glass-modal w-full max-w-lg rounded-2xl p-6 shadow-2xl border border-edge bg-surface flex flex-col space-y-4 max-h-[88vh]">
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
@@ -139,13 +129,10 @@ export function UpdateModal({
                                     id="update-modal-title"
                                     className="text-lg font-serif font-bold text-ink-900 tracking-tight"
                                 >
-                                    Update Available
+                                    Update available
                                 </h3>
-                                <span className="text-[0.625rem] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-mist-100 text-ink-600 border border-edge">
-                                    {environmentLabel(updateInfo)}
-                                </span>
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
                                 <span className="px-2 py-0.5 rounded-md bg-inset text-ink-500 border border-edge">
                                     v{updateInfo.currentVersion}
                                     {updateInfo.isSameVersionHotfix && updateInfo.currentBuildId
@@ -160,7 +147,7 @@ export function UpdateModal({
                                         : ''}
                                 </span>
                                 {publishedDate && (
-                                    <span className="text-ink-400 text-[0.6875rem] font-sans ml-1">
+                                    <span className="text-ink-400 text-xs font-sans ml-1">
                                         · {publishedDate}
                                     </span>
                                 )}
@@ -180,12 +167,10 @@ export function UpdateModal({
 
                 {/* Generation / Autopilot Caution */}
                 {isBusyGenerating && (
-                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+                    <div className="rounded-xl bg-ember-tint border border-ember-edge px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-ember-800">
                         <AlertTriangle size={15} className="text-amber-500 shrink-0 mt-0.5" />
                         <span>
-                            Active generation or Autopilot is running. Updating now will reload or restart
-                            EllipsisProse — saved scenes remain safe, or choose <strong>Later</strong> until it
-                            finishes.
+                            Something is being written. Updating stops it; what is already written stays.
                         </span>
                     </div>
                 )}
@@ -193,8 +178,8 @@ export function UpdateModal({
                 {/* Changelog Section */}
                 <div className="flex flex-col min-h-0 flex-1 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-wider text-ink-500">
-                            What&apos;s Changed
+                        <span className="text-xs font-bold text-ink-500">
+                            What&apos;s changed
                         </span>
                         <button
                             type="button"
@@ -214,8 +199,7 @@ export function UpdateModal({
                             />
                         ) : (
                             <p className="text-xs text-ink-500 italic">
-                                Release notes could not be loaded offline or were not provided for this build.
-                                Click &ldquo;View on GitHub&rdquo; to inspect the full commit history.
+                                No notes came with this version.
                             </p>
                         )}
                     </div>
@@ -223,16 +207,16 @@ export function UpdateModal({
 
                 {/* Desktop Download / Install Progress */}
                 {(isDownloading || isVerifying || isInstalling) && progress && (
-                    <div className="rounded-xl border border-gold-edge bg-gold-tint/50 p-3 space-y-2">
+                    <div className="rounded-xl border border-gold-edge p-3 space-y-2">
                         <div className="flex items-center justify-between text-xs">
                             <span className="font-semibold text-ink-800 truncate pr-2">
                                 {isVerifying
-                                    ? 'Verifying SHA-256 checksum…'
+                                    ? 'Checking the file…'
                                     : isInstalling
-                                      ? 'Closing app & launching updater…'
+                                      ? 'Installing. The app closes and opens again'
                                       : `Downloading ${progress.file || updateInfo.assetName || 'update'}…`}
                             </span>
-                            <span className="font-mono text-gold-ink font-bold shrink-0">
+                            <span className="tabular-nums text-gold-ink font-bold shrink-0">
                                 {progress.total
                                     ? `${formatBytesMb(progress.received)} / ${formatBytesMb(progress.total)}${
                                           progress.percent !== null ? ` (${progress.percent}%)` : ''
@@ -260,10 +244,9 @@ export function UpdateModal({
                     <div className="rounded-xl border border-sage-edge bg-sage-tint px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-sage-800">
                         <CheckCircle2 size={15} className="text-sage-600 shrink-0 mt-0.5" />
                         <div className="min-w-0">
-                            <div className="font-semibold">Update downloaded and verified</div>
-                            <div className="text-[0.6875rem] opacity-90 break-all mt-0.5">
-                                Saved to <code>{desktopState.filePath}</code>. Run the downloaded file to
-                                finish updating.
+                            <div className="font-semibold">Downloaded</div>
+                            <div className="text-xs opacity-90 break-all mt-0.5">
+                                Open <code>{desktopState.filePath}</code> to finish.
                             </div>
                         </div>
                     </div>
@@ -273,7 +256,7 @@ export function UpdateModal({
                 {displayError && (
                     <div className="rounded-xl border border-blush-edge bg-blush-tint px-3.5 py-2.5 flex items-start justify-between gap-2 text-xs text-blush-900">
                         <div className="flex items-start gap-2 min-w-0">
-                            <AlertTriangle size={15} className="text-crimson-600 shrink-0 mt-0.5" />
+                            <AlertTriangle size={15} className="text-blush-600 shrink-0 mt-0.5" />
                             <span className="break-words">{displayError}</span>
                         </div>
                         <button
@@ -287,20 +270,19 @@ export function UpdateModal({
                 )}
 
                 {/* Data Preservation Notice */}
-                <p className="text-[0.6875rem] text-ink-500 leading-snug">
-                    Your stories, settings, library, and local backends are preserved automatically during
-                    updates.
+                <p className="text-xs text-ink-500 leading-snug">
+                    Your stories and settings stay as they are.
                 </p>
 
                 {/* Footer Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-edge-subtle/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-edge">
                     <button
                         type="button"
                         onClick={onSkip}
                         disabled={isBusy}
-                        className="px-2.5 py-2 rounded-xl text-xs font-medium text-ink-500 hover:text-ink-800 hover:bg-wash transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        className="px-2.5 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-medium text-ink-500 hover:text-ink-800 hover:bg-wash transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
-                        Skip This Version
+                        Skip this version
                     </button>
 
                     <div className="flex items-center gap-2 ml-auto">
@@ -308,16 +290,16 @@ export function UpdateModal({
                             <button
                                 type="button"
                                 onClick={onCancelDownload}
-                                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-700 hover:text-ink-900 hover:bg-wash border border-edge-strong transition-colors cursor-pointer"
+                                className="px-3.5 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-semibold text-ink-700 hover:text-ink-900 hover:bg-wash border border-edge-strong transition-colors cursor-pointer"
                             >
-                                Cancel Download
+                                Cancel
                             </button>
                         ) : (
                             <button
                                 type="button"
                                 onClick={onClose}
                                 disabled={isBusy}
-                                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                className="px-3.5 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-semibold text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             >
                                 {isDownloadedManual ? 'Close' : 'Later'}
                             </button>
@@ -328,7 +310,7 @@ export function UpdateModal({
                                 type="button"
                                 onClick={onConfirm}
                                 disabled={isBusy}
-                                className="px-4 py-2 rounded-xl text-xs font-bold text-btn-ink bg-btn hover:bg-btn-hover active:scale-95 shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                                className="px-4 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-bold text-btn-ink bg-btn hover:bg-btn-hover active:scale-95 shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                             >
                                 {updateInfo.environment === 'web' ? (
                                     <RefreshCw
@@ -338,7 +320,7 @@ export function UpdateModal({
                                 ) : (
                                     <Download size={13} />
                                 )}
-                                <span>{displayError ? 'Retry Update' : primaryLabel}</span>
+                                <span>{displayError ? 'Try again' : primaryLabel}</span>
                             </button>
                         )}
                     </div>

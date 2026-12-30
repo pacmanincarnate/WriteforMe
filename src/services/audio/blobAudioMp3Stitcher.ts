@@ -17,8 +17,7 @@ export class SilentAudioError extends Error {
         const shown = silentLabels.slice(0, 5).join(', ');
         const rest = silentLabels.length > 5 ? ` and ${silentLabels.length - 5} more` : '';
         super(
-            `${silentLabels.length} of ${totalClips} audio clips have no voice in them (${shown}${rest}). ` +
-                'The voice backend returned nothing when they were generated. Regenerate their audio, then export again.'
+            `${silentLabels.length} of ${totalClips} recordings are silent (${shown}${rest}). Record them again first`
         );
         this.name = 'SilentAudioError';
         this.silentLabels = silentLabels;
@@ -34,7 +33,7 @@ export async function stitchAudioBlobsToMp3(
 ): Promise<Blob> {
     const list = (items || []).filter((it) => it && it.blob);
     if (list.length === 0) {
-        throw new Error('No audio clips available to stitch.');
+        throw new Error('There is no recording to join');
     }
 
     const music = options.music || null;
@@ -51,7 +50,7 @@ export async function stitchAudioBlobsToMp3(
 
     const lamejs = await ensureLameJs();
     if (!lamejs || !lamejs.Mp3Encoder) {
-        throw new Error('MP3 encoder library failed to initialize.');
+        throw new Error('The MP3 encoder did not load');
     }
 
     const kbps = options.kbps || AUDIO_DSP_DEFAULTS.mp3BitrateKbps;
@@ -190,7 +189,7 @@ export async function stitchAudioBlobsToMp3(
             throw new SilentAudioError(silentLabels, list.length);
         }
         if (encodedClipCount === 0 || !mp3encoder) {
-            throw new Error('Failed to decode stored audio clips for MP3 stitching.');
+            throw new Error('The recordings could not be read');
         }
 
         if (endPaddingMs > 0) {

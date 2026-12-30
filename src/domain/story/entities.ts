@@ -7,6 +7,7 @@
 import { isCollectiveOrBackgroundName, stripCharacterStageDirections } from './characterNameSanitizer';
 import type { CastMember, Story } from '@/types';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
+import { isSecretRevealedBefore } from '@/domain/continuity/secretTimeline';
 import { decodeXmlEntities, extractTag, safeEscapeRegex } from '@/utils';
 
 export interface CharacterBrief {
@@ -218,7 +219,8 @@ export function resolveCharacter(
  */
 export function ensureCharacter(
     identifier: unknown,
-    cast: CastMember[] = []
+    cast: CastMember[] = [],
+    createdCoord?: string
 ): CastMember | null {
     if (!identifier) return null;
     const resolved = resolveCharacter(identifier, cast);
@@ -243,7 +245,10 @@ export function ensureCharacter(
         role: 'Supporting Character',
         core_flaw: 'Unspecified flaw',
         core_desire: 'Unspecified desire',
-        vocal_cadence: 'Standard'
+        initial_core_desire: 'Unspecified desire',
+        vocal_cadence: 'Standard',
+        spawned_dynamically: true,
+        ...(createdCoord ? { created_coord: createdCoord } : {})
     };
     if (Array.isArray(cast)) {
         cast.push(newChar);
@@ -283,17 +288,12 @@ export function sanitizeStoryContextForPosition<T extends Partial<Story> & Recor
     currentSeqNum = 1
 ): T {
     void _currentActNum;
-    if (!story || !Array.isArray(story.secret_vault) || story.secret_vault.length === 0) {
-        return story;
-    }
-
+    if (!story || !Array.isArray(story.secret_vault) || story.secret_vault.length === 0) return story;
+    const targetCoord = `${Number(currentSeqNum) || 1}.1`;
     const unrevealedSecrets = story.secret_vault.filter(
-        (sec) => sec.status !== 'revealed' && Number(sec.reveal_anchor?.sequence_number || 7) > Number(currentSeqNum)
+        (sec) => !isSecretRevealedBefore(sec, targetCoord, story as never) && Number(sec.reveal_anchor?.sequence_number || 7) > Number(currentSeqNum)
     );
-
-    if (unrevealedSecrets.length === 0) {
-        return story;
-    }
+    if (unrevealedSecrets.length === 0) return story;
 
     const sanitizedCast = (story.cast || []).map((ch) => {
         const cloned: CastMember = { ...ch, details: { ...(ch.details || {}) } };
@@ -389,6 +389,29 @@ export function describeTrustLevel(trust: unknown): string {
     return 'Deeply Trusted';
 }
 
+/** The stored relationship from one character to another, keyed "from->to" by name, id or alias. */
+export function findRelationship(
+    relationships: Record<string, Record<string, unknown>> | null | undefined,
+    from: Partial<CastMember>,
+    to: Partial<CastMember>,
+    cast: CastMember[]
+): Record<string, unknown> | null {
+    if (!relationships) return null;
+    const direct =
+        relationships[`${from.name}->${to.name}`] ||
+        (from.id && to.id ? relationships[`${from.id}->${to.id}`] : undefined);
+    if (direct) return direct;
+    const means = (raw: string, member: Partial<CastMember>): boolean => {
+        const match = resolveCharacter(raw.trim(), cast);
+        return Boolean(match && ((match.id && match.id === member.id) || match.name === member.name));
+    };
+    for (const [key, rel] of Object.entries(relationships)) {
+        const [rawFrom, rawTo] = key.split('->');
+        if (rawTo && means(rawFrom, from) && means(rawTo, to)) return rel;
+    }
+    return null;
+}
+
 export interface RelationshipBlockOptions {
     proseMode?: boolean;
     povMode?: 'first' | 'close_third' | 'omniscient';
@@ -422,29 +445,7 @@ export function buildRelationshipFrictionBlock(
             const isMinorB = !charB.role || /supporting|minor|texture/i.test(charB.role);
             if (isMinorA && isMinorB) continue;
 
-            let rel: Record<string, unknown> | null =
-                (relationships &&
-                    (relationships[`${charA.name}->${charB.name}`] ||
-                        (charA.id && charB.id ? relationships[`${charA.id}->${charB.id}`] : undefined))) ||
-                null;
-            if (!rel && relationships) {
-                for (const [k, r] of Object.entries(relationships)) {
-                    if (!k.includes('->')) continue;
-                    const [kFrom, kTo] = k.split('->').map((s) => s.trim());
-                    const matchA = resolveCharacter(kFrom, cast);
-                    const matchB = resolveCharacter(kTo, cast);
-                    if (
-                        matchA &&
-                        matchB &&
-                        (matchA.id === charA.id || matchA.name === charA.name) &&
-                        (matchB.id === charB.id || matchB.name === charB.name)
-                    ) {
-                        rel = r;
-                        break;
-                    }
-                }
-            }
-
+            const rel = findRelationship(relationships, charA, charB, cast);
             if (!rel) continue;
 
             const surfaceDynamic =

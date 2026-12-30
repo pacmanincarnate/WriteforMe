@@ -1,15 +1,15 @@
 /**
  * @module components/cards/sceneReaderParts
  * What the scene reader shows, in reading order. Each part is one field of the scene's plan, so
- * the reader can offer to edit exactly that field. Labels are the ones the scene card uses.
+ * the reader can offer to edit exactly that field.
  */
 
-import { parseValueShiftInput } from '@/domain/story';
+import { SCENE_LABELS, SCENE_TYPE_LABELS } from '@/config/storyFieldLabels';
+import { SCENE_PLAN, parseValueShiftInput } from '@/domain/story';
 import { cleanCharacterNames } from '@/domain/continuity/characterNames';
 import type { SceneRowData } from './SceneRow';
 
 export interface SceneReaderPart {
-    id: string;
     label: string;
     text: string;
     /** The change saving `value` makes to the scene. Without one the part is read-only. */
@@ -17,8 +17,8 @@ export interface SceneReaderPart {
 }
 
 export const SCENE_TYPE_OPTIONS = [
-    { value: 'PROACTIVE', label: 'Proactive Scene' },
-    { value: 'REACTIVE', label: 'Reactive Sequel' }
+    { value: 'PROACTIVE', label: SCENE_TYPE_LABELS.PROACTIVE },
+    { value: 'REACTIVE', label: SCENE_TYPE_LABELS.REACTIVE }
 ];
 
 export function isProactiveScene(scene: SceneRowData): boolean {
@@ -29,10 +29,10 @@ export function isProactiveScene(scene: SceneRowData): boolean {
     );
 }
 
-/** "Calm ➔ Panic", or whichever half is set. */
+/** "Calm → Panic", or whichever half is set. */
 export function valueShiftLabel(raw: unknown): string {
     const { start_state: start, end_state: end } = parseValueShiftInput(raw);
-    return start && end ? `${start} ➔ ${end}` : start || end || '';
+    return start && end ? `${start} → ${end}` : start || end || '';
 }
 
 /** The names on a scene, whether it stores them as a list, objects or one comma-separated line. */
@@ -42,51 +42,29 @@ export function sceneCastNames(scene: SceneRowData): string[] {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-/** What a field with nothing in it reads, on the card and in the reader. */
-export const SCENE_FIELD_UNSET = 'Unset';
+/** What a short field with nothing in it reads. */
+export const SCENE_FIELD_UNSET = 'Not set';
 
 /**
- * The long texts of a scene. Empty ones are left out, unless `editable`: then every text that
- * can be written is listed, so it can be filled in from the reader.
+ * The long texts of a scene: what its plan shows first. Empty ones are left out, unless
+ * `editable`: then every text that can be written is listed, so it can be filled in from the reader.
  */
 export function sceneReaderParts(scene: SceneRowData, editable = false): SceneReaderPart[] {
-    const causality = scene.causality;
+    const { causality } = scene;
     const parts: SceneReaderPart[] = [
+        ...SCENE_PLAN.flatMap((part) =>
+            part.kind === 'text'
+                ? [
+                      {
+                          label: part.label,
+                          text: text(part.read(scene)),
+                          patch: (value: string) => ({ ...part.change(scene, value) })
+                      }
+                  ]
+                : []
+        ),
         {
-            id: 'scene_events',
-            label: 'Scene Events',
-            text: text(scene.scene_events),
-            patch: (value) => ({ scene_events: value })
-        },
-        {
-            id: 'objective',
-            label: 'Objective',
-            text: text(scene.objective) || text(scene.goal),
-            patch: (value) => ({ objective: value, goal: value })
-        },
-        {
-            id: 'surface_activity',
-            label: 'Activity',
-            text: text(scene.surface_activity),
-            patch: (value) => ({ surface_activity: value })
-        },
-        {
-            id: 'the_hinge_moment',
-            label: 'Hinge Moment',
-            text: text(scene.the_hinge_moment),
-            patch: (value) => ({ the_hinge_moment: value })
-        },
-        {
-            id: 'transition_jump',
-            label: 'Jump',
-            text: text(scene.transition_jump),
-            patch: (value) => ({ transition_jump: value })
-        },
-        {
-            id: 'causality',
-            label: causality?.interaction_type
-                ? `Causality (${causality.interaction_type})`
-                : 'Causality',
+            label: SCENE_LABELS.causality,
             text: text(causality?.justification) || text(causality?.rationale)
         }
     ];

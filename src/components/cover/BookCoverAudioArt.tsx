@@ -121,19 +121,3 @@ export function BookCoverAudioArt({
         </svg>
     );
 }
-
-export function AudioDramaRipples({
-    story,
-    audioCount = 0,
-    totalScenes = 0,
-    isMini = false
-}: BookCoverAudioArtProps) {
-    return (
-        <BookCoverAudioArt
-            story={story}
-            audioCount={audioCount}
-            totalScenes={totalScenes}
-            isMini={isMini}
-        />
-    );
-}

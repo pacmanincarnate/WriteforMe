@@ -10,12 +10,12 @@ import type { AudioDramaSettings } from '@/config';
 import type { AudioStoryLike, VoiceCastMember } from '@/domain/audio';
 import type { KokoroWorkerHandle } from '@/services/audio';
 import type { SceneAudioMeta, SequenceAudioMeta } from '@/services/storage';
+import type { AudioCppHealth } from './voicesThatRead';
 
 export interface TtsProbeCacheEntry {
     url: string;
     ts: number;
-    ok: boolean;
-    availableWaves: number[] | null;
+    health: AudioCppHealth;
 }
 
 export interface CollectSpeakerAliasesResult {
@@ -149,26 +149,19 @@ export interface UseVoiceManagementResult {
         speakerName: VoiceCastMember | string | null | undefined,
         activeStory: AudioStoryRecord | null | undefined
     ) => CollectSpeakerAliasesResult;
-    invalidateSpeakerVoiceCache: (
-        speakerName: VoiceCastMember | string,
-        storyObj?: AudioStoryRecord | null,
-        opts?: { clearBridgeWav?: boolean; clearVoiceIdb?: boolean }
-    ) => Promise<void>;
     commitVoiceEditUpdate: (
         speakerName: VoiceCastMember | string,
         updaterFn: (prev: AudioStoryRecord) => AudioStoryRecord | null | undefined
     ) => AudioStoryRecord | null;
     stopAuditionPlayback: () => void;
     stopAllAudioPlayback: () => void;
-    testAuditionCharacterVoice: (
-        charOrName: VoiceCastMember | string,
-        options?: { forceRecalibrate?: boolean }
-    ) => Promise<void>;
-    handleRerollCharacterSeed: (char: VoiceCastMember | string) => void;
-    handleRerollNarratorSeed: () => void;
+    testAuditionCharacterVoice: (charOrName: VoiceCastMember | string) => Promise<void>;
+    /** Gives a speaker ("Narrator" for the narrator) the voice that a seed makes. */
+    handleSetVoiceSeed: (speaker: VoiceCastMember | string, seed: number) => void;
     handleEditNarratorVoiceProfile: () => void;
     handleEditNarratorSeed: () => void;
-    handleEditCharacterVoiceProfile: (char: VoiceCastMember | string) => void;
+    /** Opens the description to edit. A suggestion stands in the box instead of what is stored. */
+    handleEditCharacterVoiceProfile: (char: VoiceCastMember | string, suggestion?: string) => void;
     handleEditCharacterSeed: (char: VoiceCastMember | string) => void;
     handleEditNarratorReferenceText: () => void;
     handleResetNarratorReferenceText: () => void;

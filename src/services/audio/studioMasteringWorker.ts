@@ -340,7 +340,7 @@ export async function encodeFloat32PcmToMp3Blob(
 
     const lamejs = await ensureLameJs();
     if (!lamejs || !lamejs.Mp3Encoder) {
-        throw new Error('MP3 encoder library failed to initialize.');
+        throw new Error('The MP3 encoder did not load');
     }
 
     const rawRate = Number(sampleRate) || AUDIO_DSP_DEFAULTS.defaultSampleRate;

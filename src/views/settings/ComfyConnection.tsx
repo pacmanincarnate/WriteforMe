@@ -1,7 +1,7 @@
 /**
  * @module views/settings/ComfyConnection
- * ComfyUI's connection line in Image Generation settings: whether it answers, a button that
- * starts it headless where the page can (desktop app, launcher), and Refresh.
+ * ComfyUI's connection line on the Pictures tab: whether it answers, a button that starts it
+ * headless where the page can (desktop app, launcher), and Check again.
  */
 
 import React from 'react';
@@ -39,7 +39,7 @@ export const ComfyConnection: React.FC<ComfyConnectionProps> = ({
                 ? 'ComfyUI did not start.'
                 : kind
                   ? 'ComfyUI is not running.'
-                  : comfyStatus.error || 'Press Refresh to connect to ComfyUI.';
+                  : comfyStatus.error || 'ComfyUI does not answer.';
 
     const onLaunch = (): void => {
         if (phase === 'not-installed') {
@@ -60,7 +60,7 @@ export const ComfyConnection: React.FC<ComfyConnectionProps> = ({
                         type="button"
                         onClick={onLaunch}
                         disabled={starting}
-                        className="px-3 py-1.5 rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                        className="min-h-11 md:min-h-[2.25rem] px-4 rounded-xl bg-surface hover:bg-lift border border-edge-strong text-ink-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                     >
                         {starting
                             ? 'Starting…'
@@ -72,9 +72,9 @@ export const ComfyConnection: React.FC<ComfyConnectionProps> = ({
                 <button
                     type="button"
                     onClick={() => void refreshComfyInfo({ startIfNeeded: true })}
-                    className="text-xs text-gold-ink hover:text-ink-900 font-medium flex items-center gap-1 transition-colors"
+                    className="min-h-11 md:min-h-0 text-xs text-gold-ink hover:text-ink-900 font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                    Refresh
+                    Check again
                 </button>
             </div>
             {canLaunch && phase === 'needs-folder' && (
@@ -86,7 +86,7 @@ export const ComfyConnection: React.FC<ComfyConnectionProps> = ({
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') onLaunch();
                     }}
-                    className="w-full bg-inset border border-edge-strong rounded-xl px-3.5 py-2 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors font-mono"
+                    className="w-full min-h-11 md:min-h-[2.25rem] bg-surface border border-edge-strong rounded-lg px-3 text-xs max-md:text-base text-ink-900 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors font-mono"
                     placeholder="ComfyUI folder, e.g. C:\ComfyUI_windows_portable"
                 />
             )}

@@ -66,12 +66,12 @@ export function BoardBeat({
         const apply = () => {
             update((prev) => removeStorySequence(prev, beat.number));
             setAt(null);
-            showToast(`Removed Seq ${beat.number}`, 'info', undo);
+            showToast(`Sequence ${beat.number} removed`, 'info', undo);
         };
         if (!held) return apply();
         requestConfirm({
-            title: `Remove Seq ${beat.number} and its ${held === 1 ? 'scene' : `${held} scenes`}?`,
-            message: 'The scenes on this sequence go with it.',
+            title: `Remove Sequence ${beat.number}?`,
+            message: `${held === 1 ? 'Its scene goes' : `Its ${held} scenes go`} with it.`,
             confirmLabel: 'Remove',
             onConfirm: apply
         });
@@ -109,7 +109,7 @@ export function BoardBeat({
                               ? () => {
                                     update((prev) => addStorySequence(prev, beat.number));
                                     setAt(at + 1);
-                                    showToast(`Added Seq ${beat.number + 1}`, 'info', undo);
+                                    showToast(`Sequence ${beat.number + 1} added`, 'info', undo);
                                 }
                               : undefined,
                           onRemove: canRemoveFormSequence(form) ? remove : undefined

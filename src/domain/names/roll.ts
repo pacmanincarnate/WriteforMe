@@ -112,7 +112,7 @@ export function formatNameBankBlock(offer: NameCastOffer, place: NamePlace): str
     const list = (items: Array<{ name: string; age: number }>) =>
         items.map((item) => (aged ? `${item.name} (about ${item.age})` : item.name)).join(', ');
     const lines = [
-        'Real names drawn for this story\'s time and place. Unless the concept or the author\'s lore already names a character, name the cast from these lists. You may pair any given name with any family name, and relatives share a family name. Do not coin names.',
+        'Real names drawn for this story\'s time and place. Preserve every character name already given in <concept>, <author_note>, or the author\'s lore verbatim (never replace a given name from the concept with a different name from this list); if a concept-named character needs only a surname, borrow a family name from below while keeping their given name intact. For unnamed characters, draw names from these lists—you may pair any given name with any family name, and relatives share a family name. Use these names rather than coining names.',
         `- Women: ${list(offer.feminine)}`,
         `- Men: ${list(offer.masculine)}`
     ];

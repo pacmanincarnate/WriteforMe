@@ -7,7 +7,8 @@
 
 import { resolveNarrativeModeId, type NarrativeModeDefinition } from '@/config';
 import { extractDialogueStats } from '@/domain/audio';
-import { sceneThreadIds } from '@/domain/continuity';
+import { compareSceneCoordinates, sceneThreadIds } from '@/domain/continuity';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { buildOverusedWordingBlock, recentScenePassages } from '@/domain/slop';
 import {
     buildLengthMandateBlock,
@@ -17,11 +18,12 @@ import {
     type ActiveCastMember
 } from '@/domain/story';
 import { PROMPTS, stripNarrativeLensSchemaLine } from '@/prompts';
-import type { Act, LoreItem, SceneBlueprint, Sequence, Story } from '@/types';
+import type { Act, SceneBlueprint, Sequence, Story } from '@/types';
 import { asArray, asOptionalRecord, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
 import { gatherCharacterLines } from './characterLinesPipeline';
 import { buildProseContext, type ProseContextCastMember } from './proseContext';
 import { resolveSceneDialogueProfile } from './proseDialoguePacing';
+import { assembleSceneMemoryContext, getStoryMemoryForRead } from './sceneMemoryAssembly';
 import { recallEarlierScenes } from './sceneRecall';
 import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 
@@ -66,7 +68,7 @@ export async function prepareWritingDraftContext(args: {
         dInst
     } = args;
     // STEP 2: Full-Scene Drafting (One Pass)
-    ctx.setLoadingStep('Drafting Scene: Writing full scene prose...');
+    ctx.setLoadingStep('Writing the text');
 
     const activeModeId = resolveNarrativeModeId(
         asString(scene.dominant_narrative_mode) || 'BASELINE_NEUTRAL',
@@ -99,39 +101,49 @@ export async function prepareWritingDraftContext(args: {
     });
     const finalWritingSystemPrompt = basePrompt;
 
+    const seqNum = Number(sequenceData.number || seq + 1 || 1);
+    const sceneCoord = `${seqNum}.${s + 1}`;
+    const projectedStory = projectStoryBeforeCoord(
+        storyToUse as Record<string, unknown>,
+        sceneCoord,
+        { mode: 'prose' }
+    ) as PipelineStory;
+
     const sceneQuery =
         `Scene Action: ${asString(scene.title)} — ${asString(scene.objective || scene.goal)} ${asString(scene.scene_events)} ${asString(scene.setting)}`.trim();
-    const ragLoreDocs = (
-        await ctx.retrieveContext(
-            sceneQuery,
-            0.68,
-            (meta) =>
-                !meta.valid_from_act ||
-                Number(meta.valid_from_act) <= Number(sequenceData.parent_act || 1),
-            asArray<LoreItem>(storyToUse.lore)
-        )
-    ).slice(0, 4);
-    const loreContext =
-        ragLoreDocs.length > 0
-            ? ragLoreDocs
-                  .map((d) => `### ${asString(asRecord(d.metadata).topic)}\n${d.text}`)
-                  .join('\n\n')
-            : '';
+    const assembledMemory = await assembleSceneMemoryContext({
+        ctx,
+        story: projectedStory,
+        scene: scene as SceneBlueprint & Record<string, unknown>,
+        sequenceData,
+        previousScene: previousScene as (SceneBlueprint & Record<string, unknown>) | null,
+        seqIdx: seq,
+        sceneIdx: s
+    });
+    const loreContext = assembledMemory.relevantLoreContent;
 
     const recalledScenes = await recallEarlierScenes(ctx, {
-        story: storyToUse as unknown as PipelineStory,
+        story: projectedStory as unknown as PipelineStory,
         seqIdx: seq,
         query: sceneQuery,
         cast: activeCast.map((c) => asString(c.name)).filter(Boolean),
         threads: sceneThreadIds(scene)
     });
 
+    const readMemory = getStoryMemoryForRead(projectedStory);
+    const isPriorCoord = (coord: string | undefined): boolean =>
+        !coord ||
+        coord === '0.0' ||
+        compareSceneCoordinates(coord, sceneCoord, projectedStory as never) < 0;
     const dynamicExclusions = [
         ...activeCast.map((c) => c.name),
-        ...asArray<Record<string, unknown>>(storyToUse.lore)
-            .map((l) => asString(l.topic || l.keyword))
-            .filter(Boolean)
-    ];
+        ...Object.values(readMemory.entities)
+            .filter((e) => !e.merged_into_id && e.primitive !== 'world' && isPriorCoord(e.created_coord))
+            .map((e) => e.canonical_name),
+        ...readMemory.canon_entries
+            .filter((c) => c.status === 'active' && c.topic && isPriorCoord(c.valid_from_coord || c.created_coord))
+            .map((c) => c.topic!)
+    ].filter(Boolean);
     let scenesFound = 0;
     const rollingDialogueStats: Array<{
         id: string;
@@ -257,7 +269,11 @@ export async function prepareWritingDraftContext(args: {
             recentReviewNotes: overrides?.recentReviewNotes ?? recentReviewNotes,
             suppressPriorDraftContext: overrides?.suppressPriorDraftContext ?? false,
             overusedWordingXml,
-            lengthMandateBlock
+            lengthMandateBlock,
+            precomputedMemoryPull:
+                liveStory.memory === storyToUse.memory && liveScene === scene
+                    ? assembledMemory.pull
+                    : null
         });
     };
     return {
@@ -274,6 +290,8 @@ export async function prepareWritingDraftContext(args: {
         customBannedPhrases,
         ignoreWords,
         dialogueProfile,
+        injectedCanonIds: assembledMemory.injectedCanonIds,
+        verifyViaToolHints: assembledMemory.verifyViaToolHints,
         getProseContext
     };
 }

@@ -1,20 +1,24 @@
 /**
  * @module services/export/epubExport
  * Full EPUB 3.0 builder & downloader embedding cover, scene illustrations, beat art,
- * portrait gallery, MP3 audio drama tracks, first-use Appendix hyperlinking, and `META-INF/story.json`.
+ * MP3 audio drama tracks, an optional appendix of cast and lore, and `META-INF/story.json`, which
+ * holds the whole story so that Import can restore it.
  */
 
+import { outOfDateRecordings, type AudioStoryLike } from '@/domain/audio';
+import { scenePictureKey } from '@/domain/story';
 import { ensureJSZip } from '@/services/documents';
 import {
     audioStore as defaultAudioStore,
     imageStore as defaultImageStore,
     type SceneAudioRecord
 } from '@/services/storage';
+import { escapeXml } from '@/utils';
 import type { StoryExportInput } from './audioDramaTxtExport';
 import { buildStoryExportFilename } from './exportFilename';
 import { buildActChapters } from './epubChapterBuilder';
 import { buildAppendix } from './epubAppendixBuilder';
-import { buildLinkableIndex, createFirstUseLinker } from './epubLinkIndex';
+import { appendixSubjects, buildLinkableIndex, createFirstUseLinker } from './epubLinkIndex';
 import {
     embedSequenceAudio,
     writeNavigationDocument,
@@ -22,7 +26,7 @@ import {
     writeOpfPackage,
     writeStoryJson
 } from './epubPackageBuilder';
-import { dataUrlToBlob, getMimeAndExt, requireFolder } from './epubXmlHelpers';
+import { dataUrlToBlob, getMimeAndExt, openNavPoint, requireFolder, XHTML_OPEN } from './epubXmlHelpers';
 import type {
     EpubAudioManifestItem,
     EpubBuildContext,
@@ -31,6 +35,7 @@ import type {
     EpubExportResult,
     EpubSequenceAudioManifestItem
 } from './epubExportTypes';
+
 /** Builds a self-contained EPUB 3.0 archive Blob for the given story and its stored media assets. */
 export async function buildStoryEpubBlob(
     story: StoryExportInput,
@@ -81,7 +86,10 @@ export async function buildStoryEpubBlob(
             });
         });
         sceneKeysSet.forEach((sId) => {
-            const sceneImgKey = `scene_${story.id}_${sId}`;
+            const [sequence, scene] = sId.split('-').map(Number);
+            const own = scenePictureKey(story, sequence, scene);
+            if (!own) return;
+            const sceneImgKey = `scene_${story.id}_${own}`;
             imagePromises.push(
                 targetImageStore.getImage(sceneImgKey).then((dataUrl) => {
                     if (dataUrl) imagesMap[sceneImgKey] = dataUrl;
@@ -94,10 +102,12 @@ export async function buildStoryEpubBlob(
 
     // Fetch all audio records for this story from AudioStore
     const audioMap: Record<string, { rec: SceneAudioRecord; buffer: ArrayBuffer }> = {};
+    let oldRecordings: string[] = [];
     if (story.id) {
         try {
-            const allAudioRecords = await targetAudioStore.getAllStoryAudioRecords(story.id);
-            for (const rec of allAudioRecords || []) {
+            const recordings = await targetAudioStore.getAllStoryAudioRecords(story.id);
+            oldRecordings = outOfDateRecordings(recordings, story as AudioStoryLike);
+            for (const rec of recordings) {
                 if (rec && rec.blob) {
                     const buffer =
                         typeof rec.blob.arrayBuffer === 'function'
@@ -136,7 +146,7 @@ export async function buildStoryEpubBlob(
     const manifestItems: string[] = [];
     const spineItems: string[] = [];
     const tocPoints: string[] = [];
-    const navItems: Array<{ href: string; heading: string; level: number }> = [];
+    const navItems: EpubBuildContext['navItems'] = [];
     const ctx: EpubBuildContext = {
         textFolder,
         imagesFolder,
@@ -162,9 +172,7 @@ export async function buildStoryEpubBlob(
         );
 
         const coverFilename = 'Cover.xhtml';
-        const coverHtml = `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
+        const coverHtml = `${XHTML_OPEN}
 <head>
 <title>Cover</title>
 <style>
@@ -175,7 +183,7 @@ export async function buildStoryEpubBlob(
 </head>
 <body>
 <div>
-  <img src="Images/${coverImgFilename}" alt="Cover" />
+  <img src="../Images/${coverImgFilename}" alt="Cover" />
 </div>
 </body>
 </html>`;
@@ -184,23 +192,17 @@ export async function buildStoryEpubBlob(
             `<item id="coverpage" href="Text/${coverFilename}" media-type="application/xhtml+xml"/>`
         );
         ctx.spineItems.push(`<itemref idref="coverpage"/>`);
-        ctx.tocPoints.push(
-            `<navPoint id="navPoint-${ctx.playOrder}" ctx.playOrder="${ctx.playOrder}"><navLabel><text>Cover</text></navLabel><content src="Text/${coverFilename}"/></navPoint>`
-        );
-        ctx.playOrder++;
+        ctx.tocPoints.push(`${openNavPoint(ctx, 'Cover', coverFilename)}</navPoint>`);
     }
 
     // 3. Title Page
     const titleFilename = 'Title.xhtml';
-    const titleHtml = `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
+    const titleHtml = `${XHTML_OPEN}
 <head><title>Title Page</title>
 <style>body { text-align: center; margin-top: 30%; }</style></head>
 <body>
-<h1>${story.title ? story.title.replace(/&/g, '&amp;') : 'Untitled Story'}</h1>
-<h3 style="font-weight: normal; font-style: italic;">${story.concept ? story.concept.replace(/&/g, '&amp;') : 'My Story'}</h3>
-<h3>Drafted with EllipsisProse (Sequence Architecture)</h3>
+<h1>${escapeXml(story.title || 'Untitled Story')}</h1>
+${story.author ? `<p>${escapeXml(story.author)}</p>\n` : ''}<p>Written with EllipsisProse</p>
 </body>
 </html>`;
     ctx.textFolder.file(titleFilename, titleHtml);
@@ -208,22 +210,21 @@ export async function buildStoryEpubBlob(
         `<item id="titlepage" href="Text/${titleFilename}" media-type="application/xhtml+xml"/>`
     );
     ctx.spineItems.push(`<itemref idref="titlepage"/>`);
-    ctx.tocPoints.push(
-        `<navPoint id="navPoint-${ctx.playOrder}" ctx.playOrder="${ctx.playOrder}"><navLabel><text>Title Page</text></navLabel><content src="Text/${titleFilename}"/></navPoint>`
-    );
-    ctx.playOrder++;
+    ctx.tocPoints.push(`${openNavPoint(ctx, 'Title Page', titleFilename)}</navPoint>`);
 
-    const castList = Array.isArray(story.cast) ? (story.cast as EpubCastEntity[]) : [];
-    const ledgerList = Array.isArray(story.continuity_ledger) ? story.continuity_ledger : [];
-    const { linkableItems, searchTerms } = buildLinkableIndex(castList, ledgerList);
-    const { linkFirstUsesInHtml, firstUseCitations } = createFirstUseLinker(searchTerms);
-
-    buildActChapters(ctx, story, imagesMap, audioMap, audioManifest, linkFirstUsesInHtml);
-    buildAppendix(ctx, story, imagesMap, castList, ledgerList, linkableItems, firstUseCitations);
+    if (deps.appendix) {
+        const { castList, ledgerList } = appendixSubjects(story);
+        const { linkableItems, searchTerms } = buildLinkableIndex(castList, ledgerList);
+        const { linkFirstUsesInHtml, firstUseCitations } = createFirstUseLinker(searchTerms);
+        buildActChapters(ctx, story, imagesMap, audioMap, audioManifest, linkFirstUsesInHtml);
+        buildAppendix(ctx, story, imagesMap, castList, ledgerList, linkableItems, firstUseCitations);
+    } else {
+        buildActChapters(ctx, story, imagesMap, audioMap, audioManifest);
+    }
     writeNavigationDocument(ctx);
     await embedSequenceAudio(ctx, story, targetAudioStore, sequenceAudioManifest);
     writeNcx(ctx, story);
-    writeOpfPackage(ctx, story, imagesMap);
+    writeOpfPackage(ctx, story, imagesMap, deps.date ?? new Date());
     writeStoryJson(ctx, story, imagesMap, audioManifest, sequenceAudioManifest);
 
     // 7. Generate
@@ -231,13 +232,15 @@ export async function buildStoryEpubBlob(
     const filename = buildStoryExportFilename(story, {
         format: 'epub',
         ext: 'epub',
+        scopeTag: deps.appendix ? 'Cast_and_Lore' : undefined,
         date: deps.date,
         increment: deps.increment ?? false
     });
     return {
         blob: content,
         filename,
-        audioCount: Object.keys(audioManifest).length
+        audioCount: Object.keys(audioManifest).length,
+        oldAudioCount: oldRecordings.filter((place) => audioManifest[place]).length
     };
 }
 

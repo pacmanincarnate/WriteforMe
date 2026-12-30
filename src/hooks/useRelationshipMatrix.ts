@@ -1,28 +1,12 @@
 /**
  * @module hooks/useRelationshipMatrix
- * Relationships view state: the relationship open in the editor, and whether the grid can still
- * scroll left or right (drives the edge fades).
+ * Relationships view state: the pair being read, and whether the grid can still scroll left or
+ * right (drives the edge fades). What the pair feels is read from the story, never copied here.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { Relationship } from '@/types';
-
-export interface RelationshipHistoryItem {
-    chapter: string;
-    change: string;
-}
-
-/** The relationship being edited, flattened from the story's `"<from>-><to>"` record. */
-export interface SelectedRelationship {
-    key: string;
-    from: string;
-    to: string;
-    current: string;
-    hidden_tension?: string;
-    trust_level: number;
-    history: RelationshipHistoryItem[];
-}
+import type { RefObject } from 'react';
+import type { RelationshipPair } from '@/domain/story/relationshipEdits';
 
 export interface MatrixScrollState {
     left: boolean;
@@ -30,7 +14,6 @@ export interface MatrixScrollState {
 }
 
 export interface UseRelationshipMatrixParams {
-    relationships: Record<string, Relationship> | undefined;
     view: string;
     matrixView: string;
     storyId: string | undefined;
@@ -38,31 +21,11 @@ export interface UseRelationshipMatrixParams {
 }
 
 export interface UseRelationshipMatrixResult {
-    selectedRel: SelectedRelationship | null;
-    setSelectedRel: Dispatch<SetStateAction<SelectedRelationship | null>>;
+    selectedPair: RelationshipPair | null;
+    setSelectedPair: (pair: RelationshipPair | null) => void;
     matrixScroll: MatrixScrollState;
     matrixScrollRef: RefObject<HTMLDivElement>;
     measureMatrixScroll: () => void;
-    selectMatrixRelationship: (fromChar: { name: string }, toChar: { name: string }) => void;
-}
-
-/** Editor state for the relationship from one character to another; blank when none is stored. */
-export function toSelectedRelationship(
-    relationships: Record<string, Relationship> | undefined,
-    fromName: string,
-    toName: string
-): SelectedRelationship {
-    const key = `${fromName}->${toName}`;
-    const rel = relationships?.[key];
-    return {
-        from: fromName,
-        to: toName,
-        key,
-        current: rel?.current || '',
-        hidden_tension: rel?.hidden_tension || '',
-        trust_level: parseInt(String(rel?.trust_level), 10) || 5,
-        history: (rel?.history || []) as RelationshipHistoryItem[]
-    };
 }
 
 /** Which edges of a horizontally scrolling element still have content beyond them. */
@@ -77,13 +40,12 @@ export function readScrollEdges(
 }
 
 export function useRelationshipMatrix({
-    relationships,
     view,
     matrixView,
     storyId,
     castCount
 }: UseRelationshipMatrixParams): UseRelationshipMatrixResult {
-    const [selectedRel, setSelectedRel] = useState<SelectedRelationship | null>(null);
+    const [selectedPair, setSelectedPair] = useState<RelationshipPair | null>(null);
     const [matrixScroll, setMatrixScroll] = useState<MatrixScrollState>({ left: false, right: false });
     const matrixScrollRef = useRef<HTMLDivElement>(null);
 
@@ -91,10 +53,6 @@ export function useRelationshipMatrix({
         const { left, right } = readScrollEdges(matrixScrollRef.current);
         setMatrixScroll((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
     }, []);
-
-    const selectMatrixRelationship = (fromChar: { name: string }, toChar: { name: string }): void => {
-        setSelectedRel(toSelectedRelationship(relationships, fromChar.name, toChar.name));
-    };
 
     useEffect(() => {
         const el = matrixScrollRef.current;
@@ -111,12 +69,5 @@ export function useRelationshipMatrix({
         };
     }, [view, matrixView, storyId, castCount, measureMatrixScroll]);
 
-    return {
-        selectedRel,
-        setSelectedRel,
-        matrixScroll,
-        matrixScrollRef,
-        measureMatrixScroll,
-        selectMatrixRelationship
-    };
+    return { selectedPair, setSelectedPair, matrixScroll, matrixScrollRef, measureMatrixScroll };
 }

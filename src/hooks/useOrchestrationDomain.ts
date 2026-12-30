@@ -8,18 +8,17 @@
  * keeps its original shape through top-level destructuring.
  */
 
+import { useEffect } from 'react';
 import { publishAppGlobal } from '@/compat/windowBridge';
+import { refuseChangesAfterStop } from '@/pipeline/stopGuard';
 import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBoundary';
-import { applyWorldUpdates } from '@/domain/continuity';
 import { createDefaultStoryTemplate } from '@/domain/lifecycle';
 import { applyCascadingNameReplacements, auditEntityNamesAndPlaces, extractCandidatePlaceNames } from '@/domain/slop';
 import type { PipelineRuntimeContext } from '@/pipeline';
 import {
-    distillLore as orchestrateDistillLore, ingestLore as orchestrateIngestLore,
-    ingestLoreBatch as orchestrateIngestLoreBatch, rebuildRagIndex as orchestrateRebuildRagIndex,
-    triggerLoreExtraction as orchestrateTriggerLoreExtraction, handleWorldUpdates as orchestrateHandleWorldUpdates,
+    distillLore as orchestrateDistillLore,
     retroactivelyInjectClue as orchestrateRetroactivelyInjectClue, generateCharacterProfile as orchestrateGenerateCharacterProfile,
-    runAgentWithEscalation as orchestrateRunAgentWithEscalation, initStory as orchestrateInitStory,
+    runAgentWithEscalation as orchestrateRunAgentWithEscalation, initStory as orchestrateInitStory, finishCreation as orchestrateFinishCreation,
     startNextBook as orchestrateStartNextBook, generateStoryArc as orchestrateGenerateStoryArc,
     generateActsAndSequences as orchestrateGenerateActsAndSequences, generateSequences as orchestrateGenerateSequences,
     generateScenes as orchestrateGenerateScenes, fillEmptyScenes as orchestrateFillEmptyScenes,
@@ -28,18 +27,23 @@ import {
     runAudioDramaVoiceDirectorPass as orchestrateRunAudioDramaVoiceDirectorPass, writeSceneProse as orchestrateWriteSceneProse,
     handleAutoGenerateScene as orchestrateHandleAutoGenerateScene, handleDirectSceneVoices as orchestrateHandleDirectSceneVoices,
     handleFixDirectiveReview as orchestrateHandleFixDirectiveReview, runDirectivePlanner as orchestrateRunDirectivePlanner,
-    executeDirectivePlan as orchestrateExecuteDirectivePlan, runAutonomousEditorialHarness as orchestrateRunAutonomousEditorialHarness,
+    executeDirectivePlan as orchestrateExecuteDirectivePlan, revertDirectivePlan as orchestrateRevertDirectivePlan, runAutonomousEditorialHarness as orchestrateRunAutonomousEditorialHarness,
     executeSingleHarnessTransaction as orchestrateExecuteSingleHarnessTransaction, revertHarnessTransaction as orchestrateRevertHarnessTransaction,
     revertAllHarnessTransactions as orchestrateRevertAllHarnessTransactions, handleAutopilot as orchestrateHandleAutopilot,
     runContinuousAutopilotStep as orchestrateRunContinuousAutopilotStep, rebuildStorySoFar as orchestrateRebuildStorySoFar
 } from '@/pipeline';
+import { runPostSceneMemoryUpdate } from '@/pipeline/postSceneCommit';
+import { ensureWorldPrimerCompiled } from '@/pipeline/worldPrimerCompiler';
+import { syncCanonEmbeddings } from '@/services/rag';
 import { storyStore, updateStoryRecordById } from '@/services/storage';
 import { useUiStore } from '@/stores';
-import type { Story } from '@/types';
+import type { Story, UnifiedStoryMemory } from '@/types';
+import { problemInWords } from '@/utils';
 import type { UseAudioDomainResult } from './useAudioDomain';
 import { useAutopilotLoop } from './useContinuousAutopilot';
 import type { UseGenerationStatusResult } from './useGenerationStatus';
 import { useLocalEmbeddingReindex } from './useLocalEmbedding';
+import { useSearchReindex } from './useSearchReindex';
 import type { UsePipelineDomainResult } from './usePipelineDomain';
 import type { UseReaderDomainResult } from './useReaderDomain';
 import type { UseShellDomainResult } from './useShellDomain';
@@ -79,23 +83,21 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     const {
         apiProvider, enableReview, enableStylePolish, enableAudioDramaDirectionPass,
         callAI, ragStatusRef, setRagStatus, isRebuildingRagRef, setIsRebuildingRag,
-        vectorStore, graphManager, embeddingService, ragIndexRevision,
+        vectorStore, embeddingService, ragIndexRevision,
         apiKey, openRouterKey, nanoGptKey, anthropicKey, koboldUrl, basaltUrl, codexUrl, claudeUrl, openRouterMaxTokens,
         directiveInput, directivePlan, setDirectivePlan, setDirectivePlanHistory,
-        isPlanningDirective, setIsPlanningDirective, setDirectivePlanPhase,
-        isExecutingDirective, setIsExecutingDirective, setDirectiveProgress,
-        setDirectiveExecutionLogs, setDirectiveUndoSnapshot, setDirectiveRefinement,
+        isPlanningDirective, setIsPlanningDirective,
+        isExecutingDirective, setIsExecutingDirective,
+        setDirectiveUndoSnapshot, setDirectiveRefinement,
         setExpandedDirectiveActions, protectWrittenProse, cascadeSceneChanges,
-        verifyDirectiveEdits, editorialScopeSceneId, editorialUseDeepLLM,
+        editorialScopeSceneId, editorialUseDeepLLM,
         enableEditorialHarnessAutopilot, setIsRunningEditorialHarness,
-        setEditorialHarnessPhase, setEditorialHarnessProgress,
-        getModelSettingsSnapshot, getEffectiveModelConfig, embeddingProvider,
-        retrieveContext
+        getModelSettingsSnapshot, getEffectiveModelConfig, embeddingProvider
     } = params.pipelineDomain;
     const {
         slopConfig, bannedPhrases, enableNarrativeLenses,
-        setCurrentPipelineStep, setActivePipelineWork, setGeneratingSceneKey,
-        setPromptLog, isLogHydrated, view, viewRef, setView, isAutopilotProtectedView,
+        setCurrentPipelineStep, setActivePipelineWork, setGeneratingSceneKey, setGeneratingSceneDraft,
+        setPromptLog, isLogHydrated, view, viewRef, setView,
         logPipelineDelay, logPipelineValidation, logPipelineError,
         continuousAutopilotRef, isAutopilotStepRunningRef, prefetchCacheRef, toggleContinuousAutopilot,
         isRunningManualSlopClean, setIsRunningManualSlopClean, setInterventionState,
@@ -103,7 +105,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         setSelectedAct, setActiveActTab, dismissToast, setCollapsedActs,
         inputConcept, inputTitle, inputAuthorNote, inputWritingMode,
         inputBookType, inputCustomWords, inputSeriesOpener, inputSeriesTitle,
-        inputSerial, inputSerialRotation, inputContentPreset, inputStoryForm
+        inputSerial, inputSerialRotation, inputContentPreset, inputStoryForm, inputStyleSeed
     } = params.shellDomain;
     const {
         loading, setLoading, continuousAutopilot, setContinuousAutopilot,
@@ -130,7 +132,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         createDefaultStory: (id) => storyFor(handOff(createDefaultStoryTemplate(id)))
     }, targetStoryId, handOff(updaterOrPatch));
 
-    const getPipelineCtx = (): PipelineRuntimeContext => ({
+    const getPipelineCtx = (): PipelineRuntimeContext => refuseChangesAfterStop({
         getStory: () => storyRef.current || story,
         setStory: setStoryFor(setStory),
         getActiveStoryId: () => storyRef.current?.id || activeStoryId,
@@ -154,6 +156,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         setCurrentPipelineStep,
         setActivePipelineWork,
         setGeneratingSceneKey,
+        setGeneratingSceneDraft,
         setWorldPrimer,
         setRagStatus: (s) => { ragStatusRef.current = s; setRagStatus(s); },
         getRagStatus: () => ragStatusRef.current,
@@ -166,14 +169,11 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         logPipelineValidation,
         logPipelineError,
         getVectorStore: () => vectorStore.current,
-        getGraphManager: () => graphManager.current,
         getEmbeddingService: () => embeddingService.current,
         getRagIndexRevision: () => ragIndexRevision.current,
         bumpRagIndexRevision: () => { ragIndexRevision.current += 1; return ragIndexRevision.current; },
         getLoreImportVersion: () => loreImportVersionRef.current,
-        retrieveContext: (...args: Parameters<typeof retrieveContext>) => retrieveContext(...args),
         callAI: (...args) => callAI(...args),
-        applyWorldUpdates: typeof applyWorldUpdates === 'function' ? applyWorldUpdates : undefined,
         auditEntityNamesAndPlaces,
         applyCascadingNameReplacements,
         extractCandidatePlaceNames,
@@ -187,7 +187,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
             inputSeriesOpener,
             inputSeriesTitle,
             inputSerial,
-            inputSerialRotation, inputContentPreset, inputStoryForm,
+            inputSerialRotation, inputContentPreset, inputStoryForm, inputStyleSeed,
             importedLoreText
         }),
         clearSetupDraft,
@@ -206,7 +206,6 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         setActiveActTab,
         getSelectedSequence: () => selectedSequence,
         getView: () => viewRef.current,
-        isAutopilotProtectedView,
         logPipelineDelay,
         getAllNarrativeModes: () => allNarrativeModes,
         getSelectedScene: () => selectedScene,
@@ -233,30 +232,23 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         setDirectivePlanHistory,
         getIsPlanningDirective: () => isPlanningDirective,
         setIsPlanningDirective,
-        setDirectivePlanPhase,
         getIsExecutingDirective: () => isExecutingDirective,
         setIsExecutingDirective,
-        setDirectiveProgress,
-        setDirectiveExecutionLogs,
         setDirectiveUndoSnapshot,
         setDirectiveRefinement,
         setExpandedDirectiveActions,
         getProtectWrittenProse: () => protectWrittenProse,
         getCascadeSceneChanges: () => cascadeSceneChanges,
-        getVerifyDirectiveEdits: () => verifyDirectiveEdits,
         getEditorialScopeSceneId: () => editorialScopeSceneId,
         getEditorialUseDeepLLM: () => editorialUseDeepLLM,
         getEnableEditorialHarnessAutopilot: () => enableEditorialHarnessAutopilot,
         setIsRunningEditorialHarness,
-        setEditorialHarnessPhase,
-        setEditorialHarnessProgress,
         getContinuousAutopilot: () => continuousAutopilot,
         setContinuousAutopilot,
         getContinuousAutopilotRef: () => continuousAutopilotRef,
         toggleContinuousAutopilot,
         getPrefetchCacheRef: () => prefetchCacheRef,
-        requestConfirm,
-        notifyAlert: (msg) => { if (typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(msg); }
+        requestConfirm
     });
 
     // ============================================================================
@@ -280,10 +272,11 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     publishAppGlobal('retroactivelyInjectClue', retroactivelyInjectClue);
 
     const handleFixDirectiveReview = (actionIdx: CtxArgs<typeof orchestrateHandleFixDirectiveReview>[0]) => orchestrateHandleFixDirectiveReview(getPipelineCtx(), actionIdx);
-    const handleRunManualSlopClean = (seqIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[0], sceneIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[1]) => orchestrateHandleRunManualSlopClean(getPipelineCtx(), seqIdx, sceneIdx);
+    const handleRunManualSlopClean = (seqIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[0], sceneIdx: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[1], group?: CtxArgs<typeof orchestrateHandleRunManualSlopClean>[2]) => orchestrateHandleRunManualSlopClean(getPipelineCtx(), seqIdx, sceneIdx, group);
     const handleRewritePassage = (request: CtxArgs<typeof orchestrateRewritePassage>[0]) => orchestrateRewritePassage(getPipelineCtx(), request);
     const handleBuildWorld = (request: CtxArgs<typeof orchestrateBuildWorldFromPitch>[0]) => orchestrateBuildWorldFromPitch(getPipelineCtx(), request);
     const executeDirectivePlan = (planActions: CtxArgs<typeof orchestrateExecuteDirectivePlan>[0]) => orchestrateExecuteDirectivePlan(getPipelineCtx(), planActions);
+    const revertDirectivePlan = (before: CtxArgs<typeof orchestrateRevertDirectivePlan>[0]) => orchestrateRevertDirectivePlan(getPipelineCtx(), before);
 
     // ============================================================================
     // TIER 6.1: DIRECTIVE PLANNER AGENT
@@ -318,37 +311,63 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     // TIER 1.1: STORY ARC PLANNER & TIER 1.2: STORY ARC REVIEWER
     // Associated Prompts: PROMPTS.storyArc, PROMPTS.arcReview
     // ============================================================================
+    const finishCreation = () => void orchestrateFinishCreation(getPipelineCtx());
     const generateStoryArc = (currentStory: CtxArgs<typeof orchestrateGenerateStoryArc>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateStoryArc>[1] = false) => orchestrateGenerateStoryArc(getPipelineCtx(), currentStory, isAutopilot);
     const fillEmptyScenes = () => orchestrateFillEmptyScenes(getPipelineCtx());
     const generateActsAndSequences = (currentStory: CtxArgs<typeof orchestrateGenerateActsAndSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateActsAndSequences>[1] = false) => orchestrateGenerateActsAndSequences(getPipelineCtx(), currentStory, isAutopilot);
 
-    // Single Item Ingest with Redundancy Check (3-Tier Lore Merger - A4)
-    const ingestLore = (item: CtxArgs<typeof orchestrateIngestLore>[0], rebuild: CtxArgs<typeof orchestrateIngestLore>[1] = null) => orchestrateIngestLore(getPipelineCtx(), item, rebuild);
+    const syncStoryCanon = async (targetStory: Story = storyRef.current || story, opts: { clearStory?: boolean; compilePrimer?: boolean; forcePrimerWhenEmpty?: boolean } = {}) => {
+        const sid = String(targetStory?.id || '');
+        const mem = targetStory?.memory as UnifiedStoryMemory | undefined;
+        if (!sid || !mem || mem.version !== 1) return;
+        const vec = vectorStore.current;
+        const emb = embeddingService.current;
+        if (opts.clearStory && vec) await vec.clearStory(sid);
+        if (vec && emb?.isConfigured()) {
+            setRagStatus('indexing');
+            try {
+                await syncCanonEmbeddings(sid, mem.canon_entries, mem.entities, emb, vec);
+            } finally {
+                setRagStatus('idle');
+            }
+        }
+        if (opts.compilePrimer) {
+            await ensureWorldPrimerCompiled(getPipelineCtx(), targetStory as never, {
+                forceWhenEmpty: opts.forcePrimerWhenEmpty
+            });
+        }
+    };
+    const rebuildRagIndex = async () => {
+        setIsRebuildingRag(true);
+        try {
+            await syncStoryCanon(storyRef.current || story, { clearStory: true, compilePrimer: true, forcePrimerWhenEmpty: true });
+            showToast('The search covers every fact again', 'success');
+        } catch (err) {
+            showToast(`The search could not be rebuilt: ${problemInWords(err)}`, 'error');
+        } finally {
+            setIsRebuildingRag(false);
+        }
+    };
+    useLocalEmbeddingReindex(() => void syncStoryCanon(storyRef.current || story), embeddingProvider === 'llamacpp');
+    useSearchReindex(() => syncStoryCanon(storyRef.current || story));
 
-    // Batch Ingest (for Init or Import)
-    const ingestLoreBatch = (loreList: CtxArgs<typeof orchestrateIngestLoreBatch>[0], options: CtxArgs<typeof orchestrateIngestLoreBatch>[1] = {}) => orchestrateIngestLoreBatch(getPipelineCtx(), loreList, options);
-
-    const rebuildRagIndex = () => orchestrateRebuildRagIndex(getPipelineCtx());
-    useLocalEmbeddingReindex(rebuildRagIndex, embeddingProvider === 'llamacpp');
-
-    // ============================================================================
-    // TIER 6.5: LORE EXTRACTION AGENT
-    // Associated Prompt: PROMPTS.loreExtraction
-    // ============================================================================
-    const triggerLoreExtraction = (payload: CtxArgs<typeof orchestrateTriggerLoreExtraction>[0], activeActNum: CtxArgs<typeof orchestrateTriggerLoreExtraction>[1] = 1, activeSceneNum: CtxArgs<typeof orchestrateTriggerLoreExtraction>[2] = 1) => orchestrateTriggerLoreExtraction(getPipelineCtx(), payload, activeActNum, activeSceneNum);
-
-    const handleWorldUpdates = (updates: CtxArgs<typeof orchestrateHandleWorldUpdates>[0], activeActNum: CtxArgs<typeof orchestrateHandleWorldUpdates>[1] = 1, activeSceneNum: CtxArgs<typeof orchestrateHandleWorldUpdates>[2] = 1, targetStory: CtxArgs<typeof orchestrateHandleWorldUpdates>[3] = null, sceneObj: CtxArgs<typeof orchestrateHandleWorldUpdates>[4] = null) => orchestrateHandleWorldUpdates(getPipelineCtx(), updates, activeActNum, activeSceneNum, targetStory, sceneObj);
-    publishAppGlobal('handleWorldUpdates', handleWorldUpdates);
-    publishAppGlobal('applyWorldUpdates', applyWorldUpdates);
+    // Clear per-story ephemeral review/feedback/prefetch caches whenever switching active stories.
+    useEffect(() => {
+        setFailedReviewCritiques([]);
+        setFeedbackLedger({});
+        prefetchCacheRef.current?.clear();
+    }, [activeStoryId, prefetchCacheRef, setFailedReviewCritiques, setFeedbackLedger]);
 
     // Stage reset and factory reset (Phase 6E-3).
     const { handleResetStoryStage, handleDeleteStory } = useStoryReset({
         story: storyFor<ResetStory>(story), storyRef: storyRefFor<ResetStory>(storyRef), setStory: setStoryFor<(next: ResetStory) => unknown>(setStory), setActiveStoryId, requestConfirm, showToast,
         clearStoryTtsArtifacts: handOff(clearStoryTtsArtifacts), setContinuousAutopilot, setReadingProgress, prefetchCacheRef,
         setLoadedImages: handOff(setLoadedImages), setFeedbackLedger: handOff(setFeedbackLedger),
+        setFailedReviewCritiques,
+        bumpRagIndexRevision: () => { ragIndexRevision.current += 1; return ragIndexRevision.current; },
         setSelectedAct, setSelectedSequence, setSelectedScene, setActiveActTab, setCollapsedActs,
         view, viewRef, setView,
-        graphManager: handOff(graphManager), vectorStore, embeddingService, ingestLoreBatch: handOff(ingestLoreBatch),
+        vectorStore, embeddingService,
         refreshLibrary, setLibraryStories, setLibraryCovers, clearSetupDraft
     });
     publishAppGlobal('handleResetStoryStage', handleResetStoryStage);
@@ -396,7 +415,6 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     publishAppGlobal('generateActsAndSequences', generateActsAndSequences);
     publishAppGlobal('generateCharacterProfile', generateCharacterProfile);
     publishAppGlobal('generateScenes', generateScenes);
-    publishAppGlobal('triggerLoreExtraction', triggerLoreExtraction);
 
     const handleAutopilot = (options: CtxArgs<typeof orchestrateHandleAutopilot>[0] = {}) => orchestrateHandleAutopilot(getPipelineCtx(), options);
 
@@ -412,31 +430,40 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
         continuousAutopilotRef, isAutopilotStepRunningRef, prefetchCacheRef,
         apiProvider, koboldUrl, showToast,
         runStep: runContinuousAutopilotStep,
-        onRunEnded: () => {
-            if (isAudioAutopilotQueuedRef.current) {
-                isAudioAutopilotQueuedRef.current = false;
-                setIsAudioAutopilotQueued(false);
-                showToast("Story generation complete! Starting queued Audio Drama Autopilot...", "success");
-                setIsAudioAutopilotRunning(true);
-            }
+        onRunEnded: (isFinished) => {
+            if (!isAudioAutopilotQueuedRef.current) return;
+            isAudioAutopilotQueuedRef.current = false;
+            setIsAudioAutopilotQueued(false);
+            if (isFinished) setIsAudioAutopilotRunning(true);
         }
     });
 
     const handleAutoGenerateScene = (seqIdx: CtxArgs<typeof orchestrateHandleAutoGenerateScene>[0], sceneIdx: CtxArgs<typeof orchestrateHandleAutoGenerateScene>[1], options: CtxArgs<typeof orchestrateHandleAutoGenerateScene>[2] = {}) => orchestrateHandleAutoGenerateScene(getPipelineCtx(), seqIdx, sceneIdx, options);
     const handleDirectSceneVoices = (seqIdx: CtxArgs<typeof orchestrateHandleDirectSceneVoices>[0] = selectedSequence, sceneIdx: CtxArgs<typeof orchestrateHandleDirectSceneVoices>[1] = selectedScene) => orchestrateHandleDirectSceneVoices(getPipelineCtx(), seqIdx, sceneIdx);
+    const handleRearchiveSceneMemory = async (seqIdx: number = selectedSequence ?? 0, sceneIdx: number = selectedScene ?? 0) => {
+        const live = storyRef.current || story;
+        if (!live?.id) return;
+        try {
+            const updated = await runPostSceneMemoryUpdate(getPipelineCtx(), live as never, seqIdx, sceneIdx);
+            setStory(updated as Story);
+            showToast('The memory of this scene is up to date', 'success');
+        } catch (err) {
+            showToast(`The memory of this scene was not updated: ${problemInWords(err)}`, 'error');
+        }
+    };
 
     return {
         distillLore, retroactivelyInjectClue, handleFixDirectiveReview, handleRunManualSlopClean,
-        handleRewritePassage, handleBuildWorld, executeDirectivePlan, runDirectivePlanner,
+        handleRewritePassage, handleBuildWorld, executeDirectivePlan, revertDirectivePlan, runDirectivePlanner,
         runAutonomousEditorialHarness, executeSingleHarnessTransaction, revertHarnessTransaction,
-        revertAllHarnessTransactions, runAgentWithEscalation, initStory, startNextBook,
-        generateStoryArc, fillEmptyScenes, generateActsAndSequences, ingestLore, ingestLoreBatch,
-        rebuildRagIndex, triggerLoreExtraction, handleWorldUpdates, handleResetStoryStage,
+        revertAllHarnessTransactions, runAgentWithEscalation, initStory, finishCreation, startNextBook,
+        generateStoryArc, fillEmptyScenes, generateActsAndSequences,
+        syncStoryCanon, rebuildRagIndex, handleResetStoryStage,
         handleDeleteStory, handleExport, handleExportAudioDramaTxt, handleExportEpub,
         handleExportMarkdown, handleExportPdf, handleImport, generateCharacterProfile,
         handleCascadeSceneToProse, rebuildStorySoFar, generateSequences, generateScenes,
         runAudioDramaVoiceDirectorPass, writeSceneProse, handleAutopilot, runContinuousAutopilotStep,
-        handleAutoGenerateScene, handleDirectSceneVoices
+        handleAutoGenerateScene, handleDirectSceneVoices, handleRearchiveSceneMemory
     };
 }
 

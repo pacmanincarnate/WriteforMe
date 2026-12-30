@@ -1,10 +1,9 @@
 /**
  * @module views/dashboard/FolioSidebarAudioStatus
- * Audio autopilot status bar in the folio sidebar: ready/outdated scene counts,
- * autopilot toggle, and offline audio progress arc.
+ * How much of the story is recorded, and the way to record the rest. A story nobody has recorded
+ * shows nothing here: Audio Autopilot is in the sidebar.
  */
 
-import { Headphones } from '@/components';
 import type { DashboardAudioSummary } from './dashboardTypes';
 
 interface FolioSidebarAudioStatusProps {
@@ -14,85 +13,67 @@ interface FolioSidebarAudioStatusProps {
     handleToggleAudioAutopilot: () => void;
 }
 
+/** What is said about recordings the text or the voices have left behind. */
+function outOfDate(readyCount: number, staleCount: number): string {
+    if (staleCount === 0) return '';
+    if (readyCount > 0) return `${staleCount} more ${staleCount === 1 ? 'is' : 'are'} out of date`;
+    return staleCount === 1 ? '1 recording is out of date' : `${staleCount} recordings are out of date`;
+}
+
 export function FolioSidebarAudioStatus({
     storyAudioSummary,
-    isAudioAutopilotRunning,
+    isAudioAutopilotRunning: isRunning,
     isAudioAutopilotQueued,
     handleToggleAudioAutopilot
 }: FolioSidebarAudioStatusProps) {
+    const { readyCount, staleCount } = storyAudioSummary;
+    const isQueued = isAudioAutopilotQueued && !isRunning;
+    if (!readyCount && !staleCount && !isRunning && !isQueued) return null;
+
+    /** Only written scenes can be recorded. */
+    const total = Math.max(storyAudioSummary.totalDrafted, readyCount + staleCount);
+    const isDone = total > 0 && readyCount >= total;
+    const counted = isDone
+        ? 'Every written scene is recorded'
+        : readyCount > 0 || isRunning
+          ? `${readyCount} of ${total} scenes recorded`
+          : '';
+    const old = outOfDate(readyCount, staleCount);
+    const action = isRunning
+        ? 'Stop recording'
+        : isQueued
+          ? 'Cancel'
+          : isDone
+            ? ''
+            : readyCount > 0
+              ? 'Record the rest'
+              : 'Record all';
+
     return (
-        <>
-                    {(storyAudioSummary.totalDrafted > 0 || storyAudioSummary.readyCount > 0) && (
-                        <div className="bg-inset p-2.5 rounded-xl border border-edge-soft space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 text-[0.6875rem] font-mono">
-                                <span className="text-ink-600 font-semibold truncate">
-                                    Audio:{' '}
-                                    <strong className="text-ink-900">
-                                        {storyAudioSummary.readyCount}/
-                                        {storyAudioSummary.totalDrafted ||
-                                            storyAudioSummary.readyCount}
-                                    </strong>{' '}
-                                    Ready
-                                    {storyAudioSummary.staleCount > 0 && (
-                                        <span className="text-amber-600 font-semibold">
-                                            {' '}
-                                            · {storyAudioSummary.staleCount} Outdated
-                                        </span>
-                                    )}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={handleToggleAudioAutopilot}
-                                    className={`px-2 py-0.5 rounded-lg text-[0.625rem] font-mono font-bold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
-                                        isAudioAutopilotRunning
-                                            ? 'bg-gold-tint border-gold-edge text-gold-ink animate-pulse'
-                                            : 'bg-surface hover:bg-wash border-edge-strong text-ink-700'
-                                    }`}
-                                    title={
-                                        isAudioAutopilotRunning
-                                            ? 'Stop Audio Autopilot'
-                                            : 'Generate missing scene MP3s autonomously'
-                                    }
-                                >
-                                    <Headphones size={10} />
-                                    <span>
-                                        {isAudioAutopilotRunning
-                                            ? 'Stop Autopilot'
-                                            : isAudioAutopilotQueued
-                                              ? 'Queued'
-                                              : 'Audio Autopilot'}
-                                    </span>
-                                </button>
-                            </div>
-                            <div className="w-full bg-mist-100 h-1.5 rounded-full overflow-hidden">
-                                <div
-                                    className={`h-full rounded-full transition-all duration-500 ${
-                                        storyAudioSummary.totalDrafted > 0 &&
-                                        storyAudioSummary.readyCount >=
-                                            storyAudioSummary.totalDrafted
-                                            ? 'bg-emerald-500'
-                                            : 'bg-gold'
-                                    }`}
-                                    style={{
-                                        width: `${
-                                            storyAudioSummary.totalDrafted > 0
-                                                ? Math.min(
-                                                      100,
-                                                      Math.round(
-                                                          (storyAudioSummary.readyCount /
-                                                              storyAudioSummary.totalDrafted) *
-                                                              100
-                                                      )
-                                                  )
-                                                : storyAudioSummary.readyCount > 0
-                                                  ? 100
-                                                  : 0
-                                        }%`
-                                    }}
-                                />
-                            </div>
-                        </div>
-                    )}
-        </>
+        <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 text-xs text-ink-700 tabular-nums">
+                    {isQueued ? 'Recording starts when Autopilot finishes' : counted}
+                    {old && !isQueued && <span className="block text-ember-700">{old}</span>}
+                </p>
+                {action && (
+                    <button
+                        type="button"
+                        onClick={handleToggleAudioAutopilot}
+                        className="shrink-0 min-h-11 md:min-h-[2.25rem] px-3 rounded-xl text-xs font-bold bg-surface hover:bg-lift border border-edge-strong text-ink-800 cursor-pointer transition-colors"
+                    >
+                        {action}
+                    </button>
+                )}
+            </div>
+            {counted && !isDone && (
+                <div className="w-full bg-mist-100 h-1.5 rounded-full overflow-hidden">
+                    <div
+                        className="h-full rounded-full bg-gold transition-all duration-500"
+                        style={{ width: `${Math.round((readyCount / Math.max(1, total)) * 100)}%` }}
+                    />
+                </div>
+            )}
+        </div>
     );
 }

@@ -7,11 +7,11 @@
 import {
     CLOUD_API_URLS,
     LOG_AND_PROMPT_LIMITS,
-    RETRY_LIMITS,
-    type ResolvedPipelineStepInfo
+    RETRY_LIMITS
 } from '@/config';
 import {
     costLogFields,
+    STOPPED_CALL,
     type LlmCallOptions,
     type LlmSuccessMetadata,
     type LlmThinkingConfig
@@ -30,7 +30,6 @@ export interface PendingPromptLogInput {
     activeRole: string;
     modelRoleOrSize: string;
     targetProvider: string;
-    stepInfo: ResolvedPipelineStepInfo | null;
     activeStepId: number | null;
     initialEstimatedPromptTokens: number;
 }
@@ -47,7 +46,6 @@ export function buildPendingPromptLogEntry(input: PendingPromptLogInput): Prompt
         activeRole,
         modelRoleOrSize,
         targetProvider,
-        stepInfo,
         activeStepId,
         initialEstimatedPromptTokens
     } = input;
@@ -60,9 +58,7 @@ export function buildPendingPromptLogEntry(input: PendingPromptLogInput): Prompt
         timestamp: new Date().toLocaleTimeString(),
         isoTimestamp: new Date().toISOString(),
         function: logName,
-        stepId: stepInfo?.stepId || activeStepId || null,
-        stepTier: stepInfo?.stepTier || null,
-        stepTitle: stepInfo?.stepTitle || null,
+        stepId: activeStepId || null,
         prompt,
         systemPrompt,
         finalSystemPrompt,
@@ -94,7 +90,7 @@ export function buildPendingPromptLogEntry(input: PendingPromptLogInput): Prompt
         reasoningText: '',
         response: '',
         responseSnippet: '',
-        validationSummary: `Dispatched to ${currentModelToUse} [${targetProvider} / ${activeRole}]. Waiting for response...`
+        validationSummary: ''
     };
     return logEntry;
 }
@@ -194,8 +190,7 @@ export function patchPromptLogOnSuccess(input: SuccessLogPatchInput): void {
                             (entry.parameters?.thinking as LlmThinkingConfig) ||
                             {})
                     }
-                },
-                validationSummary: `Valid response received in ${durationSec}s (${durationMs}ms)`
+                }
             };
         })
     );
@@ -263,10 +258,7 @@ export function recordResponseSuccess(input: ResponseLogInput): void {
                             (entry.parameters?.thinking as LlmThinkingConfig) ||
                             {})
                     }
-                },
-                validationSummary:
-                    entry.validationSummary ||
-                    `Valid response received (${respStr.length} chars) in ${durationSec}s`
+                }
             };
         })
     );
@@ -292,8 +284,8 @@ export function patchPromptLogStopped(input: StoppedLogPatchInput): void {
                       durationSec: (durationMs / 1000).toFixed(2),
                       durationMs,
                       attempts: attempt,
-                      validationSummary: 'Stopped by you before the model finished.',
-                      actionTaken: 'Call cancelled. Nothing from it was kept.'
+                      isStopped: true,
+                      validationSummary: STOPPED_CALL
                   }
                 : entry
         )
@@ -378,6 +370,8 @@ export function patchPromptLogFinalFailure(input: FinalFailureLogPatchInput): vo
         callbacks
     } = input;
 
+    const serviceSaid = error instanceof Error && error.cause instanceof Error ? `\n\n${error.cause.message}` : '';
+
     callbacks.setPromptLog?.((prev) =>
         prev.map((entry) => {
             if (entry.id !== logId) return entry;
@@ -390,15 +384,15 @@ export function patchPromptLogFinalFailure(input: FinalFailureLogPatchInput): vo
                 validationSummary: finalMsg,
                 error: finalMsg,
                 lastError: errMsg,
-                errorDetails: String(errObj?.stack || errObj?.message || error || finalMsg),
+                errorDetails: String(errObj?.stack || errObj?.message || error || finalMsg) + serviceSaid,
                 attempts: attempt,
                 actionTaken: isCreditsError
-                    ? `OpenRouter credits depleted. Refill credits at ${CLOUD_API_URLS.openRouterCreditsPage} to continue.`
+                    ? `Add credits at ${CLOUD_API_URLS.openRouterCreditsPage} to go on.`
                     : isAuthError
-                      ? 'API key invalid or missing. Update API key in Settings.'
+                      ? 'Check the API key in Settings.'
                       : isNotFoundError
-                        ? 'Model ID invalid or deprecated on provider. Select another model in Settings.'
-                        : 'API request failed after retries. Check API provider settings, credits/quota, and network connection.',
+                        ? 'Pick another model in Settings.'
+                        : 'Check the service in Settings, your credits with it, and your connection.',
                 finalSystemPrompt,
                 parameters: {
                     ...(entry.parameters || {}),

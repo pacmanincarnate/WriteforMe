@@ -42,8 +42,3 @@
             color: var(--ink-600);
             text-decoration: line-through var(--ink-400) 1px;
         }
-
-        /* Struck words running straight into their replacement read as one word. */
-        del.passage-cut + ins.passage-added {
-            margin-left: 0.25em;
-        }

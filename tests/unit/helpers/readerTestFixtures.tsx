@@ -11,7 +11,6 @@ function buildReaderProps(overrides: Partial<ReaderViewProps> = {}): ReaderViewP
         summary: 'Mara searches the docks.',
         hasAnyProse: true,
         totalWords: 120,
-        totalReadingTime: 1,
         scenes: [
             {
                 sceneKey: '0-0',
@@ -47,7 +46,6 @@ function buildReaderProps(overrides: Partial<ReaderViewProps> = {}): ReaderViewP
         currentChapter: sampleChapter,
         visibleScrollChapter: 0,
         jumpToReaderChapter: vi.fn(),
-        goToNextReaderChapter: vi.fn(),
         readerSettings: {
             readerTheme: 'light',
             readingMode: 'paginated',

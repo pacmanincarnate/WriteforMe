@@ -4,19 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ACTIVE_STORY_ID_STORAGE_KEY,
     DEFAULT_STORY_ID,
-    NARRATIVE_LENSES_LEGACY_STORAGE_KEY,
-    NARRATIVE_LENSES_STORAGE_KEY,
-    hasModelRoutingOverrides,
     readScrollEdges,
-    toSelectedRelationship,
     useActiveStory,
     useAudioFollowState,
     useGenerationStatus,
     useNarrativeLensesToggle,
     useOutlineCollapseState,
-    useRelationshipMatrix,
-    useSettingsDisclosures
+    useRelationshipMatrix
 } from '@/hooks';
+import { STORAGE_KEYS } from '@/config';
+import { useSettingsStore } from '@/stores';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -115,35 +112,6 @@ describe('useGenerationStatus', () => {
 });
 
 describe('relationship matrix', () => {
-    const relationships = {
-        'Ana->Ben': { current: 'Wary allies', hidden_tension: 'Debt', trust_level: '7', history: [{ chapter: '1', change: 'Met' }] }
-    };
-
-    it('flattens a stored relationship for the editor', () => {
-        expect(toSelectedRelationship(relationships, 'Ana', 'Ben')).toEqual({
-            from: 'Ana',
-            to: 'Ben',
-            key: 'Ana->Ben',
-            current: 'Wary allies',
-            hidden_tension: 'Debt',
-            trust_level: 7,
-            history: [{ chapter: '1', change: 'Met' }]
-        });
-    });
-
-    it('gives a blank editor state with trust 5 when nothing is stored', () => {
-        expect(toSelectedRelationship(relationships, 'Ben', 'Ana')).toEqual({
-            from: 'Ben',
-            to: 'Ana',
-            key: 'Ben->Ana',
-            current: '',
-            hidden_tension: '',
-            trust_level: 5,
-            history: []
-        });
-        expect(toSelectedRelationship(undefined, 'A', 'B').trust_level).toBe(5);
-    });
-
     it('reports which edges still have content', () => {
         expect(readScrollEdges(null)).toEqual({ left: false, right: false });
         expect(readScrollEdges({ scrollWidth: 100, clientWidth: 100, scrollLeft: 0 })).toEqual({ left: false, right: false });
@@ -152,44 +120,27 @@ describe('relationship matrix', () => {
         expect(readScrollEdges({ scrollWidth: 300, clientWidth: 100, scrollLeft: 200 })).toEqual({ left: true, right: false });
     });
 
-    it('selects a relationship through the hook', () => {
+    it('remembers the chosen pair', () => {
         const get = mountHook(() =>
-            useRelationshipMatrix({ relationships, view: 'dashboard', matrixView: 'grid', storyId: 's', castCount: 2 })
+            useRelationshipMatrix({ view: 'dashboard', matrixView: 'grid', storyId: 's', castCount: 2 })
         );
-        expect(get().selectedRel).toBeNull();
+        expect(get().selectedPair).toBeNull();
         expect(get().matrixScroll).toEqual({ left: false, right: false });
-        act(() => get().selectMatrixRelationship({ name: 'Ana' }, { name: 'Ben' }));
-        expect(get().selectedRel?.key).toBe('Ana->Ben');
-        expect(get().selectedRel?.trust_level).toBe(7);
+        act(() => get().setSelectedPair({ from: 'Ana', to: 'Ben' }));
+        expect(get().selectedPair).toEqual({ from: 'Ana', to: 'Ben' });
     });
 });
 
 describe('shell view state', () => {
-    it('narrative lenses default to on and write both storage keys', () => {
+    it('lenses are on by default, and switching them off is kept', () => {
+        useSettingsStore.getState().hydrateFromStorage();
         const get = mountHook(useNarrativeLensesToggle);
         expect(get()[0]).toBe(true);
-        expect(localStorage.getItem(NARRATIVE_LENSES_STORAGE_KEY)).toBe('true');
-        expect(localStorage.getItem(NARRATIVE_LENSES_LEGACY_STORAGE_KEY)).toBe('true');
         act(() => get()[1](false));
-        expect(localStorage.getItem(NARRATIVE_LENSES_STORAGE_KEY)).toBe('false');
-        expect(localStorage.getItem(NARRATIVE_LENSES_LEGACY_STORAGE_KEY)).toBe('false');
-    });
-
-    it('narrative lenses restore an explicit off, and ignore the legacy key', () => {
-        localStorage.setItem(NARRATIVE_LENSES_LEGACY_STORAGE_KEY, 'false');
-        expect(mountHook(useNarrativeLensesToggle)()[0]).toBe(true);
-        localStorage.setItem(NARRATIVE_LENSES_STORAGE_KEY, 'false');
-        expect(mountHook(useNarrativeLensesToggle)()[0]).toBe(false);
-    });
-
-    it('opens advanced model routing only when an override is set', () => {
-        expect(hasModelRoutingOverrides({})).toBe(false);
-        expect(hasModelRoutingOverrides({ reviewModel: '', proseProvider: null })).toBe(false);
-        expect(hasModelRoutingOverrides({ proseModel: 'some-model' })).toBe(true);
-        expect(mountHook(() => useSettingsDisclosures({}))().showAdvancedModelRouting).toBe(false);
-        const open = mountHook(() => useSettingsDisclosures({ reviewProvider: 'openrouter' }));
-        expect(open().showAdvancedModelRouting).toBe(true);
-        expect(open().showOtherApiKeys).toBe(false);
+        expect(get()[0]).toBe(false);
+        expect(localStorage.getItem(STORAGE_KEYS.enableNarrativeLensesV2)).toBe('false');
+        act(() => useSettingsStore.getState().hydrateFromStorage());
+        expect(get()[0]).toBe(false);
     });
 
     it('audio follow starts on', () => {

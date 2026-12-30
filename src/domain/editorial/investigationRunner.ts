@@ -3,12 +3,29 @@
  * Stage 2C Autonomous Investigation dossier synthesis across NSG, telemetry, and Layer 0 logs.
  */
 
+import { resolveEntityDisplayName } from '@/domain/continuity';
+import { isAllowedPhrase } from './novelIgnore';
 import type { EditorialStoryInput } from './xmlNormalization';
-import type { EditorialCallAIFn, FullManuscriptTelemetryReport, SlopViolationItem } from './nlpTelemetryTypes';
+import type { FullManuscriptTelemetryReport, SlopViolationItem } from './nlpTelemetryTypes';
 import type { NarrativeStateGraph } from './stateGraphCompiler';
 import type { Layer0EvaluationReport } from './stateGraphEvaluation';
 import { createHarnessInspectionTools } from './harnessInspectionTools';
 import type { InvestigationDossier } from './tribunalTypes';
+
+/** Quotes up to three phrases. "Shiver ran" is left out beside "shiver ran down". */
+const quoted = (phrases: string[]): string =>
+    [...new Set(phrases)]
+        .filter((phrase, _, all) => !all.some((other) => other !== phrase && other.toLowerCase().includes(phrase.toLowerCase())))
+        .slice(0, 3)
+        .map((phrase) => `“${phrase.trim()}”`)
+        .join(', ');
+
+const FRICTION_SUMMARIES: Record<string, string> = {
+    WHITE_ROOM_DISORIENTATION: 'The place drops out of view',
+    UNEARNED_CAPITULATION: 'The scene ends where it began',
+    SUBTEXT_UNDER_RENDERED: 'Says out loud what the scene should show',
+    SCENE_CLOSER_CLICHE: 'Stock scene ending'
+};
 
 /** Synthesizes grounded `<InvestigationDossier>` packets from NSG, telemetry, and Layer 0 logs. */
 export async function runAutonomousInvestigationStage(
@@ -16,11 +33,9 @@ export async function runAutonomousInvestigationStage(
     nsg: NarrativeStateGraph | null | undefined,
     fullTelemetry: FullManuscriptTelemetryReport | null | undefined,
     layer0Map: Record<string, Layer0EvaluationReport> | null | undefined,
-    _callAIFn: EditorialCallAIFn | null = null,
-    _useLLM = true
+    /** What the author never wants polished. */
+    rules: Array<Record<string, unknown>> = []
 ) {
-    void _callAIFn;
-    void _useLLM;
     const scenesList = fullTelemetry?.scenesList || [];
     const telemetryMap = fullTelemetry?.sceneTelemetryMap || {};
     const tools = createHarnessInspectionTools(story, nsg, fullTelemetry, layer0Map);
@@ -44,6 +59,7 @@ export async function runAutonomousInvestigationStage(
                     id: `dos_macro_${setupSc.sceneId}_clue`,
                     hypothesisId: `hyp_macro_${setupSc.sceneId}`,
                     category: 'CAUSAL_OR_SETUP_DEFECT',
+                    summary: `Easy to forget before it pays off: ${clue.label}`,
                     proposedWave: 'WAVE_1_MACRO',
                     sceneId: setupSc.sceneId,
                     displayCoord: setupSc.displayCoord,
@@ -77,6 +93,7 @@ export async function runAutonomousInvestigationStage(
                     id: `dos_meso_${scId}_${dossiers.length + 1}`,
                     hypothesisId: `hyp_meso_${scId}`,
                     category: primaryFriction?.type || 'SUBTEXT_OR_EARNEDNESS_DEFECT',
+                    summary: FRICTION_SUMMARIES[primaryFriction?.type || ''] || 'A first-time reader may stumble here',
                     proposedWave: 'WAVE_2_MESO',
                     sceneId: scId,
                     displayCoord: sc.displayCoord,
@@ -108,6 +125,7 @@ export async function runAutonomousInvestigationStage(
                         id: `dos_voice_${scId}_${spkId}`,
                         hypothesisId: `hyp_voice_${scId}`,
                         category: 'VOICE_DRIFT',
+                        summary: `Does not sound like ${resolveEntityDisplayName(spkId, story as Parameters<typeof resolveEntityDisplayName>[1])}`,
                         proposedWave: 'WAVE_2_MESO',
                         sceneId: scId,
                         displayCoord: sc.displayCoord,
@@ -137,6 +155,7 @@ export async function runAutonomousInvestigationStage(
             }
         >();
         const addSlopToPara = (sv: SlopViolationItem, priorityRank: number): void => {
+            if (isAllowedPhrase(sv.phrase, rules)) return;
             const paraId = sv.paragraphId || String(sv.anchor || `${scId}:p1`).split(':s')[0];
             const targetPara =
                 sc.normalized.paragraphs.find((p) => p.id === paraId) ||
@@ -176,6 +195,7 @@ export async function runAutonomousInvestigationStage(
                 id: `dos_micro_slop_${scId}_${group.para.id}_${dossiers.length + 1}`,
                 hypothesisId: `hyp_micro_slop_${scId}_${group.para.id}`,
                 category: cat,
+                summary: `${hasCloser ? 'Stock scene ending' : 'Stock wording'}: ${quoted(group.items.map((it) => it.phrase))}`,
                 proposedWave: 'WAVE_3_MICRO',
                 sceneId: scId,
                 displayCoord: sc.displayCoord,
@@ -212,6 +232,7 @@ export async function runAutonomousInvestigationStage(
                     id: `dos_micro_somatic_${scId}_${dossiers.length + 1}`,
                     hypothesisId: `hyp_micro_somatic_${scId}`,
                     category: 'SOMATIC_CRUTCH_CLUSTER',
+                    summary: `Same body reaction again: ${repeatedSomatic.label.replace(' / ', ' or ')}`,
                     proposedWave: 'WAVE_3_MICRO',
                     sceneId: scId,
                     displayCoord: sc.displayCoord,
@@ -245,6 +266,7 @@ export async function runAutonomousInvestigationStage(
                     id: `dos_micro_rhet_${scId}_${dossiers.length + 1}`,
                     hypothesisId: `hyp_micro_rhet_${scId}`,
                     category: 'RHETORICAL_SLOP',
+                    summary: `Repeated sentence pattern: ${quoted([targetRhet.phrase])}`,
                     proposedWave: 'WAVE_3_MICRO',
                     sceneId: scId,
                     displayCoord: sc.displayCoord,
@@ -277,6 +299,7 @@ export async function runAutonomousInvestigationStage(
                     id: `dos_micro_pov_${scId}_${dossiers.length + 1}`,
                     hypothesisId: `hyp_micro_pov_${scId}`,
                     category: 'POV_HEAD_HOP',
+                    summary: `Steps into the head of ${hh.non_pov_character}`,
                     proposedWave: 'WAVE_3_MICRO',
                     sceneId: scId,
                     displayCoord: sc.displayCoord,
@@ -329,10 +352,20 @@ export async function runAutonomousInvestigationStage(
                         : targetQfd?.categoryId === 'question_free_dialogue'
                           ? 'Dialogue scene contains no questions ("?") — characters are declaring without probing each other'
                           : `Elevated perceptual filter-word density (${tel?.filterWordDensityPer1k}/1k words, e.g. "${targetFilter?.verb}") inflating psychic distance (PD=${tel?.meanPsychicDistance})`;
+                const summary = targetEcho?.lemma
+                    ? `Repeated word: ${quoted([targetEcho.lemma])}`
+                    : targetMonotonous?.window_cv !== undefined
+                      ? 'Five sentences in a row with the same rhythm'
+                      : targetPunct
+                        ? 'A long stretch with nothing but commas and full stops'
+                        : targetQfd
+                          ? 'A conversation in which nobody asks anything'
+                          : `Keeps the reader at a distance: ${quoted([targetFilter?.verb || ''])}`;
                 dossiers.push({
                     id: `dos_micro_craft_${scId}_${dossiers.length + 1}`,
                     hypothesisId: `hyp_micro_craft_${scId}`,
                     category: 'CADENCE_OR_ECHO_DEFECT',
+                    summary,
                     proposedWave: 'WAVE_3_MICRO',
                     sceneId: scId,
                     displayCoord: sc.displayCoord,
@@ -361,6 +394,7 @@ export async function runAutonomousInvestigationStage(
                 id: `dos_micro_polish_${sc0.sceneId}`,
                 hypothesisId: `hyp_micro_polish_${sc0.sceneId}`,
                 category: 'CADENCE_OR_ECHO_DEFECT',
+                summary: 'The opening paragraph could be sharper',
                 proposedWave: 'WAVE_3_MICRO',
                 sceneId: sc0.sceneId,
                 displayCoord: sc0.displayCoord,

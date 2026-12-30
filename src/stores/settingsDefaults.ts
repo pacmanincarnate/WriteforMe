@@ -234,7 +234,6 @@ export function readInitialSettingsState(): SettingsState {
         bannedPhrases,
         slopConfig,
         cascadeSceneChanges: readStorageBool(STORAGE_KEYS.directiveCascade, true),
-        verifyDirectiveEdits: readStorageBool(STORAGE_KEYS.directiveVerify, true),
         editorialUseDeepLLM: readStorageBool(STORAGE_KEYS.editorialDeepLlm, false),
         enableEditorialHarnessAutopilot: readStorageBool(STORAGE_KEYS.editorialAutopilot, true),
         enableMcpBridge: readStorageBool(STORAGE_KEYS.enableMcpBridge, false),

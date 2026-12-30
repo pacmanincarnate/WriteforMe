@@ -1,173 +1,158 @@
 /**
  * @module domain/audio/ttsErrorMessages
- * Translation of raw TTS network, API key, quota, or memory failures into user-facing
- * remediation prompts.
+ * What went wrong with a voice, in the words of the reader, and what helps. The error itself comes
+ * from a service or a program, so its kind is read from its text.
  */
 
+import { asSentenceEnd, problemInWords } from '@/utils';
 import type { HumanReadableTtsError } from './voiceProfileTypes';
 
-/** Translates raw TTS network, API key, quota, or memory failures into user-facing remediation prompts. */
-export function getHumanReadableTtsError(
-    err: unknown,
-    backend = 'audiocpp',
-    chunk: unknown = null
-): HumanReadableTtsError {
-    void chunk;
-    const raw =
-        err && typeof err === 'object'
-            ? String((err as { message?: unknown }).message || String(err))
-            : String(err || '');
+/** Voices that come from Audio.cpp, a program on the author's computer. */
+const FROM_AUDIO_CPP = new Set(['hybrid', 'drama3_lines', 'audiocpp', 'breeze']);
+
+/** An event says nothing in its text; only the browser's console knows more. */
+const errorText = (err: unknown): string =>
+    err && typeof err === 'object' ? String((err as { message?: unknown }).message || '') : String(err || '');
+
+const asSentence = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}.`;
+
+/** The device cannot read aloud by itself. */
+export function noDeviceVoice(): HumanReadableTtsError {
+    return {
+        type: 'NO_DEVICE_VOICE',
+        title: 'The voice of this device does not work',
+        message: 'This browser cannot read aloud. Another browser may, or let Kokoro read.',
+        suggestedAction: 'switch_to_browser',
+        allowSettings: true
+    };
+}
+
+export function getHumanReadableTtsError(err: unknown, backend = 'audiocpp'): HumanReadableTtsError {
+    const raw = errorText(err);
     const lower = raw.toLowerCase();
+    // A number has to stand by itself: "402" is a status, "4020" is a port.
+    const says = (...parts: string[]) =>
+        parts.some((part) => (/^\d+$/.test(part) ? new RegExp(`\\b${part}\\b`).test(lower) : lower.includes(part)));
+    // Kokoro cannot stand in for itself; the voice of the device can.
+    const stepIn = backend === 'kokoro' || backend === 'browser' ? 'switch_to_system' : 'switch_to_browser';
+    const service = backend === 'gemini' ? 'Gemini' : 'OpenRouter';
 
     if (
-        (backend === 'hybrid' ||
-            backend === 'drama3_lines' ||
-            backend === 'audiocpp' ||
-            backend === 'breeze') &&
-        (lower.includes('failed to fetch') ||
-            lower.includes('networkerror') ||
-            lower.includes('could not reach audio') ||
-            lower.includes('connection refused') ||
-            lower.includes('err_connection_refused'))
+        FROM_AUDIO_CPP.has(backend) &&
+        says('failed to fetch', 'networkerror', 'could not reach audio', 'connection refused', 'err_connection_refused')
     ) {
         return {
             type: 'LOCAL_SERVER_OFFLINE',
-            title: 'Speech server is unreachable',
-            message:
-                "We couldn't connect to your local Audio.cpp server. You can listen right now using our free built-in voice, or check if Audio.cpp is running.",
-            suggestedAction: 'switch_to_browser',
-            actionLabel: 'Use Built-in Voice',
-            secondaryAction: 'skip_line',
-            secondaryLabel: 'Skip Line',
+            title: 'Audio.cpp is not running',
+            message: 'These voices come from it. “Launch EllipsisProse.bat” starts it.',
+            suggestedAction: stepIn,
             allowSettings: true
         };
     }
 
-    if (lower.includes('mixed content') || (lower.includes('https') && lower.includes('http') && lower.includes('blocked'))) {
+    if (backend === 'kokoro' && says('failed to fetch', 'networkerror', 'load failed', 'module script failed')) {
+        return {
+            type: 'VOICES_NOT_LOADED',
+            title: 'Kokoro did not load',
+            message: 'It downloads about 85 MB the first time. Check your internet connection.',
+            suggestedAction: 'switch_to_system',
+            allowSettings: true
+        };
+    }
+
+    if (says('mixed content') || (says('https') && says('blocked'))) {
         return {
             type: 'MIXED_CONTENT_BLOCKED',
-            title: 'Local server blocked by browser security',
-            message:
-                'Your browser prevents connecting to local HTTP servers while on a secure page. You can switch to our free built-in voice, or open EllipsisProse locally.',
-            suggestedAction: 'switch_to_browser',
-            actionLabel: 'Use Built-in Voice',
-            secondaryAction: 'skip_line',
-            secondaryLabel: 'Skip Line',
+            title: 'The browser blocks Audio.cpp',
+            message: 'A page on the web may not call a program on your computer. Open the app from your computer, or let Kokoro read.',
+            suggestedAction: stepIn,
             allowSettings: true
         };
     }
 
-    if (
-        lower.includes('key is missing') ||
-        (lower.includes('api key') && (lower.includes('missing') || lower.includes('not configured')))
-    ) {
-        const provider = backend === 'gemini' ? 'Gemini' : 'OpenRouter';
+    if (says('key is missing') || (says('api key') && says('missing', 'not configured'))) {
         return {
             type: 'API_KEY_MISSING',
-            title: `${provider} API key needed`,
-            message: `A ${provider} key is needed for this speech voice. You can add your key in Settings, or keep listening with our free built-in voice.`,
-            suggestedAction: 'switch_to_browser',
-            actionLabel: 'Use Free Built-in Voice',
-            secondaryAction: 'open_settings',
-            secondaryLabel: 'Open Settings',
+            title: `${service} needs a key`,
+            message: 'Add it in Settings, or let Kokoro read.',
+            suggestedAction: stepIn,
             allowSettings: true
         };
     }
 
-    if (lower.includes('401') || lower.includes('unauthorized') || lower.includes('invalid api key')) {
-        const provider = backend === 'gemini' ? 'Gemini' : 'OpenRouter';
+    if (says('401', 'unauthorized', 'invalid api key')) {
         return {
             type: 'API_KEY_INVALID',
-            title: `${provider} key wasn't accepted`,
-            message: `Please check your ${provider} API key in Settings, or continue with our free built-in voice.`,
-            suggestedAction: 'switch_to_browser',
-            actionLabel: 'Use Free Built-in Voice',
-            secondaryAction: 'open_settings',
-            secondaryLabel: 'Check Key',
+            title: `${service} refused the key`,
+            message: 'Check it in Settings, or let Kokoro read.',
+            suggestedAction: stepIn,
             allowSettings: true
         };
     }
 
-    if (
-        lower.includes('quota') ||
-        lower.includes('resource_exhausted') ||
-        lower.includes('429') ||
-        lower.includes('payment required') ||
-        lower.includes('402') ||
-        lower.includes('credits')
-    ) {
-        const provider =
-            backend === 'gemini' ? 'Google' : backend === 'openrouter' ? 'OpenRouter' : 'Voice service';
+    if (says('quotaexceeded', 'storage quota', 'exceeded the quota')) {
+        return {
+            type: 'STORAGE_FULL',
+            title: 'There is no room left for audio',
+            message: 'Stored audio can be deleted in the audio settings.',
+            suggestedAction: 'skip_line',
+            allowSettings: true
+        };
+    }
+
+    if (says('quota', 'resource_exhausted', '429', 'payment required', '402', 'credits')) {
+        const name = ['gemini', 'openrouter'].includes(backend) ? service : 'The voice service';
         return {
             type: 'QUOTA_EXHAUSTED',
-            title: `${provider} is temporarily busy`,
-            message:
-                'The voice service is momentarily busy or out of credits. Switch to our free built-in voice to keep listening without interruption.',
-            suggestedAction: 'switch_to_browser',
-            actionLabel: 'Use Free Built-in Voice',
-            secondaryAction: 'retry',
-            secondaryLabel: 'Try Again',
+            title: `${name} is busy or out of credit`,
+            message: 'Try again in a minute, or let Kokoro read.',
+            suggestedAction: stepIn,
             allowSettings: true
         };
     }
 
-    if (
-        lower.includes('worker') ||
-        lower.includes('memory') ||
-        lower.includes('allocation') ||
-        lower.includes('oom') ||
-        lower.includes('wasm')
-    ) {
+    if (says('out of memory', 'memory access', 'allocation', 'oom')) {
         return {
             type: 'DEVICE_MEMORY_LIMIT',
-            title: 'Device is low on memory for AI voices',
-            message:
-                "Your device is running low on memory. Switch to your device's native voice for instant, reliable speech.",
+            title: 'This device has too little memory for these voices',
+            message: 'Its own voice needs none.',
             suggestedAction: 'switch_to_system',
-            actionLabel: 'Use Device Voice',
-            secondaryAction: 'skip_line',
-            secondaryLabel: 'Skip Line',
             allowSettings: false
         };
     }
 
-    if (lower.includes('timed out') || lower.includes('timeout')) {
+    if (says('timed out', 'timeout')) {
         return {
             type: 'SYNTHESIS_TIMEOUT',
-            title: 'This line took too long to speak',
-            message:
-                'Generating this line took longer than expected. You can skip to the next line or try again.',
+            title: 'The voice took too long over this line',
+            message: 'Try again, or go on with the next line.',
             suggestedAction: 'skip_line',
-            actionLabel: 'Skip Line',
-            secondaryAction: 'retry',
-            secondaryLabel: 'Try Again',
             allowSettings: false
         };
     }
 
-    if (lower.includes('playback stream error') || lower.includes('decode') || lower.includes('format')) {
+    if (says('playback stream error', 'decode', 'format')) {
         return {
             type: 'PLAYBACK_DECODE_ERROR',
-            title: 'Trouble playing this audio line',
-            message:
-                'There was a playback issue with this line. You can skip ahead to keep listening.',
+            title: 'This line did not play',
+            message: 'Try again, or go on with the next line.',
             suggestedAction: 'skip_line',
-            actionLabel: 'Skip Ahead',
-            secondaryAction: 'retry',
-            secondaryLabel: 'Try Again',
             allowSettings: false
         };
     }
 
     return {
         type: 'GENERAL_ERROR',
-        title: 'Voice playback paused',
-        message:
-            'We encountered an issue creating this voice line. You can switch to our free built-in voice or skip to the next line.',
-        suggestedAction: backend !== 'browser' ? 'switch_to_browser' : 'switch_to_system',
-        actionLabel: backend !== 'browser' ? 'Use Built-in Voice' : 'Use Device Voice',
-        secondaryAction: 'skip_line',
-        secondaryLabel: 'Skip Line',
+        title: 'This line has no audio',
+        message: raw ? asSentence(problemInWords(raw)) : 'The voice gave no reason.',
+        suggestedAction: stepIn,
         allowSettings: true
     };
+}
+
+/** Why a recording failed, for the end of a sentence. An error nobody has worded yet is told as it came. */
+export function recordingProblem(error: unknown, backend?: string): string {
+    const known = getHumanReadableTtsError(error, backend);
+    if (known.type === 'LOCAL_SERVER_OFFLINE') return `${known.title}. “Launch EllipsisProse.bat” starts it`;
+    return known.type === 'GENERAL_ERROR' ? problemInWords(error) : asSentenceEnd(known.title);
 }

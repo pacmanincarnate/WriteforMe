@@ -80,7 +80,7 @@ export async function runStudioMasteringPass(
     const voicedChunkCount = decodedChunks.filter((dc) => hasAudibleSpeech(dc.samples)).length;
     if (decodedChunks.length > 0 && voicedChunkCount === 0) {
         throw new Error(
-            `None of the ${decodedChunks.length} synthesized segments has a voice in it, so there is nothing to master.`
+            'All of it came back silent'
         );
     }
     if (voicedChunkCount < decodedChunks.length) {

@@ -59,7 +59,7 @@ async function openRouterBalance(key: string): Promise<Reading | null> {
     const headers = { Authorization: `Bearer ${key}` };
     const [account, thisKey] = await Promise.all([
         getJson(`${CLOUD_API_URLS.openRouterBase}/credits`, { method: 'GET', headers }),
-        getJson(`${CLOUD_API_URLS.openRouterBase}/key`, { method: 'GET', headers })
+        getJson(CLOUD_API_URLS.openRouterKeyInfo, { method: 'GET', headers })
     ]);
     const items: BalanceItem[] = [];
     let spentSoFar: number | null = null;
@@ -85,8 +85,7 @@ async function openRouterBalance(key: string): Promise<Reading | null> {
 }
 
 async function nanoGptBalance(key: string): Promise<Reading | null> {
-    const origin = new URL(CLOUD_API_URLS.nanoGptBase).origin;
-    const data = await getJson(`${origin}/api/check-balance`, {
+    const data = await getJson(CLOUD_API_URLS.nanoGptBalance, {
         method: 'POST',
         headers: { 'x-api-key': key }
     });

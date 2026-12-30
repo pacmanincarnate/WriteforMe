@@ -7,6 +7,7 @@
 
 import { CLOUD_API_URLS, DEFAULT_SERVICE_URLS, DEFAULT_TOKEN_LIMITS } from '@/config';
 import {
+    buildBasaltSamplerSummary,
     callGemini,
     callKoboldCPP,
     callAnthropic,
@@ -78,12 +79,16 @@ export interface DispatchRequestParametersInput {
     isJson: boolean;
     agentMaxTokens: number;
     koboldSamplerSettings: KoboldSamplerSettings;
+    isWritingAgent?: boolean;
+    isCreativeArchitecture?: boolean;
+    isSurgicalOrExtraction?: boolean;
     apiTimeoutSec: number;
     timeoutMs: number;
     thinkingConfig: Required<LlmThinkingConfig>;
     cliBridgeUrl: (provider: CliBridgeProviderId) => string;
     koboldUrl?: string;
     basaltUrl?: string;
+    temperature?: number;
 }
 
 export function buildDispatchRequestParameters(input: DispatchRequestParametersInput): Record<string, unknown> {
@@ -95,13 +100,27 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         isJson,
         agentMaxTokens,
         koboldSamplerSettings,
+        isWritingAgent = false,
+        isCreativeArchitecture = false,
+        isSurgicalOrExtraction = false,
         apiTimeoutSec,
         timeoutMs,
         thinkingConfig,
         cliBridgeUrl,
         koboldUrl,
-        basaltUrl
+        basaltUrl,
+        temperature: explicitTemperature
     } = input;
+
+    const basaltSampler =
+        targetProvider === 'basalt'
+            ? buildBasaltSamplerSummary({
+                  isWritingAgent,
+                  isCreativeArchitecture,
+                  isSurgicalOrExtraction,
+                  ...(explicitTemperature !== undefined ? { temperature: explicitTemperature } : {})
+              })
+            : null;
 
     const requestParameters: Record<string, unknown> = {
         provider: targetProvider,
@@ -111,14 +130,19 @@ export function buildDispatchRequestParameters(input: DispatchRequestParametersI
         isJson,
         maxTokens: agentMaxTokens,
         temperature:
-            targetProvider === 'gemini'
-                ? 0.8
-                : targetProvider === 'openrouter'
-                  ? 0.85
-                  : targetProvider === 'koboldcpp'
-                    ? koboldSamplerSettings.temperature
-                    : 0.8,
+            explicitTemperature !== undefined
+                ? explicitTemperature
+                : targetProvider === 'gemini'
+                  ? 0.8
+                  : targetProvider === 'openrouter'
+                    ? 0.85
+                    : targetProvider === 'koboldcpp'
+                      ? koboldSamplerSettings.temperature
+                      : basaltSampler
+                        ? basaltSampler.temperature
+                        : 0.8,
         ...(targetProvider === 'koboldcpp' ? { sampler: koboldSamplerSettings } : {}),
+        ...(basaltSampler ? { sampler: basaltSampler } : {}),
         timeoutSeconds:
             isLocalProvider(targetProvider) ? 15 * 60 : apiTimeoutSec,
         timeoutMs,

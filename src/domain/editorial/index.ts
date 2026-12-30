@@ -16,3 +16,5 @@ export * from './editorialPatchApplier';
 export * from './editorialGateFeedback';
 export * from './editorialVerificationGates';
 export * from './novelIgnore';
+export * from './appliedEdits';
+export * from './polishReport';

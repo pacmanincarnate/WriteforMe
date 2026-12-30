@@ -4,6 +4,7 @@
  */
 
 import type { ContinuityStoryState } from '@/domain/continuity';
+import type { DeterministicPullResult } from '@/domain/memory';
 import type { Act, CastMember, Relationship, SceneBlueprint, Sequence } from '@/types';
 export interface ProseContextCastMember extends Partial<CastMember>, Record<string, unknown> {
     name?: string;
@@ -117,6 +118,8 @@ export interface BuildProseContextParams {
     recentReviewNotes?: string;
     /** Suppresses `<prior_draft_context>` during escalation revisions where `<draft_to_revise>` is supplied. */
     suppressPriorDraftContext?: boolean;
+    /** Precomputed Stage 1–2 memory pull from `assembleSceneMemoryContext` to avoid duplicate graph walks. */
+    precomputedMemoryPull?: DeterministicPullResult | null;
     /** Precomputed `<overused_wording>` block (optional; computed from story.prose if omitted). */
     overusedWordingXml?: string;
     /** Scene target length & pacing register (placed in Tier 3 `<writing_anchor>` before `CACHE_POINT`). */
@@ -129,4 +132,5 @@ export interface CanonicalInterviewsBlockOptions {
     includeMandate?: boolean;
     povName?: string;
     povMode?: 'first' | 'close_third' | 'omniscient';
+    interviewFilter?: (member: ProseContextCastMember) => boolean;
 }

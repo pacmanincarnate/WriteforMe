@@ -8,6 +8,7 @@ import {
     buildFallbackSceneDelta,
     ensureStoryMemory,
     extractProseText,
+    formatStoryRegisterXml,
     resolveSequenceParentAct,
     sanitizeScenePlotDelta
 } from '@/domain/continuity';
@@ -134,16 +135,17 @@ export async function compressCompletedSequence(
 
     if (sceneEventLines.length === 0) return null;
 
-    ctx.setLoadingStep?.(`Compressing Sequence ${seqNumber} summary...`);
+    ctx.setLoadingStep?.(`Summing up Sequence ${seqNumber}`);
 
     const threadsAdvanced = asArray(seqObj.threads_advanced)
         .map((t) => (typeof t === 'string' ? t : asString(asOptionalRecord(t)?.id || t)))
         .filter(Boolean)
         .join(', ');
 
+    const storyRegisterXml = formatStoryRegisterXml(currentStory);
     const promptBody = `
 <concept>${asString(currentStory.concept)}</concept>
-
+${storyRegisterXml ? `\n${storyRegisterXml}\n` : ''}
 <narrative_threads>
 ${formatThreadsXml(currentStory)}
 </narrative_threads>
@@ -249,11 +251,12 @@ export async function compressCompletedAct(
 
     if (actSeqSummaries.length === 0) return null;
 
-    ctx.setLoadingStep?.(`Act Compressor: Summarizing Act ${actNumber}...`);
+    ctx.setLoadingStep?.(`Summing up Act ${actNumber}`);
 
+    const storyRegisterXml = formatStoryRegisterXml(currentStory);
     const promptBody = `
 <concept>${asString(currentStory.concept)}</concept>
-
+${storyRegisterXml ? `\n${storyRegisterXml}\n` : ''}
 <core_thematic_argument>${asString(currentStory.core_thematic_argument)}</core_thematic_argument>
 
 <act_mandate>

@@ -1,15 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { castTextToRead, editCastField, upsertCastTimelineEntry } from '@/domain/cast';
 import {
-    applyWorldUpdates,
     rollbackCastHistoryForScene,
+    syncWorldUpdateCast,
     type WorldUpdateStoryState
 } from '@/domain/continuity/worldUpdates';
 import { cleanPreservedCastMember } from '@/domain/lifecycle';
 import { PROMPTS } from '@/prompts';
 import { executeLocalTool } from '@/services/llm/tools';
-import { applyCastNestedFieldUpdate } from '@/views/cast/CastView';
 import type { CastDetails } from '@/types';
 
 describe('Cast Timeline: worldUpdates.ts integration', () => {
@@ -31,21 +31,22 @@ describe('Cast Timeline: worldUpdates.ts integration', () => {
             character_states: {}
         };
 
-        const firstPass = applyWorldUpdates(
-            baseStory,
-            {
-                cast_updates: [
-                    {
-                        name: 'Clara Vance',
-                        append_history: 'Found the brass ledger.',
-                        append_story_events: 'Unlocked the sea gate.'
-                    }
-                ]
-            },
-            [],
-            2,
-            3
-        );
+        const firstPass: WorldUpdateStoryState = {
+            ...baseStory,
+            cast: syncWorldUpdateCast(
+                baseStory,
+                {
+                    cast_updates: [
+                        {
+                            name: 'Clara Vance',
+                            append_history: 'Found the brass ledger.',
+                            append_story_events: 'Unlocked the sea gate.'
+                        }
+                    ]
+                },
+                '2.3'
+            )
+        };
 
         expect(firstPass.cast?.[0]?.details?.history_entries).toEqual([
             { coord: '2.3', text: 'Found the brass ledger.', source: 'archivist' }
@@ -61,21 +62,22 @@ describe('Cast Timeline: worldUpdates.ts integration', () => {
         );
 
         // Rewrite at the same scene coordinate (2.3) should replace instead of duplicating
-        const rewritePass = applyWorldUpdates(
-            firstPass,
-            {
-                cast_updates: [
-                    {
-                        name: 'Clara Vance',
-                        append_history: 'Found the silver key instead.',
-                        append_story_events: 'Sealed the sea gate.'
-                    }
-                ]
-            },
-            [],
-            2,
-            '2.3'
-        );
+        const rewritePass: WorldUpdateStoryState = {
+            ...firstPass,
+            cast: syncWorldUpdateCast(
+                firstPass,
+                {
+                    cast_updates: [
+                        {
+                            name: 'Clara Vance',
+                            append_history: 'Found the silver key instead.',
+                            append_story_events: 'Sealed the sea gate.'
+                        }
+                    ]
+                },
+                '2.3'
+            )
+        };
 
         expect(rewritePass.cast?.[0]?.details?.history_entries).toEqual([
             { coord: '2.3', text: 'Found the silver key instead.', source: 'archivist' }
@@ -106,20 +108,21 @@ describe('Cast Timeline: worldUpdates.ts integration', () => {
             character_states: {}
         };
 
-        const merged = applyWorldUpdates(
-            baseStory,
-            {
-                new_characters: [
-                    {
-                        name: 'Clara Vance',
-                        details: { history: 'Spotted boarding the schooner.' }
-                    }
-                ]
-            },
-            [],
-            1,
-            2
-        );
+        const merged: WorldUpdateStoryState = {
+            ...baseStory,
+            cast: syncWorldUpdateCast(
+                baseStory,
+                {
+                    new_characters: [
+                        {
+                            name: 'Clara Vance',
+                            details: { history: 'Spotted boarding the schooner.' }
+                        }
+                    ]
+                },
+                '1.2'
+            )
+        };
 
         expect(merged.cast?.[0]?.details?.history_entries).toEqual([
             { coord: '1.2', text: 'Spotted boarding the schooner.', source: 'archivist' }
@@ -211,19 +214,19 @@ describe('Cast Timeline: cleanPreservedCastMember', () => {
     });
 });
 
-describe('Cast Timeline: CastView manual edit clears stale entries', () => {
-    it('clears history_entries on details.history edit and story_event_entries on details.story_events edit', () => {
-        const initialDetails: CastDetails = {
-            history: 'Old backstory.\n[New]: Stale scene note.',
-            history_entries: [{ coord: '1.1', text: 'Stale scene note.', source: 'archivist' }],
-            story_events: 'Initial.\n- Stale event.',
-            story_event_entries: [{ coord: '1.1', text: 'Stale event.', source: 'archivist' }]
-        };
+describe('Cast Timeline: an edit by the author', () => {
+    const edit = (details: CastDetails, field: string, value: string): CastDetails =>
+        editCastField({ cast: [{ name: 'Clara Vance', details }] }, 0, field, value).cast[0].details;
 
-        const afterHistoryEdit = applyCastNestedFieldUpdate(
-            initialDetails,
+    it('makes what the scenes had added part of the text, for the edited field only', () => {
+        const afterHistoryEdit = edit(
+            {
+                history: 'Old backstory.\n[New]: Stale scene note.',
+                history_entries: [{ coord: '1.1', text: 'Stale scene note.', source: 'archivist' }],
+                story_events: 'Initial.\n- Stale event.',
+                story_event_entries: [{ coord: '1.1', text: 'Stale event.', source: 'archivist' }]
+            },
             'details.history',
-            'history',
             'User rewritten backstory.'
         );
         expect(afterHistoryEdit.history).toBe('User rewritten backstory.');
@@ -232,29 +235,47 @@ describe('Cast Timeline: CastView manual edit clears stale entries', () => {
             { coord: '1.1', text: 'Stale event.', source: 'archivist' }
         ]);
 
-        const afterEventsEdit = applyCastNestedFieldUpdate(
-            afterHistoryEdit,
-            'details.story_events',
-            'story_events',
-            'User rewritten events.'
-        );
+        const afterEventsEdit = edit(afterHistoryEdit, 'details.story_events', 'User rewritten events.');
         expect(afterEventsEdit.story_events).toBe('User rewritten events.');
         expect(afterEventsEdit.story_event_entries).toEqual([]);
+    });
+
+    it('keeps the list the author left in the text when the next scene adds to it', () => {
+        const details: CastDetails = {
+            history: 'Raised at the lighthouse.\n[New]: Has a sister in Vell.',
+            history_entries: [{ coord: '1.1', text: 'Has a sister in Vell.', source: 'archivist' }],
+            story_events: 'Identified in conceptual worldbuilding\n- Found the logbook.',
+            story_event_entries: [{ coord: '1.1', text: 'Found the logbook.', source: 'archivist' }]
+        };
+        const seen = castTextToRead(details.story_events);
+        expect(seen).toBe('• Found the logbook.');
+
+        const events = edit(details, 'details.story_events', `${seen}\n- Hid it from her father.`);
+        const later = upsertCastTimelineEntry(events, 'story_events', '1.2', 'Lost the logbook.', 'archivist');
+        expect(castTextToRead(later.story_events)).toBe(
+            '• Found the logbook.\n• Hid it from her father.\n• Lost the logbook.'
+        );
+        // Who was there from the start is read from the first line.
+        expect(later.story_events).toMatch(/^Identified in conceptual worldbuilding\n/);
+
+        const past = edit(details, 'details.history', castTextToRead(details.history));
+        const grown = upsertCastTimelineEntry(past, 'history', '1.2', 'Cannot swim.', 'archivist');
+        expect(castTextToRead(grown.history)).toBe(
+            'Raised at the lighthouse.\n• Has a sister in Vell.\n• Cannot swim.'
+        );
     });
 });
 
 describe('Cast Timeline: Backstory-Only Archivist Prompts & Coordinate-Scoped Tool Reads', () => {
-    it('restricts append_history to pre-story backstory only in continuity.ts and continuityArchivist.ts', () => {
-        const expectedRule =
-            'Pre-story backstory newly revealed in dialogue or interiority during this scene ONLY (omit current-scene plot actions — put those in append_story_events or scene_synopsis).';
-
-        expect(PROMPTS.archivist).toContain(`"append_history": "${expectedRule}"`);
+    it('restricts append_history to pre-story backstory only in postSceneMemoryPrompts.ts', () => {
+        expect(PROMPTS.postSceneNarrativeTask).toMatch(/pre-story backstory.*ONLY/i);
+        expect(PROMPTS.postSceneNarrativeTask).toMatch(/omit current-scene actions/i);
 
         const pipelineSrc = fs.readFileSync(
-            path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
+            path.resolve(process.cwd(), 'src/prompts/tiers/postSceneMemoryPrompts.ts'),
             'utf8'
         );
-        expect(pipelineSrc).toContain(`"append_history": "${expectedRule}"`);
+        expect(pipelineSrc).toMatch(/append_history.*pre-story backstory/i);
     });
 
     it('lookup_character_dossier excludes > currentCoord history_entries and story_event_entries while preserving <= currentCoord and baseline', async () => {

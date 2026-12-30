@@ -1,22 +1,21 @@
 /**
  * @module hooks/sceneAudioActions
- * Scene-level audio actions: download (stored-MP3 fast path with optional
- * background-music stitching, or fresh generation) and regenerate.
- * Dependency arrays verbatim.
+ * The two audio buttons of a scene: download it as an MP3 (from what is saved, or recorded first)
+ * and record it again.
  */
 
-import { useCallback } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { sceneAudioText } from '@/domain/audio';
-import { stitchExportMp3 } from '@/services/audio';
-import { downloadBlob } from '@/services/browser';
-import { buildStoryExportFilename, formatSceneScopeTag } from '@/services/export';
+import { othersReadNotice } from '@/config';
+import { checkSceneRecording, sceneAudioText } from '@/domain/audio';
+import { formatSceneScopeTag } from '@/services/export';
 import { audioStore } from '@/services/storage';
+import { reportAudioFailure, runAudioJob, type AudioJobHandle } from './audioJob';
 import { getWindowGlobals } from './audioProductionTypes';
 import type {
     UseAudioProductionParams,
     UseAudioProductionResult
 } from './audioProductionTypes';
+import { downloadMp3 } from './mp3Download';
 import type { ToastOptionsLike } from './useVoiceManagement';
 
 export type UseSceneAudioActionsParams = Pick<
@@ -25,14 +24,11 @@ export type UseSceneAudioActionsParams = Pick<
     | 'storyRef'
     | 'selectedSequence'
     | 'selectedScene'
-    | 'audioDramaSettings'
     | 'audioDramaSettingsRef'
 > & {
     isExportingSceneAudio: boolean;
     isRegeneratingSceneAudio: boolean;
-    isStoredSceneAudioFresh: UseAudioProductionResult['isStoredSceneAudioFresh'];
     generateAndStoreSceneAudio: UseAudioProductionResult['generateAndStoreSceneAudio'];
-    warnNoMusic: (reason: string) => void;
     showToastRef: MutableRefObject<
         (
             message: string,
@@ -44,7 +40,6 @@ export type UseSceneAudioActionsParams = Pick<
     setIsRegeneratingSceneAudio: Dispatch<SetStateAction<boolean>>;
 };
 
-/** Scene download + regenerate handlers; deps verbatim. */
 export function useSceneAudioActions({
     selectedSequence,
     selectedScene,
@@ -52,221 +47,126 @@ export function useSceneAudioActions({
     isRegeneratingSceneAudio,
     story,
     storyRef,
-    audioDramaSettings,
     audioDramaSettingsRef,
-    isStoredSceneAudioFresh,
     generateAndStoreSceneAudio,
-    warnNoMusic,
     showToastRef,
     setIsExportingSceneAudio,
     setIsRegeneratingSceneAudio
 }: UseSceneAudioActionsParams) {
-    const handleDownloadSceneAudio = useCallback(
-        async (seqIdx: number | null = selectedSequence, sceneIdx: number | null = selectedScene) => {
-            if (isExportingSceneAudio) return;
+    const whichScene = (seqIdx?: number | null, sceneIdx?: number | null) => {
+        const targetSeq = Number(seqIdx ?? selectedSequence ?? 0);
+        const targetScene = Number(sceneIdx ?? selectedScene ?? 0);
+        const currentStory = storyRef.current || story;
+        return {
+            targetSeq,
+            targetScene,
+            currentStory,
+            name: `${targetSeq + 1}.${targetScene + 1}`,
+            text: sceneAudioText(currentStory, targetSeq, targetScene)
+        };
+    };
 
-            const targetSeq =
-                seqIdx !== undefined && seqIdx !== null
-                    ? Number(seqIdx)
-                    : Number(selectedSequence ?? 0);
-            const targetScene =
-                sceneIdx !== undefined && sceneIdx !== null
-                    ? Number(sceneIdx)
-                    : Number(selectedScene ?? 0);
-            const currentStory = storyRef.current || story;
+    const reportFailure = (what: string, err: unknown) =>
+        reportAudioFailure(showToastRef.current, what, err, audioDramaSettingsRef.current?.backend);
 
-            const proseText = sceneAudioText(currentStory, targetSeq, targetScene);
+    const recordScene = async (targetSeq: number, targetScene: number, job: AudioJobHandle) => {
+        const recorded = await generateAndStoreSceneAudio(targetSeq, targetScene, {
+            triggerDownload: false,
+            forceRegenerate: true,
+            forceRerender: true,
+            forceRecalibrate: false,
+            onProgress: job.sayLine(),
+            signal: job.signal
+        });
+        return 'deferred' in recorded ? await recorded.finalize() : recorded;
+    };
 
-            const activeAudioStore = getWindowGlobals().audioStore || audioStore;
-            if (activeAudioStore && currentStory?.id) {
-                try {
-                    const storedRecord = await activeAudioStore.getSceneAudio(
-                        currentStory.id,
-                        targetSeq,
-                        targetScene
-                    );
-                    const freshness = isStoredSceneAudioFresh(
-                        storedRecord,
-                        proseText,
-                        currentStory,
-                        audioDramaSettingsRef.current || audioDramaSettings
-                    );
-                    if (storedRecord && storedRecord.blob && freshness.fresh) {
-                        setIsExportingSceneAudio(true);
-                        try {
-                            const seqNum = targetSeq + 1;
-                            const sceneNum = targetScene + 1;
-                            const fileName = buildStoryExportFilename(currentStory, {
-                                format: `scene_mp3:${seqNum}.${sceneNum}`,
-                                scopeTag: formatSceneScopeTag(seqNum, sceneNum),
-                                ext: 'mp3',
-                                increment: true
-                            });
-                            downloadBlob(
-                                await stitchExportMp3(
-                                    currentStory,
-                                    [{ blob: storedRecord.blob, label: fileName, seqIdx: targetSeq, sceneIdx: targetScene }],
-                                    { settings: audioDramaSettingsRef.current, onUnavailable: warnNoMusic }
-                                ),
-                                fileName
-                            );
-                            showToastRef.current(`Downloaded saved MP3: ${fileName}`, 'success');
-                            return;
-                        } finally {
-                            setIsExportingSceneAudio(false);
-                        }
-                    }
-                } catch (storeErr) {
-                    console.warn('Failed checking AudioStore for saved MP3 download:', storeErr);
-                }
-            }
-
-            if (!proseText || !proseText.trim()) {
-                showToastRef.current('No prose drafted for this scene to generate audio.', 'warning');
-                return;
-            }
-
-            setIsExportingSceneAudio(true);
-            showToastRef.current(
-                `Preparing MP3 export for Scene ${targetSeq + 1}.${targetScene + 1}...`,
-                'info'
+    /** The saved audio of a scene, when neither its text nor its voices changed since. */
+    const savedAudio = async (scene: ReturnType<typeof whichScene>): Promise<Blob | null> => {
+        const activeAudioStore = getWindowGlobals().audioStore || audioStore;
+        if (!activeAudioStore || !scene.currentStory?.id) return null;
+        try {
+            const saved = await activeAudioStore.getSceneAudio(
+                scene.currentStory.id,
+                scene.targetSeq,
+                scene.targetScene
             );
+            const { fresh } = checkSceneRecording(saved, scene.text, scene.currentStory);
+            return (fresh && saved?.blob) || null;
+        } catch (err) {
+            console.warn('Could not read the saved audio of the scene:', err);
+            return null;
+        }
+    };
 
-            try {
-                const withMusic = Boolean(audioDramaSettingsRef.current.backgroundMusic);
-                const rawResult = await generateAndStoreSceneAudio(targetSeq, targetScene, {
-                    triggerDownload: !withMusic,
-                    forceRegenerate: true,
-                    forceRerender: true,
-                    forceRecalibrate: false,
-                    onProgress: ({ current, total, stage, speaker }) => {
-                        if (stage === 'synthesizing') {
-                            showToastRef.current(
-                                `Synthesizing ${String(speaker || 'audio')} (${String(current)}/${String(total)})...`,
-                                'info'
-                            );
-                        } else if (stage === 'encoding') {
-                            showToastRef.current('Encoding master MP3...', 'info');
-                        }
-                    }
-                });
-                const result =
-                    'deferred' in rawResult ? await rawResult.finalize() : rawResult;
-                const voiceBlob = result.mp3Blob || result.blob;
-                if (withMusic && voiceBlob) {
-                    const downloadFileName = buildStoryExportFilename(currentStory, {
-                        format: `scene_mp3:${targetSeq + 1}.${targetScene + 1}`,
-                        scopeTag: formatSceneScopeTag(targetSeq + 1, targetScene + 1),
-                        ext: 'mp3',
-                        increment: true
-                    });
-                    // The stored scene stays voice-only; music goes into the download alone.
-                    downloadBlob(
-                        await stitchExportMp3(
-                            currentStory,
-                            [{ blob: voiceBlob, label: downloadFileName, seqIdx: targetSeq, sceneIdx: targetScene }],
-                            { settings: audioDramaSettingsRef.current, onUnavailable: warnNoMusic }
-                        ),
-                        downloadFileName
-                    );
-                    showToastRef.current(`MP3 downloaded: ${downloadFileName}`, 'success');
-                } else {
-                    showToastRef.current(`MP3 downloaded: ${result.fileName}`, 'success');
+    const handleDownloadSceneAudio = async (seqIdx?: number | null, sceneIdx?: number | null) => {
+        if (isExportingSceneAudio || isRegeneratingSceneAudio) return;
+        const scene = whichScene(seqIdx, sceneIdx);
+        if (!scene.text?.trim()) {
+            showToastRef.current(`Scene ${scene.name} has no text to record yet`, 'warning');
+            return;
+        }
+        setIsExportingSceneAudio(true);
+        try {
+            await runAudioJob(`Making the MP3 of scene ${scene.name}`, async (job) => {
+                let othersRead = '';
+                let blob = await savedAudio(scene);
+                if (!blob) {
+                    const recorded = await recordScene(scene.targetSeq, scene.targetScene, job);
+                    blob = recorded.mp3Blob || recorded.blob || null;
+                    othersRead = othersReadNotice(audioDramaSettingsRef.current?.backend, recorded.readBy);
                 }
-            } catch (err) {
-                console.error('Failed to export scene MP3:', err);
-                const message = err instanceof Error ? err.message : 'Unknown error';
-                showToastRef.current(`Audio export failed: ${message}`, 'error');
-            } finally {
-                setIsExportingSceneAudio(false);
-            }
-        },
-        [
-            isExportingSceneAudio,
-            selectedSequence,
-            selectedScene,
-            story,
-            storyRef,
-            audioDramaSettings,
-            audioDramaSettingsRef,
-            isStoredSceneAudioFresh,
-            generateAndStoreSceneAudio
-        ]
-    );
-
-    const handleRegenerateSceneAudio = useCallback(
-        async (seqIdx: number | null = selectedSequence, sceneIdx: number | null = selectedScene) => {
-            if (isExportingSceneAudio || isRegeneratingSceneAudio) return;
-
-            const targetSeq =
-                seqIdx !== undefined && seqIdx !== null
-                    ? Number(seqIdx)
-                    : Number(selectedSequence ?? 0);
-            const targetScene =
-                sceneIdx !== undefined && sceneIdx !== null
-                    ? Number(sceneIdx)
-                    : Number(selectedScene ?? 0);
-            const currentStory = storyRef.current || story;
-            const proseText = sceneAudioText(currentStory, targetSeq, targetScene);
-
-            if (!proseText || !proseText.trim()) {
-                showToastRef.current(
-                    'No prose drafted for this scene to regenerate audio.',
-                    'warning'
-                );
-                return;
-            }
-
-            setIsRegeneratingSceneAudio(true);
-            const tierName = audioDramaSettings?.backend || 'selected';
-            showToastRef.current(
-                `Regenerating audio for Scene ${targetSeq + 1}.${targetScene + 1} (${tierName} pipeline)...`,
-                'info'
-            );
-
-            try {
-                const rawResult = await generateAndStoreSceneAudio(targetSeq, targetScene, {
-                    triggerDownload: false,
-                    forceRegenerate: true,
-                    forceRerender: true,
-                    forceRecalibrate: false,
-                    onProgress: ({ current, total, stage, speaker }) => {
-                        if (stage === 'synthesizing') {
-                            showToastRef.current(
-                                `Synthesizing ${String(speaker || 'audio')} (${String(current)}/${String(total)})...`,
-                                'info'
-                            );
-                        } else if (stage === 'encoding') {
-                            showToastRef.current('Encoding regenerated master MP3...', 'info');
-                        }
-                    }
+                if (!blob) throw new Error('The recording is empty');
+                await downloadMp3({
+                    story: scene.currentStory,
+                    // What is saved stays voice only: music goes into the download alone.
+                    clips: [
+                        { blob, label: `Scene ${scene.name}`, seqIdx: scene.targetSeq, sceneIdx: scene.targetScene }
+                    ],
+                    name: `Scene ${scene.name}`,
+                    othersRead,
+                    format: `scene_mp3:${scene.name}`,
+                    scopeTag: formatSceneScopeTag(scene.targetSeq + 1, scene.targetScene + 1),
+                    settings: audioDramaSettingsRef.current,
+                    job,
+                    showToast: showToastRef.current
                 });
-                if ('deferred' in rawResult) {
-                    await rawResult.finalize();
-                }
-                showToastRef.current(
-                    `Audio regenerated & saved for Scene ${targetSeq + 1}.${targetScene + 1}!`,
-                    'success'
-                );
-            } catch (err) {
-                console.error('Failed to regenerate scene audio:', err);
-                const message = err instanceof Error ? err.message : 'Unknown error';
-                showToastRef.current(`Audio regeneration failed: ${message}`, 'error');
-            } finally {
-                setIsRegeneratingSceneAudio(false);
+            }, { sceneKey: `${scene.targetSeq}-${scene.targetScene}` });
+        } catch (err) {
+            console.error('Failed to export scene MP3:', err);
+            reportFailure(`Scene ${scene.name} was not downloaded`, err);
+        } finally {
+            setIsExportingSceneAudio(false);
+        }
+    };
+
+    const handleRegenerateSceneAudio = async (seqIdx?: number | null, sceneIdx?: number | null) => {
+        if (isExportingSceneAudio || isRegeneratingSceneAudio) return;
+        const { targetSeq, targetScene, name, text } = whichScene(seqIdx, sceneIdx);
+        if (!text?.trim()) {
+            showToastRef.current(`Scene ${name} has no text to record yet`, 'warning');
+            return;
+        }
+        setIsRegeneratingSceneAudio(true);
+        try {
+            let others = '';
+            const isDone = await runAudioJob(`Recording scene ${name}`, async (job) => {
+                const { readBy } = await recordScene(targetSeq, targetScene, job);
+                others = othersReadNotice(audioDramaSettingsRef.current?.backend, readBy);
+            }, { sceneKey: `${targetSeq}-${targetScene}` });
+            if (!isDone) return;
+            if (others) {
+                showToastRef.current(`Scene ${name} is recorded. ${others}`, 'warning', { durationMs: 0 });
+            } else {
+                showToastRef.current(`Scene ${name} is recorded`, 'success');
             }
-        },
-        [
-            isExportingSceneAudio,
-            isRegeneratingSceneAudio,
-            selectedSequence,
-            selectedScene,
-            story,
-            storyRef,
-            audioDramaSettings,
-            generateAndStoreSceneAudio
-        ]
-    );
+        } catch (err) {
+            console.error('Failed to regenerate scene audio:', err);
+            reportFailure(`Scene ${name} was not recorded`, err);
+        } finally {
+            setIsRegeneratingSceneAudio(false);
+        }
+    };
 
     return { handleDownloadSceneAudio, handleRegenerateSceneAudio };
 }

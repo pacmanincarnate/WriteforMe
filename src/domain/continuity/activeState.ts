@@ -8,8 +8,22 @@ import type { CastMember } from '@/types';
 import { isSerializationPlaceholder, tokenMatch } from '@/utils';
 import { buildRelationshipFrictionBlock, resolveCharacter } from '@/domain/story/entities';
 import { scrubSecretFromText } from './secretScrub';
-import { formatContinuityLedgerForPrompt, formatSceneCoord, parseSceneCoordinates } from './ledger';
-import type { ContinuityStoryState } from './ledger';
+import { formatSceneCoord, parseSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
+import {
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    formatBudgetedPhysicalStateLines,
+    getStoryDayAtCoord,
+    inferEmptyTransitionContinuity,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type DeterministicPullResult,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import { isSecretRevealedBefore } from './secretTimeline';
 import { compileEpistemicAsymmetryAndIrony, projectFocalizedSubgraph } from './epistemicGraph';
 import { queryRecentSceneMemory } from './sceneMemoryQuery';
 
@@ -21,10 +35,14 @@ export function compileActiveState(
     storyState: ContinuityStoryState = {},
     scene: Record<string, unknown> = {},
     activeCast: Array<CastMember | string> = [],
-    scopeOpts: { sequence?: number; scene?: number; includeRecentEvents?: boolean } & Record<
-        string,
-        unknown
-    > = {}
+    scopeOpts: {
+        sequence?: number;
+        scene?: number;
+        includeRecentEvents?: boolean;
+        previousScene?: Record<string, unknown> | null;
+        prevCoord?: string | null;
+        precomputedPull?: DeterministicPullResult | null;
+    } & Record<string, unknown> = {}
 ): string {
     const rawChars: unknown[] = [
         ...(Array.isArray(scene.characters_present)
@@ -66,18 +84,6 @@ export function compileActiveState(
         if (!nLower) return false;
         return charNames.some((cn) => cn.toLowerCase() === nLower);
     };
-    const ledgerPlaceKeys = new Set(
-        (storyState.continuity_ledger || [])
-            .filter(
-                (e) =>
-                    e &&
-                    e.status !== 'resolved' &&
-                    /^(?:place|location|setting|environment)$/i.test(String(e.category || ''))
-            )
-            .map((e) => String(e.key || e.subject || e.name || '').trim().toLowerCase())
-            .filter(Boolean)
-    );
-
     const connectedEntityNames = new Set<string>();
     Object.entries(storyState.relationships || {}).forEach(([relKey]) => {
         const parts = relKey.split('->');
@@ -90,35 +96,45 @@ export function compileActiveState(
         connectedEntityNames.add(to.toLowerCase());
     });
 
-    ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
-        if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
-        const topLower = l.topic.trim().toLowerCase();
-        const cat = String(l.category || l.type || '').toLowerCase();
-        const isLoc =
-            topLower.includes('location') ||
-            topLower.includes('setting') ||
-            topLower.includes('place') ||
-            topLower.includes('vault') ||
-            topLower.includes('bunker') ||
-            topLower.includes('station') ||
-            topLower.includes('room') ||
-            topLower.includes('city') ||
-            cat.includes('place') ||
-            cat.includes('location');
-        const isItem =
-            topLower.includes('item') ||
-            topLower.includes('object') ||
-            topLower.includes('artifact') ||
-            topLower.includes('weapon') ||
-            topLower.includes('key') ||
-            cat.includes('object') ||
-            cat.includes('item');
-        if (isItem) return;
-        if (isLoc && ledgerPlaceKeys.has(topLower)) return;
-        if (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) {
-            connectedEntityNames.add(topLower);
-        }
-    });
+    if (storyState.memory?.version === 1) {
+        storyState.memory.canon_entries.forEach((entry) => {
+            if (!entry || entry.status !== 'active') return;
+            const topic = String(entry.topic || '').trim();
+            if (!topic) return;
+            const topLower = topic.toLowerCase();
+            const cat = String(entry.category || '').toLowerCase();
+            const isItem =
+                topLower.includes('item') ||
+                topLower.includes('object') ||
+                topLower.includes('artifact') ||
+                topLower.includes('weapon') ||
+                topLower.includes('key') ||
+                cat.includes('object') ||
+                cat.includes('item');
+            if (isItem) return;
+            if (Boolean(settingStr) && tokenMatch(settingStr, topic)) {
+                connectedEntityNames.add(topLower);
+            }
+        });
+    } else {
+        ((storyState.lore || []) as Array<Record<string, unknown>>).forEach((l) => {
+            if (!l || typeof l.topic !== 'string' || !l.topic.trim()) return;
+            const topLower = l.topic.trim().toLowerCase();
+            const cat = String(l.category || l.type || '').toLowerCase();
+            const isItem =
+                topLower.includes('item') ||
+                topLower.includes('object') ||
+                topLower.includes('artifact') ||
+                topLower.includes('weapon') ||
+                topLower.includes('key') ||
+                cat.includes('object') ||
+                cat.includes('item');
+            if (isItem) return;
+            if (Boolean(settingStr) && tokenMatch(settingStr, l.topic)) {
+                connectedEntityNames.add(topLower);
+            }
+        });
+    }
 
     const castPool = (Array.isArray(storyState.cast) ? storyState.cast : []) as CastMember[];
     const resolvedActiveCast: CastMember[] = [];
@@ -156,9 +172,23 @@ export function compileActiveState(
         { proseMode, povMode, povName }
     );
 
+    const rawSceneNumStrForCoord = scene && scene.number ? String(scene.number).trim() : '';
+    const resolvedSceneCoord =
+        rawSceneNumStrForCoord && rawSceneNumStrForCoord.includes('.')
+            ? rawSceneNumStrForCoord
+            : formatSceneCoord(
+                  scopeOpts.sequence || 1,
+                  scopeOpts.scene ||
+                      (Number(rawSceneNumStrForCoord) > 0 ? Number(rawSceneNumStrForCoord) : 1)
+              );
+
     const includeRecentEvents = scopeOpts?.includeRecentEvents === true;
     const recentEvents = includeRecentEvents
-        ? queryRecentSceneMemory(storyState, { entityNames: charNames, limit: 4 })
+        ? queryRecentSceneMemory(storyState, {
+              entityNames: charNames,
+              limit: 4,
+              beforeCoord: resolvedSceneCoord
+          })
         : [];
     const recentEventChronologySnippet = includeRecentEvents
         ? `<recent_event_chronology>\n${
@@ -180,7 +210,7 @@ export function compileActiveState(
         ? storyState.secret_vault.filter(
               (sec) =>
                   sec &&
-                  sec.status !== 'revealed' &&
+                  !isSecretRevealedBefore(sec, resolvedSceneCoord, storyState) &&
                   Number(sec.reveal_anchor?.sequence_number || 7) > currentSeqNum
           )
         : [];
@@ -237,16 +267,66 @@ export function compileActiveState(
     }
     const characterStatesSnippet = `<verified_character_locations_and_states>\n${stateLines.length > 0 ? stateLines.join('\n') : 'No tracked character location/state snapshots recorded yet.'}\n</verified_character_locations_and_states>\n`;
 
-    let continuityLedgerText = 'No active continuity items.';
-    const formattedLedger = formatContinuityLedgerForPrompt(storyState, {
-        ...(scopeOpts || {}),
-        sceneObj: scene,
-        activeCast
+    const rawSceneNumStr = scene && scene.number ? String(scene.number).trim() : '';
+    const sceneCoord =
+        rawSceneNumStr && rawSceneNumStr.includes('.')
+            ? rawSceneNumStr
+            : formatSceneCoord(
+                  scopeOpts.sequence || 1,
+                  scopeOpts.scene || (Number(rawSceneNumStr) > 0 ? Number(rawSceneNumStr) : 1)
+              );
+    const memory =
+        storyState.memory?.version === 1
+            ? storyState.memory
+            : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
+    const pull = (() => {
+        if (scopeOpts.precomputedPull) return scopeOpts.precomputedPull;
+        const rawTransText = extractSceneTransitionText(scene);
+        const rawParsedTrans = parseTransition(rawTransText);
+        const prevScene = scopeOpts.previousScene || null;
+        const parsedTrans =
+            !rawTransText && prevScene && inferEmptyTransitionContinuity(scene, prevScene)
+                ? { ...rawParsedTrans, isContinuous: true }
+                : rawParsedTrans;
+        const priorDay = getStoryDayAtCoord(memory, sceneCoord, storyState);
+        const { effectiveStoryDay, timelineMode } = computeEffectiveStoryDay(
+            priorDay,
+            parsedTrans,
+            scene.timeline_mode as 'linear' | 'flashback' | 'parallel' | undefined
+        );
+        const resolverCast = castPool.length > 0 ? castPool : resolvedActiveCast;
+        const prevResolved = prevScene
+            ? resolveBlueprintEntities(memory, resolverCast, prevScene as never)
+            : null;
+        const derivedPrevCoord =
+            scopeOpts.prevCoord ??
+            (prevScene && typeof prevScene.number === 'string' && prevScene.number.includes('.')
+                ? prevScene.number
+                : null);
+        const resolvedEntities = resolveBlueprintEntities(
+            memory,
+            resolverCast,
+            scene as never,
+            prevResolved?.settingId
+        );
+        return runDeterministicPull(memory, resolvedEntities, {
+            targetCoord: sceneCoord,
+            effectiveStoryDay,
+            isContinuous: parsedTrans.isContinuous,
+            timelineMode,
+            prevCoord: derivedPrevCoord,
+            storyState,
+            strictBefore: true
+        });
+    })();
+    const formattedPhysical = formatBudgetedPhysicalStateLines(memory, pull, {
+        maskText: maskSecretText
     });
-    if (formattedLedger && String(formattedLedger).trim()) {
-        continuityLedgerText = String(formattedLedger).trim();
-    }
-    const continuityLedgerSnippet = `<continuity_ledger>\n${continuityLedgerText}\n</continuity_ledger>\n`;
+    const continuityLedgerText =
+        formattedPhysical.allLines.length > 0
+            ? formattedPhysical.allLines.join('\n')
+            : 'No active continuity items.';
+    const continuityLedgerSnippet = `<story_state>\n${continuityLedgerText}\n</story_state>\n`;
 
     let epistemicProjectionSnippet = '';
     let epistemicDirectivesSnippet = '';
@@ -266,7 +346,8 @@ export function compileActiveState(
             povCharId: povChar,
             partnerCharIds: partnerChars,
             sceneEntityIds: Array.from(connectedEntityNames),
-            sceneCoord
+            sceneCoord,
+            strictBefore: true
         });
 
         const compiledEpistemic = compileEpistemicAsymmetryAndIrony(

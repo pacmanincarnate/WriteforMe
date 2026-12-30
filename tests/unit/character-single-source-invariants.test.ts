@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyWorldUpdates, ensureEpistemicGraph } from '@/domain/continuity';
+import { ensureEpistemicGraph, syncWorldUpdateCast, syncWorldUpdateCharacterStates } from '@/domain/continuity';
 import { migrateStoryToSequences } from '@/domain/lifecycle';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -178,37 +178,37 @@ describe('character & continuity single-source invariants', () => {
 
         const migrated = migrateStoryToSequences(legacyFullHomeSlice) as Record<string, unknown>;
         ensureEpistemicGraph(migrated);
-        const updated = applyWorldUpdates(
-            migrated,
-            {
-                cast_updates: [
-                    {
-                        name: 'Clara Vance',
-                        append_history: 'Found salt corrosion on the inner hinge.',
-                        append_story_events: 'Locked the lantern room.'
-                    }
-                ],
-                new_characters: [
-                    {
-                        name: 'Mira Holt',
-                        role: 'Harbourmaster',
-                        core_flaw: 'Overly cautious',
-                        core_desire: 'Keep the channel open',
-                        description: 'Knows every tide table.'
-                    }
-                ],
-                character_state_updates: [
-                    {
-                        name: 'Clara Vance',
-                        emotional_state: 'Resolute',
-                        location: 'Sea wall'
-                    }
-                ]
-            },
-            [],
-            1,
-            '1.2'
-        ) as Record<string, unknown>;
+        const payload = {
+            cast_updates: [
+                {
+                    name: 'Clara Vance',
+                    append_history: 'Found salt corrosion on the inner hinge.',
+                    append_story_events: 'Locked the lantern room.'
+                }
+            ],
+            new_characters: [
+                {
+                    name: 'Mira Holt',
+                    role: 'Harbourmaster',
+                    core_flaw: 'Overly cautious',
+                    core_desire: 'Keep the channel open',
+                    description: 'Knows every tide table.'
+                }
+            ],
+            character_state_updates: [
+                {
+                    name: 'Clara Vance',
+                    emotional_state: 'Resolute',
+                    location: 'Sea wall'
+                }
+            ]
+        };
+        const nextCast = syncWorldUpdateCast(migrated as never, payload, '1.2');
+        const updated: Record<string, unknown> = {
+            ...migrated,
+            cast: nextCast,
+            character_states: syncWorldUpdateCharacterStates(migrated as never, payload, nextCast, '1.2')
+        };
 
         // Top-level retired story keys
         expect(updated).not.toHaveProperty('characters');

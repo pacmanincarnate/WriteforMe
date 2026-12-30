@@ -11,7 +11,7 @@ After a scene is written, the app checks it against the story's record of who is
 3. The character's `physical_state` in `character_states`, which the story updates after each scene. It counts only when its opening words say so plainly ("Dead.", "Killed at the bridge"). Anything hedged ("presumed dead", "left for dead", "nearly killed", "dead tired") does not count.
 4. A serial's roster entry with status `dead`.
 
-The Cast page has a "Who Is Dead" panel that shows the record and why each name is on it. Each character can be set to Dead, Alive, or Follow the story.
+On the Cast page the card of someone who is dead says **Dead**. **Alive or dead**, on the Profile tab of the character reader, says what the story holds and overrules it either way.
 
 ## What the check does
 
@@ -27,7 +27,7 @@ The result is written to the pipeline log as "Dead Character Check".
 
 ## Turning it off
 
-Settings, Pipeline, "Dead Character Check": Off, Flag (logged, no call, no rewrite) or Auto-Fix (`docs/CHECK_MODES.md`). It is Auto-Fix by default, because a story where no one has died never makes the call.
+Settings, Writing, "Dead characters": Off, Flag (logged, no call, no rewrite) or Auto-fix (`docs/CHECK_MODES.md`). It is Auto-fix by default, because a story where no one has died never makes the call.
 
 ## Limits
 

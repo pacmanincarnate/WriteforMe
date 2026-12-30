@@ -12,8 +12,9 @@ import {
     readLorebook
 } from '@/domain/imports';
 import { useLoreImport, type UseLoreImportResult } from '@/hooks';
-import { openCardFile, openLorebookFile } from '@/services/documents';
+import { lorebookIn, openCardFile, openLorebookFile } from '@/services/documents';
 import { CastView } from '@/views';
+import { castAudio } from './helpers/castPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -253,7 +254,7 @@ describe('in the app', () => {
     it('adds a lorebook to the story lore and indexes it', async () => {
         type TestStory = { id?: string; lore?: unknown[] };
         const toasts: Array<[string, string | undefined]> = [];
-        const ingests: unknown[][] = [];
+        const synced: unknown[] = [];
         const box: { story: TestStory } = { story: { lore: [{ topic: 'existing' }] } };
         let latest: UseLoreImportResult | null = null;
         function Probe(): null {
@@ -266,9 +267,8 @@ describe('in the app', () => {
                 showToast: (m, v) => toasts.push([m, v]),
                 setLoading: () => {},
                 setLoadingStep: () => {},
-                ingestLoreBatch: async (lore) => {
-                    ingests.push(lore);
-                    return null;
+                syncStoryCanon: async (s) => {
+                    synced.push(s);
                 }
             });
             return null;
@@ -279,23 +279,24 @@ describe('in the app', () => {
         const api = latest as unknown as UseLoreImportResult;
 
         await act(async () => {
-            await api.handleLorebookImport(jsonFile('ilse.json', V2));
+            await api.handlePostGenLoreImport(jsonFile('ilse.json', V2));
         });
-        expect(ingests[0]).toHaveLength(3);
-        expect((box.story.lore || []).map((l) => (l as { topic: string }).topic)).toEqual([
+        expect(synced).toHaveLength(1);
+        const mem = (box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+        expect(mem?.canon_entries.map((c) => c.topic)).toEqual([
             'existing',
             'The Marrow',
             'Pilots tie a knot for every…'
         ]);
         expect(toasts.at(-1)).toEqual([
-            'Imported 2 entries from "Marrow river" (Character lorebook). 1 switched-off or empty entry was left out.',
+            '2 facts added from ilse.json. 1 switched off or empty, left out.',
             'success'
         ]);
 
         await act(async () => {
-            await api.handleLorebookImport(jsonFile('x.json', { hello: 1 }));
+            await api.handlePostGenLoreImport(new File(['not a book'], 'x.lorebook'));
         });
-        expect(toasts.at(-1)?.[0]).toContain('Lorebook import failed: This is not a lorebook');
+        expect(toasts.at(-1)?.[0]).toBe('x.lorebook: this file is not valid JSON, so it cannot be read');
         expect(toasts.at(-1)?.[1]).toBe('error');
     });
 
@@ -328,25 +329,18 @@ describe('in the app', () => {
                         selectedScene={null}
                         loadedImages={{}}
                         portraitLoading={{}}
-                        isAnyAudioPlaying={false}
-                        isAuditioningVoice={false}
                         openEditModal={vi.fn()}
                         openFormModal={vi.fn()}
                         showToast={showToast}
-                        findCastIndexForChar={() => 0}
-                        commitVoiceEditUpdate={vi.fn()}
                         generateCharacterPortrait={vi.fn()}
                         uploadCharacterPortrait={uploadCharacterPortrait}
                         removeCharacterPortrait={vi.fn()}
-                        handleRerollCharacterSeed={vi.fn()}
-                        handleResetCharacterReferenceText={vi.fn()}
-                        testAuditionCharacterVoice={vi.fn()}
-                        stopAllAudioPlayback={vi.fn()}
+                        audio={castAudio()}
                     />
                 )
             );
         render();
-        expect(host.textContent).toContain('Import Characters');
+        expect(host.textContent).toContain('Import characters');
 
         const pick = async (file: File): Promise<void> => {
             const input = host.querySelector<HTMLInputElement>('#characterCardFileInput')!;
@@ -361,13 +355,23 @@ describe('in the app', () => {
         expect(story.cast[1].name).toBe('Ilse Varga');
         expect(uploadCharacterPortrait).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ilse Varga' }), png);
         const said = String(showToast.mock.calls.at(-1)?.[0]);
-        expect(said).toContain('Imported "Ilse Varga" from a Character Card V2 as a supporting character.');
+        expect(said).toContain('“Ilse Varga” added as a supporting character.');
         expect(said).toContain("Not brought over: Scenario, First message, Other greetings, Creator's notes.");
-        expect(said).toContain('lorebook of 2 entries');
+        expect(said).toContain('The card also has a lorebook.');
 
         render();
         await pick(png);
-        await vi.waitFor(() => expect(String(showToast.mock.calls.at(-1)?.[0])).toContain('already has a character named "Ilse Varga"'));
+        await vi.waitFor(() => expect(String(showToast.mock.calls.at(-1)?.[0])).toContain('“Ilse Varga” is in the cast already'));
         expect(story.cast).toHaveLength(2);
+    });
+});
+
+describe('telling a lorebook from a document', () => {
+    it('reads a lorebook, leaves plain JSON to the document reader, and refuses a card without a book', async () => {
+        const json = (name: string, value: unknown) => new File([JSON.stringify(value)], name);
+        expect(await lorebookIn(new File(['The tide.'], 'notes.txt'))).toBeNull();
+        expect(await lorebookIn(json('world.json', { name: 'Vey', description: 'A harbour town.' }))).toBeNull();
+        const card = { name: 'Ilse', description: 'A pilot.', personality: 'Dry.', first_mes: 'Well?' };
+        await expect(lorebookIn(json('ilse.json', card))).rejects.toThrow('The card for Ilse carries no lorebook.');
     });
 });

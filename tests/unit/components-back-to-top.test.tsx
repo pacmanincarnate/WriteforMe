@@ -36,12 +36,14 @@ describe('BackToTop', () => {
         expect(scroller.querySelector('button')).toBeNull();
     });
 
-    it('appears once the page is scrolled and rewinds its scroller', () => {
+    it('appears on the way back up and rewinds its scroller', () => {
         const scrollToSpy = vi.fn();
         scroller.scrollTo = scrollToSpy as unknown as typeof scroller.scrollTo;
         act(() => root.render(<BackToTop />));
 
-        scrollTo(BACK_TO_TOP_AFTER_PX + 1);
+        scrollTo(BACK_TO_TOP_AFTER_PX + 200);
+        expect(scroller.querySelector('button')).toBeNull();
+        scrollTo(BACK_TO_TOP_AFTER_PX + 100);
         const button = scroller.querySelector('button') as HTMLButtonElement;
         expect(button.getAttribute('aria-label')).toBe('Back to top');
 

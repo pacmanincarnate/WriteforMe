@@ -4,6 +4,7 @@
  * deep psychological transcripts, and personalized TTS reference texts.
  */
 
+import { nameAuditMode } from '@/domain/checks/checkMode';
 import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
@@ -19,11 +20,13 @@ import { formatReturningInterviewBlock } from '@/domain/series';
 import {
     applyCascadingNameReplacements as domainApplyCascadingNameReplacements,
     auditEntityNamesAndPlaces as domainAuditEntityNamesAndPlaces,
+    auditInterviewQuality,
     extractCandidatePlaceNames as domainExtractCandidatePlaceNames
 } from '@/domain/slop';
 import {
     buildGenreToneBlocks,
     buildInterviewNarrationGuidance,
+    creationKey,
     describeTrustLevel,
     formatAudioDramaPlanningBlock,
     formatLoreForPrompt,
@@ -32,8 +35,9 @@ import {
     humanizeCornerRoleLabel
 } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
-import { isLocalProvider, type CastMember, type LoreItem, type SlopConfig, type Story } from '@/types';
+import { isLocalProvider, type CastMember, type SlopConfig, type Story, type UnfinishedCreation } from '@/types';
 import { decodeXmlEntities, extractTag } from '@/utils';
+import { sleepUnlessStopped } from '@/services/llm';
 import {
     asArray,
     asNumber,
@@ -43,6 +47,7 @@ import {
     type PipelineStory
 } from './context';
 import { repairBannedEntitiesWithAI } from './continuityPipeline';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 
 /** Runs Tier 0.2 character interviews (sequential on local endpoints, staggered elsewhere). */
 export async function runTier02Interviews(args: {
@@ -51,6 +56,8 @@ export async function runTier02Interviews(args: {
     initialStoryState: PipelineStory;
     baselineStory: PipelineStory;
     startingCast: Array<CastMember & Record<string, unknown>>;
+    /** `creationKey` of who had an interview before the creation was stopped. */
+    alreadyInterviewed?: readonly string[];
     indexedUploadedChunks: Array<Record<string, unknown>>;
     primer: string | null;
     conceptToUse: string;
@@ -65,6 +72,7 @@ export async function runTier02Interviews(args: {
         activeStoryId,
         baselineStory,
         startingCast,
+        alreadyInterviewed = [],
         indexedUploadedChunks,
         primer,
         conceptToUse,
@@ -78,13 +86,12 @@ export async function runTier02Interviews(args: {
     const auditFn = ctx.auditEntityNamesAndPlaces || domainAuditEntityNamesAndPlaces;
     const extractPlacesFn = ctx.extractCandidatePlaceNames || domainExtractCandidatePlaceNames;
     const replaceFn = ctx.applyCascadingNameReplacements || domainApplyCascadingNameReplacements;
-    ctx.setLoadingStep(
-        `Character Development (Tier 0.2: 0/${startingCast.length} complete)...`
-    );
+    ctx.setLoadingStep('Interviewing the cast');
     const proseConfig = ctx.getEffectiveModelConfig('prose');
     const isLocalProseEndpoint = isLocalProvider(proseConfig?.provider);
 
-    let completedInterviews = 0;
+    const waiting = startingCast.filter((c) => !alreadyInterviewed.includes(creationKey(c)));
+    let completedInterviews = startingCast.length - waiting.length;
     const executeInterviewForChar = async (
         char: CastMember & Record<string, unknown>,
         i: number,
@@ -97,22 +104,20 @@ export async function runTier02Interviews(args: {
             mode: 'novel',
             phase: 2,
             elementType: 'character',
-            characterName: char.name,
+            // Several run at once on a hosted model, so no single name would be right.
+            characterName: isLocalProseEndpoint || waiting.length === 1 ? char.name : undefined,
             title: char.name,
             itemIndex: completedInterviews + 1,
             itemTotal: startingCast.length,
-            subStep: 'Deep Character Interview (Tier 0.2)',
             startedAt: Date.now()
         });
-        ctx.setLoadingStep(
-            `Interviewing starting cast: ${char.name} (${completedInterviews}/${total} done)...`
-        );
+        ctx.setLoadingStep(`${completedInterviews} of ${total} done`);
 
-        const charLoreDocs = await ctx.retrieveContext(
+        const charLoreDocs = await retrievePlannerCanon(
+            ctx,
+            { ...initialStoryState, lore: indexedUploadedChunks },
             `Character: ${char.name} (${char.role})`,
-            0.6,
-            null,
-            indexedUploadedChunks as unknown as LoreItem[]
+            { limit: 6 }
         );
         const charLoreBlocks = formatLoreForPrompt(primer, charLoreDocs);
 
@@ -163,7 +168,13 @@ export async function runTier02Interviews(args: {
         const interviewPrompt = `<user_concept>${conceptToUse}</user_concept>
 ${authorDirectionBlock}${heartOfTheDilemma ? `<heart_of_the_dilemma>\n${heartOfTheDilemma}\n</heart_of_the_dilemma>\n` : ''}${formNoteBlock}${charLoreBlocks ? `${charLoreBlocks}\n` : ''}<status_quo>${statusQuo}</status_quo>
 <cast_list>
-${startingCast.map((c) => `- ${c.name} (${c.role}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''})`).join('\n')}
+${startingCast
+    .map((c) => {
+        const oneLineSummary = asString(c.summary).replace(/\s+/g, ' ').trim();
+        const rolePart = `${c.role}${c.corner_role ? ` [${humanizeCornerRoleLabel(c.corner_role)}]` : ''}`;
+        return `- ${c.name} (${rolePart})${oneLineSummary ? `: ${oneLineSummary}` : ''}`;
+    })
+    .join('\n')}
 </cast_list>
 ${relsBlock}<character_briefs>
 <char_id>${asString(char.id)}</char_id>
@@ -176,7 +187,7 @@ ${char.why_it_makes_sense ? `<why_it_makes_sense>${asString(char.why_it_makes_se
 ${buildGenreToneBlocks({ genre_raw: genre, tone_raw: toneAtmosphere })}
 ${interviewGuidance.xmlBlock}
 
-${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${char.name}. ${loreInstruction} ${interviewGuidance.instructionLine}</instruction>
+${formatReturningInterviewBlock(char, asNumber(asRecord(baselineStory.series).book_number, 1))}${audioDramaBlock ? `${audioDramaBlock}\n\n` : ''}<instruction>Conduct the dramatized character interview for ${char.name} at the pre-Scene 1.1 <status_quo> baseline (before any inciting plot events, trips, or calls from <user_concept> occur). Aim for roughly 800–1,000 words of rich, voice-driven spoken answers. ${loreInstruction} ${interviewGuidance.instructionLine}</instruction>
 
 <output_format_description>
 FORMATTING DIRECTIVE: Return your response strictly as XML tags. Do not use YAML or markdown blocks.
@@ -206,10 +217,59 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
             decodeXmlEntities(extractTag(interviewOutput, 'first_person_interview') || interviewOutput)
         );
 
+        // Triggered creation-time hygiene pass: replace ONLY flagged stock slop or internal phrase
+        // loops while strictly preserving the full 800–1,000 word interview length and voice.
+        if (interviewText && interviewText.length >= 200) {
+            const qualityAudit = auditInterviewQuality(
+                interviewText,
+                startingCast.map((c) => c.name)
+            );
+            if (!qualityAudit.clean) {
+                try {
+                    const issueBullets = [
+                        qualityAudit.repeatedPhrases.length > 0
+                            ? `- Over-repeated phrases inside the interview: ${qualityAudit.repeatedPhrases.map((p) => `"${p}"`).join(', ')}`
+                            : '',
+                        qualityAudit.hardSlopHits.length > 0
+                            ? `- Stock AI-slop phrases to replace with fresh, in-character wording: ${qualityAudit.hardSlopHits.map((p) => `"${p}"`).join(', ')}`
+                            : ''
+                    ]
+                        .filter(Boolean)
+                        .join('\n');
+                    const cleanupPrompt = `<character_name>${char.name}</character_name>
+<flagged_issues>
+${issueBullets}
+</flagged_issues>
+<original_interview>
+${interviewText}
+</original_interview>
+
+Revise ONLY the flagged repetitive or stock phrases in <original_interview> using fresh, grounded wording natural to ${char.name}'s voice. Preserve the FULL length (roughly the same word count — NEVER summarize or condense), every canonical fact, and every spoken rhythm. Return ONLY <first_person_interview>...</first_person_interview>.`;
+                    const cleanedRaw = await ctx.callAI(
+                        cleanupPrompt,
+                        'You are a careful literary copy editor polishing a character interview transcript. Preserve full length, voice, and every canonical fact; replace only flagged repetitive or cliché phrasing.',
+                        false,
+                        `Interview Hygiene (${char.name})`,
+                        'prose'
+                    );
+                    const cleanedCandidate = sanitizeInterviewTranscript(
+                        decodeXmlEntities(extractTag(cleanedRaw, 'first_person_interview') || '')
+                    );
+                    if (cleanedCandidate.length >= Math.floor(interviewText.length * 0.75)) {
+                        interviewText = cleanedCandidate;
+                    }
+                } catch (hygieneErr) {
+                    console.warn(
+                        `[initStory Tier 0.2] Interview hygiene pass warning for ${char.name}:`,
+                        hygieneErr
+                    );
+                }
+            }
+        }
+
         if (
             interviewText &&
-            slopConfig?.enableSlopAudit !== false &&
-            slopConfig?.enableUpstreamNameAudit !== false
+            nameAuditMode(slopConfig) !== 'off'
         ) {
             try {
                 const intCandidates = extractPlacesFn(interviewText, startingCast);
@@ -243,14 +303,17 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
         }
 
         completedInterviews++;
-        ctx.setLoadingStep(
-            `Interviewing starting cast (${completedInterviews}/${total} done)...`
-        );
+        ctx.setLoadingStep(`${completedInterviews} of ${total} done`);
 
         char.voice_sample = spokenSample(interviewText);
         const parsedYearning = extractTag(interviewOutput, 'core_yearning');
-        if (parsedYearning && parsedYearning.trim()) {
-            char.core_desire = decodeXmlEntities(parsedYearning.trim());
+        const isDesireLocked = isCastFieldLocked(initialStoryState, char, 'core_desire');
+        if (parsedYearning && parsedYearning.trim() && !isDesireLocked) {
+            const decodedYearning = decodeXmlEntities(parsedYearning.trim());
+            char.core_desire = decodedYearning;
+            char.initial_core_desire = decodedYearning;
+        } else if (char.initial_core_desire === undefined && typeof char.core_desire === 'string') {
+            char.initial_core_desire = char.core_desire;
         }
         const parsedCanonicalFacts = decodeXmlEntities(
             extractTag(interviewOutput, 'canonical_facts') || ''
@@ -291,9 +354,13 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
             const updatedCast = asArray<CastMember & Record<string, unknown>>(prev.cast).map(
                 (c) => (c.id === char.id || c.name === char.name ? { ...c, ...char } : c)
             );
+            const facts = prev.unfinished_creation as UnfinishedCreation | undefined;
             return {
                 ...prev,
-                cast: updatedCast
+                cast: updatedCast,
+                ...(facts
+                    ? { unfinished_creation: { ...facts, interviewed: [...facts.interviewed, creationKey(char)] } }
+                    : {})
             };
         });
 
@@ -301,35 +368,34 @@ BEGIN DEVELOPING CHARACTER PROFILES`;
     };
 
     if (isLocalProseEndpoint) {
-        for (let i = 0; i < startingCast.length; i++) {
-            await executeInterviewForChar(startingCast[i], i, startingCast.length);
+        for (let i = 0; i < waiting.length; i++) {
+            await executeInterviewForChar(waiting[i], i, startingCast.length);
         }
     } else {
-        const interviewPromises = startingCast.map(async (char, i) => {
+        const interviewPromises = waiting.map(async (char, i) => {
             const startDelayMs = i * 2000;
             if (startDelayMs > 0) {
                 ctx.logPipelineDelay?.(
                     `Character Developer (${char.name})`,
                     startDelayMs,
-                    'Staggered interview rate-limit spacing'
+                    'so the interviews do not all start at once'
                 );
-                await new Promise((resolve) => setTimeout(resolve, startDelayMs));
+                await sleepUnlessStopped(startDelayMs);
             }
             return await executeInterviewForChar(char, i, startingCast.length);
         });
-        await Promise.all(interviewPromises);
+        // One that fails must not end the step while the others still write to the story.
+        const outcomes = await Promise.allSettled(interviewPromises);
+        const failed = outcomes.find((o): o is PromiseRejectedResult => o.status === 'rejected');
+        if (failed) throw failed.reason;
     }
 
     ctx.logPipelineValidation(
-        'Character Development Gate (Tier 0.2)',
+        'Character Development Result',
         startingCast.every((c) => Boolean(c.voice_sample)),
-        `Completed deep first-person voice interviews for all ${startingCast.length} cast members.`,
+        startingCast.map((c) => `${c.name}: ${c.voice_sample ? 'interviewed' : 'no sample of how they speak'}`),
         null,
-        {
-            tierName: 'Character Developer',
-            type: 'structural_gate',
-            actionTaken: 'Proceeding to Tier 1.1 Story Arc Planner'
-        }
+        { tierName: 'Character Developer', actionTaken: 'The story went on without the missing samples.' }
     );
 
     initialStoryState =

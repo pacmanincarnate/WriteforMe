@@ -8,6 +8,7 @@ import { RAG_LIMITS } from '@/config';
 import { partitionLoreIntoSemanticSections } from '@/domain/lore';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
+import { isModelStop, sleepUnlessStopped } from '@/services/llm';
 import { asString, type PipelineRuntimeContext } from './context';
 export interface DistillLoreOptions {
     storyId?: string | null;
@@ -94,8 +95,9 @@ export async function distillLore(
                 return cleanPrimer;
             }
         } catch (e) {
+            if (isModelStop(e)) throw e;
             console.error('[distillLore] Fast-path distillation failed:', e);
-            ctx.showToast('Distillation failed, using raw notes fallback.', 'warning');
+            ctx.showToast('The summary of the world was not written. Your notes stand in its place', 'warning');
             const fallback = `# WORLD PRIMER (Raw Fallback)\n\n${trimmedText.substring(0, RAG_LIMITS.distillRawFallbackChars)}`;
             await applyPrimerToTarget(fallback);
             return fallback;
@@ -159,13 +161,10 @@ export async function distillLore(
                 throw new Error('Empty response from section distiller');
             }
         } catch (secErr) {
+            if (isModelStop(secErr)) throw secErr;
             console.warn(
                 `[distillLore] Section ${sec.index} distillation failed; applying heuristic extractive fallback:`,
                 secErr
-            );
-            ctx.showToast(
-                `Notice: Distillation fallback applied for Section ${sec.index}/${sec.total}.`,
-                'info'
             );
 
             const lines = sec.text
@@ -193,12 +192,12 @@ export async function distillLore(
         }
 
         if (i < sections.length - 1) {
-            await new Promise((r) => setTimeout(r, pacingDelayMs));
+            await sleepUnlessStopped(pacingDelayMs);
         }
     }
 
     if (sectionBriefings.length === 0) {
-        ctx.showToast('Failed to extract lore sections.', 'error');
+        ctx.showToast('Nothing could be read from the notes', 'error');
         return null;
     }
 
@@ -240,6 +239,7 @@ export async function distillLore(
                             : clusterText.substring(0, RAG_LIMITS.distillClusterFallbackChars)
                 });
             } catch (clusterErr) {
+                if (isModelStop(clusterErr)) throw clusterErr;
                 console.warn(
                     `[distillLore] Cluster synthesis failed for sections [${clusterIndices}]:`,
                     clusterErr
@@ -251,7 +251,7 @@ export async function distillLore(
                 });
             }
             if (i + clusterSize < currentBriefings.length) {
-                await new Promise((r) => setTimeout(r, pacingDelayMs));
+                await sleepUnlessStopped(pacingDelayMs);
             }
         }
 
@@ -280,14 +280,12 @@ export async function distillLore(
         await applyPrimerToTarget(resolvedPrimer);
         return resolvedPrimer;
     } catch (reduceErr) {
+        if (isModelStop(reduceErr)) throw reduceErr;
         console.error(
             '[distillLore] Final primer synthesis failed, using consolidated section briefings:',
             reduceErr
         );
-        ctx.showToast(
-            'Final primer synthesis encountered an issue; preserved all extracted section briefings.',
-            'warning'
-        );
+        ctx.showToast('The summary of the world was not written. The parts of it stand in its place', 'warning');
         const fallbackPrimer = `# WORLD PRIMER (Consolidated Sections)\n\n${finalInputText}`;
         await applyPrimerToTarget(fallbackPrimer);
         return fallbackPrimer;

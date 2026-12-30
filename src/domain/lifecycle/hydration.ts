@@ -11,8 +11,10 @@ import {
 } from '@/config';
 import { shortenCastRoles } from '@/domain/cast';
 import { ensureEpistemicGraph, type ContinuityStoryState } from '@/domain/continuity';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { computeStoryProgressMetrics } from '@/domain/story';
 import { migrateStoryToSequences } from './sequenceMigration';
+import { BLANK_STORY_TITLE } from './templates';
 
 type StoredStory = Record<string, unknown>;
 
@@ -79,18 +81,19 @@ export function hydrateStoredStory(stored: StoredStory, id: string): HydratedSto
     if (Array.isArray(migrated?.cast)) migrated.cast = shortenCastRoles(migrated.cast);
     backfillSceneDefaults(migrated);
     const worldPrimer = stored.world_primer || migrated?.world_primer || null;
+    const storyOut: StoredStory = {
+        relationships: {},
+        ...migrated,
+        world_primer: worldPrimer,
+        secret_vault: listOrEmpty(migrated?.secret_vault),
+        epistemic_graph: ensureEpistemicGraph(migrated as ContinuityStoryState),
+        id
+    };
+    migrateLegacyStoryToUnifiedMemory(storyOut as unknown as LegacyMigratableStory);
     return {
         migrated,
         worldPrimer,
-        story: {
-            relationships: {},
-            ...migrated,
-            world_primer: worldPrimer,
-            continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
-            secret_vault: listOrEmpty(migrated?.secret_vault),
-            epistemic_graph: ensureEpistemicGraph(migrated as ContinuityStoryState),
-            id
-        }
+        story: storyOut
     };
 }
 
@@ -104,18 +107,19 @@ export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
     const migrated = migrateStoryToSequences(data);
     if (Array.isArray(migrated?.cast)) migrated.cast = shortenCastRoles(migrated.cast);
     const worldPrimer = record.data?.world_primer || migrated?.world_primer || null;
+    const storyOut: StoredStory = {
+        relationships: {},
+        ...migrated,
+        world_primer: worldPrimer,
+        secret_vault: listOrEmpty(migrated?.secret_vault),
+        epistemic_graph: ensureEpistemicGraph((record.data || migrated) as ContinuityStoryState),
+        id: record.id
+    };
+    migrateLegacyStoryToUnifiedMemory(storyOut as unknown as LegacyMigratableStory);
     return {
         migrated,
         worldPrimer,
-        story: {
-            relationships: {},
-            ...migrated,
-            world_primer: worldPrimer,
-            continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
-            secret_vault: listOrEmpty(migrated?.secret_vault),
-            epistemic_graph: ensureEpistemicGraph((record.data || migrated) as ContinuityStoryState),
-            id: record.id
-        }
+        story: storyOut
     };
 }
 
@@ -125,13 +129,14 @@ export function hydrateFallbackStory(record: StoryRecordLike): HydratedStory {
  */
 export function prepareLibraryStorySelection(data: StoredStory, id: string): StoredStory {
     const migrated = migrateStoryToSequences(data);
-    return {
+    const storyOut: StoredStory = {
         relationships: {},
         ...migrated,
-        continuity_ledger: listOrEmpty(migrated?.continuity_ledger),
         secret_vault: listOrEmpty(migrated?.secret_vault),
         id
     };
+    migrateLegacyStoryToUnifiedMemory(storyOut as unknown as LegacyMigratableStory);
+    return storyOut;
 }
 
 const hasProgress = (data: StoredStory | null | undefined): boolean =>
@@ -141,6 +146,24 @@ const newestFirst = (a: StoryRecordLike, b: StoryRecordLike): number => (b.times
 /** True when the saved active story is missing or blank, so startup should look for a better one. */
 export function isBlankStory(data: StoredStory | null | undefined): boolean {
     return !data || computeStoryProgressMetrics(data).score === 0;
+}
+
+/**
+ * False for the blank story the app keeps open while there is none: no concept, nothing made from
+ * one, and a title nobody chose.
+ */
+export function hasStoryStarted(story: StoredStory | null | undefined): boolean {
+    if (!story) return false;
+    const title = String(story.title || '').trim();
+    if (title && title !== BLANK_STORY_TITLE) return true;
+    const memory = story.memory as { canon_entries?: unknown[] } | null | undefined;
+    const written = [story.concept, story.author_note, story.world_primer];
+    const lists = [story.cast, story.acts, story.sequences, story.lore, memory?.canon_entries];
+    return (
+        written.some((text) => typeof text === 'string' && text.trim() !== '') ||
+        lists.some((list) => Array.isArray(list) && list.length > 0) ||
+        !isBlankStory(story)
+    );
 }
 
 /** The most recently saved story that has any content, or null. */

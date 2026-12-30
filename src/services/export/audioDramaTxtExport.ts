@@ -29,7 +29,6 @@ export interface ExportLedgerFact extends Record<string, unknown> {
 export interface StoryExportInput extends AudioStoryLike {
     author?: string;
     chapters?: Record<string, ExportLegacyChapter[]> | ExportLegacyChapter[][];
-    continuity_ledger?: ExportLedgerFact[];
     sequences?: Array<Sequence & { origIdx?: number }>;
 }
 

@@ -1,221 +1,104 @@
 /**
  * @module views/relationships/RelationshipDetails
- * Directional dynamics inspector: current feeling, evolution history, and editing.
+ * One character's view of another: the feeling, what is left unsaid, the trust between them and
+ * how it came to be so.
  */
 
-import { Activity, Heart, History } from '@/components';
-import type { RelationshipHistoryEntry, RelationshipRecord, RelationshipsViewProps } from './relationshipsTypes';
+import { EditButton } from '@/components';
+import { relationshipSteps, trustOutOfTen, type RelationshipPair } from '@/domain/story';
+import type { Relationship } from '@/types';
 
-type RelationshipDetailsProps = Pick<
-    RelationshipsViewProps,
-    | 'setStory'
-    | 'selectedRel'
-    | 'setSelectedRel'
-    | 'requestConfirm'
-    | 'openFormModal'
-    | 'showToast'
-    | 'story'
->;
+export interface RelationshipDetailsProps {
+    pair: RelationshipPair;
+    relationship: Relationship;
+    onEdit: () => void;
+    onClearHistory: () => void;
+    /** Under its own row in the list, which already says who, whom and what. */
+    inRow?: boolean;
+}
 
 export function RelationshipDetails({
-    setStory,
-    selectedRel,
-    setSelectedRel,
-    requestConfirm,
-    openFormModal,
-    showToast,
-    story,
+    pair,
+    relationship,
+    onEdit,
+    onClearHistory,
+    inRow = false
 }: RelationshipDetailsProps) {
-    const handleEditActiveRelationship = () => {
-        if (!selectedRel) return;
-        openFormModal({
-            title: 'Update Dynamic',
-            subtitle: `${selectedRel.from} ➔ ${selectedRel.to}`,
-            submitLabel: 'Update Feeling',
-            fields: [
-                {
-                    key: 'feeling',
-                    label: 'Current Dynamic / Feeling',
-                    defaultValue: selectedRel.current || '',
-                    placeholder: 'e.g. Grudging respect, Fragile alliance',
-                    type: 'text',
-                    required: true
-                }
-            ],
-            onSubmit: (data) => {
-                const val = data.feeling ? data.feeling.trim() : '';
-                if (!val) return;
-
-                const histEntry: RelationshipHistoryEntry = {
-                    chapter: 'Manual Edit',
-                    change: `${val} (Edited manually)`
-                };
-                setStory((prev) => {
-                    const prevRels = prev.relationships || {};
-                    const prevRel = prevRels[selectedRel.key] || { current: '', history: [] };
-                    const newRel: RelationshipRecord = {
-                        ...prevRel,
-                        current: val,
-                        history: [...(prevRel.history || []), histEntry]
-                    };
-                    return {
-                        ...prev,
-                        relationships: { ...prevRels, [selectedRel.key]: newRel }
-                    };
-                });
-                const baseRel = (story.relationships || {})[selectedRel.key] || {
-                    current: '',
-                    history: []
-                };
-                setSelectedRel((prevSel) =>
-                    prevSel
-                        ? {
-                              ...prevSel,
-                              current: val,
-                              history: [...(baseRel.history || []), histEntry]
-                          }
-                        : null
-                );
-                showToast('Relationship dynamic updated.', 'success');
-            }
-        });
-    };
-
+    const steps = relationshipSteps(relationship);
+    const trust = trustOutOfTen(relationship);
+    const title = `How ${pair.from} sees ${pair.to}`;
     return (
-                    <div className="bg-surface border border-edge rounded-2xl shadow-sm flex flex-col overflow-hidden">
-                        <div className="p-5 border-b border-edge bg-inset">
-                            <h3 className="font-bold text-ink-800 flex items-center gap-2 text-xs uppercase tracking-wider font-mono">
-                                <Activity size={15} className="text-gold-ink" /> Dynamics Inspector
-                            </h3>
-                        </div>
-
-                        {!selectedRel ? (
-                            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-ink-400 italic space-y-3">
-                                <Heart size={24} className="text-ink-300 animate-pulse" />
-                                <p className="text-xs max-w-[12.5rem]">
-                                    Click any intersection cell in the matrix grid to inspect
-                                    directional evolution.
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="p-6 space-y-6 flex-1 overflow-y-auto">
-                                <div className="bg-inset p-4 rounded-xl border border-edge-strong space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-xs font-bold text-gold-ink uppercase font-mono">
-                                            Current Feeling
-                                        </span>
-                                        <button
-                                            onClick={handleEditActiveRelationship}
-                                            className="text-xs bg-surface hover:bg-lift border border-edge-strong text-ink-700 font-bold px-3 py-1.5 rounded-lg transition-colors shadow-2xs"
-                                        >
-                                            Edit Active
-                                        </button>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xs font-bold font-serif text-ink-900">
-                                            {selectedRel.from}
-                                        </span>
-                                        <span className="text-xs text-gold-ink font-mono">➔</span>
-                                        <span className="text-xs font-bold font-serif text-ink-900">
-                                            {selectedRel.to}
-                                        </span>
-                                    </div>
-                                    <div className="text-sm font-serif italic text-ink-800 border-l-2 border-l-gold pl-3 py-1 bg-surface rounded-r border border-edge-strong">
-                                        {selectedRel.current || 'No current dynamic defined.'}
-                                    </div>
-                                    {selectedRel.hidden_tension && (
-                                        <div className="text-xs text-ink-600 mt-2">
-                                            <span className="font-bold text-ink-400 uppercase font-mono text-xs block mb-0.5">
-                                                Hidden Tension
-                                            </span>
-                                            <span className="italic leading-normal">
-                                                {selectedRel.hidden_tension}
-                                            </span>
-                                        </div>
-                                    )}
-                                    <div className="flex items-center gap-2 mt-2 pt-2 border-t border-edge-strong">
-                                        <span className="font-bold text-ink-400 uppercase font-mono text-xs">
-                                            Trust Level:
-                                        </span>
-                                        <span className="text-xs font-mono font-bold text-blush-600">
-                                            {'★'.repeat(
-                                                Math.min(10, Math.max(1, selectedRel.trust_level))
-                                            )}{' '}
-                                            ({selectedRel.trust_level}/10)
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-4">
-                                    <div className="flex items-center justify-between border-b border-edge-strong pb-2">
-                                        <h4 className="text-xs font-bold text-ink-500 uppercase tracking-wider flex items-center gap-1.5 font-mono">
-                                            <History size={13} className="text-gold-ink" />{' '}
-                                            Evolutionary History
-                                        </h4>
-                                        <button
-                                            onClick={() => {
-                                                requestConfirm({
-                                                    title: 'Clear Milestone Logs?',
-                                                    message:
-                                                        'Clear all milestone logs for this relationship? The current dynamic value will remain.',
-                                                    confirmLabel: 'Clear Logs',
-                                                    danger: false,
-                                                    onConfirm: () => {
-                                                        setStory((prev) => {
-                                                            const prevRels =
-                                                                prev.relationships || {};
-                                                            const prevRel =
-                                                                prevRels[selectedRel.key];
-                                                            if (!prevRel) return prev;
-                                                            return {
-                                                                ...prev,
-                                                                relationships: {
-                                                                    ...prevRels,
-                                                                    [selectedRel.key]: {
-                                                                        ...prevRel,
-                                                                        history: []
-                                                                    }
-                                                                }
-                                                            };
-                                                        });
-                                                        setSelectedRel((prevSel) =>
-                                                            prevSel
-                                                                ? { ...prevSel, history: [] }
-                                                                : null
-                                                        );
-                                                    }
-                                                });
-                                            }}
-                                            className="text-xs text-ink-400 hover:text-blush-600 font-bold uppercase transition-colors"
-                                        >
-                                            Reset Logs
-                                        </button>
-                                    </div>
-
-                                    {selectedRel.history.length === 0 ? (
-                                        <p className="text-xs text-ink-400 italic py-4 text-center">
-                                            No historical milestones recorded yet.
-                                        </p>
-                                    ) : (
-                                        <div className="relative border-l border-edge-strong ml-2.5 pl-4 space-y-5 py-2">
-                                            {selectedRel.history.map((hist, hIdx) => (
-                                                <div key={hIdx} className="relative">
-                                                    <span className="absolute -left-[1.34375rem] top-1.5 w-2 h-2 rounded-full bg-surface border-2 border-gold" />
-                                                    <div className="space-y-1">
-                                                        <div className="text-xs font-mono font-bold text-ink-400 uppercase">
-                                                            {hist.chapter}
-                                                        </div>
-                                                        <div className="text-xs text-ink-700 leading-relaxed font-serif">
-                                                            {hist.change}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
+        <section aria-label={title} className={inRow ? 'px-4 pb-4 pt-1 space-y-4' : 'p-6 space-y-5'}>
+            {!inRow && (
+                <div className="space-y-2">
+                    <div className="flex items-start gap-2">
+                        <h3 className="flex-1 min-w-0 break-words text-sm font-bold font-serif text-ink-900">
+                            {title}
+                        </h3>
+                        <EditButton title="relationship" about={title} onSave={onEdit} />
                     </div>
+                    <p className="text-lg font-serif italic text-ink-800 leading-snug break-words">
+                        {relationship.current}
+                    </p>
+                </div>
+            )}
+
+            {(relationship.hidden_tension || trust !== null) && (
+                <dl className={`text-sm space-y-3 ${inRow ? '' : 'border-t border-edge pt-4'}`}>
+                    {relationship.hidden_tension && (
+                        <div>
+                            <dt className="text-xs font-semibold text-ink-500">Unspoken</dt>
+                            <dd className="text-ink-700 leading-relaxed break-words">
+                                {relationship.hidden_tension}
+                            </dd>
+                        </div>
+                    )}
+                    {trust !== null && (
+                        <div>
+                            <dt className="text-xs font-semibold text-ink-500">Trust</dt>
+                            <dd className="text-ink-700 tabular-nums">{trust} out of 10</dd>
+                        </div>
+                    )}
+                </dl>
+            )}
+
+            {steps.length > 0 && (
+                <div className="border-t border-edge pt-4 space-y-4">
+                    <h4 className="text-xs font-semibold text-ink-500">How it got here</h4>
+                    <ol className="border-l border-edge-strong pl-4 space-y-4">
+                        {steps.map((step, index) => (
+                            <li key={index} className="text-sm space-y-0.5">
+                                {step.when && <div className="text-xs text-ink-500">{step.when}</div>}
+                                <div className="text-ink-700 leading-relaxed break-words">{step.what}</div>
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            )}
+
+            {(steps.length > 0 || inRow) && (
+                <div className="flex items-center justify-between gap-4">
+                    {steps.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={onClearHistory}
+                            className="text-xs font-semibold text-ink-500 hover:text-blush-700 min-h-11 md:min-h-0"
+                        >
+                            Clear history
+                        </button>
+                    )}
+                    {inRow && (
+                        <button
+                            type="button"
+                            onClick={onEdit}
+                            aria-label={`Edit ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
+                            className="ml-auto text-xs font-semibold text-ink-700 border border-edge-strong rounded-xl px-4 min-h-11 md:min-h-[2.25rem] bg-surface"
+                        >
+                            Edit
+                        </button>
+                    )}
+                </div>
+            )}
+        </section>
     );
 }

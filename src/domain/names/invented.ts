@@ -76,10 +76,3 @@ export function isInventedName(banks: NameBanks, name: string): boolean {
 export function isCoinedFamilyWord(banks: NameBanks, word: string): boolean {
     return indexOf(banks).family.has(word.toLowerCase()) || COINED_FAMILY.test(word);
 }
-
-/** Whether every word of a name is in the shipped real-name lists. */
-export function isKnownName(banks: NameBanks, name: string): boolean {
-    const words = String(name || '').match(WORD) || [];
-    const index = indexOf(banks);
-    return words.length > 0 && words.every((word) => index.known.has(word.toLowerCase()));
-}

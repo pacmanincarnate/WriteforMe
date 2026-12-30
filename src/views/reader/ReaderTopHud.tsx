@@ -16,6 +16,8 @@ import {
     Sun,
     Type
 } from '@/components/icons';
+import { VIEW_LABELS } from '@/config';
+import { chapterHeading } from '@/domain/story';
 import type { ReaderChapterEntry, ReaderViewProps } from './readerTypes';
 
 type ReaderTopHudProps = Pick<
@@ -43,7 +45,6 @@ type ReaderTopHudProps = Pick<
     | 'ttsPlayingScene'
     | 'ttsProgress'
     | 'ttsStatus'
-    | 'ttsStatusMessage'
     | 'updateReaderSetting'
     | 'visibleScrollChapter'
     | 'visibleScrollSceneRef'
@@ -76,7 +77,6 @@ export function ReaderTopHud({
     ttsPlayingScene,
     ttsProgress,
     ttsStatus,
-    ttsStatusMessage,
     updateReaderSetting,
     visibleScrollChapter = 0,
     visibleScrollSceneRef,
@@ -105,10 +105,10 @@ export function ReaderTopHud({
                                 setView('writer');
                             }}
                             className="flex items-center gap-1 px-3 py-1.5 rounded-xl reader-ui-card text-xs font-semibold hover:opacity-80 active:scale-95 transition-all shadow-2xs cursor-pointer border"
-                            title="Return to Writer Studio"
+                            title={VIEW_LABELS.writer}
                         >
                             <ArrowLeft size={14} />
-                            <span className="hidden sm:inline">Studio</span>
+                            <span className="hidden sm:inline">{VIEW_LABELS.writer}</span>
                         </button>
 
                         <button
@@ -119,7 +119,7 @@ export function ReaderTopHud({
                             className={`flex items-center gap-1 px-3 py-1.5 rounded-xl reader-ui-card text-xs font-semibold hover:opacity-80 active:scale-95 transition-all shadow-2xs cursor-pointer border ${
                                 isTocOpen ? 'ring-2 ring-gold' : ''
                             }`}
-                            title="Table of Contents (T)"
+                            title="Contents (T)"
                         >
                             <List size={14} />
                             <span className="hidden sm:inline">Contents</span>
@@ -127,9 +127,9 @@ export function ReaderTopHud({
                     </div>
 
                     <div className="text-center truncate px-2 max-w-[11.25rem] sm:max-w-[20rem]">
-                        <span className="text-[0.6875rem] font-mono font-bold opacity-70 uppercase tracking-wider block truncate">
+                        <span className="text-xs font-bold opacity-70 block truncate">
                             {displayChapter
-                                ? `Chapter ${displayChapter.chapterNumber}: ${displayChapter.title}`
+                                ? chapterHeading(displayChapter.chapterNumber, displayChapter.title)
                                 : story.title || 'Manuscript'}
                         </span>
                     </div>
@@ -160,6 +160,9 @@ export function ReaderTopHud({
                                 ttsStatus === 'loading-library' ||
                                 ttsStatus === 'loading-model' ||
                                 ttsStatus === 'generating';
+                            const isPlayer =
+                                isBusy || isAuditioningVoice || ['playing', 'paused'].includes(ttsStatus);
+                            if (!isPlayer && displayChapter?.hasAnyProse === false) return null;
                             return (
                                 <button
                                     onClick={() =>
@@ -169,23 +172,23 @@ export function ReaderTopHud({
                                     }
                                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl reader-ui-card text-xs font-bold hover:opacity-80 active:scale-95 transition-all shadow-2xs cursor-pointer border ${
                                         ttsStatus === 'playing' || isAuditioningVoice
-                                            ? 'ring-2 ring-gold bg-gold-tint/30'
+                                            ? 'ring-2 ring-gold'
                                             : isBusy
-                                              ? 'border-gold bg-gold-tint/20'
+                                              ? 'border-gold'
                                               : ''
                                     }`}
                                     title={
                                         ttsStatus === 'playing'
-                                            ? 'Pause Audio'
+                                            ? 'Pause'
                                             : isAuditioningVoice
-                                              ? 'Stop Voice Audition'
+                                              ? 'Stop the sample'
                                               : ttsStatus === 'paused'
-                                                ? 'Resume Audio'
+                                                ? 'Go on listening'
                                                 : isBusy
-                                                  ? ttsStatusMessage || `Loading Model (${ttsProgress}%)`
+                                                  ? `Preparing the voice${ttsProgress > 0 && ttsProgress < 100 ? `, ${ttsProgress}%` : ''}`
                                                   : hasSavedForBtn
-                                                    ? 'Listen to Saved Audio'
-                                                    : 'Listen with Live Narration'
+                                                    ? 'Listen to the recording'
+                                                    : 'Listen'
                                     }
                                 >
                                     {isBusy ? (
@@ -197,7 +200,7 @@ export function ReaderTopHud({
                                     ) : (
                                         <Headphones size={14} />
                                     )}
-                                    <span className="hidden sm:inline text-[0.6875rem] font-mono font-bold">
+                                    <span className="hidden sm:inline text-xs tabular-nums font-bold">
                                         {ttsStatus === 'playing'
                                             ? 'Pause'
                                             : isAuditioningVoice
@@ -208,19 +211,19 @@ export function ReaderTopHud({
                                                   ? `Preparing${
                                                         ttsGeneratingElapsedSec > 0
                                                             ? ` (${ttsGeneratingElapsedSec}s)`
-                                                            : '...'
+                                                            : '…'
                                                     }`
                                                   : 'Listen'}
                                     </span>
                                     {hasSavedForBtn && !isBusy && (
                                         <span
                                             className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
-                                            title="Offline audio ready"
+                                            title="Recorded"
                                         />
                                     )}
                                     {(ttsStatus === 'loading-library' ||
                                         ttsStatus === 'loading-model') && (
-                                        <span className="text-[0.625rem] font-mono text-gold-ink">
+                                        <span className="text-xs tabular-nums text-gold-ink">
                                             {ttsProgress}%
                                         </span>
                                     )}

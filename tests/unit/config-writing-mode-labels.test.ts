@@ -18,7 +18,7 @@ describe('writing mode labels', () => {
     it('is rendered from the constant, not retyped, where the mode is chosen', () => {
         for (const file of [
             'src/views/dashboard/DashboardStorySoFar.tsx',
-            'src/views/setup/SetupView.tsx'
+            'src/views/setup/SetupMoreOptions.tsx'
         ]) {
             const source = readFileSync(file, 'utf8');
             expect(source).toContain('WRITING_MODE_LABELS[mode]');

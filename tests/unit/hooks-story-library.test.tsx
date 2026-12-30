@@ -265,10 +265,10 @@ describe('useStoryLibrary', () => {
         const h = await mount();
         await act(() => h.current().handleDuplicateStory(h.current().libraryStories[1]));
         expect(h.current().libraryStories).toHaveLength(3);
-        expect(h.toasts).toEqual([['Duplicated as "B (Copy)"', 'success']]);
+        expect(h.toasts).toEqual([['Copied as “B (Copy)”', 'success']]);
         h.f.raw.storyStore.saveStory.mockRejectedValueOnce(new Error('quota'));
         await act(() => h.current().handleDuplicateStory(h.current().libraryStories[1]));
-        expect(h.toasts[1]).toEqual(['Failed to duplicate story: quota', 'error']);
+        expect(h.toasts[1]).toEqual(['The story was not copied: quota', 'error']);
         await act(() => h.current().handleDuplicateStory(null));
         expect(h.toasts).toHaveLength(2);
     });
@@ -278,7 +278,7 @@ describe('useStoryLibrary', () => {
         const stop = vi.fn();
         await act(() => h.current().handleDeleteLibraryStory(h.current().libraryStories[1], { stopPropagation: stop }));
         expect(stop).toHaveBeenCalled();
-        expect(h.confirms[0].title).toBe('Permanently delete "B"?');
+        expect(h.confirms[0].title).toBe('Delete “B”?');
         expect(h.f.stories.has('b')).toBe(true);
         await act(async () => {
             await h.confirms[0].onConfirm();
@@ -287,7 +287,7 @@ describe('useStoryLibrary', () => {
         expect(h.deleted.current.has('b')).toBe(true);
         expect(h.state.activeStoryId).toBe('a');
         expect(h.current().libraryStories.map((s) => s.id)).toEqual(['a']);
-        expect(h.toasts).toEqual([['Deleted "B"', 'success']]);
+        expect(h.toasts).toEqual([['“B” deleted', 'success']]);
     });
 
     it('deleting the open story opens the most recent remaining one', async () => {
@@ -320,6 +320,6 @@ describe('useStoryLibrary', () => {
         await act(async () => {
             await h.confirms[0].onConfirm();
         });
-        expect(h.toasts).toEqual([['Failed to delete story: locked', 'error']]);
+        expect(h.toasts).toEqual([['The story was not deleted: locked', 'error']]);
     });
 });

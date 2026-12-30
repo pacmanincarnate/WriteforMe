@@ -1,13 +1,29 @@
 export * from './actPromptContext';
+export * from './outlinePlan';
+export { castNames, isPlanned, planNamesOf, plannedParts } from './planParts';
+export type {
+    PlanChoicePart,
+    PlanEntry,
+    PlanFormField,
+    PlanListPart,
+    PlanNames,
+    PlanPart,
+    PlanTextPart
+} from './planParts';
+export * from './sceneBeats';
+export * from './scenePlan';
+export * from './sceneStates';
+export * from './planText';
 export * from './audioDramaPlanning';
 export * from './sequencePromptContext';
 export * from './clues';
-export * from './loreTopics';
 export * from './secretMatching';
+export * from './secretLeakRecords';
 export * from './entities';
 export * from './bookLengthSpecs';
 export * from './novelLengthCalculator';
 export * from './sceneWordTargetPlanner';
+export * from './lengthPlan';
 export * from './storySequenceReindex';
 export * from './storyArcNormalizer';
 export * from './storyArcParser';
@@ -17,26 +33,40 @@ export * from './sceneLegacyFormat';
 export * from './sceneBlueprintNormalizer';
 export * from './directiveActionCatalog';
 export * from './directiveProtection';
-export * from './directiveActionPreview';
+export * from './directiveFields';
+export * from './directiveChange';
+export * from './directiveChoices';
+export * from './directiveSceneTarget';
+export * from './directivePlanTargets';
 export * from './progressFormatters';
+export * from './runningWork';
 export * from './novelProgressEstimator';
-export * from './audioProgressEstimator';
+export * from './partTitles';
+export * from './readerStart';
+export * from './storySteps';
+export * from './audioProgress';
+export * from './recentArtifacts';
 export * from './coverTypography';
 export * from './logFormatter';
 export * from './callCost';
 export * from './usageSummary';
+export * from './logCap';
 export * from './stats';
 export * from './summaryCheck';
 export * from './directiveCastResolver';
 export * from './directivePlanBuilder';
-export * from './beatEditing';
+export * from './editableStory';
 export * from './characterNameSanitizer';
 export * from './sceneEditing';
+export * from './sceneMoves';
+export * from './scenePictures';
 export * from './customNarrativeModes';
-export * from './logDetail';
+export * from './logEntryView';
 export * from './outlineExpansion';
 export * from './restorePoints';
 export * from './contentDial';
+export * from './creation';
+export * from './relationshipEdits';
 export * from './relationshipGraph';
 export * from './narration';
 export * from './board';
@@ -46,9 +76,19 @@ export * from './savedForms';
 export * from './sceneFill';
 export * from './bookends';
 export * from './bookendSecretAlignment';
+export * from './bookendSpineIntegrity';
+export * from './outlineCoherenceAudits';
 export * from './form';
 export * from './formChoice';
 export * from './formEdit';
 export * from './formPrompt';
+export * from './premiseAgeRules';
+export * from './premiseCompatibility';
+export * from './premiseFit';
 export * from './premiseGenerator';
+export * from './premisePhrasing';
 export * from './premiseTitles';
+export * from './setupSummary';
+export * from './nextStep';
+export { readableDraft } from './stepDraft';
+export * from './plainFindings';

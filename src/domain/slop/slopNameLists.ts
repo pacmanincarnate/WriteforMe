@@ -37,7 +37,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
         {
             id: "names_romance_hero",
             group: "names_places",
-            title: "Romance-hero stock",
+            title: "Stock romance heroes",
             severity: "hard",
             match: "name",
             note: "",
@@ -74,7 +74,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
         {
             id: "names_overdrawn",
             group: "names_places",
-            title: "Real but overdrawn names",
+            title: "Overused real names",
             severity: "flag",
             match: "name",
             note: "Allowed for one minor character per story, if the birth year fits.",
@@ -122,7 +122,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
         {
             id: "surnames_overdrawn",
             group: "names_places",
-            title: "Overdrawn surnames",
+            title: "Overused real surnames",
             severity: "flag",
             match: "name",
             note: "Real surnames a model leans on for brooding leads. One per story at most.",
@@ -134,7 +134,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
         {
             id: "places",
             group: "names_places",
-            title: "Places, businesses, organizations",
+            title: "Places, businesses and organizations",
             severity: "hard",
             match: "name",
             note: "Names ending -brook, -haven, -wood, -vale, -crest, -fall are also flagged by the suffix rule.",
@@ -154,7 +154,7 @@ export const SLOP_NAME_AND_PLACE_CATEGORIES: SlopCategory[] = [
         {
             id: "places_overdrawn",
             group: "names_places",
-            title: "Overdrawn place and group names",
+            title: "Overused real places and groups",
             severity: "flag",
             match: "name",
             note: "Real words or real places; flag when used as an invented name.",

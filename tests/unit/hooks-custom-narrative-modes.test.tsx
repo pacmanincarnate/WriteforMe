@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NARRATIVE_MODES } from '@/config';
+import { NARRATIVE_MODES, narrativeModeIcon } from '@/config';
 import {
     normalizeCustomModeId,
     removeCustomMode,
@@ -27,30 +27,30 @@ const scene = (mode: string) => ({ dominant_narrative_mode: mode }) as unknown a
 
 describe('custom narrative mode rules (pure)', () => {
     it('normalises ids to upper-case letters, digits and underscores', () => {
-        expect(normalizeCustomModeId('  noir beat-2_x! ')).toBe('NOIRBEAT2_X');
+        expect(normalizeCustomModeId('  noir beat-2_x! ')).toBe('NOIR_BEAT2_X');
         expect(normalizeCustomModeId('')).toBe('');
     });
 
     it('accepts a valid draft and trims its text', () => {
         expect(validateCustomModeDraft(draft(), {}, null)).toEqual({
             ok: true,
-            mode: { id: 'NOIRBEAT', context: 'Smoky rooms', prompt: 'Write it hardboiled', icon: 'moon' }
+            mode: { id: 'NOIR_BEAT', context: 'Smoky rooms', prompt: 'Write it hardboiled', icon: 'moon' }
         });
     });
 
     it('rejects empty ids, built-in ids, duplicates and missing text', () => {
-        const existing = { NOIRBEAT: { id: 'NOIRBEAT', context: 'c', prompt: 'p' } };
+        const existing = { NOIR_BEAT: { id: 'NOIR_BEAT', context: 'c', prompt: 'p' } };
         const error = (d: ReturnType<typeof draft>, modes = {}, editing: string | null = null) => {
             const result = validateCustomModeDraft(d, modes, editing);
             return result.ok ? null : result.error;
         };
-        expect(error(draft({ id: '!!!' }))).toMatch(/valid Mode ID/);
+        expect(error(draft({ id: '!!!' }))).toMatch(/needs a name/);
         expect(error(draft({ id: builtInId.toLowerCase() }))).toMatch(/built-in/);
-        expect(error(draft(), existing)).toMatch(/already exists/);
-        expect(error(draft(), existing, 'OTHER')).toMatch(/Another custom narrative mode/);
-        expect(error(draft(), existing, 'NOIRBEAT')).toBeNull();
-        expect(error(draft({ context: '  ' }))).toMatch(/description context/);
-        expect(error(draft({ prompt: '' }))).toMatch(/prompt instructions/);
+        expect(error(draft(), existing)).toMatch(/has this name/);
+        expect(error(draft(), existing, 'OTHER')).toMatch(/Another lens/);
+        expect(error(draft(), existing, 'NOIR_BEAT')).toBeNull();
+        expect(error(draft({ context: '  ' }))).toMatch(/when to use/);
+        expect(error(draft({ prompt: '' }))).toMatch(/how scenes/);
     });
 
     it('upserts, renames and removes without mutating the input', () => {
@@ -89,7 +89,6 @@ describe('useCustomNarrativeModes', () => {
 
     function mount(initialStory: TestStory = {}) {
         const toasts: Array<[string, string | undefined]> = [];
-        const alerts: string[] = [];
         const confirms: Array<{ title: string; onConfirm: () => void | Promise<void> }> = [];
         const box = { story: initialStory };
         let latest: UseCustomNarrativeModesResult | null = null;
@@ -99,15 +98,14 @@ describe('useCustomNarrativeModes', () => {
                     box.story = updater(box.story);
                 },
                 showToast: (m, v) => toasts.push([m, v]),
-                requestConfirm: (options) => confirms.push(options),
-                notifyAlert: (m) => alerts.push(m)
+                requestConfirm: (options) => confirms.push(options)
             });
             return null;
         }
         const root = createRoot(document.createElement('div'));
         roots.push(root);
         act(() => root.render(<Probe />));
-        return { current: () => latest as UseCustomNarrativeModesResult, toasts, alerts, confirms, box };
+        return { current: () => latest as UseCustomNarrativeModesResult, toasts, confirms, box };
     }
 
     function fillForm(h: ReturnType<typeof mount>, id: string, context = 'Smoky rooms', prompt = 'Hardboiled') {
@@ -123,7 +121,7 @@ describe('useCustomNarrativeModes', () => {
         const h = mount();
         expect(h.current().customModes).toEqual({});
         expect(h.current().allNarrativeModes[builtInId]).toBe(NARRATIVE_MODES[builtInId]);
-        expect(h.current().getModeIcon('NOT_A_MODE')).toBe('tag');
+        expect(narrativeModeIcon('NOT_A_MODE', h.current().allNarrativeModes)).toBe('tag');
     });
 
     it('adds a mode, resets the form and persists it across a remount', () => {
@@ -137,24 +135,23 @@ describe('useCustomNarrativeModes', () => {
             icon: 'moon'
         });
         expect(h.current().allNarrativeModes.NOIR.prompt).toBe('Hardboiled');
-        expect(h.current().getModeIcon('NOIR')).toBe('moon');
+        expect(narrativeModeIcon('NOIR', h.current().allNarrativeModes)).toBe('moon');
         expect(h.current().newModeId).toBe('');
         expect(h.current().newModeIcon).toBe('tag');
-        expect(h.toasts).toEqual([['Custom mode NOIR added!', 'success']]);
+        expect(h.toasts).toEqual([['“Noir” added', 'success']]);
         expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').NOIR.icon).toBe('moon');
 
         const again = mount();
         expect(again.current().customModes.NOIR.context).toBe('Smoky rooms');
     });
 
-    it('alerts instead of saving an invalid draft', () => {
+    it('says why instead of saving an invalid draft', () => {
         const h = mount();
         fillForm(h, builtInId);
         act(() => h.current().handleSaveCustomMode());
-        expect(h.alerts).toEqual(['This Mode ID conflicts with a built-in narrative mode.']);
+        expect(h.toasts).toEqual([['A built-in lens has this name', 'warning']]);
         expect(h.current().customModes).toEqual({});
         expect(h.current().newModeId).toBe(builtInId);
-        expect(h.toasts).toEqual([]);
     });
 
     it('edits a mode in place', () => {
@@ -167,7 +164,7 @@ describe('useCustomNarrativeModes', () => {
         act(() => h.current().handleSaveCustomMode());
         expect(h.current().customModes.NOIR.prompt).toBe('new prompt');
         expect(h.current().editingModeId).toBeNull();
-        expect(h.toasts).toEqual([['Custom mode NOIR updated!', 'success']]);
+        expect(h.toasts).toEqual([['“Noir” saved', 'success']]);
     });
 
     it('renaming a mode replaces the entry and repoints scenes that used it', () => {
@@ -178,7 +175,7 @@ describe('useCustomNarrativeModes', () => {
         act(() => h.current().handleSaveCustomMode());
         expect(Object.keys(h.current().customModes)).toEqual(['GOTHIC']);
         expect(h.box.story.scenes?.['1_1'].map((s) => s.dominant_narrative_mode)).toEqual(['GOTHIC', builtInId]);
-        expect(h.toasts).toEqual([['Custom mode updated to GOTHIC!', 'success']]);
+        expect(h.toasts).toEqual([['“Gothic” saved', 'success']]);
         expect(Object.keys(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'))).toEqual(['GOTHIC']);
     });
 
@@ -198,14 +195,14 @@ describe('useCustomNarrativeModes', () => {
         act(() => h.current().handleStartEditCustomMode(h.current().customModes.NOIR));
         act(() => h.current().handleDeleteCustomMode('NOIR'));
         expect(h.confirms).toHaveLength(1);
-        expect(h.confirms[0].title).toContain('NOIR');
+        expect(h.confirms[0].title).toContain('Noir');
         expect(h.current().customModes.NOIR).toBeDefined();
         act(() => {
             void h.confirms[0].onConfirm();
         });
         expect(h.current().customModes).toEqual({});
         expect(h.current().editingModeId).toBeNull();
-        expect(h.toasts).toEqual([['Custom mode NOIR deleted.', 'info']]);
+        expect(h.toasts).toEqual([['“Noir” deleted', 'info']]);
         expect(localStorage.getItem(STORAGE_KEY)).toBe('{}');
     });
 });

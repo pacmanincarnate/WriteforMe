@@ -5,7 +5,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react';
-import { KOKORO_VOICES, STORAGE_KEYS } from '@/config';
+import { KOKORO_VOICES, otherVoicesNotice, readerName, STORAGE_KEYS } from '@/config';
 import {
     chunkAudioDramaTurns,
     chunkAudioDramaTurnsLineByLine,
@@ -52,7 +52,7 @@ export const createStartTtsFromProse = (
         setIsAudioDramaModeActiveAndRef, setIsPlayingMasterSceneMp3, setStory, setTtsActiveDevice,
         setTtsCurrentChunkIndexAndRef, setTtsCurrentTime, setTtsDuration, setTtsError,
         setTtsIsMiniPlayerVisible, setTtsPlayingScene, setTtsQueueAndRef, setTtsResolvedSource,
-        setTtsStatusAndRef, setTtsStatusMessage, showToastRef, stopAuditionPlayback,
+        setTtsStatusAndRef, showToastRef, stopAuditionPlayback,
         story, storyRef, ttsAudioRef, ttsAutoPlayNextRef,
         ttsCadenceTimerRef, ttsPendingRequestsRef, ttsPlayingSceneRef, ttsQueueRef,
         ttsResolvedSourceRef, ttsSessionIdRef, ttsStatusRef, ttsWorkerRef,
@@ -68,10 +68,7 @@ export const createStartTtsFromProse = (
         stopAuditionPlayback();
 
         if (!proseText) {
-            showToastRef.current(
-                "This scene doesn't have any text written yet. Write or generate prose first to listen.",
-                'info'
-            );
+            showToastRef.current('This scene has no text to listen to yet', 'info');
             return;
         }
         let textToUse: unknown = proseText;
@@ -80,10 +77,7 @@ export const createStartTtsFromProse = (
             textToUse = rec.final || rec.draft || rec.text || rec.content || '';
         }
         if (typeof textToUse !== 'string' || !textToUse.trim()) {
-            showToastRef.current(
-                "This scene doesn't have any text written yet. Write or generate prose first to listen.",
-                'info'
-            );
+            showToastRef.current('This scene has no text to listen to yet', 'info');
             return;
         }
 
@@ -106,17 +100,18 @@ export const createStartTtsFromProse = (
 
         if (sceneOverride?.isAutoAdvance && sceneOverride?.prevSourceMode === 'stored') {
             showToastRef.current(
-                `Saved audio ended — continuing with live ${resolved.engineLabel} narration`,
+                `Scene ${targetSeq + 1}.${targetSc + 1} is not recorded, so ${readerName(resolved.tier)} reads`,
                 'info',
                 { durationMs: 5500 }
             );
         } else if (
             resolved.demotedFrom !== null &&
             resolved.demotedFrom !== resolved.tier &&
+            !sceneOverride?.isAutoAdvance &&
             !sceneOverride?.suppressDemoteToast
         ) {
             showToastRef.current(
-                `${resolved.demotedFromLabel} unavailable — using ${resolved.engineLabel}`,
+                otherVoicesNotice(resolved.demotedFrom, resolved.tier),
                 'info',
                 { durationMs: 4500 }
             );
@@ -285,7 +280,6 @@ export const createStartTtsFromProse = (
         if (resolved.tier === 0) {
             setTtsStatusAndRef('playing');
             setTtsActiveDevice('system');
-            setTtsStatusMessage('Using Device Voice');
             speakChunkWithSpeechSynthesis(clampedStartIdx);
             return;
         }
@@ -304,18 +298,13 @@ export const createStartTtsFromProse = (
         if (resolved.tier === 1) {
             if (!isDrama && isMobileDevice() && !win._ellipsisTtsMobileWarned) {
                 win._ellipsisTtsMobileWarned = true;
-                showToastRef.current(
-                    'Kokoro TTS uses an ~85MB neural model. Fast Wi-Fi recommended on mobile.',
-                    'info'
-                );
+                showToastRef.current('Kokoro downloads about 85 MB the first time', 'info');
             }
             getOrCreateTtsWorker();
             if (!isDrama) {
                 if (!win._ellipsisKokoroModelReady && ttsStatusRef.current !== 'ready') {
-                    setTtsStatusMessage('Initializing neural voice...');
                     void initTtsEngine();
                 } else {
-                    setTtsStatusMessage('Synthesizing audio...');
                     requestChunkAudio(clampedStartIdx, chunks);
                     primeLookaheadBuffer(clampedStartIdx, chunks);
                 }
@@ -345,7 +334,7 @@ export const createChangeTtsVoice = (
     const changeTtsVoice = (newVoiceId: string) => {
         updateReaderSetting('ttsVoice', newVoiceId);
         const voiceObj = KOKORO_VOICES.find((v) => v.id === newVoiceId) || KOKORO_VOICES[0];
-        showToastRef.current(`Voice set to ${voiceObj.shortName || voiceObj.name}`);
+        showToastRef.current(`${voiceObj.shortName || voiceObj.name} reads from here on`);
 
         if (
             newVoiceId !== 'system_native' &&

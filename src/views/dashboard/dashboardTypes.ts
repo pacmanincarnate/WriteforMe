@@ -169,7 +169,7 @@ export interface DashboardStory {
     cast?: DashboardCastMember[];
     threads?: DashboardThreadItem[];
     character_arcs?: DashboardCharacterArc[];
-    continuity_ledger?: DashboardContinuityFact[];
+    memory?: import('@/types').UnifiedStoryMemory;
     secret_vault?: DashboardSecretEntry[];
     lore?: unknown[];
     epistemic_graph?: {
@@ -226,7 +226,7 @@ export interface DashboardFormField {
     placeholder?: string;
     type?: string;
     defaultValue?: string;
-    options?: string[];
+    options?: Array<string | { value: string; label: string }>;
     rows?: number;
     required?: boolean;
 }
@@ -235,6 +235,8 @@ export interface DashboardOpenFormOptions {
     title: string;
     subtitle?: string;
     submitLabel?: string;
+    removeLabel?: string;
+    onRemove?: () => void;
     fields: DashboardFormField[];
     onSubmit?: (data: Record<string, string>) => void;
 }
@@ -275,14 +277,8 @@ export interface DashboardViewProps {
     loadingStep: string;
     initializingStoryId: string | null;
     continuousAutopilot: boolean;
-    isRunningEditorialHarness: boolean;
     setEditorialScopeSceneId: (sceneId: string) => void;
-    runAutonomousEditorialHarness: (opts: {
-        mode: string;
-        scopeSceneId: string;
-        useLLM?: boolean;
-    }) => void | Promise<void>;
-    handleExportEpub: () => void | Promise<void>;
+    handleExportEpub: (appendix?: boolean) => void | Promise<void>;
     handleDownloadStoryAudio: () => void | Promise<void>;
     handleExportAudioDramaTxt: () => void | Promise<void>;
     handleExportMarkdown: () => void;
@@ -298,22 +294,12 @@ export interface DashboardViewProps {
         isAutopilotOrEvent?: boolean,
         options?: Record<string, unknown>
     ) => void | Promise<void>;
+    /** Goes on with a creation that was stopped once the cast was there. */
+    finishCreation: () => void | Promise<void>;
     generateStoryArc: () => void | Promise<void>;
     rebuildStorySoFar?: () => void | Promise<void>;
     /** Starts the next book of the series from this story. Absent hides the action. */
     startNextBook?: (input: { title?: string; concept: string; seriesTitle?: string }) => void | Promise<unknown>;
-    epistemicViewTab: string;
-    setEpistemicViewTab: (tab: string) => void;
-    epistemicScrubberCoord: string;
-    setEpistemicScrubberCoord: (coord: string) => void;
-    epistemicFilterChar: string;
-    setEpistemicFilterChar: (charId: string) => void;
-    epistemicSearchQuery: string;
-    setEpistemicSearchQuery: (query: string) => void;
-    setEditingPropModal: (modalState: Record<string, unknown>) => void;
-    setEditingBeliefModal: (modalState: Record<string, unknown>) => void;
-    handleDeleteProposition: (propId: string) => void;
-    handleInvalidateBelief: (belief: DashboardEpistemicBeliefEdge, coord: string) => void;
     retroactivelyInjectClue: (
         secretId: string | undefined,
         clueIdx: number,
@@ -323,32 +309,4 @@ export interface DashboardViewProps {
     openFormModal: (opts: DashboardOpenFormOptions) => unknown;
     requestConfirm: (opts: DashboardRequestConfirmOptions) => unknown;
     showToast: (msg: string, type?: string) => void;
-}
-
-/**
- * Props for DashboardEpistemicPanel. Lives here (not in the panel module) so the
- * panel's split products can Pick<> from it without an import-x cycle.
- */
-export interface DashboardEpistemicPanelProps {
-    story: DashboardStory;
-    setStory: (updaterOrValue: DashboardStory | ((prev: DashboardStory) => DashboardStory)) => void;
-    isInspectorMode: boolean;
-    epistemicViewTab: string;
-    setEpistemicViewTab: (tab: string) => void;
-    epistemicScrubberCoord: string;
-    setEpistemicScrubberCoord: (coord: string) => void;
-    epistemicFilterChar: string;
-    setEpistemicFilterChar: (charId: string) => void;
-    epistemicSearchQuery: string;
-    setEpistemicSearchQuery: (query: string) => void;
-    setEditingPropModal: (modalState: Record<string, unknown>) => void;
-    setEditingBeliefModal: (modalState: Record<string, unknown>) => void;
-    handleDeleteProposition: (propId: string) => void;
-    handleInvalidateBelief: (belief: DashboardEpistemicBeliefEdge, coord: string) => void;
-    retroactivelyInjectClue: (
-        secretId: string | undefined,
-        clueIdx: number,
-        currentStory: DashboardStory
-    ) => void | Promise<void>;
-    openEditModal: (title: string, initialVal: string, onSave: (val: string) => void) => void;
 }

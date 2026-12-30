@@ -7,6 +7,7 @@ import type React from 'react';
 import type { SearchableModelEntry } from '@/components';
 import type { AudioDramaSettings } from '@/config';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
+import type { VoiceActions } from '@/hooks';
 import type { ComfyOptionsCatalog, ComfyStatusInfo } from '@/services/images';
 import type {
     CodexModelInfo,
@@ -45,10 +46,8 @@ export interface SettingsCodexStatus {
     error?: string | null;
 }
 
-/** One CLI-backed bridge (Codex CLI / Claude Code) as surfaced by the Models tab. */
+/** One command-line bridge (Codex, Claude Code) as the Models tab shows it. */
 export interface SettingsCliBridge {
-    name: string;
-    cli: string;
     model: string;
     setModel: (model: string) => void;
     models: CodexModelInfo[];
@@ -129,8 +128,6 @@ export interface SettingsModelsTabProps extends SettingsReasoningProps {
     basaltModelsList: CodexModelInfo[];
     basaltStatus: SettingsCodexStatus;
     refreshBasaltModels: () => void | Promise<void>;
-    showOtherApiKeys: boolean;
-    setShowOtherApiKeys: React.Dispatch<React.SetStateAction<boolean>>;
     savedModels: string[];
     saveModel: (modelId: string) => void;
     deleteModel: (modelId: string) => void;
@@ -140,8 +137,6 @@ export interface SettingsModelsTabProps extends SettingsReasoningProps {
     searchResults: SearchableModelEntry[];
     isModelDropdownOpen: boolean;
     setIsModelDropdownOpen: (open: boolean) => void;
-    showAdvancedModelRouting: boolean;
-    setShowAdvancedModelRouting: React.Dispatch<React.SetStateAction<boolean>>;
     getEffectiveModelConfig: (role: 'review' | 'prose' | string) => SettingsEffectiveModelConfig;
     reviewProvider: string;
     setReviewProvider: (provider: string) => void;
@@ -168,6 +163,12 @@ export interface SettingsModelsTabProps extends SettingsReasoningProps {
     setEmbeddingProvider: (provider: string) => void;
     apiTimeout: number;
     setApiTimeout: (timeoutSec: number) => void;
+}
+
+/** Pictures: the style of the open story, and the service that draws. */
+export interface SettingsPicturesTabProps {
+    apiKey: string;
+    openRouterKey: string;
     imageProvider: string;
     setImageProvider: (provider: string) => void;
     imageModel: string;
@@ -205,21 +206,32 @@ export interface SettingsModelsTabProps extends SettingsReasoningProps {
     setComfyCfg: (cfg: number) => void;
     comfyTimeoutSec: number;
     setComfyTimeoutSec: (sec: number) => void;
-    setSettingsTab: (tab: string) => void;
+    story: SettingsStory;
+    setStory: React.Dispatch<React.SetStateAction<SettingsStory>>;
+    customImageStyles: SettingsCustomImageStyle[];
+    setCustomImageStyles: (styles: SettingsCustomImageStyle[]) => void;
+    /** The style in the form, new while its id is empty; null while the form is closed. */
+    imageStyleDraft: SettingsCustomImageStyle | null;
+    setImageStyleDraft: (draft: SettingsCustomImageStyle | null) => void;
+    requestConfirm: (req: SettingsConfirmRequest) => void;
+    showToast: SettingsShowToastFn;
 }
 
-/** How much each pipeline step may think; shown in Model Options. */
+/** How long each step may think; shown in Models. */
 export interface SettingsReasoningProps {
     thinkingBudgetStoryArc: number;
     setThinkingBudgetStoryArc: (budget: number) => void;
     thinkingBudgetAct: number;
     setThinkingBudgetAct: (budget: number) => void;
+    enableThinkingAct: boolean;
     setEnableThinkingAct: (enabled: boolean) => void;
     thinkingBudgetScene: number;
     setThinkingBudgetScene: (budget: number) => void;
+    enableThinkingScene: boolean;
     setEnableThinkingScene: (enabled: boolean) => void;
     thinkingBudgetWriting: number;
     setThinkingBudgetWriting: (budget: number) => void;
+    enableThinkingWriting: boolean;
     setEnableThinkingWriting: (enabled: boolean) => void;
 }
 
@@ -248,24 +260,13 @@ export interface SettingsPipelineTabProps {
     setIsIconPickerOpen: (open: boolean) => void;
     handleStartEditCustomMode: (mode: SettingsCustomMode) => void;
     handleDeleteCustomMode: (modeId: string) => void;
-    handleSaveCustomMode: () => void;
+    handleSaveCustomMode: () => boolean;
     handleCancelEditCustomMode: () => void;
     slopConfig: SlopConfig;
     setSlopConfig: React.Dispatch<React.SetStateAction<SlopConfig>>;
     bannedPhrases: string[];
-    slopSearchQuery: string;
-    setSlopSearchQuery: (query: string) => void;
-    expandedSlopGroups: Record<string, boolean>;
-    setExpandedSlopGroups: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
-    expandedSlopCategories: Record<string, boolean>;
-    setExpandedSlopCategories: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
-    newBannedPhraseInput: string;
-    setNewBannedPhraseInput: (val: string) => void;
-    newCategoryItemInputs: Record<string, string>;
-    setNewCategoryItemInputs: React.Dispatch<React.SetStateAction<Record<string, string>>>;
     handleSetSlopCategorySeverity: (categoryId: string, severity: SlopSeverity) => void;
-    handleAddBannedPhrase: () => void;
-    handleAddSlopCategoryItem: (categoryId: string, item?: string) => void;
+    handleAddSlopCategoryItem: (categoryId: string, item: string) => void;
     handleRemoveSlopCategoryItem: (categoryId: string, item: string) => void;
     handleImportSlopJson: (file: File) => void | Promise<void>;
     handleExportSlopJson: () => void;
@@ -274,51 +275,16 @@ export interface SettingsPipelineTabProps {
     showToast: SettingsShowToastFn;
 }
 
-export interface SettingsAudioDramaTabProps {
+export interface SettingsAudioTabProps extends VoiceActions {
     enableAudioDramaDirectionPass: boolean;
     setEnableAudioDramaDirectionPass: (enabled: boolean) => void;
     story: SettingsStory;
-    apiKey: string;
-    openRouterKey: string;
     audioDramaSettings: AudioDramaSettings;
     updateAudioDramaSetting: <K extends keyof AudioDramaSettings>(
         key: K,
         value: AudioDramaSettings[K]
     ) => void;
-    ttsActiveDevice: string;
-    isAuditioningVoice: boolean;
-    isAnyAudioPlaying: boolean;
-    stopAllAudioPlayback: () => void;
-    testAuditionCharacterVoice: (
-        target: SettingsCastMember | string,
-        opts?: { forceRecalibrate?: boolean }
-    ) => void | Promise<void>;
     handleResetAllVoiceAndAudioCaches: () => void | Promise<void>;
-    handleEditNarratorSeed: () => void;
-    handleRerollNarratorSeed: () => void;
-    handleEditNarratorVoiceProfile: () => void;
-    handleEditNarratorReferenceText: () => void;
-    handleResetNarratorReferenceText: () => void;
-    handleEditCharacterSeed: (char: SettingsCastMember) => void;
-    handleRerollCharacterSeed: (char: SettingsCastMember) => void;
-    handleEditCharacterVoiceProfile: (char: SettingsCastMember) => void;
-    handleEditCharacterReferenceText: (char: SettingsCastMember) => void;
-    handleResetCharacterReferenceText: (char: SettingsCastMember) => void;
-    showToast: SettingsShowToastFn;
-}
-
-export interface SettingsAppearanceTabProps {
-    theme: string;
-    setTheme: (theme: string) => void;
-    story: SettingsStory;
-    setStory: React.Dispatch<React.SetStateAction<SettingsStory>>;
-    customImageStyles: SettingsCustomImageStyle[];
-    setCustomImageStyles: (styles: SettingsCustomImageStyle[]) => void;
-    newStyleName: string;
-    setNewStyleName: (name: string) => void;
-    newStyleDesc: string;
-    setNewStyleDesc: (desc: string) => void;
-    showToast: SettingsShowToastFn;
 }
 
 export interface SettingsDangerTabProps {
@@ -334,10 +300,11 @@ export interface SettingsDangerTabProps {
 
 export interface SettingsViewProps
     extends SettingsModelsTabProps,
+        SettingsPicturesTabProps,
         SettingsPipelineTabProps,
-        SettingsAudioDramaTabProps,
-        SettingsAppearanceTabProps,
+        SettingsAudioTabProps,
         SettingsDangerTabProps {
     view: string;
     settingsTab: string;
+    setSettingsTab: (tab: string) => void;
 }

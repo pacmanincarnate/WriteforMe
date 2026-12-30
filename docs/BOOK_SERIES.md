@@ -13,11 +13,11 @@ it, and every series prompt block is an empty string, so its prompts are unchang
 - **Start a series.** On the Setup screen, tick "This is Book 1 of a series" and optionally name
   the series. Book 1 still tells a complete story. It also plants threads and secrets that it
   deliberately leaves open.
-- **Start the next book.** On the Story Overview, the Series Plan card has a "Start Book N"
+- **Start the next book.** On the Story Overview, the Series plan card has a "Start Book N"
   button once the book has prose. It asks for a title and a few sentences on what the next book
   is about. A standalone story with prose shows a one-line "Start a sequel" card instead, which
   turns that story into Book 1.
-- **Review the plan.** The Series Plan card shows the series question and theme, where the
+- **Review the plan.** The Series plan card shows the series question and theme, where the
   series is heading, this book's question and ending state, a sketch of the next book, the
   series secrets with their layers, and the thread board. Everything is editable there, the same
   way the story structure is. Generation never stops to wait for a review.
@@ -90,7 +90,7 @@ and which secrets must stay hidden. It is enforced three ways:
    A violation sends the tier back for another attempt with the violation named. The final
    attempt is never blocked, so a stubborn audit cannot stall generation.
 3. The continuity pass records anything that still got through in `series.contract_violations`,
-   which the Series Plan card shows.
+   which the Series plan card shows.
 
 Cliffhangers are allowed. The book's own question still has to be answered.
 
@@ -101,7 +101,7 @@ Cliffhangers are allowed. The book's own question still has to be answered.
 - `src/prompts/tiers/seriesPrompts.ts`: system prompts for the Series Architect, the contract auditor
   and the recap (`SERIES_PROMPTS`).
 - `src/pipeline/seriesPipeline.ts` and `src/pipeline/sequelPipeline.ts`: the model calls and `startNextBook`.
-- `src/views/dashboard/DashboardSeriesPanel.tsx`: the Series Plan card.
+- `src/views/dashboard/DashboardSeriesPanel.tsx`: the Series plan card.
 - Tests: `tests/unit/domain-series.test.ts`, `pipeline-series.test.ts`,
   `views-series-panel.test.tsx`.
 

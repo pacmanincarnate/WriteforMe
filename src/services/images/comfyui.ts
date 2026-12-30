@@ -267,7 +267,7 @@ export async function fetchComfyInfoCatalog(
         const rawMessage = error instanceof Error ? error.message : '';
         const message =
             error instanceof TypeError || /failed to fetch/i.test(rawMessage)
-                ? `Cannot reach ComfyUI at ${baseUrl}. Is it running, and was it started with --enable-cors-header? See README.`
+                ? `ComfyUI does not answer at ${baseUrl}. It has to be running, and started with --enable-cors-header`
                 : rawMessage || 'ComfyUI offline';
         return {
             options: emptyOptions,
@@ -304,7 +304,7 @@ export async function generateComfyImage(
     const clip = String(options.clip || '');
     const vae = String(options.vae || '');
     if (!unet.trim() || !clip.trim() || !vae.trim()) {
-        throw new Error('ComfyUI: choose the Krea 2 diffusion model, text encoder and VAE in Settings');
+        throw new Error('ComfyUI needs a model, a text encoder and a VAE, chosen in Settings');
     }
 
     const baseUrl = (String(options.url || '').trim() || DEFAULT_SERVICE_URLS.comfyui).replace(
@@ -338,7 +338,7 @@ export async function generateComfyImage(
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
-    const timeoutError = (): Error => new Error(`ComfyUI generation timed out after ${timeoutSec} s`);
+    const timeoutError = (): Error => new Error(`ComfyUI did not finish within ${timeoutSec} s`);
 
     const generate = async (): Promise<string> => {
         if (
@@ -365,7 +365,7 @@ export async function generateComfyImage(
             const msg = error instanceof Error ? error.message : '';
             if (error instanceof TypeError || /failed to fetch/i.test(msg)) {
                 throw new Error(
-                    `Cannot reach ComfyUI at ${baseUrl}. Is it running, and was it started with --enable-cors-header? See README.`,
+                    `ComfyUI does not answer at ${baseUrl}. It has to be running, and started with --enable-cors-header`,
                     { cause: error }
                 );
             }

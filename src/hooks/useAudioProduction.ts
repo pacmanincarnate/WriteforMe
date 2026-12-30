@@ -7,8 +7,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AudioDramaSettings } from '@/config';
+import { checkSceneRecording, sceneAudioText } from '@/domain/audio';
 import { audioStore, type SceneAudioMeta, type SequenceAudioMeta } from '@/services/storage';
+import { countWords } from '@/utils';
 import { useAudioAutopilotLoop } from './audioAutopilotLoop';
 import { getWindowGlobals } from './audioProductionTypes';
 import type { AudioStoryRecord } from './useVoiceManagement';
@@ -18,25 +19,21 @@ import type {
     UseAudioProductionParams,
     UseAudioProductionResult
 } from './audioProductionTypes';
-import { checkStoredSceneAudioFreshness, extractSceneProseText } from './sceneAudioFreshness';
+import { useKokoroCast } from './useKokoroCast';
+import { useRecordingsFollowScenes } from './useRecordingsFollowScenes';
 import { useSceneAudioActions } from './sceneAudioActions';
 import { useSceneAudioGeneration } from './sceneAudioGeneration';
 import { useSequenceStoryAudioExport } from './sequenceStoryAudioExport';
 import { useStoryAudioActions } from './storyAudioActions';
 
 export type {
-    AudioAutopilotErrorEntry,
-    AudioAutopilotLastCompletedScene,
-    AudioAutopilotProgressState,
     DeferredGenerateSceneAudioResult,
     GenerateAndStoreSceneAudioOptions,
-    SceneAudioFreshnessResult,
     SceneAudioStatusInfo,
     StoryAudioSummaryInfo,
     UseAudioProductionParams,
     UseAudioProductionResult
 } from './audioProductionTypes';
-export { checkStoredSceneAudioFreshness, extractSceneProseText } from './sceneAudioFreshness';
 
 export function useAudioProduction(params: UseAudioProductionParams): UseAudioProductionResult {
     const {
@@ -57,11 +54,9 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         ttsQueueRef,
         stopTtsPlaybackRef,
         availableSceneAudioMapRef,
-        audioAutopilotProgress,
         setAudioAutopilotProgress
     } = params;
 
-    void audioAutopilotProgress;
 
     const showToastRef = useRef(showToast);
     showToastRef.current = showToast;
@@ -69,9 +64,6 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
     getLlmKeysRef.current = getLlmKeys;
     const continuousAutopilotRef = useRef(continuousAutopilot);
     continuousAutopilotRef.current = continuousAutopilot;
-    const warnNoMusic = useCallback((reason: string) => {
-        showToastRef.current(`Exporting without background music. ${reason}`, 'warning');
-    }, []);
 
     const storyId = story?.id ?? '';
 
@@ -82,6 +74,8 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
     const [availableSequenceAudioMap, setAvailableSequenceAudioMap] = useState<
         Record<string, SequenceAudioMeta>
     >({});
+
+    const [listedStoryId, setListedStoryId] = useState('');
 
     const [isAudioAutopilotRunning, setIsAudioAutopilotRunning] = useState(false);
     const [isAudioAutopilotQueued, setIsAudioAutopilotQueued] = useState(false);
@@ -115,6 +109,7 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
                 });
                 availableSceneAudioMapRef.current = map;
                 setAvailableSceneAudioMap(map);
+                setListedStoryId(resolvedTargetId);
 
                 if (typeof activeAudioStore.listStorySequenceAudioMeta === 'function') {
                     const seqMetaList =
@@ -147,23 +142,28 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         }
     }, [storyId, availableSceneAudioMapRef]);
 
+    useKokoroCast({
+        story,
+        setStory,
+        listedStoryId,
+        hasRecordings: Object.keys(availableSceneAudioMap).length > 0
+    });
+
+    useRecordingsFollowScenes({
+        story,
+        recordings: availableSceneAudioMap,
+        store: getWindowGlobals().audioStore || audioStore,
+        isBusy: [
+            ...[isAudioAutopilotRunning, isRegeneratingSceneAudio, isExportingSceneAudio],
+            ...[isExportingSequenceAudio, isExportingStoryAudio]
+        ].some(Boolean),
+        onMoved: refreshAvailableSceneAudio
+    });
+
     const getSceneProseText = useCallback(
         (storyObj: AudioStoryRecord | null | undefined, seqIdx: number, sceneIdx: number) =>
-            extractSceneProseText(storyObj || storyRef.current || story, seqIdx, sceneIdx),
+            sceneAudioText(storyObj || storyRef.current || story, seqIdx, sceneIdx),
         [story, storyRef]
-    );
-
-    const isStoredSceneAudioFresh = useCallback(
-        (
-            metaOrRecord:
-                | { textHash?: string; voiceSigHash?: string; updatedAt?: number }
-                | null
-                | undefined,
-            proseText: string,
-            storyObj: AudioStoryRecord | null = story || null,
-            settingsObj: AudioDramaSettings = audioDramaSettings
-        ) => checkStoredSceneAudioFreshness(metaOrRecord, proseText, storyObj, settingsObj),
-        [story, audioDramaSettings]
     );
 
     const getSceneAudioStatus = useCallback(
@@ -172,19 +172,15 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
             const meta = availableSceneAudioMap?.[sId];
             if (!meta) return { status: 'none', meta: null };
             const proseText = getSceneProseText(story, seqIdx, sceneIdx);
-            const check = isStoredSceneAudioFresh(meta, proseText, story, audioDramaSettings);
+            // Planned again and not written yet: the recording is of the scene that was here before.
+            if (!proseText) return { status: 'none', meta: null };
+            const check = checkSceneRecording(meta, proseText, story);
             if (!check.fresh) {
                 return { status: 'stale', meta, reason: check.reason };
             }
             return { status: 'ready', meta };
         },
-        [
-            availableSceneAudioMap,
-            story,
-            getSceneProseText,
-            audioDramaSettings,
-            isStoredSceneAudioFresh
-        ]
+        [availableSceneAudioMap, story, getSceneProseText]
     );
 
     const storyAudioSummary = useMemo((): StoryAudioSummaryInfo => {
@@ -192,25 +188,28 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         let staleCount = 0;
         let totalDrafted = 0;
         let totalScenes = 0;
+        let scenesToRecord = 0;
+        let wordsToRecord = 0;
         const seqs = Array.isArray(story?.sequences) ? story.sequences : [];
         seqs.forEach((_, qIdx) => {
             const scList = story?.scenes?.[`${qIdx}`] || story?.scenes?.[qIdx] || [];
             (Array.isArray(scList) ? scList : []).forEach((__, sIdx) => {
                 totalScenes++;
-                const sId = `${qIdx}-${sIdx}`;
                 const proseText = getSceneProseText(story, qIdx, sIdx);
                 if (proseText) {
                     totalDrafted++;
                     const st = getSceneAudioStatus(qIdx, sIdx);
                     if (st.status === 'ready') readyCount++;
                     else if (st.status === 'stale') staleCount++;
-                } else if (availableSceneAudioMap?.[sId]) {
-                    readyCount++;
+                    if (st.status !== 'ready') {
+                        scenesToRecord++;
+                        wordsToRecord += countWords(proseText);
+                    }
                 }
             });
         });
-        return { readyCount, staleCount, totalDrafted, totalScenes };
-    }, [story, availableSceneAudioMap, getSceneProseText, getSceneAudioStatus]);
+        return { readyCount, staleCount, totalDrafted, totalScenes, scenesToRecord, wordsToRecord };
+    }, [story, getSceneProseText, getSceneAudioStatus]);
 
     const { generateAndStoreSceneAudio } = useSceneAudioGeneration({
         story,
@@ -233,11 +232,8 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         isRegeneratingSceneAudio,
         story,
         storyRef,
-        audioDramaSettings,
         audioDramaSettingsRef,
-        isStoredSceneAudioFresh,
         generateAndStoreSceneAudio,
-        warnNoMusic,
         showToastRef,
         setIsExportingSceneAudio,
         setIsRegeneratingSceneAudio
@@ -254,7 +250,6 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         getSceneProseText,
         generateAndStoreSceneAudio,
         showToastRef,
-        warnNoMusic,
         setIsExportingSequenceAudio,
         audioDramaSettingsRef,
         refreshAvailableSceneAudioRef
@@ -277,9 +272,9 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         continuousAutopilotRef,
         story,
         storyRef,
+        storyAudioSummary,
         requestConfirm,
         showToastRef,
-        warnNoMusic,
         setIsExportingStoryAudio,
         audioDramaSettingsRef,
         stopTtsPlaybackRef,
@@ -291,7 +286,6 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
 
     useAudioAutopilotLoop({
         generateAndStoreSceneAudio,
-        isStoredSceneAudioFresh,
         setIsAudioAutopilotRunning,
         setLoading,
         setLoadingStep,
@@ -312,7 +306,6 @@ export function useAudioProduction(params: UseAudioProductionParams): UseAudioPr
         setAvailableSequenceAudioMap,
         refreshAvailableSceneAudio,
         getSceneProseText,
-        isStoredSceneAudioFresh,
         getSceneAudioStatus,
         storyAudioSummary,
         isExportingSceneAudio,

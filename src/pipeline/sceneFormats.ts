@@ -2,6 +2,7 @@
  * @module pipeline/sceneFormats
  * The output formats for the Scene Agent and unified Scene Reviewer.
  */
+import { sceneCountRange } from '@/domain/story';
 import type { PlannerThread } from './plannerFormats';
 
 /** The Scene Agent's output format for one sequence. */
@@ -37,7 +38,7 @@ export function scenePlannerFormat(params: {
 FORMATTING DIRECTIVE: Return your scene blueprints strictly as XML tags. Do not use YAML or markdown code fences.
 CRITICAL XML RULE: Enclose the entire response in <response><scenes>...</scenes></response>.
 
-SCENE COUNT DIRECTIVE: Plan approximately ${idealScenes} scenes for Sequence ${seqNumber} (acceptable range ${rangeMin}–${rangeMax} scenes; strictly NEVER fewer than ${floor} scenes).
+SCENE COUNT DIRECTIVE: Plan approximately ${sceneCountRange(idealScenes, idealScenes)} for Sequence ${seqNumber} (acceptable range ${sceneCountRange(rangeMin, rangeMax)}; strictly NEVER fewer than ${sceneCountRange(floor, floor)}).
 
 Output Schema:
 <response>
@@ -49,19 +50,25 @@ Output Schema:
       <scene_style>EXACT_STYLE_ID</scene_style>
       <pov_character>${leadName}</pov_character>
       <characters_present>${leadName}, ${secondName}</characters_present>
-      <setting>Canonical location and time grounding</setting>
+      <setting>Canonical location and time grounding (reuse established place names)</setting>
+      <setting_id><!-- Optional: canonical place ID when known (e.g. place_harbor) --></setting_id>
       <opening_bridge>Explicit time/place/cast bridge from the prior scene or Sequence ${prevSeq} ending</opening_bridge>
+      <transition_from_prev><!-- Optional short clock cue: e.g. "moments later", "next morning", "three days later", "meanwhile" --></transition_from_prev>
+      <fact_requests>
+        <!-- Optional: 0-4 short world-bible questions to verify before drafting -->
+        <request entities="Place or Faction">Short factual lookup</request>
+      </fact_requests>
       <opening_state>Exact physical positions, held items, injuries, and prior-interaction awareness as the scene opens</opening_state>
       <staging_and_atmosphere>One concise paragraph (3–5 sentences) grounding spatial layout, usable props/obstacles, ambient life, and mood.</staging_and_atmosphere>
       <goal>What the POV character enters wanting</goal>
-      <immediate_friction>What resists or complicates that goal right away in the room</immediate_friction>
+      <immediate_friction>What resists, complicates, puzzles, or sparks against that goal right away in the room</immediate_friction>
       <physical_activity>Concrete everyday or genre-native physical task characters are actively doing</physical_activity>
-      <scene_events>One focused paragraph (100–160 words) mapping 3–4 milestones: opening circumstance, central encounter, decisive turn, and closing state—summarizing what happens without scripting dialogue lines or blow-by-blow choreography.</scene_events>
-      <pov_inner_tension>What the POV character is quietly protecting, yearning for, or afraid to admit</pov_inner_tension>
-      <counterpart_pressure>What the counterpart visibly pushes for, offers, or guards in the room (observable agenda)</counterpart_pressure>
+      <scene_events>One focused paragraph (100–160 words) mapping 3–4 milestones: opening circumstance, central encounter or discovery, decisive turn, and closing state—summarizing what happens without scripting dialogue lines or blow-by-blow choreography.</scene_events>
+      <pov_inner_tension>What the POV character is quietly protecting, yearning for, curious about, or reluctant to admit</pov_inner_tension>
+      <counterpart_pressure>What the counterpart visibly pushes for, offers, tests, teases, or guards in the room (observable agenda)</counterpart_pressure>
       <turning_point>The grounded gesture, slip, discovery, or choice where the balance shifts</turning_point>
       <stakes_shift>Start State -> End State</stakes_shift>
-      <scene_dynamics>1–2 contrasting dynamics from the palette (e.g., Subtextual Evasion, Environmental Friction)</scene_dynamics>
+      <scene_dynamics>1–2 contrasting dynamics from the palette (e.g., Shared Discovery, Subtextual Evasion, Playful Banter, Environmental Friction)</scene_dynamics>
       <active_threads>
         <thread id="${firstThread}">What specifically advances or complicates for this thread here</thread>
       </active_threads>
@@ -73,7 +80,7 @@ Output Schema:
         <!-- Optional: include only when a bond meaningfully shifts in this scene -->
         <shift from="${leadName}" to="${secondName}" feeling="New dynamic or tension" trigger="Concrete moment that shifted it" />
       </relationship_shift>
-      <secret_tension>LOW | MODERATE | HIGH</secret_tension>
+      <secret_tension>NONE | LOW | MODERATE | HIGH</secret_tension>
       <knowledge_shifts>
         <!-- Optional: include only when a character's awareness changes on-page via a concrete trigger.${revealHint} -->
         <shift character="${leadName}" about="Target fact or secret ID" change="SUSPECTS | LEARNS | DOUBTS" trigger="Concrete observable detail or slip" />
@@ -100,7 +107,7 @@ FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YA
 CRITICAL XML RULE: Enclose the entire response in <response>...</response>.
 
 EVALUATION DIRECTIVE:
-1. Verify at least ${floor} scenes (and at most ${rangeMax}, or ${rangeMax + 1} with a continuity bridge) are present in order for Sequence ${seqNumber}.
+1. Verify at least ${sceneCountRange(floor, floor)} (and at most ${rangeMax}, or ${rangeMax + 1} with a continuity bridge) are present in order for Sequence ${seqNumber}.
 2. Verify all <sequence_assignment> obligations, active threads (${threadList}), <secret_briefing> discipline, balanced Writer brief landmarks, and seamless entry/exit handoffs.
 3. For continuity issues, prefer in-place fixes (category CONTINUITY on a specific Scene ${seqNumber}.k). Use CONTINUITY_BRIDGE (location "Before Scene ${seqNumber}.1" or "After Scene ${seqNumber}.k") ONLY when an in-place fix would distort a scene's dramatic core.
 4. If setting status to FAIL, populate BOTH <issues> and <deviation_reasons> so the Surgical Editor can repair only the affected scene(s).

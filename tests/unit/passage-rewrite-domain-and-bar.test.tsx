@@ -142,7 +142,7 @@ describe('rewriting a passage', () => {
         expect(none.calls.length).toBe(0);
 
         const ctx = { getStory: () => ({}), callAI: vi.fn(async () => { throw new Error('API Error: 500'); }) } as unknown as PipelineRuntimeContext;
-        expect(await rewritePassage(ctx, request)).toEqual({ ok: false, problem: 'API Error: 500' });
+        expect(await rewritePassage(ctx, request)).toEqual({ ok: false, problem: 'the service has a fault of its own (500)' });
     });
 });
 
@@ -192,19 +192,19 @@ describe('the rewrite bar', () => {
         });
         const h = mount(onRewrite);
         h.box().setSelectionRange(START, END);
-        await act(async () => { h.button('Rewrite Selection')!.click(); });
+        await act(async () => { h.button('Rewrite')!.click(); });
         expect(onRewrite).toHaveBeenCalledWith({ seqIdx: 0, sceneIdx: 0, text: SCENE, start: START, end: END, instruction: '' });
         expect(h.draft()).toContain('Her pulse hammered. Outside,');
-        expect(h.host.textContent).toContain('Save Changes keeps it.');
+        expect(h.host.textContent).toContain('Rewrote ');
 
-        await act(async () => { h.button('Undo Rewrite')!.click(); });
+        await act(async () => { h.button('Undo')!.click(); });
         expect(h.draft()).toBe(SCENE);
-        expect(h.button('Undo Rewrite')).toBeUndefined();
+        expect(h.button('Undo')).toBeUndefined();
     });
 
     it('shows why nothing was rewritten and leaves the draft alone', async () => {
         const h = mount(async () => ({ ok: false, problem: 'Select the passage you want rewritten first.' }));
-        await act(async () => { h.button('Rewrite Selection')!.click(); });
+        await act(async () => { h.button('Rewrite')!.click(); });
         expect(h.draft()).toBe(SCENE);
         expect(h.host.textContent).toContain('Select the passage you want rewritten first.');
     });
@@ -302,7 +302,7 @@ describe('saving a scene the author changed', () => {
     it('replaces the text, keeps the rest of the entry and clears the stale flag', () => {
         const story = { id: 's', prose: { '0-0': { final: 'old', draft: 'd', stale: true }, '0-1': 'other' } };
         const next = withSceneProseEdited(story, '0-0', 'new');
-        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true, before_edits: 'old' });
+        expect(next.prose['0-0']).toEqual({ final: 'new', draft: 'd', user_edited: true, before_edits: 'old', memory_stale: true });
         expect(next.prose['0-1']).toBe('other');
         expect(story.prose['0-0']).toEqual({ final: 'old', draft: 'd', stale: true });
     });
@@ -317,8 +317,12 @@ describe('what the Edits switch marks', () => {
         const twice = withSceneProseEdited(once, '0-0', 'three');
         expect((twice.prose!['0-0'] as { before_edits?: string }).before_edits).toBe('one');
         expect(withSceneProseEdited(twice, '0-0', 'one').prose!['0-0']).toEqual({ final: 'one', user_edited: true });
-        // A scene written by hand from nothing has no earlier text.
-        expect(withSceneProseEdited({ prose: {} as Record<string, unknown> }, '0-0', 'new').prose['0-0']).toEqual({ final: 'new', user_edited: true });
+        // A scene written by hand from nothing has no earlier text, and the story's memory has not read it.
+        expect(withSceneProseEdited({ prose: {} as Record<string, unknown> }, '0-0', 'new').prose['0-0']).toEqual({
+            final: 'new',
+            user_edited: true,
+            memory_stale: true
+        });
     });
 
     it('marks only the words that changed, wherever they are in the scene', () => {

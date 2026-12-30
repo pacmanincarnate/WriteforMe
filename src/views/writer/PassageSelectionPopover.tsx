@@ -10,9 +10,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PASSAGE_MIN_CHARS, locatePassage, passageDiff } from '@/domain/editing';
 import type { PassageRewriteRequest, PassageRewriteResult } from '@/pipeline/passageRewritePipeline';
+import { problemInWords } from '@/utils';
 import { landedChange, landedRanges, setPassageMark, spanRanges, type LandedChange } from './passageMarks';
 import { PassageRewriteForm, quietButton } from './PassageRewriteForm';
 import type { Stage } from './writerTypes';
+import { PROSE_CLASS } from './proseClass';
 
 export interface PassageSelectionPopoverProps {
     seqIdx: number;
@@ -49,8 +51,6 @@ const SETTLE_MS = 200;
 /** Half the menu's width plus a margin, so it never leaves the column. */
 const MENU_HALF_PX = 84;
 
-const PROSE_CLASS =
-    'prose prose-stone max-w-3xl mx-auto font-serif text-[1.125rem] leading-[1.85] text-ink-800 tracking-normal reader-prose select-text cursor-text';
 /** Buttons are finger-sized where the pointer is a finger. */
 const SIZE = { fine: 'px-3 py-1.5 text-xs', coarse: 'min-h-11 px-4 text-sm' };
 const menuButton = 'font-semibold text-ink-800 hover:bg-wash cursor-pointer disabled:opacity-40 disabled:cursor-default';
@@ -189,7 +189,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
         setPassageMark('passage-target', marked ? [marked] : null);
         return () => setPassageMark('passage-target', null);
     }, [marked]);
-    // With the Edits switch on, everything changed in the scene is marked; without it, only
+    // With the Changes switch on, everything changed in the scene is marked; without it, only
     // the change just saved, until it is put away.
     const justSaved = target && stage.kind === 'kept' ? stage.added : null;
     useEffect(() => {
@@ -257,7 +257,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
     const prose = (
         <div
             ref={proseRef}
-            className={PROSE_CLASS}
+            className={`${PROSE_CLASS} cursor-text`}
             onMouseDown={() => (dragging.current = true)}
             onDoubleClick={onDoubleClick}
             dangerouslySetInnerHTML={{ __html: html }}
@@ -292,7 +292,7 @@ export const PassageSelectionPopover: React.FC<PassageSelectionPopoverProps> = (
         try {
             result = await onRewrite({ seqIdx, sceneIdx, text, start: target.start, end: target.end, instruction });
         } catch (err) {
-            result = { ok: false, problem: err instanceof Error ? err.message : String(err) };
+            result = { ok: false, problem: problemInWords(err) };
         }
         if (mine !== run.current) return;
         setStage(

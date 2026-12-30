@@ -37,12 +37,12 @@ export async function stitchAndEncodeChunksToMp3(
 ): Promise<Blob | StitchedAudioWithMeta> {
     const lamejs = await ensureLameJs();
     if (!lamejs || !lamejs.Mp3Encoder) {
-        throw new Error('MP3 encoder library failed to initialize.');
+        throw new Error('The MP3 encoder did not load');
     }
 
     const validChunks = (chunks || []).filter((c) => c && c.audioUrl);
     if (validChunks.length === 0) {
-        throw new Error('No synthesized audio chunks available to encode.');
+        throw new Error('There is no recorded line to join');
     }
 
     const dialoguePauseMs = options.dialoguePauseMs ?? 240;
@@ -105,7 +105,7 @@ export async function stitchAndEncodeChunksToMp3(
     }
 
     if (decodedItems.length === 0) {
-        throw new Error('Failed to decode audio chunks.');
+        throw new Error('The recorded lines could not be read');
     }
 
     const rawSampleRate =

@@ -23,8 +23,8 @@
             border-color: var(--field-edge);
         }
 
-        .dark input::placeholder,
-        .dark textarea::placeholder {
+        input::placeholder,
+        textarea::placeholder {
             color: var(--field-placeholder) !important;
         }
 

@@ -7,7 +7,8 @@
 import type { SceneBlueprint } from '@/types';
 import type { BoardLaneMode } from './board';
 import { insertSceneAt, removeSceneAt } from './sceneEditing';
-import type { SceneEditableStory } from './beatEditing';
+import { markProseMoved } from './sceneMoves';
+import type { SceneEditableStory } from './editableStory';
 
 export interface BoardCell {
     seqIdx: number;
@@ -89,6 +90,7 @@ export function moveBoardScene<T extends SceneEditableStory>(
     const key = `${from.seqIdx}-${from.sceneIdx}`;
     const beats = story.beats?.[key];
     const prose = story.prose?.[key];
+    const sheet = (story.performance_sheets as Record<string, unknown> | undefined)?.[key];
     const inserted = insertSceneAt(removeSceneAt(story, from.seqIdx, from.sceneIdx), to.seqIdx);
     const at = { seqIdx: to.seqIdx, sceneIdx: inserted.insertIdx };
     const blank = sceneAt(inserted.story, at);
@@ -101,7 +103,8 @@ export function moveBoardScene<T extends SceneEditableStory>(
     const newKey = `${at.seqIdx}-${at.sceneIdx}`;
     if (beats) next = { ...next, beats: { ...(next.beats || {}), [newKey]: beats } };
     if (prose !== undefined) next = { ...next, prose: { ...(next.prose || {}), [newKey]: prose } };
-    return { story: next, changed: true, at, title };
+    if (sheet) next = { ...next, performance_sheets: { ...(next.performance_sheets as object), [newKey]: sheet } };
+    return { story: markProseMoved(next, key, newKey), changed: true, at, title };
 }
 
 /** Starts a scene at the end of a sequence, in the lane of the cell it was added to. */

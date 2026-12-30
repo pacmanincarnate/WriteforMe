@@ -138,7 +138,9 @@ export function parseDirectivePlan(planText: string): DirectivePlan {
 
             setIfPresent('title');
             setIfPresent('objective', 'goal');
-            setIfPresent('description');
+            // The step's own summary is also called description: only one inside details is story text.
+            const storyDescription = rawTag(detBlock, 'description');
+            if (storyDescription !== null) details.description = decodePlanText(storyDescription.trim());
             const modeVal = getField('dominant_narrative_mode') || getField('mode_override');
             if (
                 modeVal !== '' ||
@@ -182,7 +184,6 @@ export function parseDirectivePlan(planText: string): DirectivePlan {
                 'entrance_conditions',
                 'exit_conditions',
                 'epistemic_friction_level',
-                'activation_contexts',
                 'plot_commitments'
             ].forEach((field) => setIfPresent(field));
 
@@ -309,6 +310,12 @@ export function parseDirectivePlan(planText: string): DirectivePlan {
             const insertAt = getField('insert_at_idx');
             if (insertAt !== '') {
                 details.insert_at_idx = parseInt(insertAt, 10);
+            }
+
+            // A scene has no description of its own: what the planner calls so is what happens in it.
+            if (/^(MODIFY|ADD)_SCENE$/.test(actionType) && details.description !== undefined) {
+                if (!details.scene_events) details.scene_events = details.description;
+                delete details.description;
             }
 
             const targetActStr = extractTag(block, 'target_act_idx');

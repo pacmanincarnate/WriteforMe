@@ -56,37 +56,23 @@ const at = (selectedSequence: number | null, selectedScene: number | null, view 
 
 function openEverything(h: ReturnType<typeof mountWorkspace>) {
     act(() => {
-        h.current().setIsEditingProseInline(true);
-        h.current().setInlineProseDraft('half a sentence');
-        h.current().setIsEditingSceneBlueprint(true);
-        h.current().setSceneBlueprintDraft({ title: 'draft' });
         h.current().setActiveSceneDropdown('write');
         h.current().setSlopAuditDrawerOpen(true);
         h.current().setIsWriterFocusMode(true);
         h.current().setIsSceneSplitView(true);
         h.current().setSceneWorkspaceTab('manuscript');
-        h.current().setBlueprintActiveTab('continuity');
-        h.current().setSlopAuditFilter('hard');
     });
 }
 
 describe('useSceneWorkspaceState', () => {
-    it('starts closed on the blueprint tab', () => {
+    it('starts closed on the plan', () => {
         expect(mountWorkspace(at(0, 0)).current()).toMatchObject({
             isWriterFocusMode: false,
-            isEditingProseInline: false,
-            inlineProseDraft: '',
-            blueprintActiveTab: 'narrative',
-            isBlueprintCollapsed: false,
-            isEditingSceneBlueprint: false,
-            sceneBlueprintDraft: null,
             sceneWorkspaceTab: 'blueprint',
             isSceneSplitView: false,
             activeSceneDropdown: null,
             slopAuditDrawerOpen: false,
-            slopAuditFilter: 'all',
-            isRunningManualSlopClean: false,
-            slopAllowlistExpanded: false
+            isRunningManualSlopClean: false
         });
     });
 
@@ -94,31 +80,25 @@ describe('useSceneWorkspaceState', () => {
         ['another scene', at(0, 1)],
         ['another sequence', at(1, 0)],
         ['another view', at(0, 0, 'reader')]
-    ])('moving to %s closes editors, the dropdown and the drawer but keeps layout choices', (_label, next) => {
+    ])('moving to %s closes the dropdown and the drawer but keeps layout choices', (_label, next) => {
         const h = mountWorkspace(at(0, 0));
         openEverything(h);
         h.rerender(next);
         expect(h.current()).toMatchObject({
-            isEditingProseInline: false,
-            isEditingSceneBlueprint: false,
-            sceneBlueprintDraft: null,
             activeSceneDropdown: null,
             slopAuditDrawerOpen: false,
-            // Not reset: layout and filter preferences, and the (now unused) inline draft text.
+            // Not reset: layout choices.
             isWriterFocusMode: true,
             isSceneSplitView: true,
-            sceneWorkspaceTab: 'manuscript',
-            blueprintActiveTab: 'continuity',
-            slopAuditFilter: 'hard',
-            inlineProseDraft: 'half a sentence'
+            sceneWorkspaceTab: 'manuscript'
         });
     });
 
-    it('re-rendering on the same scene leaves open editors alone', () => {
+    it('re-rendering on the same scene leaves them open', () => {
         const h = mountWorkspace(at(0, 0));
         openEverything(h);
         h.rerender(at(0, 0));
-        expect(h.current()).toMatchObject({ isEditingProseInline: true, activeSceneDropdown: 'write', slopAuditDrawerOpen: true });
+        expect(h.current()).toMatchObject({ activeSceneDropdown: 'write', slopAuditDrawerOpen: true });
     });
 
     it('closes the dropdown on Escape and on a click outside its container, not inside', () => {
@@ -154,12 +134,10 @@ describe('useSceneWorkspaceState', () => {
 });
 
 describe('panel state hooks', () => {
-    it('usePipelineViewState starts on the detailed stage view with no filter', () => {
+    it('usePipelineViewState starts on the Story tab with no filter', () => {
         const h = mountHook(usePipelineViewState);
         expect(h()).toMatchObject({
-            inspectedStepId: null,
-            pipelineViewMode: 'detailed',
-            pipelineDisplayMode: 'stage',
+            pipelineDisplayMode: 'story',
             activePipelineWork: null,
             audioAutopilotProgress: null,
             logFilter: 'all'
@@ -174,7 +152,7 @@ describe('panel state hooks', () => {
             ragStatus: 'idle',
             isRebuildingRag: false,
             ragTestQuery: '',
-            ragTestResults: [],
+            ragTestResults: null,
             ragTestLoading: false
         });
         act(() => h().setRagStatus('ready'));

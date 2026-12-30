@@ -4,7 +4,15 @@
  * rule that a sequel's lead must be a character the reader already knows.
  */
 
-import type { CastMember, PreviousBookSummary, SeriesInfo, Story } from '@/types';
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import {
+    createEmptyUnifiedMemory,
+    isStatusQuoTopic,
+    migrateLegacyStoryToUnifiedMemory,
+    rebuildActiveHeads,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import type { CanonEntry, CastMember, PreviousBookSummary, SeriesInfo, Story, UnifiedStoryMemory } from '@/types';
 import { normalizeSeriesPlan } from './plan';
 import { carrySecretsToSequel } from './secrets';
 import { isThreadOpen, normalizeOpenThreads } from './seriesThreads';
@@ -91,13 +99,129 @@ function collapseRelationships(source: Partial<Story>, book: number): Record<str
     return out;
 }
 
+function carryMemory(
+    source: Partial<Story>,
+    book: number,
+    recap: string,
+    revealed: Array<{ title: string; truth: string; known_by: string[] }>
+): UnifiedStoryMemory {
+    const srcMem: UnifiedStoryMemory =
+        source.memory?.version === 1
+            ? (JSON.parse(JSON.stringify(source.memory)) as UnifiedStoryMemory)
+            : source.lore?.length
+              ? migrateLegacyStoryToUnifiedMemory({ ...source } as LegacyMigratableStory)
+              : createEmptyUnifiedMemory();
+
+    const entities: UnifiedStoryMemory['entities'] = {};
+    for (const [id, ent] of Object.entries(srcMem.entities)) {
+        if (!ent || ent.merged_into_id) continue;
+        entities[id] = { ...ent, aliases: [...ent.aliases], created_coord: '0.0' };
+    }
+    if (!entities[WORLD_SINGLETON_ID]) {
+        entities[WORLD_SINGLETON_ID] = {
+            id: WORLD_SINGLETON_ID,
+            primitive: 'world',
+            subtype: 'global',
+            canonical_name: 'World',
+            aliases: [],
+            created_coord: '0.0',
+            merged_into_id: null
+        };
+    }
+
+    const renameStatusQuoTopic = (rawTopic: unknown): string | undefined => {
+        const t = clean(rawTopic);
+        if (!t) return undefined;
+        if (!isStatusQuoTopic(t)) return t;
+        const dashMatch = /^status quo\s*[—–-]\s*(.+)$/i.exec(t);
+        return dashMatch ? `Book ${book} Status Quo — ${dashMatch[1].trim()}` : `Book ${book} Status Quo`;
+    };
+    const carriedCanon: CanonEntry[] = srcMem.canon_entries
+        .filter((c) => c.status === 'active' && (c.authority === 'user_canon' || c.scope === 'global'))
+        .map((c) => ({
+            ...c,
+            topic: renameStatusQuoTopic(c.topic) ?? c.topic,
+            entity_ids: [...c.entity_ids],
+            created_coord: '0.0',
+            valid_from_coord: '0.0'
+        }));
+
+    if (recap) {
+        carriedCanon.push({
+            id: `canon_b${book}_recap`,
+            topic: `Book ${book} Recap: ${clean(source.title) || 'Previous Book'}`,
+            statement: recap,
+            entity_ids: [WORLD_SINGLETON_ID],
+            category: 'history',
+            scope: 'global',
+            authority: 'user_canon',
+            salience: 0.9,
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            parent_canon_id: null,
+            status: 'active'
+        });
+    }
+    revealed.forEach((r, idx) => {
+        carriedCanon.push({
+            id: `canon_b${book}_rev_${idx}`,
+            topic: `Revealed in Book ${book}: ${r.title}`,
+            statement: `${r.truth}${r.known_by.length ? ` Known to: ${r.known_by.join(', ')}.` : ''}`,
+            entity_ids: [WORLD_SINGLETON_ID],
+            category: 'history',
+            scope: 'global',
+            authority: 'user_canon',
+            salience: 0.85,
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            parent_canon_id: null,
+            status: 'active'
+        });
+    });
+
+    const carriedFlags = srcMem.pinned_flags
+        .filter((f) => f.resolved_at_coord === null)
+        .map((f) => ({ ...f, created_coord: '0.0' }));
+
+    const carriedSlots = srcMem.state_slots
+        .filter(
+            (s) =>
+                s.valid_until_coord === null &&
+                !s.hidden_from_context &&
+                !s.expires_on_break &&
+                s.expires_at_day === null &&
+                Boolean(entities[s.entity_id])
+        )
+        .map((s) => ({
+            ...s,
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            valid_from_day: 0,
+            expires_at_day: null,
+            superseded_by_id: null
+        }));
+
+    const carried: UnifiedStoryMemory = {
+        version: 1,
+        entities,
+        active_heads: {},
+        state_slots: carriedSlots,
+        pinned_flags: carriedFlags,
+        canon_entries: carriedCanon,
+        scene_handoffs: [],
+        world_clock: { story_day: 0, last_coord: '0.0' }
+    };
+    rebuildActiveHeads(carried);
+    return carried;
+}
+
 function carryLore(source: Partial<Story>, book: number, recap: string, revealed: Array<{ title: string; truth: string; known_by: string[] }>): AnyRecord[] {
     const carried = (Array.isArray(source.lore) ? source.lore : [])
         .filter((l) => l && typeof l === 'object')
         .map((l) => {
             const item: AnyRecord = { ...(l as AnyRecord), valid_from_act: 1, valid_from_scene: 1 };
             if (item.from_book === undefined) item.from_book = book;
-            if (clean(item.topic) === 'Status Quo Setting') item.topic = `Book ${book} Status Quo`;
+            if (isStatusQuoTopic(clean(item.topic))) item.topic = `Book ${book} Status Quo`;
             return item;
         });
     const extra: AnyRecord[] = [];
@@ -204,6 +328,7 @@ export function buildSequelSeed(source: Partial<Story>, input: SequelInput, base
         narrator_vocal_cadence: source.narrator_vocal_cadence,
         narrator_voice_seed: source.narrator_voice_seed,
         user_edited: { narrator_vocal_cadence: true },
+        memory: carryMemory(source, sourceBook, recap, secrets.revealedFacts),
         lore: carryLore(source, sourceBook, recap, secrets.revealedFacts),
         secret_vault: secrets.vault,
         open_threads: threads,
@@ -239,7 +364,7 @@ export function mergeReturningCast<T extends CastLike>(generated: T[], returning
         if (clean(prior.reference_text)) {
             merged.reference_text = prior.reference_text;
         }
-        ['voice_id', 'voice_sample'].forEach((k) => {
+        ['voice_id', 'voice_sample', 'kokoro_voice'].forEach((k) => {
             if (prior[k] !== undefined && merged[k] === undefined) merged[k] = prior[k];
         });
         return merged as T;

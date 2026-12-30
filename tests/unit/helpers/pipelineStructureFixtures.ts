@@ -98,14 +98,12 @@ function makeStructureTestContext(
             inputBookType: 'popular'
         }),
         clearSetupDraft: vi.fn(),
-        isAutopilotProtectedView: () => false,
         showToast: (message, variant) => {
             toasts.push({ message, variant });
         },
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => ragRev,
         bumpRagIndexRevision: () => {
@@ -113,7 +111,6 @@ function makeStructureTestContext(
             return ragRev;
         },
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI: callAiImpl
     };
 

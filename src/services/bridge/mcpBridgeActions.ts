@@ -6,8 +6,9 @@
  */
 
 import { STORAGE_KEYS, TIMEOUTS_MS } from '@/config';
-import { countStoryWords } from '@/domain/story';
+import { countStoryWords, splitOlderCalls } from '@/domain/story';
 import { migrateStoryToSequences } from '@/domain/lifecycle';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import { safeLocalStorageSet } from '@/utils';
 import { BRIDGE_PROVIDERS } from './mcpBridgeTypes';
 import type {
@@ -208,7 +209,7 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                 }
 
                 a.showToast(
-                    `API configuration updated: ${provider.toUpperCase()}${model ? ' (' + model + ')' : ''} for ${role.toUpperCase()}`,
+                    `Antigravity set the model${model ? ` to ${model}` : ''}`,
                     'success'
                 );
 
@@ -344,20 +345,18 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
                 }
 
                 const migrated = migrateStoryToSequences(targetData) as Record<string, unknown>;
+                migrateLegacyStoryToUnifiedMemory(migrated as LegacyMigratableStory);
                 const after = deps.getActions();
                 after.setActiveStoryId(storyId);
                 after.setStory({
                     relationships: {},
                     graph_edges: [],
                     ...migrated,
-                    continuity_ledger: Array.isArray(migrated?.continuity_ledger)
-                        ? migrated.continuity_ledger
-                        : [],
                     secret_vault: Array.isArray(migrated?.secret_vault) ? migrated.secret_vault : [],
                     id: storyId
                 });
                 after.setView('dashboard');
-                after.showToast(`Switched active story to "${targetData.title || storyId}"`, 'success');
+                after.showToast(`Antigravity opened “${targetData.title || storyId}”`, 'success');
 
                 return {
                     success: true,
@@ -439,13 +438,14 @@ export function createBridgeDispatcher(deps: BridgeDeps): BridgeDispatch {
             case 'injectFeedback': {
                 const feedback = params.feedback as string | undefined;
                 if (!feedback) throw new Error("Missing 'feedback' text.");
-                a.showToast(`Directive received from Antigravity: "${feedback.slice(0, 60)}..."`, 'info');
+                a.showToast(`From Antigravity: “${feedback.length > 60 ? `${feedback.slice(0, 60)}…` : feedback}”`, 'info');
                 return { success: true, message: 'Feedback acknowledged by EllipsisProse.' };
             }
 
             case 'getLogs': {
                 const limit = (params.limit as number | undefined) ?? 20;
-                const logs = (s.promptLog || []).slice(-limit);
+                // Newest first; the last entry can be the sum of older calls, which is not one of them.
+                const logs = splitOlderCalls(s.promptLog || []).listed.slice(0, limit);
                 return { count: logs.length, logs };
             }
 

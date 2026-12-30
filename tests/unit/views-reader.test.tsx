@@ -57,7 +57,9 @@ describe('views/reader', () => {
         expect(container.textContent).toContain('Harbor Fog');
         expect(container.textContent).toContain('Lantern light pooled across wet timber.');
         expect(container.textContent).toContain('Page 1 of 3');
-        expect(container.textContent).toContain('Saved Audio · 0:30 / 1:35');
+        expect(container.querySelector('input[aria-label="Position in the recording"]')).not.toBeNull();
+        expect(container.textContent).toContain('0:30');
+        expect(container.textContent).toContain('1:35');
 
         // Scroll mode + open TOC drawer
         const setIsTocOpen = vi.fn();
@@ -72,11 +74,11 @@ describe('views/reader', () => {
             jumpToReaderScene
         });
         renderIntoRoot(<ReaderView {...scrollProps} />);
-        expect(container.textContent).toContain('Table of Contents');
+        expect(container.textContent).toContain('Contents');
         expect(container.textContent).toContain('Warehouse Alley');
 
         const closeTocBtn = container.querySelector(
-            'button[aria-label="Close Table of Contents"]'
+            'button[aria-label="Close contents"]'
         ) as HTMLButtonElement | null;
         act(() => {
             closeTocBtn?.click();
@@ -253,11 +255,11 @@ describe('views/reader', () => {
         const surfaceMeasured = container.querySelector('[data-reader-surface="true"]') as HTMLElement;
         expect(surfaceMeasured.style.paddingBottom).toBe('152px');
 
-        // Simulate opening "Jump & Fast-Forward" popover growing bar upward
+        // Opening the player's menu grows the bar upward
         barTop = 420;
         barHeight = 418;
         const popoverToggle = container.querySelector(
-            'button[title="Jump to scene & audio controls"]'
+            'button[title="Scenes and settings"]'
         ) as HTMLButtonElement | null;
         expect(popoverToggle).not.toBeNull();
         act(() => {
@@ -278,8 +280,7 @@ describe('views/reader', () => {
             summary: 'Priya and Tomas confront the forged log.',
             hasAnyProse: true,
             totalWords: 80,
-            totalReadingTime: 1,
-            scenes: [
+                scenes: [
                 {
                     sceneKey: '0-0',
                     seqIdx: 0,

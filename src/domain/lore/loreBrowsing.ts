@@ -8,13 +8,23 @@ export interface BrowsableLoreEntry {
     detail?: string | null;
 }
 
-/** Case-insensitive match on topic or detail. A blank query returns the input array itself. */
-export function filterLoreEntries<T extends BrowsableLoreEntry>(lore: T[] | null | undefined, query: string): T[] {
+/**
+ * Case-insensitive match on topic, detail and whatever else the card says. A blank query returns the
+ * input array itself.
+ */
+export function filterLoreEntries<T extends BrowsableLoreEntry>(
+    lore: T[] | null | undefined,
+    query: string,
+    alsoSays: (entry: T) => string = () => ''
+): T[] {
     const all = lore || [];
     if (!query || !query.trim()) return all;
     const q = query.toLowerCase().trim();
     return all.filter(
-        (entry) => (entry.topic || '').toLowerCase().includes(q) || (entry.detail || '').toLowerCase().includes(q)
+        (entry) =>
+            (entry.topic || '').toLowerCase().includes(q) ||
+            (entry.detail || '').toLowerCase().includes(q) ||
+            alsoSays(entry).toLowerCase().includes(q)
     );
 }
 

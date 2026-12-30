@@ -28,12 +28,12 @@ function save(key: string, wording: string): PromptOverrides {
 afterEach(() => applyPromptOverrides({}));
 
 describe('editable serial prompts', () => {
-    it('lists the serial wording in its own group', () => {
-        const serial = listEditablePrompts({}).filter((p) => p.group === 'Serial fiction');
+    it('lists the serial wording with the series', () => {
+        const serial = listEditablePrompts({}).filter((p) => p.key.startsWith('serial'));
         expect(serial.map((p) => [p.key, p.label])).toEqual([
-            ['serialEpisodePlanner', 'Serial episode planner'],
-            ['serialEpisodeWriter', 'Serial episode writer'],
-            ['serialContinuity', 'Serial thread tracking']
+            ['serialEpisodePlanner', 'Episodes in the scene plans'],
+            ['serialEpisodeWriter', 'Episodes in the text'],
+            ['serialContinuity', 'Threads of a serial']
         ]);
         expect(serial.every((p) => p.description && !p.customized)).toBe(true);
     });

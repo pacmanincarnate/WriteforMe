@@ -6,14 +6,24 @@
  */
 
 import { type NarrativeModeDefinition } from '@/config';
+import { ensureStoryMemory, type ContinuityStoryState } from '@/domain/continuity';
 import {
-    ensureStoryMemory,
-    formatContinuityLedgerForPrompt,
-    type ContinuityStoryState
-} from '@/domain/continuity';
+    collectBlueprintTextBlob,
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    formatEntityDisplayLabel,
+    getStoryDayAtCoord,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { scrubSecretFromText } from '@/domain/continuity/secretScrub';
 import { parseActNumber } from '@/domain/story';
 import { PROMPTS } from '@/prompts';
+import type { CastMember, UnifiedStoryMemory } from '@/types';
 import { extractTag, tokenMatch } from '@/utils';
 import {
     asArray,
@@ -26,6 +36,8 @@ import {
 import { runAgentWithEscalation } from './escalation';
 import { generateAndInsertBridgeScene } from './proseBridgeGenerator';
 import { applyRevisedBlueprintFields } from './prosePreDraftSetup';
+
+export const MAX_BRIDGES_PER_SEQUENCE = 1;
 
 export async function runProseContinuityBridge(args: {
     ctx: PipelineRuntimeContext;
@@ -40,8 +52,6 @@ export async function runProseContinuityBridge(args: {
     s: number;
     autoP: boolean;
     isManualOrForceRewrite: boolean;
-    initSceneLabel: string;
-    initSceneTitle: string;
     initialSceneSetting: string;
     initialSceneTransitionJump: string;
     initialSceneEntrance: string;
@@ -67,8 +77,6 @@ export async function runProseContinuityBridge(args: {
         s,
         autoP,
         isManualOrForceRewrite,
-        initSceneLabel,
-        initSceneTitle,
         initialSceneSetting,
         initialSceneTransitionJump,
         initialSceneEntrance,
@@ -154,16 +162,7 @@ export async function runProseContinuityBridge(args: {
     }
 
     if (fullPreviousSceneProseText) {
-        ctx.setActivePipelineWork?.({
-            mode: 'novel',
-            phase: 4,
-            elementType: 'scene',
-            seqIdx: seq,
-            sceneIdx: s,
-            title: `Scene ${initSceneLabel}: ${initSceneTitle}`,
-            subStep: 'Continuity Bridge Handoff'
-        });
-        ctx.setLoadingStep('Continuity Bridge: Generating scene handoff dossier...');
+        ctx.setLoadingStep('Linking it to the scene before');
         const prevWasBridge = Boolean(previousScene?.is_bridge_scene);
         const upcomingCastStr = Array.isArray(scene.characters_present)
             ? asArray(scene.characters_present).join(', ')
@@ -176,7 +175,13 @@ export async function runProseContinuityBridge(args: {
                     .map((x) => x.trim())
                     .filter(Boolean)
               : [];
-        const bridgeCharStatesObj = asRecord(storyToUse.character_states);
+        const bridgeCoord = `${Number(sequenceData?.number || seq + 1)}.${s + 1}`;
+        const projectedBridgeStory = projectStoryBeforeCoord(
+            storyToUse as Record<string, unknown>,
+            bridgeCoord,
+            { mode: 'prose' }
+        ) as PipelineStory;
+        const bridgeCharStatesObj = asRecord(projectedBridgeStory.character_states);
         const bridgeStateEntries: string[] = [];
         const seenBridgeNames = new Set<string>();
 
@@ -216,18 +221,98 @@ export async function runProseContinuityBridge(args: {
         });
 
         const bridgeCharStatesBlock = `<living_character_states>\n${bridgeStateEntries.length > 0 ? bridgeStateEntries.join('\n') : 'No tracked character state snapshots recorded yet.'}\n</living_character_states>`;
-        const rawBridgeLedger = formatContinuityLedgerForPrompt(
-            storyToUse as ContinuityStoryState,
-            {
-                sequence: seq + 1,
-                scene: s + 1,
-                act: asString(sequenceData.parent_act),
-                sceneObj: scene
-            }
+        const bridgeMem: UnifiedStoryMemory =
+            (projectedBridgeStory.memory as UnifiedStoryMemory | undefined)?.version === 1
+                ? (projectedBridgeStory.memory as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...projectedBridgeStory } as LegacyMigratableStory);
+        const bridgeTrans = parseTransition(extractSceneTransitionText(scene));
+        const priorBridgeDay = getStoryDayAtCoord(
+            bridgeMem,
+            bridgeCoord,
+            projectedBridgeStory as ContinuityStoryState
         );
+        const { effectiveStoryDay: bridgeDay } = computeEffectiveStoryDay(
+            priorBridgeDay,
+            bridgeTrans
+        );
+        const bridgeResolved = resolveBlueprintEntities(
+            bridgeMem,
+            asArray<CastMember>(projectedBridgeStory.cast),
+            scene as never
+        );
+        const bridgePull = runDeterministicPull(bridgeMem, bridgeResolved, {
+            targetCoord: bridgeCoord,
+            effectiveStoryDay: bridgeDay,
+            isContinuous: bridgeTrans.isContinuous,
+            storyState: projectedBridgeStory as ContinuityStoryState,
+            sceneTextBlob: collectBlueprintTextBlob(scene as Record<string, unknown>),
+            strictBefore: true
+        });
+        const bridgeFactLines: string[] = [
+            ...bridgePull.handoffBullets.map((b) => `- [Handoff] ${b}`),
+            ...bridgePull.stateFacts.map(
+                (sl) =>
+                    `- ${formatEntityDisplayLabel(bridgeMem, bridgeMem.entities[sl.entity_id], sl.entity_id)} [${sl.slot_key}]: ${sl.value}${sl.detail_note ? ` (${sl.detail_note})` : ''}`
+            ),
+            ...bridgePull.custodyFacts.map(
+                ({ object, holderName }) =>
+                    `- ${formatEntityDisplayLabel(bridgeMem, object)}: currently at ${holderName}`
+            ),
+            ...bridgePull.pinnedFlags.map(
+                (f) =>
+                    `- ${formatEntityDisplayLabel(bridgeMem, bridgeMem.entities[f.entity_id], f.entity_id)}: ${f.statement}`
+            )
+        ];
+        const rawBridgeLedger = bridgeFactLines.join('\n');
         const bridgeLedgerBlock = rawBridgeLedger
-            ? `<continuity_ledger>\n${rawBridgeLedger}\n</continuity_ledger>`
+            ? `<story_state>\n${rawBridgeLedger}\n</story_state>`
             : '';
+
+        // Deterministic Custody & Location Pre-Diff: surface verified prior locations and item
+        // custody side-by-side against the upcoming blueprint so the Bridge Agent reconciles
+        // mismatches immediately without missing drifted props or teleported characters.
+        const preDiffLines: string[] = [];
+        const upcomingSettingLower = asString(scene.setting).toLowerCase();
+        for (const cn of rawBridgeCast) {
+            const nameStr =
+                typeof cn === 'string' ? cn.trim() : asString(asOptionalRecord(cn)?.name);
+            if (!nameStr) continue;
+            const cs =
+                asOptionalRecord(bridgeCharStatesObj[nameStr]) ||
+                asOptionalRecord(
+                    Object.values(bridgeCharStatesObj).find((st) => {
+                        const stRec = asOptionalRecord(st);
+                        return (
+                            stRec &&
+                            (asString(stRec.name).toLowerCase() === nameStr.toLowerCase() ||
+                                asString(stRec.character).toLowerCase() === nameStr.toLowerCase())
+                        );
+                    })
+                );
+            const trackedLoc = asString(cs?.location).trim();
+            if (trackedLoc && trackedLoc.toLowerCase() !== 'unspecified') {
+                const sameSpot =
+                    upcomingSettingLower &&
+                    (upcomingSettingLower.includes(trackedLoc.toLowerCase()) ||
+                        trackedLoc.toLowerCase().includes(upcomingSettingLower));
+                const flag =
+                    bridgeTrans.isContinuous && upcomingSettingLower && !sameSpot
+                        ? ' [CONTINUOUS-TRANSITION LOCATION MISMATCH — reconcile setting or transit]'
+                        : '';
+                preDiffLines.push(
+                    `- Character Location: ${nameStr} was last verified at "${trackedLoc}" (upcoming blueprint setting: "${asString(scene.setting) || 'Unspecified'}").${flag}`
+                );
+            }
+        }
+        for (const { object, holderName } of bridgePull.custodyFacts) {
+            const objLabel = formatEntityDisplayLabel(bridgeMem, object);
+            preDiffLines.push(`- Tracked Custody: ${objLabel} is currently held by / located at ${holderName}.`);
+        }
+        const preDiffBlock =
+            preDiffLines.length > 0
+                ? `\n<custody_and_location_pre_diff>\nVerified facts below outrank <upcoming_scene_blueprint> whenever they conflict:\n${preDiffLines.join('\n')}\n</custody_and_location_pre_diff>`
+                : '';
+
         const prevSeqForBridge =
             s === 0 && seq > 0 && Array.isArray(storyToUse.sequences)
                 ? asOptionalRecord(sequencesArr[seq - 1])
@@ -249,7 +334,7 @@ ${asString(sequenceData.dramatic_question || sequenceData.tactical_question || s
 </sequence_objective>
 
 <story_so_far>
-${asString(storyToUse.story_so_far) || 'The story is just beginning (no prior scene prose).'}
+${asString(projectedBridgeStory.story_so_far) || 'The story is just beginning (no prior scene prose).'}
 </story_so_far>
 
 ${bridgeLedgerBlock}
@@ -272,6 +357,7 @@ ${scenesList
 <previous_scene_prose>
 ${fullPreviousSceneProseText}
 </previous_scene_prose>
+${preDiffBlock}
 
 <upcoming_scene_blueprint>
 Title: ${asString(scene.title)}
@@ -325,7 +411,19 @@ Exit Hook: ${asString(scene.exit_hook)}
         );
         const rawGapDetected =
             Boolean(gapDetectedMatch) && gapDetectedMatch?.[1]?.toLowerCase() === 'true';
-        const gapDetected = rawGapDetected && !prevWasBridge && !isManualOrForceRewrite;
+        const existingBridgesInSeq = scenesList.filter((sc) =>
+            Boolean(sc?.is_bridge_scene)
+        ).length;
+        const gapDetected =
+            rawGapDetected &&
+            !prevWasBridge &&
+            existingBridgesInSeq < MAX_BRIDGES_PER_SEQUENCE &&
+            !isManualOrForceRewrite;
+        if (rawGapDetected && existingBridgesInSeq >= MAX_BRIDGES_PER_SEQUENCE) {
+            console.log(
+                `[Continuity Bridge] Sequence ${seq + 1} already has ${existingBridgesInSeq} bridge scene(s); reconciling in-place via <revised_blueprint>.`
+            );
+        }
 
         if (gapDetected) {
             const bridgeResult = await generateAndInsertBridgeScene({

@@ -153,7 +153,7 @@ export function paletteTokens(palette: Palette): Record<string, string> {
         '--lib-title-hover': accentInk,
         '--lib-meta-sep': mix(surface, text, 0.25),
         '--field-edge': rgba(text, 0.14),
-        '--field-placeholder': readable(inset, text, 0.4, MIN_ACCENT_CONTRAST),
+        '--field-placeholder': readable(inset, text, 0.4, MIN_TEXT_CONTRAST),
         '--prose-ink': mix(surface, text, 0.96),
         '--prose-strong': text,
         '--prose-heading': text,

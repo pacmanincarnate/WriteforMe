@@ -3,19 +3,16 @@
  * Story reset stage configuration, rollback interfaces, and stage metadata.
  */
 
-import type { Act, CastMember, LoreItem, Relationship, SecretEntry, Sequence } from '@/types';
+import type { Act, CastMember, LoreItem, Relationship, SecretEntry, Sequence, UnifiedStoryMemory } from '@/types';
 import type { ContinuityStoryState } from '@/domain/continuity';
 
 export type StoryResetStageKey = 'tts' | 'prose' | 'scenes' | 'sequences' | 'acts';
 
 export interface StoryResetStageConfig {
-    stage: StoryResetStageKey;
-    ttsOnly?: boolean;
-    label: string;
-    title: string;
+    /** What is deleted, in the author's words: "Delete the text?" */
+    what: string;
     message: string;
-    confirmLabel: string;
-    toastMessage: string;
+    doneMessage: string;
 }
 
 export interface RollbackCharacterArc {
@@ -33,6 +30,8 @@ export interface RollbackRelationshipHistoryEntry {
 
 export interface RollbackRelationshipEntry extends Relationship {
     initial_feeling?: string;
+    initial_hidden_tension?: string | null;
+    initial_trust_level?: number | string;
     current?: string;
     history?: RollbackRelationshipHistoryEntry[];
 }
@@ -43,6 +42,7 @@ export interface RollbackStoryState
         'relationships' | 'secret_vault' | 'scenes' | 'sequences' | 'acts' | 'cast' | 'lore' | 'user_edited'
     > {
     status_quo?: string;
+    memory?: UnifiedStoryMemory;
     cast?: RollbackCastMember[];
     lore?: RollbackLoreItem[];
     character_arcs?: RollbackCharacterArc[];
@@ -57,10 +57,20 @@ export interface RollbackStoryState
     generation_ranges?: Record<string, unknown>;
     target_word_count?: number;
     editorial_harness?: Record<string, unknown> | null;
+    performance_sheets?: Record<string, unknown>;
+    cast_board?: Record<string, unknown>;
+    bookends?: Record<string, unknown>;
+    series?: Record<string, unknown>;
+    serial?: Record<string, unknown>;
+    open_threads?: Array<Record<string, unknown>>;
 }
 
 export interface RollbackCastMember extends CastMember {
     is_initial_cast?: boolean;
+    spawned_dynamically?: boolean;
+    created_coord?: string;
+    initial_core_desire?: string;
+    initial_aliases?: string[];
     corner_role?: string;
     user_edited_goals?: boolean;
     details?: {
@@ -98,54 +108,33 @@ export interface RollbackResult<TStory extends RollbackStoryState = RollbackStor
     flags: RollbackFlags;
 }
 
+/** What came up while the scenes were written goes with their text, at every stage below the audio. */
+const WRITTEN = 'the people and world notes that came up while writing';
+
 export const STORY_RESET_STAGES: Record<StoryResetStageKey, StoryResetStageConfig> = {
     tts: {
-        stage: 'tts',
-        ttsOnly: true,
-        label: 'Delete All Scene TTS',
-        title: 'Reset Story: Delete All Scene TTS Audio?',
-        message:
-            'This will permanently delete all generated and stored scene and sequence TTS audio files, along with cached TTS segment renders for this story.\n\nPreserved: All written prose, beats, scenes, sequences, acts, cast, voice profiles, lore, and uploaded documents.',
-        confirmLabel: 'Delete All Scene TTS',
-        toastMessage:
-            'All generated and stored scene TTS audio deleted. Story prose and structure preserved.'
+        what: 'audio',
+        message: 'The audio of every scene and sequence is deleted. This cannot be undone.',
+        doneMessage: 'The audio is deleted'
     },
     prose: {
-        stage: 'prose',
-        label: 'Delete All Prose',
-        title: 'Reset Story: Delete All Prose?',
-        message:
-            'This will delete all drafted and final scene prose, beats, bridge scenes, scene audio/images, writing-generated characters, extracted story lore, and continuity tracking.\n\nPreserved: Initial concept, starting cast, story arc, uploaded document lore, Acts, Sequences, and planned Scenes.',
-        confirmLabel: 'Delete All Prose',
-        toastMessage: 'All prose and writing-time data deleted. Planned scenes preserved.'
+        what: 'text',
+        message: `The text of every scene is deleted, with its pictures and audio, and ${WRITTEN}. The outline stays. History keeps the text.`,
+        doneMessage: 'The text is deleted, the outline is still there'
     },
     scenes: {
-        stage: 'scenes',
-        label: 'Delete All Scenes',
-        title: 'Reset Story: Delete All Scenes & Prose?',
-        message:
-            'This will delete all planned scenes, beats, prose, scene audio/images, writing-generated characters, extracted story lore, and continuity tracking.\n\nPreserved: Initial concept, starting cast, story arc, uploaded document lore, Acts, and Sequences.',
-        confirmLabel: 'Delete All Scenes',
-        toastMessage: 'All scenes, prose, and downstream data deleted. Acts & Sequences preserved.'
+        what: 'scenes',
+        message: `Every scene is deleted, with its text, pictures and audio, and ${WRITTEN}. Acts and sequences stay. History keeps the plans and the text.`,
+        doneMessage: 'The scenes are deleted, acts and sequences are still there'
     },
     sequences: {
-        stage: 'sequences',
-        label: 'Delete All Sequences',
-        title: 'Reset Story: Delete All Sequences, Scenes & Prose?',
-        message:
-            'This will delete all sequences, scenes, beats, prose, scene audio/images, writing-generated characters, extracted story lore, and continuity tracking.\n\nPreserved: Initial concept, starting cast, story arc, uploaded document lore, and Acts.',
-        confirmLabel: 'Delete All Sequences',
-        toastMessage:
-            'All sequences, scenes, and prose deleted. Acts & initial structure preserved.'
+        what: 'sequences',
+        message: `Every sequence is deleted, with its scenes, their text, pictures and audio, and ${WRITTEN}. The acts stay. History keeps the plans and the text.`,
+        doneMessage: 'The sequences are deleted, the acts are still there'
     },
     acts: {
-        stage: 'acts',
-        label: 'Delete All Acts',
-        title: 'Reset Story to Initial Structure (Delete All Acts)?',
-        message:
-            'This will roll the story back to immediately prior to Act Creation — deleting all acts, sequences, scenes, beats, prose, scene audio/images, characters generated during writing, and lore saved during story generation.\n\nPreserved: Initial concept, starting cast, story arc, and processed document upload data.',
-        confirmLabel: 'Delete All Acts & Reset',
-        toastMessage:
-            'Story reset to initial structure prior to Act creation. Initial concept, starting cast & uploaded docs preserved.'
+        what: 'acts',
+        message: `Every act is deleted, with its sequences and scenes, their text, pictures and audio, and ${WRITTEN}. The cast, the world and the story arc stay as they were at the start. History keeps the plans and the text.`,
+        doneMessage: 'The acts are deleted, the story is back to its arc'
     }
 };

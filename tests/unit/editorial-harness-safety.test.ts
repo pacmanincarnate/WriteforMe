@@ -22,11 +22,9 @@ import {
 } from '@/domain/editorial';
 import {
     buildEditorPatchPrompt,
-    buildPreRunProseSnapshot,
     executeSingleHarnessTransaction,
     revertAllHarnessTransactions,
     runAutonomousEditorialHarness,
-    undoCommittedSpan,
     type ExtendedEditPlanTransaction
 } from '@/pipeline/editorialHarness';
 import type { CallAiFn, PipelineRuntimeContext, PipelineStory } from '@/pipeline';
@@ -95,8 +93,6 @@ function makeCtx(initial: PipelineStory, callAI: CallAiFn, useLLM = false) {
         setActivePipelineWork: vi.fn(),
         setCurrentPipelineStep: vi.fn(),
         setIsRunningEditorialHarness: vi.fn(),
-        setEditorialHarnessPhase: vi.fn(),
-        setEditorialHarnessProgress: vi.fn(),
         getEditorialScopeSceneId: () => 'ALL',
         getEditorialUseDeepLLM: () => useLLM,
         getBannedPhrases: () => [],
@@ -395,7 +391,13 @@ describe('merging, re-running and reverting', () => {
         expect(afterSecond).not.toContain('testament to');
         expect(afterSecond).toContain('The bell tolled');
         expect(state?.summary.committedTransactions).toBeGreaterThan(0);
-        expect(state?.touchedProseKeys).toEqual(['0-0']);
+        // The first run's edit is still on the list, so it can still be undone.
+        const standing = (state?.editPlan?.waves || []).flatMap((w) => w.transactions).filter((tx) => tx.status === 'COMMITTED');
+        expect(new Set(standing.map((tx) => tx.transactionId)).size).toBe(2);
+        await revertAllHarnessTransactions(ctx);
+        expect(finalOf(getStory(), '0-0')).toBe(
+            `${slopScene('')}\n\nThe bell tolled, a testament to the town's patience.`
+        );
     });
 
     it("keeps the author's text when the scene changes mid-run, and says so", async () => {
@@ -440,19 +442,6 @@ describe('merging, re-running and reverting', () => {
         expect(after).not.toContain('testament to');
     });
 
-    it('undoes one edit without discarding other changes to the scene', () => {
-        const tx = {
-            beforeProse: 'A one. B one.',
-            afterProse: 'A two. B one.',
-            beforeSpan: 'A one.',
-            afterSpan: 'A two.'
-        };
-        expect(undoCommittedSpan('A two. B one.', tx)).toBe('A one. B one.');
-        expect(undoCommittedSpan('A two. B three.', tx)).toBe('A one. B three.');
-        expect(undoCommittedSpan('A two. A two.', tx)).toBeNull();
-        expect(undoCommittedSpan('Totally different.', tx)).toBeNull();
-    });
-
     it('"Revert all" restores only the scenes the harness edited', async () => {
         const { ctx, getStory } = makeCtx(
             makeStory({ '0-0': { final: slopScene('') }, '0-1': { final: PARA_2 } }),
@@ -475,18 +464,5 @@ describe('merging, re-running and reverting', () => {
         expect(finalOf(getStory(), '0-0')).toBe(slopScene(''));
         expect(finalOf(getStory(), '0-1')).toBe('Hand-edited later.');
         expect(finalOf(getStory(), '0-2')).toBe('Written after the harness.');
-    });
-
-    it('snapshots each scene fresh unless earlier harness edits are still live in it', () => {
-        const snap = buildPreRunProseSnapshot(
-            { a: { final: 'a-original' }, b: { final: 'b-ancient' } },
-            ['a'],
-            { a: { final: 'a-edited' }, b: { final: 'b-now' }, c: { final: 'c-new' } }
-        );
-        expect(snap).toEqual({
-            a: { final: 'a-original' },
-            b: { final: 'b-now' },
-            c: { final: 'c-new' }
-        });
     });
 });

@@ -123,7 +123,6 @@ describe('Author Note Priority & Enforcement (Items 1-4)', () => {
             member: sampleStory.cast[0],
             scene: sampleStory.scenes['0'][0],
             others: ['Dov Hale'],
-            views: {},
             authorNote: sampleStory.author_note
         });
         expect(withNote).toContain(`<author_note>\n${sampleStory.author_note}\n</author_note>`);
@@ -131,8 +130,7 @@ describe('Author Note Priority & Enforcement (Items 1-4)', () => {
         const withoutNote = characterBrief({
             member: sampleStory.cast[0],
             scene: sampleStory.scenes['0'][0],
-            others: ['Dov Hale'],
-            views: {}
+            others: ['Dov Hale']
         });
         expect(withoutNote).not.toContain('<author_note>');
 

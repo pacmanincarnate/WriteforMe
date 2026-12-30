@@ -13,8 +13,8 @@
  */
 (function installGoldenMockLlm() {
     const lastFormatTemplate = (text) => {
-        const matches = [...String(text || '').matchAll(/<output_format_description>([\s\S]*?)<\/output_format_description>/g)];
-        return matches.length ? matches[matches.length - 1][1].trim() : '';
+        const matches = [...String(text || '').matchAll(/<(output_format_description|output_schema)>([\s\S]*?)<\/\1>/g)];
+        return matches.length ? matches[matches.length - 1][2].trim() : '';
     };
 
     const seededRandom = (text) => {
@@ -29,6 +29,93 @@
         };
     };
 
+    const SCENE_SETTINGS = [
+        'Oakhaven Harbor Quay',
+        'Customs Ledger Office',
+        'Outer Breakwater Pier',
+        'Drydock Slipway Shed',
+        'Harbor Watchtower Loft',
+        'Maritime Chart Cellar',
+        'Saltmarsh Causeway Tollhouse',
+        'Granite Lighthouse Spiral'
+    ];
+
+    const SCENE_EXIT_HOOKS = [
+        'Lanterns flicker across the granite breakwater as storm bells toll.',
+        'Footsteps retreat behind stacked timber crates near the customs gate.',
+        'Salt spray rattles the brass barometer inside the watchtower loft.',
+        'Cold fog swallows the ferry slip before the harbor master arrives.',
+        'Iron chains groan beneath the drydock hull while bells strike midnight.',
+        'Wet parchment tears loose inside the dusty clerk alcove upstairs.',
+        'Oars slap dark channel water beside the rusted mooring buoy.',
+        'Wax seals crack open beneath warm candlelight in the map cellar.',
+        'Gull cries echo past the sunken seawall as dawn breaks pale.',
+        'Shuttered windows bang sharply along the cobble lane above the wharf.'
+    ];
+
+    const SEQUENCE_BEATS = [
+        {
+            start: 'Quiet morning ledger inspection begins along the sunlit timber wharf with ordinary cargo tallies.',
+            climax: 'A missing shipping folio exposes tampered weights tucked behind the brass scale cabinet.',
+            end: 'Heavy fog drifts over the outer jetty as a strange courier signals from the breakwater.'
+        },
+        {
+            start: 'Damp harbour air gathers around the customs archway while clerks sort unopened mail sacks.',
+            climax: 'Confronting the reluctant signalman forces a hidden lighthouse cipher onto the counter.',
+            end: 'Urgent hooves clatter down cobblestone alleys toward the shuttered telegraph room.'
+        },
+        {
+            start: 'Oil lamps burn steady inside the chart loft while compass needles tremble on oak desks.',
+            climax: 'Comparing coastal soundings reveals an uncharted reef marked in crimson surveyors ink.',
+            end: 'Saltwater seeps beneath the cellar hatch as midnight watch horns sound across the bay.'
+        },
+        {
+            start: 'Rain lashes tiled rooftops above the drydock slipway while riggers coil hemp cables.',
+            climax: 'Intercepting the smugglers barge traps both rivals inside the flooded sluice chamber.',
+            end: 'Broken iron bolts scatter across slick flagstones as distant patrol whistles pierce the squall.'
+        },
+        {
+            start: 'Grey daylight filters through salt-crusted portholes aboard the moored survey brigantine.',
+            climax: 'Unlocking the captain strongbox unearths forged insurance deeds signed by civic aldermen.',
+            end: 'Anchor chains rattle loose against granite pilings while armed cutters block the estuary.'
+        },
+        {
+            start: 'Chill autumn wind sweeps past the headland chapel where pensioners mend torn fishing nets.',
+            climax: 'Pressing the retired keeper breaks decades of silence about the vanished lantern tender.',
+            end: 'Smoke curls from the abandoned signal beacon high above the jagged basalt cliffs.'
+        },
+        {
+            start: 'Pale twilight settles over the saltmarsh causeway as wagons roll toward the tollhouse.',
+            climax: 'Ambush lanterns flare across reed beds and scatter the escort into waist-deep mire.',
+            end: 'A single waterproof tin survives the mudslide bearing coordinates for the outer shoal.'
+        },
+        {
+            start: 'Storm surf hammers the granite lighthouse spiral while copper shutters strain against gales.',
+            climax: 'Igniting the fresnel prism unmasks the conspiracy before the assembled fleet commissioners.',
+            end: 'Clear dawn breaks over calm blue straits as true harbour beacons resume their steady sweep.'
+        },
+        {
+            start: 'Crisp winter frost coats the observatory dome while apprentices calibrate bronze sextants.',
+            climax: 'Tracing star altitudes proves the official almanac omitted three crucial tidal tables.',
+            end: 'Sealed dispatches leave the citadel tower bound for distant maritime tribunals.'
+        },
+        {
+            start: 'Warm hearth smoke rises beside the cooperage yard where barrels dry near cedar stacks.',
+            climax: 'Auditing timber receipts catches the syndicate quartermaster altering quay manifests.',
+            end: 'Bells chime dusk across the upper plaza while magistrates summon witnesses to testify.'
+        },
+        {
+            start: 'Bright noon glare shimmers off limestone warehouses lining the eastern canal basin.',
+            climax: 'Publicly reading the recovered logbook collapses the merchant cartel alibi in court.',
+            end: 'Crowds disperse along the promenade while coastal bells ring out an honest tally.'
+        },
+        {
+            start: 'Gentle evening breeze stirs canvas awnings above the restored maritime archive portico.',
+            climax: 'Archiving the final testimony secures restitution for every displaced keeper family.',
+            end: 'Steady twilight settles along peaceful headlands as fresh ink dries in clean ledgers.'
+        }
+    ];
+
     const planScenes = (prompt, systemPrompt) => {
         const tpl = lastFormatTemplate(prompt) || lastFormatTemplate(systemPrompt);
         const template = (tpl.match(/<scene>[\s\S]*?<\/scene>/) || [''])[0];
@@ -38,6 +125,9 @@
         const pov = cast[0] || 'Protagonist';
         const scenes = [];
         for (let i = 1; i <= count; i++) {
+            const exitHook = SCENE_EXIT_HOOKS[(seq * 3 + i - 1) % SCENE_EXIT_HOOKS.length];
+            const settingName = SCENE_SETTINGS[(seq * 2 + i - 1) % SCENE_SETTINGS.length];
+            const transitionCue = i === 1 ? 'Opening of the sequence' : 'An hour later across the harbor';
             scenes.push(template
                 .replace(/<scene_id>[\s\S]*?<\/scene_id>/, `<scene_id>${seq}.${i}</scene_id>`)
                 .replace(/<title>[\s\S]*?<\/title>/, `<title>Mock Scene ${seq}.${i}</title>`)
@@ -46,8 +136,9 @@
                 .replace(/<dominant_narrative_mode>[\s\S]*?<\/dominant_narrative_mode>/, `<dominant_narrative_mode>${i % 2 ? 'RELATIONAL' : 'REFLECTION'}</dominant_narrative_mode>`)
                 .replace(/<pov_character>[\s\S]*?<\/pov_character>/, `<pov_character>${pov}</pov_character>`)
                 .replace(/<characters_present>[\s\S]*?<\/characters_present>/, `<characters_present>${cast.slice(0, 2).join(', ') || pov}</characters_present>`)
-                .replace(/<setting>[\s\S]*?<\/setting>/, `<setting>Oakhaven Harbor Quay, Sequence ${seq}</setting>`)
-                .replace(/<staging_and_atmosphere>[\s\S]*?<\/staging_and_atmosphere>/, `<staging_and_atmosphere>Salt wind sweeps across the wet timber quay where harbor lanterns swing above stacked crates and ledger benches.</staging_and_atmosphere>`)
+                .replace(/<setting>[\s\S]*?<\/setting>/, `<setting>${settingName}, Sequence ${seq}</setting>`)
+                .replace(/<transition_from_prev>[\s\S]*?<\/transition_from_prev>/, `<transition_from_prev>${transitionCue}</transition_from_prev>`)
+                .replace(/<staging_and_atmosphere>[\s\S]*?<\/staging_and_atmosphere>/, `<staging_and_atmosphere>Salt wind sweeps across ${settingName} where harbor lanterns swing above stacked crates and ledger benches.</staging_and_atmosphere>`)
                 .replace(/<goal>[\s\S]*?<\/goal>/, `<goal>Verify the manifest discrepancy before the tide shifts.</goal>`)
                 .replace(/<scene_events>[\s\S]*?<\/scene_events>/, `<scene_events>${pov} arrives at the harbor bench, tests the locked manifest drawer against rising suspicion, and uncovers a smudged tally mark that forces an immediate change of plan before exiting.</scene_events>`)
                 .replace(/<turning_point>[\s\S]*?<\/turning_point>/, `<turning_point>${pov} spots the freshly scraped seal wax on the ledger edge.</turning_point>`)
@@ -55,7 +146,7 @@
                 .replace(/<scene_dynamics>[\s\S]*?<\/scene_dynamics>/, `<scene_dynamics>Subtextual Evasion, Environmental Friction</scene_dynamics>`)
                 .replace(/<secret_tension>[\s\S]*?<\/secret_tension>/, '<secret_tension>LOW</secret_tension>')
                 .replace(/<knowledge_shifts>[\s\S]*?<\/knowledge_shifts>/, '<knowledge_shifts></knowledge_shifts>')
-                .replace(/<exit_hook>[\s\S]*?<\/exit_hook>/, `<exit_hook>Steps echo along the pier toward Scene ${seq}.${i + 1}.</exit_hook>`));
+                .replace(/<exit_hook>[\s\S]*?<\/exit_hook>/, `<exit_hook>${exitHook}</exit_hook>`));
         }
         return `<response>\n  <scenes>\n${scenes.join('\n')}\n  </scenes>\n</response>`;
     };
@@ -73,13 +164,17 @@
             }
         }
         if (items.length === 0) return tpl;
-        const blocks = items.map(({ num, act, fn }) =>
-            seqTpl
+        const blocks = items.map(({ num, act, fn }) => {
+            const beat = SEQUENCE_BEATS[(Number(num) - 1) % SEQUENCE_BEATS.length];
+            return seqTpl
                 .replace(/<number>[\s\S]*?<\/number>/, `<number>${num}</number>`)
                 .replace(/<parent_act>[\s\S]*?<\/parent_act>/, `<parent_act>${act}</parent_act>`)
                 .replace(/<title>[\s\S]*?<\/title>/, `<title>Sequence ${num} Title</title>`)
                 .replace(/<sequence_function>[\s\S]*?<\/sequence_function>/, `<sequence_function>${fn}</sequence_function>`)
-        );
+                .replace(/<starting_state>[\s\S]*?<\/starting_state>/, `<starting_state>${beat.start}</starting_state>`)
+                .replace(/<sequence_climax>[\s\S]*?<\/sequence_climax>/, `<sequence_climax>${beat.climax}</sequence_climax>`)
+                .replace(/<ending_hook>[\s\S]*?<\/ending_hook>/, `<ending_hook>${beat.end}</ending_hook>`);
+        });
         return `<response>\n  <sequences>\n${blocks.join('\n')}\n  </sequences>\n</response>`;
     };
 

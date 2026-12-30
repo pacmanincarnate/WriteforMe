@@ -6,12 +6,13 @@
 
 import { takeCachePoint } from '@/domain/prompt/cacheLayout';
 import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
+import { capLog } from '@/domain/story/logCap';
 import { stepNameOf } from '@/domain/story/usageSummary';
 import {
     API_TIMEOUT_BOUNDS,
     DEFAULT_API_TIMEOUT_SEC,
+    MODEL_TIMEOUT_LABEL,
     RETRY_LIMITS,
-    getPipelineStepInfo,
     mapLogNameToStepId
 } from '@/config';
 import {
@@ -28,6 +29,8 @@ import {
     type LlmSuccessMetadata
 } from '@/services/llm';
 import { beginCloudActivity } from '@/services/vram';
+import { formatElapsed } from '@/utils/elapsed';
+import { problemInWords } from '@/utils/plainError';
 import {
     CLI_BRIDGE_DEFAULT_URLS,
     isCliBridgeProvider,
@@ -71,7 +74,9 @@ export async function dispatchAI(
         systemPrompt = '',
         isJson = true,
         logName = 'AI Task',
-        modelRoleOrSize = 'dev'
+        modelRoleOrSize = 'dev',
+        temperature: explicitTemperature,
+        messages: explicitMessages
     } = request;
 
     // A prompt builder may mark where its repeated start ends; the mark never reaches a model.
@@ -96,7 +101,6 @@ export async function dispatchAI(
     const logId = Date.now();
     const startTime = performance.now();
     const activeStepId = mapLogNameToStepId(logName);
-    const stepInfo = getPipelineStepInfo(logName, activeStepId);
     if (activeStepId) {
         callbacks.setCurrentPipelineStep?.(activeStepId);
     }
@@ -160,6 +164,23 @@ export async function dispatchAI(
         (provider === 'claude' ? settings.claudeUrl : settings.codexUrl) ||
         CLI_BRIDGE_DEFAULT_URLS[provider];
 
+    const isStructuredExtraction =
+        logLower.startsWith('archivist') || logLower.includes('canon gate');
+    const isSurgicalEditor = !isWritingAgent && logLower.includes('surgical');
+    const isSurgicalOrExtraction =
+        isStructuredExtraction ||
+        isSurgicalEditor ||
+        logLower.includes('continuity auditor') ||
+        isJson;
+    const resolvedTemperature =
+        explicitTemperature !== undefined
+            ? explicitTemperature
+            : isStructuredExtraction
+              ? 0.15
+              : isSurgicalEditor
+                ? 0.25
+                : undefined;
+
     const requestParameters = buildDispatchRequestParameters({
         targetProvider,
         currentModelToUse,
@@ -168,12 +189,16 @@ export async function dispatchAI(
         isJson,
         agentMaxTokens,
         koboldSamplerSettings,
+        isWritingAgent,
+        isCreativeArchitecture,
+        isSurgicalOrExtraction,
         apiTimeoutSec,
         timeoutMs,
         thinkingConfig,
         cliBridgeUrl,
         koboldUrl: settings.koboldUrl,
-        basaltUrl: settings.basaltUrl
+        basaltUrl: settings.basaltUrl,
+        ...(resolvedTemperature !== undefined ? { temperature: resolvedTemperature } : {})
     });
 
     const logEntry = buildPendingPromptLogEntry({
@@ -187,11 +212,10 @@ export async function dispatchAI(
         activeRole,
         modelRoleOrSize,
         targetProvider,
-        stepInfo,
         activeStepId,
         initialEstimatedPromptTokens
     });
-    callbacks.setPromptLog?.((prev) => [logEntry, ...prev].slice(0, PROMPT_LOG_CAP));
+    callbacks.setPromptLog?.((prev) => capLog([logEntry, ...prev], PROMPT_LOG_CAP));
 
     const maxRetries = RETRY_LIMITS.apiMaxRetries;
     let attempt = 0;
@@ -220,6 +244,7 @@ export async function dispatchAI(
         thinking: { ...thinkingConfig },
         max_tokens: agentMaxTokens,
         isWritingAgent,
+        isCreativeArchitecture,
         isAudioDrama: isAudioDramaMode,
         writing_mode: isAudioDramaMode ? 'audio_drama' : activeStoryForCall?.writing_mode,
         logName,
@@ -231,8 +256,12 @@ export async function dispatchAI(
             : {}),
         ...(markedSplitIndex !== null ? { cacheSplitIndex: markedSplitIndex } : {}),
         ...(cacheSharedPoints.length > 0 ? { cacheSharedPoints } : {}),
+        ...(resolvedTemperature !== undefined ? { temperature: resolvedTemperature } : {}),
+        ...(Array.isArray(explicitMessages) && explicitMessages.length > 0
+            ? { messages: explicitMessages }
+            : {}),
         onSuccess: (metadata: LlmSuccessMetadata) => {
-            noteModelUsageFrom(metadata);
+            noteModelUsageFrom(metadata, { provider: targetProvider, model: currentModelToUse });
             patchPromptLogOnSuccess({
                 metadata,
                 startTime,
@@ -298,7 +327,6 @@ export async function dispatchAI(
             );
 
             const {
-                isPermanentError,
                 isClientTimeout,
                 isThinkingOrLengthCeiling,
                 isTransient,
@@ -351,34 +379,37 @@ export async function dispatchAI(
                     errMsg.includes('Too Many Requests');
                 const baseMultiplier = isRateLimit ? 7500 : 2500;
                 const delayMs = Math.pow(2, attempt) * baseMultiplier + Math.random() * 1500;
-                const delaySecs = (delayMs / 1000).toFixed(1);
+                const delaySecs = Math.round(delayMs / 1000);
                 console.warn(
                     `[AI Call - "${logName}"] Transient API Issue (${errMsg}). Retrying in ${delaySecs}s... (Attempt ${attempt}/${maxRetries})`
                 );
                 callbacks.showToast?.(
-                    `API issue (${logName}). Retrying in ${delaySecs}s... (${attempt}/${maxRetries})`,
+                    `${isRateLimit ? 'The service is busy' : 'The model did not answer'}. Trying again in ${delaySecs} s`,
                     'warning'
                 );
                 callbacks.logPipelineDelay?.(
                     logName,
                     delayMs,
-                    `API retry backoff (Attempt ${attempt}/${maxRetries})`
+                    `try ${attempt} of ${maxRetries} failed`
                 );
                 await sleepFn(delayMs);
             } else {
                 const durationSec = ((performance.now() - startTime) / 1000).toFixed(2);
                 const durationMs = Math.round(performance.now() - startTime);
                 const resolvedTimeoutMs = options.timeout || 0;
+                const tries = attempt === 1 ? '' : ` in ${attempt} tries`;
+                const problem = problemInWords(error);
                 const finalMsg = isClientTimeout
                     ? resolvedTimeoutMs > 0
-                        ? `API Request timed out after ${Math.round(resolvedTimeoutMs / 1000)}s without response (${logName}, ${attempt} attempt(s)). If this recurs, raise the API Timeout in Settings.`
-                        : `Request aborted (${logName}): ${errMsg}`
-                    : isPermanentError
-                      ? `API Configuration / Account Error (${logName}): ${errMsg}`
-                      : `FAILED after ${attempt} attempt(s): ${errMsg}`;
+                        ? `The model did not answer within ${formatElapsed(resolvedTimeoutMs)}${tries}. A longer “${MODEL_TIMEOUT_LABEL}” in Settings may help.`
+                        : `The call was cut off: ${problem}`
+                    : `No answer${tries}: ${problem}`;
                 console.error(`[AI Call - "${logName}"] Final Failure: ${finalMsg}`);
-                if (isPermanentError) {
-                    callbacks.showToast?.(errMsg, 'error');
+                if (isAuthError || isCreditsError || isNotFoundError) {
+                    // Also when the caller goes on without this answer. A step that ends here says what it
+                    // did not do in the same place: one notice waits for each screen.
+                    const what = `${problem[0].toUpperCase()}${problem.slice(1)}`;
+                    callbacks.showToast?.(what, 'warning', { goTo: 'settings' });
                 }
                 patchPromptLogFinalFailure({
                     finalMsg,

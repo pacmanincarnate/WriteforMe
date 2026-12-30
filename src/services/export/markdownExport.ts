@@ -4,7 +4,15 @@
  * saves it as a PDF), and the relationship web as a Mermaid diagram.
  */
 
-import { actForSequence, formOf, parseActNumber, relationshipMermaid, type RelationshipGraphStory } from '@/domain/story';
+import {
+    actForSequence,
+    actHeading,
+    chapterHeading,
+    formOf,
+    parseActNumber,
+    relationshipMermaid,
+    type RelationshipGraphStory
+} from '@/domain/story';
 import { escapeXml, parseMarkdown } from '@/utils';
 import { buildStoryExportFilename, buildStoryExportStem, type ExportNameStoryLike } from './exportFilename';
 
@@ -43,10 +51,6 @@ function proseText(entry: unknown): string {
     return '';
 }
 
-export function manuscriptFileStem(story: ManuscriptStory): string {
-    return buildStoryExportStem(story, { format: 'md', increment: false });
-}
-
 /** The written scenes in reading order, grouped by sequence. A sequence with nothing written is left out. */
 export function manuscriptChapters(story: ManuscriptStory): ManuscriptChapter[] {
     const chapters: ManuscriptChapter[] = [];
@@ -77,7 +81,7 @@ export function manuscriptChapters(story: ManuscriptStory): ManuscriptChapter[] 
         const number = Number(sequence?.number) || seqIdx + 1;
         const act = parseActNumber(sequence?.parent_act, actForSequence(number, formOf(story)));
         const actRecord = acts.find((entry, index) => parseActNumber(entry?.number, index + 1) === act);
-        chapters.push({ act, actTitle: str(actRecord?.title), title: str(sequence?.title) || `Sequence ${number}`, scenes });
+        chapters.push({ act, actTitle: str(actRecord?.title), title: chapterHeading(number, sequence?.title), scenes });
     });
     const loose = Object.keys(prose)
         .filter((key) => !used.has(key))
@@ -87,7 +91,7 @@ export function manuscriptChapters(story: ManuscriptStory): ManuscriptChapter[] 
     return chapters;
 }
 
-/** The manuscript as one Markdown document: title, acts, sequences, and scenes parted by a rule. */
+/** The manuscript as one Markdown document: title, acts, chapters (one per sequence), and scenes parted by a rule. */
 export function buildStoryMarkdown(story: ManuscriptStory): ManuscriptBuildResult {
     const chapters = manuscriptChapters(story);
     const lines: string[] = [`# ${str(story.title) || 'Untitled'}`];
@@ -97,7 +101,7 @@ export function buildStoryMarkdown(story: ManuscriptStory): ManuscriptBuildResul
     for (const chapter of chapters) {
         if (manyActs && chapter.act !== act) {
             act = chapter.act;
-            lines.push('', `## Act ${act}${chapter.actTitle ? `: ${chapter.actTitle}` : ''}`);
+            lines.push('', `## ${actHeading(act, chapter.actTitle)}`);
         }
         if (chapter.title) lines.push('', `${manyActs ? '###' : '##'} ${chapter.title}`);
         lines.push('', chapter.scenes.join('\n\n* * *\n\n'));
@@ -128,7 +132,7 @@ export function buildStoryPrintHtml(
             let head = '';
             if (manyActs && chapter.act !== act) {
                 act = chapter.act;
-                head += `<h2 class="act">Act ${act}${chapter.actTitle ? `: ${escapeXml(chapter.actTitle)}` : ''}</h2>`;
+                head += `<h2 class="act">${escapeXml(actHeading(act, chapter.actTitle))}</h2>`;
             }
             if (chapter.title) head += `<h3>${escapeXml(chapter.title)}</h3>`;
             const scenes = chapter.scenes.map((scene) => `<div class="scene">${parseMarkdown(scene)}</div>`).join('<p class="break">* * *</p>');

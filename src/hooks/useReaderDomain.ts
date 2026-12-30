@@ -3,17 +3,14 @@
  * Phase 7 composer: the e-book reader slice.
  *
  * Owns `useReaderController` (reader settings, progress storage, chapter
- * model, navigation, HUD, touch gestures, fullscreen) and the `scenesByAct`
- * O(1) act-to-scenes lookup memo. Selection, view and toast surface are
- * re-read from the UI store; audio-coupled refs arrive as params from the
+ * model, navigation, HUD, touch gestures, fullscreen). Selection, view and
+ * toast surface are re-read from the UI store; audio-coupled refs arrive as params from the
  * shell domain.
  */
 
-import { useMemo } from 'react';
 import type { MutableRefObject } from 'react';
-import { actForSequence, formOf, parseActNumber } from '@/domain/story';
 import { useUiStore } from '@/stores';
-import type { SceneBlueprint, Story } from '@/types';
+import type { Story } from '@/types';
 import { useReaderController } from './useReaderController';
 
 export interface UseReaderDomainParams {
@@ -37,7 +34,7 @@ export function useReaderDomain(params: UseReaderDomainParams) {
     const setIsSidebarOpen = useUiStore(s => s.setIsSidebarOpen);
     const showToast = useUiStore(s => s.showToast);
 
-    const reader = useReaderController({
+    return useReaderController({
         activeStoryId: params.activeStoryId,
         story: params.story,
         selectedSequence,
@@ -55,30 +52,6 @@ export function useReaderDomain(params: UseReaderDomainParams) {
         isFollowingAudioRef: params.isFollowingAudioRef,
         setReturnToAudioNonce: params.setReturnToAudioNonce
     });
-
-    // Precompute O(1) act-to-scenes lookup map to eliminate combinatorial DOM bloat
-    const scenesByAct = useMemo(() => {
-        const map: Record<number, SceneBlueprint[]> = {};
-        const acts = params.story?.acts || [];
-        const sequences = params.story?.sequences || [];
-        acts.forEach((a, aIdx) => {
-            const actNum = parseActNumber(a.number, aIdx + 1);
-            const list: SceneBlueprint[] = [];
-            sequences.forEach((seq, sIdx) => {
-                if (parseActNumber(seq.parent_act, actForSequence(sIdx + 1, formOf(params.story))) === actNum) {
-                    const seqScenes = params.story?.scenes?.[`${sIdx}`] || [];
-                    seqScenes.forEach(sc => list.push(sc));
-                }
-            });
-            map[actNum] = list;
-        });
-        return map;
-    }, [params.story?.acts, params.story?.sequences, params.story?.scenes]);
-
-    return {
-        ...reader,
-        scenesByAct
-    };
 }
 
 export type UseReaderDomainResult = ReturnType<typeof useReaderDomain>;

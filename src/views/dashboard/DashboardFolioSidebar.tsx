@@ -15,7 +15,6 @@ import {
     Image,
     Loader2,
     RefreshCw,
-    Scale,
     StoryResetDropdown,
     StylizedBlankCover,
     Trash2,
@@ -23,18 +22,24 @@ import {
     type StylizedBlankCoverProps
 } from '@/components';
 import type { StoryResetStageKey } from '@/domain/lifecycle';
-import { findNextUnwrittenScene, getCoverStyleIndex } from '@/domain/story';
+import {
+    describeWrittenScenes,
+    findNextUnwrittenScene,
+    getCoverStyleIndex,
+    type NovelProgressEstimate
+} from '@/domain/story';
+import { VIEW_LABELS } from '@/config';
 import { useUiStore } from '@/stores';
 import { storyStore } from '@/services/storage';
 import { ExportMenu } from './ExportMenu';
 import { GeneratedWorldModal } from './GeneratedWorldModal';
+import { StoryHistoryButton } from './StoryHistoryDialog';
 import type { DashboardAudioSummary, DashboardStory } from './dashboardTypes';
 
 export interface DashboardFolioSidebarProps {
     story: DashboardStory;
     setStory: (updaterOrValue: DashboardStory | ((prev: DashboardStory) => DashboardStory)) => void;
     theme: string;
-    isInspectorMode: boolean;
     loadedImages: {
         cover?: string | null;
         [key: string]: unknown;
@@ -52,15 +57,9 @@ export interface DashboardFolioSidebarProps {
     };
     enterReaderMode: () => void;
     loading: boolean;
-    isRunningEditorialHarness: boolean;
     setView: (viewId: string) => void;
     setEditorialScopeSceneId: (sceneId: string) => void;
-    runAutonomousEditorialHarness: (opts: {
-        mode: string;
-        scopeSceneId: string;
-        useLLM?: boolean;
-    }) => void | Promise<void>;
-    handleExportEpub: () => void | Promise<void>;
+    handleExportEpub: (appendix?: boolean) => void | Promise<void>;
     handleDownloadStoryAudio: () => void | Promise<void>;
     handleExportAudioDramaTxt: () => void | Promise<void>;
     handleExportMarkdown: () => void;
@@ -73,8 +72,7 @@ export interface DashboardFolioSidebarProps {
     handleToggleAudioAutopilot: () => void;
     handleResetStoryStage: (stage: StoryResetStageKey) => void;
     showToast: (msg: string, type?: string) => void;
-    progressPercent: number;
-    draftedScenesCount: number;
+    progress: NovelProgressEstimate;
     allScenesCount: number;
     totalWords: number;
     readingTimeDisplay: string;
@@ -84,7 +82,6 @@ export function DashboardFolioSidebar({
     story,
     setStory,
     theme,
-    isInspectorMode,
     loadedImages,
     loadingCover,
     coverUploadInputRef,
@@ -96,10 +93,8 @@ export function DashboardFolioSidebar({
     readingProgress,
     enterReaderMode,
     loading,
-    isRunningEditorialHarness,
     setView,
     setEditorialScopeSceneId,
-    runAutonomousEditorialHarness,
     handleExportEpub,
     handleDownloadStoryAudio,
     handleExportAudioDramaTxt,
@@ -113,8 +108,7 @@ export function DashboardFolioSidebar({
     handleToggleAudioAutopilot,
     handleResetStoryStage,
     showToast,
-    progressPercent,
-    draftedScenesCount,
+    progress,
     allScenesCount,
     totalWords,
     readingTimeDisplay
@@ -192,7 +186,6 @@ export function DashboardFolioSidebar({
                                     ...story,
                                     coverStyle: nextStyle
                                 } as unknown as Parameters<typeof storyStore.saveStory>[1]);
-                                showToast('Cover typography updated', 'info');
                             }}
                         />
                     )}
@@ -246,42 +239,46 @@ export function DashboardFolioSidebar({
                 className={`${allScenesCount > 0 ? '-order-2' : ''} xl:order-none bg-surface p-5 rounded-2xl border border-edge shadow-sm space-y-4`}
             >
                 <div className="text-sm text-ink-600">
-                    <strong className="text-ink-900">{progressPercent}%</strong> written ·{' '}
-                    {draftedScenesCount} of {allScenesCount} scenes
+                    <strong className="text-ink-900">{progress.writtenPct}%</strong> written ·{' '}
+                    {describeWrittenScenes(progress)}
                 </div>
 
                 <div className="w-full bg-mist-100 h-2 rounded-full overflow-hidden">
                     <div
                         className="h-full bg-gold rounded-full transition-all duration-500"
-                        style={{ width: `${progressPercent}%` }}
+                        style={{ width: `${progress.writtenPct}%` }}
                     />
                 </div>
 
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem] text-ink-600">
-                    <span>
-                        <strong className="text-ink-900">{totalWords.toLocaleString()}</strong>{' '}
-                        words
-                    </span>
-                    <span>
-                        <strong className="text-ink-900">{readingTimeDisplay}</strong> to read
-                    </span>
+                    {totalWords > 0 && (
+                        <>
+                            <span>
+                                <strong className="text-ink-900">{totalWords.toLocaleString()}</strong> words
+                            </span>
+                            <span>
+                                <strong className="text-ink-900">{readingTimeDisplay}</strong> to read
+                            </span>
+                        </>
+                    )}
                     <span>
                         <strong className="text-ink-900">{story.cast?.length || 0}</strong> cast
                     </span>
                 </div>
 
-                {/* Enter Reading Mode Button */}
-                <button
-                    onClick={() => enterReaderMode()}
-                    className="w-full min-h-[2.75rem] py-2.5 px-4 rounded-xl bg-btn hover:bg-btn-hover text-btn-ink font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
-                >
-                    <BookOpen size={14} className="text-btn-accent" />
-                    <span>
-                        {readingProgress.sequenceIndex !== undefined
-                            ? 'Resume reading'
-                            : 'Start reading'}
-                    </span>
-                </button>
+                {totalWords > 0 && (
+                    <button
+                        onClick={() => enterReaderMode()}
+                        className="w-full min-h-[2.75rem] py-2.5 px-4 rounded-xl bg-btn hover:bg-btn-hover text-btn-ink font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                    >
+                        <BookOpen size={14} className="text-btn-accent" />
+                        <span>
+                            {readingProgress.sequenceIndex !== undefined
+                                ? 'Resume reading'
+                                : 'Start reading'}
+                        </span>
+                    </button>
+                )}
 
                 {story.generated_world?.draft && (
                     <>
@@ -325,71 +322,33 @@ export function DashboardFolioSidebar({
                     </div>
                 )}
 
-                {/* 1-Click Autonomous Editorial Harness Action */}
-                <div className="pt-2 border-t border-edge-soft space-y-2">
+                {progress.writtenPct === 100 && (
                     <button
+                        type="button"
                         onClick={() => {
                             setEditorialScopeSceneId('ALL');
                             setView('editorial');
-                            if (draftedScenesCount > 0 && !isRunningEditorialHarness) {
-                                runAutonomousEditorialHarness({
-                                    mode: 'full_pipeline',
-                                    scopeSceneId: 'ALL'
-                                });
-                            }
                         }}
-                        disabled={isRunningEditorialHarness}
-                        className="w-full py-2.5 px-3 rounded-xl bg-gold-tint hover:bg-gold/20 border border-gold-edge text-gold-ink font-bold text-xs shadow-2xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                        title="Run Developmental Novel Review & Automated Manuscript Polish"
+                        className="w-full min-h-[2.75rem] py-2.5 px-4 rounded-xl bg-surface hover:bg-lift border border-edge-strong text-ink-800 font-bold text-xs shadow-2xs flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                     >
-                        {isRunningEditorialHarness ? (
-                            <>
-                                <Loader2 size={14} className="animate-spin text-gold-ink" />
-                                <span>Running Novel Review…</span>
-                            </>
-                        ) : (
-                            <>
-                                <Scale size={14} className="text-gold-ink" />
-                                <span>
-                                    {isInspectorMode
-                                        ? 'Review & Revise Novel (CI/CD)'
-                                        : 'Review & Polish Manuscript'}
-                                </span>
-                            </>
-                        )}
+                        {VIEW_LABELS.editorial}
                     </button>
-                    {story.editorial_harness?.summary && (
-                        <div
-                            onClick={() => setView('editorial')}
-                            className="p-2.5 rounded-xl bg-inset border border-edge-soft flex items-center justify-between text-[0.6875rem] font-mono text-ink-600 cursor-pointer hover:border-gold transition-colors"
-                        >
-                            <span>
-                                {isInspectorMode ? 'D_total:' : 'Divergence:'}{' '}
-                                <strong className="text-ink-900">
-                                    {story.editorial_harness.summary.meanDivergence}
-                                </strong>
-                            </span>
-                            <span>
-                                {isInspectorMode ? 'Tickets:' : 'Notes:'}{' '}
-                                <strong className="text-gold-ink">
-                                    {story.editorial_harness.summary.verifiedTicketsCount}
-                                </strong>
-                            </span>
-                            <span>
-                                {isInspectorMode ? 'Patched:' : 'Refined:'}{' '}
-                                <strong className="text-sage-800">
-                                    {story.editorial_harness.summary.committedTransactions}
-                                </strong>
-                            </span>
-                        </div>
-                    )}
-                </div>
+                )}
 
                 {/* Manuscript & Audio Export Actions */}
                 <div className="pt-2 border-t border-edge-soft space-y-2.5">
                     <ExportMenu
                         items={[
-                            { id: 'epub', label: 'EPUB', onSelect: handleExportEpub },
+                            { id: 'epub', label: 'EPUB', onSelect: () => handleExportEpub() },
+                            ...(story.cast?.length || story.memory?.canon_entries.length
+                                ? [
+                                      {
+                                          id: 'epub-appendix',
+                                          label: 'EPUB with cast and lore',
+                                          onSelect: () => handleExportEpub(true)
+                                      }
+                                  ]
+                                : []),
                             { id: 'pdf', label: 'PDF', onSelect: handleExportPdf },
                             { id: 'markdown', label: 'Markdown', onSelect: handleExportMarkdown },
                             {
@@ -420,8 +379,8 @@ export function DashboardFolioSidebar({
                     />
                 </div>
 
-                {/* Stage-Level Story Reset Dropdown */}
-                <div className="pt-2 border-t border-edge-soft flex justify-start">
+                {/* Going back: a stage, on the far left, or the whole story */}
+                <div className="pt-2 border-t border-edge-soft flex flex-wrap items-center justify-between gap-2">
                     <StoryResetDropdown
                         story={story}
                         onResetStage={handleResetStoryStage}
@@ -430,6 +389,12 @@ export function DashboardFolioSidebar({
                         align="left"
                         fullWidth={false}
                         dropUp={true}
+                    />
+                    <StoryHistoryButton
+                        story={story}
+                        setStory={setStory}
+                        showToast={showToast}
+                        loading={loading}
                     />
                 </div>
             </div>

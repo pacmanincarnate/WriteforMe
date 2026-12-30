@@ -5,15 +5,14 @@
  * surgical inner loops, and exhausted-attempts intervention handling.
  */
 
-import { RETRY_LIMITS } from '@/config';
 import {
     parseIssuesFromReview,
     type StructuralRepairCallAIFn,
     type ValidationContext
 } from '@/domain/validation';
-import { throwIfModelStopped } from '@/services/llm';
+import { sleepUnlessStopped, throwIfModelStopped } from '@/services/llm';
 import { asArray, asRecord, type PipelineRuntimeContext } from './context';
-import { clearFeedbackForTier, runPostAcceptLore } from './escalationAcceptance';
+import { clearFeedbackForTier } from './escalationAcceptance';
 import { extractNewCharacterBriefs, spawnNewCharacters } from './escalationCharacterSpawn';
 import { handleEscalationExhausted } from './escalationIntervention';
 import { runReviewerAttempt } from './escalationReviewGate';
@@ -65,7 +64,6 @@ async function runEscalation<TParsed = Record<string, unknown>>(
         parserFn = (raw: string) => ({ raw, genOutput: raw }) as unknown as TParsed,
         modelSize = 'dev',
         spawningContext = '',
-        parentTierFailFn = null,
         activeActNum = 1,
         activeChapNum = 0,
         activeSceneNum = 1,
@@ -111,8 +109,8 @@ async function runEscalation<TParsed = Record<string, unknown>>(
         }
         if (lastCritique) console.log('Previous Critique:', lastCritique);
 
-        ctx.setLoadingStep(`Running ${tierName}${chunkPrefix}${rsiSuffix} (Attempt ${attempt}/3)...`);
-        if (attempt === 3) ctx.showToast(`Final attempt for ${tierName}...`, 'info');
+        // The first try keeps what the caller said it is doing.
+        if (attempt > 1) ctx.setLoadingStep(`Trying again (${attempt} of 3)`);
 
         const currentStory = ctx.getStory();
         const userPrompt = buildAttemptUserPrompt({
@@ -184,8 +182,6 @@ async function runEscalation<TParsed = Record<string, unknown>>(
             validationContext,
             repairCallAI,
             effectiveParser,
-            reviewerPromptFn,
-            reviewerSystemPrompt,
             escalationHistory
         });
         genOutput = gateRes.genOutput;
@@ -256,7 +252,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
             }
             attempt++;
             console.groupEnd();
-            await new Promise((r) => setTimeout(r, 2000));
+            await sleepUnlessStopped(2000);
             continue;
         }
 
@@ -292,21 +288,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
             console.log(
                 `[Pipeline - ${tierName}${chunkPrefix}] Review bypassed via settings - accepting output directly on attempt ${attempt}`
             );
-            ctx.logPipelineValidation(
-                `${tierName} Review Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-                true,
-                'Review bypassed via user settings. Generator output accepted directly.',
-                null,
-                {
-                    attempt,
-                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                    tierName,
-                    type: 'review_gate',
-                    actionTaken: 'Review bypassed; advancing to next pipeline step'
-                }
-            );
             clearFeedbackForTier(ctx, tierName);
-            await runPostAcceptLore(ctx, genOutput, activeActNum, activeSceneNum, tierName);
             console.groupEnd();
             return { genOutput, parsedData, spawnedBriefs };
         }
@@ -474,21 +456,7 @@ async function runEscalation<TParsed = Record<string, unknown>>(
         spawnedBriefs,
         parserFn,
         isAutopilot,
-        retry: () =>
-            runAgentWithEscalation<TParsed>(ctx, {
-                tierName,
-                generatorPromptFn,
-                systemPrompt,
-                reviewerSystemPrompt,
-                reviewerPromptFn,
-                surgicalContextFn,
-                parserFn,
-                modelSize,
-                spawningContext,
-                parentTierFailFn,
-                activeActNum,
-                activeSceneNum,
-                isAutopilot
-            })
+        // Written anew, not from the draft that has just failed.
+        retry: () => runAgentWithEscalation(ctx, { ...params, initialGenOutput: '' })
     });
 }

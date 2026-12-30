@@ -52,9 +52,9 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
             },
             {
                 title: 'Second Pinch',
-                purpose: 'Shatter the lead’s proactive plan and strip away their remaining safety net.',
-                craftMove: 'Bring the opposition’s counter-move and the lead’s blind spot together so all seems lost.',
-                watchOut: 'Keep the collapse logical and earned from prior moves.'
+                purpose: 'Test the lead’s proactive plan to its breaking point so old shortcuts stop working.',
+                craftMove: 'Bring adaptive counter-pressure and the lead’s blind spot together in the story’s native stakes.',
+                watchOut: 'Keep the setback logical, proportionate to the genre, and earned from prior moves.'
             },
             {
                 title: 'Second Plot Turn',
@@ -153,13 +153,13 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
             },
             {
                 title: 'All Is Lost',
-                purpose: 'Deliver the sharpest loss—a defeat, betrayal, or symbolic death of the old plan.',
-                craftMove: 'Tie the loss directly to the lead’s flawed approach so it stings personally.',
-                watchOut: 'Avoid cheap shock; make the cost feel permanent.'
+                purpose: 'Deliver the sharpest setback in the story’s native currency—a stalled plan, relational rift, or genuine loss where the old approach stops working.',
+                craftMove: 'Tie the setback directly to the lead’s flawed approach so it lands personally and honestly.',
+                watchOut: 'Avoid cheap shock or imported grimdark misery; match the weight cleanly to the genre.'
             },
             {
                 title: 'Dark Night',
-                purpose: 'Let the lead sit in the quiet wreckage until the truth of the B-story breaks through.',
+                purpose: 'Let the lead sit in quiet honesty with the setback until the truth of the B-story breaks through.',
                 craftMove: 'Use understated, concrete stillness rather than melodramatic self-pity.',
                 watchOut: 'Keep the realization grounded and imperfect—honesty, not an instant cure.'
             },
@@ -238,12 +238,12 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
     },
     fichtean: {
         formRhythm:
-            'High-velocity, crisis-driven storytelling that opens mid-problem with zero preamble and climbs through interlocking crises where each fix triggers a worse fallout.',
+            'High-velocity, crisis-driven storytelling that grounds a taut, pressurized equilibrium in Sequence 1 and climbs through interlocking crises where each fix triggers a worse fallout.',
         actGuides: [
             {
                 actNumber: 1,
-                title: 'Crises',
-                focus: 'Launch straight into active trouble and escalate through four causal crises while weaving character history under pressure.'
+                title: 'Baseline & Crises',
+                focus: 'Ground the fragile baseline and key relationships in Sequence 1, then ignite and escalate through four causal crises while weaving character history under pressure.'
             },
             {
                 actNumber: 2,
@@ -258,10 +258,16 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES_PART2: Record<string, FormSequenceGuid
         ],
         sequenceGuides: [
             {
+                title: 'Before the Fall',
+                purpose: 'Establish the lived-in world, key relationships, and immediate local friction just before everything breaks.',
+                craftMove: 'Show who people are and what they stand to lose through an active everyday pursuit with a hairline crack.',
+                watchOut: 'Keep the opening lean and kinetic so it feels like a taut wire rather than static exposition.'
+            },
+            {
                 title: 'Opening Crisis',
-                purpose: 'Drop straight into an urgent problem already underway, revealing character through action.',
-                craftMove: 'Orient the reader via immediate tactile choices and stakes rather than setup.',
-                watchOut: 'Never pause for status-quo exposition; weave who people are into how they handle the fire.'
+                purpose: 'Ignite the urgent problem out of Sequence 1’s baseline, forcing immediate action.',
+                craftMove: 'Orient the reader via immediate tactile choices and stakes as the equilibrium snaps.',
+                watchOut: 'Keep the disruption tightly chained to the relationships and pressures seeded in Before the Fall.'
             },
             {
                 title: 'Second Crisis',

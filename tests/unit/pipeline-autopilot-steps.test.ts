@@ -12,6 +12,7 @@ vi.mock('@/pipeline/arcAndActs', () => ({
     generateSequences: vi.fn()
 }));
 vi.mock('@/pipeline/sceneBlueprints', () => ({ generateScenes: vi.fn() }));
+vi.mock('@/pipeline/restorePoint', () => ({ markRestorePoint: vi.fn(async () => {}) }));
 vi.mock('@/pipeline/prosePipeline', () => ({ writeSceneProse: vi.fn() }));
 vi.mock('@/pipeline/editorialHarness', () => ({ runAutonomousEditorialHarness: vi.fn() }));
 vi.mock('@/services/storage', async (importOriginal) => {
@@ -25,9 +26,10 @@ import { generateActsAndSequences, generateSequences, generateStoryArc } from '@
 import { generateScenes } from '@/pipeline/sceneBlueprints';
 import { writeSceneProse } from '@/pipeline/prosePipeline';
 import { runAutonomousEditorialHarness } from '@/pipeline/editorialHarness';
+import { useSettingsStore, useUiStore } from '@/stores';
 
 const EIGHT_SEQUENCES = Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: `Seq ${i + 1}` }));
-const THREE_SCENES = [{ number: '1.1' }, { number: '1.2' }, { number: '1.3' }];
+const THREE_SCENES = [1, 2, 3].map((n) => ({ number: `1.${n}`, title: `Scene ${n}`, scene_events: 'It happens.' }));
 
 /** A story with the bible, arc and all eight sequences in place. */
 function structuredStory(extra: PipelineStory = {}): PipelineStory {
@@ -59,6 +61,7 @@ function makeCtx(initial: PipelineStory, overrides: Partial<PipelineRuntimeConte
     const running = { current: true };
     const prefetch = { current: new Map<string, Promise<PipelineStory | null>>() };
     const toasts: string[] = [];
+    const toastOptions: unknown[] = [];
     const views: string[] = [];
     const setContinuousAutopilot = vi.fn();
     const ctx = {
@@ -77,12 +80,12 @@ function makeCtx(initial: PipelineStory, overrides: Partial<PipelineRuntimeConte
         setView: (v: string) => { views.push(v); },
         setSelectedSequence: vi.fn(),
         setSelectedScene: vi.fn(),
-        showToast: (message: string) => { toasts.push(message); },
+        showToast: (message: string, _type?: string, options?: unknown) => { toasts.push(message); toastOptions.push(options); },
         logPipelineError: vi.fn(),
         logPipelineDelay: vi.fn(),
         ...overrides
     } as unknown as PipelineRuntimeContext;
-    return { ctx, running, prefetch, toasts, views, setContinuousAutopilot, setStoryDirect: (s: PipelineStory) => { story = s; } };
+    return { ctx, running, prefetch, toasts, toastOptions, views, setContinuousAutopilot, setStoryDirect: (s: PipelineStory) => { story = s; } };
 }
 
 /** Runs one step, letting its cooldown timers elapse. */
@@ -93,6 +96,7 @@ async function step(ctx: PipelineRuntimeContext): Promise<boolean> {
 }
 
 beforeEach(() => {
+    useSettingsStore.setState({ apiProvider: 'gemini', apiKey: 'test-key' });
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -108,7 +112,7 @@ describe('runContinuousAutopilotStep: what comes next', () => {
     it('stops and asks for a concept when there is none', async () => {
         const h = makeCtx({ id: 's1' });
         expect(await step(h.ctx)).toBe(false);
-        expect(h.toasts).toEqual(['Please enter a story concept first!']);
+        expect(h.toasts).toEqual(['Write an idea for the story first']);
         expect(h.setContinuousAutopilot).toHaveBeenCalledWith(false);
         expect(h.running.current).toBe(false);
         expect(initStory).not.toHaveBeenCalled();
@@ -127,7 +131,6 @@ describe('runContinuousAutopilotStep: what comes next', () => {
         vi.mocked(generateStoryArc).mockResolvedValue(structuredStory({ sequences: [] }));
         expect(await step(h.ctx)).toBe(true);
         expect(generateStoryArc).toHaveBeenCalledTimes(1);
-        expect(h.views).toEqual(['dashboard']);
         expect(generateActsAndSequences).not.toHaveBeenCalled();
     });
 
@@ -135,22 +138,21 @@ describe('runContinuousAutopilotStep: what comes next', () => {
         const h = makeCtx(structuredStory({ core_thematic_argument: undefined }));
         vi.mocked(generateStoryArc).mockResolvedValue({ id: 's1' });
         expect(await step(h.ctx)).toBe(false);
-        expect(h.toasts[0]).toContain('Story Arc could not be generated');
+        expect(h.toasts).toEqual(['Autopilot stopped while planning the story arc: no arc came back']);
         expect(h.running.current).toBe(false);
     });
 
     it('3. then acts and sequences when there are no acts yet', async () => {
         const h = makeCtx(structuredStory({ acts: [], sequences: [] }));
-        vi.mocked(generateActsAndSequences).mockResolvedValue(structuredStory());
+        vi.mocked(generateActsAndSequences).mockImplementation(async () => h.ctx.setStory(structuredStory()));
         expect(await step(h.ctx)).toBe(true);
         expect(generateActsAndSequences).toHaveBeenCalledTimes(1);
         expect(generateSequences).not.toHaveBeenCalled();
-        expect(h.views).toEqual(['structure']);
     });
 
     it('3b. or only the sequences when three acts already exist', async () => {
         const h = makeCtx(structuredStory({ sequences: [] }));
-        vi.mocked(generateSequences).mockResolvedValue(structuredStory());
+        vi.mocked(generateSequences).mockImplementation(async () => h.ctx.setStory(structuredStory()));
         expect(await step(h.ctx)).toBe(true);
         expect(generateSequences).toHaveBeenCalledTimes(1);
         expect(generateActsAndSequences).not.toHaveBeenCalled();
@@ -161,7 +163,6 @@ describe('runContinuousAutopilotStep: what comes next', () => {
         vi.mocked(generateScenes).mockResolvedValue(undefined as never);
         await step(h.ctx);
         expect((h.ctx.getStory().sequences as unknown[]).length).toBe(8);
-        expect(h.toasts[0]).toBe('Restored full sequence framework (padded from 5 to 8).');
     });
 
     it('4. weaves scenes for the first sequence that has none', async () => {
@@ -173,23 +174,46 @@ describe('runContinuousAutopilotStep: what comes next', () => {
         expect(generateScenes).toHaveBeenCalledTimes(1);
         expect(vi.mocked(generateScenes).mock.calls[0][1]).toBe(1);
         expect(writeSceneProse).not.toHaveBeenCalled();
-        expect(h.views).toEqual(['sequence_dashboard']);
     });
 
-    it('re-weaves a sequence that is under its scene floor and has no prose yet', async () => {
-        const h = makeCtx(structuredStory({ scenes: { '0': [{ number: '1.1' }] } }));
-        vi.mocked(generateScenes).mockResolvedValue(undefined as never);
+    it('keeps the scenes the author made and adds the missing ones around them', async () => {
+        const mine = { id: '1.1', number: '1.1', title: 'The Lamp Goes Out', scene_events: 'Ana lights it by hand.', user_edited: true };
+        const h = makeCtx(structuredStory({ length_control: undefined, scenes: { '0': [mine] } }));
+        const added = (after: string, title: string) =>
+            `<scene after="${after}"><title>${title}</title><pov_character>Ana</pov_character><scene_events>Something new.</scene_events></scene>`;
+        const callAI = vi.fn(async () => `<scenes>${added('start', 'Before')}${['One', 'Two', 'Three', 'Four', 'Five'].map((t) => added('1.1', t)).join('')}</scenes>`);
+        Object.assign(h.ctx, { callAI });
+        useUiStore.setState({ selectedSequence: 0, selectedScene: 0 });
+
         expect(await step(h.ctx)).toBe(true);
-        expect(vi.mocked(generateScenes).mock.calls[0][1]).toBe(0);
-        expect(h.toasts[0]).toContain('Re-weaving Sequence 1');
+        const scenes = (h.ctx.getStory().scenes as Record<string, Array<Record<string, unknown>>>)['0'];
+        expect(scenes.slice(0, 3).map((s) => s.title)).toEqual(['Before', 'The Lamp Goes Out', 'One']);
+        expect(scenes[1]).toMatchObject({ scene_events: 'Ana lights it by hand.', number: '1.2' });
+        expect(generateScenes).not.toHaveBeenCalled();
+        // The scene that was open is still the one that is open.
+        expect(useUiStore.getState().selectedScene).toBe(1);
+
+        // Planned to length now, so the next step writes instead of planning again.
+        vi.mocked(writeSceneProse).mockResolvedValue(h.ctx.getStory() as never);
+        await step(h.ctx);
+        expect(callAI).toHaveBeenCalledTimes(1);
+        expect(writeSceneProse).toHaveBeenCalledTimes(1);
     });
 
-    it('does not re-weave an under-floor sequence once it has prose', async () => {
-        const h = makeCtx(structuredStory({ scenes: { '0': [{ number: '1.1' }] }, prose: { '0-0': { final: 'Kept.' } } }));
-        vi.mocked(generateScenes).mockResolvedValue(undefined as never);
-        await step(h.ctx);
-        // Sequence 1 is left alone; the next thing to weave is sequence 2.
-        expect(vi.mocked(generateScenes).mock.calls[0][1]).toBe(1);
+    it('does not put back scenes the author deleted from a planned sequence', async () => {
+        const h = makeCtx(structuredStory({ scenes: { '0': THREE_SCENES.slice(0, 1) } }));
+        vi.mocked(writeSceneProse).mockResolvedValue(h.ctx.getStory() as never);
+        expect(await step(h.ctx)).toBe(true);
+        expect(writeSceneProse).toHaveBeenCalledTimes(1);
+    });
+
+    it('plans a scene that has only a title before writing it, and stops if no plan comes back', async () => {
+        const h = makeCtx(structuredStory({ scenes: { '0': [{ number: '1.1', title: 'The Door' }] } }));
+        Object.assign(h.ctx, { callAI: vi.fn(async () => 'nothing useful') });
+        expect(await step(h.ctx)).toBe(false);
+        expect(h.toasts).toEqual(['Autopilot stopped while planning Sequence 1: a scene came back without a plan']);
+        expect((h.ctx.getStory().scenes as Record<string, unknown[]>)['0']).toHaveLength(1);
+        expect(writeSceneProse).not.toHaveBeenCalled();
     });
 
     it('5. drafts the first scene that has no prose', async () => {
@@ -198,7 +222,6 @@ describe('runContinuousAutopilotStep: what comes next', () => {
         expect(await step(h.ctx)).toBe(true);
         expect(writeSceneProse).toHaveBeenCalledTimes(1);
         expect(vi.mocked(writeSceneProse).mock.calls[0].slice(1, 3)).toEqual([0, 1]);
-        expect(h.views).toEqual(['writer']);
         expect(generateScenes).not.toHaveBeenCalled();
     });
 
@@ -242,42 +265,58 @@ describe('runContinuousAutopilotStep: what comes next', () => {
         expect(generateScenes).not.toHaveBeenCalled();
     });
 
-    it('6. runs the editorial harness once everything is drafted', async () => {
-        const h = makeCtx(finishedStory());
+    it('keeps a scene the author adds while the prefetched ones are on their way', async () => {
+        const prose = { '0-0': { final: 'x' }, '0-1': { final: 'x' }, '0-2': { final: 'x' } };
+        const h = makeCtx(structuredStory({ scenes: { '0': THREE_SCENES }, prose }));
+        h.prefetch.current.set('scenes:1', (async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            h.ctx.setStory((prev) => ({ ...prev, scenes: { ...(prev.scenes as object), '1': [{ number: '2.1', title: 'Mine' }] } }));
+            return { scenes: { '1': [{ number: '2.1', title: 'Planned' }] } };
+        })());
         expect(await step(h.ctx)).toBe(true);
+        expect((h.ctx.getStory().scenes as Record<string, unknown[]>)['1']).toMatchObject([
+            { number: '2.1', title: 'Planned' },
+            { number: '2.2', title: 'Mine' }
+        ]);
+    });
+
+    it('6. checks the whole story once everything is drafted, then says it is finished', async () => {
+        const h = makeCtx(finishedStory({ title: 'The Last Lamp' }));
+        vi.mocked(runAutonomousEditorialHarness).mockImplementation(async () => {
+            h.ctx.setStory((prev) => ({ ...prev, editorial_harness: { autopilotCompleted: true } }));
+            return null;
+        });
+        h.prefetch.current.set('scenes:9', Promise.resolve(null));
+        expect(await step(h.ctx)).toBe(false);
         expect(runAutonomousEditorialHarness).toHaveBeenCalledTimes(1);
         expect(vi.mocked(runAutonomousEditorialHarness).mock.calls[0][1]).toMatchObject({
             mode: 'full_pipeline',
             scopeSceneId: 'ALL',
             isAutopilot: true
         });
-    });
-
-    it('7. finishes: switches itself off and says so', async () => {
-        const h = makeCtx(finishedStory({ editorial_harness: { autopilotCompleted: true } }));
-        h.prefetch.current.set('scenes:9', Promise.resolve(null));
-        expect(await step(h.ctx)).toBe(false);
+        expect(h.toasts).toEqual(['“The Last Lamp” is finished: 24 scenes, 24 words']);
+        expect(h.toastOptions).toMatchObject([{ goTo: 'reader', isRunEnd: true }]);
         expect(h.setContinuousAutopilot).toHaveBeenCalledWith(false);
         expect(h.running.current).toBe(false);
         expect(h.prefetch.current.size).toBe(0);
-        expect(h.toasts[0]).toContain('Continuous Autopilot Complete');
-        expect(runAutonomousEditorialHarness).not.toHaveBeenCalled();
     });
 
-    it('skips the editorial harness when it is turned off', async () => {
-        const h = makeCtx(finishedStory(), { getEnableEditorialHarnessAutopilot: () => false });
-        expect(await step(h.ctx)).toBe(false);
+    it('does not check a story twice, or at all when the check is turned off', async () => {
+        const checked = makeCtx(finishedStory({ editorial_harness: { autopilotCompleted: true } }));
+        expect(await step(checked.ctx)).toBe(false);
+        const off = makeCtx(finishedStory(), { getEnableEditorialHarnessAutopilot: () => false });
+        expect(await step(off.ctx)).toBe(false);
         expect(runAutonomousEditorialHarness).not.toHaveBeenCalled();
-        expect(h.toasts[0]).toContain('Continuous Autopilot Complete');
+        expect(off.toasts).toEqual(['Your story is finished: 24 scenes, 24 words']);
     });
 });
 
 describe('runContinuousAutopilotStep: failures and stops', () => {
     it('pauses with the scene named when drafting throws', async () => {
         const h = makeCtx(structuredStory({ scenes: { '0': THREE_SCENES } }));
-        vi.mocked(writeSceneProse).mockRejectedValue(new Error('rate limited'));
+        vi.mocked(writeSceneProse).mockRejectedValue(new Error('OpenRouter API failed: 429 - rate limited'));
         expect(await step(h.ctx)).toBe(false);
-        expect(h.toasts[0]).toBe('Autopilot paused at Sequence 1, Scene 1: rate limited');
+        expect(h.toasts[0]).toBe('Autopilot stopped at Sequence 1, Scene 1: OpenRouter is getting too many requests, so try again in a minute');
         expect(h.running.current).toBe(false);
     });
 
@@ -285,15 +324,15 @@ describe('runContinuousAutopilotStep: failures and stops', () => {
         const h = makeCtx(structuredStory({ scenes: { '0': THREE_SCENES } }));
         vi.mocked(writeSceneProse).mockResolvedValue(null as never);
         expect(await step(h.ctx)).toBe(false);
-        expect(h.toasts[0]).toContain('invalid story state after Sequence 1, Scene 1');
+        expect(h.toasts).toEqual(['Autopilot stopped at Sequence 1, Scene 1: the scene came back empty']);
     });
 
     it('pauses and logs when scene weaving throws', async () => {
         const h = makeCtx(structuredStory());
         vi.mocked(generateScenes).mockRejectedValue(new Error('bad outline'));
         expect(await step(h.ctx)).toBe(false);
-        expect(h.toasts[0]).toBe('Autopilot scene planning failed for Sequence 1: bad outline');
-        expect(h.ctx.logPipelineError).toHaveBeenCalledWith('Autopilot Scene Planner (Sequence 1)', 'bad outline', expect.anything());
+        expect(h.toasts).toEqual(['Autopilot stopped while planning Sequence 1: bad outline']);
+        expect(h.ctx.logPipelineError).toHaveBeenCalledWith('Scene Agent (Sequence 1)', 'bad outline');
     });
 
     it('does nothing more once the user has stopped it', async () => {
@@ -304,19 +343,55 @@ describe('runContinuousAutopilotStep: failures and stops', () => {
         expect(generateScenes).not.toHaveBeenCalled();
     });
 
-    it('leaves the user on a protected view', async () => {
-        const h = makeCtx(structuredStory({ scenes: { '0': THREE_SCENES } }), { isAutopilotProtectedView: () => true });
-        vi.mocked(writeSceneProse).mockResolvedValue(h.ctx.getStory() as never);
-        await step(h.ctx);
-        expect(h.views).toEqual([]);
-        expect(h.ctx.setSelectedScene).not.toHaveBeenCalled();
+    it('stops when the story bible cannot be built, instead of asking again', async () => {
+        const h = makeCtx({ id: 's1', concept: 'A door in the sea.' });
+        vi.mocked(initStory).mockRejectedValue(new Error('Gemini Authorization Failed (401). {"raw":"json"}'));
+        expect(await step(h.ctx)).toBe(false);
+        expect(h.running.current).toBe(false);
+        expect(h.toasts).toEqual(['Autopilot stopped: Gemini refused the key']);
+        expect(h.toastOptions).toMatchObject([{ goTo: 'settings', isRunEnd: true }]);
+
+        vi.mocked(initStory).mockResolvedValue(undefined);
+        h.running.current = true;
+        expect(await step(h.ctx)).toBe(false);
     });
 
-    it('a harness error does not stop the run', async () => {
+    it('stops before the first call when the model service has no key', async () => {
+        useSettingsStore.setState({ apiKey: '' });
+        const h = makeCtx({ id: 's1', concept: 'A door in the sea.' });
+        expect(await step(h.ctx)).toBe(false);
+        expect(initStory).not.toHaveBeenCalled();
+        expect(h.toasts).toEqual(['Autopilot needs a key for Gemini']);
+        expect(h.toastOptions).toMatchObject([{ goTo: 'settings', isRunEnd: true }]);
+    });
+
+    it('never changes the page or the open scene', async () => {
+        vi.mocked(initStory).mockResolvedValue(structuredStory());
+        vi.mocked(generateStoryArc).mockResolvedValue(structuredStory());
+        for (const story of [
+            { id: 's1', concept: 'A door in the sea.' },
+            structuredStory({ core_thematic_argument: undefined }),
+            structuredStory({ sequences: [] }),
+            structuredStory(),
+            structuredStory({ scenes: { '0': THREE_SCENES } }),
+            finishedStory()
+        ]) {
+            const h = makeCtx(story);
+            vi.mocked(generateSequences).mockImplementation(async () => h.ctx.setStory(structuredStory()));
+            vi.mocked(writeSceneProse).mockResolvedValue(story as never);
+            await step(h.ctx);
+            expect(h.views).toEqual([]);
+            expect(h.ctx.setSelectedSequence).not.toHaveBeenCalled();
+            expect(h.ctx.setSelectedScene).not.toHaveBeenCalled();
+        }
+    });
+
+    it('a check that fails ends the run and says so', async () => {
         const h = makeCtx(finishedStory());
         vi.mocked(runAutonomousEditorialHarness).mockRejectedValue(new Error('harness crashed'));
-        expect(await step(h.ctx)).toBe(true);
-        expect(h.running.current).toBe(true);
+        expect(await step(h.ctx)).toBe(false);
+        expect(h.toasts).toEqual(['Your story is finished: 24 scenes, 24 words. Polishing did not finish']);
+        expect(h.running.current).toBe(false);
     });
 });
 
@@ -339,7 +414,7 @@ describe('handleAutopilot: starting and stopping', () => {
     it('asks for a concept when there is none', async () => {
         const h = makeCtx({ id: 's1' });
         await handleAutopilot(h.ctx);
-        expect(h.toasts).toEqual(['Please enter a story concept first!']);
+        expect(h.toasts).toEqual(['Write an idea for the story first']);
     });
 
     it('starts straight away when there is no confirm dialog', async () => {
@@ -353,13 +428,25 @@ describe('handleAutopilot: starting and stopping', () => {
 
     it('waits for the user to confirm when a dialog is available', async () => {
         const requestConfirm = vi.fn();
-        const h = makeCtx(structuredStory(), { requestConfirm } as never);
+        const h = makeCtx(structuredStory({ scenes: { '0': THREE_SCENES } }), { requestConfirm } as never);
         h.running.current = false;
         await handleAutopilot(h.ctx);
         expect(h.setContinuousAutopilot).not.toHaveBeenCalled();
-        expect(requestConfirm.mock.calls[0][0].title).toBe('Activate Autonomous Autopilot?');
+        expect(requestConfirm.mock.calls[0][0].title).toBe('Start Autopilot?');
+        expect(requestConfirm.mock.calls[0][0].message).toContain('The scenes you planned are kept.');
         await requestConfirm.mock.calls[0][0].onConfirm();
         expect(h.setContinuousAutopilot).toHaveBeenCalledWith(true);
+    });
+
+    it('says the story is finished instead of asking when nothing is left to do', async () => {
+        const requestConfirm = vi.fn();
+        const h = makeCtx(
+            finishedStory({ editorial_harness: { autopilotCompleted: true } }),
+            { requestConfirm } as never
+        );
+        await handleAutopilot(h.ctx);
+        expect(requestConfirm).not.toHaveBeenCalled();
+        expect(h.toasts[0]).toContain('is finished');
     });
 
     it('from Setup, creates the story first and does not start if that fails', async () => {
@@ -373,5 +460,20 @@ describe('handleAutopilot: starting and stopping', () => {
         vi.mocked(createStoryEntityFromSetup).mockResolvedValue({ id: 's2' } as never);
         await handleAutopilot(h.ctx);
         expect(h.setContinuousAutopilot).toHaveBeenCalledWith(true);
+    });
+
+    it('asks for a key instead of starting when the service has none', async () => {
+        useSettingsStore.setState({ apiKey: '' });
+        useUiStore.setState({ view: 'dashboard', settingsTab: 'appearance' });
+        const requestConfirm = vi.fn();
+        const h = makeCtx(structuredStory(), { requestConfirm } as never);
+        await handleAutopilot(h.ctx);
+        expect(requestConfirm.mock.calls[0][0]).toMatchObject({
+            title: 'Autopilot needs a key for Gemini',
+            confirmLabel: 'Open Settings'
+        });
+        requestConfirm.mock.calls[0][0].onConfirm();
+        expect(useUiStore.getState()).toMatchObject({ view: 'settings', settingsTab: 'models' });
+        expect(h.setContinuousAutopilot).not.toHaveBeenCalled();
     });
 });

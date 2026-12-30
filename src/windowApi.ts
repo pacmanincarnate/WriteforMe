@@ -22,8 +22,7 @@ import {
 import {
     commitEpistemicSceneDeltas,
     compileActiveState,
-    ensureEpistemicGraph,
-    formatContinuityLedgerForPrompt
+    ensureEpistemicGraph
 } from '@/domain/continuity';
 import {
     applySurgicalEditsDetailed
@@ -114,7 +113,6 @@ const publicApi = {
     extractDocumentText,
     extractReviewStatus,
     extractTag,
-    formatContinuityLedgerForPrompt,
     formatReaderProse,
     getDeterministicVoiceSeed,
     getVoiceDescriptionForCharacter,

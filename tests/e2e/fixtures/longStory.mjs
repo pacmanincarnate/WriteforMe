@@ -58,6 +58,45 @@ const CAST = [
     }
 }));
 
+/** Every kind of entry a plan can hold, with names that do not fit on a line. */
+const SHARED_PLAN = {
+    setups_and_payoffs: [
+        {
+            kind: 'plant',
+            target_id: 'secret_long_1',
+            detail: 'The key hangs on the wrong hook, and Seraphina straightens it without a word.',
+            benign_cover: `Hubert is known to put things back where ${UNBREAKABLE} left them.`
+        },
+        { kind: 'payoff', target_id: 'T1', detail: 'The hook is empty.', expectation_vs_reality: UNBREAKABLE }
+    ],
+    relationship_shifts: [
+        { from: CAST[0].name, to: CAST[1].name, target_dynamic: 'Polite, and no longer friends.', catalyst: 'The laugh at the wrong moment.' }
+    ]
+};
+const THREADS = [
+    { id: 'T1', name: 'The letter in the drawer that nobody in this house has ever admitted to opening' },
+    { id: 'T2', name: UNBREAKABLE }
+];
+const ACT_PLAN = {
+    ...SHARED_PLAN,
+    opposition_and_counterpressure: 'The rest of the house goes on as if nothing had been found.',
+    world_building_developments: 'The clocks go back, and the crescent is dark before anyone is home.',
+    knots: [{ threads_involved: 'T1, T2', collision: 'Asking about one means asking about the other.', irreversible_cost: 'The Friday table.' }],
+    act_end_handoff: {
+        point_of_no_return: 'She puts the letter where he will find it.',
+        thread_positions: [{ thread_id: 'T1', state: 'Known to two of them.' }, { thread_id: 'T2', state: UNBREAKABLE }]
+    }
+};
+const SEQUENCE_PLAN = {
+    ...SHARED_PLAN,
+    canonical_locations: ['The back sitting room of the house on Featherstonehaugh Crescent', UNBREAKABLE],
+    opposition_move: 'Hubert asks the neighbours to supper, so that nothing can be said.',
+    thread_storylines: [
+        { thread_id: 'T1', storyline_advancement: 'The drawer is locked again.', weaving_interaction: 'It costs her the one ally she had in the house.' },
+        { thread_id: 'T9', storyline_advancement: 'Nobody has asked about it since.', weaving_interaction: '' }
+    ]
+};
+
 const ACTS = [
     'Act 1: The Couch, the Glass, and the Walnut Table',
     'Act 2: Everybody Knew, the Sober Sunday, and the October Friday',
@@ -70,7 +109,8 @@ const ACTS = [
     description:
         'The household rearranges itself around a thing nobody will name, and each small courtesy becomes a way of not asking the question that would end the arrangement.',
     act_mandate:
-        'Close every door that the previous act left open, and open exactly one that cannot be closed again.'
+        'Close every door that the previous act left open, and open exactly one that cannot be closed again.',
+    ...ACT_PLAN
 }));
 
 const SEQUENCE_TITLES = [
@@ -83,6 +123,79 @@ const SEQUENCE_TITLES = [
     'The Glass Comes Back',
     'What Was in the Drawer All Along, and Who Put It There'
 ];
+
+/** A pass of Polish with one of each outcome, and everything it stores beside them. */
+function buildPolish() {
+    const edit = (id, sceneId, status, summary, more = {}) => ({
+        transactionId: id,
+        sceneId,
+        startAnchor: `${sceneId}:p${id.length}`,
+        status,
+        verbatimOriginal: PROSE_PARAGRAPH,
+        tickets: [{ dossierId: `d_${id}`, category: 'FORBIDDEN_SLOP_PHRASE', summary }],
+        ...more
+    });
+    const PASS = {
+        verdict: 'VETOED_FALSE_POSITIVE',
+        isArgued: true,
+        prosecutorArgument: 'The reader has met this gesture four times since the party and no longer sees it.',
+        defenseArgument: `The repetition is the point: ${CAST[0].name} does it whenever she lies.`,
+        judicialRationale: 'The gesture is a tell the later scenes depend on, so it stays exactly as it is.'
+    };
+    return {
+        lastRunAt: '2026-12-24T15:12:00.000Z',
+        customConstitutionOverrides: [
+            { rule_type: 'ALLOW_PHRASE', pattern: 'the drawer that nobody in this house has ever admitted to opening' },
+            { rule_type: 'EXEMPT_SCENE', pattern: 'sc_0_1' }
+        ],
+        editPlan: {
+            waves: [
+                {
+                    transactions: [
+                        edit('a', 'sc_0_0', 'COMMITTED', `Does not sound like ${CAST[0].name}`, {
+                            beforeSpan: PROSE_PARAGRAPH,
+                            afterSpan: PROSE_PARAGRAPH.replace(/\. /, `, and ${UNBREAKABLE} said nothing. `)
+                        }),
+                        edit('ab', 'sc_0_0', 'PENDING', 'Stock wording: “a silence that said more than words ever could”'),
+                        edit('abc', 'sc_0_1', 'PENDING', 'Repeated word: “drawer”'),
+                        edit('abcd', 'sc_0_1', 'ROLLED_BACK', `Same body reaction again: ${UNBREAKABLE}`, {
+                            gateResults: [{ gate: 'Gate 2', passed: false }]
+                        })
+                    ]
+                }
+            ]
+        },
+        tribunalResult: {
+            tribunalCases: [
+                { ...PASS, dossierId: 'd_a', verdict: 'APPROVED_FOR_COMPILATION' },
+                {
+                    ...PASS,
+                    dossierId: 'd_left',
+                    ticket: { sceneId: 'sc_0_0', summary: 'The place drops out of view', verbatimOriginal: PROSE_PARAGRAPH }
+                }
+            ]
+        },
+        fullTelemetry: {
+            sceneTelemetryMap: {
+                sc_0_0: { sentenceLengthCV: 0.1, filterWordDensityPer1k: 9, lexicalEchoes: [1, 2], whiteRoomSpans: [1], hardSlopViolations: [1] }
+            }
+        },
+        layer0Map: {
+            sc_0_0: {
+                takeawaySummary: `${CAST[0].name} knows who opened the drawer, and would rather the whole house suspected her than say so.`,
+                memoryTraces: [
+                    { id: 't1', label: 'The email that at least two people have read', evaporated: true, wordsSinceLastReinforcement: 14250 }
+                ]
+            }
+        },
+        voiceDna: {
+            syntacticCadence: { meanWords: 14.2 },
+            perceptualProfile: { dialogueRatio: 0.31 },
+            signatureLexicon: [{ lemma: 'drawer', count: 9 }, UNBREAKABLE, 'walnut'],
+            exemplars: [{ verbatimText: PROSE_PARAGRAPH }]
+        }
+    };
+}
 
 /** A sequence brief the way the arc builder writes it: five labelled paragraphs in one list. */
 const SEQUENCE_BRIEF = [
@@ -105,7 +218,8 @@ const SEQUENCES = SEQUENCE_TITLES.map((title, idx) => ({
         'Can Seraphina get through one more ordinary Friday at the walnut table without asking who moved it, and when the silence finally breaks, will she take the answer she is given?',
     four_corner_movement:
         'Challenger friction: Hubert moves first, making the question undeniable. Honest Mirror: the glass on the draining board reflects the habit back at her, unnamed.',
-    description: SEQUENCE_BRIEF
+    description: SEQUENCE_BRIEF,
+    ...SEQUENCE_PLAN
 }));
 
 const SCENE_TITLES = [
@@ -291,6 +405,7 @@ export function buildLongStory() {
         },
         cast: CAST,
         acts: ACTS,
+        threads: THREADS,
         sequences: SEQUENCES,
         scenes: buildScenes(),
         beats: {
@@ -306,6 +421,7 @@ export function buildLongStory() {
             ]
         },
         prose: buildProse(),
+        editorial_harness: buildPolish(),
         lore: LORE,
         relationships: buildRelationships(),
         secret_vault: [
@@ -350,21 +466,48 @@ export function buildShelfStories() {
     }));
 }
 
+const loggedAt = (minutesAgo) => {
+    const at = new Date(Date.now() - minutesAgo * 60_000);
+    return { timestamp: at.toLocaleTimeString(), isoTimestamp: at.toISOString() };
+};
+const LONG_CALL = {
+    ...loggedAt(3),
+    id: 'overflow_audit_log_1',
+    function: 'Writing Agent (Scene 3.2, second revision after continuity review)',
+    stepId: 18,
+    status: 'success',
+    provider: 'openrouter',
+    modelUsed: 'provider/some-extremely-long-model-identifier-with-a-date-suffix-20261129-preview',
+    parameters: { maxTokens: 32768, endpoint: `https://example.invalid/${'a-very-long-path-segment/'.repeat(6)}` },
+    durationMs: 1_083_120,
+    promptTokens: 114_210,
+    responseTokens: 14_380,
+    costUsd: 1.0761,
+    prompt: `https://example.invalid/${'a-very-long-path-segment/'.repeat(12)}`,
+    response: PROSE_PARAGRAPH
+};
+/** One of each kind of row: a call, a retried one, a failed one, a failed check and a pause. */
 export const LONG_LOG_ENTRIES = [
+    LONG_CALL,
+    { ...LONG_CALL, id: 'overflow_audit_log_2', attempts: 3, modelUsed: 'short', response: UNBREAKABLE.repeat(6) },
     {
-        id: 'overflow_audit_log_1',
-        timestamp: Date.now(),
-        name: 'Writing Agent (Scene 3.2, second revision after continuity review)',
-        model: 'provider/some-extremely-long-model-identifier-with-a-date-suffix-20261129-preview',
-        prompt: 'Write Scene 3.2',
-        response: PROSE_PARAGRAPH
+        ...LONG_CALL,
+        ...loggedAt(60 * 24 * 9),
+        id: 'overflow_audit_log_3',
+        function: UNBREAKABLE,
+        status: 'error',
+        response: '',
+        error: `No answer from ${UNBREAKABLE.repeat(3)}`,
+        actionTaken: 'Check the service in Settings, your credits with it, and your connection.'
     },
     {
-        id: 'overflow_audit_log_2',
-        timestamp: Date.now() - 1000,
-        name: 'Continuity Reviewer',
-        model: 'short',
-        prompt: `https://example.invalid/${'a-very-long-path-segment/'.repeat(12)}`,
-        response: UNBREAKABLE.repeat(6)
-    }
+        ...loggedAt(60 * 24 * 9),
+        id: 'overflow_audit_log_4',
+        function: 'Scene Agent Reviewer (Attempt 2/3)',
+        stepId: 11,
+        isValidation: true,
+        status: 'validation_failed',
+        errors: [PROSE_PARAGRAPH, UNBREAKABLE.repeat(3)]
+    },
+    { ...loggedAt(60 * 24 * 9), id: 'overflow_audit_log_5', isDelay: true, status: 'delay', durationSec: 12, validationSummary: PROSE_PARAGRAPH }
 ];

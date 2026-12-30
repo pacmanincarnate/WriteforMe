@@ -1,10 +1,11 @@
 /**
  * @module components/common/Switch
  * The on/off switch used by settings rows. `name` is what it turns on; screen readers hear
- * "Toggle <name>".
+ * "Toggle <name>". It can be hit over a height of 44 px.
  */
 
 import React from 'react';
+import { useSettingHelp } from './SettingRow';
 
 export interface SwitchProps {
     checked: boolean;
@@ -19,9 +20,10 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, name, disable
         role="switch"
         aria-checked={checked}
         aria-label={`Toggle ${name}`}
+        aria-describedby={useSettingHelp()}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+        className={`relative before:absolute before:inset-x-0 before:-inset-y-2.5 inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
             checked ? 'bg-btn' : 'bg-mist-300'
         }`}
     >

@@ -2,11 +2,13 @@
  * @module hooks/useStoryImages
  * Cover, character portrait, scene illustration, and beat illustration state management:
  * composes useImageApiClient (settings + callImageAPI), useCoverAndPortraitImages, and
- * useSceneAndBeatImages; owns IndexedDB hydration (`ImageStore`) and the load effects.
+ * useSceneImages; owns IndexedDB hydration (`ImageStore`) and the load effects.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImageStore } from '@/services/storage';
+import { scenePictureKey, withPicturesOnScenes } from '@/domain/story';
+import { problemInWords } from '@/utils';
 import type {
     LoadedImagesMap,
     UseStoryImagesParams,
@@ -14,7 +16,7 @@ import type {
 } from './useStoryImagesTypes';
 import { useImageApiClient, useImageApiSettings } from './useImageApiClient';
 import { useCoverAndPortraitImages } from './useCoverAndPortraitImages';
-import { useSceneAndBeatImages } from './useSceneAndBeatImages';
+import { useSceneImages } from './useSceneImages';
 
 export type {
     LoadedImagesMap,
@@ -25,6 +27,7 @@ export type {
 /** Manages story cover, portrait, scene, and beat artwork generation, storage, and settings. */
 export function useStoryImages({
     story,
+    setStory,
     selectedSequence,
     selectedScene,
     apiKey = '',
@@ -33,7 +36,6 @@ export function useStoryImages({
     callAI,
     showToast,
     requestConfirm,
-    notifyAlert,
     imageStoreInstance
 }: UseStoryImagesParams): UseStoryImagesResult {
     const imageStore = useMemo(
@@ -43,19 +45,6 @@ export function useStoryImages({
     if (typeof window !== 'undefined') {
         (window as unknown as { imageStore?: ImageStore }).imageStore = imageStore;
     }
-
-    const raiseAlert = useCallback(
-        (msg: string): void => {
-            if (typeof notifyAlert === 'function') {
-                notifyAlert(msg);
-            } else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-                window.alert(msg);
-            } else {
-                showToast(msg, 'error');
-            }
-        },
-        [notifyAlert, showToast]
-    );
 
     // Provider/model/ComfyUI settings and their persistence live in useImageApiSettings.
     const imageSettings = useImageApiSettings();
@@ -75,8 +64,7 @@ export function useStoryImages({
     portraitStoryId.current = storyId;
     const [loadingCover, setLoadingCover] = useState(false);
     const [loadingImages, setLoadingImages] = useState<Record<string, boolean>>({});
-    const [newStyleName, setNewStyleName] = useState('');
-    const [newStyleDesc, setNewStyleDesc] = useState('');
+    const [imageStyleDraft, setImageStyleDraft] = useState<UseStoryImagesResult['imageStyleDraft']>(null);
 
     // Load Cover Image from IndexedDB
     useEffect(() => {
@@ -153,9 +141,8 @@ export function useStoryImages({
                 });
             })
             .catch((err: unknown) => {
-                const msg = err instanceof Error ? err.message : String(err);
                 if (!cancelled) {
-                    showToastRef.current(`Failed to load character portraits: ${msg}`, 'error');
+                    showToastRef.current(`The portraits could not be loaded: ${problemInWords(err)}`, 'error');
                 }
             });
         return () => {
@@ -163,7 +150,24 @@ export function useStoryImages({
         };
     }, [storyId, portraitCastIds, portraitReload, imageStore]);
 
+    // Older stories keep a picture by the place of its scene: hand it to the scene, once.
+    const isByPlace = Boolean(storyId && story?.prose && !story.has_scene_pictures);
+    const setStoryRef = useRef(setStory);
+    setStoryRef.current = setStory;
+    useEffect(() => {
+        if (!storyId || !isByPlace || !setStoryRef.current) return;
+        const prefix = `scene_${storyId}_`;
+        imageStore
+            .getImagesByPrefix(prefix)
+            .then((found) => {
+                const keys = found.map(({ id }) => id.slice(prefix.length));
+                setStoryRef.current?.((prev) => (prev.id === storyId ? withPicturesOnScenes(prev, keys) : prev));
+            })
+            .catch((err: unknown) => console.warn('The pictures were not handed to their scenes:', err));
+    }, [storyId, isByPlace, imageStore]);
+
     // Load Beat Images and Scene Illustration for active scene
+    const activePicture = scenePictureKey(story, selectedSequence ?? 0, selectedScene ?? 0);
     const beatsMap = (story?.beats || {}) as Record<string, unknown[] | undefined>;
     const activeBeatsKey = `${selectedSequence !== null && selectedSequence !== undefined ? selectedSequence : 0}-${selectedScene !== null && selectedScene !== undefined ? selectedScene : 0}`;
     const activeBeatsLength = Array.isArray(beatsMap[activeBeatsKey])
@@ -188,9 +192,9 @@ export function useStoryImages({
                     .then((dataUrl) => ({ type: 'beat', idx: bi, dataUrl }));
             });
 
-            const sceneImgPromise = imageStore
-                .getImage(`scene_${storyId}_${sId}`)
-                .then((dataUrl) => ({ type: 'scene' as const, sId, dataUrl }));
+            const sceneImgPromise = (
+                activePicture ? imageStore.getImage(`scene_${storyId}_${activePicture}`) : Promise.resolve(null)
+            ).then((dataUrl) => ({ type: 'scene' as const, sId, dataUrl }));
             promises.push(sceneImgPromise);
 
             Promise.all(promises)
@@ -209,11 +213,6 @@ export function useStoryImages({
                             cover: prev.cover,
                             portraits: prev.portraits
                         };
-                        Object.keys(prev).forEach((k) => {
-                            if (k.startsWith('scene_') && k !== `scene_${sId}`) {
-                                cleared[k] = prev[k];
-                            }
-                        });
                         Object.keys(newLoaded).forEach((key) => {
                             cleared[key] = newLoaded[key];
                         });
@@ -222,7 +221,7 @@ export function useStoryImages({
                 })
                 .catch((err) => console.error('Error loading scene/beat images:', err));
         }
-    }, [storyId, selectedSequence, selectedScene, activeBeatsLength, imageStore]);
+    }, [storyId, selectedSequence, selectedScene, activeBeatsLength, activePicture, imageStore]);
 
     const { callImageAPI } = useImageApiClient({
         imageStore,
@@ -249,7 +248,6 @@ export function useStoryImages({
         imageStore,
         customImageStyles,
         loadingCover,
-        raiseAlert,
         showToast,
         requestConfirm,
         setLoadedImages,
@@ -260,18 +258,15 @@ export function useStoryImages({
         portraitStoryId
     });
 
-    const { generateBeatImage, deleteBeatImage, generateSceneImage, deleteSceneImage } =
-        useSceneAndBeatImages({
+    const { deleteBeatImage, generateSceneImage, deleteSceneImage } = useSceneImages({
             story,
-            selectedSequence,
-            selectedScene,
+            setStory,
             storyId,
             callAI,
             callImageAPI,
             imageStore,
             customImageStyles,
-            raiseAlert,
-            showToast,
+                showToast,
             requestConfirm,
             setLoadedImages,
             setLoadingImages
@@ -287,10 +282,8 @@ export function useStoryImages({
         setPortraitReload,
         loadingCover,
         loadingImages,
-        newStyleName,
-        setNewStyleName,
-        newStyleDesc,
-        setNewStyleDesc,
+        imageStyleDraft,
+        setImageStyleDraft,
         callImageAPI,
         generateCoverImage,
         updateCharacterPortrait,
@@ -299,7 +292,6 @@ export function useStoryImages({
         removeCharacterPortrait,
         deleteCoverImage,
         handleCoverUpload,
-        generateBeatImage,
         deleteBeatImage,
         generateSceneImage,
         deleteSceneImage

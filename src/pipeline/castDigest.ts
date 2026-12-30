@@ -73,7 +73,7 @@ export async function condenseDueCastEvents(
         if (!member) continue;
         const covered = undigestedEvents(member.details);
         try {
-            ctx.setLoadingStep?.(`Condensing ${name}'s story so far...`);
+            ctx.setLoadingStep?.(`Summing up ${name}'s story so far`);
             const text = await writeRecord(ctx, member, covered, isAutopilot);
             if (text) written.set(name, { text, covered });
         } catch (err) {

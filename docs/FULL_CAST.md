@@ -32,7 +32,7 @@ stale, because the text given to the voices is now different.
    not in the cast is dropped, and that line stays with the narrator.
 
 The tagger runs at the end of writing a scene, after every editing pass. For a scene written
-before the story was switched, the Writer's scene menu has **Direct Voices**, which tags that
+before the story was switched, Audio on the scene's page has **Direct the voices**, which tags that
 one scene. Without a stored sheet the rules alone are used, so an untagged scene still gets
 cast voices for the lines the prose attributes.
 
@@ -65,7 +65,7 @@ entry; the rest of the scene keeps its casting.
 
 ## Not done yet
 
-- No screen for correcting a wrong speaker. Direct Voices asks again.
+- No screen for correcting a wrong speaker. Direct the voices asks again.
 - Speakers outside the cast (a passing guard) are read by the narrator.
 - Single-quoted dialogue is not recognised.
 - Audio Autopilot does not tag untagged scenes; it voices them from the rules.
@@ -74,6 +74,6 @@ entry; the rest of the scene keeps its casting.
 ## Where the code is
 
 - `src/domain/audio/performanceSheet.ts`: splitter, rules, answer reader, script renderer.
-- `src/pipeline/performanceSheetPipeline.ts`: the tagger call and the Direct Voices action.
+- `src/pipeline/performanceSheetPipeline.ts`: the tagger call and the Direct the voices action.
 - `src/pipeline/prosePipeline.ts`: Phase 4D, where a new scene is tagged.
 - `tests/unit/performance-sheet.test.ts`

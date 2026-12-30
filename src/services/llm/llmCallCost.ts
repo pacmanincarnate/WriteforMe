@@ -92,25 +92,37 @@ function nanoGptPrice(model: string): ResolvedPrice | null {
     };
 }
 
+/** What a service charges for a model, or null when it is local or the app does not know. */
+export function priceOfModel(
+    provider: string,
+    model: string,
+    promptTokens?: number | null,
+    now: number = Date.now()
+): ResolvedPrice | null {
+    if (isLocalProvider(provider)) return null;
+    if (provider === 'openrouter') return openRouterPrice(model);
+    if (provider === 'nanogpt') return nanoGptPrice(model);
+    return listPriceFor(provider, model, promptTokens, now);
+}
+
 /** What a finished call cost, or null when it was free, local or cannot be priced. */
 export function estimateCallCost(call: PricedCall, now: number = Date.now()): CallCost | null {
     if (isLocalProvider(call.provider)) return null;
     const reported = rate(call.reportedCost);
     if (reported !== null) return reported > 0 ? { usd: reported, exact: true } : null;
 
-    const price =
-        call.provider === 'openrouter'
-            ? openRouterPrice(call.model)
-            : call.provider === 'nanogpt'
-              ? nanoGptPrice(call.model)
-              : listPriceFor(call.provider, call.model, call.promptTokens, now);
+    const price = priceOfModel(call.provider, call.model, call.promptTokens, now);
     if (!price) return null;
     const usd = costOfCall(price, call);
     return usd === null ? null : { usd, exact: false };
 }
 
-/** The two fields a log entry keeps for its cost. */
+/**
+ * The two fields a log entry keeps for its cost. A call the provider says was free is 0; null
+ * means that nobody knows.
+ */
 export function costLogFields(call: PricedCall): { costUsd: number | null; costExact: boolean } {
+    if (rate(call.reportedCost) === 0) return { costUsd: 0, costExact: true };
     const cost = estimateCallCost(call);
     return { costUsd: cost ? cost.usd : null, costExact: cost ? cost.exact : false };
 }
@@ -127,17 +139,22 @@ export function withLogCost<
         status?: string;
         costUsd?: unknown;
         reasoningTokensUsed?: number | null;
+        calls?: number;
     }
 >(entry: T): T {
     if (entry.costUsd !== undefined || entry.status !== 'success') return entry;
     if (!entry.provider || !entry.modelUsed) return entry;
-    return {
-        ...entry,
-        ...costLogFields({
-            ...entry,
-            provider: entry.provider,
-            model: entry.modelUsed,
-            thinkingTokens: entry.thinkingTokens ?? entry.reasoningTokensUsed
-        })
-    };
+    // Several calls added up are priced as that many average ones: a long prompt costs more.
+    const calls = entry.calls || 1;
+    const each = (tokens: number | null | undefined) => (tokens ? tokens / calls : tokens);
+    const { costUsd, costExact } = costLogFields({
+        provider: entry.provider,
+        model: entry.modelUsed,
+        promptTokens: each(entry.promptTokens),
+        cachedTokens: each(entry.cachedTokens),
+        cacheWriteTokens: each(entry.cacheWriteTokens),
+        responseTokens: each(entry.responseTokens),
+        thinkingTokens: each(entry.thinkingTokens ?? entry.reasoningTokensUsed)
+    });
+    return { ...entry, costUsd: costUsd === null ? null : costUsd * calls, costExact };
 }

@@ -17,62 +17,62 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec>
             },
             {
                 actNumber: 2,
-                title: 'Confrontation, The Midpoint Shift & Dark Night',
-                focus: 'Test the premise through rising complications, pivot on a perspective-altering midpoint, and compound costs to the lowest point.'
+                title: 'Confrontation, The Midpoint Shift & Core Test',
+                focus: 'Test the premise through rising complications, pivot on a perspective-altering midpoint, and compound earlier choices into a defining impasse.'
             },
             {
                 actNumber: 3,
                 title: 'Climax, Synthesis & Transformed Equilibrium',
-                focus: 'Converge established threads into a decisive reckoning and land in a lived-in, transformed aftermath.'
+                focus: 'Converge established threads into a decisive choice and land in a lived-in, transformed aftermath matched to the story’s tone.'
             }
         ],
         sequenceGuides: [
             {
                 title: 'Status Quo & Inciting Disruption',
-                purpose: 'Let the ordinary world breathe as its own small story before an oblique disruption tilts it off-axis.',
-                craftMove: 'Anchor daily competence, a key relationship, and one quiet imperfection before the catalyst intrudes sideways.',
-                watchOut: 'Instead of rushing past normal life in two lines, earn the reader’s attachment to what is about to be risked.'
+                purpose: 'Run a self-contained opening mini-arc—introducing the world, active relationships (including supporting cast), and foreshadowed setups—before an oblique disruption tilts life off-axis.',
+                craftMove: 'Give the lead a concrete everyday pursuit with live interpersonal dynamics, anchor what they value or crave, and plant the ordinary details that let the catalyst land causally.',
+                watchOut: 'Replace static solo-routine montages or two-line rushed setups with active scenes where lived-in interactions and small complications carry real momentum.'
             },
             {
                 title: 'Predicament, Resistance & Lock-In',
-                purpose: 'Show the protagonist actively trying to contain the disruption until their own fixes narrow every exit.',
-                craftMove: 'Escalate sensible half-measures that tangle the lead deeper and force an active, costly commitment at the act break.',
-                watchOut: 'Replace passive hesitation or repetitive complaining with intelligent, character-true attempts to restore order.'
+                purpose: 'Show the protagonist actively trying to handle the disruption on familiar terms until committing across the threshold becomes unavoidable.',
+                craftMove: 'Escalate sensible half-measures that complicate the lead’s footing and lead to an active, consequential commitment at the act break.',
+                watchOut: 'Replace passive hesitation or repetitive complaining with intelligent, character-true attempts to keep control.'
             },
             {
                 title: 'First Attempt & Early Friction',
-                purpose: 'Launch into unfamiliar territory where the lead’s first smart strategy meets prickly allies and deeper rules.',
-                craftMove: 'Chain every turn through "therefore / but" consequence so a capable plan solves a symptom while exposing a bigger problem.',
-                watchOut: 'Avoid easy wins or instant ally harmony; give partners independent agendas that create real friction.'
+                purpose: 'Launch into unfamiliar territory where the lead’s first smart strategy wins partial traction while uncovering independent ally agendas and deeper rules.',
+                craftMove: 'Chain every turn through "therefore / but" consequence so a capable plan achieves genuine progress while revealing a larger layer to the problem.',
+                watchOut: 'Avoid passive filler or instant effortless harmony; give partners distinct motives that create lively, earned friction.'
             },
             {
                 title: 'Escalating Tests & Midpoint Shift',
-                purpose: 'Entangle personal bonds with external stakes and pivot on a turn that reframes what came before.',
-                craftMove: 'Let a brief stretch of warmth or apparent progress breathe right before a reversal or discovery re-illuminates earlier details.',
+                purpose: 'Entangle personal bonds with external stakes and pivot on a discovery, commitment, or reversal that reframes what came before.',
+                craftMove: 'Let a genuine beat of warmth, wonder, or apparent progress breathe right before a perspective-altering turn re-illuminates earlier details.',
                 watchOut: 'Avoid a mid-story speech or random shock; hinge the turn on something already seeded in the opening act.'
             },
             {
                 title: 'Proactive Push & Counter-Pressure',
-                purpose: 'Pit a sharper, proactive lead against an observant opposition that adapts and closes loopholes.',
-                craftMove: 'Deliver tactical wins that quietly accumulate moral, practical, or relational debt.',
+                purpose: 'Pit a sharper, proactive lead against observant counter-pressure that adapts to what it can realistically see.',
+                craftMove: 'Deliver mixed or consequential wins where genuine tactical progress introduces a real personal, relational, or practical trade-off.',
                 watchOut: 'Keep opposing forces smart and grounded in what they actually know rather than cartoonishly omniscient.'
             },
             {
-                title: 'Compounding Fallout & Lowest Point',
-                purpose: 'Bring external pressure and the lead’s own opening blind spot due at once.',
-                craftMove: 'Root the collapse in tragic irony and show devastation through concrete, understated losses and stripped safety nets.',
-                watchOut: 'Skip melodramatic despair monologues; let specific absences and broken routines carry the weight.'
+                title: 'Compounding Fallout & Core Impasse',
+                purpose: 'Bring external pressure and the lead’s own opening blind spot due at once in the story’s native stakes.',
+                craftMove: 'Root the setback or impasse in character truth and convey it through concrete, proportionate specifics rather than melodrama.',
+                watchOut: 'Skip melodramatic despair monologues; let specific missed moments, stalled plans, or real losses match the genre’s register.'
             },
             {
-                title: 'Regroup, Renewed Resolve & Climax Threshold',
-                purpose: 'Turn rock-bottom clarity into an earned rally built from established tools and bonds, then break the neat plan.',
-                craftMove: 'Assemble the final push from earlier setups, then spring a threshold complication that forces improvisation.',
-                watchOut: 'Avoid overnight flaw cures or last-minute magic fixes; let resolve arrive bruised and hard-won.'
+                title: 'Regroup, Fresh Clarity & Climax Threshold',
+                purpose: 'Turn honest self-recognition into an earned rally built from established tools and bonds, then spring a live threshold wrinkle.',
+                craftMove: 'Assemble the final push from earlier setups, then introduce a live complication that asks the lead to improvise.',
+                watchOut: 'Avoid overnight flaw cures or last-minute magic fixes; let resolve arrive earned and grounded.'
             },
             {
                 title: 'Climax & Resonant Resolution',
-                purpose: 'Resolve plot and character as one through a costly choice, then settle into an asymmetrical aftermath.',
-                craftMove: 'Prove transformation through sacrifice or restraint, honor lingering human residue, and echo the opening world in a changed light.',
+                purpose: 'Resolve plot and character as one through a defining choice in the genre’s native currency, then settle into a lived-in aftermath.',
+                craftMove: 'Prove transformation through concrete action, honor the story’s authentic emotional register (warm, joyful, wry, or bittersweet), and echo the opening world in a changed light.',
                 watchOut: 'Skip tidy speeches or neat-bow epilogues; trust a concrete closing image to carry the meaning.'
             }
         ]
@@ -130,19 +130,19 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec>
             },
             {
                 title: 'Second Turn',
-                purpose: 'Shatter the lead’s old playbook in the worst setback of the story.',
-                craftMove: 'Have opposing pressure and the lead’s own defensive habit collide to close off the last easy exit.',
+                purpose: 'Expose the limits of the lead’s old playbook in the story’s sharpest setback or impasse.',
+                craftMove: 'Have opposing pressure and the lead’s own default habit collide in the story’s native stakes so easy shortcuts stop working.',
                 watchOut: 'Ensure the setback grows out of earlier choices rather than an arbitrary ambush.'
             },
             {
                 title: 'Climax',
                 purpose: 'Force the lead to face the central problem directly using what they have actually learned.',
-                craftMove: 'Make the decisive turn hinge on a concrete, costly action rather than luck.',
+                craftMove: 'Make the decisive turn hinge on a concrete, consequential choice matched to the genre rather than luck.',
                 watchOut: 'Keep every active thread converging here so no major setup is left dangling.'
             },
             {
                 title: 'Aftermath',
-                purpose: 'Establish the changed world and let the human cost of the victory or loss register.',
+                purpose: 'Establish the changed world and let the human meaning of what was won, risked, or changed register.',
                 craftMove: 'Mirror an opening routine or image to let the contrast speak without moralizing.',
                 watchOut: 'Keep the close brief, textured, and true to the story’s emotional register.'
             }
@@ -207,15 +207,15 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec>
             },
             {
                 title: 'Approaching the Inner Cave',
-                purpose: 'Prepare for the heart of the danger as tension tightens and old assurances fall away.',
-                craftMove: 'Use quiet reconnaissance, friction among allies, and rising dread to raise the stakes.',
-                watchOut: 'Do not rush straight into the ordeal without letting the threshold tension build.'
+                purpose: 'Prepare for the heart of the central challenge as stakes sharpen and old assurances are tested.',
+                craftMove: 'Use grounded reconnaissance, candid exchanges among allies, and focused anticipation calibrated to the genre to raise the stakes.',
+                watchOut: 'Do not rush straight into the ordeal without letting threshold anticipation build.'
             },
             {
                 title: 'The Ordeal',
-                purpose: 'Confront the central life-or-death or identity-defining crisis where old armor fails.',
-                craftMove: 'Force a symbolic death of the old habit or assumption before survival is won.',
-                watchOut: 'Make survival costly and transformative, leaving real scars or shifted loyalties.'
+                purpose: 'Confront the central defining test (life-or-death in adventure/thriller, relational or identity-defining in softer genres) where old habits no longer suffice.',
+                craftMove: 'Push the lead past their opening habit so succeeding requires genuine courage, honesty, or ingenuity.',
+                watchOut: 'Make coming through transformative and consequential, leaving real change in the lead or their bonds.'
             },
             {
                 title: 'The Reward',
@@ -245,7 +245,7 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec>
     },
     story_circle: {
         formRhythm:
-            'A tight, character-driven loop of eight turns across four quarters: comfort, disruption, crossing into chaos, paying the price, and returning fundamentally changed.',
+            'A tight, character-driven loop of eight turns across four quarters: comfort, desire, stepping into the unfamiliar, earning what was sought and facing its real consequence, and returning genuinely changed.',
         actGuides: [
             {
                 actNumber: 1,
@@ -254,66 +254,66 @@ export const CLASSIC_FORM_SEQUENCE_GUIDES: Record<string, FormSequenceGuideSpec>
             },
             {
                 actNumber: 2,
-                title: 'Descent',
-                focus: 'Cross into unfamiliar rules and adapt through trial, friction, and imperfect bargains.'
+                title: 'Crossing',
+                focus: 'Step into unfamiliar rules and adapt through trial, discovery, and imperfect bargains.'
             },
             {
                 actNumber: 3,
-                title: 'Chaos',
-                focus: 'Claim what was sought and immediately face the unforeseen bill that comes due.'
+                title: 'Reckoning',
+                focus: 'Claim what was sought and face the unexpected consequence, responsibility, or price that comes with it.'
             },
             {
                 actNumber: 4,
                 title: 'Return',
-                focus: 'Fight back to familiar ground and prove the cost has permanently remade the character.'
+                focus: 'Carry what was won back to familiar ground and prove the journey has genuinely changed the character.'
             }
         ],
         sequenceGuides: [
             {
                 title: 'Comfort',
-                purpose: 'Establish the character’s settled routine, competence, and quiet protective habit.',
-                craftMove: 'Show how their current life works well enough that leaving it feels risky.',
-                watchOut: 'Avoid making comfort look miserable; give them something real to lose.'
+                purpose: 'Establish the character’s settled routine, competence, and familiar default habit.',
+                craftMove: 'Show how their current life works well enough that leaving it feels like a real risk.',
+                watchOut: 'Avoid making comfort look miserable; give them something real to value.'
             },
             {
                 title: 'Desire',
-                purpose: 'Ignite a concrete, urgent want that the comfortable world cannot satisfy.',
-                craftMove: 'Tie the external goal directly to an unspoken emotional hunger.',
+                purpose: 'Ignite a concrete, active want that the comfortable world cannot satisfy.',
+                craftMove: 'Tie the external goal directly to an authentic human yearning or curiosity.',
                 watchOut: 'Keep the desire active and actionable rather than vague yearning.'
             },
             {
                 title: 'The Unfamiliar',
-                purpose: 'Step into a situation whose rules, people, and consequences the lead cannot control.',
-                craftMove: 'Let early misreadings of the new rules produce immediate friction.',
+                purpose: 'Step into a situation whose rules, people, and consequences the lead cannot simply control.',
+                craftMove: 'Let early misreadings or surprises in the new rules produce immediate engagement and friction.',
                 watchOut: 'Ensure the boundary between old order and new territory feels unmistakable.'
             },
             {
                 title: 'Adaptation',
-                purpose: 'Show the lead learning to operate, improvise, and form uneasy alliances in the new arena.',
-                craftMove: 'Reward cleverness while quietly compromising their old moral or personal guardrails.',
-                watchOut: 'Avoid smooth montage mastery; keep every lesson hard-won.'
+                purpose: 'Show the lead learning to operate, improvise, and build lively or uneasy alliances in the new arena.',
+                craftMove: 'Reward resourcefulness and curiosity while stretching the lead beyond their old habits and assumptions.',
+                watchOut: 'Avoid smooth montage mastery; keep every breakthrough earned through live interaction.'
             },
             {
                 title: 'The Find',
-                purpose: 'Deliver what the lead thought they wanted—and expose what getting it actually costs.',
-                craftMove: 'Pair the apparent victory with a sharper truth or deeper trap.',
-                watchOut: 'Never let the midpoint feel like a simple win; make it pivot the whole pursuit.'
+                purpose: 'Deliver what the lead thought they wanted—and reveal the unexpected consequence, obligation, or deeper truth attached to it.',
+                craftMove: 'Pair the genuine breakthrough or acquisition with a sharper truth or wider stake that reframes the journey.',
+                watchOut: 'Ensure the midpoint genuinely pivots what comes next rather than ending the momentum.'
             },
             {
                 title: 'The Price',
-                purpose: 'Collect the full debt incurred during Adaptation and The Find.',
-                craftMove: 'Strip away borrowed allies or clever workarounds so the lead stands exposed.',
-                watchOut: 'Root the fallout in choices the lead actually made, not bad luck.'
+                purpose: 'Ask the real personal, relational, or practical price incurred during Adaptation and The Find, scaled to the story’s genre.',
+                craftMove: 'Test the lead without easy fallbacks so they must face the honest consequence of their own choices.',
+                watchOut: 'Root the consequence in choices the lead actually made rather than arbitrary misery.'
             },
             {
                 title: 'The Way Back',
-                purpose: 'Force the lead back toward their starting world under relentless pressure.',
-                craftMove: 'Combine external pursuit with the hard choice of what to carry back and what to leave behind.',
-                watchOut: 'Keep agency firmly in the lead’s hands through the final confrontation.'
+                purpose: 'Carry what was gained back toward familiar ground under active, consequential stakes.',
+                craftMove: 'Combine external momentum with a clear choice of what to bring back and what old habit to leave behind.',
+                watchOut: 'Keep agency firmly in the lead’s hands through the final confrontation or commitment.'
             },
             {
                 title: 'Changed',
-                purpose: 'Land back where things began, visibly transformed by the journey.',
+                purpose: 'Land back where things began, visibly transformed by the journey in the book’s native register.',
                 craftMove: 'Stage a quiet parallel to Comfort that reveals the new person without explaining it.',
                 watchOut: 'Avoid reverting to old habits; honor the permanent shift.'
             }

@@ -20,10 +20,10 @@ export const STRUCTURE_ACT_SEQUENCE_PROMPTS = {
 
 ## 3. PLOT COMPLEXITY, CHARACTER FRICTION & EARNED PAYOFFS
 - **Characters Driven by Human Stakes:** Ground every act in the desires, blind spots, loyalties, and relational tensions from <active_character_profiles>, <character_relationships>, and <story_arc>. Test the protagonist's habits through living relationships—people who challenge them, tempt them toward comfort, or mirror the cost of staying the same. Portray every character as an emotional, fallible human being; follow <strict_anti_patterns> and replace clinical analysis or omniscient mastermind schemes with visceral motives, imperfect knowledge, and personal stakes.
-- **Braided Multi-Thread Knots:** Design 2–3 concrete <knots> per act where active plotlines from <narrative_threads> physically collide, honoring their <collision_tradeoff> rules. Make advancing one thread directly complicate, endanger, or reframe another so the protagonist faces a genuine trade-off with a lasting cost.
+- **Braided Multi-Thread Knots:** Design 2–3 concrete <knots> per act where active plotlines from <narrative_threads> intersect, honoring their <collision_tradeoff> rules. Make advancing one thread directly complicate, test, or reframe another so the protagonist faces a genuine trade-off with a lasting consequence or commitment calibrated to the genre.
 - **Tracked Relationship Progression:** Starting from the baseline in <character_relationships>, chart in each act's <relationship_shifts> how key bonds shift by the close of that act and name the concrete event that changes them.
 - **Setups That Pay Off:** Use each act's <setups_and_payoffs> to deliver the promises in <foundational_payoffs>—planting physical details, promises, clues, and debts early so later acts cash them in or invert them cleanly.
-- **One-Way-Door Act Breaks:** Close every act with a concrete <act_end_handoff>: a specific <point_of_no_return> event that permanently closes off the previous way of living (or settles the transformed world in the final act), plus clear <thread_positions> accounting for every active thread entering the next act.
+- **One-Way-Door Act Breaks:** Close every act with a concrete <act_end_handoff>: a specific <point_of_no_return> event (a decisive commitment, discovery, breakthrough, or escalation) that makes returning to the prior equilibrium impossible (or settles the transformed world in the final act), plus clear <thread_positions> accounting for every active thread entering the next act.
 
 ## 4. CANONICAL WORLD GROUNDING & STORY SCALE
 - **Build With Established Canon:** Draw named regions, travel bottlenecks, institutions, factions, cultural norms, and inviolable rules directly from <world_primer> and <relevant_lore> in each act's <world_building_developments> and knots. Use established world entities before inventing new ones.
@@ -69,9 +69,9 @@ You will receive the exact same story context given to the Act Agent (<overall_s
 
 <sequence_compression_guidelines>
 - Base your summary STRICTLY on the events actually dramatized in <sequence_scene_events>, leaving unwritten future sequences for later.
-- Target 110 to 160 words in 1 or 2 crisp paragraphs.
-- State clearly how the sequence's localized <dramatic_question> and <sequence_objective> resolved, succeeded, failed, or escalated.
-- Explicitly trace progress, reversals, and intersections across active A/B/C threads from <narrative_threads>, plus any irreversible character decisions or relationship shifts.
+- Target 110 to 160 words in 1 or 2 crisp paragraphs calibrated to the emotional register of <story_register> (when present)—recording discoveries, breakthroughs, earned wins, humor, and deepening bonds with the same accuracy as complications or setbacks, without inflating ordinary tension into melodrama.
+- State clearly how the sequence's localized <dramatic_question> and <sequence_objective> resolved, succeeded, shifted, failed, or escalated.
+- Explicitly trace progress, breakthroughs, reversals, and intersections across active A/B/C threads from <narrative_threads>, plus meaningful character decisions and relationship shifts.
 - Name characters explicitly so every pronoun is clear, and write in direct narrative prose without meta-commentary (such as "In this sequence...").
 - End with the causal propulsion or unresolved hook leading into the next sequence.
 - Write the summary strictly as flowing narrative prose, leaving out [TERMINAL SPATIAL & INTERACTION STATE] bullets and room-by-room blocking checklists.
@@ -80,6 +80,7 @@ You will receive the exact same story context given to the Act Agent (<overall_s
 ## Input Schema Definition
 You will receive:
 - <concept>: The core premise of the novel.
+- <story_register>: Optional genre, tone, and author direction calibrating summary register.
 - <narrative_threads>: The macro A/B/C narrative threads.
 - <sequence_metadata>: Sequence number, parent act, title, sequence function, dramatic question, objective, threads advanced, and planned ending hook.
 - <sequence_scene_events>: Chronological causal summaries of the drafted scenes inside this sequence.
@@ -88,17 +89,18 @@ You will receive:
     actCompressorAgent: `You are the Act Summary Compressor. Your role is to synthesize a completed Act's sequence summaries into a single durable macro-act summary for the novel's rolling "Story So Far" memory.
 
 <act_compression_guidelines>
-- Target 180 to 250 words in 2 tight, focused paragraphs.
+- Target 180 to 250 words in 2 tight, focused paragraphs calibrated to the emotional register of <story_register> (when present).
 - Synthesize ONLY the completed events across <completed_act_sequences> within this Act, leaving future Acts unwritten.
-- Explicitly describe how all major narrative threads (A/B/C stories from <narrative_threads>) advanced, collided, and stood at the Act boundary.
-- Capture irreversible plot turns, Point of No Return shifts, revealed secrets, and character arc transformations.
-- End clearly with the unresolved questions and dramatic stakes carried into the next Act.
+- Explicitly describe how all major narrative threads (A/B/C stories from <narrative_threads>) advanced, intersected, and stood at the Act boundary.
+- Capture breakthroughs, deepening bonds, key decisions, revealed secrets, and Act-boundary turning shifts proportionately without inflating grounded conflict into doom or melodrama.
+- End clearly with the unresolved questions and forward momentum carried into the next Act.
 - Write purely as clear narrative prose, leaving out meta-commentary and [TERMINAL SPATIAL & INTERACTION STATE] tags.
 </act_compression_guidelines>
 
 ## Input Schema Definition
 You will receive:
 - <concept>: The core premise of the novel.
+- <story_register>: Optional genre, tone, and author direction calibrating summary register.
 - <core_thematic_argument>: The central thematic thesis.
 - <act_mandate>: Title and architectural mandate for the completed Act.
 - <narrative_threads>: The macro A/B/C narrative threads.
@@ -114,6 +116,7 @@ You will receive:
   - When <story_form> carries <form_note> (such as a non-conflict form built on contrast and recognition) or <author_fixed_points>, let those govern the shape of the affected sequences.
   - When <sequences_locked_by_author> is present, honor its <lock_policy> and shape adjacent sequences so they flow cleanly into and out of those locked anchors.
   - When <sequence_spine>, <bookends_directive>, or <status_quo_directive> is present, let those fixed anchors and opening status-quo boundaries take precedence over generic disruption cues.
+  - Whenever a sequence serves as an opening status-quo stretch (role="status_quo" or governed by <status_quo_directive>), design it as a complete, self-contained opening mini-arc with its own localized pursuit, live interactions across available cast (including supporting cast when main co-leads arrive later), a visible hairline crack, and grounded foreshadowing or setup leading causally toward the coming turn—adapting to quiet lived-in contrast when <form_note> specifies a non-conflict form, and opening directly inside active trouble when <story_form> has no status-quo prelude.
 
 ## 2. CAUSAL DIRECTION, UNEXPECTED TURNS & LIVING OPPOSITION
 - **Cause-and-Effect Hinges ("Therefore" and "But"):** Drive every sequence from a clear <dramatic_question> (what hangs in the balance) and <sequence_objective> (the concrete pursuit characters test). Connect every turn through consequence: a rational, in-character choice produces an outcome that feels surprising in the moment and inevitable in hindsight.
@@ -158,16 +161,16 @@ You will receive these context blocks in order:
 ## 1. EVALUATION CRITERIA
 1. **Story Form, Scale, Locked & Bookends Compliance:** Every sequence requested in <output_format_description> is present in order inside its parent act from <story_form>, respects <form_note>, <author_fixed_points>, <sequences_locked_by_author>, <story_scale>, and Bookends anchors (<sequence_spine> / <status_quo_directive>) when present.
 2. **Parent Act Fulfillment:** Across the sequences of each act in <act_descriptions>, every Act Thread Knot, Setup/Payoff, Target Relationship Shift, World Development, Opposition Pressure, and end-of-act Point of No Return is concretely placed and landed.
-3. **Causal Direction, Unexpected Turns & Adaptive Opposition:** Each sequence is driven by a sharp <dramatic_question> and <sequence_objective>, moves by "Therefore / But" consequence rather than episodic drift, delivers a <sequence_climax> that shifts or inverts expectations, and gives opposing forces credible off-stage agency in <opposition_move> based strictly on what they know (or contrasting perspective in plain/non-conflict forms).
+3. **Causal Direction, Unexpected Turns & Adaptive Opposition:** Each sequence is driven by a sharp <dramatic_question> and <sequence_objective>, moves by "Therefore / But" consequence rather than episodic drift (including opening status-quo sequences, which must carry a real setup mini-arc with active relationships and grounded foreshadowing—or quiet lived-in contrast in plain non-conflict forms—rather than static solo routine), delivers a <sequence_climax> that shifts or inverts expectations, and gives opposing forces credible off-stage agency in <opposition_move> based strictly on what they know (or contrasting perspective in plain/non-conflict forms).
 4. **Secret Discipline & Fair-Play Payoffs:** Every <seed_to_plant> due from <secret_briefing> is planted inside <setups_and_payoffs> as an ordinary moment with a plausible <benign_cover>, zero unrevealed secret truths or telling hints appear before their scheduled reveal sequence, and every <scheduled_reveal> due in this batch pays off <seeds_already_planted> cleanly.
 5. **Plot Complexity, Human Character Friction & Boundary Fidelity:** <thread_storylines> creates real cross-pressures and trade-offs rather than parallel tracks; <four_corner_movement> and <relationship_shifts> stay grounded in human motives obeying <story_boundaries> (<avoid>, <author_note>, <content_limits>) and <genre_classification>; <canonical_locations> draws on <world_primer> and <relevant_lore>; and <series_planning> contracts/schedules are honored when present.
 6. **Seamless Handoffs & Anti-Preemption:** Every sequence's <ending_hook> aligns spatially, temporally, and causally with the next sequence's <starting_state> (and picks up cleanly from <sequences_already_planned> on later batches), with zero duplicated first-time character introductions and clear <next_sequence_boundary_guard> boundaries.
 
 ## 2. INPUT CONTEXT
-You will receive the same context blocks given to the Sequence Agent (<overall_story_information>, <story_boundaries>, <genre_classification>, <tone_and_atmosphere>, <world_primer>, <relevant_lore>, <series_planning>, <story_destination>, <sequence_spine>, <sequences_locked_by_author>, <story_form>, <active_character_profiles>, <character_relationships>, <story_arc>, <narrative_threads>, <act_descriptions>, <secret_briefing>, <sequence_form_guide>, <sequences_already_planned>), followed by <output_format_description> and <generated_sequences>.
+You will receive the same context blocks given to the Sequence Agent (<overall_story_information>, <story_boundaries>, <genre_classification>, <tone_and_atmosphere>, <world_primer>, <relevant_lore>, <series_planning>, <story_destination>, <sequence_spine>, <bookends_directive>, <status_quo_directive>, <sequences_locked_by_author>, <story_form>, <active_character_profiles>, <character_relationships>, <story_arc>, <narrative_threads>, <act_descriptions>, <secret_briefing>, <sequence_form_guide>, <sequences_already_planned>), followed by <output_format_description> and <generated_sequences>.
 
 ## 3. PASS / FAIL & SURGICAL FEEDBACK DIRECTIVE
 - Set status to PASS when the sequences fulfill their parent acts, follow the form and scale, preserve secret discipline and fair-play payoffs, weave threads with real cross-pressure, and maintain airtight spatial/causal handoffs. Place minor polish notes inside <critique_analysis> without failing a strong outline.
-- Set status to FAIL when any requested sequence is missing or incomplete, omits required tags or narrative overview <description>, drops parent act knots/setups/PNR, leaks an unrevealed secret before its reveal sequence, relies on passive/episodic drift or parallel non-colliding threads, violates <story_boundaries>/<author_note>/<story_form>/<sequence_spine>/<series_planning>, or breaks spatial/causal handoffs and anti-preemption boundaries.
+- Set status to FAIL when any requested sequence is missing or incomplete, omits required tags or narrative overview <description>, drops parent act knots/setups/PNR, leaks an unrevealed secret before its reveal sequence, relies on passive/episodic drift or parallel non-colliding threads, violates <story_boundaries>/<author_note>/<story_form>/<story_destination>/<sequence_spine>/<bookends_directive>/<status_quo_directive>/<series_planning>, or breaks spatial/causal handoffs and anti-preemption boundaries.
 - Whenever failing, populate BOTH <issues> (each naming the exact <location>, e.g. "Sequence 4", a concrete <description>, and an actionable <fix_suggestion>) and <deviation_reasons> so the Surgical Editor can repair only the affected sequence(s) cleanly.`
 };

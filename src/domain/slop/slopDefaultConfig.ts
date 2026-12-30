@@ -19,18 +19,18 @@ export const AI_SLOP_REGISTRY: SlopPack = {
     patterns: [
         {
             id: "em_dash",
-            title: "Em dash in any form",
+            title: "Em dash",
             severity: "flag",
             note: "Governed by Em-Dash Policy (default: density cap of 3 per 1,000 words, excluding Audio Drama dialogue interruptions)."
         },
         {
             id: "not_x_but_y",
-            title: "\"Not X, but Y\" / \"It wasn't X, it was Y\"",
+            title: "“Not X, but Y” or “It wasn’t X, it was Y”",
             severity: "flag"
         },
         {
             id: "triad",
-            title: "Triad rhythm: \"It was X, it was Y, it was Z\"",
+            title: "Threes: “It was X, it was Y, it was Z”",
             severity: "flag"
         },
         {
@@ -40,7 +40,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
         },
         {
             id: "synth_quantum",
-            title: "Synth- or Quantum- names",
+            title: "Names with Synth- or Quantum-",
             severity: "hard"
         },
         {
@@ -51,7 +51,7 @@ export const AI_SLOP_REGISTRY: SlopPack = {
         },
         {
             id: "wiki_here_is",
-            title: "Chatbot preamble left at the top (\"Here is the scene\")",
+            title: "Chatbot opening left at the top: “Here is the scene”",
             severity: "hard",
             regex: "^\\s*(?:Here is|Here's|Here are) (?:a|an|the|your) (?:[\\w-]+ ){0,3}(?:scene|chapter|story|draft|rewrite|revision|prose|passage|text|version|continuation|script|outline)\\b",
             flags: "i"
@@ -65,21 +65,21 @@ export const AI_SLOP_REGISTRY: SlopPack = {
         },
         {
             id: "wiki_ing_tail",
-            title: "\"-ing\" tail that adds an analysis (\", underscoring ...\")",
+            title: "A tail that explains: “, underscoring …”",
             severity: "flag",
             regex: ",\\s+(?:underscoring|reflecting|symbolizing|ensuring|contributing to|cementing|solidifying|demonstrating|illustrating|signaling|signalling|embodying)\\b",
             flags: "i"
         },
         {
             id: "wiki_not_just",
-            title: "\"Not just X, but also Y\"",
+            title: "“Not just X, but also Y”",
             severity: "flag",
             regex: "\\bnot (?:just|only|merely|simply)\\b[^.!?;\\n]{1,80}?\\bbut\\b",
             flags: "i"
         },
         {
             id: "wiki_no_no_just",
-            title: "\"No X, no Y, just Z\"",
+            title: "“No X, no Y, just Z”",
             severity: "flag",
             regex: "\\bno [^,.!?;\\n]{1,30}, no [^,.!?;\\n]{1,30},? (?:just|only)\\b",
             flags: "i"
@@ -161,15 +161,26 @@ export const NO_DERIVATIVE_NAME_CATS = new Set<string>([
     "names_word", "names_overdrawn", "surnames_overdrawn", "places_overdrawn"
 ]);
 
+/** Lists of people's names; their ordinary words also name streets and things. */
+export const PERSON_NAME_CATS = new Set<string>([
+    "names_feminine", "names_masculine", "names_romance_hero", "names_unisex", "names_word",
+    "names_overdrawn", "surnames", "surnames_overdrawn"
+]);
+
 export const PREFIX_DERIVATIVE_NAME_CATS = new Set<string>([
     "names_feminine", "names_masculine", "names_romance_hero", "names_unisex",
     "surnames", "places"
 ]);
 
 export const STOP_WORDS_SLOP = new Set<string>((
-    "a an the and or but if of to in on at by for with from as is was were be been are it its it's he she " +
+    "a an the and or but if of to in on at by for with from as is was were be been being are it its it's he she " +
     "they them his her their him i you we me my your our this that these those there here not no so do did does had has " +
-    "have what which who whom when where why how all any some into out up down over under then than too very just"
+    "have what which who whom whose when where why how all any some into onto out up down over under then than too very just " +
+    "like more most back away through against toward towards beneath below above across around behind beside between beyond " +
+    "before after during inside outside without within until while still even ever never always again every " +
+    "something nothing anything everything someone anyone everyone another other others " +
+    "could would should might must shall also because though although whether " +
+    "himself herself itself themselves ourselves yourself"
 ).split(/\s+/));
 
 export const DEFAULT_SLOP_CONFIG: SlopConfig = {

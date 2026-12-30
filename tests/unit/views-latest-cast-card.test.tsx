@@ -36,7 +36,6 @@ describe('LatestCastCard', () => {
                             'What do you do, and what does a typical day look like for you? Rollo is sat on the bench opposite the d...',
                         details: { deep_profile: INTERVIEW }
                     }}
-                    onOpenCast={() => {}}
                 />
             )
         );
@@ -48,5 +47,10 @@ describe('LatestCastCard', () => {
         expect(text).toContain('I drive the twelve.');
         expect(text).not.toContain('What do you do');
         expect(text).not.toContain('Role / Archetype');
+    });
+
+    it('stays away while there is only a name', () => {
+        act(() => root.render(<LatestCastCard character={{ name: 'Rollo Achebe' }} />));
+        expect(host.textContent).toBe('');
     });
 });

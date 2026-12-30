@@ -117,7 +117,7 @@ Roles are how the rest of the app finds its way in a form it has never seen, so 
 
 ### Picking a form
 
-New Story has one field, `Story Form: <name>` (`StoryFormField` in `src/views/setup/StoryFormPicker.tsx`), which defaults to `Automatic` (`'auto'`). It opens a dialog: the bank on the left, the acts and beats of the form in hand on the right, and one button that uses it. On a phone the list is a menu above the form. Closing the dialog changes nothing.
+New Story has one field, `Story form: <name>` (`StoryFormField` in `src/views/setup/StoryFormPicker.tsx`), which defaults to `Automatic` (`'auto'`). It opens a dialog: the bank on the left, the acts and beats of the form in hand on the right, and one button that uses it. On a phone the list is a menu above the form. Closing the dialog changes nothing.
 
 The picked id is kept in the setup draft (`inputStoryForm`, `'auto'` by default) and `createStoryEntityFromSetup` copies the chosen form onto the new story with `chosen_by: 'writer'` when the writer picks a specific form (including `Eight Sequences`), or sets `form_choice: 'auto'` when left on `Automatic`.
 
@@ -132,7 +132,7 @@ During `initStory`, right after Tier 0.1 Conceptual Development finishes (and be
 - Two unusable replies leave the story on the default form, with a warning toast.
 - The prompt is `storyFormChooser` in `src/prompts/tiers/storyForm.ts`, editable under Settings, Prompts.
 
-Story Outline shows the name of the story's form under its title (`StoryFormName`), followed by the reason when the form was picked automatically.
+Outline shows the name of the story's form under its title (`StoryFormName`), followed by the reason when the form was picked automatically.
 
 ## Fixed and locked beats
 
@@ -146,7 +146,7 @@ Two marks on a `FormSequence` let the writer hold part of the outline still. Bot
 - A fixed point is kept to `PINNED_BEAT_MAX_CHARS` characters: it is a beat, not a scene.
 - A locked sequence with no plan yet is planned like any other.
 - Locking keeps the sequence plan. A re-weave still clears the scenes and prose under every sequence, as before.
-- They are set on the Story Board, from a column header: see `docs/STORY_BOARD.md`.
+- They are set on the Board, from a column header: see `docs/STORY_BOARD.md`.
 
 ## What else follows the form
 
@@ -165,7 +165,7 @@ A story whose sequences no longer match its form, after one was inserted by hand
 
 ## Your own forms
 
-A shape changed on the Story Board (see "Changing the shape" in `docs/STORY_BOARD.md`) is
+A shape changed on the Board (see "Changing the shape" in `docs/STORY_BOARD.md`) is
 called Custom Form until it is saved. **Save Form** on the board asks for a name and keeps the
 shape for new stories; the story's own copy takes that name. A saved form holds the acts and
 sequences only, not what one story fixed or locked.

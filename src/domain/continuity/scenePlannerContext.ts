@@ -6,8 +6,20 @@
 
 import type { Story } from '@/types';
 import { STOPWORDS, tokenMatch } from '@/utils';
-import { formatContinuityLedgerForPrompt } from './ledger';
-import type { ContinuityStoryState } from './ledger';
+import {
+    computeEffectiveStoryDay,
+    extractSceneTransitionText,
+    formatEntityDisplayLabel,
+    getStoryDayAtCoord,
+    migrateLegacyStoryToUnifiedMemory,
+    parseTransition,
+    resolveBlueprintEntities,
+    runDeterministicPull,
+    type LegacyMigratableStory
+} from '@/domain/memory';
+import { compareSceneCoordinates, formatSceneCoord } from './ledgerCoordinates';
+import { isSecretRevealedBefore } from './secretTimeline';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { extractProseTextTail, formatSceneCharactersList, getSequenceScenesList } from './sceneTextHelpers';
 import { scrubSecretFromText, type ScrubbableSecret } from './secretScrub';
 
@@ -17,6 +29,7 @@ export interface SceneContinuityParts {
     continuityLedgerXml: string;
     previousSequenceXml: string;
     upcomingSequenceBoundaryXml: string;
+    hasPreviousProse?: boolean;
 }
 
 export interface SceneContinuityPartsOptions {
@@ -53,8 +66,9 @@ function resolveUnrevealedSecretsForSequence(
         ? ((storyState as Record<string, unknown>).secret_vault as Array<Record<string, unknown>>)
         : [];
     const seriesBook = Number((storyState as Record<string, unknown> & { series?: { book_number?: number } }).series?.book_number || 1);
+    const targetCoord = formatSceneCoord(seqNum, 1);
     return vault.filter((sec) => {
-        if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
+        if (!sec || isSecretRevealedBefore(sec, targetCoord, storyState)) return false;
         const revBook = Number(sec.reveal_book || 0);
         if (Number.isFinite(revBook) && revBook > seriesBook) return true;
         const anchor = (sec.reveal_anchor as Record<string, unknown> | undefined) || {};
@@ -87,6 +101,7 @@ export function buildSceneContinuityParts(
         (storyState.story_memory as Record<string, unknown> | undefined)?.scenes || {}
     ) as Record<string, { synopsis?: string } | undefined>;
 
+    let hasPreviousProse = false;
     let previousSequenceXml = `<previous_sequence>\nSequence ${seqNum} opens the novel in the baseline world.\n</previous_sequence>`;
     if (seqIdx > 0) {
         const prevSeq = sequencesArr[seqIdx - 1] || { number: seqIdx };
@@ -101,6 +116,7 @@ export function buildSceneContinuityParts(
               null
             : null;
         const prevProseTail = scrub(extractProseTextTail(prevProseRaw, 350));
+        hasPreviousProse = Boolean(prevProseTail);
 
         const prevScenesSummary =
             prevSeqScenes.length > 0
@@ -132,6 +148,23 @@ export function buildSceneContinuityParts(
                       .join('\n')
                 : '  (No scene blueprints planned yet for previous sequence.)';
 
+        const lastPrevCoord = `${prevSeqNum}.${prevSeqScenes.length}`;
+        const rawHandoffs = Array.isArray(storyState.memory?.scene_handoffs)
+            ? storyState.memory.scene_handoffs
+            : [];
+        const lastPrevHandoff = rawHandoffs.find((h) => h.coord === lastPrevCoord);
+        const alreadyStagedLines: string[] = [];
+        if (lastPrevHandoff && Array.isArray(lastPrevHandoff.bullets)) {
+            for (const b of lastPrevHandoff.bullets) {
+                const cleanB = scrub(String(b || '').trim());
+                if (cleanB) alreadyStagedLines.push(`- ${cleanB}`);
+            }
+        }
+        const alreadyStagedBlock =
+            alreadyStagedLines.length > 0
+                ? `\n\n<already_staged_on_page>\nThese events, positions, and custody states were already dramatized at the close of Sequence ${prevSeqNum}. Open Sequence ${seqNum} in their immediate aftermath without re-staging or undoing them:\n${alreadyStagedLines.join('\n')}\n</already_staged_on_page>`
+                : '';
+
         previousSequenceXml = `<previous_sequence>
 Previous Sequence ${prevSeqNum}: "${scrub(String(prevSeq.title || `Sequence ${prevSeqNum}`))}"
 - Sequence Objective: ${scrub(String(prevSeq.sequence_objective || ''))}
@@ -139,7 +172,7 @@ Previous Sequence ${prevSeqNum}: "${scrub(String(prevSeq.title || `Sequence ${pr
 - Sequence Ending Hook: ${scrub(String(prevSeq.ending_hook || ''))}
 
 Scenes Already Established in Sequence ${prevSeqNum}:
-${prevScenesSummary}${prevProseTail ? `\n\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
+${prevScenesSummary}${alreadyStagedBlock}${prevProseTail ? `\n\n<previous_sequence_final_prose_excerpt>\n${prevProseTail}\n</previous_sequence_final_prose_excerpt>` : ''}
 </previous_sequence>`;
     }
 
@@ -207,14 +240,58 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
             : [];
     const scopedLedgerCast = matchedSeqCast.length > 0 ? matchedSeqCast : fullCast;
 
-    const ledgerText = scrub(
-        formatContinuityLedgerForPrompt(storyState, {
-            sequence: seqNum,
-            scene: 1,
-            act: liveSeq.parent_act,
-            activeCast: scopedLedgerCast
+    const memory =
+        storyState.memory?.version === 1
+            ? storyState.memory
+            : migrateLegacyStoryToUnifiedMemory({ ...storyState } as LegacyMigratableStory);
+    const firstSceneObj =
+        Array.isArray(liveSeq.scenes) && liveSeq.scenes[0] && typeof liveSeq.scenes[0] === 'object'
+            ? (liveSeq.scenes[0] as Record<string, unknown>)
+            : {};
+    const targetCoord = formatSceneCoord(seqNum, 1);
+    const parsedTrans = parseTransition(extractSceneTransitionText(firstSceneObj));
+    const priorStoryDay = getStoryDayAtCoord(memory, targetCoord, storyState);
+    const { effectiveStoryDay } = computeEffectiveStoryDay(priorStoryDay, parsedTrans);
+    const resolved = resolveBlueprintEntities(memory, scopedLedgerCast, {
+        ...firstSceneObj,
+        characters_present: scopedLedgerCast.map((c) => c.name).filter(Boolean)
+    } as never);
+    const pull = runDeterministicPull(memory, resolved, {
+        targetCoord,
+        effectiveStoryDay,
+        isContinuous: parsedTrans.isContinuous,
+        storyState,
+        strictBefore: true
+    });
+    const memoryLines: string[] = [];
+    const livePlaces = Object.values(memory.entities)
+        .filter((e) => {
+            if (e.merged_into_id || e.primitive !== 'place') return false;
+            if (e.created_coord && e.created_coord !== '0.0') {
+                return compareSceneCoordinates(e.created_coord, targetCoord, storyState) < 0;
+            }
+            return true;
         })
-    );
+        .slice(0, 24);
+    if (livePlaces.length > 0) {
+        memoryLines.push('Tracked Places (use ID for optional <setting_id>):');
+        for (const p of livePlaces) {
+            const parentNote = p.parent_place_id ? ` [in: ${p.parent_place_id}]` : '';
+            memoryLines.push(`- ${p.id}: ${p.canonical_name}${parentNote}`);
+        }
+    }
+    for (const slot of pull.stateFacts) {
+        const entName = formatEntityDisplayLabel(memory, memory.entities[slot.entity_id], slot.entity_id);
+        memoryLines.push(`- ${entName} [${slot.slot_key}]: ${slot.value}${slot.detail_note ? ` (${slot.detail_note})` : ''}`);
+    }
+    for (const { object, holderName } of pull.custodyFacts) {
+        memoryLines.push(`- ${formatEntityDisplayLabel(memory, object)}: currently at ${holderName}`);
+    }
+    for (const flag of pull.pinnedFlags) {
+        const entName = formatEntityDisplayLabel(memory, memory.entities[flag.entity_id], flag.entity_id);
+        memoryLines.push(`- ${entName}: ${flag.statement}`);
+    }
+    const ledgerText = scrub(memoryLines.join('\n'));
 
     const storySoFarXml = `<story_so_far>\n${
         scrub(String(storyState.story_so_far || '').trim()) ||
@@ -227,16 +304,17 @@ Upcoming Sequence ${nextSeqNum}: "${scrub(String(nextSeq.title || `Sequence ${ne
             : 'No updated character states recorded yet; baseline story bible status applies.'
     }\n</character_states>`;
 
-    const continuityLedgerXml = `<continuity_ledger>\n${
-        ledgerText || 'No active continuity ledger items yet.'
-    }\n</continuity_ledger>`;
+    const continuityLedgerXml = `<story_state>\n${
+        ledgerText || 'No active story state items yet.'
+    }\n</story_state>`;
 
     return {
         storySoFarXml,
         characterStatesXml,
         continuityLedgerXml,
         previousSequenceXml,
-        upcomingSequenceBoundaryXml
+        upcomingSequenceBoundaryXml,
+        hasPreviousProse
     };
 }
 

@@ -4,6 +4,8 @@
  * imperative confirm/form modal promise options.
  */
 
+import type { ThinkingBudgets } from '@/config';
+
 export interface ToastBookCard {
     title: string;
     coverSrc?: string | null;
@@ -23,6 +25,8 @@ export interface ToastState {
     bookCard?: ToastBookCard | null;
     /** View id this toast opens when clicked; set only on toasts held in `actionToasts`. */
     goTo?: string;
+    /** The message says why a run ended: shown even after a dismissal, and in the Reading Room. */
+    isRunEnd?: boolean;
     [key: string]: unknown;
 }
 
@@ -33,6 +37,7 @@ export interface ConfirmModalState {
     confirmLabel: string;
     cancelLabel: string;
     secondaryLabel: string | null;
+    isSecondaryDestructive: boolean;
     danger: boolean;
     warning: boolean;
     onConfirm: (() => void) | null;
@@ -42,10 +47,12 @@ export interface ConfirmModalState {
 
 export interface RequestConfirmOptions {
     title: string;
-    message: string;
+    message?: string;
     confirmLabel?: string;
     cancelLabel?: string;
     secondaryLabel?: string | null;
+    /** Puts the second button far left, in the colour of a deletion. */
+    isSecondaryDestructive?: boolean;
     danger?: boolean;
     warning?: boolean;
     onConfirm?: () => void;
@@ -69,6 +76,9 @@ export interface FormModalState {
     fields: FormModalField[];
     submitLabel: string;
     cancelLabel: string;
+    /** With a label the form also offers to remove what it edits. */
+    removeLabel?: string;
+    onRemove?: () => void;
     onSubmit: ((formData: Record<string, unknown>) => void) | null;
     onCancel: (() => void) | null;
 }
@@ -83,6 +93,8 @@ export interface ShowToastOptions {
      * author is already there, or dismissed the last one for that view. See docs/TOASTS.md.
      */
     goTo?: string;
+    /** The message says why a run ended: shown even after a dismissal, and in the Reading Room. */
+    isRunEnd?: boolean;
     [key: string]: unknown;
 }
 
@@ -92,6 +104,8 @@ export interface OpenFormModalOptions {
     fields: FormModalField[];
     submitLabel?: string;
     cancelLabel?: string;
+    removeLabel?: string;
+    onRemove?: () => void;
     onSubmit?: (formData: Record<string, unknown>) => void;
 }
 
@@ -108,6 +122,12 @@ export interface UiState {
     librarySortBy: string;
     librarySearchQuery: string;
     matrixView: 'grid' | 'list';
+    /** The Writer's Changes switch: changed text in a scene is marked. */
+    isShowingSceneEdits: boolean;
+    /** The levels of "By step" in Settings, kept while one level for all steps is tried. */
+    thinkingByStep: ThinkingBudgets | null;
+    /** Text typed on Settings > Prompts and not saved yet, by prompt, kept while other pages are open. */
+    promptDrafts: Record<string, string>;
     toast: ToastState | null;
     /** Toasts that wait for the author, one per destination view, oldest first. */
     actionToasts: ToastState[];
@@ -117,7 +137,6 @@ export interface UiState {
 
 export interface UiStoreActions {
     setView: (nextOrUpdater: string | ((prev: string) => string)) => string;
-    isAutopilotProtectedView: (v?: string) => boolean;
     setSelectedAct: (nextOrUpdater: (number | null) | ((prev: number | null) => number | null)) => void;
     setSelectedSequence: (
         nextOrUpdater: (number | null) | ((prev: number | null) => number | null)
@@ -131,11 +150,16 @@ export interface UiStoreActions {
     setIsSidebarCollapsed: (nextOrUpdater: boolean | ((prev: boolean) => boolean)) => void;
     toggleSidebarCollapsed: () => void;
     setSettingsTab: (tab: string) => void;
+    setThinkingByStep: (budgets: ThinkingBudgets) => void;
+    /** `null` drops the draft. */
+    setPromptDraft: (key: string, text: string | null) => void;
+    /** Opens Settings on the model service and its key. */
+    openModelSettings: () => void;
     setLibraryViewMode: (mode: string) => void;
     setLibrarySortBy: (sortBy: string) => void;
     setLibrarySearchQuery: (query: string) => void;
     setMatrixView: (mode: 'grid' | 'list') => void;
-    setToast: (toast: ToastState | null) => void;
+    setShowingSceneEdits: (isShowing: boolean) => void;
     /**
      * Shows a toast and schedules its dismissal; a newer toast replaces the current one.
      * With `options.goTo` the toast waits in `actionToasts` instead and does not time out.
@@ -149,13 +173,7 @@ export interface UiStoreActions {
     openActionToast: (goTo: string) => void;
     /** Drops every waiting toast; they belong to the story that was open. */
     clearActionToasts: () => void;
-    setConfirmModalState: (
-        nextOrUpdater: ConfirmModalState | ((prev: ConfirmModalState) => ConfirmModalState)
-    ) => void;
     requestConfirm: (opts: RequestConfirmOptions) => Promise<boolean | 'secondary'>;
-    setFormModalState: (
-        nextOrUpdater: FormModalState | ((prev: FormModalState) => FormModalState)
-    ) => void;
     openFormModal: (opts: OpenFormModalOptions) => Promise<Record<string, unknown> | null>;
     hydrateFromStorage: () => void;
 }

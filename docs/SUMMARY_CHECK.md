@@ -27,8 +27,6 @@ word. An update is never blocked, and the pipeline log records what happened und
 The first summary of a story has nothing before it and is not checked. A retry costs one more call and only
 happens when something was dropped.
 
-Turn it off under **Settings, Pipeline, Story So Far Check**.
-
 Code: `src/domain/story/summaryCheck.ts`, used by `updateStorySoFar` in `src/pipeline/storySoFar.ts`. The method
 is ported from Prospero's Adventure (`adventure/compaction.py`).
 

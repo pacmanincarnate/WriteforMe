@@ -1,6 +1,6 @@
 # Colour schemes
 
-Settings > Appearance starts with a grid of schemes: Match System, Folio Bianca (light), Atelier
+Settings > Appearance starts with a grid of schemes: Match system, Folio Bianca (light), Atelier
 Nuit (dark), five tinted dark schemes (Slate, Umber, Moss, Wine, Ash), and Custom, which opens
 four colour fields under the grid.
 
@@ -8,7 +8,7 @@ four colour fields under the grid.
 
 - **Folio Bianca and Atelier Nuit** are the light and dark bases, written out token by token in
   `src/styles/tokens.css`. Picking one sets no overrides.
-- **Every other scheme is four colours**: accent, background, surface, text
+- **Every other scheme is four colours**: accent, background, surface ("Cards" on the page), text
   (`src/config/colorSchemes.ts`). `paletteTokens` in `src/domain/appearance/palette.ts` works out
   about seventy tokens from them (surfaces, edges, the ink ramp, accent text, buttons, prose) and
   `applyColorSchemeToDom` (`src/stores/colorSchemeDom.ts`) writes them as inline custom
@@ -37,7 +37,7 @@ All in `useSettingsStore`, saved per browser:
 | `colorScheme` | `ellipsisprose_color_scheme` | A scheme id, or `custom` |
 | `theme` | `ellipsisprose_theme` | `light` or `dark`: the base the scheme sits on. Derived; read it, set `colorScheme` |
 | `darkScheme` | `ellipsisprose_dark_scheme` | The dark scheme the header's light/dark button returns to |
-| `themeFollowsSystem` | `ellipsisprose_theme_follows_system` | Match System: Folio Bianca by day, `darkScheme` by night |
+| `themeFollowsSystem` | `ellipsisprose_theme_follows_system` | Match system: Folio Bianca by day, `darkScheme` by night |
 | `customPalette` | `ellipsisprose_custom_palette` | The four colours |
 
 A browser that only has the old `ellipsisprose_theme` keeps its light or dark.

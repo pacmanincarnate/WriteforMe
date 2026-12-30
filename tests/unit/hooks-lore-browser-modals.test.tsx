@@ -90,10 +90,10 @@ describe('useLoreBrowser', () => {
         };
     }
 
-    it('pages the full list and reports the page size', () => {
+    it('pages the full list', () => {
         const h = mount(many(60));
-        expect(h.current()).toMatchObject({ loreSearch: '', lorePage: 1, lorePageSize: LORE_PAGE_SIZE, totalLorePages: 3 });
-        expect(h.current().paginatedLore.length).toBe(25);
+        expect(h.current()).toMatchObject({ loreSearch: '', lorePage: 1, totalLorePages: 3 });
+        expect(h.current().paginatedLore.length).toBe(LORE_PAGE_SIZE);
         act(() => h.current().setLorePage(3));
         expect(h.current().paginatedLore.map((l) => l.topic)).toEqual(many(60).slice(50).map((l) => l.topic));
     });
@@ -111,7 +111,7 @@ describe('useLoreBrowser', () => {
         const h = mount(undefined);
         expect(h.current()).toMatchObject({ filteredLore: [], paginatedLore: [], totalLorePages: 1 });
         h.rerender(lore);
-        expect(h.current().filteredLore).toBe(lore);
+        expect(h.current().filteredLore).toEqual(lore);
     });
 
     it('tracks the two drop-zone drag flags separately', () => {
@@ -126,9 +126,9 @@ describe('useShellModals', () => {
         const h = mountHook(() => useShellModals({ showToast: vi.fn() }));
         expect(h().editingState).toEqual({ isOpen: false, title: '', value: '', onConfirm: null });
         expect(h().interventionState).toEqual({
-            isOpen: false, tierName: '', deviationReasons: [], rawOutput: '', onResolve: null
+            isOpen: false, tierName: '', deviationReasons: [], rawOutput: '', canKeep: false, onResolve: null
         });
-        expect(h().critiqueState).toEqual({ isOpen: false, beatNumber: null, critique: '' });
+        expect(h().critiqueState).toEqual({ isOpen: false, critique: '' });
     });
 
     it('the edit dialog confirms, closes and toasts', () => {
@@ -140,14 +140,14 @@ describe('useShellModals', () => {
         act(() => h().editingState.onConfirm?.('New text'));
         expect(onConfirm).toHaveBeenCalledWith('New text');
         expect(h().editingState).toMatchObject({ isOpen: false, title: 'World Primer' });
-        expect(showToast).toHaveBeenCalledWith('World Primer updated!', 'success');
+        expect(showToast).toHaveBeenCalledWith('World Primer saved', 'success');
     });
 
     it('the critique dialog falls back to a placeholder text', () => {
         const h = mountHook(() => useShellModals({ showToast: vi.fn() }));
-        act(() => h().openCritiqueModal(3, 'Too abrupt.'));
-        expect(h().critiqueState).toEqual({ isOpen: true, beatNumber: 3, critique: 'Too abrupt.' });
-        act(() => h().openCritiqueModal(4, ''));
+        act(() => h().openCritiqueModal('Too abrupt.'));
+        expect(h().critiqueState).toEqual({ isOpen: true, critique: 'Too abrupt.' });
+        act(() => h().openCritiqueModal(''));
         expect(h().critiqueState.critique).toBe(NO_CRITIQUE_TEXT);
     });
 });
@@ -155,7 +155,7 @@ describe('useShellModals', () => {
 describe('useOutlineCollapseState', () => {
     it('starts with nothing folded', () => {
         const h = mountHook(useOutlineCollapseState);
-        expect(h()).toMatchObject({ collapsedActs: {}, collapsedBeats: {}, expandedBeatAnalysis: {} });
+        expect(h()).toMatchObject({ collapsedActs: {}, activeActTab: 0 });
         act(() => h().setCollapsedActs({ 0: true }));
         expect(h().collapsedActs).toEqual({ 0: true });
     });

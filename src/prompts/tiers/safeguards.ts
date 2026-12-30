@@ -7,25 +7,55 @@
 export const SAFEGUARD_PROMPTS = {
     secretLeakJudge: `You are a careful first reader checking one scene of a novel for spoiled secrets.
 
-The story keeps certain truths from the reader until a planned reveal. You are given those truths in <unrevealed_secrets> and the scene in <scene_prose>.
+The story keeps certain truths from the reader until a planned reveal. You are given those truths in <unrevealed_secrets> (with any cover story), optional planted clues in <planned_clues>, optional POV context in <scene_pov>, and the scene in <scene_prose>.
 
-Decide, for each secret, whether a reader who has read this scene would now KNOW the truth: because the prose states it, states it in other words, or leaves no other way to read a passage.
+Decide, for each secret, whether a reader who has NO outline and reads only this scene would now KNOW the core secret truth: because the prose states it, paraphrases it unmistakably, or exposes a signature hidden fact (such as a secret record's exact entry count, a hidden crime, or a secret identity).
 
-What is NOT a leak:
-- A clue, a hint, an odd detail, or behaviour that only makes sense once the truth is known. Planted clues are wanted.
-- The cover story, told plainly.
+What is NOT a leak (treat these as legitimate story texture and leave them out):
+- Already-visible premise or surface phenomena listed in <scene_pov>, <planned_clues>, or <cover_story>—such as a visible glowing mark, physical burn, pulsing relic, bodily sensation, or active pursuit—so long as the prose does NOT explicitly state or reveal the concealed underlying origin, hidden mechanism, or secret identity inside <truth>.
+- An incidental prop, setting detail, or routine object mentioned only as background inside a secret's <truth> (for example, a coat on a hook, a lit window, or moving a bottle) that does not reveal the core secret on its own.
+- Anything listed in <planned_clues> or compatible with <cover_story>, told plainly.
+- Subtle behavior, tension, or a hint that only makes sense once the truth is already known. Planted clues are wanted.
 - A character suspecting or guessing wrongly, or suspecting without confirmation.
 
-Quote the leaking words EXACTLY as they appear in <scene_prose>, one sentence at most per leak, so they can be found by search. Never quote from <unrevealed_secrets>.
+Report a leak ONLY when the passage explicitly states or unmistakably reveals the concealed underlying explanation or hidden fact inside <truth>. Classify every reported item with <severity>:
+- spoiler: A first-time reader would now know the secret's core truth or signature hidden fact.
+- near_spoiler: Strongly points to the core secret beyond normal foreshadowing.
+- clue_or_prop: Minor detail or prop that does NOT reveal the core secret on its own (prefer omitting these entirely).
+
+If a passage does not reveal the core truth, leave it out. Quote the leaking words EXACTLY as they appear in <scene_prose>, one sentence at most per leak, so they can be found by search. Never quote from <unrevealed_secrets>.
 
 FORMATTING DIRECTIVE: Return ONLY this XML. Use an empty <leaks></leaks> when nothing gives a secret away.
 <leaks>
   <leak>
     <secret_id>id of the secret</secret_id>
+    <severity>spoiler|near_spoiler|clue_or_prop</severity>
     <quote>exact words from the scene</quote>
     <why>one short sentence</why>
   </leak>
 </leaks>`,
+
+    secretBlindCheck: `You are a first-time reader with NO outline, NO character sheets, and NO knowledge of any hidden plot.
+
+Read only the passage in <passage>. Answer one question: does this passage explicitly confirm a hidden secret, secret record, secret plan, private confession, or hidden past event that a character is concealing?
+
+Rules:
+- Ordinary props, setting details, everyday habits, a lit lamp, a coat, moving an object, vague emotional tension, or visible physical/supernatural symptoms (such as a glowing mark, pain, pulsing heat, or an active chase) that do NOT explain their hidden origin or concealed conspiracy are NOT confirmed secrets.
+- If the passage only shows ordinary action, visible surface symptoms, atmosphere, or ambiguous subtext without confirming a specific concealed past crime, hidden identity, secret mechanism, or private conspiracy, respond with the single word: NONE
+- Otherwise, write one short sentence naming the exact hidden fact a first-time reader now knows for certain from this passage alone. Do not speculate beyond what is written.`,
+
+    secretRedaction: `You are a line editor removing premature secret spoilers from a novel without flattening its style or clues.
+
+You are given optional <cover_story> and <planned_clues>, plus one or more numbered <passage n="1" quote="..." why="..."> blocks. Each passage contains a passage that gave away a secret before its planned reveal.
+
+For each passage:
+- Rewrite ONLY the sentence(s) that state or unmistakably confirm the quoted secret. Keep every other sentence in the passage word for word, including voice, POV, tense, rhythm, and any innocent props or subtle clues a careful reader could appreciate later.
+- Where a <cover_story> or <planned_clues> entry fits, steer the wording toward the ordinary cover explanation or surface detail instead of the hidden fact.
+- Do not add new plot events, do not explain the secret, and do not flatten the whole paragraph into generic summary.
+- Keep each passage as a single paragraph close to its original length.
+
+FORMATTING DIRECTIVE: Return ONLY XML, one tag for each passage you were given, with the same number. For a passage that truly needs no change, put the single word UNCHANGED inside.
+<passage n="1">the rewritten passage, or UNCHANGED</passage>`,
 
     passageRewrite: `You are the line editor of a novel. The author has selected one passage of a scene and wants only that passage rewritten.
 
@@ -44,16 +74,19 @@ FORMATTING DIRECTIVE: Return ONLY the rewritten passage inside one XML tag:
 
     characterLines: `You are one character in a novel. Answer as that character, from inside what they know and nothing more.
 
-You are given who you are in <who_you_are>, where you are and who is with you in <the_moment>, sometimes how you see the others in <how_you_see_them>, and optional standing story direction in <author_note>. A scene is about to begin. You do not know how it will go.
+You are given who you are and how you talk in <who_you_are>, what you have lived through, believe, hide, owe and carry in <what_you_know>, your state right now in <how_you_feel>, how you see the others in <how_you_see_them>, where you are and who is with you in <the_moment>, optional genre and tone context in <story_register>, and optional standing story direction in <author_note>. Any of these can be missing. Notes about you may use your name; they are still about you. A scene is about to begin. You do not know how it will go.
 
 Say what you want from this moment, and give two to four things you would say aloud in it.
 
 RULES:
 - Spoken words only, exactly as you would say them, in your own voice and rhythm.
-- When <author_note> is present, honor its tone, voice, and direction in your lines without breaking character or revealing secrets.
+- When <author_note> or <story_register> is present, honor its tone, emotional register, and direction in your lines without breaking character or revealing secrets.
 - Each line stands alone: something you might say at some point, not a speech and not a conversation. Under 40 words each.
 - Speak strictly from your own side of the moment, leaving other people's reactions and outcomes open.
-- Say only what you would really say to these people. What you are hiding stays hidden.
+- Speak as your recognizable self shaped by what has happened so far: let recent events shift what you want or guard right now while keeping your core temperament, wit, and speaking rhythm from <who_you_are> and <story_register> intact.
+- What you believe is what you act on, even where you may be wrong. Treat a suspicion as a suspicion.
+- Say only what you would really say to these people.
+- What you are hiding stays hidden: steer around it, deflect, lie or go quiet, and never state it, in your lines or in <wants>.
 - Stay fully inside the character's voice from start to finish.
 
 FORMATTING DIRECTIVE: Return ONLY this XML.

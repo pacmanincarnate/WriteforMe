@@ -7,7 +7,8 @@
  */
 
 import { useCallback, useEffect } from 'react';
-import type { EffectiveModelConfig } from '@/services/llm';
+import { checkServiceKey, isKeyedService, keyProblem, type EffectiveModelConfig } from '@/services/llm';
+import { serviceKeys } from './mainService';
 import { useModelCallAIDispatcher } from './useModelCallAIDispatcher';
 import { type UseModelCatalogParams, type UseModelCatalogResult } from './useModelCatalogTypes';
 import { useModelSearch, type UseModelSearchDependencies } from './useModelSearch';
@@ -50,6 +51,7 @@ export function useModelCatalog({
     const catalogState = useModelSettingsState(showToast);
     const {
         publicState,
+        stableShowToast,
         getEffectiveModelConfig,
         getModelSettingsSnapshot,
         getDefaultModelForProvider,
@@ -120,6 +122,13 @@ export function useModelCatalog({
     const handleCatalogRefresh = useCallback(
         async (targetProvider: string | null = null): Promise<void> => {
             const prov = targetProvider || devProvider || apiProvider;
+            if (isKeyedService(prov)) {
+                // The lists fall back to built-in names without a word, so the key says how it went.
+                const key = serviceKeys(publicState)[prov].value;
+                const problem = key.trim() ? keyProblem(prov, await checkServiceKey(prov, key)) : '';
+                stableShowToast(problem || 'Model list updated', problem ? 'error' : 'success');
+                if (problem) return;
+            }
             if (prov === 'gemini') {
                 await fetchGeminiModels();
                 await fetchGeminiImageModels(false);
@@ -141,6 +150,8 @@ export function useModelCatalog({
             }
         },
         [
+            publicState,
+            stableShowToast,
             apiProvider,
             checkKoboldStatus,
             devProvider,

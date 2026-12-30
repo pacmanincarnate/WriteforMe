@@ -88,9 +88,9 @@ describe('CharacterReader', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('opens on the longest text when no tab is asked for', () => {
+    it('opens on who they are when no tab is asked for', () => {
         act(() => root.render(<CharacterReader character={KIT} onClose={() => {}} />));
-        expect(tab('Interview').getAttribute('aria-selected')).toBe('true');
+        expect(tab('Profile').getAttribute('aria-selected')).toBe('true');
     });
 
     it('leaves keys alone while something is open above it, and stops at the ends', () => {

@@ -229,22 +229,36 @@ describe('leak judge', () => {
         const prompt = String((callAI.mock.calls as unknown as string[][])[0][0]);
         expect(prompt).toContain(TRUTH);
         expect(prompt).toContain('cooked the books');
-        expect(result).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true, flagOnly: false });
+        expect(result).toMatchObject({
+            prose: PROSE,
+            leaks: [],
+            remainingLeaks: [],
+            fixed: false,
+            fixedCount: 0,
+            droppedHints: 0,
+            checked: true,
+            flagOnly: false
+        });
     });
 
-    it('rewrites only the leaking passage', async () => {
+    it('rewrites only the leaking paragraph and re-verifies it blind', async () => {
         const quote = '"She cooked the books so nobody would look for that cargo," she said.';
-        const callAI = vi.fn(async (_prompt: string, _system: string, _json?: boolean, label?: string) =>
-            String(label).endsWith('Fix')
-                ? `<edits><edit><original>${quote}</original><rewritten>"Ask her why the night tallies never match," she said.</rewritten></edit></edits>`
-                : `<leaks><leak><secret_id>SEC1</secret_id><quote>${quote}</quote><why>States it.</why></leak></leaks>`
-        );
+        const rewrittenParagraph = `${'The gulls wheeled over the cranes while Tom counted crates and wrote each number down in the book. '.repeat(3)}Ilse leaned close. "Ask her why the night tallies never match," she said. Tom laughed it off and went back to counting.`;
+        const callAI = vi.fn(async (_prompt: string, _system: string, _json?: boolean, label?: string) => {
+            const lbl = String(label);
+            if (lbl.endsWith(': Verify')) return 'Confirms she forged the books to hide cargo.';
+            if (lbl.endsWith(': Recheck')) return 'NONE';
+            if (lbl.endsWith(': Fix')) return `<passage n="1">${rewrittenParagraph}</passage>`;
+            return `<leaks><leak><secret_id>SEC1</secret_id><severity>spoiler</severity><quote>${quote}</quote><why>States it.</why></leak></leaks>`;
+        });
         const result = await checkSceneForSecretLeaks(makeCtx(callAI as unknown as CallAiFn), { story, sequenceNumber: 1, prose: PROSE });
         expect(result.fixed).toBe(true);
+        expect(result.fixedCount).toBe(1);
+        expect(result.remainingLeaks).toEqual([]);
         expect(result.prose).not.toContain('cooked the books');
         expect(result.prose).toContain('night tallies never match');
         expect(result.prose).toContain('Tom laughed it off');
-        expect(callAI).toHaveBeenCalledTimes(2);
+        expect(callAI).toHaveBeenCalledTimes(4);
     });
 
     it('keeps the scene when the judge fails, or when the fix does not remove the passage', async () => {
@@ -252,15 +266,26 @@ describe('leak judge', () => {
             throw new Error('model down');
         });
         const failed = await checkSceneForSecretLeaks(makeCtx(failing), { story, sequenceNumber: 1, prose: PROSE });
-        expect(failed).toEqual({ prose: PROSE, leaks: [], fixed: false, checked: true, flagOnly: false });
+        expect(failed).toMatchObject({
+            prose: PROSE,
+            leaks: [],
+            remainingLeaks: [],
+            fixed: false,
+            checked: true,
+            flagOnly: false
+        });
 
         const quote = 'She cooked the books so nobody would look for that cargo';
-        const noFix = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) =>
-            String(label).includes('Fix') ? 'I cannot do that.' : `<leaks><leak><secret_id>SEC1</secret_id><quote>${quote}</quote><why>x</why></leak></leaks>`
-        );
+        const noFix = vi.fn(async (_p: string, _s: string, _j?: boolean, label?: string) => {
+            const lbl = String(label);
+            if (lbl.endsWith(': Verify')) return 'Confirms she cooked the books.';
+            if (lbl.includes('Fix')) return 'I cannot do that.';
+            return `<leaks><leak><secret_id>SEC1</secret_id><quote>${quote}</quote><why>x</why></leak></leaks>`;
+        });
         const kept = await checkSceneForSecretLeaks(makeCtx(noFix as unknown as CallAiFn), { story, sequenceNumber: 1, prose: PROSE });
         expect(kept.fixed).toBe(false);
         expect(kept.prose).toBe(PROSE);
         expect(kept.leaks).toHaveLength(1);
+        expect(kept.remainingLeaks).toHaveLength(1);
     });
 });

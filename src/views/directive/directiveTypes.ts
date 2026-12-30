@@ -1,6 +1,6 @@
 /**
  * @module views/directive/directiveTypes
- * Shared TypeScript interfaces for the Editorial Directive Desk (`view === 'directive'`).
+ * Shared TypeScript interfaces for Request Change (`view === 'directive'`).
  */
 
 import type React from 'react';
@@ -15,7 +15,6 @@ export interface DirectiveAppliedEditItem {
     before: string;
     after: string;
     undone?: boolean;
-    showFull?: boolean;
     [key: string]: unknown;
 }
 
@@ -31,6 +30,10 @@ export interface DirectiveConsistencyIssue {
 export interface DirectiveActionResult {
     status?: string;
     message?: string;
+    /** The edit was held back because it would replace most of the scene. */
+    isTooLarge?: boolean;
+    /** The scene's plan is changed, and a Stop came before its text was. */
+    pendingCascade?: string;
     proseSceneId?: string;
     reviewFixAttempted?: boolean;
     appliedEdits?: DirectiveAppliedEditItem[];
@@ -77,13 +80,6 @@ export interface DirectivePlanState {
     [key: string]: unknown;
 }
 
-export interface DirectiveExecutionLogItem {
-    id: number | string;
-    text: string;
-    status?: string;
-    [key: string]: unknown;
-}
-
 export interface DirectiveStory {
     id?: string;
     title?: string;
@@ -110,72 +106,40 @@ export interface DirectiveViewProps {
     view: string;
     setView: (viewId: string) => void;
     story: DirectiveStory;
-    setStory: (
-        updaterOrValue: DirectiveStory | ((prev: DirectiveStory) => DirectiveStory)
-    ) => void;
     isInspectorMode: boolean;
     selectedSequence: number | null;
     selectedScene: number | null;
     allNarrativeModes: Record<string, unknown>;
+    /** Any step is running, on this page or elsewhere. */
+    isWorking: boolean;
     directiveInput: string;
     setDirectiveInput: (input: string) => void;
     protectWrittenProse: boolean;
     setProtectWrittenProse: (protect: boolean) => void;
     cascadeSceneChanges: boolean;
     setCascadeSceneChanges: (cascade: boolean) => void;
-    verifyDirectiveEdits: boolean;
-    setVerifyDirectiveEdits: (verify: boolean) => void;
     isPlanningDirective: boolean;
     isExecutingDirective: boolean;
-    directivePlanPhase: string;
     directivePlan: DirectivePlanState | null;
-    setDirectivePlan: React.Dispatch<React.SetStateAction<DirectivePlanState | null>>;
     directivePlanHistory: DirectivePlanState[];
-    setDirectivePlanHistory: React.Dispatch<React.SetStateAction<DirectivePlanState[]>>;
     directiveRefinement: string;
     setDirectiveRefinement: (refinement: string) => void;
+    /** The changes open for editing, by their place in the plan. */
     expandedDirectiveActions: Record<number, boolean>;
     setExpandedDirectiveActions: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
-    directiveExecutionLogs: DirectiveExecutionLogItem[];
-    setDirectiveExecutionLogs: React.Dispatch<React.SetStateAction<DirectiveExecutionLogItem[]>>;
-    directiveProgress: number;
+    /** The story as it was before the plan was applied. */
     directiveUndoSnapshot: DirectiveStory | null;
-    setDirectiveUndoSnapshot: (snapshot: DirectiveStory | null) => void;
     runDirectivePlanner: (refinementRequest?: string) => void | Promise<void>;
-    restorePreviousDirectivePlan: () => void;
     executeDirectivePlan: (actions: DirectiveActionItem[]) => void | Promise<void>;
+    revertDirectivePlan: (before: DirectiveStory | null) => void | Promise<void>;
+    restorePreviousDirectivePlan: () => void;
+    discardDirectivePlan: () => void;
+    startNewDirectiveRequest: () => void;
     handleAddManualDirectiveAction: () => void;
     handleToggleDirectiveActionSkip: (actIdx: number) => void;
     handleRemoveDirectiveAction: (actIdx: number) => void;
     handleUpdateActionField: (actIdx: number, field: string, value: unknown) => void;
     handleUpdateActionDetail: (actIdx: number, field: string, value: unknown) => void;
-    handleUpdateAppliedEdit: (
-        actIdx: number,
-        editIdx: number,
-        patch: Record<string, unknown>,
-        isCascade?: boolean
-    ) => void;
     handleUndoSurgicalEdit: (actIdx: number, editIdx: number, isCascade?: boolean) => void;
     handleFixDirectiveReview: (actIdx: number) => void | Promise<void>;
-    showToast: (msg: string, type?: string) => void;
-}
-
-/**
- * Prop surface shared by the exact-field editor components
- * (DirectiveModificationDetails and its six DirectiveFields* groups).
- * Each component destructures only the subset of fields it renders.
- */
-export interface DirectiveFieldEditorProps {
-    act: DirectiveActionItem;
-    actIdx: number;
-    story: DirectiveStory;
-    allNarrativeModes: Record<string, unknown>;
-    isExecutingDirective: boolean;
-    onUpdateField: (actIdx: number, field: string, value: unknown) => void;
-    onUpdateDetail: (actIdx: number, field: string, value: unknown) => void;
-    castNames: string[];
-    seqList: NonNullable<DirectiveStory['sequences']>;
-    activeSeqIdx: number;
-    activeSeqScenes: NonNullable<DirectiveStory['scenes']>[string];
-    lineEditsList: DirectiveLineEditItem[];
 }

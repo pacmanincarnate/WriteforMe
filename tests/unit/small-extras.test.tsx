@@ -51,8 +51,8 @@ describe('the manuscript as Markdown', () => {
     it('keeps the written scenes in reading order under their acts and sequences', () => {
         const stamp = formatExportDateStamp(new Date());
         expect(manuscriptChapters(story()).map((c) => [c.act, c.title, c.scenes.length])).toEqual([
-            [1, 'The Causeway', 2],
-            [2, 'The Lamp <Lit>', 2]
+            [1, 'Chapter 1: The Causeway', 2],
+            [2, 'Chapter 3: The Lamp <Lit>', 2]
         ]);
         const result = buildStoryMarkdown(story());
         expect(result.filename).toBe(`ELP_The_Tide_the_Lamp_${stamp}_01.md`);
@@ -65,7 +65,7 @@ describe('the manuscript as Markdown', () => {
                 '',
                 '## Act 1: Low Water',
                 '',
-                '### The Causeway',
+                '### Chapter 1: The Causeway',
                 '',
                 'Mara paid the toll twice.',
                 '',
@@ -77,7 +77,7 @@ describe('the manuscript as Markdown', () => {
                 '',
                 '## Act 2: Flood',
                 '',
-                '### The Lamp <Lit>',
+                '### Chapter 3: The Lamp <Lit>',
                 '',
                 'The lamp was *dark*.',
                 '',
@@ -95,7 +95,7 @@ describe('the manuscript as Markdown', () => {
         one.sequences[2].parent_act = 1;
         const text = buildStoryMarkdown(one).content;
         expect(text).not.toContain('Act 1');
-        expect(text).toContain('## The Causeway');
+        expect(text).toContain('## Chapter 1: The Causeway');
         expect(buildStoryMarkdown({})).toEqual({
             content: '# Untitled\n',
             filename: `ELP_Untitled_${stamp}_01.md`,
@@ -131,7 +131,7 @@ describe('the manuscript for print', () => {
         const page = buildStoryPrintHtml(story()).content;
         expect(page).toContain(`<title>ELP_The_Tide_the_Lamp_${stamp}_01</title>`);
         expect(page).toContain('<h1>The Tide &amp; the Lamp</h1>');
-        expect(page).toContain('<h2 class="act">Act 2: Flood</h2><h3>The Lamp &lt;Lit&gt;</h3>');
+        expect(page).toContain('<h2 class="act">Act 2: Flood</h2><h3>Chapter 3: The Lamp &lt;Lit&gt;</h3>');
         expect(page).toContain('page-break-before: always');
         expect(page).toContain('<em>dark</em>');
         expect(page.match(/<section>/g)).toHaveLength(2);

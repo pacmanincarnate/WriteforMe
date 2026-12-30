@@ -8,6 +8,7 @@ import { useCallback } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { UI_DELAYS_MS, type ReaderSettings } from '@/config';
 import type { ReaderChapterItem } from './readerControllerTypes';
+import { readerScrollTarget } from './readerScrollTarget';
 
 export interface UseReaderChapterNavigationParams {
     ttsStatusRef: MutableRefObject<string>;
@@ -35,6 +36,8 @@ export interface UseReaderChapterNavigationParams {
     setReaderPageIndex: Dispatch<SetStateAction<number>>;
     currentChapterIndex: number;
     storyChapters: ReaderChapterItem[];
+    /** Every planned scene has text. */
+    isFinished: boolean;
 }
 
 /** Chapter jumps and next/previous stepping; interrupts Audio-Follow on manual navigation. */
@@ -58,7 +61,8 @@ export function useReaderChapterNavigation({
     readerPageIndexRef,
     setReaderPageIndex,
     currentChapterIndex,
-    storyChapters
+    storyChapters,
+    isFinished
 }: UseReaderChapterNavigationParams) {
     const isTtsSessionActive = useCallback(
         () =>
@@ -85,12 +89,12 @@ export function useReaderChapterNavigation({
             triggerPageSlide(dir);
             setSelectedSequence(chapterIdx);
             setSelectedScene(0);
-            setVisibleScrollChapter(chapterIdx);
+            if (storyChapters[chapterIdx]?.hasAnyProse) setVisibleScrollChapter(chapterIdx);
             setIsTocOpen(false);
 
             if (readerSettings.readingMode === 'scroll') {
                 setTimeout(() => {
-                    const targetEl = document.getElementById(`reader-chapter-${chapterIdx}`);
+                    const targetEl = readerScrollTarget(chapterIdx);
                     if (targetEl) {
                         scrollReaderToElement(targetEl, true);
                     }
@@ -119,39 +123,50 @@ export function useReaderChapterNavigation({
             setIsFollowingAudio,
             setSelectedScene,
             setSelectedSequence,
-            storyChapters.length,
+            storyChapters,
             triggerMicroHaptic,
             triggerPageSlide
         ]
     );
 
+    // Turning the page stops once where the text stops. From there it goes on to the next chapter
+    // with text, so nobody pages through a row of empty ones.
     const goToNextReaderChapter = useCallback(
         (isProgrammatic = false) => {
-            if (currentChapterIndex < storyChapters.length - 1) {
-                jumpToReaderChapter(currentChapterIndex + 1, 0, 'next', isProgrammatic);
-            } else {
+            const isWritten = storyChapters[currentChapterIndex]?.hasAnyProse;
+            const next = storyChapters.findIndex(
+                (chapter, index) => index > currentChapterIndex && (isWritten || chapter.hasAnyProse)
+            );
+            if (next >= 0) {
+                jumpToReaderChapter(next, 0, 'next', isProgrammatic);
+            } else if (isWritten) {
                 triggerMicroHaptic([6, 30, 6]);
-                showToast("You've reached the end of the manuscript!", 'info');
+                showToast(isFinished ? 'The end' : 'The rest is not written yet', 'info');
             }
         },
         [
             currentChapterIndex,
+            isFinished,
             jumpToReaderChapter,
             showToast,
-            storyChapters.length,
+            storyChapters,
             triggerMicroHaptic
         ]
     );
 
     const goToPrevReaderChapter = useCallback(
         (isProgrammatic = false) => {
-            if (currentChapterIndex > 0) {
-                jumpToReaderChapter(currentChapterIndex - 1, 'last', 'prev', isProgrammatic);
+            const isWritten = storyChapters[currentChapterIndex]?.hasAnyProse;
+            const previous = storyChapters.findLastIndex(
+                (chapter, index) => index < currentChapterIndex && (isWritten || chapter.hasAnyProse)
+            );
+            if (previous >= 0) {
+                jumpToReaderChapter(previous, 'last', 'prev', isProgrammatic);
             } else {
                 triggerMicroHaptic([6, 30, 6]);
             }
         },
-        [currentChapterIndex, jumpToReaderChapter, triggerMicroHaptic]
+        [currentChapterIndex, jumpToReaderChapter, storyChapters, triggerMicroHaptic]
     );
 
     return {

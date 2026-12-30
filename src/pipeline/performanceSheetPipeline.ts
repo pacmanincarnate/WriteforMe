@@ -23,13 +23,12 @@ import {
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
 import { storyStore } from '@/services/storage';
-import { escapeXml } from '@/utils';
+import { escapeXml, problemInWords } from '@/utils';
 import {
     asArray,
     asOptionalRecord,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
@@ -133,16 +132,16 @@ export async function handleTagScenePerformance(
     const rec = asOptionalRecord(entry);
     const proseText = typeof entry === 'string' ? entry : asString(rec?.final || rec?.draft);
     if (!proseText || proseText.trim().length < 80) {
-        ctx.showToast('Write the scene first, then direct its voices.', 'info');
+        ctx.showToast('Write the scene first, then direct its voices', 'info');
         return;
     }
 
     ctx.setIsDirectingVoices?.(true);
-    ctx.setLoadingStep(`Casting the lines of Sequence ${seq + 1}, Scene ${s + 1}...`);
+    ctx.setLoadingStep(`Choosing who says each line in scene ${seq + 1}.${s + 1}`);
     try {
         const result = await tagScenePerformance(ctx, { proseText, story: liveStory, seq, s });
         if (!result) {
-            ctx.showToast('This scene has no spoken lines to cast.', 'info');
+            ctx.showToast('This scene has no spoken lines to cast', 'info');
             return;
         }
         const updated = ctx.setStory((prev) => ({
@@ -165,7 +164,7 @@ export async function handleTagScenePerformance(
         );
     } catch (err) {
         if (!isModelStop(err)) {
-            ctx.showToast(`Casting the lines failed: ${extractErrorMessage(err)}`, 'error');
+            ctx.showToast(`The lines were not cast: ${problemInWords(err)}`, 'error');
         }
     } finally {
         ctx.setIsDirectingVoices?.(false);

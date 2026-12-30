@@ -10,6 +10,18 @@ export type ProviderId =
     | 'codex'
     | 'claude';
 
+/** What each provider is called on screen. */
+export const PROVIDER_NAMES: Record<ProviderId, string> = {
+    gemini: 'Gemini',
+    openrouter: 'OpenRouter',
+    nanogpt: 'nano-GPT',
+    anthropic: 'Anthropic',
+    koboldcpp: 'KoboldCPP',
+    basalt: 'Basalt (Local OpenAI)',
+    codex: 'Codex Bridge',
+    claude: 'Claude Code'
+};
+
 /**
  * Providers served by a local CLI bridge (codex-bridge.js, claude-bridge.js). Both speak the same
  * OpenAI-compatible contract and run on the user's own CLI login, so they share one code path.
@@ -29,15 +41,6 @@ export function isLocalProvider(provider: unknown): boolean {
     return provider === 'koboldcpp' || provider === 'basalt' || isCliBridgeProvider(provider);
 }
 export type ModelRole = 'all' | 'dev' | 'review' | 'prose';
-export type ImageProviderId = 'gemini' | 'openrouter' | 'openai' | 'comfyui' | string;
-
-export interface ProviderModelConfig {
-    provider: ProviderId;
-    model?: string;
-    role?: ModelRole;
-    apiKey?: string;
-    baseUrl?: string;
-}
 
 export interface ModelDescriptor {
     id: string;

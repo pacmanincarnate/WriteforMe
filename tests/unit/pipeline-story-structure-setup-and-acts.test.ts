@@ -251,4 +251,48 @@ describe('pipeline story structure orchestrators: setup, arc & acts', () => {
         expect((snap.sequences as unknown[]).length).toBe(8);
     });
 
+    it('generateActsAndSequences preserves existing thread_statuses when parsed acts return an empty list', async () => {
+        const callAI = vi.fn(async (_p, _s, _j, logName) => {
+            if (String(logName).includes('Reviewer')) {
+                return '<response><critique_analysis>Passes all checks.</critique_analysis><status>PASS</status><deviation_reasons></deviation_reasons></response>';
+            }
+            if (String(logName).includes('Lore Extraction')) {
+                return '<extracted_lore>NONE</extracted_lore>';
+            }
+            if (String(logName).includes('Act Agent')) {
+                return VALID_ACTS_XML;
+            }
+            return EIGHT_SEQUENCES_XML;
+        });
+
+        const existingStatuses = [
+            { id: 'T1', status: 'Active', note: 'Tracked prior to act generation' }
+        ];
+        const initial: PipelineStory = {
+            id: 'story_thread_status_keep',
+            concept: 'Sinking coastal prison.',
+            status_quo: 'Baseline.',
+            target_word_count: 80000,
+            cast: [{ id: 'C1', name: 'Hannah Mercer', role: 'Protagonist' }],
+            threads: [
+                { id: 'T1', name: 'A-Story', description: 'Wall' },
+                { id: 'T2', name: 'B-Story', description: 'Bond' },
+                { id: 'T3', name: 'C-Story', description: 'Mercy' }
+            ],
+            thread_statuses: existingStatuses,
+            lore: []
+        };
+        const { ctx, getStorySnapshot } = makeStructureTestContext(initial, callAI);
+
+        await generateActsAndSequences(ctx, initial, true);
+
+        const saveCalls = vi.mocked(storyStore.saveStory).mock.calls;
+        const intermediateSave = saveCalls.find(
+            ([, saved]) => ((saved as PipelineStory)?.acts as unknown[] | undefined)?.length === 3
+        );
+        expect(intermediateSave).toBeDefined();
+        expect((intermediateSave?.[1] as PipelineStory).thread_statuses).toEqual(existingStatuses);
+        expect(getStorySnapshot().thread_statuses).toEqual(existingStatuses);
+    });
+
 });

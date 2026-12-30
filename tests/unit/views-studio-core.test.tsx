@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VIEW_LABELS } from '@/config';
 import React, { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
@@ -8,11 +9,11 @@ import {
     InspectorView,
     LibraryView,
     LoreView,
-    RelationshipsView,
     SetupView,
     StructureView,
     type LibraryStoryRecord
 } from '@/views';
+import { castAudio } from './helpers/castPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,10 +81,10 @@ describe('Phase 5D: Extracted core Studio views', () => {
         );
 
         expect(container.textContent).toContain('New Story');
-        const selects = container.querySelectorAll('select');
+        const length = container.querySelector('select[aria-label="Length"]') as HTMLSelectElement;
         act(() => {
-            (selects[0] as HTMLSelectElement).value = 'novella';
-            selects[0].dispatchEvent(new Event('change', { bubbles: true }));
+            length.value = 'novella';
+            length.dispatchEvent(new Event('change', { bubbles: true }));
         });
         expect(setInputBookType).toHaveBeenCalledWith('novella');
         expect(setInputCustomWords).toHaveBeenCalled();
@@ -102,7 +103,7 @@ describe('Phase 5D: Extracted core Studio views', () => {
         expect(setInputAuthorNote).toHaveBeenCalledTimes(1);
 
         const initBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Initialize Story')
+            b.textContent?.includes('Create Story')
         );
         const autopilotBtn = Array.from(container.querySelectorAll('button')).find((b) =>
             b.textContent?.includes('Start Autopilot')
@@ -115,8 +116,22 @@ describe('Phase 5D: Extracted core Studio views', () => {
         expect(handleAutopilot).toHaveBeenCalledWith({ fromSetup: true });
     });
 
-    it('renders InspectorView with World Primer and retrieval scores', () => {
+    it('renders InspectorView with the world in short, what it found and the scores', async () => {
         const handleRagTest = vi.fn();
+        const harborWards = {
+            id: 'c1',
+            topic: 'Harbor Wards',
+            statement: 'Wards ring every lighthouse.',
+            entity_ids: ['world_main'],
+            category: 'general',
+            scope: 'global' as const,
+            authority: 'user_canon' as const,
+            salience: 0.8,
+            created_coord: '0.0',
+            valid_from_coord: '0.0',
+            parent_canon_id: null,
+            status: 'active' as const
+        };
 
         renderIntoRoot(
             <InspectorView
@@ -133,23 +148,27 @@ describe('Phase 5D: Extracted core Studio views', () => {
                 ragTestResults={[
                     {
                         score: 0.912,
-                        text: 'Wards ring every lighthouse.',
-                        metadata: { topic: 'Harbor Wards' }
+                        entry: harborWards,
+                        metadata: { scope: 'global' }
                     }
                 ]}
                 handleRagTest={handleRagTest}
+                facts={[harborWards]}
+                editFact={vi.fn()}
+                isRebuilding={false}
+                rebuildSearch={vi.fn()}
             />
         );
 
-        expect(container.textContent).toContain('Memory Search (RAG Inspector)');
-        expect(container.textContent).toContain('Active World Primer');
-        expect(container.textContent).toContain('Score: 91.2%');
-        expect(container.textContent).toContain('Topic: Harbor Wards');
+        expect(container.textContent).toContain(VIEW_LABELS.inspector);
+        expect(container.textContent).toContain('The world in short');
+        expect(container.textContent).toContain('Wards ring every lighthouse.');
+        expect(container.textContent).toContain('"score":0.912');
 
         const searchBtn = Array.from(container.querySelectorAll('button')).find(
             (b) => b.textContent?.trim() === 'Search'
         );
-        act(() => {
+        await act(async () => {
             searchBtn?.click();
         });
         expect(handleRagTest).toHaveBeenCalledTimes(1);
@@ -194,10 +213,10 @@ describe('Phase 5D: Extracted core Studio views', () => {
         expect(container.textContent).toContain('1 story');
 
         const readBtn = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.getAttribute('title') === 'Read Manuscript'
+            (b) => b.textContent?.trim() === 'Read'
         );
         const dupBtn = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.getAttribute('title') === 'Duplicate Story'
+            (b) => b.getAttribute('title') === 'Duplicate story'
         );
         act(() => {
             readBtn?.click();
@@ -259,26 +278,19 @@ describe('Phase 5D: Extracted core Studio views', () => {
                 selectedScene={null}
                 loadedImages={{}}
                 portraitLoading={{}}
-                isAnyAudioPlaying={false}
-                isAuditioningVoice={false}
                 openEditModal={vi.fn()}
                 openFormModal={openFormModal}
                 showToast={vi.fn()}
-                findCastIndexForChar={() => 0}
-                commitVoiceEditUpdate={vi.fn()}
                 generateCharacterPortrait={vi.fn()}
                 uploadCharacterPortrait={vi.fn()}
                 removeCharacterPortrait={vi.fn()}
-                handleRerollCharacterSeed={vi.fn()}
-                handleResetCharacterReferenceText={vi.fn()}
-                testAuditionCharacterVoice={vi.fn()}
-                stopAllAudioPlayback={vi.fn()}
+                audio={castAudio()}
             />
         );
 
         expect(container.textContent).toContain('Mara Vance');
         const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Add Character')
+            b.textContent?.includes('Add character')
         );
         act(() => {
             addBtn?.click();
@@ -286,8 +298,7 @@ describe('Phase 5D: Extracted core Studio views', () => {
         expect(openFormModal).toHaveBeenCalledTimes(1);
     });
 
-    it('renders LoreView with paginated cards, pagination buttons, and Rebuild RAG trigger', () => {
-        const rebuildRagIndex = vi.fn();
+    it('renders LoreView with its facts and the buttons between pages', () => {
         const setLorePage = vi.fn();
         const loreItems = [
             { id: 'l1', topic: 'Old Harbor Law', detail: 'Curfew at dusk.', valid_from_act: 1 }
@@ -306,92 +317,30 @@ describe('Phase 5D: Extracted core Studio views', () => {
                 setLoreSearch={vi.fn()}
                 lorePage={1}
                 setLorePage={setLorePage}
-                lorePageSize={20}
                 filteredLore={loreItems}
                 paginatedLore={loreItems}
                 totalLorePages={2}
-                scenesByAct={{ 1: [{ number: 1, title: 'Scene 1' }] }}
                 isDraggingLoreTab={false}
                 setIsDraggingLoreTab={vi.fn()}
                 ragStatus="idle"
-                isRebuildingRag={false}
-                rebuildRagIndex={rebuildRagIndex}
                 handlePostGenLoreImport={vi.fn()}
-                ingestLore={vi.fn()}
-                handleDeleteLore={vi.fn()}
-                openEditModal={vi.fn()}
-                openFormModal={vi.fn()}
+                addFact={vi.fn()}
+                editFact={vi.fn()}
                 showToast={vi.fn()}
             />
         );
 
         expect(container.textContent).toContain('Old Harbor Law');
-        const rebuildBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Rebuild RAG index')
-        );
         const nextBtn = Array.from(container.querySelectorAll('button')).find(
             (b) => b.textContent?.trim() === 'Next'
         );
         act(() => {
-            rebuildBtn?.click();
             nextBtn?.click();
         });
-        expect(rebuildRagIndex).toHaveBeenCalledTimes(1);
         expect(setLorePage).toHaveBeenCalledTimes(1);
     });
 
-    it('renders RelationshipsView grid/list toggle and Establish Relationship button', () => {
-        const setMatrixView = vi.fn();
-        const openFormModal = vi.fn();
-
-        renderIntoRoot(
-            <RelationshipsView
-                view="relationships"
-                setView={vi.fn()}
-                story={{
-                    cast: [
-                        { id: 'c1', name: 'Mara' },
-                        { id: 'c2', name: 'Elias' }
-                    ],
-                    relationships: {
-                        'Mara->Elias': { current: 'Guarded trust', trust_level: 7, history: [] }
-                    }
-                }}
-                setStory={vi.fn()}
-                isInspectorMode={false}
-                selectedSequence={null}
-                selectedScene={null}
-                loadedImages={{}}
-                matrixView="grid"
-                setMatrixView={setMatrixView}
-                matrixScroll={{ left: false, right: false }}
-                matrixScrollRef={createRef<HTMLDivElement>()}
-                measureMatrixScroll={vi.fn()}
-                selectedRel={null}
-                setSelectedRel={vi.fn()}
-                selectMatrixRelationship={vi.fn()}
-                openFormModal={openFormModal}
-                requestConfirm={vi.fn()}
-                showToast={vi.fn()}
-            />
-        );
-
-        expect(container.textContent).toContain('Guarded trust');
-        const listBtn = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.textContent?.trim() === 'List'
-        );
-        const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Establish Relationship')
-        );
-        act(() => {
-            listBtn?.click();
-            addBtn?.click();
-        });
-        expect(setMatrixView).toHaveBeenCalledWith('list');
-        expect(openFormModal).toHaveBeenCalledTimes(1);
-    });
-
-    it('renders StructureView outline & sequence_dashboard and handles expand & Add Scene Manually', () => {
+    it('renders StructureView outline & sequence_dashboard and handles expand and add', () => {
         const toggleSequence = vi.fn();
         const handleAddScene = vi.fn();
 
@@ -419,9 +368,10 @@ describe('Phase 5D: Extracted core Studio views', () => {
             toggleSequence,
             toggleAllSequencesInAct: vi.fn(),
             loading: false,
+            runningStep: '',
+            writeScene: vi.fn(),
             enableNarrativeLenses: false,
             allNarrativeModes: {},
-            getModeIcon: () => 'Feather',
             getSceneProseText: () => '',
             getSceneAudioStatus: () => ({ status: 'none' }),
             availableSceneAudioMap: {},
@@ -446,6 +396,7 @@ describe('Phase 5D: Extracted core Studio views', () => {
             requestSequenceWeaving: vi.fn(),
             updateSceneBlueprint: vi.fn(),
             openEditModal: vi.fn(),
+            openFormModal: vi.fn(),
             showToast: vi.fn()
         };
 
@@ -464,7 +415,7 @@ describe('Phase 5D: Extracted core Studio views', () => {
             />
         );
         const manualBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Add Scene Manually')
+            b.textContent?.includes('Add scene')
         );
         act(() => {
             manualBtn?.click();

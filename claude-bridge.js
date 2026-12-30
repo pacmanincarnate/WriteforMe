@@ -119,9 +119,18 @@ function parseClaudeOutput(stdout) {
     }
     if (!text) return { error: 'Claude Code returned no content' };
     const u = result.usage || {};
-    const prompt_tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    const cached_tokens = u.cache_read_input_tokens || 0;
+    const cache_write_tokens = u.cache_creation_input_tokens || 0;
+    const prompt_tokens = (u.input_tokens || 0) + cache_write_tokens + cached_tokens;
     const completion_tokens = u.output_tokens || 0;
-    return { content: text, usage: { prompt_tokens, completion_tokens, total_tokens: prompt_tokens + completion_tokens } };
+    const usage = { prompt_tokens, completion_tokens, total_tokens: prompt_tokens + completion_tokens };
+    if (cached_tokens > 0 || cache_write_tokens > 0) {
+        usage.prompt_tokens_details = {
+            ...(cached_tokens > 0 ? { cached_tokens } : {}),
+            ...(cache_write_tokens > 0 ? { cache_write_tokens } : {})
+        };
+    }
+    return { content: text, usage };
 }
 
 const isFile = file => {

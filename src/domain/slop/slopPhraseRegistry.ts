@@ -9,7 +9,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "register",
             group: "prose_style",
-            title: "Register-inflation words",
+            title: "Inflated words",
             severity: "flag",
             match: "word",
             note: "Scrutinize. Keep only where the mouth or moment earns it.",
@@ -47,7 +47,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "cognition_tics",
             group: "prose_style",
-            title: "Cognition-as-tic verbs",
+            title: "Overused verbs of thinking and noticing",
             severity: "flag",
             match: "phrase",
             note: "",
@@ -108,7 +108,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "filler",
             group: "prose_style",
-            title: "Filler constructions",
+            title: "Filler",
             severity: "flag",
             match: "phrase",
             note: "",
@@ -128,7 +128,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "scene_closers",
             group: "prose_style",
-            title: "Scene-closing tells",
+            title: "Stock scene endings",
             severity: "flag",
             match: "phrase",
             note: "Strongest flag. Check the last two sentences of every scene.",
@@ -148,7 +148,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "performed_emotion",
             group: "prose_style",
-            title: "Performed-emotion tells",
+            title: "Performed emotion",
             severity: "flag",
             match: "phrase",
             note: "",
@@ -164,7 +164,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "dialogue_tics",
             group: "prose_style",
-            title: "Dialogue and beat tics",
+            title: "Dialogue tics",
             severity: "flag",
             match: "phrase",
             note: "",
@@ -201,7 +201,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "fantasy_stock",
             group: "prose_style",
-            title: "Fantasy and romantasy stock",
+            title: "Stock fantasy",
             severity: "flag",
             match: "phrase",
             note: "Genre staples, not bans. Flag only when they arrive generic.",
@@ -219,7 +219,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "assistant_voice",
             group: "prose_style",
-            title: "Assistant and service-desk voice",
+            title: "Assistant voice",
             severity: "hard",
             match: "phrase",
             note: "In fiction narration. Conversational items ignore quoted character dialogue.",
@@ -235,7 +235,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "wiki_significance",
             group: "prose_style",
-            title: "Puffed-up significance (Wikipedia: Signs of AI writing)",
+            title: "Puffed-up significance",
             severity: "flag",
             match: "phrase",
             note: "Says a thing matters instead of showing what it is.",
@@ -251,7 +251,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "wiki_vocabulary",
             group: "prose_style",
-            title: "AI vocabulary (Wikipedia: Signs of AI writing)",
+            title: "AI vocabulary",
             severity: "flag",
             match: "word",
             note: "Words studies found models overuse; one means little, several together mean a lot.",
@@ -267,7 +267,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "wiki_chatbot",
             group: "prose_style",
-            title: "Chatbot talking to its user (Wikipedia: Signs of AI writing)",
+            title: "Chatbot talking to its user",
             severity: "hard",
             match: "phrase",
             note: "The model talking to whoever asked, left in the prose.",
@@ -282,7 +282,7 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "ellipsis_clinical_mastermind",
             group: "prose_style",
-            title: "Clinical, mastermind & somatic clichés (EllipsisProse)",
+            title: "Clinical and mastermind clichés",
             severity: "flag",
             match: "phrase",
             note: "Built-in EllipsisProse anti-clinical, mastermind, and somatic cliché triggers.",
@@ -302,10 +302,10 @@ export const SLOP_PROSE_STYLE_CATEGORIES: SlopCategory[] = [
         {
             id: "custom_user",
             group: "custom",
-            title: "Custom User Rules",
+            title: "Your own words",
             severity: "flag",
             match: "phrase",
-            note: "User-defined words and phrases (Flag by default; Auto-Fix rewrites every hit).",
+            note: "User-defined words and phrases (Flag by default; Auto-fix rewrites every hit).",
             items: []
         }
 ];

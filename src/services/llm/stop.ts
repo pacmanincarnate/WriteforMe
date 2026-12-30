@@ -20,6 +20,21 @@ type StopListener = () => void;
 let controller = new AbortController();
 let held = false;
 const listeners = new Set<StopListener>();
+const holdListeners = new Set<() => void>();
+
+function setHeld(next: boolean): void {
+    if (held === next) return;
+    held = next;
+    for (const listener of [...holdListeners]) listener();
+}
+
+/** Runs `listener` when `modelCallsStopped()` changes; returns a function that removes it. */
+export function onModelHoldChange(listener: () => void): () => void {
+    holdListeners.add(listener);
+    return () => {
+        holdListeners.delete(listener);
+    };
+}
 
 /** The signal every generation request should carry. */
 export function modelStopSignal(): AbortSignal {
@@ -37,7 +52,7 @@ export function modelCallsStopped(): boolean {
  */
 export function stopModelCalls(options: { hold?: boolean } = {}): void {
     const stopping = controller;
-    held = Boolean(options.hold);
+    setHeld(Boolean(options.hold));
     if (!held) controller = new AbortController();
     if (!stopping.signal.aborted) stopping.abort(new ModelStopError());
     for (const listener of [...listeners]) {
@@ -51,8 +66,8 @@ export function stopModelCalls(options: { hold?: boolean } = {}): void {
 
 /** Lets model calls through again after a held stop. Safe to call at any time. */
 export function resumeModelCalls(): void {
-    held = false;
     if (controller.signal.aborted) controller = new AbortController();
+    setHeld(false);
 }
 
 /** Runs `listener` when calls are stopped; returns a function that removes it. */
@@ -62,6 +77,9 @@ export function onModelStop(listener: StopListener): () => void {
         listeners.delete(listener);
     };
 }
+
+/** What the log says about a call that a Stop press ended. */
+export const STOPPED_CALL = 'You stopped it before the model finished. Nothing from it was kept.';
 
 /** True when `error` is, or was caused by, a Stop press. */
 export function isModelStop(error: unknown): boolean {

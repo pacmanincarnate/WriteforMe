@@ -144,9 +144,24 @@ describe('buildStoryBoard', () => {
             );
         });
 
-        it('gives way once the sequence has a scene', () => {
+        it('stays beside scenes started by hand, and gives way once the sequence is planned', () => {
             const { placeholders } = buildStoryBoard(planned, 'thread');
-            expect(placeholders.some((p) => p.seqIdx === 2)).toBe(false);
+            expect(placeholders.filter((p) => p.seqIdx === 2)).toEqual([
+                { seqIdx: 2, laneId: 'T1', text: 'Unused' }
+            ]);
+            const planOf2 = (more: object) =>
+                buildStoryBoard({ ...planned, ...more }, 'thread').placeholders.some(
+                    (p) => p.seqIdx === 2
+                );
+            const enough = { length_control: { sequences: { '2': { idealScenes: 1 } } } };
+            // As many scenes as it needs, but still only a title.
+            expect(planOf2(enough)).toBe(true);
+            const outlined = {
+                '2': [{ title: 'Ink', active_thread_ids: ['T1'], scene_events: 'Ink runs.' }]
+            };
+            expect(planOf2({ scenes: outlined })).toBe(true);
+            expect(planOf2({ ...enough, scenes: outlined })).toBe(false);
+            expect(planOf2({ prose: { '2-0': { final: 'Ink ran.' } } })).toBe(false);
         });
 
         it('shows the question in the unnamed lane by point of view', () => {

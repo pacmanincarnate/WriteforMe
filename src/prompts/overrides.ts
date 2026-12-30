@@ -11,6 +11,7 @@
  */
 
 import { PROMPTS } from './index';
+import { PROMPT_CATALOG } from './promptCatalog';
 import { BOOKENDS_PROMPTS } from './tiers/bookendPrompts';
 import { STORY_BOARD_PROMPTS } from './tiers/storyBoard';
 import { STORY_FORM_PROMPTS } from './tiers/storyForm';
@@ -45,9 +46,6 @@ export interface EditablePromptView {
     outdated: boolean;
     /** Their wording no longer fits the current default (a new required tag), so the default is in use. */
     problem: string | null;
-    requiredTags: string[];
-    /** JSON field names the default shows the model writing. */
-    requiredFields: string[];
 }
 
 type PromptTable = Record<string, string>;
@@ -66,19 +64,20 @@ export function promptFingerprint(text: string): string {
     return `${text.length}:${(h2 >>> 0).toString(36)}${(h1 >>> 0).toString(36)}`;
 }
 
-const GROUPS: Array<[string, PromptTable]> = [
-    ['Concept and cast', CONCEPT_PROMPTS as PromptTable],
-    ['Story structure', STRUCTURE_PROMPTS as PromptTable],
-    ['Writing and revision', PROSE_PROMPTS as PromptTable],
-    ['Continuity and lore', CONTINUITY_PROMPTS as PromptTable],
-    ['Editorial Desk', EDITORIAL_PROMPTS as PromptTable],
-    ['Book series', SERIES_PROMPTS as unknown as PromptTable],
-    ['Serial fiction', SERIAL_PROMPTS as unknown as PromptTable],
-    ['Safeguards', SAFEGUARD_PROMPTS as unknown as PromptTable],
-    ['Bookends outline', BOOKENDS_PROMPTS as unknown as PromptTable],
-    ['Story form', STORY_FORM_PROMPTS as unknown as PromptTable],
-    ['Story Board', STORY_BOARD_PROMPTS as unknown as PromptTable]
-];
+/** Where the shipped prompts live. The registry spreads most of them; some calls read a table itself. */
+export const PROMPT_TABLES: readonly PromptTable[] = [
+    CONCEPT_PROMPTS,
+    STRUCTURE_PROMPTS,
+    PROSE_PROMPTS,
+    CONTINUITY_PROMPTS,
+    EDITORIAL_PROMPTS,
+    SERIES_PROMPTS,
+    SERIAL_PROMPTS,
+    SAFEGUARD_PROMPTS,
+    BOOKENDS_PROMPTS,
+    STORY_FORM_PROMPTS,
+    STORY_BOARD_PROMPTS
+].map((table) => table as unknown as PromptTable);
 
 /** Old names in the registry that must follow the prompt they alias. */
 const ALIASES: Record<string, string[]> = {
@@ -94,40 +93,6 @@ const ALIASES: Record<string, string[]> = {
     editorialTribunalAgent: ['editorialInvestigatorAgent']
 };
 
-const DESCRIPTIONS: Record<string, [string, string]> = {
-    conceptualDevelopment: ['Concept developer', 'Turns your concept into genre, tone, style, setting and the starting cast (Tier 0.1).'],
-    characterDevelopment: ['Character developer', 'Deepens each cast member: history, voice, flaw, desire (Tier 0.2).'],
-    storyArc: ['Story arc planner', 'Plans the whole-book arc and its threads (Tier 1.1).'],
-    actAgent: ['Act planner', 'Divides the arc into acts.'],
-    sequenceAgent: ['Sequence planner', 'Breaks each act into its sequences.'],
-    scenePlannerAgent: ['Scene planner', 'Plans the scenes of a sequence.'],
-    sceneReview: ['Scene reviewer', 'Reviews planned scenes for continuity, pacing, secret keeping, and writer readiness before prose drafting.'],
-    writingAgent: ['The Writer', 'The system prompt for every scene of prose. Audio Drama uses its own.'],
-    writingReview: ['Prose reviewer', 'Reviews a drafted scene and decides whether it passes.'],
-    styleAndSensoryPolish: ['Style polish', 'The polish pass over a drafted scene.'],
-    surgicalProseEditor: ['Surgical editor', 'Makes targeted edits to prose without rewriting the scene.'],
-    sequenceCompressorAgent: ['Sequence summary', 'Compresses a finished sequence into the running story-so-far summary.'],
-    archivist: ['Archivist', 'Records what a finished scene changed: cast, lore, knowledge.'],
-    entityNameRepair: ['Name repair', 'Replaces stock names the name audit flags.'],
-    loreDistiller: ['Lore distiller', 'Condenses uploaded lore.'],
-    seriesArchitect: ['Series architect', 'Plans the series: question, long arc, per-book roadmap.'],
-    contractAuditor: ['Ending contract audit', 'Checks a book closed and kept open what its contract says.'],
-    secretLeakJudge: ['Secret leak judge', 'Reads a finished scene for a secret told before its planned reveal.'],
-    serialEpisodePlanner: ['Serial episode planner', 'Sent to the scene planner with each episode plan of a serial: how to use the plan.'],
-    serialEpisodeWriter: ['Serial episode writer', "Sent to the Writer with the plan of the scene's episode."],
-    serialContinuity: ['Serial thread tracking', 'Asks the Archivist to report threads put on hold or kept warm in a scene.'],
-    bookendsDestination: ['Bookends destination', 'Fixes the closing scene, the first turn and the midpoint before the acts are planned.'],
-    bookendsSpine: ['Bookends sequence anchors', 'Anchors where each sequence opens and closes, from the ends of the story inward.'],
-    sceneFiller: ['Scene filler', 'Plans the scenes started on the Story Board with only a title.'],
-    storyFormChooser: ['Story form chooser', 'Picks a form from the bank when New Story leaves the choice to the outline.'],
-    bookRecap: ['Book recap', 'Writes the recap the next book starts from.']
-};
-
-function humanize(key: string): string {
-    const spaced = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
-    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
 interface EditableEntry {
     key: string;
     group: string;
@@ -141,17 +106,16 @@ interface EditableEntry {
 function buildEntries(): Map<string, EditableEntry> {
     const registry = PROMPTS as unknown as PromptTable;
     const entries = new Map<string, EditableEntry>();
-    const add = (key: string, group: string, table: PromptTable | null) => {
-        const value = table ? table[key] : registry[key];
-        if (typeof value !== 'string' || !value.trim() || entries.has(key)) return;
-        const [label, description] = DESCRIPTIONS[key] || [humanize(key), ''];
-        const homes = [registry, ...(table ? [table] : [])].filter(
-            (home) => Object.getOwnPropertyDescriptor(home, key)?.writable
-        );
-        entries.set(key, { key, group, label, description, default: value, homes });
-    };
-    add('writingAgent', 'Writing and revision', null);
-    GROUPS.forEach(([group, table]) => Object.keys(table).forEach((key) => add(key, group, table)));
+    PROMPT_CATALOG.forEach(({ title: group, prompts }) =>
+        prompts.forEach(([key, label, description]) => {
+            const table = PROMPT_TABLES.find((candidate) => typeof candidate[key] === 'string') ?? registry;
+            if (typeof table[key] !== 'string' || !table[key].trim()) return;
+            const homes = [...new Set([registry, table])].filter(
+                (home) => Object.getOwnPropertyDescriptor(home, key)?.writable
+            );
+            entries.set(key, { key, group, label, description, default: table[key], homes });
+        })
+    );
     return entries;
 }
 
@@ -178,24 +142,23 @@ export function requiredFieldsOf(defaultText: string): string[] {
     return Array.from(found).sort();
 }
 
+/** How many missing marks a problem names before it only counts them. */
+const NAMED_MARKS = 8;
+
 /** Why the wording would break the prompt, in words the user can act on, or null. */
 export function promptProblems(defaultText: string, wording: string): string | null {
-    if (!wording.trim()) return 'The prompt is empty. Use Reset to default to go back to the shipped wording.';
-    const missing = requiredTagsOf(defaultText).filter(
-        (tag) => !new RegExp(`</?${tag}(?![\\w-])`).test(wording)
-    );
-    if (missing.length > 0) {
-        const marks = missing.slice(0, 8).map((tag) => `<${tag}>`).join(', ');
-        const more = missing.length > 8 ? ` and ${missing.length - 8} more` : '';
-        return `Keep these tags in the prompt, because the app reads the model's reply by them: ${marks}${more}.`;
-    }
-    const missingFields = requiredFieldsOf(defaultText).filter((name) => !wording.includes(`"${name}"`));
-    if (missingFields.length > 0) {
-        const marks = missingFields.slice(0, 8).map((name) => `"${name}"`).join(', ');
-        const more = missingFields.length > 8 ? ` and ${missingFields.length - 8} more` : '';
-        return `Keep these JSON fields in the prompt, because the app reads the model's reply by them: ${marks}${more}.`;
-    }
-    return null;
+    if (!wording.trim()) return 'The text is empty';
+    const missing = [
+        ...requiredTagsOf(defaultText)
+            .filter((tag) => !new RegExp(`</?${tag}(?![\\w-])`).test(wording))
+            .map((tag) => `<${tag}>`),
+        ...requiredFieldsOf(defaultText)
+            .map((name) => `"${name}"`)
+            .filter((mark) => !wording.includes(mark))
+    ];
+    if (missing.length === 0) return null;
+    const more = missing.length > NAMED_MARKS ? ` and ${missing.length - NAMED_MARKS} more` : '';
+    return `Missing: ${missing.slice(0, NAMED_MARKS).join(', ')}${more}. The app reads the answer by ${missing.length === 1 ? 'it' : 'these'}.`;
 }
 
 export function isEditablePrompt(key: string): boolean {
@@ -216,9 +179,7 @@ export function viewPrompt(key: string, overrides: PromptOverrides): EditablePro
         default: entry.default,
         customized: Boolean(saved),
         outdated: Boolean(saved && saved.defaultHash !== promptFingerprint(entry.default)),
-        problem,
-        requiredTags: requiredTagsOf(entry.default),
-        requiredFields: requiredFieldsOf(entry.default)
+        problem
     };
 }
 
@@ -308,11 +269,11 @@ export function exportPromptOverrides(overrides: PromptOverrides, now = Date.now
 }
 
 export interface PromptImportReport {
-    /** Labels of the prompts taken from the file. */
-    imported: string[];
-    /** Of those, the ones that replace a different wording the user had saved. */
+    /** The prompts taken from the file. */
+    imported: Array<{ key: string; label: string }>;
+    /** Labels of those that replace a different wording the user had saved. */
     replaced: string[];
-    /** Of those, the ones missing a tag this version reads: kept, but the default stays in use. */
+    /** Labels of those that miss a tag this version reads: kept, but the default stays in use. */
     notInUse: string[];
     /** Names in the file that are not prompts in this version. */
     unknown: string[];
@@ -321,6 +282,8 @@ export interface PromptImportReport {
 export type ImportPromptsResult =
     | { ok: true; overrides: PromptOverrides; report: PromptImportReport }
     | { ok: false; error: string };
+
+const NOT_AN_EXPORT = 'That file holds no prompts from this app';
 
 /**
  * Merges an exported file into the saved wordings. A prompt in the file replaces the saved one of
@@ -337,13 +300,13 @@ export function importPromptOverrides(
         try {
             file = JSON.parse(raw);
         } catch {
-            return { ok: false, error: 'That file is not JSON.' };
+            return { ok: false, error: NOT_AN_EXPORT };
         }
     }
     const shape = file as { kind?: unknown; prompts?: unknown } | null;
     const table = shape && typeof shape === 'object' && !Array.isArray(shape) ? shape.prompts : null;
     if (shape?.kind !== PROMPT_EXPORT_KIND || !table || typeof table !== 'object' || Array.isArray(table)) {
-        return { ok: false, error: 'That file is not a prompts export from this app.' };
+        return { ok: false, error: NOT_AN_EXPORT };
     }
 
     const next = { ...overrides };
@@ -369,7 +332,7 @@ export function importPromptOverrides(
                     : promptFingerprint(entry.default),
             updatedAt: Number(row.updatedAt) || now
         };
-        report.imported.push(entry.label);
+        report.imported.push({ key, label: entry.label });
         if (promptProblems(entry.default, row.text)) report.notInUse.push(entry.label);
     });
 
@@ -378,8 +341,8 @@ export function importPromptOverrides(
             ok: false,
             error:
                 report.unknown.length > 0
-                    ? 'None of the prompts in that file exist in this version.'
-                    : 'That file holds no reworded prompts.'
+                    ? 'This version has none of the prompts in that file'
+                    : 'Nothing in that file differs from the default'
         };
     }
     return { ok: true, overrides: next, report };

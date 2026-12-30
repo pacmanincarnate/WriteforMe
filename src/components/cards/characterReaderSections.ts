@@ -4,88 +4,94 @@
  * field of the character, so the reader can offer to edit exactly that field.
  */
 
+import { CORNER_ROLE_FIELDS } from '@/config/castPresets';
+import { CHARACTER_LABELS } from '@/config/storyFieldLabels';
+import { castTextToRead, knownCastFact } from '@/domain/cast/castText';
 import type { CharacterCardCharacter } from './CharacterCard';
 
-export type ReaderSectionId = 'profile' | 'history' | 'sheet' | 'interview';
+/** The tabs that hold a text of the character. */
+export type ReaderTextId = 'profile' | 'history' | 'sheet' | 'interview';
+export type ReaderSectionId = ReaderTextId | 'story' | 'voice';
 
 export interface ReaderPart {
     /** The field path `onEdit` takes, e.g. `details.deep_profile`. */
     field: string;
     /** The field's name. Shown above the text only when a section has several parts. */
     label: string;
+    /** Empty for a field that is there to be filled in. */
     text: string;
 }
 
 export interface ReaderSection {
-    id: ReaderSectionId;
-    title: string;
+    id: ReaderTextId;
     parts: ReaderPart[];
 }
 
 export const READER_SECTION_TITLES: Record<ReaderSectionId, string> = {
     profile: 'Profile',
-    history: 'Backstory',
-    sheet: 'Character Sheet',
-    interview: 'Interview'
+    story: 'In the story',
+    history: CHARACTER_LABELS.history,
+    sheet: CHARACTER_LABELS.sheet,
+    interview: CHARACTER_LABELS.deep_profile,
+    voice: CHARACTER_LABELS.vocal_cadence
 };
 
-const PROFILE_FIELDS: Array<[field: string, label: string]> = [
-    ['summary', 'Summary'],
-    ['aliases', 'Known As / Aliases'],
-    ['details.appearance', 'Physical Appearance'],
-    ['why_it_makes_sense', 'Why It Makes Sense (Safety Habit)'],
-    ['what_it_costs_them', 'What It Costs Them'],
-    ['way_of_living', 'Way of Living (Foil Perspective)'],
-    ['why_it_is_appealing', 'Why It Pulls Protagonist'],
-    ['shared_outlook', 'Shared Outlook'],
-    ['why_they_are_tempting', 'Why They Are Tempting'],
-    ['the_hidden_trap', 'The Hidden Trap (Stagnation)'],
-    ['how_they_ended_up', 'How They Ended Up'],
-    ['human_sympathy', 'Human Sympathy'],
-    ['the_wake_up_call', 'The Wake-Up Call'],
-    ['details.story_events', 'Current Status & Arc'],
-    ['core_desire', 'Core Yearning & Motivation'],
-    ['core_flaw', 'Safety Habit / Core Flaw'],
-    ['vocal_cadence', 'Vocal Cadence & Speech']
-];
+type Field = keyof typeof CHARACTER_LABELS;
 
-const SINGLE_FIELDS: Array<[id: ReaderSectionId, field: string]> = [
-    ['history', 'details.history'],
-    ['sheet', 'details.sheet'],
-    ['interview', 'details.deep_profile']
-];
+const DILEMMA_FIELDS: readonly Field[] = Object.values(CORNER_ROLE_FIELDS).flat();
+const WHO_THEY_ARE: readonly Field[] = ['summary', 'voice_sample', 'core_desire', 'core_flaw'];
+const PROFILE_FIELDS: readonly Field[] = [...WHO_THEY_ARE, ...DILEMMA_FIELDS, 'appearance'];
+/** What is asked about anyone. What their part in the dilemma asks for comes on top of it. */
+const ASKED_OF_ALL: ReadonlySet<Field> = new Set(['summary', 'core_desire', 'core_flaw', 'appearance']);
+const IN_DETAILS: ReadonlySet<Field> = new Set([
+    'appearance',
+    'history',
+    'story_events',
+    'sheet',
+    'deep_profile'
+]);
 
-function read(character: CharacterCardCharacter, field: string): string {
-    const value = field.startsWith('details.')
-        ? character.details?.[field.slice('details.'.length)]
-        : (character as Record<string, unknown>)[field];
-    if (Array.isArray(value)) {
-        return value.map((v) => String(v || '').trim()).filter(Boolean).join(', ');
-    }
-    return typeof value === 'string' ? value.trim() : '';
+/** The parts that come before anything about their place in the story. */
+export const isWhoTheyAre = (part: ReaderPart): boolean => WHO_THEY_ARE.some((field) => field === part.field);
+
+export function characterPart(character: CharacterCardCharacter, field: Field): ReaderPart {
+    const isDetail = IN_DETAILS.has(field);
+    const value = isDetail
+        ? character.details?.[field]
+        : (character as unknown as Record<string, unknown>)[field];
+    return {
+        field: isDetail ? `details.${field}` : field,
+        label: CHARACTER_LABELS[field],
+        text: field === 'history' || field === 'story_events' ? castTextToRead(value) : knownCastFact(value)
+    };
 }
 
-/** The sections a character has something to read in. Empty fields and sections are left out. */
-export function characterReaderSections(character: CharacterCardCharacter | null): ReaderSection[] {
+/**
+ * The sections a character has something to read in. `withEmpty` adds the parts that can still be
+ * filled in, for an author who may.
+ */
+export function characterReaderSections(
+    character: CharacterCardCharacter | null,
+    { withEmpty = false }: { withEmpty?: boolean } = {}
+): ReaderSection[] {
     if (!character) return [];
-    const profile = PROFILE_FIELDS.map(([field, label]) => ({
-        field,
-        label,
-        text: read(character, field)
-    })).filter((part) => part.text);
-    const sections: ReaderSection[] = [
-        { id: 'profile', title: READER_SECTION_TITLES.profile, parts: profile },
-        ...SINGLE_FIELDS.map(([id, field]) => ({
-            id,
-            title: READER_SECTION_TITLES[id],
-            parts: [{ field, label: READER_SECTION_TITLES[id], text: read(character, field) }]
-        }))
-    ];
-    return sections.filter((section) => section.parts.some((part) => part.text));
-}
-
-/** The tab Read opens on: the longest kind of text the character has, since the card shows the rest. */
-export function defaultReaderSection(sections: ReaderSection[]): ReaderSectionId | undefined {
-    const order: ReaderSectionId[] = ['interview', 'sheet', 'history', 'profile'];
-    return order.find((id) => sections.some((section) => section.id === id));
+    const asked = new Set<Field>([
+        ...ASKED_OF_ALL,
+        ...(CORNER_ROLE_FIELDS[character.corner_role as keyof typeof CORNER_ROLE_FIELDS] || [])
+    ]);
+    const single = (id: ReaderTextId, field: Field, isAsked = false): ReaderSection => ({
+        id,
+        parts: [characterPart(character, field)].filter((part) => part.text || (withEmpty && isAsked))
+    });
+    return [
+        {
+            id: 'profile' as const,
+            parts: PROFILE_FIELDS.map((field) => ({ field, part: characterPart(character, field) }))
+                .filter(({ field, part }) => part.text || (withEmpty && asked.has(field)))
+                .map(({ part }) => part)
+        },
+        single('history', 'history', true),
+        single('sheet', 'sheet'),
+        single('interview', 'deep_profile')
+    ].filter((section) => section.parts.length > 0);
 }

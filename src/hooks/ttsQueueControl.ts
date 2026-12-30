@@ -5,6 +5,8 @@
  * lookahead buffering.
  */
 
+import { otherVoicesNotice } from '@/config';
+import { getHumanReadableTtsError, noDeviceVoice } from '@/domain/audio';
 import { isMobileDevice } from '@/services/browser';
 import {
     getTtsWindow,
@@ -21,7 +23,7 @@ export const createStartTtsWatchdog = (shared: TtsPlaybackSharedState): StartTts
     const {
         audioDramaSettingsRef, changeTtsVoiceFnRef, isAudioDramaModeActiveRef, readerSettingsRef,
         setTtsError, setTtsIsMiniPlayerVisible, setTtsQueueAndRef, setTtsStatusAndRef,
-        setTtsStatusMessage, speakChunkWithSpeechSynthesisFnRef, ttsAbortControllersRef, ttsAwaitedChunkRef,
+        showToastRef, speakChunkWithSpeechSynthesisFnRef, ttsAbortControllersRef, ttsAwaitedChunkRef,
         ttsCurrentChunkIndexRef, ttsPendingRequestsRef, ttsQueueRef, ttsStatusRef,
         ttsWatchdogRef, ttsWorkerRef,
     } = shared;
@@ -50,19 +52,6 @@ export const createStartTtsWatchdog = (shared: TtsPlaybackSharedState): StartTts
               : curBackend === 'breeze' || isMultiTurnSeg
                 ? 180000
                 : 45000;
-
-        if (isMobileDevice()) {
-            setTimeout(() => {
-                if (
-                    ttsStatusRef.current === 'generating' &&
-                    ttsCurrentChunkIndexRef.current === awaitedIdx
-                ) {
-                    setTtsStatusMessage(
-                        'Neural synthesis in progress \u2014 this can take 10-20s on mobile...'
-                    );
-                }
-            }, 8000);
-        }
 
         ttsWatchdogRef.current = setTimeout(() => {
             if (
@@ -96,7 +85,7 @@ export const createStartTtsWatchdog = (shared: TtsPlaybackSharedState): StartTts
                     });
                     setTtsStatusAndRef('error');
                     setTtsError(
-                        `Audio Drama synthesis timed out for ${(audioDramaSettingsRef.current?.backend || 'audiocpp').toUpperCase()}. Verify your backend server or API connection.`
+                        getHumanReadableTtsError(new Error('Line timed out'), audioDramaSettingsRef.current?.backend)
                     );
                     return;
                 }
@@ -127,19 +116,16 @@ export const createStartTtsWatchdog = (shared: TtsPlaybackSharedState): StartTts
 
                         if (isMobileDevice() && readerSettingsRef.current.ttsVoice !== 'system_native') {
                             changeTtsVoiceFnRef.current('system_native');
-                            setTtsError('Switched to System Voice (neural engine unavailable on this device)');
-                            setTtsStatusAndRef('error');
+                            showToastRef.current(otherVoicesNotice(1, 0), 'info');
                             if (ttsQueueRef.current.length > 0 && ttsQueueRef.current[awaitedIdx]) {
                                 speakChunkWithSpeechSynthesisFnRef.current(awaitedIdx);
                             } else {
+                                setTtsStatusAndRef('idle');
                                 setTtsIsMiniPlayerVisible(false);
                             }
                         } else {
                             setTtsStatusAndRef('error');
-                            const msg = isMobileDevice()
-                                ? "Neural speech generation timed out on mobile. Tap 'Switch to System Voice' for instant playback."
-                                : 'Audio generation timed out. Your device may be low on memory.';
-                            setTtsError(msg);
+                            setTtsError(getHumanReadableTtsError(new Error('Line timed out'), 'kokoro'));
                         }
                     }, 3000);
 
@@ -169,7 +155,7 @@ export const createSpeakChunkWithSpeechSynthesis = (shared: TtsPlaybackSharedSta
     const speakChunkWithSpeechSynthesis = (chunkIdx: number) => {
         if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
             setTtsStatusAndRef('error');
-            setTtsError('System speech synthesis is not supported on this browser.');
+            setTtsError(noDeviceVoice());
             return;
         }
         const win = getTtsWindow();
@@ -244,7 +230,7 @@ export const createSpeakChunkWithSpeechSynthesis = (shared: TtsPlaybackSharedSta
             if (uErr.error === 'interrupted' || uErr.error === 'canceled') return;
             console.error('SpeechSynthesis utterance error:', uErr);
             setTtsStatusAndRef('error');
-            setTtsError(`System speech error: ${uErr.error || 'unknown'}`);
+            setTtsError(noDeviceVoice());
         };
 
         window.speechSynthesis.speak(utterance);
@@ -256,7 +242,7 @@ export const createSpeakChunkWithSpeechSynthesis = (shared: TtsPlaybackSharedSta
 export const createUpdateAwaitedChunkTelemetry = (shared: TtsPlaybackSharedState): UpdateAwaitedChunkTelemetryFn => {
     const {
         audioDramaSettingsRef, isAudioDramaModeActiveRef, setAudioDramaActiveEmotion, setAudioDramaActiveSpeaker,
-        setTtsStatusMessage, ttsQueueRef, ttsResolvedSourceRef,
+        ttsQueueRef, ttsResolvedSourceRef,
     } = shared;
     const updateAwaitedChunkTelemetry = (
         chunkIdx: number,
@@ -279,17 +265,6 @@ export const createUpdateAwaitedChunkTelemetry = (shared: TtsPlaybackSharedState
             curBackend === 'breeze' ||
             curBackend === 'audiocpp'
         ) {
-            const backendLabel =
-                curBackend === 'hybrid' || curBackend === 'audiocpp'
-                    ? 'Drama-3'
-                    : curBackend === 'drama3_lines'
-                      ? 'Drama-3 Per-Line'
-                      : curBackend === 'breeze'
-                        ? 'Breeze 2'
-                        : curBackend === 'kokoro' || curBackend === 'browser'
-                          ? 'Kokoro'
-                          : 'Device Voice';
-
             if (targetChunk.engine === 'drama3_multi' && Array.isArray(targetChunk.turns)) {
                 const spkLabel = targetChunk.speaker || 'Narrator';
                 const estSec =
@@ -299,19 +274,11 @@ export const createUpdateAwaitedChunkTelemetry = (shared: TtsPlaybackSharedState
                 const metaLabel = `~${estSec}s \u2022 ${turnCount} ${turnCount === 1 ? 'line' : 'lines'}`;
                 setAudioDramaActiveSpeaker(spkLabel);
                 setAudioDramaActiveEmotion(metaLabel);
-                setTtsStatusMessage(
-                    `Generating Segment ${chunkIdx + 1}/${q.length} (${metaLabel}) \u2014 ${spkLabel} (${backendLabel})...`
-                );
             } else {
                 const spkLabel = targetChunk.speaker || null;
                 setAudioDramaActiveSpeaker(spkLabel);
                 setAudioDramaActiveEmotion(targetChunk.emotion || null);
-                setTtsStatusMessage(
-                    `Generating ${chunkIdx + 1}/${q.length}${spkLabel ? ` \u2014 ${spkLabel}` : ''} (${backendLabel})...`
-                );
             }
-        } else {
-            setTtsStatusMessage(`Synthesizing chunk ${chunkIdx + 1} of ${q.length}...`);
         }
     };
 

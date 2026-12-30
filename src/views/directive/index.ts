@@ -1,4 +1,3 @@
 export * from './directiveTypes';
-export * from './DirectiveActionCard';
-export * from './DirectiveEntityPicker';
+export * from './ChangeRows';
 export * from './DirectiveView';

@@ -1,4 +1,7 @@
-        :root {
+        /* The light set also comes back inside a dark app, for a page that is light by itself: the reader's
+           light and sepia paper. */
+        :root,
+        [data-theme="light"] {
             /* Apple fluid physics and spring easing */
             --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
             --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -51,7 +54,7 @@
             /* Stone-900 / Deep warm charcoal */
             --text-secondary: #57534E;
             /* Stone-600 / Warm gray */
-            --text-muted: #8A847C;
+            --text-muted: #6F6863;
             /* Stone-400 / Subdued stone */
             --text-subtle: #A8A29E;
 
@@ -66,13 +69,13 @@
             /* --accent-gold as an R G B triplet for /opacity */
             --accent-emerald-rgb: 91 138 114;
             /* --accent-emerald as an R G B triplet for /opacity */
-            --gold-ink: #8C6B32;
+            --gold-ink: #82622B;
             --ink-900: #1C1917;
             --ink-800: #292524;
             --ink-700: #44403C;
             --ink-600: #57534E;
-            --ink-500: #78716C;
-            --ink-400: #A8A29E;
+            --ink-500: #68615C;
+            --ink-400: #6F6863;
             --btn-bg: #1C1917;
             --btn-bg-hover: #292524;
             --btn-ink: #FFFFFF;
@@ -178,7 +181,7 @@
             --lib-meta-sep: #D6D3CD;
             --tv-lane: #E5E0D8;
             --field-edge: rgba(0, 0, 0, 0.12);
-            --field-placeholder: #A8A29E;
+            --field-placeholder: #6F6863;
             --gold-tint: rgba(184, 147, 90, 0.10);
             --gold-edge: rgba(184, 147, 90, 0.30);
             --lift: #FAFAF9;
@@ -239,7 +242,7 @@
             /* Warm ivory / cream */
             --text-secondary: #A8A29E;
             /* Warm light gray (Stone-400) */
-            --text-muted: #78716C;
+            --text-muted: #A0998D;
             /* Muted stone */
             --text-subtle: #57534E;
 
@@ -361,7 +364,7 @@
             --lib-meta-sep: #44403C;
             --tv-lane: rgba(255, 255, 255, 0.12);
             --field-edge: rgba(255, 255, 255, 0.12);
-            --field-placeholder: #6E6A64;
+            --field-placeholder: #A0998D;
             --gold-tint: rgba(201, 169, 110, 0.16);
             --gold-edge: rgba(201, 169, 110, 0.35);
             --lift: #2F2F37;
@@ -390,7 +393,8 @@
 
             input,
             textarea,
-            select {
+            select,
+            .field-copy {
                 font-size: 1rem !important;
             }
         }

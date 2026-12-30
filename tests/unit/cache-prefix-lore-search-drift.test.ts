@@ -1,70 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-    isNearDuplicateLoreTopic,
     parseDestination,
     parseSpineEntries,
-    scenePlannerBookendsBlock,
-    selectRelevantLoreTopics
+    scenePlannerBookendsBlock
 } from '@/domain/story';
-import { triggerLoreExtraction } from '@/pipeline/loreRagRebuild';
-import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { handleSearchStoryRecord } from '@/services/llm/writingToolRecordCases';
 
-describe('Phase 4: Cache Prefix, Lore Cap, Search Tool & Minor Schema Drift', () => {
-    it('bounds <current_lore_topics> to <= 100 entries combining relevance and recency', () => {
-        const lore = Array.from({ length: 150 }, (_, idx) => ({
-            topic: idx === 10 ? 'Geography: Godwin Avenue Liquor Store' : `Topic ${idx + 1}: Detail ${idx + 1}`
-        }));
-        const selected = selectRelevantLoreTopics(lore, 'Godwin Avenue liquor store errand', 100);
-        const list = selected.split(', ').filter(Boolean);
-        expect(list.length).toBeLessThanOrEqual(100);
-        expect(list).toContain('Geography: Godwin Avenue Liquor Store');
-        expect(list).toContain('Topic 150: Detail 150');
-    });
-
-    it('detects near-duplicate lore topics and caps Lore Extraction at 5 entries', async () => {
-        expect(
-            isNearDuplicateLoreTopic("Character Detail: Roy White's Electric Mower", [
-                'Character Detail: Roy White Electric Mower'
-            ])
-        ).toBe(true);
-
-        let capturedLoreUpdates: unknown[] = [];
-        const ctx = {
-            getStory: () => ({
-                status_quo: 'Suburban street.',
-                lore: [{ topic: 'Geography: Ford Avenue Diner', detail: 'A diner.' }]
-            }),
-            setStory: vi.fn((fn: (prev: Record<string, unknown>) => Record<string, unknown>) => {
-                const next = fn({ lore: [] });
-                capturedLoreUpdates = (next.lore as unknown[]) || [];
-                return next;
-            }),
-            retrieveContext: vi.fn(async () => []),
-            bumpRagIndexRevision: vi.fn(() => 1),
-            getEmbeddingService: vi.fn(() => null),
-            setRagStatus: vi.fn(),
-            showToast: vi.fn(),
-            callAI: vi.fn(async () => `<extracted_lore>
-  <lore_entry><category>Geography</category><title>Ford Avenue Diner</title><new_fact>Dup</new_fact></lore_entry>
-  <lore_entry><category>Place</category><title>Cedar Street Bank</title><new_fact>Fact 1</new_fact></lore_entry>
-  <lore_entry><category>Place</category><title>Maple Bakery</title><new_fact>Fact 2</new_fact></lore_entry>
-  <lore_entry><category>Place</category><title>Oak Hardware</title><new_fact>Fact 3</new_fact></lore_entry>
-  <lore_entry><category>Place</category><title>Pine Pharmacy</title><new_fact>Fact 4</new_fact></lore_entry>
-  <lore_entry><category>Place</category><title>Elm Library</title><new_fact>Fact 5</new_fact></lore_entry>
-  <lore_entry><category>Place</category><title>Birch Park</title><new_fact>Fact 6</new_fact></lore_entry>
-</extracted_lore>`)
-        } as unknown as PipelineRuntimeContext;
-
-        await triggerLoreExtraction(ctx, 'A long scene payload.', 1, 1);
-        expect(capturedLoreUpdates.length).toBe(5);
-        expect(
-            (capturedLoreUpdates as Array<{ topic: string }>).some((l) =>
-                l.topic.includes('Ford Avenue Diner')
-            )
-        ).toBe(false);
-    });
-
+describe('Phase 4: Search Tool & Bookends Schema Drift', () => {
     it('matches multi-word natural-language queries in handleSearchStoryRecord', () => {
         const result = handleSearchStoryRecord(
             { query: 'CR-V glovebox envelope twelve hundred cash' },

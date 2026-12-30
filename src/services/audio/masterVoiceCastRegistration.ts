@@ -144,19 +144,16 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
 
     // 3. Discover any unlisted speaking characters in parsedChunks and auto-create voice profiles
     if (Array.isArray(parsedChunks) && parsedChunks.length > 0) {
-        const speakerStats = new Map<string, { emotions: string[]; lines: string[] }>();
+        const speakerStats = new Map<string, { emotions: string[] }>();
         parsedChunks.forEach((ch) => {
             const spk = String(ch?.speaker || '').trim();
             if (!spk || spk.toLowerCase() === 'narrator') return;
             let entry = speakerStats.get(spk);
             if (!entry) {
-                entry = { emotions: [], lines: [] };
+                entry = { emotions: [] };
                 speakerStats.set(spk, entry);
             }
             if (typeof ch.emotion === 'string' && ch.emotion) entry.emotions.push(ch.emotion);
-            if (ch.spokenText || ch.text) {
-                entry.lines.push(String(ch.spokenText || ch.text));
-            }
         });
 
         speakerStats.forEach((stats, spkName) => {
@@ -178,9 +175,7 @@ export function ensureAudioDramaVoicesRegistered<TStory extends AudioStoryLike>(
             if (!matched) {
                 const syntheticContextObj: VoiceCastMember = {
                     name: spkName,
-                    role: 'Supporting Cast (Audio Drama)',
-                    sceneEmotions: stats.emotions.join(', '),
-                    sceneDialogueSample: stats.lines.slice(0, 3).join(' ')
+                    role: 'Supporting Cast (Audio Drama)'
                 };
                 const autoProfile = synthesizeVoiceDesignProfile(
                     syntheticContextObj,

@@ -6,6 +6,7 @@
  */
 
 import { handOff, setStoryFor, storyFor } from '@/compat/shellBoundary';
+import { describeRunningWork } from '@/domain/story';
 import type { UseAudioDomainResult, UseGenerationStatusResult, UseOrchestrationDomainResult, UseReaderDomainResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
 import { OutlineViews } from '../structure/OutlineViews';
 
@@ -23,11 +24,11 @@ export interface StructureAreaViewProps {
 
 export function StructureAreaView(props: StructureAreaViewProps) {
     const {
-        allNarrativeModes, expandedSequences, getModeIcon, handleAddScene, handleDeleteScene, handleMoveScene,
+        allNarrativeModes, expandedSequences, handleAddScene, handleDeleteScene, handleMoveScene,
         setStory, story, toggleAllSequencesInAct, toggleSequence, updateSceneBlueprint
     } = props.storyDomain;
     const {
-        activeActTab, enableNarrativeLenses, isInspectorMode, openEditModal, requestConfirm, selectedScene,
+        activeActTab, enableNarrativeLenses, isInspectorMode, openEditModal, openFormModal, requestConfirm, selectedScene,
         selectedSequence, setActiveActTab, setSelectedScene, setSelectedSequence, setView, showToast, view
     } = props.shellDomain;
     const { enterReaderMode } = props.readerDomain;
@@ -37,9 +38,16 @@ export function StructureAreaView(props: StructureAreaViewProps) {
         isExportingSequenceAudio, isExportingStoryAudio, playSceneAudio, playStoredOrLiveSceneAudio,
         stopAllAudioPlayback
     } = props.audioDomain;
-    const { fillEmptyScenes, generateActsAndSequences, handleResetStoryStage } = props.orchestrationDomain;
-    const { loading } = props.generation;
+    const { fillEmptyScenes, generateActsAndSequences, handleAutoGenerateScene, handleResetStoryStage } =
+        props.orchestrationDomain;
+    const { continuousAutopilot, loading, loadingStep } = props.generation;
     const { requestSceneWeaving, requestSequenceWeaving } = props;
+    const writeScene = (seqIdx: number, sceneIdx: number): void => {
+        setSelectedSequence(seqIdx);
+        setSelectedScene(sceneIdx);
+        setView('writer');
+        void handleAutoGenerateScene(seqIdx, sceneIdx, { forceFullRewrite: false });
+    };
     return (
         <OutlineViews
             view={view}
@@ -57,9 +65,14 @@ export function StructureAreaView(props: StructureAreaViewProps) {
             toggleSequence={toggleSequence}
             toggleAllSequencesInAct={toggleAllSequencesInAct}
             loading={loading}
+            runningStep={
+                loading || continuousAutopilot
+                    ? describeRunningWork(loadingStep, props.shellDomain.activePipelineWork).title
+                    : ''
+            }
+            writeScene={writeScene}
             enableNarrativeLenses={enableNarrativeLenses}
             allNarrativeModes={allNarrativeModes}
-            getModeIcon={getModeIcon}
             getSceneProseText={handOff(getSceneProseText)}
             getSceneAudioStatus={getSceneAudioStatus}
             availableSceneAudioMap={availableSceneAudioMap}
@@ -85,6 +98,7 @@ export function StructureAreaView(props: StructureAreaViewProps) {
             requestSequenceWeaving={requestSequenceWeaving}
             updateSceneBlueprint={updateSceneBlueprint}
             openEditModal={openEditModal}
+            openFormModal={handOff(openFormModal)}
             showToast={showToast}
         />
     );

@@ -22,8 +22,26 @@ import {
     type OpenRouterImageModelInfo,
     setKoboldLoadedModelName
 } from '@/services/llm';
-import { safeSessionStorageSet } from '@/utils';
+import { problemInWords, safeSessionStorageSet } from '@/utils';
 import type { UseProviderCatalogFetchersParams } from './useModelCatalogTypes';
+
+/**
+ * Reconciles a persisted model ID against the models currently served by Basalt.
+ * Replaces the `'basalt'` placeholder, stale IDs no longer served by Basalt when the
+ * role targets Basalt, and empty values when `allowEmpty` is false.
+ */
+export function reconcileBasaltModelId(
+    prev: string,
+    availableIds: ReadonlySet<string>,
+    loadedId: string,
+    options: { allowEmpty?: boolean; providerActive?: boolean } = {}
+): string {
+    const { allowEmpty = false, providerActive = true } = options;
+    if (!prev) return allowEmpty ? prev : loadedId;
+    if (prev === DEFAULT_LLM_MODELS.basalt) return loadedId;
+    if (providerActive && !availableIds.has(prev)) return loadedId;
+    return prev;
+}
 
 /** Fetches and refreshes every provider catalog; dependency arrays are verbatim from the original hook. */
 export function useProviderCatalogFetchers({
@@ -41,6 +59,10 @@ export function useProviderCatalogFetchers({
     catalogState
 }: UseProviderCatalogFetchersParams) {
     const {
+        apiProvider,
+        devProvider,
+        reviewProvider,
+        proseProvider,
         apiKey,
         openRouterKey,
         nanoGptKey,
@@ -96,7 +118,7 @@ export function useProviderCatalogFetchers({
             const keyToUse = (imageApiKey || apiKey || '').trim();
             if (!keyToUse) {
                 if (showFeedback) {
-                    stableShowToast('Please configure your Gemini API Key first.', 'info');
+                    stableShowToast('Add a Gemini key first', 'info');
                 }
                 return [];
             }
@@ -108,19 +130,18 @@ export function useProviderCatalogFetchers({
                     safeSessionStorageSet(STORAGE_KEYS.geminiImageModelsCache, imgModels);
                     if (showFeedback) {
                         stableShowToast(
-                            `Loaded ${imgModels.length} Gemini image models on the fly!`,
+                            `${imgModels.length} image models found`,
                             'success'
                         );
                     }
                     return imgModels;
                 }
                 if (showFeedback) {
-                    stableShowToast('No dedicated image models found for this API key.', 'info');
+                    stableShowToast('This key has no image models', 'info');
                 }
             } catch (err) {
                 console.error('Error fetching Gemini image models:', err);
-                const msg = err instanceof Error ? err.message : String(err);
-                if (showFeedback) stableShowToast(`Failed to fetch image models: ${msg}`, 'error');
+                if (showFeedback) stableShowToast(`The list of image models could not be loaded: ${problemInWords(err)}`, 'error');
             } finally {
                 setIsFetchingImageModels(false);
             }
@@ -140,20 +161,19 @@ export function useProviderCatalogFetchers({
                     safeSessionStorageSet(STORAGE_KEYS.openRouterImageModelsCache, imgModels);
                     if (showFeedback) {
                         stableShowToast(
-                            `Loaded ${imgModels.length} OpenRouter image models!`,
+                            `${imgModels.length} image models found`,
                             'success'
                         );
                     }
                     return imgModels;
                 }
                 if (showFeedback) {
-                    stableShowToast('No OpenRouter text-to-image models found.', 'info');
+                    stableShowToast('No image models found', 'info');
                 }
             } catch (err) {
                 console.error('Error fetching OpenRouter image models:', err);
-                const msg = err instanceof Error ? err.message : String(err);
                 if (showFeedback) {
-                    stableShowToast(`Failed to fetch OpenRouter image models: ${msg}`, 'error');
+                    stableShowToast(`The list of image models could not be loaded: ${problemInWords(err)}`, 'error');
                 }
             } finally {
                 setIsFetchingImageModels(false);
@@ -210,12 +230,11 @@ export function useProviderCatalogFetchers({
                 setKoboldLoadedModelName(mName);
             } else {
                 setKoboldStatus('offline');
-                setKoboldError(res.error || 'Connection Refused / Server Offline');
+                setKoboldError(res.error || 'KoboldCPP is not running');
             }
         } catch (err) {
             setKoboldStatus('offline');
-            const msg = err instanceof Error ? err.message : String(err);
-            setKoboldError(msg || 'Failed to connect to KoboldCPP');
+            setKoboldError(problemInWords(err) || 'KoboldCPP is not running');
         }
     }, [koboldUrl]);
 
@@ -258,12 +277,30 @@ export function useProviderCatalogFetchers({
         setBasaltStatus(result.status);
         const loadedId = result.status.online ? result.models[0]?.id : undefined;
         if (loadedId) {
-            setBasaltModel((prev) => (!prev || prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
-            setDevModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
-            setReviewModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
-            setProseModel((prev) => (prev === DEFAULT_LLM_MODELS.basalt ? loadedId : prev));
+            const availableIds = new Set(result.models.map((m) => m.id));
+            const effectiveDevProvider = devProvider || apiProvider;
+            const effectiveReviewProvider = reviewProvider || effectiveDevProvider;
+            const effectiveProseProvider = proseProvider || effectiveDevProvider;
+            setBasaltModel((prev) => reconcileBasaltModelId(prev, availableIds, loadedId));
+            setDevModel((prev) =>
+                reconcileBasaltModelId(prev, availableIds, loadedId, {
+                    providerActive: effectiveDevProvider === 'basalt'
+                })
+            );
+            setReviewModel((prev) =>
+                reconcileBasaltModelId(prev, availableIds, loadedId, {
+                    allowEmpty: true,
+                    providerActive: effectiveReviewProvider === 'basalt'
+                })
+            );
+            setProseModel((prev) =>
+                reconcileBasaltModelId(prev, availableIds, loadedId, {
+                    allowEmpty: true,
+                    providerActive: effectiveProseProvider === 'basalt'
+                })
+            );
         }
-    }, [basaltUrl]);
+    }, [apiProvider, basaltUrl, devProvider, proseProvider, reviewProvider]);
 
     const refreshComfyInfo = useCallback(async (opts?: { startIfNeeded?: boolean }): Promise<void> => {
         const refreshId = ++comfyRefreshId.current;
@@ -271,7 +308,7 @@ export function useProviderCatalogFetchers({
             online: false,
             version: '',
             device: '',
-            error: 'Checking ComfyUI...'
+            error: 'Checking…'
         });
         setComfyOptions({ unet: [], clip: [], vae: [], lora: [], sampler: [], scheduler: [] });
         const result = await fetchComfyInfoCatalog(comfyUrl, opts);

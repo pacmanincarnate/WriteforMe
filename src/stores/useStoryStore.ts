@@ -23,10 +23,8 @@ export interface StoryStoreState {
     libraryStories: LibraryStorySummary[];
     libraryCovers: Record<string, string>;
     libraryAudioCounts: Record<string, number>;
-    hasHydratedStory: boolean;
     initializingStoryId: string | null;
     loadedImages: Record<string, string | null>;
-    portraitReload: number;
     worldPrimer: string | null;
     ragStatus: string;
     isRebuildingRag: boolean;
@@ -56,14 +54,12 @@ export interface StoryStoreActions {
             | Record<string, number>
             | ((prev: Record<string, number>) => Record<string, number>)
     ) => void;
-    setHasHydratedStory: (hydrated: boolean) => void;
     setInitializingStoryId: (id: string | null) => void;
     setLoadedImages: (
         nextOrUpdater:
             | Record<string, string | null>
             | ((prev: Record<string, string | null>) => Record<string, string | null>)
     ) => void;
-    bumpPortraitReload: () => void;
     setWorldPrimer: (primer: string | null) => void;
     setRagStatus: (status: string) => void;
     setIsRebuildingRag: (rebuilding: boolean) => void;
@@ -84,10 +80,8 @@ export const useStoryStore = create<StoryStore>((set, get) => {
         libraryStories: [],
         libraryCovers: {},
         libraryAudioCounts: {},
-        hasHydratedStory: false,
         initializingStoryId: null,
         loadedImages: {},
-        portraitReload: 0,
         worldPrimer: null,
         ragStatus: 'idle',
         isRebuildingRag: false,
@@ -133,7 +127,6 @@ export const useStoryStore = create<StoryStore>((set, get) => {
             set({ libraryAudioCounts: next });
         },
 
-        setHasHydratedStory: (hydrated) => set({ hasHydratedStory: hydrated }),
         setInitializingStoryId: (id) => set({ initializingStoryId: id }),
 
         setLoadedImages: (nextOrUpdater) => {
@@ -144,7 +137,6 @@ export const useStoryStore = create<StoryStore>((set, get) => {
             set({ loadedImages: next });
         },
 
-        bumpPortraitReload: () => set((state) => ({ portraitReload: state.portraitReload + 1 })),
         setWorldPrimer: (primer) => set({ worldPrimer: primer }),
         setRagStatus: (status) => set({ ragStatus: status }),
         setIsRebuildingRag: (rebuilding) => set({ isRebuildingRag: rebuilding }),

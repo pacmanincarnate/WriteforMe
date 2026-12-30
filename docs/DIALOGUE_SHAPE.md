@@ -13,7 +13,7 @@ Both are off in audio drama. A script is all turns by design, and its prompt ask
 
 ## Where it reaches
 
-- **Settings, AI Slop Audit, Patterns & Rhythm Rules:** two rules, `dialogue_ping_pong` and `dialogue_echo`, each switchable like the others.
+- **Settings, AI slop & naming audit, Patterns & Rhythm Rules:** two rules, `dialogue_ping_pong` and `dialogue_echo`, each switchable like the others.
 - **The reviewer:** the scene validator turns the hits into one line per habit under `<advisory_stylistic_observations>`, and the Writing Agent Reviewer has a MAJOR criterion for each (25 and 26).
 - **Polish and the surgical editor:** the hits appear as density warnings in the slop audit block.
 - **The writer:** one line in the dialogue section of the system prompt, and the agentic writer's draft check reports both.

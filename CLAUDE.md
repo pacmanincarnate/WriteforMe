@@ -40,7 +40,9 @@ Details are in `docs/TESTING.md`. Lint runs with `--max-warnings=0`.
 - `tests/unit/writing-prompt-invariants.test.ts` and `tests/unit/writing-tools-contract.test.ts` enforce the Writing Agent 4-tier XML schema, zero `vocal_cadence` leakage, zero-contradiction rules, Author's-Desk tool contracts, and zero retired identifiers in `src/`.
 - No `as any`, `@ts-ignore` or `@ts-nocheck` in the shell.
 - Nothing rolls off the page. `npm run test:overflow` opens every screen with long names at desktop, tablet and phone widths; a new screen goes in its `SCREENS` list. See `docs/TESTING.md`.
-- Sizes are in rem and breakpoints are container queries, so Interface Size (Settings > Appearance) scales everything. No `text-[10px]`, no width media queries, no `window.innerWidth` for layout: see `docs/APPEARANCE_SIZE.md`.
+- Everything can be read. The same run opens each screen in light and in dark and fails on text under 12 px or under 4.5 to 1 contrast. Take colours from the names in `tailwind.config.ts`: `tests/unit/colour-classes.test.ts` fails on a class Tailwind cannot make, such as `border-edge/70`.
+- Labels are in sentence case and the interface font. The same test fails on an `uppercase` class. `font-mono` is for code, model names, addresses and logs.
+- Sizes are in rem and breakpoints are container queries, so Interface size (Settings > Appearance) scales everything. No `text-[10px]`, no width media queries, no `window.innerWidth` for layout: see `docs/APPEARANCE_SIZE.md`.
 - Component tests mount with `createRoot` and `act`. `@testing-library` is not installed.
 
 ## Pull requests

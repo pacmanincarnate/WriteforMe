@@ -199,10 +199,7 @@ export const createPlayAudioChunk = (
             console.error('Audio playback error on line', chunkIdx, e);
             const nextIdx = chunkIdx + 1;
             if (nextIdx < ttsQueueRef.current.length) {
-                showToastRef.current(
-                    `Playback issue on line ${chunkIdx + 1}. Continuing with next line...`,
-                    'info'
-                );
+                showToastRef.current(`Line ${chunkIdx + 1} did not play and is skipped`, 'info');
                 setTimeout(() => {
                     setTtsCurrentChunkIndexAndRef(nextIdx);
                     playAudioChunk(nextIdx);
@@ -212,8 +209,7 @@ export const createPlayAudioChunk = (
                     new Error('Playback stream error'),
                     ttsResolvedSourceRef.current?.backend ||
                         audioDramaSettingsRef.current?.backend ||
-                        'hybrid',
-                    chunk
+                        'hybrid'
                 );
                 setTtsStatusAndRef('error');
                 setTtsError(humanErr);
@@ -239,7 +235,7 @@ export const createPlayAudioChunk = (
                         ? (playErr as { name?: string }).name
                         : undefined;
                 if (errName === 'NotAllowedError') {
-                    showToastRef.current('Tap Play to resume listening', 'info');
+                    showToastRef.current('Press Play to go on listening', 'info');
                 }
             });
     };

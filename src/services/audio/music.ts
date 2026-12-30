@@ -13,6 +13,7 @@ import {
     type MusicCue
 } from '@/domain/audio';
 import { fetchWithTimeout } from '@/services/http';
+import { problemInWords } from '@/utils';
 import { activateAudioCppWave, enqueueAudioCppTask } from './audiocppQueue';
 import { stitchAudioBlobsToMp3, type StitchAudioClipItem, type StitchBlobsOptions } from './exporter';
 
@@ -120,9 +121,7 @@ export function createMusicRenderer(options: MusicRendererOptions = {}): MusicRe
             return await enqueueAudioCppTask(async () => {
                 const ready = await activateAudioCppWave(bridgeUrl, MUSIC_WAVE, signal, ACTIVATE_TIMEOUT_MS);
                 if (!ready) {
-                    return giveUp(
-                        'The music model could not be started. Run "Download Audio Models.bat" and choose the background music option, then export again.'
-                    );
+                    return giveUp('the music model did not start. “Download Audio Models.bat” installs it');
                 }
                 const res = await fetchWithTimeout(
                     `${bridgeUrl}/v1/tasks/run`,
@@ -136,17 +135,17 @@ export function createMusicRenderer(options: MusicRendererOptions = {}): MusicRe
                 );
                 if (!res.ok) {
                     const detail = (await res.text().catch(() => '')).slice(0, 200);
-                    return giveUp(`The music model answered ${res.status}${detail ? `: ${detail}` : ''}.`);
+                    return giveUp(`the music model answered with an error (${res.status})${detail ? `: ${detail}` : ''}`);
                 }
                 const clip = readMusicResponse(await res.json().catch(() => null));
                 if (!clip || clip.samples.length === 0) {
-                    return giveUp('The music model returned no audio.');
+                    return giveUp('the music model sent back silence');
                 }
                 remember(cacheKey, clip);
                 return clip;
             }, bridgeUrl);
         } catch (err) {
-            return giveUp(err instanceof Error ? err.message : 'The music model could not be reached.');
+            return giveUp(problemInWords(err));
         }
     };
 }

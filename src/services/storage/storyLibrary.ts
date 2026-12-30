@@ -52,6 +52,14 @@ export interface LibraryStores {
         saveSequenceAudio(config: SequenceAudioLike & { storyId: string }): Promise<unknown>;
         deleteStoryAudio(storyId: string): Promise<void>;
     } | null;
+    /** Optional: cleans up per-story vector records when a story is deleted. */
+    vectorStore?: {
+        clearStory(storyId: string): Promise<void>;
+    } | null;
+    /** Optional: cleans up per-story scene recall vector records when a story is deleted. */
+    sceneVectorStore?: {
+        clearStory(storyId: string): Promise<void>;
+    } | null;
 }
 
 import { LEGACY_STORY_RECORD_ID } from '@/config';
@@ -114,7 +122,7 @@ export function generateStoryId(now: () => number = Date.now, random: () => numb
 
 /**
  * Saves a deep copy of a story under `newId`, titled "<title> (Copy)", and copies its cover,
- * portraits and saved audio. Image and audio copy failures are logged and do not fail the
+ * portraits, illustrations and saved audio. Image and audio copy failures are logged and do not fail the
  * duplication. Returns the copy.
  */
 export async function duplicateStoryRecord(
@@ -130,12 +138,12 @@ export async function duplicateStoryRecord(
     try {
         const existingCover = await stores.imageStore.getImage(`cover_${storyItem.id}`);
         if (existingCover) await stores.imageStore.saveImage(`cover_${newId}`, existingCover);
-        const portraitPrefix = `portrait_${storyItem.id}_`;
-        const sourcePortraits = await stores.imageStore.getImagesByPrefix(portraitPrefix);
-        for (const p of sourcePortraits) {
-            if (p && p.dataUrl) {
-                const charSuffix = p.id.slice(portraitPrefix.length);
-                await stores.imageStore.saveImage(`portrait_${newId}_${charSuffix}`, p.dataUrl);
+        for (const kind of ['portrait', 'scene', 'beat']) {
+            const prefix = `${kind}_${storyItem.id}_`;
+            for (const picture of await stores.imageStore.getImagesByPrefix(prefix)) {
+                if (!picture?.dataUrl) continue;
+                const own = picture.id.slice(prefix.length);
+                await stores.imageStore.saveImage(`${kind}_${newId}_${own}`, picture.dataUrl);
             }
         }
     } catch (coverErr) {
@@ -194,6 +202,16 @@ export async function deleteStoryRecord(stores: LibraryStores, storyId: string):
         if (stores.audioStore) await stores.audioStore.deleteStoryAudio(storyId);
     } catch (audioDelErr) {
         console.warn('Story audio deletion skipped:', audioDelErr);
+    }
+    try {
+        if (stores.vectorStore) await stores.vectorStore.clearStory(storyId);
+    } catch (vecDelErr) {
+        console.warn('Story vector deletion skipped:', vecDelErr);
+    }
+    try {
+        if (stores.sceneVectorStore) await stores.sceneVectorStore.clearStory(storyId);
+    } catch (sceneVecErr) {
+        console.warn('Story scene-vector deletion skipped:', sceneVecErr);
     }
 }
 

@@ -5,8 +5,8 @@
  * Owns the open story and every wiring hook that reads or writes it:
  * selection/hydration bookkeeping (useActiveStory), autosave, id assignment,
  * scene/beat editors, cover/beat/scene images, the story library, custom
- * narrative modes, .novelignore rules, lore import and browsing, outline
- * expansion and the GESM epistemic editors. Also publishes the
+ * narrative modes, "Never change" rules, lore import and browsing, outline
+ * expansion. Also publishes the
  * story-window globals and holds the late-bound `callAIRef` / `llmKeysRef`
  * bridges the model catalog fills in after it is constructed.
  *
@@ -14,18 +14,21 @@
  * arrow thunks so the composer graph stays acyclic.
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { handOff } from '@/compat/shellBoundary';
 import { publishAppGlobal } from '@/compat/windowBridge';
 import { setLiveStoryProviderForAudio } from '@/domain/audio';
 import { createDefaultStoryTemplate, prepareLibraryStorySelection } from '@/domain/lifecycle';
+import { migrateLegacyStoryToUnifiedMemory, type LegacyMigratableStory } from '@/domain/memory';
 import type { CallAiFn } from '@/pipeline';
 import { exportSceneAudioDramaTxt, type StoryExportInput } from '@/services/export';
 import { storyStore } from '@/services/storage';
 import { useUiStore } from '@/stores';
+import type { UnifiedStoryMemory } from '@/types';
+import { problemInWords } from '@/utils';
+import type { UseReaderControllerResult } from './readerControllerTypes';
 import { useActiveStory } from './useActiveStory';
 import { useCustomNarrativeModes } from './useCustomNarrativeModes';
-import { useEpistemicEditors } from './useEpistemicEditors';
 import { useLoreBrowser } from './useLoreBrowser';
 import { useLoreImport } from './useLoreImport';
 import { useNovelIgnoreRules } from './useNovelIgnoreRules';
@@ -40,16 +43,13 @@ export interface UseStoryDomainParams {
     setLoadingStep: (step: string) => void;
     /** The distilled world primer is stale once lore sources change. */
     setWorldPrimer: (primer: string | null) => void;
-    /**
-     * Late-bound ingest handler (the app declares it below this call site).
-     * Read when invoked, never at construction.
-     */
-    ingestLoreBatch: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown[] | null | undefined>;
+    /** Late-bound per-story canon embedding sync & auto-primer trigger. */
+    syncStoryCanon?: (story: Record<string, unknown>) => Promise<unknown>;
     /**
      * Late-bound reader-mode entry (the reader composer is built below this
      * call site). Read when a library story is opened in the reader.
      */
-    enterReaderMode: () => void;
+    enterReaderMode: UseReaderControllerResult['enterReaderMode'];
 }
 
 export function useStoryDomain(params: UseStoryDomainParams) {
@@ -72,6 +72,7 @@ export function useStoryDomain(params: UseStoryDomainParams) {
 
     const images = useStoryImages({
         story,
+        setStory: setStory as never,
         selectedSequence,
         selectedScene,
         getLlmKeys: () => llmKeysRef.current,
@@ -88,7 +89,7 @@ export function useStoryDomain(params: UseStoryDomainParams) {
     const modes = useCustomNarrativeModes({ setStory, showToast, requestConfirm });
 
     const ignoreRules = useNovelIgnoreRules({
-        setStory, showToast,
+        setStory,
         saveStory: storyStore?.saveStory ? (id, value) => storyStore.saveStory(id, value) : undefined
     });
 
@@ -98,14 +99,22 @@ export function useStoryDomain(params: UseStoryDomainParams) {
         showToast,
         setLoading: params.setLoading,
         setLoadingStep: params.setLoadingStep,
-        ingestLoreBatch: params.ingestLoreBatch
+        syncStoryCanon: params.syncStoryCanon
     });
 
-    const loreBrowser = useLoreBrowser(story?.lore);
+    const browsableCanon = useMemo(() => {
+        const rawMem = (story as { memory?: UnifiedStoryMemory }).memory;
+        const mem =
+            rawMem?.version === 1
+                ? rawMem
+                : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+        return mem.canon_entries
+            .filter((c) => c.status === 'active')
+            .map((c) => ({ ...c, detail: c.statement }));
+    }, [story]);
+    const loreBrowser = useLoreBrowser(browsableCanon);
 
     const outlineExpansion = useOutlineExpansion({ story });
-
-    const epistemic = useEpistemicEditors({ setStory, showToast, requestConfirm });
 
     // Autosave the open story once it has been loaded from storage (Phase 6E-3).
     useStoryAutosave({ story, activeStoryId, hasHydratedStoryRef: activeStory.hasHydratedStoryRef });
@@ -177,9 +186,9 @@ export function useStoryDomain(params: UseStoryDomainParams) {
         if (story.writing_mode === 'audio_drama') {
             try {
                 exportSceneAudioDramaTxt(story as StoryExportInput, seq + 1, sc + 1, text.trim());
-                showToast("Scene exported as Audio Drama txt.", "success");
+                showToast('Script saved', 'success');
             } catch (err) {
-                showToast("Export failed: " + (err as Error).message, "error");
+                showToast(`The script could not be saved: ${problemInWords(err)}`, 'error');
             }
         } else {
             const textArea = document.createElement("textarea");
@@ -188,8 +197,11 @@ export function useStoryDomain(params: UseStoryDomainParams) {
             textArea.style.left = "-9999px";
             document.body.appendChild(textArea);
             textArea.select();
-            try { document.execCommand('copy'); showToast("Copied to clipboard!"); } catch { alert("Copy failed."); }
+            let isCopied = false;
+            try { isCopied = document.execCommand('copy'); } catch { /* Said below. */ }
             document.body.removeChild(textArea);
+            if (isCopied) showToast('Text copied');
+            else showToast('The text could not be copied', 'error');
         }
     };
 
@@ -205,7 +217,7 @@ export function useStoryDomain(params: UseStoryDomainParams) {
         setActiveStoryId(targetItem.id);
         setStory(handOff(prepareLibraryStorySelection(handOff(targetData), targetItem.id)));
         if (targetView === 'reader') {
-            params.enterReaderMode();
+            params.enterReaderMode(null, null, { id: targetItem.id, story: targetData });
         } else {
             setView(targetView);
         }
@@ -227,7 +239,6 @@ export function useStoryDomain(params: UseStoryDomainParams) {
         ...loreImport,
         ...loreBrowser,
         ...outlineExpansion,
-        ...epistemic,
         ...editors,
         updateCharacterStateForScene,
         copyFullScene,

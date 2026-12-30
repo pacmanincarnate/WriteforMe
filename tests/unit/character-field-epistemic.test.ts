@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { buildSequencePromptContext } from '@/domain/continuity';
-import { buildCharacterArcsBlock, sanitizeStoryContextForPosition } from '@/domain/story';
+import {
+    buildCharacterArcsBlock,
+    buildSequenceSharedContext,
+    formOf,
+    formSequenceCount,
+    sanitizeStoryContextForPosition
+} from '@/domain/story';
 import { buildProseContext, generateScenes, type CallAiFn } from '@/pipeline';
 import { makeRuntimeContext, makeTestStory } from './helpers/characterUtilizationFixtures';
 
@@ -29,15 +34,17 @@ describe('Task 2: Character Field Utilization & Epistemic Gating', () => {
         expect(emptyBlock).not.toContain('Arc Catalyst:');
     });
 
-    it('2. buildSequencePromptContext() includes Why it is appealing, Why they are tempting, Human sympathy, and Arc Catalyst', () => {
+    it('2. buildSequenceSharedContext() includes Why it is appealing, Why they are tempting, Human sympathy, and Arc Catalyst', () => {
         const story = makeTestStory();
-        const prompt = buildSequencePromptContext(
-            story as Parameters<typeof buildSequencePromptContext>[0],
-            story.relationships as Record<string, Record<string, unknown>>,
-            story.acts as Array<Record<string, unknown>>,
-            1,
-            null
-        );
+        const form = formOf(story as Parameters<typeof formOf>[0]);
+        const prompt = buildSequenceSharedContext({
+            story: story as Record<string, unknown>,
+            form,
+            batch: { from: 1, to: formSequenceCount(form) },
+            relevantLore: null,
+            actsOverride: story.acts as Array<Record<string, unknown>>,
+            relationshipsOverride: story.relationships as Record<string, Record<string, unknown>>
+        });
 
         expect(prompt).toContain('Why it is appealing: Being self-reliant means nobody can pull the rug out');
         expect(prompt).toContain('Why they are tempting: Joining the guild pool promises effortless stability');

@@ -271,7 +271,7 @@ export async function callOpenRouter(
                         errMsg.toLowerCase().includes('no such model')
                     ) {
                         throw new Error(
-                            `OpenRouter Model Not Found (404): Model '${modelId}' is not available or has been deprecated. Please select a valid model in Settings.`
+                            `OpenRouter Model Not Found (404): ${modelId}`
                         );
                     } else if (response.status === 429) {
                         throw new Error(

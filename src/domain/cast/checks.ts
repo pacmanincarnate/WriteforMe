@@ -1,11 +1,15 @@
 /**
  * @module domain/cast/checks
- * Checks on a story's cast that need no model: the Four-Corner Web (is every corner there, does
- * each corner have what its role asks for, do two people stand for the same thing) and the cast
+ * Checks on a story's cast that need no model: the parts in the dilemma (is everyone there, does
+ * each have what their part asks for, do two people stand for the same thing) and the cast
  * board (does every side say what it stands for and have someone on it). Every finding is a soft
  * warning with a reason and a fix. Nothing is blocked and nothing is changed.
  */
 
+import { VIEW_LABELS } from '@/config';
+import { cornerRoleLabel } from '@/config/castPresets';
+import { CHARACTER_LABELS } from '@/config/storyFieldLabels';
+import { knownCastFact } from './castText';
 import { boardKey, castGenreTemplate, normalizeCastBoard, type BoardCastMember } from './board';
 
 export type CastCheckSeverity = 'warn' | 'info';
@@ -32,70 +36,25 @@ export interface CheckedStory {
     cast_board?: unknown;
 }
 
+type CharacterField = keyof typeof CHARACTER_LABELS;
+
+/** What the field is called in the middle of a sentence. */
+const PART = CHARACTER_LABELS.corner_role.toLowerCase();
+
 /** Past this, a cast has more people than a story can give room to. */
 export const MOST_CHARACTERS = 12;
 
-/** The text a hand-added or imported character starts with; it says nothing about them yet. */
-const STARTING_TEXT = new Set([
-    'defending their current comfort zone or safety habit.',
-    'pursuing their personal goal within the story world.',
-    'unspecified flaw',
-    'unspecified desire'
-]);
-
-const CORNERS: ReadonlyArray<{
-    role: string;
-    name: string;
-    fields: ReadonlyArray<[string, string]>;
-}> = [
+/** What each part in the dilemma cannot do without. */
+const CORNERS: ReadonlyArray<{ role: string; name: string; fields: ReadonlyArray<CharacterField> }> = [
     {
         role: 'MAIN_CHARACTER',
-        name: 'Main Character',
-        fields: [
-            ['why_it_makes_sense', 'why their answer makes sense'],
-            ['what_it_costs_them', 'what it costs them']
-        ]
+        name: 'the main character',
+        fields: ['why_it_makes_sense', 'what_it_costs_them']
     },
-    {
-        role: 'THE_CHALLENGER',
-        name: 'Challenger',
-        fields: [
-            ['way_of_living', 'their way of living'],
-            ['why_it_is_appealing', 'why it is appealing']
-        ]
-    },
-    {
-        role: 'THE_COMFORTER',
-        name: 'Comforter',
-        fields: [
-            ['shared_outlook', 'the outlook they share with the main character'],
-            ['the_hidden_trap', 'the hidden trap']
-        ]
-    },
-    {
-        role: 'THE_WARNING',
-        name: 'Warning',
-        fields: [
-            ['how_they_ended_up', 'how they ended up this way'],
-            ['the_wake_up_call', 'the wake-up call']
-        ]
-    }
+    { role: 'THE_CHALLENGER', name: 'the challenger', fields: ['way_of_living', 'why_it_is_appealing'] },
+    { role: 'THE_COMFORTER', name: 'the comforter', fields: ['shared_outlook', 'the_hidden_trap'] },
+    { role: 'THE_WARNING', name: 'the warning', fields: ['how_they_ended_up', 'the_wake_up_call'] }
 ];
-
-const REMINDERS: Record<string, [string, string]> = {
-    THE_CHALLENGER: [
-        '{} should be tempting, and still have a real flaw.',
-        'Make sure their way of living costs them something too.'
-    ],
-    THE_COMFORTER: [
-        '{} agrees with the main character; that should feel safe, not sinister.',
-        'Keep the trap in what they share, not in a hidden bad intent.'
-    ],
-    THE_WARNING: [
-        '{} should be someone the reader feels for, not a cautionary cartoon.',
-        'Show how they got there one reasonable step at a time.'
-    ]
-};
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const nameOf = (member: CheckedCastMember, index: number): string => text(member.name) || `Character ${index + 1}`;
@@ -115,10 +74,7 @@ function plain(value: unknown): string {
         .join(' ');
 }
 
-const said = (value: unknown): string => {
-    const words = plain(value);
-    return STARTING_TEXT.has(`${words}.`) || STARTING_TEXT.has(words) ? '' : words;
-};
+const said = (value: unknown): string => plain(knownCastFact(value));
 
 function webChecks(cast: CheckedCastMember[]): CastCheck[] {
     const found: CastCheck[] = [];
@@ -131,11 +87,11 @@ function webChecks(cast: CheckedCastMember[]): CastCheck[] {
                 code: 'missing-corner',
                 severity: 'warn',
                 about: [],
-                message: `The web has no ${corner.name} yet.`,
+                message: `No one is ${corner.name} yet.`,
                 fix:
                     corner.role === 'MAIN_CHARACTER'
-                        ? 'Open the character the story follows and set their corner to Main Character.'
-                        : `Add a character for the ${corner.name} corner, or move a supporting character into it.`
+                        ? `Open the one the story follows and set their ${PART} to “${cornerRoleLabel(corner.role)}”.`
+                        : `Set someone’s ${PART} to “${cornerRoleLabel(corner.role)}”, or add a character.`
             });
             continue;
         }
@@ -144,31 +100,21 @@ function webChecks(cast: CheckedCastMember[]): CastCheck[] {
                 code: 'two-mains',
                 severity: 'warn',
                 about: holders.map((h) => h.name),
-                message: `${namesOf(holders.map((h) => h.name))} are all set as the Main Character.`,
-                fix: 'Keep one as the Main Character and give the others a different corner.'
+                message: `${namesOf(holders.map((h) => h.name))} are all the main character.`,
+                fix: `Keep one, and change the ${PART} of the others.`
             });
         }
         for (const { member, name } of holders) {
-            const empty = corner.fields.filter(([key]) => !text(member[key])).map(([, label]) => label);
+            const empty = corner.fields.filter((field) => !text(member[field]));
             if (empty.length > 0) {
                 found.push({
                     code: 'role-fields',
                     severity: 'warn',
                     about: [name],
-                    message: `${name} (${corner.name}) has nothing yet for ${empty.join(' or ')}.`,
-                    fix: 'Fill in what this corner asks for on their card.'
+                    message: `${name} is ${corner.name}, and this is still empty: ${empty.map((field) => `“${CHARACTER_LABELS[field]}”`).join(', ')}.`,
+                    fix: 'Open their card and fill it in.'
                 });
             }
-        }
-        const reminder = REMINDERS[corner.role];
-        if (reminder) {
-            found.push({
-                code: 'corner-reminder',
-                severity: 'info',
-                about: holders.map((h) => h.name),
-                message: reminder[0].replace('{}', namesOf(holders.map((h) => h.name))),
-                fix: reminder[1]
-            });
         }
     }
 
@@ -257,7 +203,7 @@ function relationshipChecks(cast: CheckedCastMember[], relationships: CheckedSto
             severity: 'warn',
             about: [...gone],
             message: `Relationships name ${namesOf([...gone])}, who ${gone.size === 1 ? 'is' : 'are'} not in the cast.`,
-            fix: 'Add the character back, or remove the relationship on the Relationships page.'
+            fix: `Add the character back, or remove the relationship on the ${VIEW_LABELS.relationships} page.`
         }
     ];
 }

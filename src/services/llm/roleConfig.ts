@@ -5,6 +5,7 @@
  */
 
 import { DEFAULT_LLM_MODELS } from '@/config';
+import { isLocalProvider } from '@/types';
 import { isCloudModelName } from './koboldcpp';
 import { getKoboldLoadedModelName } from './koboldRuntime';
 import { getOpenRouterModelLimits } from './openrouter';
@@ -375,8 +376,7 @@ export function resolveAgentMaxTokens({
         logName.includes('Conceptual') ||
         logName.includes('Character') ||
         logName.includes('Archivist') ||
-        logName.includes('Directive') ||
-        logName.includes('Lore Merger');
+        logName.includes('Directive');
 
     if (isOpenRouter) {
         const limits = getOpenRouterModelLimits(currentModel);
@@ -445,9 +445,16 @@ export function buildKoboldSamplerSettings({
             : isCreativeArchitecture
               ? ['</', '/>', '\n\n', '```']
               : ['\n', ',', ':', '{', '}', '[', ']', '<', '>', '"'],
-        xtc_probability: isWritingAgent && !isAudioDramaMode ? 0.5 : 0.0,
-        xtc_threshold: 0.1,
+        xtc_probability: isWritingAgent && !isAudioDramaMode ? 0.3 : 0.0,
+        xtc_threshold: 0.15,
         adaptive_p: 0.0,
         adaptive_p_decay: 0.9
     };
+}
+
+/** Whether any of the three roles runs on a service that charges, and not on this computer. */
+export function usesChargedModel(settings: ProviderModelSettings): boolean {
+    return (['dev', 'review', 'prose'] as const).some(
+        (role) => !isLocalProvider(getEffectiveModelConfig(role, settings).provider)
+    );
 }

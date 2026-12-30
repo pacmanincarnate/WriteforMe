@@ -104,7 +104,11 @@ export function useReaderLayoutEffects({
         if (view !== 'reader' || readerSettings.readingMode !== 'paginated') return;
 
         const calculatePages = (): void => {
-            if (!readerColumnsContainerRef.current) return;
+            if (!readerColumnsContainerRef.current) {
+                // A chapter without text is one page.
+                if (!currentChapter?.totalWords) setReaderTotalPages(1);
+                return;
+            }
             const measured = measureReaderPages(readerColumnsContainerRef.current);
             if (!measured) return;
             setReaderContainerWidth(measured.width);

@@ -9,6 +9,7 @@ import type { ChangeEvent } from 'react';
 import { DEFAULT_IMAGE_STYLES, appendImageStylePrompt } from '@/config';
 import { cleanImagePrompt, coverReferenceCast } from '@/services/images';
 import type { CastMember } from '@/types';
+import { problemInWords } from '@/utils';
 import type { UseCoverAndPortraitImagesParams } from './useStoryImagesTypes';
 
 export function useCoverAndPortraitImages({
@@ -19,7 +20,6 @@ export function useCoverAndPortraitImages({
     imageStore,
     customImageStyles,
     loadingCover,
-    raiseAlert,
     showToast,
     requestConfirm,
     setLoadedImages,
@@ -81,15 +81,14 @@ BEGIN GENERATING IMAGE PROMPT`;
             );
             await imageStore.saveImage(`cover_${String(story.id)}`, dataUrl);
             setLoadedImages((prev) => ({ ...prev, cover: dataUrl }));
-            showToast('Cover image generated successfully!');
+            showToast('Cover ready');
         } catch (err) {
             console.error(err);
-            const msg = err instanceof Error ? err.message : String(err);
-            raiseAlert(`Cover Image Generation failed: ${msg}`);
+            showToast(`The cover could not be drawn: ${problemInWords(err)}`, 'error', { durationMs: 0 });
         } finally {
             setLoadingCover(false);
         }
-    }, [callAI, callImageAPI, customImageStyles, imageStore, loadingCover, raiseAlert, showToast, story]);
+    }, [callAI, callImageAPI, customImageStyles, imageStore, loadingCover, showToast, story]);
 
     const updateCharacterPortrait = useCallback(
         async (
@@ -99,7 +98,7 @@ BEGIN GENERATING IMAGE PROMPT`;
             errorPrefix: string
         ) => {
             if (!storyId || !c?.id) {
-                showToast('A saved story and character are required for portraits.', 'error');
+                showToast('Open a story first', 'error');
                 return;
             }
             const activeId = storyId;
@@ -124,8 +123,7 @@ BEGIN GENERATING IMAGE PROMPT`;
                     showToast(successMessage, 'success');
                 }
             } catch (err) {
-                const msg = err instanceof Error ? err.message : String(err);
-                showToast(errorPrefix + msg, 'error');
+                showToast(errorPrefix + problemInWords(err), 'error');
             } finally {
                 portraitOperations.current.delete(key);
                 if (portraitStoryId.current === activeId) {
@@ -186,8 +184,8 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
                     );
                     return callImageAPI(finalPrompt, '3:4');
                 },
-                `Portrait generated for ${c?.name || 'character'}.`,
-                'Character portrait generation failed: '
+                `Portrait ready: ${c?.name || 'character'}`,
+                'The portrait could not be drawn: '
             ),
         [callAI, callImageAPI, customImageStyles, story?.imageStyle, story?.style, updateCharacterPortrait]
     );
@@ -199,7 +197,7 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
         ) => {
             if (!file) return;
             if (!file.type.startsWith('image/')) {
-                showToast('Please select an image file.', 'error');
+                showToast('That file is not a picture', 'error');
                 return;
             }
             return updateCharacterPortrait(
@@ -208,12 +206,12 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
                     new Promise<string>((resolve, reject) => {
                         const reader = new FileReader();
                         reader.onload = () => resolve(String(reader.result || ''));
-                        reader.onerror = () => reject(new Error('Failed to read the selected file.'));
-                        reader.onabort = () => reject(new Error('Image upload was cancelled.'));
+                        reader.onerror = () => reject(new Error('the file could not be read'));
+                        reader.onabort = () => reject(new Error('it was cancelled'));
                         reader.readAsDataURL(file);
                     }),
-                `Portrait uploaded for ${c?.name || 'character'}.`,
-                'Character portrait upload failed: '
+                `Portrait saved: ${c?.name || 'character'}`,
+                'The portrait could not be saved: '
             );
         },
         [showToast, updateCharacterPortrait]
@@ -224,17 +222,17 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
             updateCharacterPortrait(
                 c,
                 async () => null,
-                `Portrait removed for ${c?.name || 'character'}.`,
-                'Failed to remove character portrait: '
+                `Portrait removed: ${c?.name || 'character'}`,
+                'The portrait could not be removed: '
             ),
         [updateCharacterPortrait]
     );
 
     const deleteCoverImage = useCallback(async () => {
         requestConfirm({
-            title: 'Remove Cover Image?',
-            message: 'Are you sure you want to remove the cover illustration?',
-            confirmLabel: 'Remove Cover',
+            title: 'Remove the cover?',
+            message: 'It also goes from the exported book.',
+            confirmLabel: 'Remove',
             danger: true,
             onConfirm: async () => {
                 try {
@@ -244,11 +242,10 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
                         delete copy.cover;
                         return copy;
                     });
-                    showToast('Cover image removed.');
+                    showToast('Cover removed');
                 } catch (err) {
                     console.error(err);
-                    const msg = err instanceof Error ? err.message : String(err);
-                    showToast(`Failed to delete cover image: ${msg}`, 'error');
+                    showToast(`The cover could not be removed: ${problemInWords(err)}`, 'error');
                 }
             }
         });
@@ -260,7 +257,7 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
             if (!file) return;
 
             if (!file.type.startsWith('image/')) {
-                raiseAlert('Please select an image file.');
+                showToast('That file is not a picture', 'error');
                 return;
             }
 
@@ -270,19 +267,18 @@ Create a waist-up, three-quarter view portrait prompt with an expression that fi
                 try {
                     await imageStore.saveImage(`cover_${String(story?.id)}`, dataUrl);
                     setLoadedImages((prev) => ({ ...prev, cover: dataUrl }));
-                    showToast('Cover image uploaded successfully!');
+                    showToast('Cover saved');
                     event.target.value = '';
                 } catch (err) {
-                    const msg = err instanceof Error ? err.message : String(err);
-                    raiseAlert(`Failed to save uploaded cover image: ${msg}`);
+                    showToast(`The cover could not be saved: ${problemInWords(err)}`, 'error', { durationMs: 0 });
                 }
             };
             reader.onerror = () => {
-                raiseAlert('Failed to read the selected file.');
+                showToast('The file could not be read', 'error');
             };
             reader.readAsDataURL(file);
         },
-        [imageStore, raiseAlert, showToast, story?.id]
+        [imageStore, showToast, story?.id]
     );
 
     return {

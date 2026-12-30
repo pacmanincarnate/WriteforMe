@@ -1,7 +1,7 @@
 /**
  * @module hooks/useEditorialHarnessState
- * State of the Autonomous Editorial Harness panel: run progress, the open tab and scene scope,
- * the two persisted options (deep LLM review, run on Autopilot) and the inspector tool form.
+ * State of the Polish page: whether a pass is running, the scene scope, the two persisted options
+ * (read by the model, run on Autopilot) and the inspector tool form.
  * State only; the harness itself is orchestrated in `@/pipeline`. Extracted from the legacy shell
  * in Phase 7.
  */
@@ -15,9 +15,6 @@ export const EDITORIAL_DEEP_LLM_STORAGE_KEY = STORAGE_KEYS.editorialDeepLlm;
 export const EDITORIAL_AUTOPILOT_STORAGE_KEY = STORAGE_KEYS.editorialAutopilot;
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
-
-/** 'overview' | 'telemetry' | 'tribunal' | 'waves' | 'tools' */
-export type EditorialHarnessTab = string;
 
 export interface EditorialToolArgs {
     scene_id: string;
@@ -40,12 +37,6 @@ export const DEFAULT_EDITORIAL_TOOL_ARGS: EditorialToolArgs = {
 export interface UseEditorialHarnessStateResult {
     isRunningEditorialHarness: boolean;
     setIsRunningEditorialHarness: Setter<boolean>;
-    editorialHarnessPhase: string;
-    setEditorialHarnessPhase: Setter<string>;
-    editorialHarnessProgress: number;
-    setEditorialHarnessProgress: Setter<number>;
-    editorialHarnessTab: EditorialHarnessTab;
-    setEditorialHarnessTab: Setter<EditorialHarnessTab>;
     /** A scene id, or 'ALL' for the whole manuscript. */
     editorialScopeSceneId: string;
     setEditorialScopeSceneId: Setter<string>;
@@ -65,9 +56,6 @@ export interface UseEditorialHarnessStateResult {
 
 export function useEditorialHarnessState(): UseEditorialHarnessStateResult {
     const [isRunningEditorialHarness, setIsRunningEditorialHarness] = useState(false);
-    const [editorialHarnessPhase, setEditorialHarnessPhase] = useState('');
-    const [editorialHarnessProgress, setEditorialHarnessProgress] = useState(0);
-    const [editorialHarnessTab, setEditorialHarnessTab] = useState<EditorialHarnessTab>('overview');
     const [editorialScopeSceneId, setEditorialScopeSceneId] = useState('ALL');
     const [editorialUseDeepLLM, setEditorialUseDeepLLM] = usePersistedBoolean(
         EDITORIAL_DEEP_LLM_STORAGE_KEY,
@@ -86,12 +74,6 @@ export function useEditorialHarnessState(): UseEditorialHarnessStateResult {
     return {
         isRunningEditorialHarness,
         setIsRunningEditorialHarness,
-        editorialHarnessPhase,
-        setEditorialHarnessPhase,
-        editorialHarnessProgress,
-        setEditorialHarnessProgress,
-        editorialHarnessTab,
-        setEditorialHarnessTab,
         editorialScopeSceneId,
         setEditorialScopeSceneId,
         editorialUseDeepLLM,

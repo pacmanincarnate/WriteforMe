@@ -19,9 +19,6 @@ describe('useUiStore navigation selection and toasts', () => {
         expect(localStorage.getItem('ellipsisprose_view')).toBe('pipeline');
         expect(ui.setView((prev) => (prev === 'pipeline' ? 'reader' : 'setup'))).toBe('reader');
         expect(useUiStore.getState().view).toBe('reader');
-        expect(ui.isAutopilotProtectedView()).toBe(true);
-        ui.setView('setup');
-        expect(ui.isAutopilotProtectedView()).toBe(false);
     });
 
     it('persists the act / sequence / scene selection and removes the key when cleared', () => {
@@ -133,6 +130,34 @@ describe('useUiStore navigation selection and toasts', () => {
         expect(useUiStore.getState().actionToasts.map((t) => t.goTo)).toEqual(['logs', 'structure', 'writer']);
         ui.clearActionToasts();
         expect(useUiStore.getState().actionToasts).toEqual([]);
+    });
+
+    it('says that a run ended even after its view was dismissed', () => {
+        const { showToast, dismissActionToast } = useUiStore.getState();
+        dismissActionToast('reader');
+        showToast('A scene is ready', 'success', { goTo: 'reader' });
+        expect(useUiStore.getState().actionToasts).toEqual([]);
+        showToast('“Salt” is finished', 'success', { goTo: 'reader', isRunEnd: true });
+        expect(useUiStore.getState().actionToasts).toMatchObject([
+            { message: '“Salt” is finished', isRunEnd: true }
+        ]);
+    });
+
+    it('raises an error again even after its view was dismissed', () => {
+        const ui = useUiStore.getState();
+        ui.setView('dashboard');
+        ui.showToast('No key', 'error', { goTo: 'settings' });
+        ui.dismissActionToast('settings');
+        ui.showToast('No key', 'error', { goTo: 'settings' });
+        expect(useUiStore.getState().actionToasts.map((t) => t.goTo)).toEqual(['settings']);
+        useUiStore.getState().clearActionToasts();
+    });
+
+    it('opens Settings on the model service, whichever tab was open last', () => {
+        const ui = useUiStore.getState();
+        ui.setSettingsTab('appearance');
+        ui.openActionToast('settings');
+        expect(useUiStore.getState()).toMatchObject({ view: 'settings', settingsTab: 'models' });
     });
 
     it('a dismissed waiting toast stays away until its view is opened', () => {

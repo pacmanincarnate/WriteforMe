@@ -27,8 +27,6 @@ import {
     NARRATIVE_MODE_CATEGORIES,
     NARRATIVE_MODE_ICONS,
     NARRATIVE_SEQUENCES,
-    PIPELINE_STEPS_META,
-    PIPELINE_STEP_SPEC,
     STORAGE_KEYS,
     STRUCTURAL_MODALITIES,
     TTS_PIPELINE_TIERS,
@@ -36,10 +34,8 @@ import {
     appendImageStylePrompt,
     formatActiveActAndSequenceXml,
     formatModalityHand,
-    getPipelineStepInfo,
     groupNarrativeModesForSelect,
     inferNarrativeModeForScene,
-    mapLogNameToStepId,
     migrateAudioDramaSettings,
     resolveNarrativeActForSequence,
     resolveNarrativeModeId,
@@ -123,6 +119,7 @@ describe('Config Banks & Audio Settings Migration', () => {
             'PROCEDURAL_MYSTERY',
             'WORLD_BUILDING',
             'ENVIRONMENTAL_IMMERSION',
+            'WONDER_AND_DISCOVERY',
             'UNCERTAINTY',
             'REFLECTION',
             'MORAL_DILEMMA',
@@ -132,7 +129,7 @@ describe('Config Banks & Audio Settings Migration', () => {
             'BUILDING_ROMANCE',
             'INTIMACY_COORDINATOR'
         ];
-        expect(Object.keys(NARRATIVE_MODES)).toHaveLength(22);
+        expect(Object.keys(NARRATIVE_MODES)).toHaveLength(23);
         expect(Object.keys(NARRATIVE_MODES)).toEqual(expectedIds);
         for (const retiredId of ['ORGANIC_EXPOSITION', 'REVELATION', 'CATHARTIC_INTIMACY']) {
             expect(NARRATIVE_MODES[retiredId]).toBeUndefined();
@@ -153,16 +150,24 @@ describe('Config Banks & Audio Settings Migration', () => {
             'ATMOSPHERIC_SUSPENSE',
             'VERBAL_SPARRING',
             'WORLD_BUILDING',
+            'WONDER_AND_DISCOVERY',
             'UNCERTAINTY',
             'INTIMACY_COORDINATOR'
         ]) {
             expect(NARRATIVE_MODES[boundaryId].boundaryNote).toBeTruthy();
         }
 
-        expect(Object.keys(STRUCTURAL_MODALITIES)).toHaveLength(11);
+        expect(Object.keys(STRUCTURAL_MODALITIES)).toHaveLength(16);
+        expect(STRUCTURAL_MODALITIES.PLAYFUL_ESCALATION.category).toBe('Interpersonal Dynamics');
+        expect(STRUCTURAL_MODALITIES.WARM_RAPPORT.category).toBe('Interpersonal Dynamics');
+        expect(STRUCTURAL_MODALITIES.SHARED_CRAFT_AND_CURIOSITY.category).toBe('Internal Mechanics');
+        expect(STRUCTURAL_MODALITIES.HOPEFUL_MOMENTUM.category).toBe('Internal Mechanics');
+        expect(STRUCTURAL_MODALITIES.QUIET_DOMESTICITY.category).toBe('Environmental Mechanics');
         expect(inferNarrativeModeForScene({ goal: 'Interrogate the suspect in verbal sparring' })).toBe('VERBAL_SPARRING');
         expect(inferNarrativeModeForScene({ title: 'Quiet morning' })).toBe('REFLECTION');
         expect(inferNarrativeModeForScene({ title: 'Breakfast at the diner' })).toBe('BASELINE_NEUTRAL');
+        expect(inferNarrativeModeForScene({ title: 'Evening shadows at the tea shop', scene_events: 'Sharing a meal during a calm breather of domestic normalcy.' })).toBe('QUIET_SLICE_OF_LIFE');
+        expect(inferNarrativeModeForScene({ scene_events: 'Playful banter and absurd comedy while hiding a surprise cake.' })).toBe('LIGHTHEARTED');
         expect(inferNarrativeModeForScene({ scene_events: 'Over the next few weeks, a time skip montage of training.' })).toBe('MONTAGE_SUMMARY');
         expect(inferNarrativeModeForScene({ scene_events: 'Sharing a meal during a calm breather of domestic normalcy.' })).toBe('QUIET_SLICE_OF_LIFE');
         expect(inferNarrativeModeForScene({ goal: 'Maintain a fragile cover and bluff past the checkpoint.' })).toBe('COVER_AND_BLUFF');
@@ -170,6 +175,9 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(inferNarrativeModeForScene({ scene_events: 'Court politics at the royal gala behind polite etiquette.' })).toBe('SOCIAL_INTRIGUE');
         expect(inferNarrativeModeForScene({ scene_events: 'A raw confrontation and bitter breakup after betrayal.' })).toBe('EMOTIONAL_RUPTURE');
         expect(inferNarrativeModeForScene({ scene_events: 'Trapped in a fever dream and panic spiral.' })).toBe('ALTERED_STATE');
+        expect(inferNarrativeModeForScene({ scene_events: 'A scientific breakthrough and sense of wonder at first contact.' })).toBe('WONDER_AND_DISCOVERY');
+        expect(inferNarrativeModeForScene({ scene_events: 'She decides on her next action at the observatory.' })).toBe('BASELINE_NEUTRAL');
+        expect(inferNarrativeModeForScene({ scene_events: 'They chart an alien star map over morning tea.' })).toBe('BASELINE_NEUTRAL');
         expect(inferNarrativeModeForScene({ scene_events: 'Their romance deepens into consensual physical intimacy.' })).toBe('INTIMACY_COORDINATOR');
 
         expect(resolveNarrativeModeId('CATHARTIC_INTIMACY', NARRATIVE_MODES)).toBe('INTIMACY_COORDINATOR');
@@ -195,7 +203,7 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(proseHand).not.toContain('[Structural Movement:');
     });
 
-    it('maps pipeline step names, premise taxonomy, banned defaults, and view labels', () => {
+    it('maps premise taxonomy, banned defaults, and view labels', () => {
         expect(PREMISE_GENRES).toHaveLength(14);
         expect(PREMISE_THEMES).toHaveLength(9);
         expect(PREMISE_MOODS).toHaveLength(32);
@@ -207,11 +215,6 @@ describe('Config Banks & Audio Settings Migration', () => {
         expect(DEFAULT_READER_SETTINGS.fontFamily).toBe('Merriweather');
         expect(VIEW_LABELS.library).toBe('Bookshelf');
 
-        expect(PIPELINE_STEPS_META).toHaveLength(20);
-        expect(Object.keys(PIPELINE_STEP_SPEC)).toHaveLength(20);
-        expect(mapLogNameToStepId('Tier 3.2 Sequence Reviewer')).toBe(10);
-        expect(mapLogNameToStepId('Tier 7.0 Audio Drama')).toBe(22);
-        expect(getPipelineStepInfo('Archivist')?.stepTitle).toBe('Archivist (End of Scene)');
     });
 
     it('matches the root package.json version', async () => {
@@ -331,14 +334,14 @@ describe('Config Banks & Audio Settings Migration', () => {
 
     it('provides the 14 curated image style presets across 4 categories and joins prompts cleanly', () => {
         expect(IMAGE_STYLE_CATEGORIES).toEqual([
-            'Painting & Fine Art',
-            'Illustration & Printmaking',
-            'Animation & Retro-Digital',
-            'Photography & Cinema'
+            'Painting and fine art',
+            'Illustration and printmaking',
+            'Animation and retro digital',
+            'Photography and cinema'
         ]);
         expect(DEFAULT_IMAGE_STYLES[0]).toEqual({
             id: 'none',
-            name: 'None (No added style)',
+            name: 'None',
             description: ''
         });
         const curated = DEFAULT_IMAGE_STYLES.slice(1);

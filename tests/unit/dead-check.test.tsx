@@ -1,5 +1,3 @@
-import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     acceptableDeadRewrite,
@@ -13,7 +11,8 @@ import type { PipelineRuntimeContext } from '@/pipeline/context';
 import { checkSceneForTheDead } from '@/pipeline/deadCheck';
 import { ModelStopError } from '@/services/llm';
 import { normalizeFeatureOptions, useFeatureOptionsStore } from '@/stores';
-import { DeadRecordPanel } from '@/views/cast/DeadRecordPanel';
+import type { CastStory } from '@/views';
+import { mountCastPage } from './helpers/castPage';
 
 const story = () => ({
     cast: [
@@ -180,51 +179,49 @@ describe('checking a written scene', () => {
 });
 
 describe('the record on the Cast page', () => {
-    let host: HTMLDivElement;
-    let root: ReturnType<typeof createRoot>;
+    const mount = () => {
+        const { cast, ...rest } = story();
+        return mountCastPage({ ...rest, cast: cast.filter((member) => member !== null) } as unknown as CastStory);
+    };
+    let page: ReturnType<typeof mount>;
     beforeEach(() => {
-        host = document.createElement('div');
-        document.body.appendChild(host);
-        root = createRoot(host);
+        page = mount();
     });
-    afterEach(() => {
-        act(() => root.unmount());
-        host.remove();
-    });
+    afterEach(() => page.unmount());
 
-    it('shows who is dead and why, and lets the author overrule it', () => {
-        let current: ReturnType<typeof story> = story();
-        const setStory = (updater: (prev: typeof current) => typeof current): void => {
-            current = updater(current);
-        };
-        const render = (): void => act(() => root.render(<DeadRecordPanel story={current} setStory={setStory} />));
-        render();
-        expect(host.textContent).toContain('Who Is Dead (4)');
-        expect(host.textContent).toContain('Pell: dead, you marked them dead');
-        expect(host.textContent).toContain('Dov Hale: dead, the story state says so');
-        expect(host.textContent).toContain('Ines Roe: alive');
+    const markedDead = () =>
+        [...page.host.querySelectorAll('.character-card')]
+            .filter((card) => [...card.querySelectorAll('span')].some((tag) => tag.textContent === 'Dead'))
+            .map((card) => card.querySelector('h3')?.textContent);
+    /** The fact as it reads in the open reader, e.g. "Alive". */
+    const fact = () =>
+        page
+            .reader()!
+            .querySelector('button[aria-label^="Edit Alive or dead"]')!
+            .getAttribute('aria-label')!
+            .replace('Edit Alive or dead: ', '');
+    const markAs = (label: string) => page.choose('Alive or dead', label);
 
-        const select = (name: string) => host.querySelector(`select[aria-label="Record for ${name}"]`) as HTMLSelectElement;
-        const choose = (name: string, value: string): void => {
-            const el = select(name);
-            act(() => {
-                el.value = value;
-                el.dispatchEvent(new Event('change', { bubbles: true }));
-            });
-            render();
-        };
-        expect(select('Pell').value).toBe('dead');
-        choose('Dov Hale', 'alive');
-        expect(current.cast[1]).toMatchObject({ deceased: false });
-        expect(host.textContent).toContain('Dov Hale: alive');
-        choose('Pell', 'story');
-        expect(current.cast[2]).not.toHaveProperty('deceased');
-        choose('Mara Vance', 'dead');
-        expect(deadCharacters(current).map((d) => d.name)).toContain('Mara Vance');
-    });
+    it('marks the dead on their card, and lets the author overrule it in the reader', () => {
+        expect(markedDead()).toEqual(['Dov Hale', 'Pell', 'Dov Marsh']);
 
-    it('shows nothing for a story with no cast', () => {
-        act(() => root.render(<DeadRecordPanel story={{ cast: [] }} setStory={() => undefined} />));
-        expect(host.innerHTML).toBe('');
+        page.click('Open Dov Hale');
+        expect(fact()).toBe('Dead in the story');
+        markAs('Alive');
+        expect(page.story().cast![1]).toMatchObject({ deceased: false });
+        expect(markedDead()).toEqual(['Pell', 'Dov Marsh']);
+        expect(fact()).toBe('Alive');
+        page.click('Close', page.reader()!);
+
+        page.click('Open Pell');
+        expect(fact()).toBe('Dead');
+        markAs('Alive in the story');
+        expect(page.story().cast![2]).not.toHaveProperty('deceased');
+        expect(markedDead()).toEqual(['Dov Marsh']);
+        page.click('Close', page.reader()!);
+
+        page.click('Open Mara Vance');
+        markAs('Dead');
+        expect(deadCharacters(page.story()).map((d) => d.name)).toContain('Mara Vance');
     });
 });

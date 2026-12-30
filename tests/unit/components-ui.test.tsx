@@ -1,23 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VIEW_LABELS } from '@/config';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
     BookCoverAudioArt,
     BufferedTextarea,
     CharacterCard,
-    CritiqueModal,
     EditButton,
     EditModal,
     EditorialSubNav,
-    HumanStructuredValue,
     ICON_REGISTRY,
     Icon,
-    InterventionModal,
     LiveCreationIsland,
     LogDetailModal,
     LoreCard,
     LoreFileCard,
-    PIPELINE_STEPS,
     SceneRow,
     StoryResetDropdown,
     StudioConfirmModal,
@@ -106,7 +103,7 @@ describe('components & hooks Phase 4A', () => {
         expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
-    it('renders EditButton, BufferedTextarea (debounced/blur flush), HumanStructuredValue, and ToastNotification', () => {
+    it('renders EditButton, BufferedTextarea (debounced/blur flush) and ToastNotification', () => {
         vi.useFakeTimers();
         const onEditClick = vi.fn();
         const onTextareaSave = vi.fn();
@@ -116,13 +113,6 @@ describe('components & hooks Phase 4A', () => {
             <div>
                 <EditButton title="Chapter Title" value="Ch 1" onSave={onEditClick} />
                 <BufferedTextarea value="initial" onSave={onTextareaSave} debounceMs={200} />
-                <HumanStructuredValue
-                    value={{
-                        subtext_vector: 'Hidden longing',
-                        tags: ['noir', 'harbor'],
-                        active: true
-                    }}
-                />
                 <ToastNotification
                     toast={{ type: 'success', message: 'Scene saved cleanly' }}
                     onDismiss={onToastDismiss}
@@ -153,8 +143,6 @@ describe('components & hooks Phase 4A', () => {
         });
         expect(onTextareaSave).toHaveBeenCalledWith('updated prose');
 
-        expect(container.textContent).toContain('subtext vector'.replace(' ', '') ? 'Subtext' : '');
-        expect(container.textContent).toContain('Hidden longing');
         expect(container.textContent).toContain('Scene saved cleanly');
 
         const dismissBtn = container.querySelector('button[title="Dismiss"]');
@@ -179,7 +167,7 @@ describe('components & hooks Phase 4A', () => {
         );
         const [open, dismiss] = Array.from(container.querySelectorAll('button'));
         expect(open.textContent).toContain('3 new lore items are waiting.');
-        expect(open.textContent).toContain('World & Archives');
+        expect(open.textContent).toContain(VIEW_LABELS.lore);
         act(() => {
             dismiss.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
@@ -198,19 +186,13 @@ describe('components & hooks Phase 4A', () => {
         const onConfirmCancel = vi.fn();
         const onFormSubmit = vi.fn();
         const onFormCancel = vi.fn();
-        const onCritiqueClose = vi.fn();
-        const onInterventionResolve = vi.fn();
-        const onInterventionCancel = vi.fn();
-        const onLogClose = vi.fn();
 
         renderIntoRoot(
             <div>
                 <EditModal isOpen={false} title="Hidden" value="x" onConfirm={onEditConfirm} onCancel={onEditCancel} />
                 <StudioConfirmModal isOpen={false} title="Hidden Confirm" />
                 <StudioFormModal isOpen={false} title="Hidden Form" fields={[]} />
-                <CritiqueModal isOpen={false} onClose={onCritiqueClose} />
-                <InterventionModal isOpen={false} tierName="Writer" onResolve={onInterventionResolve} onCancel={onInterventionCancel} />
-                <LogDetailModal isOpen={false} onClose={onLogClose} />
+                <LogDetailModal entry={null} onClose={vi.fn()} />
             </div>
         );
         expect(container.textContent).toBe('');
@@ -232,37 +214,14 @@ describe('components & hooks Phase 4A', () => {
                     onSubmit={onFormSubmit}
                     onCancel={onFormCancel}
                 />
-                <CritiqueModal isOpen={true} beatNumber={2} critique="**Needs sharper subtext**" onClose={onCritiqueClose} />
-                <InterventionModal
-                    isOpen={true}
-                    tierName="Sequence Agent"
-                    deviationReasons={['Missing beat 3']}
-                    rawOutput="<sequence />"
-                    onResolve={onInterventionResolve}
-                    onCancel={onInterventionCancel}
-                />
-                <LogDetailModal
-                    isOpen={true}
-                    type="response"
-                    title="Log Inspector"
-                    functionName="writeScene"
-                    content="Generated response body"
-                    tokens={412}
-                    onClose={onLogClose}
-                />
             </div>
         );
 
         expect(container.textContent).toContain('Beat 1');
         expect(container.textContent).toContain('Reset Stage?');
         expect(container.textContent).toContain('Add Note');
-        expect(container.textContent).toContain('Needs sharper subtext');
-        expect(container.textContent).toContain('Sequence Agent Failed');
-        expect(container.textContent).toContain('Generated response body');
 
-        const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Save Changes')
-        );
+        const saveBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Save');
         act(() => {
             saveBtn?.click();
         });
@@ -276,33 +235,70 @@ describe('components & hooks Phase 4A', () => {
         });
         expect(onConfirmOk).toHaveBeenCalledTimes(1);
 
-        const dismissCritiqueBtn = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.textContent?.trim() === 'Dismiss'
-        );
-        act(() => {
-            dismissCritiqueBtn?.click();
-        });
-        expect(onCritiqueClose).toHaveBeenCalledTimes(1);
-
-        const proceedBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Proceed Anyway')
-        );
-        act(() => {
-            proceedBtn?.click();
-        });
-        expect(onInterventionResolve).toHaveBeenCalledWith('accept', '<sequence />');
-
-        const logCloseBtn = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.textContent?.trim() === 'Close'
-        );
-        act(() => {
-            logCloseBtn?.click();
-        });
-        expect(onLogClose).toHaveBeenCalledTimes(1);
         expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
-    it('mounts cover art, nav, creation island, reset dropdown, model search, cards, and PIPELINE_STEPS cleanly', () => {
+    it('suggests what a text field can hold by its label, saves its value, and takes other words too', () => {
+        const onSubmit = vi.fn();
+        const options = [{ value: 'sec_1', label: 'Who cut the page' }];
+        const fields = [{ key: 'about', label: 'About', type: 'text', options, defaultValue: 'sec_1' }];
+        renderIntoRoot(<StudioFormModal isOpen title="Edit discovery" fields={fields} onSubmit={onSubmit} />);
+        const input = container.querySelector('input')!;
+        const save = (words?: string) => {
+            if (words !== undefined)
+                act(() => {
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, words);
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                });
+            act(() => container.querySelector('form')!.requestSubmit());
+            return onSubmit.mock.lastCall![0].about;
+        };
+        expect(input.value).toBe('Who cut the page');
+        expect(document.getElementById(input.getAttribute('list')!)?.querySelectorAll('option')).toHaveLength(1);
+        expect(save()).toBe('sec_1');
+        expect(save('The bell was cracked')).toBe('The bell was cracked');
+        expect(save('Who cut the page')).toBe('sec_1');
+    });
+
+    it('the confirm dialog takes the focus, keeps it and gives it back; Enter on Cancel cancels', () => {
+        const [onConfirm, onCancel] = [vi.fn(), vi.fn()];
+        const dialog = (isOpen: boolean) => (
+            <div>
+                <button type="button">Opener</button>
+                <StudioConfirmModal isOpen={isOpen} title="Start Autopilot?" onConfirm={onConfirm} onCancel={onCancel} />
+            </div>
+        );
+        const button = (label: string) =>
+            Array.from(container.querySelectorAll('button')).find((b) => b.textContent === label)!;
+        const press = (key: string) =>
+            act(() => {
+                document.activeElement?.dispatchEvent(
+                    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+                );
+            });
+        renderIntoRoot(dialog(false));
+        button('Opener').focus();
+        renderIntoRoot(dialog(true));
+
+        const box = container.querySelector('[role="dialog"]');
+        expect(document.getElementById(box?.getAttribute('aria-labelledby') || '')?.textContent).toBe(
+            'Start Autopilot?'
+        );
+        expect(document.activeElement).toBe(button('Confirm'));
+        press('Tab');
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
+
+        button('Cancel').focus();
+        press('Enter');
+        expect(onConfirm).not.toHaveBeenCalled();
+        press('Escape');
+        expect(onCancel).toHaveBeenCalledTimes(1);
+
+        renderIntoRoot(dialog(false));
+        expect(document.activeElement).toBe(button('Opener'));
+    });
+
+    it('mounts cover art, nav, creation island, reset dropdown, model search and cards cleanly', () => {
         const onSelectView = vi.fn();
         const onResetStage = vi.fn();
         const onSelectModel = vi.fn();
@@ -310,8 +306,6 @@ describe('components & hooks Phase 4A', () => {
         const setIsDropdownOpen = vi.fn();
         const setSelectedScene = vi.fn();
         const handleDeleteScene = vi.fn();
-
-        expect(PIPELINE_STEPS.length).toBeGreaterThan(5);
 
         renderIntoRoot(
             <div>
@@ -324,10 +318,11 @@ describe('components & hooks Phase 4A', () => {
                     selectedSequence={0}
                     selectedScene={0}
                 />
-                <LiveCreationIsland loading={true} loadingStep="Drafting scene prose" />
+                <LiveCreationIsland title="Writing scene 1.1" detail="Checking it" since={Date.now()} onOpen={vi.fn()} />
                 <StoryResetDropdown
                     story={{ acts: [{}], sequences: [{}], scenes: { '0': [{}] }, prose: { '0-0': 'Word' } }}
                     onResetStage={onResetStage}
+                    availableSceneAudioMap={{ '0-0': {} }}
                 />
                 <UniversalModelSearch
                     apiProvider="openrouter"
@@ -340,29 +335,16 @@ describe('components & hooks Phase 4A', () => {
                     setIsDropdownOpen={setIsDropdownOpen}
                 />
                 <CharacterCard
-                    c={{
-                        id: 'c1',
-                        name: 'Mara',
-                        role: 'Protagonist',
-                        corner_role: 'MAIN_CHARACTER',
-                        vocal_cadence: 'Warm mezzo soprano, steady conversational cadence.'
-                    }}
-                    story={{ id: 's-1', genre: 'Mystery' }}
+                    character={{ id: 'c1', name: 'Mara', role: 'Protagonist', corner_role: 'MAIN_CHARACTER' }}
+                    onOpen={() => {}}
                 />
-                <LoreCard
-                    lore={{ topic: 'Breakwater', detail: 'An old seawall built from basalt blocks.' }}
-                    index={0}
-                    acts={[{ number: 1, title: 'Arrival' }]}
-                    scenesForAct={[{ number: 1, title: 'Dockside' }]}
-                />
+                <LoreCard lore={{ topic: 'Breakwater', detail: 'An old seawall built from basalt blocks.' }} />
                 <LoreFileCard file={{ id: 'f1', name: 'notes.md', text: 'Harbor map notes' }} />
                 <SceneRow
-                    variant="structure"
                     scene={{ number: 1, title: 'The Pier', scene_type: 'PROACTIVE', pov_character: 'Mara' }}
                     sceneIdx={0}
                     seqIdx={0}
                     sequence={{ number: 1 }}
-                    getModeIcon={() => 'feather'}
                     setSelectedScene={setSelectedScene}
                     setView={onSelectView}
                     handleDeleteScene={handleDeleteScene}
@@ -371,7 +353,7 @@ describe('components & hooks Phase 4A', () => {
         );
 
         expect(container.textContent).toContain('Salt & Lantern');
-        expect(container.textContent).toContain('Drafting');
+        expect(container.textContent).toContain('Writing scene 1.1');
         expect(container.textContent).toContain('Mara');
         expect(container.textContent).toContain('Breakwater');
         expect(container.textContent).toContain('notes.md');

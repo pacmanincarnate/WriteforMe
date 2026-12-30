@@ -87,15 +87,15 @@ export const LoreFileCard = React.memo(function LoreFileCard({
                             isOpen ? 'rotate-180' : ''
                         }`}
                     />
-                    <span className="text-xs font-semibold text-ink-900 group-hover:text-gold-ink truncate font-mono">
+                    <span className="text-xs font-semibold text-ink-900 group-hover:text-gold-ink truncate tabular-nums">
                         {file.name}
                     </span>
                     {ext && (
-                        <span className="text-[0.625rem] font-mono px-1.5 py-0.2 rounded bg-surface border border-edge-strong text-ink-600 font-bold shrink-0">
+                        <span className="text-xs tabular-nums px-1.5 py-0.2 rounded bg-surface border border-edge-strong text-ink-600 font-bold shrink-0">
                             {ext}
                         </span>
                     )}
-                    <span className="text-[0.6875rem] text-ink-400 font-mono shrink-0 ml-1">
+                    <span className="text-xs text-ink-400 tabular-nums shrink-0 ml-1">
                         ({wordCount.toLocaleString()} words • ~{estTokens.toLocaleString()} tokens)
                     </span>
                 </button>
@@ -103,7 +103,7 @@ export const LoreFileCard = React.memo(function LoreFileCard({
                     <button
                         type="button"
                         onClick={() => setIsOpen((prev) => !prev)}
-                        className="text-[0.6875rem] font-mono text-gold-ink hover:underline px-2 py-0.5 rounded hover:bg-wash cursor-pointer"
+                        className="text-xs tabular-nums text-gold-ink hover:underline px-2 py-0.5 rounded hover:bg-wash cursor-pointer"
                     >
                         {isOpen ? 'Collapse' : 'Edit Text'}
                     </button>
@@ -135,7 +135,7 @@ export const LoreFileCard = React.memo(function LoreFileCard({
                         onBlur={handleBlur}
                         placeholder="Lore document contents..."
                     />
-                    <div className="flex justify-between items-center text-[0.625rem] text-ink-400 font-mono px-1">
+                    <div className="flex justify-between items-center text-xs text-ink-400 tabular-nums px-1">
                         <span>Characters: {charCount.toLocaleString()}</span>
                         <span>Auto-saves on pause or blur</span>
                     </div>

@@ -1,9 +1,8 @@
 /**
  * @module hooks/useSceneWorkspaceState
- * UI state of the Writer scene workspace: focus mode, inline prose editing, the blueprint panel
- * (tab, collapse, edit draft), the blueprint / manuscript tab and split view, the scene action
- * dropdown, and the slop audit drawer. Open editors, the dropdown and the drawer are closed
- * whenever the user moves to another scene or view. Extracted from the legacy shell in Phase 7.
+ * UI state of the scene page: focus mode, whether the plan or the text shows, or both side by side,
+ * the menu of scene actions, and the slop audit drawer. The menu and the drawer close whenever the
+ * writer moves to another scene or view.
  */
 
 import { useEffect, useState } from 'react';
@@ -26,36 +25,18 @@ export interface UseSceneWorkspaceStateParams {
 export interface UseSceneWorkspaceStateResult {
     isWriterFocusMode: boolean;
     setIsWriterFocusMode: Setter<boolean>;
-    isEditingProseInline: boolean;
-    setIsEditingProseInline: Setter<boolean>;
-    inlineProseDraft: string;
-    setInlineProseDraft: Setter<string>;
-    /** 'narrative' | 'sandbox' | 'atmosphere' | 'continuity' */
-    blueprintActiveTab: string;
-    setBlueprintActiveTab: Setter<string>;
-    isBlueprintCollapsed: boolean;
-    setIsBlueprintCollapsed: Setter<boolean>;
-    isEditingSceneBlueprint: boolean;
-    setIsEditingSceneBlueprint: Setter<boolean>;
-    sceneBlueprintDraft: Record<string, unknown> | null;
-    setSceneBlueprintDraft: Setter<Record<string, unknown> | null>;
-    /** 'blueprint' | 'manuscript' */
+    /** The plan is 'blueprint', the text 'manuscript'. */
     sceneWorkspaceTab: string;
     setSceneWorkspaceTab: Setter<string>;
-    /** Desktop side-by-side view of blueprint and manuscript. */
+    /** The plan and the text side by side, where the window is wide. */
     isSceneSplitView: boolean;
     setIsSceneSplitView: Setter<boolean>;
     activeSceneDropdown: SceneActionDropdown;
     setActiveSceneDropdown: Setter<SceneActionDropdown>;
     slopAuditDrawerOpen: boolean;
     setSlopAuditDrawerOpen: Setter<boolean>;
-    /** 'all' | 'hard' | 'flag' | 'closer' | 'rhetoric' */
-    slopAuditFilter: string;
-    setSlopAuditFilter: Setter<string>;
     isRunningManualSlopClean: boolean;
     setIsRunningManualSlopClean: Setter<boolean>;
-    slopAllowlistExpanded: boolean;
-    setSlopAllowlistExpanded: Setter<boolean>;
 }
 
 export function useSceneWorkspaceState({
@@ -64,27 +45,16 @@ export function useSceneWorkspaceState({
     view
 }: UseSceneWorkspaceStateParams): UseSceneWorkspaceStateResult {
     const [slopAuditDrawerOpen, setSlopAuditDrawerOpen] = useState(false);
-    const [slopAuditFilter, setSlopAuditFilter] = useState('all');
     const [isRunningManualSlopClean, setIsRunningManualSlopClean] = useState(false);
-    const [slopAllowlistExpanded, setSlopAllowlistExpanded] = useState(false);
 
     const [isWriterFocusMode, setIsWriterFocusMode] = useState(false);
-    const [isEditingProseInline, setIsEditingProseInline] = useState(false);
-    const [inlineProseDraft, setInlineProseDraft] = useState('');
 
-    const [blueprintActiveTab, setBlueprintActiveTab] = useState('narrative');
-    const [isBlueprintCollapsed, setIsBlueprintCollapsed] = useState(false);
-    const [isEditingSceneBlueprint, setIsEditingSceneBlueprint] = useState(false);
-    const [sceneBlueprintDraft, setSceneBlueprintDraft] = useState<Record<string, unknown> | null>(null);
     const [sceneWorkspaceTab, setSceneWorkspaceTab] = useState('blueprint');
     const [isSceneSplitView, setIsSceneSplitView] = useState(false);
     const [activeSceneDropdown, setActiveSceneDropdown] = useState<SceneActionDropdown>(null);
 
-    // Leaving a scene or view abandons unsaved inline edits and closes transient panels.
+    // Leaving a scene or view closes its transient panels.
     useEffect(() => {
-        setIsEditingProseInline(false);
-        setIsEditingSceneBlueprint(false);
-        setSceneBlueprintDraft(null);
         setActiveSceneDropdown(null);
         setSlopAuditDrawerOpen(false);
     }, [selectedSequence, selectedScene, view]);
@@ -112,18 +82,6 @@ export function useSceneWorkspaceState({
     return {
         isWriterFocusMode,
         setIsWriterFocusMode,
-        isEditingProseInline,
-        setIsEditingProseInline,
-        inlineProseDraft,
-        setInlineProseDraft,
-        blueprintActiveTab,
-        setBlueprintActiveTab,
-        isBlueprintCollapsed,
-        setIsBlueprintCollapsed,
-        isEditingSceneBlueprint,
-        setIsEditingSceneBlueprint,
-        sceneBlueprintDraft,
-        setSceneBlueprintDraft,
         sceneWorkspaceTab,
         setSceneWorkspaceTab,
         isSceneSplitView,
@@ -132,11 +90,7 @@ export function useSceneWorkspaceState({
         setActiveSceneDropdown,
         slopAuditDrawerOpen,
         setSlopAuditDrawerOpen,
-        slopAuditFilter,
-        setSlopAuditFilter,
         isRunningManualSlopClean,
         setIsRunningManualSlopClean,
-        slopAllowlistExpanded,
-        setSlopAllowlistExpanded
     };
 }

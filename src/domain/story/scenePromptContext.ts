@@ -6,8 +6,13 @@
  */
 
 import { sampleSequencePlanningSparks, type NarrativeModeDefinition } from '@/config';
+import { desiresOf } from '@/domain/cast';
 import { buildSceneContinuityParts } from '@/domain/continuity/scenePlannerContext';
-import type { ContinuityStoryState } from '@/domain/continuity/ledger';
+import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
+import {
+    isSecretRevealedBefore,
+    projectStoryBeforeCoord
+} from '@/domain/lifecycle/temporalProjection';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { formatLongformSceneDirectives, type SerialSequencePlan } from '@/domain/serial';
 import { isHiddenThisBook } from '@/domain/series';
@@ -79,7 +84,7 @@ export interface BuildSceneSharedContextParams {
  * and Scene Surgical Editor, ending with `CACHE_POINT`.
  */
 export function buildSceneSharedContext({
-    story,
+    story: rawStory,
     seqIdx,
     currentSequence,
     currentSeqNum,
@@ -88,12 +93,19 @@ export function buildSceneSharedContext({
     sequenceLoreBlock,
     serialPlan = null
 }: BuildSceneSharedContextParams): string {
+    const rawSeqs = Array.isArray(rawStory.sequences)
+        ? (rawStory.sequences as Array<Record<string, unknown>>)
+        : [];
+    const rawLiveSequence = rawSeqs[seqIdx] || currentSequence;
+    const liveSeqNum = Number(rawLiveSequence.number || currentSeqNum || seqIdx + 1);
+    const targetCoord = `${liveSeqNum}.1`;
+    const story = projectStoryBeforeCoord(rawStory, targetCoord, { mode: 'scene_plan' });
+
     const form = formOf(story);
     const liveSeqs = Array.isArray(story.sequences)
         ? (story.sequences as Array<Record<string, unknown>>)
         : [];
     const liveSequence = liveSeqs[seqIdx] || currentSequence;
-    const liveSeqNum = Number(liveSequence.number || currentSeqNum || seqIdx + 1);
     const parentActNum = Number(
         liveSequence.parent_act || formActForSequence(form, liveSeqNum)
     );
@@ -102,7 +114,7 @@ export function buildSceneSharedContext({
         ? (story.secret_vault as Array<Record<string, unknown>>)
         : [];
     const unrevealedSecrets = allVault.filter((sec) => {
-        if (!sec || str(sec.status).toLowerCase() === 'revealed') return false;
+        if (!sec || isSecretRevealedBefore(sec, targetCoord, story as ContinuityStoryState)) return false;
         if (isHiddenThisBook(sec as Parameters<typeof isHiddenThisBook>[0], story as Partial<Story>)) {
             return true;
         }
@@ -203,7 +215,13 @@ export function buildSceneSharedContext({
             ].filter(Boolean);
             const extrasSuffix = extras.length > 0 ? `, ${extras.join(', ')}` : '';
             const roleBadge = c.corner_role ? ` [${humanizeCornerRole(c.corner_role)}]` : '';
-            return `- ${c.name} (${c.role || 'Character'}${roleBadge}): Safety Habit / Flaw: ${str(c.core_flaw) || 'None'}, Yearning: ${str(c.core_desire) || 'None'}${extrasSuffix}`;
+            const wants = desiresOf(story as { user_edited?: Record<string, boolean | undefined> }, c, idx);
+            const lastingYearning = scrub(wants.lasting || str(c.core_desire)) || 'None';
+            const nowPursuit = wants.now ? scrub(wants.now) : '';
+            const desireSegment = nowPursuit && nowPursuit !== lastingYearning
+                ? `Yearning: ${lastingYearning} (Immediate Pursuit: ${nowPursuit})`
+                : `Yearning: ${lastingYearning}`;
+            return `- ${c.name} (${c.role || 'Character'}${roleBadge}): Safety Habit / Flaw: ${str(c.core_flaw) || 'None'}, ${desireSegment}${extrasSuffix}`;
         })
         .join('\n')}\n</cast_roster>`;
 
@@ -296,7 +314,8 @@ ${pnr ? `  <point_of_no_return>${escapeXml(pnr)}</point_of_no_return>\n` : ''}${
         story,
         activeCastInSeq,
         unrevealedSecrets,
-        castNames
+        castNames,
+        targetCoord
     );
 
     const longformXml = formatLongformSceneDirectives(
@@ -307,7 +326,11 @@ ${pnr ? `  <point_of_no_return>${escapeXml(pnr)}</point_of_no_return>\n` : ''}${
         undefined,
         serialPlan?.plans
     ).trim();
-    const bookendsXml = scenePlannerBookendsBlock(story, liveSeqNum).trim();
+    const bookendsXml = scenePlannerBookendsBlock(story, liveSeqNum, {
+        unrevealedSecrets,
+        castNames,
+        hasPreviousProse: Boolean(continuityParts.hasPreviousProse)
+    }).trim();
     const sparksXml =
         liveSeqNum >= 2
             ? sampleSequencePlanningSparks(

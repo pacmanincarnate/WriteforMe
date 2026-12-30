@@ -7,3 +7,5 @@ export * from './sequenceMigration';
 export * from './templates';
 export * from './resetEffects';
 export * from './hydration';
+export * from './temporalProjection';
+export * from './scopedRollback';

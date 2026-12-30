@@ -11,26 +11,27 @@ import { NARRATIVE_MODES, type NarrativeModeDefinition } from '@/config';
 import {
     actForSequence,
     activeBookSecrets,
+    auditScenePlanCoherence,
     ensureCharacter,
     formOf,
     formSequenceCount,
     getRevealSeq,
-    parseActNumber
+    parseActNumber,
+    withScenesAddedMeanwhile
 } from '@/domain/story';
 import {
-    pruneStoryMemoryForSequence,
-    renderStorySoFar,
-    resolveSequenceParentAct
+    renderStorySoFar
 } from '@/domain/continuity';
+import { rollbackStoryForSequence } from '@/domain/lifecycle';
 import { applySerialSequencePlan } from '@/domain/serial';
 import { PROMPTS } from '@/prompts';
+import { deleteSceneMemoryVectorsForSequence } from '@/services/rag';
 import { storyStore } from '@/services/storage';
 import type { CastMember, SceneBlueprint, Story } from '@/types';
 import {
     asArray,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
@@ -43,6 +44,7 @@ import {
     buildScenePlannerPromptContext
 } from './sceneBlueprintPromptBuilder';
 import { auditTextAgainstContract } from './seriesPipeline';
+import { reportStepDone, reportStepFailure } from './stepNotices';
 
 export interface PrefetchScenesResult {
     scenes: Record<string, SceneBlueprint[]>;
@@ -69,7 +71,7 @@ export async function generateScenes(
     const storyToUse = ctx.getStory() || currentStory || {};
     const sequences = asArray<Record<string, unknown>>(storyToUse.sequences);
     if (!isPrefetch && asArray(asRecord(storyToUse.scenes)[`${seqIdx}`]).length > 0) {
-        await markRestorePoint(ctx, `Before re-planning the scenes of Sequence ${seqIdx + 1}`, storyToUse);
+        await markRestorePoint(ctx, `Before re-weaving the scenes of Sequence ${seqIdx + 1}`, storyToUse);
     }
 
     if (sequences.length === 0) {
@@ -101,10 +103,10 @@ export async function generateScenes(
             seqNumber: currentSeqNum,
             seqTitle: asString(currentSequence.title) || `Sequence ${seqIdx + 1}`,
             title: `Sequence ${currentSeqNum}: ${asString(currentSequence.title)}`,
-            subStep: 'Planning Scene Blueprints (Tier 4.1–4.4)',
             startedAt: Date.now()
         });
-        ctx.setLoadingStep(`Planning Scenes for Sequence ${currentSeqNum}...`);
+        ctx.setGeneratingSceneKey?.(`${seqIdx}`);
+        ctx.setLoadingStep(`Planning the scenes of Sequence ${currentSeqNum}`);
     }
 
     const allNarrativeModes: Record<string, NarrativeModeDefinition> =
@@ -206,16 +208,25 @@ ${scenePlannerFormat(formatArgs)}`,
                     allNarrativeModes
                 })
             }),
-            gateFn:
-                currentSeqNum === formSequenceCount(form)
-                    ? (genOutput) =>
-                          auditTextAgainstContract(
-                              ctx,
-                              liveStoryFn() as PipelineStory,
-                              genOutput,
-                              'plan'
-                          )
-                    : undefined,
+            gateFn: async (genOutput, parsedData) => {
+                const liveNow = liveStoryFn() as PipelineStory;
+                const errors = auditScenePlanCoherence(
+                    (parsedData?.scenes || []) as Array<Record<string, unknown>>,
+                    liveNow,
+                    currentSeqNum,
+                    form
+                );
+                if (currentSeqNum === formSequenceCount(form)) {
+                    const contractErrors = await auditTextAgainstContract(
+                        ctx,
+                        liveNow,
+                        genOutput,
+                        'plan'
+                    );
+                    errors.push(...contractErrors);
+                }
+                return errors;
+            },
             spawningContext: `Sequence ${currentSeqNum} Scene Blueprints`,
             parentTierFailFn: async (reasons) => {
                 ctx.setFeedbackLedger((prev) => ({
@@ -256,8 +267,13 @@ ${scenePlannerFormat(formatArgs)}`,
         }
 
         const nextStory = ctx.setStory((prev) => {
-            const prevCast = asArray<CastMember>(prev.cast);
+            const rolledBack = rollbackStoryForSequence(
+                prev as Record<string, unknown>,
+                seqIdx
+            ) as PipelineStory;
+            const prevCast = asArray<CastMember>(rolledBack.cast);
             const nextCast = [...prevCast];
+            const seqSpawnCoord = `${currentSeqNum}.0`;
             for (const sc of newScenes) {
                 const rec = asRecord(sc);
                 const present =
@@ -265,10 +281,10 @@ ${scenePlannerFormat(formatArgs)}`,
                         ? asArray(rec.characters_present)
                         : asArray(rec.cast_ids);
                 for (const cid of present) {
-                    ensureCharacter(cid, nextCast);
+                    ensureCharacter(cid, nextCast, seqSpawnCoord);
                 }
             }
-            const prevLengthCtrl = asRecord(prev.length_control);
+            const prevLengthCtrl = asRecord(rolledBack.length_control);
             const updatedLengthControl = {
                 ...prevLengthCtrl,
                 sequences: {
@@ -276,37 +292,27 @@ ${scenePlannerFormat(formatArgs)}`,
                     [`${seqIdx}`]: seqLengthEntry
                 }
             };
-            const cleanedBeats = { ...asRecord(prev.beats) };
-            const cleanedProse = { ...asRecord(prev.prose) };
-            Object.keys(cleanedBeats).forEach((k) => {
-                if (k.startsWith(`${seqIdx}-`) || k === `${seqIdx}`) delete cleanedBeats[k];
-            });
-            Object.keys(cleanedProse).forEach((k) => {
-                if (k.startsWith(`${seqIdx}-`) || k === `${seqIdx}`) delete cleanedProse[k];
-            });
             const nextScenes = {
-                ...asRecord(prev.scenes),
-                [`${seqIdx}`]: newScenes
+                ...asRecord(rolledBack.scenes),
+                // Autopilot only plans a sequence that was empty: anything in it now is the author's.
+                [`${seqIdx}`]: isAutopilot
+                    ? withScenesAddedMeanwhile(
+                          newScenes,
+                          asRecord(prev.scenes)[`${seqIdx}`],
+                          currentSeqNum
+                      )
+                    : newScenes
             };
-            const nextMemory = pruneStoryMemoryForSequence(
-                prev.story_memory,
-                seqIdx,
-                resolveSequenceParentAct(currentSequence, seqIdx, formOf(prev))
-            );
-            const nextSoFar = renderStorySoFar(nextMemory, {
-                ...prev,
-                scenes: nextScenes,
-                prose: cleanedProse
+            const nextSoFar = renderStorySoFar(rolledBack.story_memory, {
+                ...rolledBack,
+                scenes: nextScenes
             });
             return {
-                ...prev,
+                ...rolledBack,
                 ...(nextCast.length > prevCast.length ? { cast: nextCast } : {}),
-                ...applySerialSequencePlan(prev as Partial<Story>, serialPlan),
+                ...applySerialSequencePlan(rolledBack as Partial<Story>, serialPlan),
                 length_control: updatedLengthControl,
                 scenes: nextScenes,
-                beats: cleanedBeats,
-                prose: cleanedProse,
-                story_memory: nextMemory,
                 story_so_far: nextSoFar
             };
         });
@@ -314,23 +320,27 @@ ${scenePlannerFormat(formatArgs)}`,
         const nextId = asString(nextStory.id);
         if (nextId) {
             try {
+                await deleteSceneMemoryVectorsForSequence(nextId, seqIdx);
+            } catch (vecErr) {
+                console.warn('Scene vector cleanup skipped:', vecErr);
+            }
+            try {
                 await storyStore.saveStory(nextId, nextStory);
             } catch (saveErr) {
                 console.warn('Failed saving scenes to store:', saveErr);
             }
         }
 
-        ctx.showToast(
-            `Planned ${newScenes.length} scenes for Sequence ${currentSeqNum} (${lengthPlan.sceneRegister.name} register)`,
-            'success'
-        );
+        if (!isAutopilot) {
+            reportStepDone(ctx, `${newScenes.length} scenes planned for Sequence ${currentSeqNum}`, 'structure');
+        }
         if (isAutopilot) return nextStory;
         return undefined;
     } catch (err) {
         if (isModelStop(err)) throw err;
-        console.error(err);
-        ctx.showToast(`Error generating scenes: ${extractErrorMessage(err)}`, 'error');
+        // Autopilot says why it stopped itself.
         if (isAutopilot) throw err;
+        reportStepFailure(ctx, 'Scenes not planned', err);
         return undefined;
     } finally {
         if (!isAutopilot && !isPrefetch) ctx.setLoading(false);

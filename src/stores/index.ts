@@ -3,6 +3,7 @@ export * from './useSettingsStore';
 export * from './useUiStore';
 export * from './useStoryStore';
 export * from './usePipelineStore';
+export * from './useSceneWritingStore';
 export * from './useAudioStore';
 export * from './useFeatureOptionsStore';
 

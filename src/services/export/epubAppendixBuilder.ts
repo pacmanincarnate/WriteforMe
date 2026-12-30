@@ -1,18 +1,20 @@
 /**
  * @module services/export/epubAppendixBuilder
- * EPUB appendix generation: Dramatis Personæ with portraits and psychological profiles,
- * plus the categorized Continuity Ledger, with first-use citation backlinks.
+ * The appendix of an EPUB: the cast with portraits and profiles, then the lore by category, each
+ * with a link back to its first mention.
  */
 
 import { escapeXml, slugify } from '@/utils';
 import type { ExportLedgerFact, StoryExportInput } from './audioDramaTxtExport';
-import { dataUrlToBlob, ensureXhtmlVoidTags, getMimeAndExt } from './epubXmlHelpers';
+import { dataUrlToBlob, getMimeAndExt, openNavPoint, toXhtml, XHTML_OPEN } from './epubXmlHelpers';
 import type {
     EpubBuildContext,
     EpubCastEntity,
     FirstUseCitation,
     LinkableItem
 } from './epubExportTypes';
+
+const APPENDIX_TITLE = 'Appendix: Cast and Lore';
 
 export function buildAppendix(
     ctx: EpubBuildContext,
@@ -24,7 +26,6 @@ export function buildAppendix(
     firstUseCitations: Record<string, FirstUseCitation>
 ): void {
     const charPortraits: Record<string, string> = {};
-    // 4.1 Appendix (Dramatis Personæ & Continuity Ledger)
     if (castList.length > 0 || ledgerList.length > 0) {
         castList.forEach((c, cIdx) => {
             if (!c || !c.id) return;
@@ -48,11 +49,9 @@ export function buildAppendix(
             }
         });
 
-        let appendixHtml = `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
+        let appendixHtml = `${XHTML_OPEN}
 <head>
-<title>Appendix: Dramatis Personæ &amp; Continuity Ledger</title>
+<title>${APPENDIX_TITLE}</title>
 <style>
 body { font-family: sans-serif; line-height: 1.6; padding: 1.5em; max-width: 800px; margin: 0 auto; color: #222; }
 h1 { text-align: center; font-size: 1.8em; margin-bottom: 0.5em; border-bottom: 2px solid #ddd; padding-bottom: 0.5em; font-family: serif; }
@@ -79,16 +78,15 @@ h4 { font-size: 1.05em; margin: 0; font-family: serif; color: #111; }
 </style>
 </head>
 <body>
-<h1>Appendix</h1>
-<p style="text-align: center; font-style: italic; color: #666; margin-bottom: 1.5em;">A companion reference containing Dramatis Personæ and the Canon Continuity Ledger.</p>
+<h1>${APPENDIX_TITLE}</h1>
 `;
 
         if (castList.length > 0 && ledgerList.length > 0) {
-            appendixHtml += `<div class="nav-pills"><a href="#dramatis-personae">Dramatis Personæ</a> &bull; <a href="#continuity-ledger">Continuity Ledger</a></div>\n`;
+            appendixHtml += `<div class="nav-pills"><a href="#cast">Cast</a> • <a href="#lore">Lore</a></div>\n`;
         }
 
         if (castList.length > 0) {
-            appendixHtml += `<section id="dramatis-personae">\n<h2>Dramatis Personæ</h2>\n`;
+            appendixHtml += `<section id="cast">\n<h2>Cast</h2>\n`;
             castList.forEach((c, cIdx) => {
                 const item = linkableItems.find((li) => li.type === 'character' && li.entity === c);
                 const targetAnchor = item
@@ -147,7 +145,7 @@ h4 { font-size: 1.05em; margin: 0; font-family: serif; color: #111; }
         }
 
         if (ledgerList.length > 0) {
-            appendixHtml += `<section id="continuity-ledger">\n<h2>Continuity Ledger &amp; World Lore</h2>\n`;
+            appendixHtml += `<section id="lore">\n<h2>Lore</h2>\n`;
             const categoryGroups: Record<string, Array<{ fact: ExportLedgerFact; fIdx: number }>> = {};
             ledgerList.forEach((fact, fIdx) => {
                 if (!fact || !fact.key) return;
@@ -212,21 +210,14 @@ h4 { font-size: 1.05em; margin: 0; font-family: serif; color: #111; }
         }
 
         appendixHtml += `</body>\n</html>`;
-        appendixHtml = ensureXhtmlVoidTags(appendixHtml);
+        appendixHtml = toXhtml(appendixHtml);
 
         ctx.textFolder.file('Appendix.xhtml', appendixHtml);
         ctx.manifestItems.push(
             `<item id="appendix" href="Text/Appendix.xhtml" media-type="application/xhtml+xml"/>`
         );
         ctx.spineItems.push(`<itemref idref="appendix"/>`);
-        ctx.navItems.push({
-            href: 'Text/Appendix.xhtml',
-            heading: 'Appendix: Dramatis Personæ & Continuity Ledger',
-            level: 1
-        });
-        ctx.tocPoints.push(
-            `<navPoint id="navPoint-${ctx.playOrder}" ctx.playOrder="${ctx.playOrder}"><navLabel><text>Appendix: Dramatis Personæ &amp; Continuity Ledger</text></navLabel><content src="Text/Appendix.xhtml"/></navPoint>`
-        );
-        ctx.playOrder++;
+        ctx.navItems.push({ file: 'Appendix.xhtml', heading: APPENDIX_TITLE, level: 1 });
+        ctx.tocPoints.push(`${openNavPoint(ctx, APPENDIX_TITLE, 'Appendix.xhtml')}</navPoint>`);
     }
 }

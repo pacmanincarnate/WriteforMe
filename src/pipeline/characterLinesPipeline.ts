@@ -1,10 +1,10 @@
 /**
  * @module pipeline/characterLinesPipeline
  * Asks each main character in a scene, one call each, what they want from it and what they would
- * say, and returns the block the writer is given. A character is told only who they are, where
- * they are and who is with them, from the same secret-scrubbed profile the writer sees, so a line
- * cannot give away what the story has not revealed. A failed call only means that character has
- * no lines; it never stops the scene from being written.
+ * say, and returns the block the writer is given. Each prompt is built from that character's own
+ * knowledge as it stood when the scene opens: they know their own secrets, and nothing of anyone
+ * else's. Lines that would tell an unrevealed secret are dropped before the writer sees them. A
+ * failed call only means that character has no lines; it never stops the scene from being written.
  */
 
 import {
@@ -15,12 +15,16 @@ import {
     wantsCharacterLines,
     type CharacterLines
 } from '@/domain/cast';
+import { characterKnowledgeAt, formatStoryRegisterLines, textTellsSecret, type ContinuityStoryState } from '@/domain/continuity';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
 import { getFeatureOptions } from '@/stores';
-import type { PipelineRuntimeContext } from './context';
-import { asRecord, asString } from './context';
+import type { CastMember } from '@/types';
+import { asString, type PipelineRuntimeContext } from './context';
 import {
+    mergeProjectedActiveCast,
+    PRIVATE_MOTIVATION_PLACEHOLDER,
     sanitizeActiveCast,
     unrevealedSecretsAt,
     type ProseContextCastMember,
@@ -37,14 +41,45 @@ export interface CharacterLinesRequest {
     activeCast: ProseContextCastMember[];
 }
 
-/** How one character sees another, from the story's relationships (keyed "from->to" by name or id). */
-function viewOf(story: ProseContextStoryInput, from: ProseContextCastMember, to: ProseContextCastMember): string {
-    const relationships = story.relationships;
-    if (!relationships || Array.isArray(relationships)) return '';
-    const all = relationships as Record<string, unknown>;
-    const found = all[`${from.name}->${to.name}`] || (from.id && to.id ? all[`${from.id}->${to.id}`] : undefined);
-    const rel = asRecord(found);
-    return [asString(rel.dynamic || rel.type), asString(rel.hidden_tension || rel.tension)].filter(Boolean).join('. ');
+/** Scene plan fields a character may be shown. */
+const SCENE_FIELDS = [
+    'setting',
+    'environment',
+    'entrance_conditions',
+    'surface_activity',
+    'pov_character',
+    'main_character_heart',
+    'other_character_heart'
+] as const;
+
+/** One character's prompt, with every secret they do not know taken out of it. */
+function briefFor(
+    story: ProseContextStoryInput,
+    scene: Record<string, unknown>,
+    member: ProseContextCastMember,
+    cast: ProseContextCastMember[],
+    coord: string
+): string {
+    const others = cast.filter((other) => other !== member);
+    const { knowledge, unknownSecrets, withoutUnknown } = characterKnowledgeAt(
+        story as ContinuityStoryState,
+        member,
+        others,
+        coord
+    );
+    const self = sanitizeActiveCast(cast, unknownSecrets as ReturnType<typeof unrevealedSecretsAt>)[cast.indexOf(member)];
+    const registerLines = formatStoryRegisterLines(story as Record<string, unknown>, { includeAuthorNote: false })
+        .map((line) => withoutUnknown(line))
+        .filter(Boolean);
+    return characterBrief({
+        member: self,
+        scene: Object.fromEntries(SCENE_FIELDS.map((field) => [field, withoutUnknown(asString(scene[field]))])),
+        others: others.map((other) => String(other.name)),
+        knowledge,
+        authorNote: withoutUnknown(asString(story.author_note)),
+        storyRegister: registerLines.join('\n'),
+        story: story as { user_edited?: Record<string, boolean | undefined> }
+    }).replaceAll(PRIVATE_MOTIVATION_PLACEHOLDER, '');
 }
 
 /** The `<character_lines>` block for this scene, or '' when the setting is off or no one answered. */
@@ -52,27 +87,26 @@ export async function gatherCharacterLines(ctx: PipelineRuntimeContext, request:
     const mode = getFeatureOptions().characterLines;
     if (!wantsCharacterLines(mode, request.s, request.scenesInSequence)) return '';
 
-    const cast = sanitizeActiveCast(request.activeCast, unrevealedSecretsAt(request.story, request.sequenceNumber));
+    const coord = `${request.sequenceNumber}.${request.s + 1}`;
+    const story = projectStoryBeforeCoord(request.story, coord, { mode: 'prose' });
+    const cast = mergeProjectedActiveCast(request.activeCast, story.cast as CastMember[] | undefined).filter(
+        (member) => member && member.name
+    );
     const speakers = speakingCast(cast);
     if (speakers.length === 0) return '';
 
-    const present = cast.filter((member) => member && member.name);
-    ctx.setLoadingStep(`Characters: asking ${speakers.length} for their own lines...`);
+    const castNames = cast.map((member) => String(member.name));
+    const secretTruths = unrevealedSecretsAt(story, request.sequenceNumber, coord)
+        .map((sec) => asString(sec?.truth))
+        .filter((t) => t.length > 5);
+    const leaksSecret = (line: string): boolean =>
+        secretTruths.some((truth) => textTellsSecret(line, truth, castNames));
+
+    ctx.setLoadingStep('Asking the characters for their lines');
     const entries: CharacterLines[] = [];
     for (const member of speakers) {
         const name = String(member.name);
-        const others = present.filter((other) => other !== member);
-        const views: Record<string, string> = {};
-        others.forEach((other) => {
-            views[String(other.name)] = viewOf(request.story, member, other);
-        });
-        const brief = characterBrief({
-            member,
-            scene: request.scene,
-            others: others.map((other) => String(other.name)),
-            views,
-            authorNote: asString(request.story.author_note)
-        });
+        const brief = briefFor(story, request.scene, member, cast, coord);
         try {
             const answer = await ctx.callAI(
                 brief,
@@ -82,7 +116,13 @@ export async function gatherCharacterLines(ctx: PipelineRuntimeContext, request:
                 'prose'
             );
             const read = parseCharacterLines(asString(answer), name);
-            if (read) entries.push(read);
+            if (read) {
+                const filteredLines = secretTruths.length > 0 ? read.lines.filter((line) => !leaksSecret(line)) : read.lines;
+                const filteredWants = secretTruths.length > 0 && read.wants && leaksSecret(read.wants) ? '' : read.wants;
+                if (filteredLines.length > 0 || filteredWants) {
+                    entries.push({ ...read, lines: filteredLines, wants: filteredWants });
+                }
+            }
         } catch (err) {
             if (isModelStop(err)) throw err;
             console.warn(`[Character Lines] ${name} gave no lines:`, err);

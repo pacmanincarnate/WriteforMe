@@ -8,6 +8,7 @@ import React, { useId, useState } from 'react';
 import {
     COLOR_SCHEMES,
     COLOR_SCHEME_LABELS,
+    COLOR_SCHEME_TITLE,
     CUSTOM_SCHEME,
     DARK_STARTING_PALETTE,
     LIGHT_STARTING_PALETTE,
@@ -29,7 +30,7 @@ const SYSTEM = 'system';
 const PALETTE_FIELD_LABELS: Record<keyof Palette, string> = {
     accent: 'Accent',
     background: 'Background',
-    surface: 'Surface',
+    surface: 'Cards',
     text: 'Text'
 };
 
@@ -83,7 +84,7 @@ export const ColorSchemePicker: React.FC = () => {
 
     return (
         <div className="space-y-3">
-            <div role="radiogroup" aria-label="Color scheme" className="grid grid-cols-2 md:grid-cols-3 gap-2">
+            <div role="radiogroup" aria-label={COLOR_SCHEME_TITLE} className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 {choices(customPalette).map((choice) => (
                     <label
                         key={choice.id}
@@ -123,11 +124,11 @@ const CustomPaletteEditor: React.FC<{ start: Palette }> = ({ start }) => {
     const valid = isPalette(draft);
     const readability = valid ? paletteReadability(draft) : null;
     const problem = !valid
-        ? 'Use six-digit hex colors, like #C9A96E.'
+        ? 'A colour is a # and six digits or letters from A to F, like #C9A96E'
         : readability && readability.text < MIN_TEXT_CONTRAST
-          ? `Text is ${readability.text.toFixed(1)}:1 against its background and needs ${MIN_TEXT_CONTRAST}:1.`
+          ? 'The text is hard to read on these colours'
           : readability && readability.accent < MIN_ACCENT_CONTRAST
-            ? `Accent is ${readability.accent.toFixed(1)}:1 against its background and needs ${MIN_ACCENT_CONTRAST}:1.`
+            ? 'The accent is hard to see on these colours'
             : '';
 
     return (
@@ -149,8 +150,8 @@ const CustomPaletteEditor: React.FC<{ start: Palette }> = ({ start }) => {
                         style={paletteTokens(draft) as React.CSSProperties}
                         className="flex-1 min-w-[12rem] rounded-xl bg-void p-1.5"
                     >
-                        <p className="min-h-[2rem] rounded-lg bg-surface border border-edge px-3 flex items-center font-serif text-sm text-ink-900">
-                            <span className="min-w-0 truncate">
+                        <p className="min-h-[2rem] rounded-lg bg-surface border border-edge px-3 py-1 flex items-center font-serif text-sm text-ink-900">
+                            <span className="min-w-0">
                                 The table had been moved. <span className="text-gold-ink">Not far.</span>
                             </span>
                         </p>
@@ -184,13 +185,13 @@ const ColorField: React.FC<{ label: string; value: string; onChange: (value: str
         <div className="min-w-0 flex items-center gap-2 rounded-xl bg-inset border border-edge-strong pl-1.5 pr-2.5 min-h-[2.75rem]">
             <input
                 type="color"
-                aria-label={`${label} color`}
+                aria-label={`Pick the ${label.toLowerCase()} colour`}
                 value={isHex(value) ? value : '#000000'}
                 onChange={(e) => onChange(e.target.value.toUpperCase())}
                 className="h-8 w-8 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent p-0"
             />
             <div className="min-w-0 flex-1">
-                <label htmlFor={id} className="block text-[0.6875rem] font-semibold text-ink-500">
+                <label htmlFor={id} className="block text-xs font-semibold text-ink-500">
                     {label}
                 </label>
                 <input

@@ -7,18 +7,19 @@
 import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audio';
 import {
     computeChangeRatio,
+    LargeChangeError,
     SURGICAL_MAX_CHANGE_RATIO,
     type AppliedSurgicalEdit
 } from '@/domain/editing';
 import { PROMPTS } from '@/prompts';
+import { isModelStop } from '@/services/llm';
 import { escapeXml } from '@/utils';
-import { runArchivistForScene } from './continuityPipeline';
+import { runPostSceneMemoryUpdate } from './continuityPipeline';
 import {
     asArray,
     asOptionalRecord,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
@@ -29,13 +30,17 @@ import {
     type DirectiveReviewResult,
     type DirectiveReviewStoryState
 } from './directiveReview';
+import { reportStepFailure } from './stepNotices';
 import { applySurgicalEditsWithRetry } from './surgicalPatch';
 import { syncStorySoFarAfterScene } from './storySoFar';
-export type DirectiveLogFn = (text: string, status?: string) => void;
 
 export interface DirectiveActionExecutionResult extends Record<string, unknown> {
-    status: 'applied' | 'failed' | 'skipped';
+    status: 'applied' | 'failed' | 'skipped' | 'stopped';
     message: string;
+    /** The edit was held back because it would replace most of the scene. */
+    isTooLarge?: boolean;
+    /** The scene's plan was changed but a Stop came before its text could follow. */
+    pendingCascade?: string;
     proseSceneId?: string;
     appliedEdits?: AppliedSurgicalEdit[];
     review?: DirectiveReviewResult;
@@ -51,11 +56,9 @@ export interface DirectiveActionExecutionResult extends Record<string, unknown> 
 export async function verifyAndArchiveDirectiveScene(
     ctx: PipelineRuntimeContext,
     storyState: PipelineStory,
-    sId: string,
-    logMessage: DirectiveLogFn
+    sId: string
 ): Promise<{ story: PipelineStory; review: DirectiveReviewResult }> {
     const [seqIdx, sceneIdx] = sId.split('-').map(Number);
-    const label = `${seqIdx + 1}.${sceneIdx + 1}`;
     const enableReview = ctx.getEnableReview();
     let workingStory = storyState;
     let review: DirectiveReviewResult;
@@ -67,7 +70,6 @@ export async function verifyAndArchiveDirectiveScene(
             issues: [],
             error: false
         };
-        logMessage(`[Verify] Scene ${label}: PASS (bypassed via settings)`, 'success');
     } else {
         try {
             const proseEntry = asOptionalRecord(asRecord(workingStory.prose)[sId]);
@@ -94,24 +96,17 @@ export async function verifyAndArchiveDirectiveScene(
             );
             review = parseDirectiveReview(output);
         } catch (err) {
+            if (isModelStop(err)) throw err;
             console.warn('Directive prose verification failed:', err);
             review = directiveReviewFailure(err);
         }
-        logMessage(
-            `[Verify] Scene ${label}: ${review.status === 'PASS' ? 'PASS' : `FAIL (${review.issues.length} issues)`}`,
-            review.status === 'PASS' ? 'success' : 'error'
-        );
     }
 
     if (!review.issues.some((issue) => issue.severity === 'CRITICAL')) {
-        const archived = await runArchivistForScene(ctx, workingStory, seqIdx, sceneIdx);
+        const archived = await runPostSceneMemoryUpdate(ctx, workingStory, seqIdx, sceneIdx);
         const synced = await syncStorySoFarAfterScene(ctx, archived, seqIdx, sceneIdx, {
             isAutopilot: true
         });
-        logMessage(
-            `[Archive] Scene ${label}: ${synced !== workingStory ? 'updated continuity' : 'no updates returned'}`,
-            synced !== workingStory ? 'success' : 'pending'
-        );
         workingStory = synced;
     }
 
@@ -123,8 +118,7 @@ export async function reviewDirectiveConsistency(
     ctx: PipelineRuntimeContext,
     storyState: PipelineStory,
     sceneIds: string[],
-    consistencyNotes: string,
-    logMessage: DirectiveLogFn
+    consistencyNotes: string
 ): Promise<DirectiveReviewResult> {
     if (!ctx.getEnableReview()) {
         const review: DirectiveReviewResult = {
@@ -133,7 +127,6 @@ export async function reviewDirectiveConsistency(
             issues: [],
             error: false
         };
-        logMessage('[Consistency] Cross-scene consistency: PASS (bypassed via settings)', 'success');
         return review;
     }
 
@@ -161,14 +154,11 @@ export async function reviewDirectiveConsistency(
         );
         review = parseDirectiveReview(output);
     } catch (err) {
+        if (isModelStop(err)) throw err;
         console.warn('Directive cross-scene review failed:', err);
         review = directiveReviewFailure(err);
     }
 
-    logMessage(
-        `[Consistency] Cross-scene consistency: ${review.status === 'PASS' ? 'PASS' : `FAIL (${review.issues.length} issues)`}`,
-        review.status === 'PASS' ? 'success' : 'error'
-    );
     return review;
 }
 
@@ -197,7 +187,11 @@ export async function handleFixDirectiveReview(
     const currentProse = typeof rawEntry === 'string' ? rawEntry : asString(entryRec?.final);
     if (!currentProse.trim()) return;
 
+    const sceneLabel = sId.split('-').map((n) => Number(n) + 1).join('.');
     ctx.setIsExecutingDirective?.(true);
+    ctx.setActivePipelineWork?.({ elementType: 'change' });
+    ctx.setLoadingStep(`Fixing scene ${sceneLabel}`);
+    ctx.setLoading(true);
     const updateResult = (updates: Partial<DirectiveActionExecutionResult>): void => {
         ctx.setDirectivePlan?.((prev) =>
             prev
@@ -217,12 +211,6 @@ export async function handleFixDirectiveReview(
                   }
                 : prev
         );
-    };
-    const logMessage: DirectiveLogFn = (text, status = 'pending') => {
-        ctx.setDirectiveExecutionLogs?.((prev) => [
-            ...prev,
-            { id: Date.now() + Math.random(), text, status }
-        ]);
     };
 
     updateResult({ reviewFixAttempted: true });
@@ -248,13 +236,11 @@ export async function handleFixDirectiveReview(
             modelSize: 'review'
         });
         if (!report.applied.length) {
-            throw new Error(report.summary || 'No surgical edits could be applied.');
+            throw new Error('No edit fitted the text of the scene');
         }
         const changeRatio = computeChangeRatio(currentProse, report.text);
         if (changeRatio > SURGICAL_MAX_CHANGE_RATIO && action?.allow_large_change !== true) {
-            throw new Error(
-                `Edit rejected: would change ${Math.round(changeRatio * 100)}% of the scene (limit 60%)`
-            );
+            throw new LargeChangeError(changeRatio);
         }
         const finalFixedText = isAudioMode
             ? normalizeAudioDramaScript(report.text)
@@ -277,19 +263,17 @@ export async function handleFixDirectiveReview(
         ctx.setDirectivePlan?.((prev) =>
             prev ? { ...prev, consistencyReview: undefined } : prev
         );
-        logMessage(`[Fix] ${report.summary}`, report.failed.length ? 'error' : 'success');
 
-        const verified = await verifyAndArchiveDirectiveScene(ctx, nextStory, sId, logMessage);
+        const verified = await verifyAndArchiveDirectiveScene(ctx, nextStory, sId);
         ctx.setStory(() => verified.story);
         updateResult({ review: verified.review });
-        logMessage(
-            `[Fix] Scene ${sId.split('-').map((n) => Number(n) + 1).join('.')}: ${verified.review.status}`,
-            verified.review.status === 'PASS' ? 'success' : 'error'
-        );
     } catch (err) {
-        console.warn('Directive surgical review fix failed:', err);
-        logMessage(`[Fix] Failed: ${extractErrorMessage(err)}`, 'error');
+        // A Stop is not an attempt: the fix can be asked for again.
+        if (isModelStop(err)) updateResult({ reviewFixAttempted: false });
+        reportStepFailure(ctx, `Scene ${sceneLabel} not fixed`, err);
     } finally {
+        ctx.setActivePipelineWork?.(null);
+        ctx.setLoading(false);
         ctx.setIsExecutingDirective?.(false);
     }
 }

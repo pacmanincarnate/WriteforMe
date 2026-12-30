@@ -5,6 +5,14 @@
 
 import { escapeRx, isAsciiAlnum, isAsciiLetter } from './slopDefaultConfig';
 
+/** Deterministically replaces curly/smart quotation marks and apostrophes with plain ASCII quotes. */
+export function normalizeSmartQuotesToAscii(text: string): string {
+    if (!text) return '';
+    return String(text)
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201c\u201d]/g, '"');
+}
+
 export function isAtSentenceStart(text: string, pos: number): boolean {
     let i = pos - 1;
     while (i >= 0 && ' \t"\'“‘*_('.indexOf(text[i]) !== -1) {
@@ -12,6 +20,15 @@ export function isAtSentenceStart(text: string, pos: number): boolean {
     }
     if (i < 0) return true;
     return '.!?\n:'.indexOf(text[i]) !== -1;
+}
+
+const PLACE_WORD =
+    /^\s+(?:Street|St|Road|Rd|Lane|Avenue|Ave|Alley|Row|Way|Drive|Court|Square|Circus|Terrace|Close|Hill|Mount|Bridge|Gate|Quay|Wharf|Dock|Pier|Harbou?r|Bay|Cove|Point|Island|River|Creek|Lake|Park|Green|Common|Wood|Farm|House|Hall|Inn|Church|Chapel|Abbey|School|College|Hospital|Station|Market|Tower)\b/;
+
+/** "Cross Street", "the Stone", "a Knight": the word names a place or a thing here, not a person. */
+export function isPlaceOrThing(text: string, start: number, end: number): boolean {
+    if (PLACE_WORD.test(text.slice(end, end + 16))) return true;
+    return /\b(?:the|an?)\s+$/i.test(text.slice(Math.max(0, start - 5), start));
 }
 
 export function lineOfPos(text: string, pos: number): number {

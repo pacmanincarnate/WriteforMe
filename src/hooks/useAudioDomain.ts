@@ -4,8 +4,8 @@
  *
  * Owns the audio-drama voice management, the offline audio production state,
  * the live TTS playback engine, the late-bound tts bridge refs (with their
- * assignment blocks), the Live Progress Control Center synchronization
- * effects and the novel/audio progress memos.
+ * assignment blocks), the Live Progress synchronization
+ * effects and the story/audio progress memos.
  *
  * Reader outputs and shell-owned tts refs cross as params (acyclic);
  * selection, toast and confirm surface are re-read from the stores.
@@ -13,14 +13,15 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { handOff, setStoryFor } from '@/compat/shellBoundary';
+import { setStoryFor } from '@/compat/shellBoundary';
 import type { SetStory } from '@/compat/shellBoundary';
-import { computeAudioProductionEstimate, computeNovelProgressEstimate } from '@/domain/story';
+import { audioProgress as measureAudio } from '@/domain/story';
 import type { KokoroWorkerHandle } from '@/services/audio';
 import type { SceneAudioMeta, SequenceAudioMeta } from '@/services/storage';
 import { useUiStore } from '@/stores';
 import type { Story } from '@/types';
 import { useAudioProduction } from './useAudioProduction';
+import { useStoryProgress } from './useStoryProgress';
 import type { UsePipelineDomainResult } from './usePipelineDomain';
 import type { UseReaderDomainResult } from './useReaderDomain';
 import type { UseShellDomainResult } from './useShellDomain';
@@ -48,8 +49,6 @@ export interface UseAudioDomainParams {
     setActivePipelineWork: UseShellDomainResult['setActivePipelineWork'];
     setPipelineDisplayMode: UseShellDomainResult['setPipelineDisplayMode'];
     enableEditorialHarnessAutopilot: UsePipelineDomainResult['enableEditorialHarnessAutopilot'];
-    isRunningEditorialHarness: UsePipelineDomainResult['isRunningEditorialHarness'];
-    editorialHarnessProgress: UsePipelineDomainResult['editorialHarnessProgress'];
     ttsStatusRef: MutableRefObject<string>;
     ttsPlayingSceneRef: MutableRefObject<TtsPlayingSceneLocation | null>;
     setIsFollowingAudio: Dispatch<SetStateAction<boolean>>;
@@ -124,14 +123,13 @@ export function useAudioDomain(params: UseAudioDomainParams) {
         ttsQueueRef,
         stopTtsPlaybackRef,
         availableSceneAudioMapRef,
-        audioAutopilotProgress: params.audioAutopilotProgress,
         setAudioAutopilotProgress: params.setAudioAutopilotProgress
     });
     setAvailableSceneAudioMapRef.current = production.setAvailableSceneAudioMap;
     setAvailableSequenceAudioMapRef.current = production.setAvailableSequenceAudioMap;
     refreshAvailableSceneAudioRef.current = production.refreshAvailableSceneAudio;
 
-    // Live Progress Control Center state synchronization & memoized estimates
+    // Live Progress synchronization and memoized estimates
     const prevAudioAutopilotRunningRef = useRef(false);
     const prevContinuousAutopilotRunningRef = useRef(false);
     useEffect(() => {
@@ -142,7 +140,7 @@ export function useAudioDomain(params: UseAudioDomainParams) {
     }, [production.isAudioAutopilotRunning]);
     useEffect(() => {
         if (!prevContinuousAutopilotRunningRef.current && params.continuousAutopilot) {
-            params.setPipelineDisplayMode(prev => prev === 'audio' ? 'stage' : prev);
+            params.setPipelineDisplayMode(prev => prev === 'audio' ? 'story' : prev);
         }
         prevContinuousAutopilotRunningRef.current = params.continuousAutopilot;
     }, [params.continuousAutopilot]);
@@ -156,20 +154,16 @@ export function useAudioDomain(params: UseAudioDomainParams) {
         params.setAudioAutopilotProgress(null);
     }, [params.activeStoryId]);
 
-    const novelProgress = useMemo(() => computeNovelProgressEstimate(params.story, {
-        enableEditorialHarness: params.enableEditorialHarnessAutopilot,
-        isRunningEditorialHarness: params.isRunningEditorialHarness,
-        editorialHarnessProgress: params.editorialHarnessProgress
-    }), [params.story, params.enableEditorialHarnessAutopilot, params.isRunningEditorialHarness, params.editorialHarnessProgress]);
+    const storyProgress = useStoryProgress(params.story, params.enableEditorialHarnessAutopilot);
 
-    const audioProgress = useMemo(() => computeAudioProductionEstimate(
-        params.story,
-        handOff(production.availableSceneAudioMap),
-        production.getSceneAudioStatus,
-        handOff(params.audioAutopilotProgress),
-        voice.audioDramaSettings,
-        production.isAudioAutopilotRunning
-    ), [params.story, production.availableSceneAudioMap, production.getSceneAudioStatus, params.audioAutopilotProgress, voice.audioDramaSettings, production.isAudioAutopilotRunning]);
+    const audioProgress = useMemo(() => measureAudio({
+        story: params.story,
+        recordings: production.availableSceneAudioMap,
+        statusOf: production.getSceneAudioStatus,
+        run: params.audioAutopilotProgress,
+        isRunning: production.isAudioAutopilotRunning,
+        settings: voice.audioDramaSettings
+    }), [params.story, production.availableSceneAudioMap, production.getSceneAudioStatus, params.audioAutopilotProgress, voice.audioDramaSettings, production.isAudioAutopilotRunning]);
 
     const tts = useTtsPlayback({
         story: params.story,
@@ -195,7 +189,6 @@ export function useAudioDomain(params: UseAudioDomainParams) {
         stopAuditionPlayback: voice.stopAuditionPlayback,
         availableSceneAudioMapRef,
         getSceneProseText: production.getSceneProseText,
-        isStoredSceneAudioFresh: production.isStoredSceneAudioFresh,
         ttsStatusRef: params.ttsStatusRef,
         ttsPlayingSceneRef: params.ttsPlayingSceneRef,
         setIsFollowingAudio: params.setIsFollowingAudio,
@@ -226,7 +219,7 @@ export function useAudioDomain(params: UseAudioDomainParams) {
         setAvailableSceneAudioMapRef,
         setAvailableSequenceAudioMapRef,
         refreshAvailableSceneAudioRef,
-        novelProgress,
+        storyProgress,
         audioProgress
     };
 }

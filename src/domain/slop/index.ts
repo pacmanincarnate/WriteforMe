@@ -9,12 +9,16 @@ export {
     validateImportedSlopJson,
     buildEffectiveSlopData,
     exportSlopConfigAsJson,
-    buildStoryGrandfatherSet
+    shouldAutoNormalizeSmartQuotes,
+    buildStoryGrandfatherSet,
+    type EffectiveSlopData
 } from './config';
+export { normalizeSmartQuotesToAscii } from './slopTextSpans';
 export {
     scanTextForSlop,
     formatSlopAuditForPrompt
 } from './slopPatternScanner';
+export { groupSlopHits, slopFindings, reportOfGroup, type SlopHitGroup } from './slopHitGroups';
 export {
     extractCandidatePlaceNames,
     auditEntityNamesAndPlaces,
@@ -23,13 +27,13 @@ export {
 export {
     isSlopSeverity,
     setSlopCategorySeverity,
-    addCustomSlopPhrase,
     addSlopCategoryItem,
     removeSlopCategoryItem,
     withImportedSlopPack,
     addStoryAllowlistTerm,
     removeStoryAllowlistTerm,
-    type SlopAllowlistStory
+    type SlopAllowlistStory,
+    withDefaultSlopLists
 } from './configEditing';
 export {
     detectDialoguePingPong,
@@ -53,6 +57,16 @@ export {
     type DetectOverusedSingleWordsOptions
 } from './phrases';
 export {
+    auditInterviewQuality,
     buildOverusedWordingBlock,
-    type BuildOverusedWordingOptions
+    detectInterviewEchoesInProse,
+    type BuildOverusedWordingOptions,
+    type InterviewQualityAudit
 } from './overusedWording';
+export {
+    CUSTOM_SLOP_LIST,
+    ownSlopList,
+    slopListGroups,
+    type SlopListEntry,
+    type SlopListGroup
+} from './slopListGroups';

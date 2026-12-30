@@ -13,6 +13,7 @@ import type { NarrativeStateGraph, SceneContract } from './stateGraphCompiler';
 import { evaluateSceneLayer0AndDivergence } from './stateGraphEvaluation';
 import { hasBalancedQuotes, type FourGateSuiteResult, type ManuscriptPatchResult, type VerificationGateReport } from './editorialPatchExtractor';
 import { parsePatchArbiterVerdict } from './editorialGateFeedback';
+import { droppedPhrase, isAllowedPhrase } from './novelIgnore';
 
 const SLOP_TICKET_CATEGORIES = new Set(['FORBIDDEN_SLOP_PHRASE', 'SCENE_CLOSER_SLOP']);
 
@@ -84,6 +85,9 @@ export async function runFourGateVerificationSuite({
         origLineCount >= 2 &&
         updatedLineCount < Math.max(2, Math.floor(origLineCount * 0.5));
 
+    const rules = (constitution?.intentionalOverrides || []) as Array<Record<string, unknown>>;
+    const lostPhrase = droppedPhrase(origProse, updatedProse, rules);
+
     let gate1FailureReason = '';
     if (!patchedResult.success) gate1FailureReason = patchedResult.error || 'Patch splicing failed.';
     else if (!notNoOp) gate1FailureReason = 'Patch resulted in identical prose (no change applied).';
@@ -93,6 +97,8 @@ export async function runFourGateVerificationSuite({
         gate1FailureReason = 'Unclosed dialogue quotation marks detected in replacement span.';
     else if (audioDramaLinesCollapsed) {
         gate1FailureReason = `Audio drama line breaks collapsed (${origLineCount} lines -> ${updatedLineCount} lines).`;
+    } else if (lostPhrase) {
+        gate1FailureReason = `The author asked to keep "${lostPhrase}" word for word.`;
     } else if (wordDeltaRatio > 0.35) {
         gate1FailureReason = `Word count delta ${(wordDeltaRatio * 100).toFixed(1)}% exceeds 35% safety limit.`;
     } else if (!patchedResult.updatedNormalized?.paragraphs?.length) {
@@ -143,7 +149,7 @@ export async function runFourGateVerificationSuite({
         ? Array.from(
               new Set(
                   (baselineTelemetry?.slopViolations || [])
-                      .filter((v) => v.paragraphId === targetParaId && v.phrase)
+                      .filter((v) => v.paragraphId === targetParaId && v.phrase && !isAllowedPhrase(v.phrase, rules))
                       .map((v) => v.phrase.toLowerCase())
               )
           )

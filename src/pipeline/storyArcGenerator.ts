@@ -3,7 +3,6 @@
  * TIER 1.1: Story Arc Planner & Reviewer orchestrator.
  */
 
-import { isModelStop } from '@/services/llm';
 import { formOf, formatLoreForPrompt, parseStoryArcXml } from '@/domain/story';
 import {
     extractArcCharacterNameCandidates,
@@ -13,18 +12,20 @@ import {
 import { isSeriesStory, keepSeriesVaultEntries } from '@/domain/series';
 import { PROMPTS } from '@/prompts';
 import { storyStore } from '@/services/storage';
-import type { CastMember, LoreItem, Story } from '@/types';
+import type { CastMember, Story } from '@/types';
 import {
     asArray,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
 import { runAgentWithEscalation } from './escalation';
+import { markRestorePoint } from './restorePoint';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 import { applySeriesAfterArc } from './seriesPipeline';
 import { buildStoryArcGeneratorPrompt, buildStoryArcReviewerPrompt } from './storyArcPromptsBuilder';
+import { reportStepDone, reportStepFailure } from './stepNotices';
 
 /** TIER 1.1: Story Arc Planner & Reviewer orchestrator. */
 export async function generateStoryArc(
@@ -34,7 +35,7 @@ export async function generateStoryArc(
 ): Promise<PipelineStory | undefined> {
     const storyToUse = currentStory || ctx.getStory();
     if (!asString(storyToUse.concept)) {
-        ctx.showToast('Please initialize or enter a concept first.', 'warning');
+        ctx.showToast('Write what the story is about first', 'warning', { goTo: 'dashboard' });
         return undefined;
     }
 
@@ -43,13 +44,15 @@ export async function generateStoryArc(
         mode: 'novel',
         phase: 1,
         elementType: 'arc',
-        title: 'Story Arc & Thematic Thesis',
-        subStep: 'Story Arc Planner (Tier 1.1)',
+        title: 'Story arc',
         startedAt: Date.now()
     });
-    ctx.setLoadingStep('Story Arc Planner (Tier 1.1)...');
+    ctx.setLoadingStep('Planning the story arc');
 
     try {
+        if (storyToUse.core_thematic_argument || asArray(storyToUse.character_arcs).length > 0) {
+            await markRestorePoint(ctx, 'Before planning the story arc again', storyToUse);
+        }
         const conceptToUse = asString(storyToUse.concept);
         const statusQuo = asString(storyToUse.status_quo);
         const heartOfTheDilemma = asString(storyToUse.heart_of_the_dilemma);
@@ -60,11 +63,11 @@ export async function generateStoryArc(
         const antiPatterns = asString(storyToUse.strict_anti_patterns);
         const pillarsBlock = `${persona ? `<synthesized_authorial_persona>\n${persona}\n</synthesized_authorial_persona>\n\n` : ''}${genreRules ? `<genre_pacing_and_dialogue_rules>\n${genreRules}\n</genre_pacing_and_dialogue_rules>\n\n` : ''}${antiPatterns ? `<strict_anti_patterns>\n${antiPatterns}\n</strict_anti_patterns>\n\n` : ''}`;
 
-        const arcLoreDocs = await ctx.retrieveContext(
+        const arcLoreDocs = await retrievePlannerCanon(
+            ctx,
+            storyToUse,
             `Story Arc Conflict Themes: ${conceptToUse}`,
-            0.6,
-            null,
-            asArray<LoreItem>(storyToUse.lore)
+            { excludeGlobalStatusQuo: true }
         );
         const arcLoreBlocks = formatLoreForPrompt(
             asString(storyToUse.world_primer) || null,
@@ -193,20 +196,11 @@ export async function generateStoryArc(
         if (updatedId) {
             await storyStore.saveStory(updatedId, updatedStory);
         }
-        ctx.showToast('Story Arc (Tier 1.1) generated successfully!', 'success');
+        if (!isAutopilot) reportStepDone(ctx, 'Story arc planned', 'dashboard');
         return updatedStory;
     } catch (e) {
-        // A Stop press is not a failure: leave quietly.
-        if (isModelStop(e)) throw e;
-        const msg = extractErrorMessage(e);
-        console.error('[generateStoryArc] Story Arc generation failed:', e);
-        ctx.showToast(`Story Arc generation failed: ${msg}`, 'error');
-        if (!isAutopilot) {
-            if (ctx.notifyAlert) ctx.notifyAlert(`Story Arc generation failed: ${msg}`);
-            else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-                window.alert(`Story Arc generation failed: ${msg}`);
-            }
-        }
+        // Autopilot says why it stopped itself.
+        if (!isAutopilot) reportStepFailure(ctx, 'Story arc not planned', e);
         throw e;
     } finally {
         if (!isAutopilot) ctx.setLoading(false);

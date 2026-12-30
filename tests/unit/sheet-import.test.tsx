@@ -5,6 +5,7 @@ import { synthesizeVoiceDesignProfile } from '@/domain/audio';
 import { migrateStoryToSequences } from '@/domain/lifecycle';
 import { characterSheetBlock, linkSheetRelationships, moveSheetOutOfInterview, readCharacterSheets, sheetCharacterName, sheetToCastMember } from '@/domain/imports';
 import { CastView } from '@/views';
+import { castAudio } from './helpers/castPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -340,11 +341,9 @@ describe('Cast page: Import Characters with Markdown files', () => {
                     <CastView
                         view="cast" setView={noop} story={story as never} storyRef={storyRef as never} setStory={setStory as never}
                         isInspectorMode={false} selectedSequence={null} selectedScene={null} loadedImages={{}} portraitLoading={{}}
-                        isAnyAudioPlaying={false} isAuditioningVoice={false} openEditModal={noop} openFormModal={noop}
-                        showToast={showToast} findCastIndexForChar={() => 0} commitVoiceEditUpdate={noop}
+                        openEditModal={noop} openFormModal={noop}
+                        showToast={showToast} audio={castAudio()}
                         generateCharacterPortrait={noop} uploadCharacterPortrait={noop} removeCharacterPortrait={noop}
-                        handleRerollCharacterSeed={noop} handleResetCharacterReferenceText={noop}
-                        testAuditionCharacterVoice={noop} stopAllAudioPlayback={noop}
                     />
                 )
             );

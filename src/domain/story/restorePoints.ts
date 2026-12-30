@@ -2,13 +2,17 @@
  * @module domain/story/restorePoints
  * Rules for a story's restore points: which to keep, and when a daily backup is due.
  *
- * Two kinds exist. A `before` point is taken just before something rewrites the story (a scene
+ * Three kinds exist. A `before` point is taken just before something rewrites the story (a scene
  * rewrite, a restore, an editing pass), so that one action can be undone. An `auto` point is the
  * daily backup. The newest few `before` points are kept; `auto` points thin out with age: one a
  * day for the last seven days that have one, then one a week for the four weeks before those.
+ * A `manual` point was asked for; the ones the writer has named are the last to go.
  */
 
 export type RestorePointKind = 'before' | 'auto' | 'manual';
+
+/** What a version saved on request is called until the writer names it. */
+export const UNNAMED_VERSION = 'Saved by you';
 
 export interface RestorePointMeta {
     id: string;
@@ -18,6 +22,8 @@ export interface RestorePointMeta {
     timestamp: number;
     words: number;
     scenes: number;
+    /** A hash of the copy, to tell two of the same story from two versions. */
+    print?: string;
 }
 
 export const RESTORE_POINT_LIMITS = {
@@ -35,14 +41,23 @@ function dayOf(timestamp: number): number {
     return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS);
 }
 
+const isNamed = (point: RestorePointMeta): boolean => point.kind === 'manual' && point.label !== UNNAMED_VERSION;
+
+/** Newest first, except that a version the writer has named comes before all others: it goes last. */
+export function inOrderOfWorth(points: readonly RestorePointMeta[]): RestorePointMeta[] {
+    return [...points].sort((a, b) => Number(isNamed(b)) - Number(isNamed(a)) || b.timestamp - a.timestamp);
+}
+
 /** Ids of the restore points of one story that are past keeping. */
 export function restorePointsToDrop(points: readonly RestorePointMeta[]): string[] {
     const newestFirst = [...points].sort((a, b) => b.timestamp - a.timestamp);
     const drop: string[] = [];
 
     for (const kind of ['before', 'manual'] as const) {
-        newestFirst
-            .filter((p) => p.kind === kind)
+        // The one just taken always stays, or saving a version could do nothing.
+        const [latest, ...rest] = newestFirst.filter((p) => p.kind === kind);
+        if (!latest) continue;
+        [latest, ...inOrderOfWorth(rest)]
             .slice(RESTORE_POINT_LIMITS[kind])
             .forEach((p) => drop.push(p.id));
     }

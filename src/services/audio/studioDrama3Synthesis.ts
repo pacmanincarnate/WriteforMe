@@ -50,9 +50,9 @@ export async function synthesizeDrama3Segment(
                 'drama3_request',
                 `Drama-3 Skipped: Segment ${i + 1}/${totalChunks} missing voice reference(s)`,
                 new Error(
-                    `Missing valid voice references for [${(
+                    `No voice could be made for ${(
                         dramaPayload.missing_ref_speakers || []
-                    ).join(', ')}]`
+                    ).join(', ')}`
                 ),
                 {
                     chunkIndex: i + 1,

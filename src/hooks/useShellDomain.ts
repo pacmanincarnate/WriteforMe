@@ -6,7 +6,7 @@
  * Owns the UI/pipeline/settings store reads (inspector mode, dialogs, toasts,
  * act/sequence/scene selection, view + viewRef, theme, sidebar, the prompt-log
  * surface), the app-update + desktop-backend hooks, slop configuration, scene
- * workspace UI, settings disclosures, outline collapse, autopilot bookkeeping,
+ * workspace UI, outline collapse, autopilot bookkeeping,
  * the setup draft, prompt-log hydration/persistence, pipeline view state, the
  * audio-follow state and the shell modals. The shared `ttsStatusRef` /
  * `ttsPlayingSceneRef` live here so the reader and audio composers can both
@@ -19,9 +19,9 @@ import { publishAppGlobal } from '@/compat/windowBridge';
 import { layoutWidthPx } from '@/config';
 import { isAudioDramaScriptText } from '@/domain/audio';
 import { scanTextForSlop } from '@/domain/slop';
-import { PROMPT_LOG_CAP } from '@/pipeline';
+import { capLog, OLDER_CALLS_ID, settleInterruptedCalls } from '@/domain/story';
 import { logStore } from '@/services/storage';
-import { usePipelineStore, useSettingsStore, useUiStore } from '@/stores';
+import { usePipelineStore, useSceneWritingStore, useSettingsStore, useUiStore } from '@/stores';
 import type { PipelineLogEntry } from '@/stores';
 import type { Story } from '@/types';
 import { useAppUpdates } from './useAppUpdates';
@@ -35,16 +35,13 @@ import { useShellModals } from './useShellModals';
 import type { UseShellModalsResult } from './useShellModals';
 import { useSlopConfig } from './useSlopConfig';
 import {
-    useAudioFollowState, useNarrativeLensesToggle, useSettingsDisclosures
+    useAudioFollowState, useNarrativeLensesToggle
 } from './useShellViewState';
 import type { UseGenerationStatusResult } from './useGenerationStatus';
-import type { UsePipelineDomainResult } from './usePipelineDomain';
 
 export interface UseShellDomainParams {
     story: Story;
     activeStoryId: string;
-    /** Catalog model config; drives the Settings disclosure heuristics. */
-    modelConfig: Pick<UsePipelineDomainResult, 'reviewModel' | 'proseModel' | 'reviewProvider' | 'proseProvider'>;
     /** Generation-status subset for autopilot bookkeeping and the scene-key reset. */
     generation: Pick<UseGenerationStatusResult, 'loading' | 'setLoading' | 'continuousAutopilot' | 'setContinuousAutopilot'>;
 }
@@ -81,7 +78,9 @@ export function useShellDomain(params: UseShellDomainParams) {
     const setSelectedScene = useUiStore(s => s.setSelectedScene);
 
     const promptLog = usePipelineStore(s => s.promptLog);
+    const promptLogStoryId = usePipelineStore(s => s.promptLogStoryId);
     const setPromptLog = usePipelineStore(s => s.setPromptLog);
+    const hydratePromptLog = usePipelineStore(s => s.hydratePromptLog);
     const currentPipelineStep = usePipelineStore(s => s.currentPipelineStep);
     const setCurrentPipelineStep = usePipelineStore(s => s.setCurrentPipelineStep);
     const logPipelineDelay = usePipelineStore(s => s.logPipelineDelay);
@@ -106,8 +105,6 @@ export function useShellDomain(params: UseShellDomainParams) {
     }), []);
     publishAppGlobal('setView', setView);
     // Views where autonomous background generation must NEVER pull the user away
-    const isAutopilotProtectedView = useUiStore(s => s.isAutopilotProtectedView);
-    publishAppGlobal('isAutopilotProtectedView', isAutopilotProtectedView);
 
     // Master toggle for Narrative Lenses, persisted (Phase 7).
     const [enableNarrativeLenses, setEnableNarrativeLenses] = useNarrativeLensesToggle();
@@ -125,9 +122,6 @@ export function useShellDomain(params: UseShellDomainParams) {
 
     const settingsTab = useUiStore(s => s.settingsTab);
     const setSettingsTab = useUiStore(s => s.setSettingsTab);
-
-    // Which collapsible Settings sections are open (Phase 7).
-    const disclosures = useSettingsDisclosures(params.modelConfig);
 
     const isSidebarOpen = useUiStore(s => s.isSidebarOpen);
     const setIsSidebarOpen = useUiStore(s => s.setIsSidebarOpen);
@@ -150,18 +144,10 @@ export function useShellDomain(params: UseShellDomainParams) {
 
     // Outline folding and the Structure act tab (Phase 7).
     const outlineCollapse = useOutlineCollapseState();
-    const { setCollapsedActs, setCollapsedBeats, setExpandedBeatAnalysis } = outlineCollapse;
+    const { setCollapsedActs } = outlineCollapse;
 
     const toggleAct = (idx: number | string) => {
         setCollapsedActs(prev => ({ ...prev, [idx]: !prev[idx] }));
-    };
-
-    const toggleBeats = (bId: string) => {
-        setCollapsedBeats(prev => ({ ...prev, [bId]: !prev[bId] }));
-    };
-
-    const toggleBeatAnalysis = (bId: string) => {
-        setExpandedBeatAnalysis(prev => ({ ...prev, [bId]: !prev[bId] }));
     };
 
     // Continuous Autopilot switch and run bookkeeping (Phase 7); the loop itself starts further down.
@@ -198,7 +184,7 @@ export function useShellDomain(params: UseShellDomainParams) {
         let isMounted = true;
         const loadLogs = async () => {
             if (!activeStoryId) {
-                setPromptLog([]);
+                hydratePromptLog(null, []);
                 isLogHydrated.current = true;
                 return;
             }
@@ -209,7 +195,7 @@ export function useShellDomain(params: UseShellDomainParams) {
 
                 // Auto-recovery guard: If this story is missing early setup logs (Conceptual Development
                 // or Character Developer), check if they were left in 'story_default' during initialization.
-                if (targetId !== 'story_default' && Array.isArray(savedLogs) && savedLogs.length > 0 && !savedLogs.some(l => l && l.function && l.function.includes('Character Developer'))) {
+                if (targetId !== 'story_default' && Array.isArray(savedLogs) && savedLogs.length > 0 && !savedLogs.some(l => l && (l.id === OLDER_CALLS_ID || l.function?.includes('Character Developer')))) {
                     try {
                         const orphanLogs = (await logStore.loadLogs('story_default')) as PipelineLogEntry[];
                         if (Array.isArray(orphanLogs) && orphanLogs.length > 0) {
@@ -230,14 +216,15 @@ export function useShellDomain(params: UseShellDomainParams) {
                     }
                 }
 
-                setPromptLog(prev => {
-                    if (!savedLogs || savedLogs.length === 0) {
-                        return prev || [];
-                    }
-                    const existingIds = new Set(savedLogs.map(l => l.id));
-                    const inFlight = (prev || []).filter(l => l && l.id && !existingIds.has(l.id));
-                    return [...inFlight, ...savedLogs].slice(0, PROMPT_LOG_CAP);
-                });
+                const nextSaved = settleInterruptedCalls(Array.isArray(savedLogs) ? savedLogs : []);
+                const currentState = usePipelineStore.getState();
+                if (currentState.promptLogStoryId === targetId && currentState.promptLog.length > 0) {
+                    const existingIds = new Set(nextSaved.map(l => l.id));
+                    const inFlight = currentState.promptLog.filter(l => l && l.id && !existingIds.has(l.id));
+                    hydratePromptLog(targetId, capLog([...inFlight, ...nextSaved]));
+                } else {
+                    hydratePromptLog(targetId, capLog(nextSaved));
+                }
                 isLogHydrated.current = true;
             } catch (e) {
                 console.error("Failed to load logs:", e);
@@ -250,20 +237,23 @@ export function useShellDomain(params: UseShellDomainParams) {
     }, [activeStoryId]);
 
     useEffect(() => {
-        if (activeStoryId && isLogHydrated.current) {
+        if (activeStoryId && isLogHydrated.current && promptLogStoryId === activeStoryId) {
             logStore.saveLogs(activeStoryId, promptLog).catch(e => console.error("Failed to save logs:", e));
         }
-    }, [promptLog, activeStoryId]);
+    }, [promptLog, promptLogStoryId, activeStoryId]);
 
     // Pipeline view UI state (Phase 7).
     const pipelineView = usePipelineViewState();
-    const setGeneratingSceneKey = usePipelineStore(s => s.setGeneratingSceneKey);
+    const setGeneratingSceneKey = useSceneWritingStore(s => s.setSceneKey);
+    const setGeneratingSceneDraft = useSceneWritingStore(s => s.setDraft);
 
     useEffect(() => {
         if (!params.generation.loading) {
             setGeneratingSceneKey(null);
         }
     }, [params.generation.loading]);
+    const clearLeftDraft = useSceneWritingStore(s => s.clearLeftDraft);
+    useEffect(clearLeftDraft, [activeStoryId, clearLeftDraft]);
 
     // --- EBOOK READER & AUDIO REFS ---
     const ttsStatusRef = useRef('idle');
@@ -278,8 +268,8 @@ export function useShellDomain(params: UseShellDomainParams) {
     openEditModalRef.current = shellModals.openEditModal;
     const openEditModalStable = useCallback<UseShellModalsResult['openEditModal']>((title, value, onConfirm) => openEditModalRef.current(title, value, onConfirm), []);
 
-    // Prompt-log detail dialog (Phase 6E-3).
-    const logDetail = useLogDetailModal({ promptLog: handOff(promptLog) });
+    // The window of one entry of the Author's Log.
+    const logDetailModal = useLogDetailModal({ promptLog: handOff(promptLog) });
 
     return {
         isInspectorMode,
@@ -290,26 +280,25 @@ export function useShellDomain(params: UseShellDomainParams) {
         promptLog, setPromptLog, currentPipelineStep, setCurrentPipelineStep,
         logPipelineDelay, logPipelineValidation, logPipelineError,
         logAudioDramaPipelineStageStart, logAudioDramaPipelineStageComplete, logAudioDramaPipelineStageError,
-        view, setView, viewRef, isAutopilotProtectedView,
+        view, setView, viewRef,
         enableNarrativeLenses, setEnableNarrativeLenses,
         ...slop,
         ...sceneWorkspace,
         theme, setTheme, toggleTheme, settingsTab, setSettingsTab,
-        ...disclosures,
         isSidebarOpen, setIsSidebarOpen, isSidebarCollapsed, setIsSidebarCollapsed,
         ...outlineCollapse,
-        toggleAct, toggleBeats, toggleBeatAnalysis,
+        toggleAct,
         ...autopilot,
         writerSlopAudit,
         ...setupDraft,
         isLogHydrated,
         ...pipelineView,
-        setGeneratingSceneKey,
+        setGeneratingSceneKey, setGeneratingSceneDraft,
         ttsStatusRef, ttsPlayingSceneRef,
         ...audioFollow,
         ...shellModals,
         openEditModalRef, openEditModalStable,
-        ...logDetail
+        ...logDetailModal
     };
 }
 

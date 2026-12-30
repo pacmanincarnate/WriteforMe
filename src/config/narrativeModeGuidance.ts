@@ -136,7 +136,7 @@ export function inferNarrativeModeForScene(
     }
     if (
         canUse('KINETIC_ACTION') &&
-        /\b(?:action|actions|fight|fighting|combat|battle|flee|chase|pursuit|assault|strike|striking|shoot|shooting|gunfire|ambush|explosion|breach|accelerated physicality)\b/i.test(
+        /\b(?:kinetic action|fight|fighting|combat|battle|flee|chase|pursuit|sprint|assault|strike|striking|shoot|shooting|gunfire|ambush|explosion|breach|accelerated physicality)\b/i.test(
             text
         )
     ) {
@@ -149,6 +149,22 @@ export function inferNarrativeModeForScene(
         )
     ) {
         return 'BUILDING_ROMANCE';
+    }
+    if (
+        canUse('LIGHTHEARTED') &&
+        /\b(?:comedy|humor|banter|lighthearted|whimsical|laughter|playful|absurd|mischief|playful escalation)\b/i.test(
+            text
+        )
+    ) {
+        return 'LIGHTHEARTED';
+    }
+    if (
+        canUse('QUIET_SLICE_OF_LIFE') &&
+        /\b(?:slice of life|daily routine|ordinary routine|mundane errand|calm breather|domestic normalcy|sharing a meal|lazy afternoon|market stroll|quiet domesticity)\b/i.test(
+            text
+        )
+    ) {
+        return 'QUIET_SLICE_OF_LIFE';
     }
     if (
         canUse('COVER_AND_BLUFF') &&
@@ -167,12 +183,12 @@ export function inferNarrativeModeForScene(
         return 'ALTERED_STATE';
     }
     if (
-        canUse('ATMOSPHERIC_SUSPENSE') &&
-        /\b(?:suspense|stealth|dread|stalk|paranoia|shadow|shadows|creeping|danger|hunt|hunting|lurk|lurking|hide|hiding|infiltrat\w*|silent|trap|trapped|suspended tension)\b/i.test(
+        canUse('CRAFT_AND_PROCESS') &&
+        /\b(?:craft and process|surgery|surgical|forging|blacksmith\w*|repairing|lockpick\w*|rewir\w*|calibrat\w*|disarm\w* the|decrypt\w*|hacking|tinkering|craftsmanship|fabricat\w*|alchem\w*|shared craft)\b/i.test(
             text
         )
     ) {
-        return 'ATMOSPHERIC_SUSPENSE';
+        return 'CRAFT_AND_PROCESS';
     }
     if (
         canUse('SOCIAL_INTRIGUE') &&
@@ -191,8 +207,16 @@ export function inferNarrativeModeForScene(
         return 'EMOTIONAL_RUPTURE';
     }
     if (
+        canUse('WONDER_AND_DISCOVERY') &&
+        /\b(?:wonder|sense of wonder|awe|breakthrough|marvel\w*|astonish\w*|first contact|shared discovery|shared craft and curiosity|exhilarat\w*|discovery of)\b/i.test(
+            text
+        )
+    ) {
+        return 'WONDER_AND_DISCOVERY';
+    }
+    if (
         canUse('VERBAL_SPARRING') &&
-        /\b(?:sparring|argument|interrogat\w*|debate|negotiat\w*|confront|verbal|clash of words|inquiry|cross-examin\w*|accuse|accusation|standoff|bicker|direct engagement)\b/i.test(
+        /\b(?:sparring|argument|interrogat\w*|debate|negotiat\w*|confront|clash of words|inquiry|cross-examin\w*|accuse|accusation|standoff|bicker)\b/i.test(
             text
         )
     ) {
@@ -207,12 +231,20 @@ export function inferNarrativeModeForScene(
         return 'PROCEDURAL_MYSTERY';
     }
     if (
-        canUse('CRAFT_AND_PROCESS') &&
-        /\b(?:craft and process|surgery|surgical|forging|blacksmith\w*|repairing|lockpick\w*|rewir\w*|calibrat\w*|disarm\w* the|decrypt\w*|hacking|tinkering|craftsmanship|fabricat\w*|alchem\w*)\b/i.test(
+        canUse('RELATIONAL') &&
+        /\b(?:relational|bond|friendship|platonic|allies|family|reunion|camaraderie|confide|trust|partner|partnering|comforting|vulnerability drop|warm rapport)\b/i.test(
             text
         )
     ) {
-        return 'CRAFT_AND_PROCESS';
+        return 'RELATIONAL';
+    }
+    if (
+        canUse('ATMOSPHERIC_SUSPENSE') &&
+        /\b(?:suspense|stealth|dread|stalk\w*|paranoia|creeping threat|pursuer|lurk|lurking|infiltrat\w*|ambush|hunted|closing in)\b/i.test(
+            text
+        )
+    ) {
+        return 'ATMOSPHERIC_SUSPENSE';
     }
     if (
         canUse('GRAND_SCALE') &&
@@ -224,7 +256,7 @@ export function inferNarrativeModeForScene(
     }
     if (
         canUse('UNCERTAINTY') &&
-        /\b(?:uncertainty|alien|lost in the dark|disoriented|uncomprehend\w*|incomprehensible|void|bizarre|unknown|groping|perplex\w*|contradictory clues|impasse|dead end)\b/i.test(
+        /\b(?:uncertainty|lost in the dark|disoriented|uncomprehend\w*|incomprehensible|void|bizarre|unknown|groping|perplex\w*|contradictory clues|impasse|dead end)\b/i.test(
             text
         )
     ) {
@@ -237,14 +269,6 @@ export function inferNarrativeModeForScene(
         )
     ) {
         return 'REFLECTION';
-    }
-    if (
-        canUse('RELATIONAL') &&
-        /\b(?:relational|bond|friendship|platonic|allies|family|reunion|camaraderie|confide|trust|partner|partnering|comforting|vulnerability drop)\b/i.test(
-            text
-        )
-    ) {
-        return 'RELATIONAL';
     }
     if (
         canUse('ENVIRONMENTAL_IMMERSION') &&
@@ -263,28 +287,12 @@ export function inferNarrativeModeForScene(
         return 'MORAL_DILEMMA';
     }
     if (
-        canUse('LIGHTHEARTED') &&
-        /\b(?:comedy|humor|banter|lighthearted|whimsical|laughter|relief|playful|absurd|mischief)\b/i.test(
-            text
-        )
-    ) {
-        return 'LIGHTHEARTED';
-    }
-    if (
         canUse('WORLD_BUILDING') &&
         /\b(?:world-building|world building|lore|history|culture|customs|tradition|ritual|mythology|ancient)\b/i.test(
             text
         )
     ) {
         return 'WORLD_BUILDING';
-    }
-    if (
-        canUse('QUIET_SLICE_OF_LIFE') &&
-        /\b(?:slice of life|daily routine|ordinary routine|mundane errand|calm breather|domestic normalcy|sharing a meal|lazy afternoon|market stroll)\b/i.test(
-            text
-        )
-    ) {
-        return 'QUIET_SLICE_OF_LIFE';
     }
 
     return 'BASELINE_NEUTRAL';

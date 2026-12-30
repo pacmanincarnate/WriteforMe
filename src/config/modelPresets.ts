@@ -18,10 +18,10 @@ export interface ImageStylePreset {
 }
 
 export const IMAGE_STYLE_CATEGORIES = [
-    'Painting & Fine Art',
-    'Illustration & Printmaking',
-    'Animation & Retro-Digital',
-    'Photography & Cinema'
+    'Painting and fine art',
+    'Illustration and printmaking',
+    'Animation and retro digital',
+    'Photography and cinema'
 ] as const;
 
 export const AVAILABLE_ICONS: readonly IconOption[] = [
@@ -110,109 +110,109 @@ export const AVAILABLE_ICONS: readonly IconOption[] = [
 ];
 
 export const DEFAULT_IMAGE_STYLES: readonly ImageStylePreset[] = [
-    { id: 'none', name: 'None (No added style)', description: '' },
+    { id: 'none', name: 'None', description: '' },
 
-    // Painting & Fine Art
+    // Painting and fine art
     {
         id: 'fantasy_oil',
-        category: 'Painting & Fine Art',
+        category: 'Painting and fine art',
         name: 'Fantasy Illustration (Oil Painting)',
         description:
             'Executed as a museum-grade high-fantasy oil painting on linen canvas, the image blends meticulous anatomical and environmental realism with bold, expressive alla prima brushstrokes. Rich impasto textures catch the eye along highlights while deep, translucent glazes build luminous depth across weathered fabrics, intricate metalwork, and organic surfaces. Dramatic, chiaroscuro-inspired lighting carves the focal subject out of an atmospheric, mist-laden backdrop, infusing the scene with epic scale and classical painterly gravitas.'
     },
     {
         id: 'dutch_master',
-        category: 'Painting & Fine Art',
+        category: 'Painting and fine art',
         name: 'Dutch Master',
         description:
             'Painted in the 17th-century Dutch Golden Age oil tradition, the scene achieves breathtaking realism in its rendering of glistening surfaces, heavy textiles, skin texture, and fine atmospheric dust. Intense, directional chiaroscuro lighting—as if cast from a single unseen side window—illuminates the focal subject with warm, sculptural precision while plunging the surrounding space into rich, velvety umber and charcoal darkness. Grounded in a meticulously balanced, asymmetrical composition with subtle oil craquelure and deep varnish sheen, the image radiates quiet drama and tactile permanence.'
     },
     {
         id: 'impressionist_oil',
-        category: 'Painting & Fine Art',
+        category: 'Painting and fine art',
         name: 'Impressionist Oil Painting',
         description:
             'Painted in the 19th-century French plein-air Impressionist oil tradition, the scene is built from rapid, visible broken brushstrokes and thick impasto dabs that capture fleeting light rather than rigid outlines. Luminous, sunlit palettes of warm ochres, lavender shadows, cerulean blues, and vibrant greens blend optically on the eye, avoiding harsh black pigments in favor of rich chromatic harmony. Shimmering atmospheric haze, dappled reflections, and soft-edged forms evoke the immediacy, movement, and airy warmth of an outdoor moment captured on raw primed canvas.'
     },
 
-    // Illustration & Printmaking
+    // Illustration and printmaking
     {
         id: 'comic_book_cover',
-        category: 'Illustration & Printmaking',
+        category: 'Illustration and printmaking',
         name: 'Full-Color Comic Book Cover Illustration',
         description:
             'Illustrated as a flagship, textless, full-bleed modern comic book cover extending edge-to-edge as clean, unobstructed artwork. Crisp, dynamic India ink linework with varied line weights and intricate cross-hatching defines the forms, anchored by bold, saturated digital coloring and dramatic cel-and-gradient shading. A heroic, slightly exaggerated perspective and punchy rim lighting elevate the visual tension, balancing graphic clarity with the lush, elevated rendering reserved for showcase cover art.'
     },
     {
         id: 'loose_watercolor',
-        category: 'Illustration & Printmaking',
+        category: 'Illustration and printmaking',
         name: 'Ephemeral & Loose Watercolor with Inking',
         description:
             'Created as a delicate, loose watercolor and ink wash illustration on heavy cold-pressed cotton paper, the artwork embraces fluid pigment blooms, soft wet-on-wet bleeds, and intentional areas of untouched white paper. Spontaneous, fine-nibbed fountain pen linework dances over and beneath the translucent washes, sketching in fleeting contours and airy details without rigid boundaries. The palette remains translucent and ephemeral, glowing with diffused, airy light that gives the entire scene a dreamy, half-remembered quality.'
     },
     {
         id: 'pen_and_ink',
-        category: 'Illustration & Printmaking',
+        category: 'Illustration and printmaking',
         name: 'Pen and Ink Illustration',
         description:
             'Drawn as an intricate monochrome pen-and-ink illustration on lightly toothy archival cream paper, the artwork relies entirely on expressive, hand-drawn dip-pen linework without gray washes or color. Dynamic variations in nib pressure create sweeping contour lines, dense cross-hatching, stippling, and energetic gestural scratches that convey volume, texture, and shadow. Stark contrast between deep India ink blacks and raw negative space produces a striking, graphic immediacy reminiscent of classic golden-age editorial and bookplate illustration.'
     },
     {
         id: 'woodcut',
-        category: 'Illustration & Printmaking',
+        category: 'Illustration and printmaking',
         name: 'Detailed Woodcut Print',
         description:
             'Crafted as a meticulous traditional relief woodcut print pressed in dense black ink onto slightly fibrous, off-white handmade paper, the image is constructed from thousands of deliberate, chiseled gouge marks. Bold, angular contours, rhythmic parallel hatching, and crisp carved textures define every form, leaving raw negative-space cutouts where the woodblock was cleared away. Subtle imperfections in ink saturation, faint woodgrain bleed, and heavy embossed edges lend the composition a tactile, folkloric weight and stark graphic power.'
     },
 
-    // Animation & Retro-Digital
+    // Animation and retro digital
     {
         id: 'ghibli',
-        category: 'Animation & Retro-Digital',
+        category: 'Animation and retro digital',
         name: 'Studio Ghibli',
         description:
             'Rendered in the nostalgic style of classic hand-drawn Japanese cel animation, the scene pairs expressive, cleanly inked foreground elements with richly layered, hand-painted gouache backgrounds. Soft, naturalistic color palettes of sunlit greens, cerulean skies, and warm earth tones are textured with subtle paper grain, delicate brushwork, and billowing, painterly clouds. Dappled natural sunlight filters through the environment with gentle atmospheric depth, creating a sense of quiet wonder, lived-in detail, and breezy cinematic movement.'
     },
     {
         id: 'gritty_anime_90s',
-        category: 'Animation & Retro-Digital',
+        category: 'Animation and retro digital',
         name: '1990s Gritty Anime',
         description:
             'Rendered as a hand-painted 1990s theatrical anime film cel shot on 35mm film, the image pairs sharp, angular ink outlines and stark hard-edged cel shading with densely detailed, hand-painted gouache backgrounds. Atmospheric urban grime, intricate mechanical surfaces, and dramatic nocturnal lighting are bathed in moody teal shadows, glowing neon accents, and nostalgic analog color grading. Subtle film grain, soft lens halation around bright light sources, and dynamic cinematic framing capture the raw, high-stakes tension and tactile analog weight of classic late-century OVA animation.'
     },
     {
         id: 'pixel_art_16bit',
-        category: 'Animation & Retro-Digital',
+        category: 'Animation and retro digital',
         name: '16-Bit Pixel Art',
         description:
             'Crafted as high-craft 16-bit retro video game pixel art from the golden era of classic console sprites, the scene is constructed on a crisp, low-resolution pixel grid with zero anti-aliasing blur or smooth vector gradients. Every form is defined by deliberate pixel clusters, readable silhouettes, selective outlines, and meticulous hand-dithered shading patterns that create rich texture within a tight, cohesive 32-color palette. Vibrant, punchy lighting and nostalgic tile-based environmental detail give the composition the unmistakable charm, clarity, and handcrafted precision of vintage arcade and RPG artwork.'
     },
 
-    // Photography & Cinema
+    // Photography and cinema
     {
         id: 'cinematic_film_still',
-        category: 'Photography & Cinema',
+        category: 'Photography and cinema',
         name: 'High-End Cinematic Film Still',
         description:
             'Captured as a prestige, big-budget theatrical film still shot on large-format 65mm digital cinema cameras with master prime lenses, the image delivers tack-sharp micro-detail and effortless dynamic range. Motivated, sculptural lighting blends rich atmospheric haze, volumetric light shafts, and nuanced color separation—such as warm practical lighting balanced against cool ambient shadow—to create breathtaking dimensional depth. Composed with disciplined widescreen geometry, strong leading lines, and deliberate foreground-to-background layering, every inch of the frame feels meticulously art-directed and emotionally resonant.'
     },
     {
         id: 'indie_film',
-        category: 'Photography & Cinema',
+        category: 'Photography and cinema',
         name: 'Indie Film Cinematography',
         description:
             'Shot as an intimate, contemporary arthouse independent film still on 35mm anamorphic lenses, the frame features a lifted, low-contrast tonal curve with milky blacks and gently rolled-off highlights. Despite the soft contrast, the color grading is boldly curated and vibrant, pairing saturated, unexpected color harmonies against naturalistic, unpolished textures. An ultra-shallow depth of field isolates the focal point against a creamy, softly distorted bokeh background, anchored by an unconventional, artfully balanced off-center composition.'
     },
     {
         id: 'noir',
-        category: 'Photography & Cinema',
+        category: 'Photography and cinema',
         name: 'Film Noir',
         description:
             'Captured as a vintage 1940s black-and-white film noir still shot on 35mm monochrome stock, the image is defined by stark, high-contrast lighting and deep, impenetrable obsidian shadows. Hard directional light slices across the frame—casting sharp geometric pools, Venetian blind shadows, or stark silhouettes—while visible silver-halide film grain and subtle halation soften the brightest specular highlights. Framed with tense, off-kilter angles and claustrophobic depth, the composition exudes atmospheric dread, rain-slicked texture, and cynical mid-century melodrama.'
     },
     {
         id: 'polaroid_snapshot',
-        category: 'Photography & Cinema',
+        category: 'Photography and cinema',
         name: 'Polaroid Snapshot',
         description:
             'Captured as a candid, unposed vintage Polaroid SX-70 instant photograph, the image carries the unmistakable chemical imperfections of integral film, including slightly faded shadows, warm magenta-cyan color shifts, and soft, imperfect focus. A harsh, direct on-camera flash flattens the foreground with bright specular reflections while letting the background fall rapidly into murky, underexposed shadow. The unstudied, slightly tilted snapshot framing and subtle emulsion grain evoke an authentic, fleeting slice of analog memory.'
@@ -382,9 +382,6 @@ export const NANO_GPT_DEFAULT_MODELS: readonly ModelDescriptor[] = [
     }
 ];
 
-/** One name for the lore option, on the proposals panel and in Settings. Stored inverted as `reviewNewLore`. */
-export const AUTO_APPROVE_LORE_LABEL = 'Auto-Approve New Lore';
-
 /** The one name for the writing mode choice, and for each mode. */
 export const WRITING_MODE_TITLE = 'Writing mode';
 
@@ -409,20 +406,21 @@ export function writingModeLabel(mode: string | null | undefined): string {
     return WRITING_MODE_LABELS[writingModeId(mode)];
 }
 
+/** What each place is called, on its tab, its page and every link to it. Short, so it fits a phone's tab. */
 export const VIEW_LABELS: Record<string, string> = {
     library: 'Bookshelf',
     setup: 'New Story',
     dashboard: 'Overview',
-    cast: 'Cast & Characters',
-    relationships: 'Character Dynamics',
-    lore: 'World & Archives',
-    structure: 'Story Outline',
-    board: 'Story Board',
-    sequence_dashboard: 'Scene Studio',
-    writer: 'Prose Studio',
-    directive: 'Request Change',
-    editorial: 'Developmental Polish',
-    inspector: 'Memory Search',
+    cast: 'Cast',
+    relationships: 'Dynamics',
+    lore: 'World',
+    structure: 'Outline',
+    board: 'Board',
+    sequence_dashboard: 'Sequence',
+    writer: 'Scenes',
+    directive: 'Change',
+    editorial: 'Polish',
+    inspector: 'Memory',
     pipeline: 'Live Progress',
     logs: "Author's Log",
     settings: 'Settings',

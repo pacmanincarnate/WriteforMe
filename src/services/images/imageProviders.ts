@@ -185,13 +185,13 @@ export async function generateImage(
 
     if (prov === 'openai') {
         if (!key) {
-            throw new Error('OpenAI image generation needs an OpenAI API key. Add one in Settings.');
+            throw new Error('OpenAI API Key is missing');
         }
         return withCloudActivity(() => generateOpenAiImage(prompt, aspectRatio, model, key, config.onUsage, references));
     }
 
     if (!key) {
-        throw new Error(`API key for provider "${prov}" is not configured. Please check your settings.`);
+        throw new Error(`${prov === 'gemini' ? 'Gemini' : 'OpenRouter'} API Key is missing`);
     }
 
     if (prov === 'gemini') {

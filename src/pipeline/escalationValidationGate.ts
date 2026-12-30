@@ -19,6 +19,7 @@ import {
     type ValidationContext
 } from '@/domain/validation';
 import { asArray, asRecord, type PipelineRuntimeContext } from './context';
+import { tryLog } from './escalationLog';
 import type { EscalationHistoryEntry } from './escalationTypes';
 
 export function applyPreReviewCompletenessFixes<TParsed>(args: {
@@ -128,8 +129,6 @@ export async function runStructuralGate<TParsed>(args: {
     validationContext: ValidationContext;
     repairCallAI: StructuralRepairCallAIFn;
     effectiveParser: (raw: string) => TParsed;
-    reviewerPromptFn: ((genOutput: string) => string) | null;
-    reviewerSystemPrompt: string | null;
     escalationHistory: EscalationHistoryEntry[];
 }): Promise<{
     failed: boolean;
@@ -148,10 +147,9 @@ export async function runStructuralGate<TParsed>(args: {
         validationContext,
         repairCallAI,
         effectiveParser,
-        reviewerPromptFn,
-        reviewerSystemPrompt,
         escalationHistory
     } = args;
+    const log = tryLog({ ctx, tierName, attempt, chunkPrefix });
     let outGenOutput = genOutput;
     let outParsedData = parsedData;
     let outLastParsedData: TParsed | null = null;
@@ -179,23 +177,7 @@ export async function runStructuralGate<TParsed>(args: {
                 scenes
             ) as DefectiveValueShiftEntry[];
             if (defectiveScenes.length > 0) {
-                ctx.showToast(
-                    `Surgically repairing ${defectiveScenes.length} flat value shifts...`,
-                    'info'
-                );
-                ctx.logPipelineValidation(
-                    `${tierName} Structural Validation Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-                    false,
-                    structuralValidation.errors,
-                    null,
-                    {
-                        attempt,
-                        maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                        tierName,
-                        type: 'pre_review_gate',
-                        actionTaken: `Intercepted ${defectiveScenes.length} flat value shifts for surgical repair`
-                    }
-                );
+                log.failed('Structure Check', structuralValidation.errors, 'It went back with these notes.');
                 const repairResult = await surgicallyRepairValueShifts(
                     defectiveScenes,
                     scenes,
@@ -204,7 +186,6 @@ export async function runStructuralGate<TParsed>(args: {
                     repairCallAI
                 );
                 if (repairResult.success) {
-                    ctx.showToast('Surgical repair successful!', 'success');
                     if (repairResult.genOutput) {
                         outGenOutput = repairResult.genOutput;
                         try {
@@ -228,59 +209,19 @@ export async function runStructuralGate<TParsed>(args: {
                         );
                         structuralValidation.valid = true;
                         structuralValidation.errors = [];
-                        ctx.logPipelineValidation(
-                            `${tierName} Surgical Value Shift Repair (Attempt ${attempt}/3)${chunkPrefix}`,
-                            true,
-                            `Successfully repaired ${defectiveScenes.length} flat value shifts.`,
-                            null,
-                            {
-                                attempt,
-                                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                                tierName,
-                                type: 'surgical_repair',
-                                actionTaken: 'Proceeding to Reviewer LLM'
-                            }
+                        log.passed(
+                            'Repair Result',
+                            `Rewrote the turn of ${defectiveScenes.length === 1 ? 'a scene' : `${defectiveScenes.length} scenes`} that ended where ${defectiveScenes.length === 1 ? 'it' : 'they'} began.`
                         );
                     }
                 } else {
-                    ctx.logPipelineError(
-                        `${tierName} Surgical Value Shift Repair (Attempt ${attempt}/3)${chunkPrefix}`,
-                        'Surgical value shift repair failed',
-                        'Repair could not resolve flat value shifts.',
-                        {
-                            attempt,
-                            maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                            tierName,
-                            actionTaken:
-                                attempt < 3
-                                    ? `Retrying generation (Attempt ${attempt + 1}/3)`
-                                    : 'Escalation failure'
-                        }
-                    );
+                    log.failed('Repair Result', ['Some scenes still end where they began.']);
                 }
             }
         }
 
         if (!structuralValidation.valid) {
-            ctx.showToast(`Validation Gate: ${structuralValidation.errors[0]}`, 'warning');
-            const nextAction =
-                attempt < 3
-                    ? `Bypassing Reviewer LLM. Retrying generation (Attempt ${attempt + 1}/3) with structural error feedback`
-                    : 'Maximum attempts reached. Escalating to intervention/fallback';
-            ctx.logPipelineValidation(
-                `${tierName} Structural Validation Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-                false,
-                structuralValidation.errors,
-                null,
-                {
-                    attempt,
-                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                    tierName,
-                    type: 'structural_gate',
-                    actionTaken: nextAction,
-                    errors: structuralValidation.errors
-                }
-            );
+            log.failed('Structure Check', structuralValidation.errors);
             escalationHistory.push({
                 attempt,
                 reasons: [...structuralValidation.errors],
@@ -295,22 +236,7 @@ export async function runStructuralGate<TParsed>(args: {
             };
         }
     } else {
-        ctx.logPipelineValidation(
-            `${tierName} Structural Validation Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-            true,
-            `Structural checks passed successfully (${Array.isArray(parsedData) ? `${parsedData.length} items` : 'valid structure'}).`,
-            null,
-            {
-                attempt,
-                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                tierName,
-                type: 'structural_gate',
-                actionTaken:
-                    !reviewerPromptFn || !reviewerSystemPrompt
-                        ? 'Accepting output (no reviewer required)'
-                        : 'Proceeding to Reviewer LLM'
-            }
-        );
+        log.passed('Structure Check', 'Nothing is missing.');
     }
 
     return {
@@ -340,21 +266,7 @@ export async function runContractGate<TParsed>(args: {
             console.warn(`[${tierName}] Extra gate failed to run, skipping:`, gateErr);
         }
         if (gateErrors.length > 0) {
-            ctx.showToast(`${tierName}: ${gateErrors[0]}`, 'warning');
-            ctx.logPipelineValidation(
-                `${tierName} Contract Gate (Attempt ${attempt}/3)${chunkPrefix}`,
-                false,
-                gateErrors,
-                null,
-                {
-                    attempt,
-                    maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                    tierName,
-                    type: 'structural_gate',
-                    actionTaken: `Retrying generation (Attempt ${attempt + 1}/3) with the contract violations named`,
-                    errors: gateErrors
-                }
-            );
+            tryLog({ ctx, tierName, attempt, chunkPrefix }).failed('Series Ending Check', gateErrors);
             escalationHistory.push({
                 attempt,
                 reasons: [...gateErrors],

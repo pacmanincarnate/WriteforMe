@@ -4,11 +4,11 @@
  * generator call + initial parse step.
  */
 
-import { RETRY_LIMITS } from '@/config';
 import { AUDIO_DRAMA_SYNTAX_CONTRACT_CARD } from '@/prompts';
 import { parseWritingOutput } from '@/domain/validation';
 import { extractReasoningAndContent, extractTag } from '@/utils';
 import { asRecord, asString, extractErrorMessage, type PipelineRuntimeContext, type PipelineStory } from './context';
+import { tryLog } from './escalationLog';
 import type { EscalationHistoryEntry } from './escalationTypes';
 
 export function buildAttemptUserPrompt(args: {
@@ -258,21 +258,10 @@ export async function generateAndParseAttempt<TParsed>(args: {
     } catch (parseError) {
         const msg = extractErrorMessage(parseError);
         console.error(`XML/Data Parser failed on ${tierName}:`, parseError);
-        const nextAction =
-            attempt < 3
-                ? `Retrying generation (Attempt ${attempt + 1}/3) with XML schema feedback`
-                : 'Maximum attempts reached. Escalating to intervention/fallback';
-        ctx.logPipelineError(
-            `${tierName} Parser Failure (Attempt ${attempt}/3)${chunkPrefix}`,
-            `XML/Data parsing error: ${msg}`,
-            `Parser failed to extract required tags from generator response.\nError: ${msg}\nRaw Output Snippet:\n${genOutput ? `${genOutput.slice(0, 500)}...` : '(No output)'}`,
-            {
-                attempt,
-                maxAttempts: RETRY_LIMITS.escalationMaxAttempts,
-                tierName,
-                actionTaken: nextAction,
-                rawOutputSnippet: genOutput ? genOutput.slice(0, 500) : null
-            }
+        tryLog({ ctx, tierName, attempt, chunkPrefix }).broke(
+            'Unreadable Answer',
+            'The answer was not in the form the app reads.',
+            genOutput
         );
         escalationHistory.push({
             attempt,

@@ -5,8 +5,8 @@
  * its own view of what it receives (`CastStory`, `DashboardStory`, `PipelineStory`,
  * `PromptLogEntry`, `LogsViewEntry`, ...). The declarations describe the same runtime values but
  * do not all agree with each other: `prose` entries are `string | ProseEntry` in `@/types` and
- * objects only in the directive view, a log entry's `stepTier` is nullable in the store and not
- * in the log formatter, and so on.
+ * objects only in the directive view, a log entry's `id` is optional in the store and not in Live
+ * Progress, and so on.
  *
  * Until the shared shapes are reconciled into single canonical types, the functions here are the
  * only way the shell re-labels a value for the module that receives it. They change nothing at

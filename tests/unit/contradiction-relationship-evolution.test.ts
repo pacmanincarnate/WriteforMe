@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyWorldUpdates, type WorldUpdateStoryState } from '@/domain/continuity';
+import { syncWorldUpdateRelationships, type WorldUpdateStoryState } from '@/domain/continuity';
 import { buildRelationshipFrictionBlock } from '@/domain/story';
 
 describe('Relationship hidden_tension & trust_level evolution', () => {
@@ -26,10 +26,11 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
             }
         };
 
-        const updatedHigh = applyWorldUpdates(
-            baseStory,
-            {
-                relationship_updates: [
+        const updatedHigh: WorldUpdateStoryState = {
+            ...baseStory,
+            relationships: syncWorldUpdateRelationships(
+                baseStory,
+                [
                     {
                         from: 'Elena Vance',
                         to: 'Marcus Cole',
@@ -44,20 +45,21 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
                         trigger: 'He found the torn ledger page.',
                         trust_level: -2
                     }
-                ]
-            },
-            [],
-            2,
-            1
-        );
+                ],
+                baseStory.cast || [],
+                2,
+                1
+            )
+        };
 
         expect(updatedHigh.relationships?.['Elena Vance->Marcus Cole']?.trust_level).toBe(10);
         expect(updatedHigh.relationships?.['Marcus Cole->Elena Vance']?.trust_level).toBe(1);
 
-        const updatedMid = applyWorldUpdates(
-            baseStory,
-            {
-                relationship_updates: [
+        const updatedMid: WorldUpdateStoryState = {
+            ...baseStory,
+            relationships: syncWorldUpdateRelationships(
+                baseStory,
+                [
                     {
                         from: 'Elena Vance',
                         to: 'Marcus Cole',
@@ -65,31 +67,32 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
                         trigger: 'Shared the key.',
                         trust_level: '7'
                     }
-                ]
-            },
-            [],
-            2,
-            2
-        );
+                ],
+                baseStory.cast || [],
+                2,
+                2
+            )
+        };
         expect(updatedMid.relationships?.['Elena Vance->Marcus Cole']?.trust_level).toBe(7);
 
         // Omitting trust_level preserves existing trust_level
-        const updatedPreserved = applyWorldUpdates(
-            baseStory,
-            {
-                relationship_updates: [
+        const updatedPreserved: WorldUpdateStoryState = {
+            ...baseStory,
+            relationships: syncWorldUpdateRelationships(
+                baseStory,
+                [
                     {
                         from: 'Elena Vance',
                         to: 'Marcus Cole',
                         new_feeling: 'Quiet solidarity',
                         trigger: 'Waited out the storm together.'
                     }
-                ]
-            },
-            [],
-            2,
-            3
-        );
+                ],
+                baseStory.cast || [],
+                2,
+                3
+            )
+        };
         expect(updatedPreserved.relationships?.['Elena Vance->Marcus Cole']?.trust_level).toBe(4);
     });
 
@@ -110,10 +113,11 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
         };
 
         // Updates hidden_tension when provided
-        const withNewTension = applyWorldUpdates(
-            baseStory,
-            {
-                relationship_updates: [
+        const withNewTension: WorldUpdateStoryState = {
+            ...baseStory,
+            relationships: syncWorldUpdateRelationships(
+                baseStory,
+                [
                     {
                         from: 'Elena Vance',
                         to: 'Marcus Cole',
@@ -121,43 +125,45 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
                         trigger: 'Found the encrypted radio.',
                         hidden_tension: 'Knows he is hiding a second passport.'
                     }
-                ]
-            },
-            [],
-            2,
-            1
-        );
+                ],
+                baseStory.cast || [],
+                2,
+                1
+            )
+        };
         expect(withNewTension.relationships?.['Elena Vance->Marcus Cole']?.hidden_tension).toBe(
             'Knows he is hiding a second passport.'
         );
 
         // Preserves existing hidden_tension when omitted
-        const preserved = applyWorldUpdates(
-            baseStory,
-            {
-                relationship_updates: [
+        const preserved: WorldUpdateStoryState = {
+            ...baseStory,
+            relationships: syncWorldUpdateRelationships(
+                baseStory,
+                [
                     {
                         from: 'Elena Vance',
                         to: 'Marcus Cole',
                         new_feeling: 'Testy cooperation',
                         trigger: 'Brief truce.'
                     }
-                ]
-            },
-            [],
-            2,
-            2
-        );
+                ],
+                baseStory.cast || [],
+                2,
+                2
+            )
+        };
         expect(preserved.relationships?.['Elena Vance->Marcus Cole']?.hidden_tension).toBe(
             'Act 1: Suspects he leaked the harbor manifest.'
         );
 
         // Clears stale hidden_tension for null, "", "none", "resolved"
         for (const clearingValue of [null, '', 'none', 'None', 'resolved'] as const) {
-            const cleared = applyWorldUpdates(
-                baseStory,
-                {
-                    relationship_updates: [
+            const cleared: WorldUpdateStoryState = {
+                ...baseStory,
+                relationships: syncWorldUpdateRelationships(
+                    baseStory,
+                    [
                         {
                             from: 'Elena Vance',
                             to: 'Marcus Cole',
@@ -166,12 +172,12 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
                             hidden_tension: clearingValue,
                             trust_level: 8
                         }
-                    ]
-                },
-                [],
-                3,
-                1
-            );
+                    ],
+                    baseStory.cast || [],
+                    3,
+                    1
+                )
+            };
             const rel = cleared.relationships?.['Elena Vance->Marcus Cole'];
             expect(rel?.hidden_tension).toBeFalsy();
             expect(rel?.trust_level).toBe(8);
@@ -216,8 +222,8 @@ describe('Relationship hidden_tension & trust_level evolution', () => {
         expect(blockResolved).not.toContain('<hidden_tension>');
     });
 
-    it('Archivist prompt schema in continuityArchivist.ts includes trust_level and hidden_tension in relationship_updates', () => {
-        const pipelinePath = path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts');
+    it('Archivist prompt schema in postSceneMemoryPrompts.ts includes trust_level and hidden_tension in relationship_updates', () => {
+        const pipelinePath = path.resolve(process.cwd(), 'src/prompts/tiers/postSceneMemoryPrompts.ts');
         const source = fs.readFileSync(pipelinePath, 'utf8');
         const schemaMatch = source.match(/"relationship_updates"\s*:\s*\[\s*\{[\s\S]*?\}\s*\]/);
         expect(schemaMatch).not.toBeNull();

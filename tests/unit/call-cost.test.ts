@@ -177,10 +177,10 @@ describe('showing a cost', () => {
         expect(sumLogCosts([{ costUsd: 0.25, costExact: true }])?.exact).toBe(true);
     });
 
-    it('adds the cost to the exported dossier only when there is one', () => {
+    it('adds the cost to the exported text only when there is one', () => {
         const base = { function: 'Step', promptTokens: 10, responseTokens: 5, tokensUsed: 15 };
-        expect(formatVerboseLogEntry({ ...base, costUsd: 0.042 })).toContain('Cost (approximate):       $0.042');
-        expect(formatVerboseLogEntry({ ...base, costUsd: 0.042, costExact: true })).toContain('Cost (billed):');
-        expect(formatVerboseLogEntry(base)).not.toContain('Cost (');
+        expect(formatVerboseLogEntry({ ...base, costUsd: 0.042 })).toMatch(/Cost: +≈ \$0\.042/);
+        expect(formatVerboseLogEntry({ ...base, costUsd: 0.042, costExact: true })).toMatch(/Cost: +\$0\.042/);
+        expect(formatVerboseLogEntry(base)).not.toContain('Cost:');
     });
 });

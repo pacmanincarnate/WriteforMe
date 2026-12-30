@@ -4,6 +4,7 @@
  * MODIFY_CHARACTER, DELETE_CHARACTER, and MODIFY_RELATIONSHIP.
  */
 
+import { nameAuditMode } from '@/domain/checks/checkMode';
 import {
     cleanCharacterNameFromVoiceProfile,
     extractPersonalizedReferenceTextFromInterview,
@@ -13,7 +14,7 @@ import {
     type AudioStoryLike,
     type VoiceCastMember
 } from '@/domain/audio';
-import { splitCharacterRole, withShortRole } from '@/domain/cast';
+import { removeCastMember, renameCastMember, splitCharacterRole, withShortRole } from '@/domain/cast';
 import type { CastMember } from '@/types';
 import { asArray, asOptionalRecord, asRecord, asString, type PipelineStory } from './context';
 import { repairBannedEntitiesWithAI } from './continuityPipeline';
@@ -28,12 +29,9 @@ export async function runScale0StoryAction(
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         details,
         directiveInput,
-        slopConfig,
-        logMessage
+        slopConfig
     } = params;
     let story: PipelineStory = params.currentStory;
     let resultMessage = '';
@@ -90,16 +88,11 @@ export async function runScale0StoryAction(
         story.style = style;
 
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: Surgically modified story metadata.`,
-            'success'
-        );
     } else if (action.action_type === 'ADD_CHARACTER') {
         let charNameToAdd = asString(details.name) || 'Unnamed Character';
         const auditedDetails: Record<string, unknown> = { ...details };
         if (
-            slopConfig?.enableSlopAudit !== false &&
-            slopConfig?.enableUpstreamNameAudit !== false &&
+            nameAuditMode(slopConfig) !== 'off' &&
             typeof ctx.auditEntityNamesAndPlaces === 'function' &&
             charNameToAdd !== 'Unnamed Character'
         ) {
@@ -144,10 +137,6 @@ export async function runScale0StoryAction(
                             }
                         });
                         auditedDetails.name = charNameToAdd;
-                        logMessage(
-                            `[Action ${actionNum}/${totalActions}] Upstream Name Audit renamed ${asString(details.name)} → ${charNameToAdd}.`,
-                            'info'
-                        );
                     }
                 }
             } catch (dirAuditErr) {
@@ -171,6 +160,8 @@ export async function runScale0StoryAction(
                 : {}),
             core_flaw: asString(auditedDetails.core_flaw) || 'Unspecified flaw',
             core_desire: asString(auditedDetails.core_desire) || 'Unspecified desire',
+            initial_core_desire: asString(auditedDetails.core_desire) || 'Unspecified desire',
+            created_coord: '0.0',
             vocal_cadence: isValidVoiceDesignProfile(rawAddedCadence)
                 ? rawAddedCadence
                 : synthesizeVoiceDesignProfile(
@@ -211,12 +202,8 @@ export async function runScale0StoryAction(
             newChar
         ];
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: Added new character ${asString(newChar.name)}.`,
-            'success'
-        );
     } else if (action.action_type === 'MODIFY_CHARACTER') {
-        const castList = [...asArray<Record<string, unknown>>(story.cast)];
+        let castList = [...asArray<Record<string, unknown>>(story.cast)];
         let charIdx = castList.findIndex(
             (c) => c.id === action.target_character_id
         );
@@ -228,12 +215,13 @@ export async function runScale0StoryAction(
         }
 
         if (charIdx > -1) {
+            story = renameCastMember(story, charIdx, asString(details.name));
+            castList = [...asArray<Record<string, unknown>>(story.cast)];
             const charRec: Record<string, unknown> = {
                 ...castList[charIdx],
                 details: { ...asRecord(castList[charIdx].details) }
             };
             const charDetails = asRecord(charRec.details);
-            if (details.name) charRec.name = details.name;
             if (details.role) Object.assign(charRec, withShortRole({ ...charRec, role: details.role }));
             if (details.corner_role) charRec.corner_role = details.corner_role;
             [
@@ -254,6 +242,9 @@ export async function runScale0StoryAction(
             }
             if (details.core_desire !== undefined) {
                 charRec.core_desire = details.core_desire;
+                if (!story.prose || Object.keys(asRecord(story.prose)).length === 0) {
+                    charRec.initial_core_desire = details.core_desire;
+                }
             }
             if (details.deep_profile !== undefined) {
                 charDetails.deep_profile = details.deep_profile;
@@ -305,13 +296,9 @@ export async function runScale0StoryAction(
             castList[charIdx] = charRec;
             story = { ...story, cast: castList };
             ctx.setStory(story);
-            logMessage(
-                `[Action ${actionNum}/${totalActions}] Success: Surgically modified character ${charName}.`,
-                'success'
-            );
         } else {
             throw new Error(
-                `Character ${action.target_character_id || asString(details.name)} not found.`
+                `${asString(details.name) || action.target_character_id || 'This character'} is not in the cast`
             );
         }
     } else if (action.action_type === 'DELETE_CHARACTER') {
@@ -327,24 +314,18 @@ export async function runScale0StoryAction(
         }
 
         if (charIdx > -1) {
-            const deletedName = asString(castList[charIdx].name);
-            castList.splice(charIdx, 1);
-            story = { ...story, cast: castList };
+            story = removeCastMember(story, charIdx);
             ctx.setStory(story);
-            logMessage(
-                `[Action ${actionNum}/${totalActions}] Success: Deleted character ${deletedName}.`,
-                'success'
-            );
         } else {
             throw new Error(
-                `Character ${action.target_character_id || asString(details.name)} not found to delete.`
+                `${asString(details.name) || action.target_character_id || 'This character'} is not in the cast`
             );
         }
     } else if (action.action_type === 'MODIFY_RELATIONSHIP') {
         const names = details.relationship_key
             ? asString(details.relationship_key).split('->')
             : [asString(details.from_name), asString(details.to_name)];
-        if (names.length !== 2) throw new Error('relationship_key must use NameA->NameB.');
+        if (names.length !== 2) throw new Error('It does not say which two people this is about');
         const castArr = asArray<CastMember>(story.cast);
         const resolveName = (name: string): string => {
             const character = castArr.find(
@@ -352,7 +333,7 @@ export async function runScale0StoryAction(
             );
             if (!character) {
                 throw new Error(
-                    `Unknown relationship character: ${name || '(missing name)'}.`
+                    name.trim() ? `${name.trim()} is not in the cast` : 'It does not say which two people this is about'
                 );
             }
             return character.name;
@@ -378,12 +359,18 @@ export async function runScale0StoryAction(
         ['current', 'hidden_tension'].forEach((field) => {
             if (details[field] !== undefined) entry[field] = details[field];
         });
+        const hasNoProse = !story.prose || Object.keys(asRecord(story.prose)).length === 0;
+        if (hasNoProse) {
+            if (details.current !== undefined) entry.initial_feeling = details.current;
+            if (details.hidden_tension !== undefined) entry.initial_hidden_tension = details.hidden_tension;
+        }
         if (details.trust_level !== undefined && details.trust_level !== '') {
             const trust = Number(details.trust_level);
             if (!Number.isFinite(trust) || trust < 1 || trust > 10) {
-                throw new Error('trust_level must be between 1 and 10.');
+                throw new Error('Trust must be between 1 and 10');
             }
             entry.trust_level = trust;
+            if (hasNoProse) entry.initial_trust_level = trust;
         }
         entry.history = [
             ...asArray(entry.history),
@@ -396,10 +383,6 @@ export async function runScale0StoryAction(
         story = { ...story, relationships };
         resultMessage = `Updated relationship ${from}->${to}.`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else {
         return { handled: false, story };
     }

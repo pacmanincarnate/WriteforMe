@@ -1,8 +1,9 @@
 /**
  * @module domain/editorial/novelIgnore
- * `.novelignore` rules: intentional style exemptions stored on the story's editorial harness and
- * compiled into its Aesthetic Constitution. Adding or removing a rule recompiles the
- * constitution.
+ * What the author never wants polished: a phrase, a scene, or a kind of problem. The rules are
+ * stored on the story's editorial harness and compiled into its Aesthetic Constitution. Adding or
+ * removing a rule recompiles the constitution. They hold twice: when a pass picks its problems, and
+ * when an edit is made, because a rule can be added in between.
  */
 
 import { normalizeIntentionalOverrides } from '@/domain/story';
@@ -14,6 +15,14 @@ export interface NovelIgnoreRuleDraft {
     scope?: string;
     pattern: string;
     reason?: string;
+}
+
+/** What `isExemptFromEdits` needs to know about a problem. */
+export interface EditCandidate {
+    category: string;
+    sceneId: string;
+    displayCoord?: string;
+    startAnchor?: string;
 }
 
 type HarnessStory = EditorialStoryInput & {
@@ -30,6 +39,45 @@ export function getNovelIgnoreRules(story: HarnessStory): Array<Record<string, u
     return normalizeIntentionalOverrides(
         harness.constitution?.intentionalOverrides || harness.customConstitutionOverrides || harness.novelignore
     );
+}
+
+/** Whether the author asked for this wording to be left as it is. */
+export function isAllowedPhrase(phrase: unknown, rules: Array<Record<string, unknown>>): boolean {
+    const wording = String(phrase || '').toLowerCase();
+    return rules.some((rule) => {
+        const allowed = String(rule.pattern || rule.phrase || '').trim().toLowerCase();
+        return rule.rule_type === 'ALLOW_PHRASE' && allowed !== '' && wording.includes(allowed);
+    });
+}
+
+/** Whether a rule covers the whole problem: its scene, its kind, or (in older rules) its category. */
+export function isExemptFromEdits(candidate: EditCandidate, rules: Array<Record<string, unknown>>): boolean {
+    return rules.some((rule) => {
+        const type = String(rule.rule_type || '');
+        const pattern = String(rule.pattern || '').trim();
+        if (type === 'ALLOW_PHRASE') return false;
+        if (type === 'EXEMPT_SCENE') return pattern !== '' && [candidate.sceneId, candidate.displayCoord].includes(pattern);
+        if (type === 'IGNORE_DEFECT_CLASS') return pattern !== '' && pattern === candidate.category;
+        const inScope = [undefined, 'GLOBAL', candidate.sceneId, candidate.startAnchor].includes(
+            rule.scope as string | undefined
+        );
+        return inScope && type !== '' && (type === 'ALL' || candidate.category.includes(type));
+    });
+}
+
+/** Whether the rules cover every problem that a planned edit is for. */
+export function isEditRuledOut(tickets: EditCandidate[] | undefined, rules: Array<Record<string, unknown>>): boolean {
+    return Boolean(tickets?.length) && (tickets || []).every((ticket) => isExemptFromEdits(ticket, rules));
+}
+
+/** The first allowed phrase that `before` has more often than `after`, or '' when all are kept. */
+export function droppedPhrase(before: string, after: string, rules: Array<Record<string, unknown>>): string {
+    const count = (text: string, phrase: string): number => text.toLowerCase().split(phrase.toLowerCase()).length - 1;
+    const phrases = rules
+        .filter((rule) => rule.rule_type === 'ALLOW_PHRASE')
+        .map((rule) => String(rule.pattern || rule.phrase || '').trim())
+        .filter(Boolean);
+    return phrases.find((phrase) => count(after, phrase) < count(before, phrase)) || '';
 }
 
 function withRules<T extends HarnessStory>(story: T, rules: Array<Record<string, unknown>>): T {

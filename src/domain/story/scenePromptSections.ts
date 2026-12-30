@@ -8,14 +8,15 @@ import type { NarrativeModeDefinition } from '@/config';
 import { ensureEpistemicGraph } from '@/domain/continuity/epistemicGraph';
 import { normalizeEntityId } from '@/domain/continuity/entityIds';
 import { selectActivePropositionsForPrompt } from '@/domain/continuity/epistemicPropositionSelection';
+import { isBeliefActiveAt } from '@/domain/continuity/ledgerCoordinates';
 import { textTellsSecret } from '@/domain/continuity/secretScrub';
-import type { ContinuityStoryState } from '@/domain/continuity/ledger';
+import type { ContinuityStoryState } from '@/domain/continuity/ledgerTypes';
 import type { EpistemicGraph } from '@/domain/continuity/epistemicGraphTypes';
 import { fairPlayLedgerForVaultSecret, isHiddenThisBook } from '@/domain/series';
 import type { ActSetupPayoffItem, CastMember, Story, StoryForm } from '@/types';
 import { escapeXml, stripXmlTags } from '@/utils';
 import { getRevealSeq, scrubSecretCleanly } from './sequencePromptSections';
-import { parseStructuredGenre, parseStructuredTone } from './storyStyleBlocks';
+import { parseStructuredGenre, parseStructuredStyle, parseStructuredTone } from './storyStyleBlocks';
 
 const str = (val: unknown): string =>
     typeof val === 'string' ? val.trim() : val == null ? '' : String(val).trim();
@@ -51,6 +52,7 @@ export function formatSceneStoryFoundationXml(
     >;
     const parsedGenre = parseStructuredGenre(styleObj.genre_raw || styleObj.genre, styleObj);
     const parsedTone = parseStructuredTone(styleObj.tone_raw || styleObj.mood, styleObj);
+    const parsedStyle = parseStructuredStyle(styleObj.style_raw || styleObj.writing_guide, styleObj);
     const primaryEngine =
         parsedGenre.primaryEngine || (styleObj.genre ? stripXmlTags(String(styleObj.genre)) : 'Fiction');
     const genreXml = `<genre_classification>
@@ -64,8 +66,19 @@ export function formatSceneStoryFoundationXml(
         parsedTone.authorialTriangulation ||
         (styleObj.mood ? stripXmlTags(String(styleObj.mood)) : 'Evocative and grounded');
     const sensory = str(parsedTone.sensoryDirective);
+    const povNote = str(styleObj.pov_note);
+    const povLabel = str(styleObj.pov);
+    const authorialPersona = str(
+        story.synthesized_authorial_persona || styleObj.synthesized_authorial_persona
+    );
+    const pacingRules = str(
+        story.genre_pacing_and_dialogue_rules || styleObj.genre_pacing_and_dialogue_rules
+    );
+    const proseRhythm = [str(parsedStyle.syntacticRhythm), str(parsedStyle.thematicLexicon)]
+        .filter(Boolean)
+        .join(' ');
     const toneXml = `<tone_and_atmosphere>
-  <authorial_triangulation>${triangulation}</authorial_triangulation>${sensory ? `\n  <sensory_directive>${sensory}</sensory_directive>` : ''}
+  <authorial_triangulation>${triangulation}</authorial_triangulation>${sensory ? `\n  <sensory_directive>${sensory}</sensory_directive>` : ''}${authorialPersona ? `\n  <authorial_persona>${escapeXml(authorialPersona)}</authorial_persona>` : ''}${proseRhythm ? `\n  <prose_rhythm>${escapeXml(proseRhythm)}</prose_rhythm>` : ''}${pacingRules ? `\n  <pacing_and_dialogue_rules>${escapeXml(pacingRules)}</pacing_and_dialogue_rules>` : ''}${povNote ? `\n  <pov_directive>${povLabel ? `${escapeXml(povLabel)} — ` : ''}${escapeXml(povNote)}</pov_directive>` : ''}
 </tone_and_atmosphere>`;
 
     return { overallInfoXml, genreXml, toneXml };
@@ -268,13 +281,15 @@ export function formatWhatCharactersKnowXml(
     story: Partial<Story> & Record<string, unknown>,
     activeCastInSeq: Array<CastMember & Record<string, unknown>>,
     unrevealedSecrets: ReadonlyArray<Record<string, unknown>>,
-    castNames: readonly string[]
+    castNames: readonly string[],
+    targetCoord?: string
 ): string {
     const epGraph: EpistemicGraph = ensureEpistemicGraph(story as ContinuityStoryState);
     const props = selectActivePropositionsForPrompt(epGraph, activeCastInSeq, {
         limit: 15,
         includeRootLies: false,
-        excludeSecrets: true
+        excludeSecrets: true,
+        ...(targetCoord ? { targetCoord, strictBefore: true } : {})
     });
     if (props.length === 0) return '';
 
@@ -302,9 +317,13 @@ export function formatWhatCharactersKnowXml(
                 : rawClaim;
         if (!cleanClaim) continue;
 
-        const edges = (epGraph.holds_belief_edges || []).filter(
-            (e) => e && e.proposition_id === p.id && !e.invalidated_at_scene
-        );
+        const edges = (epGraph.holds_belief_edges || []).filter((e) => {
+            if (!e || e.proposition_id !== p.id) return false;
+            if (targetCoord) {
+                return isBeliefActiveAt(e, targetCoord, story as ContinuityStoryState, true);
+            }
+            return !e.invalidated_at_scene;
+        });
         const holderStances: string[] = [];
         for (const e of edges) {
             const normHolder = normalizeEntityId(e.holder_id || '');

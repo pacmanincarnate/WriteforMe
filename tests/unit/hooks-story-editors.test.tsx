@@ -2,13 +2,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-    applyBeatFieldChange,
     applySceneBlueprintUpdate,
     dismissStaleProse,
-    insertBeatAfter,
     insertSceneAt,
     moveSceneBy,
-    removeBeatAt,
     removeSceneAt,
     type SceneEditableStory
 } from '@/domain/story';
@@ -51,54 +48,6 @@ function makeStory(): EditorStory {
 
 const titles = (story: SceneEditableStory, seq = '0'): string[] => (story.scenes?.[seq] || []).map((s) => s.title);
 const numbers = (story: SceneEditableStory, seq = '0'): unknown[] => (story.scenes?.[seq] || []).map((s) => s.number);
-
-describe('sceneEditing: beats', () => {
-    it('editing action or reaction rebuilds the combined description', () => {
-        const story = makeStory();
-        const afterAction = applyBeatFieldChange(story, '0-1', 0, 'action', 'pleads');
-        expect(afterAction.beats?.['0-1'][0]).toMatchObject({
-            action: 'pleads',
-            char_A_action: 'pleads',
-            description: '[charm] pleads -> refuses',
-            action_description: '[charm] pleads -> refuses'
-        });
-        const afterReaction = applyBeatFieldChange(afterAction, '0-1', 0, 'reaction', '—');
-        expect(afterReaction.beats?.['0-1'][0].description).toBe('[charm] pleads');
-        expect(story.beats?.['0-1'][0].action).toBe('offers'); // input untouched
-    });
-
-    it('editing any other field replaces the description and backfills an empty action', () => {
-        const story = makeStory();
-        story.beats = { '0-0': [{ number: 1 }] };
-        const next = applyBeatFieldChange(story, '0-0', 0, 'description', 'A gull screams.');
-        expect(next.beats?.['0-0'][0]).toMatchObject({
-            description: 'A gull screams.',
-            action_description: 'A gull screams.',
-            action: 'A gull screams.',
-            char_A_action: 'A gull screams.'
-        });
-        // Out-of-range beat index leaves the list as it was.
-        expect(applyBeatFieldChange(story, '0-0', 5, 'action', 'x').beats?.['0-0']).toEqual([{ number: 1 }]);
-    });
-
-    it('inserts and removes beats with renumbering', () => {
-        const story = makeStory();
-        const inserted = insertBeatAfter(story, '0-1', 0);
-        expect(inserted.beats?.['0-1'].map((b) => [b.number, b.action])).toEqual([
-            [1, 'offers'],
-            [2, ''],
-            [3, 'insists']
-        ]);
-        expect(inserted.beats?.['0-1'][1]).toMatchObject({ beat_type: 'DRAMATIC', valence: 0 });
-        const removed = removeBeatAt(inserted, '0-1', 0);
-        expect(removed.beats?.['0-1'].map((b) => [b.number, b.action])).toEqual([
-            [1, ''],
-            [2, 'insists']
-        ]);
-        expect(removeBeatAt(story, '0-1', 9).beats?.['0-1']).toHaveLength(2);
-        expect(insertBeatAfter(story, '9-9', -1).beats?.['9-9']).toHaveLength(1);
-    });
-});
 
 describe('sceneEditing: scenes', () => {
     it('removeSceneAt drops the scene with its beats/prose and shifts later scenes down', () => {
@@ -185,12 +134,16 @@ describe('sceneEditing: blueprint edits', () => {
         expect(edited.story.scenes?.['0'][1]).toMatchObject({ setting: 'Cellar', user_edited: true, number: '1.2' });
         expect(edited.story.prose?.['0-1']).toEqual({
             final: 'Prose B',
-            stale: { reason: 'Scene blueprint was manually edited.', changedFields: ['setting'], at: 777 }
+            stale: { reason: 'The plan changed after this was written', changedFields: ['setting'], at: 777 }
         });
 
         const same = applySceneBlueprintUpdate(story, 0, 1, { setting: 'Lamp room' });
         expect(same.changedFields).toEqual([]);
         expect(same.story.prose?.['0-1']).toEqual({ final: 'Prose B' });
+
+        const thread = { thread_id: 'T1', scene_storyline: 'It burns.' };
+        const woven = applySceneBlueprintUpdate(story, 0, 1, { thread_storylines: [thread], active_thread_ids: ['T1'] });
+        expect(woven.changedFields).toEqual(['active_thread_ids', 'thread_storylines']);
 
         const quiet = applySceneBlueprintUpdate(story, 0, 1, { setting: 'Cellar' }, { markStale: false, markUserEdited: false });
         expect(quiet.story.prose?.['0-1']).toEqual({ final: 'Prose B' });
@@ -237,6 +190,10 @@ interface Harness {
     story: () => EditorStory;
     selection: () => { seq: number | null; scene: number | null };
     toasts: Array<[string, string | undefined]>;
+    /** The labels of the restore points that were taken. */
+    points: string[];
+    /** What the button on the last toast does. */
+    undo: () => void;
     confirms: Array<{ title: string; onConfirm: () => void | Promise<void> }>;
     saves: Array<[string, EditorStory]>;
     rerender: () => void;
@@ -256,8 +213,10 @@ function mount(initial: EditorStory, selected: { seq: number | null; scene: numb
     let story = initial;
     const selection = { ...selected };
     const toasts: Harness['toasts'] = [];
+    let undo: (() => void) | undefined;
     const confirms: Harness['confirms'] = [];
     const saves: Harness['saves'] = [];
+    const points: string[] = [];
     let api: UseStoryEditorsResult<EditorStory> | null = null;
 
     function Probe(): null {
@@ -275,8 +234,12 @@ function mount(initial: EditorStory, selected: { seq: number | null; scene: numb
             setSelectedScene: (value) => {
                 selection.scene = typeof value === 'function' ? value(selection.scene) : value;
             },
-            showToast: (message, variant) => toasts.push([message, variant]),
+            showToast: (message, variant, options) => {
+                toasts.push([message, variant]);
+                undo = options?.onAction;
+            },
             requestConfirm: (options) => confirms.push(options),
+            restorePointStoreInstance: { add: async (_id, _story, _kind, label) => points.push(label) as never },
             storyStoreInstance: {
                 saveStory: vi.fn(async (id: string, data: EditorStory) => {
                     saves.push([id, data]);
@@ -294,8 +257,10 @@ function mount(initial: EditorStory, selected: { seq: number | null; scene: numb
         story: () => story,
         selection: () => selection,
         toasts,
+        undo: () => undo?.(),
         confirms,
         saves,
+        points,
         rerender
     };
 }
@@ -309,7 +274,7 @@ describe('useStoryEditors', () => {
         expect(h.saves).toHaveLength(1);
         expect(h.saves[0][0]).toBe('story_1');
         expect(h.saves[0][1]).toBe(h.story());
-        expect(h.toasts).toEqual([['Added "Scene 1.2"', 'success']]);
+        expect(h.toasts).toEqual([['“Scene 1.2” added', 'success']]);
     });
 
     it('handleAddScene without a sequence targets the selected one', () => {
@@ -324,12 +289,25 @@ describe('useStoryEditors', () => {
         h.api().handleMoveScene(0, 1, 1);
         expect(titles(h.story())).toEqual(['Arrival', 'Storm', 'Bargain']);
         expect(h.selection().scene).toBe(2);
-        expect(h.toasts).toEqual([['Moved "Bargain" down', 'info']]);
+        expect(h.toasts).toMatchObject([['Moved “Bargain” down', 'info']]);
         expect(h.saves).toHaveLength(1);
 
         h.api().handleMoveScene(0, 0, -1);
         expect(h.saves).toHaveLength(1);
         expect(h.toasts).toHaveLength(1);
+    });
+
+    it('handleMoveScene marks the text it moved and can be undone', () => {
+        const h = mount(makeStory(), { seq: 0, scene: 1 });
+        const { scenes, prose } = h.story();
+        h.api().handleMoveScene(0, 2, -1);
+        expect((h.story().prose?.['0-1'] as { stale?: unknown }).stale).toMatchObject({
+            reason: 'Moved since it was written'
+        });
+        h.undo();
+        expect(h.story()).toMatchObject({ scenes, prose });
+        expect(h.selection().scene).toBe(1);
+        expect(h.saves).toHaveLength(2);
     });
 
     it('updateSceneBlueprint returns and saves the updated story, defaulting to the selection', () => {
@@ -345,42 +323,20 @@ describe('useStoryEditors', () => {
         expect(h.saves).toHaveLength(2);
     });
 
-    it('scene and beat deletion wait for confirmation', () => {
+    it('deleting a scene waits for confirmation and can be undone', async () => {
         const h = mount(makeStory(), { seq: 0, scene: 0 });
         h.api().handleDeleteScene(0, 1);
-        expect(h.confirms[0].title).toBe('Delete Scene "Bargain"?');
+        expect(h.confirms[0].title).toBe('Delete “Bargain”?');
         expect(titles(h.story())).toHaveLength(3);
-        h.confirms[0].onConfirm();
+        await h.confirms[0].onConfirm();
         expect(titles(h.story())).toEqual(['Arrival', 'Storm']);
-        expect(h.toasts).toEqual([['Deleted Scene "Bargain"', undefined]]);
+        expect(h.points).toEqual(['Before deleting “Bargain”']);
+        expect(h.toasts).toEqual([['“Bargain” deleted', 'info']]);
+        h.undo();
+        expect(titles(h.story())).toEqual(['Arrival', 'Bargain', 'Storm']);
+        expect(h.story().prose).toEqual(makeStory().prose);
 
         h.api().handleDeleteScene(0, 9);
         expect(h.confirms).toHaveLength(1);
-
-        h.api().handleDeleteBeat(0, 0, 0);
-        expect(h.confirms[1].title).toBe('Delete Beat 1?');
-        h.confirms[1].onConfirm();
-        expect(h.story().beats?.['0-0']).toEqual([]);
-    });
-
-    it('supports the legacy short argument forms against the selected sequence', () => {
-        const h = mount(makeStory(), { seq: 0, scene: 0 });
-        // Legacy (sceneIdx, beatIdx, text, <any string>) edits description on the selected sequence.
-        (h.api().handleBeatChange as (...args: unknown[]) => void)(1, 0, 'A new line.', 'description');
-        expect(h.story().beats?.['0-1'][0].description).toBe('A new line.');
-        // (seqIdx, sceneIdx, beatIdx, text) edits action
-        h.api().handleBeatChange(0, 1, 1, 'demands');
-        expect(h.story().beats?.['0-1'][1]).toMatchObject({ action: 'demands', description: 'demands' });
-        // (seqIdx, sceneIdx, beatIdx, field, text)
-        h.api().handleBeatChange(0, 1, 1, 'reaction', 'laughs');
-        expect(h.story().beats?.['0-1'][1].description).toBe('demands -> laughs');
-        // (sceneIdx, insertAfterIdx)
-        h.api().handleAddBeat(2, 0);
-        expect(h.story().beats?.['0-2']).toHaveLength(2);
-        expect(h.toasts[h.toasts.length - 1][0]).toBe('Beat added after Beat 1');
-        // (sceneIdx, beatIdx)
-        h.api().handleDeleteBeat(2, 1);
-        h.confirms[h.confirms.length - 1].onConfirm();
-        expect(h.story().beats?.['0-2']).toHaveLength(1);
     });
 });

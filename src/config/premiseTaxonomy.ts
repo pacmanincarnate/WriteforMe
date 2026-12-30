@@ -185,6 +185,43 @@ export const PREMISE_EXTREME_SUBGENRES: ReadonlySet<string> = new Set([
 ]);
 export const PREMISE_RESTRAINED_EXCLUDED_MOODS: ReadonlySet<string> = new Set(['Steamy']);
 
+/** Sub-genres whose leads are usually children or teenagers. Never dealt as Erotica or with a sexual or romantic mood. */
+export const PREMISE_YOUNG_CAST_SUBGENRES: ReadonlySet<string> = new Set([
+    'Child Soldiers',
+    'Child-in-Peril Horror',
+    'Kid Detective',
+    'Teen Drama',
+    'School Drama',
+    'Coming-of-Age',
+    'Coming-of-Age Comedy',
+    'Bildungsroman',
+    'Powered Teens',
+    'Sidekick Story',
+    'Superhero Academy',
+    'Academy Fantasy',
+    'Supernatural Academy'
+]);
+export const PREMISE_YOUNG_CAST_EXCLUDED_MOODS: ReadonlySet<string> = new Set(['Steamy', 'Romantic']);
+
+/** Themes and hook motifs that point at childhood or pupils. Never dealt with a sexual idea. */
+export const PREMISE_YOUTH_THEMES: ReadonlySet<string> = new Set([
+    'Coming of Age',
+    'Lost Innocence',
+    'First Experiences',
+    'Rites of Passage',
+    'Second Adolescence',
+    'Corruption of the Innocent',
+    'Rebellion of the Young',
+    'First Love',
+    'Orphanhood',
+    'Adoption',
+    'Raising a Child Alone'
+]);
+export const PREMISE_YOUTH_HOOK_MOTIFS: ReadonlySet<string> = new Set(['Dangerous Craft', 'Shattered Wards']);
+
+/** Adult sub-genres that sit outside the adult genres. */
+export const PREMISE_ADULT_SUBGENRES: ReadonlySet<string> = new Set(['Erotic Thriller']);
+
 export interface PremiseGenreGuide {
     rel: readonly PremiseGenreName[];
     m: readonly string[];

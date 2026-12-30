@@ -6,6 +6,7 @@
  */
 
 import { MODEL_PRICES } from '@/config/pricing';
+import { isCliBridgeProvider } from '@/types/providers';
 import { costOfLogEntry, type CostTotal } from './callCost';
 
 /** In the order the bar draws them: what was sent, then what came back. */
@@ -31,6 +32,8 @@ export interface UsageEntry {
     stageKey?: string;
     /** Audio stages keep their voice engine here, as `backend`. */
     parameters?: object;
+    /** How many calls this entry adds up; left out, it is one call. */
+    calls?: number;
 }
 
 export interface StepUsage {
@@ -38,6 +41,8 @@ export interface StepUsage {
     calls: number;
     tokens: number;
     cost: CostTotal | null;
+    /** Calls the app has no price for. */
+    unpricedCalls: number;
     /** True when every call ran on this machine, so the step cost nothing. */
     local: boolean;
     /** This step's share of all tokens, 0 to 1. */
@@ -51,6 +56,8 @@ export interface ModelUsage {
     calls: number;
     tokens: number;
     cost: CostTotal | null;
+    /** Calls the app has no price for. */
+    unpricedCalls: number;
 }
 
 export interface UsageSummary {
@@ -58,6 +65,8 @@ export interface UsageSummary {
     tokens: number;
     /** Every call counted, images and audio with no tokens included. */
     calls: number;
+    /** Calls to a paid service whose price the app does not know, so `cost` leaves them out. */
+    unpricedCalls: number;
     cost: CostTotal | null;
     /** Largest first. */
     steps: StepUsage[];
@@ -137,6 +146,16 @@ export function isLocalCall(entry: UsageEntry): boolean {
     return provider === 'koboldcpp' || provider === 'basalt' || provider === 'comfyui';
 }
 
+/** True when a finished call was billed at a price the app does not know. */
+export function isUnpricedCall(entry: UsageEntry): boolean {
+    // A running, stopped or failed call reports no usage, so it has no cost to miss.
+    if (entry.status !== 'success' && entry.status !== 'validation_failed') return false;
+    if (entry.costUsd !== null || isAudioCall(entry) || isLocalCall(entry)) return false;
+    // The command line tools are paid by plan and not by token.
+    if (isCliBridgeProvider(String(entry.provider || '').toLowerCase())) return false;
+    return !/:free$/i.test(String(entry.modelUsed || ''));
+}
+
 /** The summary row a call belongs to. */
 export function stepOf(entry: UsageEntry): string {
     return isAudioCall(entry) ? AUDIO_STEP_NAME : stepNameOf(entry.function);
@@ -157,9 +176,10 @@ const tokensOf = (parts: UsageParts): number => USAGE_PARTS.reduce((sum, part) =
 function addCost(total: CostTotal | null, entry: UsageEntry): CostTotal | null {
     const cost = costOfLogEntry(entry);
     if (!cost) return total;
+    const calls = entry.calls ?? 1;
     return total
-        ? { usd: total.usd + cost.usd, exact: total.exact && cost.exact, calls: total.calls + 1 }
-        : { ...cost, calls: 1 };
+        ? { usd: total.usd + cost.usd, exact: total.exact && cost.exact, calls: total.calls + calls }
+        : { ...cost, calls };
 }
 
 /** The whole log's usage. Entries that are not calls (delays, validations, audio stages) are left out. */
@@ -169,6 +189,7 @@ export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary
     const byModel = new Map<string, ModelUsage>();
     let tokens = 0;
     let calls = 0;
+    let unpricedCalls = 0;
     let cost: CostTotal | null = null;
 
     for (const entry of entries) {
@@ -177,26 +198,45 @@ export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary
         const ownTokens = tokensOf(own);
         for (const part of USAGE_PARTS) parts[part] += own[part];
         tokens += ownTokens;
-        calls += 1;
+        const ownCalls = entry.calls ?? 1;
+        calls += ownCalls;
+        const ownUnpriced = isUnpricedCall(entry) ? ownCalls : 0;
+        unpricedCalls += ownUnpriced;
         cost = addCost(cost, entry);
 
         const modelName = modelNameOf(entry);
-        const model = byModel.get(modelName) || { name: modelName, calls: 0, tokens: 0, cost: null };
+        const model = byModel.get(modelName) || {
+            name: modelName,
+            calls: 0,
+            tokens: 0,
+            cost: null,
+            unpricedCalls: 0
+        };
         byModel.set(modelName, {
             name: modelName,
-            calls: model.calls + 1,
+            calls: model.calls + ownCalls,
             tokens: model.tokens + ownTokens,
-            cost: addCost(model.cost, entry)
+            cost: addCost(model.cost, entry),
+            unpricedCalls: model.unpricedCalls + ownUnpriced
         });
 
         const name = stepOf(entry);
-        const step = byStep.get(name) || { name, calls: 0, tokens: 0, cost: null, local: true, models: new Map() };
+        const step = byStep.get(name) || {
+            name,
+            calls: 0,
+            tokens: 0,
+            cost: null,
+            unpricedCalls: 0,
+            local: true,
+            models: new Map()
+        };
         step.models.set(modelName, (step.models.get(modelName) || 0) + ownTokens);
         byStep.set(name, {
             name,
-            calls: step.calls + 1,
+            calls: step.calls + ownCalls,
             tokens: step.tokens + ownTokens,
             cost: addCost(step.cost, entry),
+            unpricedCalls: step.unpricedCalls + ownUnpriced,
             local: step.local && isLocalCall(entry),
             models: step.models
         });
@@ -211,7 +251,7 @@ export function summarizeUsage(entries: ReadonlyArray<UsageEntry>): UsageSummary
             models: [...step.models.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
         }))
         .sort(largestFirst);
-    return { parts, tokens, calls, cost, steps, models: [...byModel.values()].sort(largestFirst) };
+    return { parts, tokens, calls, unpricedCalls, cost, steps, models: [...byModel.values()].sort(largestFirst) };
 }
 
 export const STEP_SORT_KEYS = ['name', 'model', 'calls', 'tokens', 'cost'] as const;

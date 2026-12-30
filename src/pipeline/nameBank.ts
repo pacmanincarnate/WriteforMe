@@ -8,8 +8,7 @@ import { NameRoll, formatNameBankBlock, loadNameBanks } from '@/domain/names';
 import type { PipelineRuntimeContext, PipelineStory } from './context';
 
 export function isNameBankEnabled(ctx: PipelineRuntimeContext): boolean {
-    const slopConfig = ctx.getSlopConfig();
-    return slopConfig?.enableSlopAudit !== false && slopConfig?.enableNameBank !== false;
+    return ctx.getSlopConfig()?.enableNameBank !== false;
 }
 
 /** Loads the banks when the feature is on, so the synchronous name audit can use them. */

@@ -68,7 +68,7 @@ export function StoryFormField({ value, onChange }: StoryFormFieldProps) {
                 data-testid="story-form-trigger"
                 aria-haspopup="dialog"
                 onClick={() => setOpen(true)}
-                className="w-full mb-4 bg-surface border border-edge-strong rounded-xl p-3.5 text-xs max-xl:text-base text-ink-700 text-left focus:border-gold outline-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium flex items-center justify-between gap-3"
+                className="w-full min-h-11 bg-surface border border-edge-strong rounded-xl px-4 py-3 text-sm max-md:text-base text-ink-900 text-left focus:border-gold outline-none cursor-pointer hover:bg-lift transition-colors shadow-2xs flex items-center justify-between gap-3"
             >
                 <span className="min-w-0 truncate">
                     {STORY_FORM_TITLE}: {picked.name}
@@ -217,7 +217,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                                 type="button"
                                 data-testid="story-form-delete"
                                 onClick={deleteShown}
-                                className={`${QUIET_BUTTON} text-rose-700 hover:bg-rose-600/10`}
+                                className={`${QUIET_BUTTON} text-blush-700 hover:bg-rose-600/10`}
                             >
                                 <Trash2 size={16} className="shrink-0" />
                                 <span className="truncate">Delete Form</span>
@@ -253,7 +253,7 @@ function StoryFormDialog({ pickedId, onClose, onPick }: StoryFormDialogProps) {
                 <div className="mb-3">{inGroup(null).map(row)}</div>
                 {groups.map((group) => (
                     <div key={group} className="mb-3 last:mb-0">
-                        <h3 className="px-3 py-1.5 text-xs font-bold text-ink-500 uppercase tracking-wider font-mono">
+                        <h3 className="px-3 py-1.5 text-xs font-bold text-ink-500">
                             {group}
                         </h3>
                         {inGroup(group).map(row)}
@@ -288,13 +288,13 @@ function StoryFormActs({ form }: { form: StoryForm }) {
         <>
             {form.acts.map((act) => (
                 <section key={act.number} className="mt-6">
-                    <h4 className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono mb-2 break-words">
+                    <h4 className="text-xs font-bold text-ink-500 mb-2 break-words">
                         {act.label || act.title}
                     </h4>
                     <ol className="rounded-xl border border-edge divide-y divide-edge bg-surface">
                         {act.sequences.map((seq) => (
                             <li key={seq.number} className="flex gap-3 px-3.5 py-2.5">
-                                <span className="w-5 shrink-0 text-right font-mono text-xs text-ink-500 leading-5">
+                                <span className="w-5 shrink-0 text-right tabular-nums text-xs text-ink-500 leading-5">
                                     {seq.number}
                                 </span>
                                 <span className="min-w-0">

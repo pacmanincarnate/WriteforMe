@@ -1,13 +1,13 @@
 /**
  * @module views/logs/LogsView
- * Pipeline & prompt telemetry log inspector view with token totals, category/status filters,
- * verbose dossier pop-ups, and clipboard / .txt / .json exports.
+ * The Author's Log: what the story has used, and every call, check and pause behind it, newest
+ * first. A row opens the entry in a window (`components/modals/LogDetailModal`).
  */
 
-import { formatAllVerboseLogs } from '@/domain/story';
+import { formatAllVerboseLogs, logEntryKind } from '@/domain/story';
 import { copyVerboseLogToClipboard, downloadVerboseLogFile } from '@/services/browser';
 import { LogUsage } from './LogUsage';
-import { inLogTab, LogsHeader } from './LogsHeader';
+import { inLogTab, LOG_TAB_LABELS, LogsHeader } from './LogsHeader';
 import { LogsEntryRow } from './LogsEntryRow';
 import { useLogUsage } from './useLogUsage';
 import type { LogsViewProps } from './logsTypes';
@@ -19,94 +19,78 @@ export function LogsView({
     setLogFilter,
     openLogDetailModal,
     showToast,
-    storyTitle = 'EllipsisProse Project'
+    storyTitle = 'Untitled'
 }: LogsViewProps) {
-    const { entries: promptLog, usageFilter, setUsageFilter, inUsageFilter } = useLogUsage(loggedEntries);
+    const {
+        entries: promptLog,
+        usage,
+        olderCalls,
+        olderCallsInFilter,
+        usageFilter,
+        setUsageFilter,
+        inUsageFilter
+    } = useLogUsage(loggedEntries);
     const visibleLogs = promptLog.filter((entry) => inUsageFilter(entry) && inLogTab(entry, logFilter));
 
-    const handleCopyAllVerbose = () => {
-        if (visibleLogs.length === 0) return;
-        const text = formatAllVerboseLogs(visibleLogs, storyTitle, logFilter);
-        copyVerboseLogToClipboard(
-            text,
-            showToast,
-            `Copied ${visibleLogs.length} log entries`
-        );
-    };
-
-    const handleExportText = () => {
-        if (visibleLogs.length === 0) return;
-        const text = formatAllVerboseLogs(visibleLogs, storyTitle, logFilter);
-        const filterSuffix = logFilter !== 'all' ? `_${logFilter}` : '';
-        const safeTitle = (storyTitle || 'ellipsis')
+    const openable = visibleLogs.filter((entry) => logEntryKind(entry) !== 'wait');
+    const showModel = new Set(promptLog.map(({ modelUsed }) => modelUsed).filter(Boolean)).size > 1;
+    const count = `${visibleLogs.length.toLocaleString()} ${visibleLogs.length === 1 ? 'entry' : 'entries'}`;
+    const text = () => formatAllVerboseLogs(visibleLogs, storyTitle, LOG_TAB_LABELS[logFilter] || logFilter);
+    const fileName = (extension: string): string => {
+        const title = storyTitle
             .toLowerCase()
-            .replace(/[^a-z0-9]/g, '_')
+            .replace(/[^a-z0-9]+/g, '-')
             .slice(0, 30);
-        downloadVerboseLogFile(
-            `${safeTitle}_verbose_log${filterSuffix}_${Date.now()}.txt`,
-            text,
-            'text/plain;charset=utf-8'
-        );
-        if (showToast) {
-            showToast(`Exported verbose log (${visibleLogs.length} entries) as .txt`, 'success');
-        }
-    };
-
-    const handleExportJson = () => {
-        if (visibleLogs.length === 0) return;
-        const jsonStr = JSON.stringify(visibleLogs, null, 2);
-        const filterSuffix = logFilter !== 'all' ? `_${logFilter}` : '';
-        const safeTitle = (storyTitle || 'ellipsis')
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g, '_')
-            .slice(0, 30);
-        downloadVerboseLogFile(
-            `${safeTitle}_verbose_log${filterSuffix}_${Date.now()}.json`,
-            jsonStr,
-            'application/json;charset=utf-8'
-        );
-        if (showToast) {
-            showToast(`Exported verbose JSON (${visibleLogs.length} entries) as .json`, 'success');
-        }
+        return `${title}-log${logFilter === 'all' ? '' : `-${logFilter}`}.${extension}`;
     };
 
     return (
         <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
             <LogsHeader
                 entries={promptLog}
+                olderCalls={olderCalls}
                 visibleCount={visibleLogs.length}
                 logFilter={logFilter}
                 setLogFilter={setLogFilter}
-                onCopy={handleCopyAllVerbose}
-                onExportText={handleExportText}
-                onExportJson={handleExportJson}
+                onCopy={() => copyVerboseLogToClipboard(text(), showToast, `Copied ${count}`)}
+                onExportText={() => downloadVerboseLogFile(fileName('txt'), text())}
+                onExportJson={() =>
+                    downloadVerboseLogFile(
+                        fileName('json'),
+                        JSON.stringify(visibleLogs, null, 2),
+                        'application/json;charset=utf-8'
+                    )
+                }
                 onClear={() => setPromptLog([])}
             />
 
-            <LogUsage entries={promptLog} filter={usageFilter} onFilter={setUsageFilter} />
+            <LogUsage entries={usage} filter={usageFilter} onFilter={setUsageFilter} />
 
             <div className="space-y-4">
-                {promptLog.length === 0 ? (
-                    <div className="text-center text-ink-400 py-20 italic bg-surface rounded-2xl border border-edge shadow-sm">
-                        Nothing logged yet.
-                    </div>
-                ) : visibleLogs.length === 0 ? (
-                    <div className="text-center text-ink-400 py-16 italic bg-surface rounded-2xl border border-edge shadow-sm">
-                        No entries match the selected filters.
-                    </div>
+                {visibleLogs.length === 0 ? (
+                    <p className="text-center text-ink-500 py-16">
+                        {promptLog.length === 0 ? 'Nothing logged yet' : 'Nothing matches the filter'}
+                    </p>
                 ) : (
-                    visibleLogs.map((entry, idx) => {
-
-                        return (
+                    <ul
+                        className="bg-surface rounded-2xl border border-edge shadow-sm divide-y divide-edge overflow-hidden"
+                        data-testid="log-entries"
+                    >
+                        {visibleLogs.map((entry, idx) => (
                             <LogsEntryRow
                                 key={entry.id ?? idx}
                                 entry={entry}
-                                idx={idx}
-                                openLogDetailModal={openLogDetailModal}
-                                showToast={showToast}
+                                showModel={showModel}
+                                onOpen={() => openLogDetailModal(entry, openable)}
                             />
-                        );
-                    })
+                        ))}
+                    </ul>
+                )}
+                {olderCallsInFilter > 0 && (logFilter === 'all' || logFilter === 'calls') && (
+                    <p className="text-center text-sm text-ink-500 py-2" data-testid="log-older-calls">
+                        {olderCallsInFilter.toLocaleString()} older{' '}
+                        {olderCallsInFilter === 1 ? 'call is' : 'calls are'} counted but no longer listed
+                    </p>
                 )}
             </div>
         </div>

@@ -46,7 +46,7 @@ const PART_LABELS: Record<UsagePart, string> = {
 /** Steps shown before "Show all". */
 const STEPS_SHOWN = 5;
 const CHIP =
-    'flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 sm:py-1 font-mono transition';
+    'flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 sm:py-1 transition';
 const CHIP_PICKED = 'border-btn bg-btn text-btn-ink';
 const CHIP_PLAIN = 'border-edge text-ink-800 hover:border-edge-strong';
 /** Not picked while something else in the list is: quieter, still readable. */
@@ -69,6 +69,9 @@ function saveOpen(open: boolean): void {
 
 /** "vendor/model-id" without the vendor, so a narrow chip cuts the vendor and not the version. */
 const shortModel = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
+
+const unpricedText = (calls: number): string =>
+    `+ ${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'} without a price`;
 
 export interface LogUsageProps {
     entries: ReadonlyArray<UsageEntry>;
@@ -148,11 +151,18 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                 <span className="flex items-center gap-2">
                     {shown.cost && (
                         <span
-                            className="font-mono font-bold text-gold-ink whitespace-nowrap"
+                            className="tabular-nums font-bold text-gold-ink whitespace-nowrap"
                             title={`${shown.cost.calls} priced ${shown.cost.calls === 1 ? 'call' : 'calls'}. ${shown.cost.exact ? COST_BILLED : COST_ESTIMATED}`}
                             data-testid="log-total-cost"
                         >
                             {formatCallCost(shown.cost)}
+                        </span>
+                    )}
+                    {shown.unpricedCalls > 0 && (
+                        <span className="text-sm text-ink-500" data-testid="log-unpriced">
+                            {shown.cost
+                                ? unpricedText(shown.unpricedCalls)
+                                : 'No price known'}
                         </span>
                     )}
                     <ChevronDown
@@ -201,7 +211,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                     aria-hidden="true"
                                 />
                                 {PART_LABELS[part]}
-                                <span className="font-mono font-bold text-ink-800" data-testid={`log-usage-${part}`}>
+                                <span className="tabular-nums font-bold text-ink-800" data-testid={`log-usage-${part}`}>
                                     {formatTokenCount(shown.parts[part])}
                                 </span>
                             </li>
@@ -227,6 +237,7 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                                 {formatCallCost(model.cost)}
                                             </span>
                                         )}
+                                        {model.unpricedCalls > 0 && !model.cost && <span className="font-sans">no price</span>}
                                     </button>
                                 </li>
                             );
@@ -268,27 +279,32 @@ export function LogUsage({ entries, filter = NO_USAGE_FILTER, onFilter }: LogUsa
                                         </td>
                                         {manyModels && (
                                             <td
-                                                className="py-2 px-2 font-mono text-xs text-ink-500 hidden md:table-cell"
+                                                className="py-2 px-2 tabular-nums text-xs text-ink-500 hidden md:table-cell"
                                                 title={step.models.join(', ')}
                                             >
                                                 {shortModel(stepModelLabel(step))}
                                             </td>
                                         )}
-                                        <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-500 hidden sm:table-cell">
+                                        <td className="py-2 pl-1 pr-2 sm:px-2 text-right tabular-nums text-ink-500 hidden sm:table-cell">
                                             {step.calls.toLocaleString()}
                                         </td>
                                         <td
-                                            className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono font-bold text-ink-900 whitespace-nowrap"
+                                            className="py-2 pl-1 pr-2 sm:px-2 text-right tabular-nums font-bold text-ink-900 whitespace-nowrap"
                                             title={step.tokens > 0 ? `${step.tokens.toLocaleString()} tokens` : undefined}
                                         >
                                             {step.tokens > 0 ? formatTokenCount(step.tokens) : ''}
                                         </td>
                                         {anyCost && (
-                                            <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-700 whitespace-nowrap">
-                                                {step.cost ? formatCallCost(step.cost) : step.local ? <span className="font-sans text-ink-500">{COST_LOCAL}</span> : ''}
+                                            <td className="py-2 pl-1 pr-2 sm:px-2 text-right tabular-nums text-ink-700 whitespace-nowrap">
+                                                {step.cost ? (
+                                                    <span title={step.unpricedCalls > 0 ? unpricedText(step.unpricedCalls) : undefined}>
+                                                        {formatCallCost(step.cost)}
+                                                        {step.unpricedCalls > 0 && ' +'}
+                                                    </span>
+                                                ) : step.unpricedCalls > 0 ? <span className="font-sans text-ink-500">no price</span> : step.local ? <span className="font-sans text-ink-500">{COST_LOCAL}</span> : ''}
                                             </td>
                                         )}
-                                        <td className="py-2 pl-1 pr-2 sm:px-2 text-right font-mono text-ink-700 hidden sm:table-cell">
+                                        <td className="py-2 pl-1 pr-2 sm:px-2 text-right tabular-nums text-ink-700 hidden sm:table-cell">
                                             {step.tokens > 0 ? formatShare(step.share) : ''}
                                         </td>
                                     </tr>

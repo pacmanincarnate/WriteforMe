@@ -9,9 +9,9 @@ import { formOf, getRevealSeq } from '@/domain/story';
 import {
     compareSceneCoordinates,
     isBeliefActiveAt,
-    parseSceneCoordinates,
-    type ContinuityStoryState
-} from './ledger';
+    parseSceneCoordinates
+} from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { resolveEntityId } from './entityIds';
 import { ensureEpistemicGraph } from './epistemicGraphSync';
 import {
@@ -34,7 +34,8 @@ export async function commitEpistemicSceneDeltas(
     transitions: Array<Record<string, unknown>> = [],
     sceneCoord = '1.1',
     scene: Record<string, unknown> = {},
-    callAIFn: EpistemicCallAIFn | null = null
+    callAIFn: EpistemicCallAIFn | null = null,
+    options: { enableSleepCycleConsolidation?: boolean } = {}
 ): Promise<EpistemicGraph> {
     const graph = ensureEpistemicGraph(storyState);
 
@@ -73,7 +74,11 @@ export async function commitEpistemicSceneDeltas(
         : [];
 
     for (const t of activeTransitions) {
-        const holderId = resolveEntityId(t.holder_id || scene.pov_character || 'Protagonist', storyState.cast);
+        const holderId = resolveEntityId(
+            t.holder_id || scene.pov_character || 'Protagonist',
+            storyState.cast,
+            storyState.memory
+        );
         let matchedProp = resolvePropositionMatch(
             t.proposition_id || t.new_claim_text,
             graph,
@@ -92,12 +97,18 @@ export async function commitEpistemicSceneDeltas(
 
         let propId = matchedProp ? matchedProp.id : null;
         if (!propId && t.new_claim_text) {
+            const rawObjectAnchor = t.object_id || t.anchor_entity || t.object_entity;
+            const resolvedObjectId = rawObjectAnchor
+                ? resolveEntityId(rawObjectAnchor, storyState.cast, storyState.memory)
+                : storyState.memory?.entities?.world_main
+                  ? 'world_main'
+                  : 'entity_world';
             propId = `prop_emergent_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
             graph.propositions[propId] = {
                 id: propId,
                 subject_id: holderId,
                 predicate: 'ESTABLISHED_FACT',
-                object_id: 'entity_world',
+                object_id: resolvedObjectId,
                 claim_text: String(t.new_claim_text),
                 benign_behavioral_tell: 'Observable interaction established in scene prose.',
                 benign_cover_interpretation: 'Natural narrative circumstance.',
@@ -171,7 +182,9 @@ export async function commitEpistemicSceneDeltas(
             stance: finalStance,
             confidence: finalConf,
             source_type: String(t.source_type || 'DIRECT_OBSERVATION'),
-            source_agent_id: t.source_agent_id ? resolveEntityId(t.source_agent_id, storyState.cast) : null,
+            source_agent_id: t.source_agent_id
+                ? resolveEntityId(t.source_agent_id, storyState.cast, storyState.memory)
+                : null,
             acquired_at_scene: sceneCoord,
             invalidated_at_scene: null,
             emotional_charge: Number(t.emotional_charge ?? 0.5)
@@ -248,7 +261,8 @@ export async function commitEpistemicSceneDeltas(
 
         const targetHolderId = resolveEntityId(
             d.holder || scene.pov_character || 'Protagonist',
-            storyState.cast
+            storyState.cast,
+            storyState.memory
         );
         const hasActiveBelief = graph.holds_belief_edges.some(
             (e) =>
@@ -274,7 +288,7 @@ export async function commitEpistemicSceneDeltas(
     }
 
     if (scene.pov_character && revealedSecretIdsInScene.size > 0) {
-        const povId = resolveEntityId(scene.pov_character, storyState.cast);
+        const povId = resolveEntityId(scene.pov_character, storyState.cast, storyState.memory);
         for (const secId of revealedSecretIdsInScene) {
             const secretProp =
                 graph.propositions[`prop_${secId}_truth`] ||
@@ -304,8 +318,22 @@ export async function commitEpistemicSceneDeltas(
         }
     }
 
+    const sleepEnabled = options.enableSleepCycleConsolidation === true;
     for (const [cId, propIds] of Object.entries(newlyAcquiredPropsByChar)) {
-        await runEpistemicSleepCycle(storyState, cId, propIds, sceneCoord, callAIFn);
+        const hasHighTensionSecret = propIds.some((pid) => {
+            const p = graph.propositions[pid];
+            if (!p?.secret_id) return false;
+            return graph.holds_belief_edges.some(
+                (e) =>
+                    e.holder_id === cId &&
+                    e.proposition_id === pid &&
+                    e.acquired_at_scene === sceneCoord &&
+                    Math.abs(e.emotional_charge || 0) >= 0.75
+            );
+        });
+        if (sleepEnabled || hasHighTensionSecret) {
+            await runEpistemicSleepCycle(storyState, cId, propIds, sceneCoord, callAIFn);
+        }
     }
 
     storyState.epistemic_graph = graph;

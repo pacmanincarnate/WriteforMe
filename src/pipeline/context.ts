@@ -7,36 +7,37 @@
 import type {
     CastMember,
     EntityNameAuditReport,
-    LoreItem,
     SlopConfig
 } from '@/types';
 import type { NarrativeModeDefinition } from '@/config';
 import type { PipelineLogMeta } from '@/stores';
 import type {
     EffectiveModelConfig,
+    LlmChatMessage,
     ProviderModelSettings
 } from '@/services/llm';
 import type {
     EmbeddingService,
-    LoreRetrievalResult,
     VectorStore
 } from '@/services/rag';
-import type { GraphManager } from '@/domain/lore';
-import type {
-    ProcessedLoreEntry,
-    WorldUpdatesPayload
-} from '@/domain/continuity';
-import type { DirectivePlan } from '@/domain/story';
+import type { DirectivePlan, RunningWork } from '@/domain/story';
+import { plainErrorText } from '@/utils/plainError';
 
 export type PipelineStory = Record<string, unknown>;
 export type PipelineRecord = Record<string, unknown>;
+
+export interface CallAiExtraOptions {
+    temperature?: number;
+    messages?: LlmChatMessage[];
+}
 
 export type CallAiFn = (
     prompt: string,
     systemPrompt: string,
     isJson?: boolean,
     logName?: string,
-    modelRoleOrSize?: string
+    modelRoleOrSize?: string,
+    extraOptions?: CallAiExtraOptions
 ) => Promise<string>;
 
 export type StoryUpdater =
@@ -48,9 +49,9 @@ export interface InterventionModalPayload {
     tierName: string;
     deviationReasons: string[];
     rawOutput: string;
-    onResolve:
-        | ((action: 'abort' | 'retry' | 'accept', editedText?: string) => void | Promise<void>)
-        | null;
+    /** False when the last version cannot be read, so there is nothing to keep. */
+    canKeep: boolean;
+    onResolve: ((action: 'abort' | 'retry' | 'accept') => void | Promise<void>) | null;
 }
 
 export interface PipelineRuntimeContext {
@@ -95,8 +96,10 @@ export interface PipelineRuntimeContext {
     setLoading: (loading: boolean) => void;
     setLoadingStep: (step: string) => void;
     setCurrentPipelineStep?: (stepId: number | null) => void;
-    setActivePipelineWork?: (work: PipelineRecord | null) => void;
+    setActivePipelineWork?: (work: RunningWork | null) => void;
     setGeneratingSceneKey?: (key: string | null) => void;
+    /** Shows the text of the scene being written before it is saved. */
+    setGeneratingSceneDraft?: (text: string) => void;
     setWorldPrimer: (primer: string | null) => void;
     setRagStatus: (status: string) => void;
     getRagStatus: () => string;
@@ -113,7 +116,14 @@ export interface PipelineRuntimeContext {
     showToast: (
         message: string,
         variant?: 'success' | 'error' | 'info' | 'warning',
-        options?: { goTo?: string; durationMs?: number; actionLabel?: string; onAction?: () => void }
+        options?: {
+            goTo?: string;
+            durationMs?: number;
+            actionLabel?: string;
+            onAction?: () => void;
+            /** Says why a run ended: see ShowToastOptions. */
+            isRunEnd?: boolean;
+        }
     ) => void;
     logPipelineValidation: (
         stageName: string,
@@ -131,29 +141,15 @@ export interface PipelineRuntimeContext {
 
     // RAG & Lore Import Refs
     getVectorStore: () => VectorStore | null;
-    getGraphManager: () => GraphManager | null;
     getEmbeddingService: () => EmbeddingService | null;
     getRagIndexRevision: () => number;
     bumpRagIndexRevision: () => number;
     getLoreImportVersion: () => number;
-    retrieveContext: (
-        query: string,
-        threshold?: number,
-        filterFn?: ((metadata: Record<string, unknown>) => boolean) | null,
-        loreList?: LoreItem[] | null
-    ) => Promise<LoreRetrievalResult[]>;
 
     // Core AI Dispatcher
     callAI: CallAiFn;
 
     // Optional Cross-Layer / Hook Delegates (Populated incrementally across Phase 6)
-    applyWorldUpdates?: (
-        baseStory: PipelineStory,
-        updates: WorldUpdatesPayload,
-        processedLore: ProcessedLoreEntry[],
-        activeActNum?: number | string,
-        activeSceneNum?: number | string
-    ) => PipelineStory;
     auditEntityNamesAndPlaces?: (params: {
         characters?: Array<CastMember | string>;
         places?: Array<{ name?: string } | string>;
@@ -190,6 +186,14 @@ export interface PipelineRuntimeContext {
         inputContentPreset?: string;
         /** Id of the story form picked from the bank; '' or absent is the default form. */
         inputStoryForm?: string;
+        /** Structured narration/tone seed transferred from a picked Story Idea. */
+        inputStyleSeed?: {
+            pov?: string;
+            tense?: string;
+            authorial_triangulation?: string;
+            mood?: string;
+            pov_note?: string;
+        } | null;
     };
     clearSetupDraft?: () => void;
     getPendingSetupLoreMap?: () => Record<string, string>;
@@ -208,10 +212,8 @@ export interface PipelineRuntimeContext {
     getSelectedSequence?: () => number | null;
     getSelectedScene?: () => number | null;
     getView?: () => string;
-    isAutopilotProtectedView?: (v?: string) => boolean;
     logPipelineDelay?: (stageName: string, durationMs: number, reason?: string) => void;
     getAllNarrativeModes?: () => Record<string, NarrativeModeDefinition>;
-    notifyAlert?: (message: string) => void;
 
     // Phase 6C Prose, Slop Clean & Voice Director Hooks
     getLoading?: () => boolean;
@@ -246,29 +248,17 @@ export interface PipelineRuntimeContext {
     ) => void;
     getIsPlanningDirective?: () => boolean;
     setIsPlanningDirective?: (planning: boolean) => void;
-    setDirectivePlanPhase?: (phase: string | null) => void;
     getIsExecutingDirective?: () => boolean;
     setIsExecutingDirective?: (executing: boolean) => void;
-    setDirectiveProgress?: (progress: number) => void;
-    setDirectiveExecutionLogs?: (
-        updater:
-            | Array<{ id: number; text: string; status: string }>
-            | ((
-                  prev: Array<{ id: number; text: string; status: string }>
-              ) => Array<{ id: number; text: string; status: string }>)
-    ) => void;
     setDirectiveUndoSnapshot?: (snapshot: PipelineStory | null) => void;
     setDirectiveRefinement?: (refinement: string) => void;
     setExpandedDirectiveActions?: (expanded: Record<number, boolean>) => void;
     getProtectWrittenProse?: () => boolean;
     getCascadeSceneChanges?: () => boolean;
-    getVerifyDirectiveEdits?: () => boolean;
     getEditorialScopeSceneId?: () => string;
     getEditorialUseDeepLLM?: () => boolean;
     getEnableEditorialHarnessAutopilot?: () => boolean;
     setIsRunningEditorialHarness?: (running: boolean) => void;
-    setEditorialHarnessPhase?: (phase: string) => void;
-    setEditorialHarnessProgress?: (progress: number) => void;
     getContinuousAutopilot?: () => boolean;
     setContinuousAutopilot?: (running: boolean) => void;
     getContinuousAutopilotRef?: () => { current: boolean };
@@ -276,7 +266,7 @@ export interface PipelineRuntimeContext {
     getPrefetchCacheRef?: () => { current: Map<string, Promise<PipelineStory | null>> };
     requestConfirm?: (options: {
         title: string;
-        message: string;
+        message?: string;
         confirmLabel?: string;
         cancelLabel?: string;
         danger?: boolean;
@@ -333,7 +323,5 @@ export function asStringArray(value: unknown): string[] {
 }
 
 export function extractErrorMessage(err: unknown): string {
-    if (err instanceof Error) return err.message;
-    if (typeof err === 'string') return err;
-    return String(err);
+    return plainErrorText(err instanceof Error ? err.message : String(err));
 }

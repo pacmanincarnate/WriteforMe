@@ -1,0 +1,85 @@
+/**
+ * @module config/planTagLabels
+ * What a writer calls the tags the planners answer in. The stored fields have their names in
+ * `storyFieldLabels`; the planners use others for the same parts, so those point at the same names.
+ */
+
+import {
+    CHARACTER_ARC_LABELS,
+    GENRE_LABELS,
+    OUTLINE_LABELS,
+    PROSE_STYLE_LABELS,
+    SCENE_LABELS,
+    STORY_ARC_LABELS,
+    THREAD_COST_LABEL,
+    TONE_LABELS
+} from './storyFieldLabels';
+
+/** A tag that is not here is called by its own words: `<benign_reason>` is "Benign reason". */
+export const PLAN_TAG_LABELS: Readonly<Record<string, string>> = {
+    ...STORY_ARC_LABELS,
+    ...GENRE_LABELS,
+    ...TONE_LABELS,
+    ...PROSE_STYLE_LABELS,
+    ...CHARACTER_ARC_LABELS,
+    ...SCENE_LABELS,
+    // Acts and sequences
+    act_mandate: OUTLINE_LABELS.description,
+    description: OUTLINE_LABELS.description,
+    dramatic_question: OUTLINE_LABELS.question,
+    opposition_and_counterpressure: OUTLINE_LABELS.opposition,
+    opposition_move: OUTLINE_LABELS.opposition,
+    world_building_developments: OUTLINE_LABELS.world,
+    canonical_locations: OUTLINE_LABELS.places,
+    location: 'Place',
+    four_corner_movement: OUTLINE_LABELS.test,
+    knots: OUTLINE_LABELS.collisions,
+    collision: OUTLINE_LABELS.collisions,
+    irreversible_cost: 'What it costs',
+    setups_and_payoffs: OUTLINE_LABELS.setups,
+    plant_detail: 'Setup',
+    payoff_detail: 'Payoff',
+    benign_cover: 'What it looks like',
+    expectation_vs_reality: 'The surprise',
+    relationship_shifts: OUTLINE_LABELS.relationships,
+    source_id: 'Who',
+    target_id: 'With',
+    target_dynamic: 'How they stand',
+    catalyst: 'What changes it',
+    point_of_no_return: OUTLINE_LABELS.noReturn,
+    thread_positions: OUTLINE_LABELS.threadsAtEnd,
+    state: 'Where it ends up',
+    thread_storylines: OUTLINE_LABELS.threads,
+    thread_storyline: OUTLINE_LABELS.threads,
+    storyline_advancement: OUTLINE_LABELS.description,
+    weaving_interaction: THREAD_COST_LABEL,
+    sequence_function: 'What it is for',
+    sequence_objective: SCENE_LABELS.objective,
+    starting_state: SCENE_LABELS.entrance_conditions,
+    characters_in_focus: SCENE_LABELS.characters_present,
+    character: SCENE_LABELS.characters_present,
+    sequence_climax: SCENE_LABELS.the_hinge_moment,
+    ending_hook: SCENE_LABELS.exit_hook,
+    next_sequence_boundary_guard: 'What it leaves for the next',
+    // Scenes
+    opening_bridge: SCENE_LABELS.causality,
+    transition_from_prev: SCENE_LABELS.transition_jump,
+    opening_state: SCENE_LABELS.entrance_conditions,
+    staging_and_atmosphere: SCENE_LABELS.atmospheric_overview,
+    goal: SCENE_LABELS.objective,
+    immediate_friction: SCENE_LABELS.micro_conflict_and_tactic,
+    physical_activity: SCENE_LABELS.surface_activity,
+    pov_inner_tension: SCENE_LABELS.main_character_heart,
+    counterpart_pressure: SCENE_LABELS.other_character_heart,
+    turning_point: SCENE_LABELS.the_hinge_moment,
+    stakes_shift: SCENE_LABELS.value_shift,
+    scene_dynamics: SCENE_LABELS.modality_hand,
+    scene_style: SCENE_LABELS.dominant_narrative_mode,
+    active_threads: OUTLINE_LABELS.threads,
+    thread_collision: SCENE_LABELS.thread_weaving_notes,
+    story_commitments: SCENE_LABELS.plot_commitments,
+    commitment: SCENE_LABELS.plot_commitments,
+    relationship_shift: SCENE_LABELS.relationship_changes,
+    secret_tension: SCENE_LABELS.epistemic_friction_level,
+    knowledge_shifts: SCENE_LABELS.target_epistemic_deltas
+};

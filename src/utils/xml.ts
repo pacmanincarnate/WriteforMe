@@ -101,12 +101,55 @@ export function promptList(value: unknown): string {
         .join('\n')}\n`;
 }
 
+/**
+ * Recovers inner text for `<tag>` when a local LLM mutates the closing tag name
+ * (e.g. `<status_quo>...</status_opoulos>\n<character_briefs>`). Only fires when
+ * exact `</tag>` is absent and a mismatched closing tag sits outside any open child tag
+ * right before another tag or end-of-text.
+ */
+function extractTagWithTypoClose(text: string, tag: string): string {
+    const openRe = new RegExp('<' + tag + '(?:\\s+[^>]*)?>', 'i');
+    const openMatch = openRe.exec(text);
+    if (!openMatch) return '';
+    const startIdx = openMatch.index + openMatch[0].length;
+    const rest = text.slice(startIdx);
+    const tokenRe = /<(\/?)([a-zA-Z_][a-zA-Z0-9_-]*)(?:\s+[^>]*)?(\/?)>/g;
+    const openChildren: string[] = [];
+    let tok: RegExpExecArray | null;
+    while ((tok = tokenRe.exec(rest)) !== null) {
+        const isClose = tok[1] === '/';
+        const name = tok[2].toLowerCase();
+        const isSelfClose = tok[3] === '/';
+        if (isSelfClose) continue;
+        if (!isClose) {
+            // Re-opening the same top-level tag means the previous one was never closed cleanly.
+            if (name === tag.toLowerCase() && openChildren.length === 0) break;
+            openChildren.push(name);
+            continue;
+        }
+        const childIdx = openChildren.lastIndexOf(name);
+        if (childIdx !== -1) {
+            openChildren.splice(childIdx);
+            continue;
+        }
+        if (openChildren.length === 0) {
+            const after = rest.slice(tok.index + tok[0].length);
+            if (/^\s*(?:<[a-zA-Z/]|$)/.test(after)) {
+                const candidate = rest.slice(0, tok.index).trim();
+                return candidate ? decodeXmlEntities(candidate) : '';
+            }
+        }
+    }
+    return '';
+}
+
 /** Extracts the trimmed inner content of the first matching `<tag>...</tag>` element. */
 export function extractTag(text: string, tag: string): string {
     if (!text || !tag) return '';
     const regex = new RegExp('<' + tag + '(?:\\s+[^>]*)?>([\\s\\S]*?)</' + tag + '\\s*>', 'i');
     const match = text.match(regex);
-    return match ? decodeXmlEntities(match[1].trim()) : '';
+    if (match) return decodeXmlEntities(match[1].trim());
+    return extractTagWithTypoClose(text, tag);
 }
 
 /** Extracts an attribute value from the opening `<tag ... attr="...">` element. */
@@ -117,12 +160,26 @@ export function extractTagAttribute(text: string, tag: string, attrName: string)
     return match ? decodeXmlEntities(match[1].trim()) : '';
 }
 
-/** Extracts inner content for every matching `<tag>...</tag>` occurrence. */
+/** Extracts inner content for every matching `<tag>...</tag>` occurrence (recovering typoed closing tags). */
 export function extractAllTags(text: string, tag: string): string[] {
     if (!text || !tag) return [];
-    const regex = new RegExp('<' + tag + '(?:\\s+[^>]*)?>([\\s\\S]*?)</' + tag + '\\s*>', 'gi');
-    const matches = [...text.matchAll(regex)];
-    return matches.map((m) => decodeXmlEntities(m[1].trim()));
+    const exactRegex = new RegExp('<' + tag + '(?:\\s+[^>]*)?>([\\s\\S]*?)</' + tag + '\\s*>', 'gi');
+    const exactMatches = [...text.matchAll(exactRegex)];
+    const openRegex = new RegExp('<' + tag + '(?:\\s+[^>]*)?>', 'gi');
+    const openMatches = [...text.matchAll(openRegex)];
+    if (openMatches.length <= exactMatches.length) {
+        return exactMatches.map((m) => decodeXmlEntities(m[1].trim()));
+    }
+    // Recover blocks whose closing tag was typoed (e.g. </seed_anchor> for <sequence_anchor>).
+    const results: string[] = [];
+    for (let i = 0; i < openMatches.length; i++) {
+        const start = openMatches[i].index ?? 0;
+        const end = i + 1 < openMatches.length ? (openMatches[i + 1].index ?? text.length) : text.length;
+        const slice = text.slice(start, end);
+        const extracted = extractTag(slice, tag);
+        if (extracted) results.push(extracted);
+    }
+    return results;
 }
 
 /**

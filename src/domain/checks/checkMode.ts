@@ -10,7 +10,7 @@ export type CheckMode = 'off' | 'flag' | 'fix';
 export const CHECK_MODE_CHOICES: ReadonlyArray<{ value: CheckMode; label: string }> = [
     { value: 'off', label: 'Off' },
     { value: 'flag', label: 'Flag' },
-    { value: 'fix', label: 'Auto-Fix' }
+    { value: 'fix', label: 'Auto-fix' }
 ];
 
 export function isCheckMode(value: unknown): value is CheckMode {
@@ -25,9 +25,12 @@ export function checkModeFromStored(value: unknown, fallback: CheckMode): CheckM
     return fallback;
 }
 
-/** The slop audit stores its severities as 'hard' | 'flag' | 'off'; 'hard' is Auto-Fix. Same labels, same order. */
+/** The slop audit stores its severities as 'hard' | 'flag' | 'off'; 'hard' is Auto-fix. Same labels, same order. */
 export const SLOP_SEVERITY_CHOICES: ReadonlyArray<{ value: 'off' | 'flag' | 'hard'; label: string }> =
     CHECK_MODE_CHOICES.map((choice) => ({ value: choice.value === 'fix' ? 'hard' : choice.value, label: choice.label }));
+
+/** For a rule that can only point at what it finds. */
+export const SLOP_MARK_CHOICES = SLOP_SEVERITY_CHOICES.filter(({ value }) => value !== 'hard');
 
 /** The two stored switches behind the stock name audit, which is older than the scale. */
 export interface NameAuditSwitches {
@@ -45,7 +48,7 @@ export function nameAuditSwitches(mode: CheckMode): Required<NameAuditSwitches> 
 }
 
 /**
- * Pipeline Review Agents is older than the scale too: an on/off switch owned by the shell, plus
+ * The Reviewer is older than the scale too: an on/off switch owned by the shell, plus
  * `featureOptions.reviewFlagOnly`. Read and write the pair through these.
  */
 export function reviewMode(enableReview: boolean, flagOnly: boolean): CheckMode {

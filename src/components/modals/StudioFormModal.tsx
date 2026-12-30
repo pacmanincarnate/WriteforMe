@@ -4,8 +4,10 @@
  */
 
 import type React from 'react';
-import { useEffect, useState } from 'react';
-import { Plus, X } from '@/components/icons';
+import { useEffect, useId, useRef, useState } from 'react';
+import { X } from '@/components/icons';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { UnsavedQuestion } from './UnsavedQuestion';
 
 export type StudioFormFieldOption = string | { value: string; label: string };
 
@@ -18,8 +20,12 @@ export interface StudioFormField {
     required?: boolean;
     rows?: number;
     helpText?: string;
+    /** The rows of a menu, or what a text field suggests. */
     options?: StudioFormFieldOption[];
 }
+
+const asChoice = (option: StudioFormFieldOption) =>
+    typeof option === 'object' ? option : { value: option, label: option };
 
 export interface StudioFormModalProps {
     isOpen: boolean;
@@ -28,6 +34,9 @@ export interface StudioFormModalProps {
     fields?: StudioFormField[];
     submitLabel?: string;
     cancelLabel?: string;
+    /** With a label, a button far left removes what the form edits. */
+    removeLabel?: string;
+    onRemove?: () => void;
     onSubmit?: (values: Record<string, string>) => void;
     onCancel?: () => void;
 }
@@ -39,10 +48,18 @@ export function StudioFormModal({
     fields = [],
     submitLabel = 'Save',
     cancelLabel = 'Cancel',
+    removeLabel,
+    onRemove,
     onSubmit,
     onCancel
 }: StudioFormModalProps) {
     const [values, setValues] = useState<Record<string, string>>({});
+    const [isAsking, setIsAsking] = useState(false);
+    const formRef = useRef<HTMLFormElement | null>(null);
+    const dialogRef = useDialogFocus<HTMLDivElement>(isOpen);
+    const titleId = useId();
+    const isChanged = fields.some((f) => (values[f.key] ?? '') !== (f.defaultValue ?? ''));
+    const close = () => (isChanged ? setIsAsking(true) : onCancel?.());
 
     useEffect(() => {
         if (!isOpen) return;
@@ -51,23 +68,25 @@ export function StudioFormModal({
             initial[f.key] = f.defaultValue !== undefined ? f.defaultValue : '';
         });
         setValues(initial);
+        setIsAsking(false);
     }, [isOpen, fields]);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || isAsking) return;
         const handleKeyDown = (e: KeyboardEvent) => {
-            const targetTag = (e.target as HTMLElement | null)?.tagName;
+            const targetTag = (e.target as HTMLElement | null)?.tagName ?? '';
             if (e.key === 'Escape') {
                 e.preventDefault();
-                if (onCancel) onCancel();
-            } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || targetTag !== 'TEXTAREA')) {
+                close();
+            } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !/^(TEXTAREA|BUTTON)$/.test(targetTag))) {
                 e.preventDefault();
-                if (onSubmit) onSubmit(values);
+                // Through the form, so an empty required field is pointed out.
+                formRef.current?.requestSubmit();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, values, onSubmit, onCancel]);
+    }, [isOpen, isAsking, values, onSubmit, onCancel]);
 
     if (!isOpen) return null;
 
@@ -82,25 +101,28 @@ export function StudioFormModal({
 
     return (
         <div
+            ref={dialogRef}
             className="studio-form-modal fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/40 backdrop-blur-md p-4 animate-fade-in"
             role="dialog"
             aria-modal="true"
+            aria-labelledby={titleId}
         >
             <form
+                ref={formRef}
                 onSubmit={handleSubmit}
-                className="glass-modal w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl border border-edge/60 bg-surface/98 flex flex-col max-h-[90vh]"
+                className="glass-modal w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl border border-edge bg-surface flex flex-col max-h-[90vh]"
             >
-                <div className="p-5 border-b border-edge-subtle flex justify-between items-start bg-surface-elevated/40">
+                <div className="p-5 border-b border-edge flex justify-between items-start">
                     <div>
-                        <h3 className="text-xl font-serif font-bold text-ink-900 tracking-tight">{title}</h3>
+                        <h3 id={titleId} className="text-xl font-serif font-bold text-ink-900 tracking-tight">{title}</h3>
                         {subtitle && (
                             <p className="text-xs text-ink-500 font-sans mt-0.5 leading-relaxed">{subtitle}</p>
                         )}
                     </div>
                     <button
                         type="button"
-                        onClick={onCancel}
-                        className="text-ink-400 hover:text-ink-700 p-1.5 rounded-lg hover:bg-wash transition-colors"
+                        onClick={close}
+                        className="text-ink-500 hover:text-ink-700 p-1.5 min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex items-center justify-center rounded-lg hover:bg-wash transition-colors shrink-0"
                         aria-label="Close"
                     >
                         <X size={16} />
@@ -110,72 +132,108 @@ export function StudioFormModal({
                 <div className="flex-1 p-6 overflow-y-auto space-y-4">
                     {fields.map((f, idx) => {
                         const currentVal = values[f.key] !== undefined ? values[f.key] : '';
+                        const choices = (f.options || []).map(asChoice);
                         return (
                             <div key={f.key || idx} className="space-y-1.5">
-                                <label className="block text-xs font-semibold uppercase tracking-wider text-ink-700">
+                                <label htmlFor={`${titleId}-${f.key}`} className="block text-xs font-semibold text-ink-700">
                                     {f.label}
-                                    {f.required && <span className="text-crimson-500 ml-1">*</span>}
+                                    {f.required && <span className="text-blush-600 ml-1">*</span>}
                                 </label>
                                 {f.type === 'textarea' ? (
                                     <textarea
+                                        id={`${titleId}-${f.key}`}
+                                        data-autofocus={idx === 0 || undefined}
                                         rows={f.rows || 3}
                                         value={currentVal}
                                         placeholder={f.placeholder || ''}
                                         required={f.required}
                                         onChange={(e) => handleChange(f.key, e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-edge-subtle bg-canvas/60 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-all font-sans placeholder:text-ink-400"
+                                        className="w-full px-3.5 py-2.5 rounded-xl border border-edge-strong bg-inset text-sm text-ink-900 focus:outline-none focus:border-gold transition-all font-sans placeholder:text-ink-400"
                                     />
                                 ) : f.type === 'select' ? (
                                     <select
+                                        id={`${titleId}-${f.key}`}
+                                        data-autofocus={idx === 0 || undefined}
                                         value={currentVal}
                                         required={f.required}
                                         onChange={(e) => handleChange(f.key, e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-edge-subtle bg-canvas/60 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-all font-sans cursor-pointer"
+                                        className="w-full px-3.5 py-2.5 rounded-xl border border-edge-strong bg-inset text-sm text-ink-900 focus:outline-none focus:border-gold transition-all font-sans cursor-pointer"
                                     >
-                                        {(f.options || []).map((opt, oIdx) => {
-                                            const val = typeof opt === 'object' ? opt.value : opt;
-                                            const lbl = typeof opt === 'object' ? opt.label : opt;
-                                            return (
-                                                <option key={oIdx} value={val}>
-                                                    {lbl}
-                                                </option>
-                                            );
-                                        })}
+                                        {choices.map(({ value, label }, oIdx) => (
+                                            <option key={oIdx} value={value}>
+                                                {label}
+                                            </option>
+                                        ))}
                                     </select>
                                 ) : (
-                                    <input
-                                        type={f.type || 'text'}
-                                        value={currentVal}
-                                        placeholder={f.placeholder || ''}
-                                        required={f.required}
-                                        autoFocus={idx === 0}
-                                        onChange={(e) => handleChange(f.key, e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-edge-subtle bg-canvas/60 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-all font-sans placeholder:text-ink-400"
-                                    />
+                                    <>
+                                        <input
+                                            id={`${titleId}-${f.key}`}
+                                            data-autofocus={idx === 0 || undefined}
+                                            type={f.type || 'text'}
+                                            list={choices.length ? `${titleId}-${f.key}-choices` : undefined}
+                                            // A suggestion is read by its label and saved as its value.
+                                            value={choices.find(({ value }) => value === currentVal)?.label ?? currentVal}
+                                            placeholder={f.placeholder || ''}
+                                            required={f.required}
+                                            onChange={({ target }) =>
+                                                handleChange(
+                                                    f.key,
+                                                    choices.find(({ label }) => label === target.value)?.value ??
+                                                        target.value
+                                                )
+                                            }
+                                            className="w-full px-3.5 py-2.5 rounded-xl border border-edge-strong bg-inset text-sm text-ink-900 focus:outline-none focus:border-gold transition-all font-sans placeholder:text-ink-400"
+                                        />
+                                        {choices.length > 0 && (
+                                            <datalist id={`${titleId}-${f.key}-choices`}>
+                                                {choices.map(({ value, label }) => (
+                                                    <option key={value} value={label} />
+                                                ))}
+                                            </datalist>
+                                        )}
+                                    </>
                                 )}
-                                {f.helpText && <p className="text-[0.6875rem] text-ink-400 mt-1">{f.helpText}</p>}
+                                {f.helpText && <p className="text-xs text-ink-400 mt-1">{f.helpText}</p>}
                             </div>
                         );
                     })}
                 </div>
 
-                <div className="p-4 border-t border-edge-subtle bg-inset/40 flex justify-end items-center gap-2.5">
+                <div className="p-4 border-t border-edge bg-inset/40 flex justify-end items-center gap-2.5">
+                    {removeLabel && (
+                        <button
+                            type="button"
+                            onClick={onRemove}
+                            className="mr-auto px-4 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-semibold text-blush-700 hover:bg-blush-tint transition-colors"
+                        >
+                            {removeLabel}
+                        </button>
+                    )}
                     <button
                         type="button"
-                        onClick={onCancel}
-                        className="px-4 py-2 rounded-xl text-xs font-semibold text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors"
+                        onClick={close}
+                        className="px-4 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-semibold text-ink-600 hover:text-ink-900 hover:bg-wash transition-colors"
                     >
                         {cancelLabel}
                     </button>
                     <button
                         type="submit"
-                        className="px-5 py-2 rounded-xl text-xs font-bold text-btn-ink bg-btn hover:bg-btn-hover shadow-sm transition-all flex items-center gap-1.5 active:scale-95"
+                        className="px-5 py-2 min-h-11 md:min-h-0 rounded-xl text-xs font-bold text-btn-ink bg-btn hover:bg-btn-hover shadow-sm transition-all active:scale-95"
                     >
-                        <Plus size={14} />
                         {submitLabel}
                     </button>
                 </div>
             </form>
+            <UnsavedQuestion
+                isOpen={isAsking}
+                onSave={() => {
+                    setIsAsking(false);
+                    formRef.current?.requestSubmit();
+                }}
+                onDiscard={() => onCancel?.()}
+                onKeepEditing={() => setIsAsking(false)}
+            />
         </div>
     );
 }

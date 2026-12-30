@@ -14,6 +14,7 @@ import {
     TIMEOUTS_MS
 } from '@/config';
 import { fetchWithTimeout, resolveBasaltRequestUrl } from '@/services/http';
+import { modelStopSignal, sleepUnlessStopped } from '@/services/llm/stop';
 import { withCloudActivity, withLocalGpuLease } from '@/services/vram';
 import { embedLocally, isLocalEmbeddingAvailable } from './localEmbedding';
 
@@ -185,7 +186,7 @@ export class EmbeddingService {
         maxRetries: number = RETRY_LIMITS.embeddingMaxRetries
     ): Promise<Response> {
         for (let attempt = 0; attempt <= maxRetries; attempt++) {
-            const response = await fetchWithTimeout(url, options, timeoutMs);
+            const response = await fetchWithTimeout(url, { ...options, signal: modelStopSignal() }, timeoutMs);
             if (response.status === 429 || response.status === 503) {
                 if (attempt === maxRetries) return response;
                 const retryAfter = response.headers.get('Retry-After');
@@ -197,7 +198,7 @@ export class EmbeddingService {
                         delayMs
                     )}ms (attempt ${attempt + 1}/${maxRetries})...`
                 );
-                await new Promise((r) => setTimeout(r, delayMs));
+                await sleepUnlessStopped(delayMs);
                 continue;
             }
             return response;

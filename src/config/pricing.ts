@@ -10,12 +10,12 @@
  *
  * To update: read the pricing pages below, change the rows, and move the date.
  *   https://platform.claude.com/docs/en/about-claude/pricing
- *   https://ai.google.dev/gemini-api/docs/pricing
- *   https://platform.openai.com/docs/pricing
+ *   https://aistudio.google.com/docs/pricing
+ *   https://developers.openai.com/api/docs/pricing
  */
 
 /** The day these rows were last read against the providers' pricing pages. */
-export const PRICES_CHECKED_ON = '2026-11-29';
+export const PRICES_CHECKED_ON = '2026-12-24';
 
 /** US dollars per million tokens. */
 export interface ModelPrice {
@@ -59,12 +59,14 @@ export const MODEL_PRICES: Readonly<Record<string, ProviderPriceList>> = {
             'claude-mythos-5-1': { input: 10, output: 50, cacheRead: 0.25 },
             'claude-fable-5': { input: 10, output: 50, cacheRead: 1 },
             'claude-mythos-5': { input: 10, output: 50, cacheRead: 1 },
+            'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2 },
             'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
             'claude-opus-5': { input: 5, output: 25 },
             'claude-opus-4-8': { input: 5, output: 25 },
             'claude-opus-4-7': { input: 5, output: 25 },
             'claude-opus-4-6': { input: 5, output: 25 },
             'claude-opus-4-5': { input: 5, output: 25 },
+            'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1 },
             'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
             'claude-sonnet-5': { input: 2, output: 10 },
             'claude-sonnet-4-6': { input: 3, output: 15 },
@@ -85,6 +87,25 @@ export const MODEL_PRICES: Readonly<Record<string, ProviderPriceList>> = {
         // candidatesTokenCount leaves thoughts out; both are billed at the output price.
         thinkingBilledApart: true,
         models: {
+            'gemini-4-carbon': {
+                input: 4,
+                output: 20,
+                cacheRead: 0.2,
+                next: { from: '2027-01-12', input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
+            },
+            'gemini-4-neon': {
+                input: 3,
+                output: 15,
+                cacheRead: 0.15,
+                next: { from: '2027-01-12', input: 3, output: 15, cacheRead: 0.15, cacheWrite: 3.75 }
+            },
+            'gemini-4-hydrogen': {
+                input: 1.5,
+                output: 7.5,
+                cacheRead: 0.075,
+                next: { from: '2027-01-12', input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 1.875 }
+            },
+            'gemini-helium': { input: 1.5, output: 7.5, cacheRead: 0.075 },
             'gemini-3.8-flash': {
                 input: 0.75,
                 output: 3.75,
@@ -96,7 +117,11 @@ export const MODEL_PRICES: Readonly<Record<string, ProviderPriceList>> = {
                 output: 3.75,
                 next: { from: '2027-01-01', input: 1.5, output: 7.5 }
             },
-            'gemini-3.6-flash': { input: 1.5, output: 7.5 },
+            'gemini-3.6-flash': {
+                input: 0.75,
+                output: 3.75,
+                next: { from: '2027-01-01', input: 1.5, output: 7.5 }
+            },
             'gemini-3.5-flash': { input: 1.5, output: 9 },
             'gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
             'gemini-3.1-pro': {
@@ -116,6 +141,8 @@ export const MODEL_PRICES: Readonly<Record<string, ProviderPriceList>> = {
             'gemini-2.5-flash': { input: 0.3, output: 2.5 },
             'gemini-2.5-flash-lite': { input: 0.1, output: 0.4 },
             // Image models. A 1K image is about 1,120 output tokens.
+            'gemini-nano-banana-3': { input: 1.5, output: 30 },
+            'gemini-nano-banana-2.1': { input: 1.5, output: 30 },
             'gemini-3.1-flash-image': { input: 0.5, output: 60 },
             'gemini-3.1-flash-lite-image': { input: 0.25, output: 30 },
             'gemini-3-pro-image': { input: 2, output: 120 },

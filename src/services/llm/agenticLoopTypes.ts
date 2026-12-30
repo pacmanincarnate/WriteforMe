@@ -47,18 +47,31 @@ export function parseToolArgs(raw: unknown): Record<string, unknown> {
     }
 }
 
+const quoted = (value: unknown): string => {
+    const text = String(value || '').trim();
+    return text.length > 40 ? `“${text.slice(0, 40).trimEnd()}…”` : `“${text}”`;
+};
+
+/** What the header says between two looks into the story, as the caller said it before the first. */
+export const WRITING_PROGRESS = 'Writing the text';
+
+/** What the header says while the writer looks something up. */
 export function getToolProgressLabel(toolName: string, args: Record<string, unknown>): string {
     const labels: Record<string, string> = {
-        lookup_world_bible: `Looking up World Bible: "${String(args.query || '').slice(0, 25)}"`,
+        lookup_world_bible: `Looking up ${quoted(args.query)}`,
         read_earlier_scene: args.scene_coord
-            ? `Reading Earlier Scene ${String(args.scene_coord)}`
-            : `Reading Earlier Scene: "${String(args.query || 'recent').slice(0, 25)}"`,
-        lookup_character_dossier: `Checking Dossier: ${String(args.character_name || 'Character')}`,
-        search_story_record: `Searching Story Record: "${String(args.query || '').slice(0, 25)}"`,
-        check_upcoming_scene: 'Checking Upcoming Scene Boundary',
-        draw_scene_complication: `Drawing Complication (${String(args.kind || 'any')})`
+            ? `Reading scene ${String(args.scene_coord)} again`
+            : args.query
+              ? `Looking for the scene with ${quoted(args.query)}`
+              : 'Reading an earlier scene again',
+        lookup_character_dossier: args.character_name
+            ? `Looking up ${String(args.character_name)}`
+            : 'Looking up a character',
+        search_story_record: `Looking for ${quoted(args.query)} in the story so far`,
+        check_upcoming_scene: 'Reading the plan of the next scene',
+        draw_scene_complication: 'Looking for a complication'
     };
-    return labels[toolName] || `Tool [${toolName}]`;
+    return labels[toolName] || WRITING_PROGRESS;
 }
 
 /** Mutable per-call loop state shared between the session and the provider runners. */

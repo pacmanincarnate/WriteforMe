@@ -6,11 +6,12 @@ import {
     RESTORE_POINT_LIMITS,
     dailyBackupDue,
     restorePointAge,
+    UNNAMED_VERSION,
     restorePointsToDrop,
     type RestorePointMeta
 } from '@/domain/story';
 import { RestorePointStore, restorePointStore, storyStore } from '@/services/storage';
-import { SettingsRestorePoints } from '@/views/settings/SettingsRestorePoints';
+import { StoryHistoryButton } from '@/views/dashboard/StoryHistoryDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,6 +68,15 @@ describe('which restore points are kept', () => {
         expect(drop).toEqual(['b10', 'b11']);
     });
 
+    it('gives up versions without a name before the named ones, but never the one just saved', () => {
+        const named = (id: string, at: number) => ({ ...point(id, 'manual', at), label: `Draft ${id}` });
+        const plain = (id: string, at: number) => ({ ...point(id, 'manual', at), label: UNNAMED_VERSION });
+        const nine = Array.from({ length: 9 }, (_, i) => named(`n${i}`, NOON - (20 + i) * DAY));
+        expect(restorePointsToDrop([...nine, plain('p0', NOON), plain('p1', NOON - DAY)])).toEqual(['p1']);
+        const ten = [...nine, named('n9', NOON - 40 * DAY)];
+        expect(restorePointsToDrop([...ten, plain('p0', NOON)])).toEqual(['n9']);
+    });
+
     it('knows when today has no backup yet', () => {
         expect(dailyBackupDue([], NOON)).toBe(true);
         expect(dailyBackupDue([point('a', 'auto', NOON - DAY)], NOON)).toBe(true);
@@ -107,8 +117,10 @@ describe('the restore point store', () => {
 
     it('skips an empty story and a repeat of the same undo point', async () => {
         expect(await store.add('s1', { id: 's1' }, 'before', 'x', NOON)).toBeNull();
-        expect(await store.add('s1', storyWith('One.'), 'before', 'Before the editorial pass', NOON)).not.toBeNull();
-        expect(await store.add('s1', storyWith('Two.'), 'before', 'Before the editorial pass', NOON + 1000)).toBeNull();
+        const first = await store.add('s1', storyWith('One.'), 'before', 'Before the editorial pass', NOON);
+        expect(first).not.toBeNull();
+        const again = await store.add('s1', storyWith('One.'), 'before', 'Before the editorial pass', NOON + 1000);
+        expect(again).toEqual(first);
         expect(await store.add('s1', storyWith('Two.'), 'before', 'Before the editorial pass', NOON + 120000)).not.toBeNull();
         expect((await store.list('s1')).length).toBe(2);
     });
@@ -181,14 +193,11 @@ describe('the restore points panel', () => {
         roots.push(root);
         await act(async () => {
             root.render(
-                <SettingsRestorePoints story={current as never} setStory={setStory} showToast={showToast} loading={false} />
+                <StoryHistoryButton story={current as never} setStory={setStory} showToast={showToast} loading={false} />
             );
         });
-        await vi.waitFor(() => expect(host.textContent).toContain('Before rewriting Scene 1.1'));
-        expect(host.textContent).toContain('Undo point');
-
         const click = async (label: string): Promise<void> => {
-            const button = [...host.querySelectorAll('button')].find(
+            const button = [...document.body.querySelectorAll('button')].find(
                 (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label
             );
             expect(button, label).toBeTruthy();
@@ -196,9 +205,21 @@ describe('the restore points panel', () => {
                 button!.click();
             });
         };
-        await click('Restore Before rewriting Scene 1.1');
+        await click('History');
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Before rewriting Scene 1.1'));
+
+        // Deleting asks, and Escape answers the question without closing History.
+        await click('Delete Before rewriting Scene 1.1, just now');
+        expect(document.body.textContent).toContain('Delete this version?');
+        await act(async () => {
+            document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        });
+        expect(document.body.textContent).not.toContain('Delete this version?');
+        expect(document.body.textContent).toContain('Before rewriting Scene 1.1');
+
+        await click('Restore Before rewriting Scene 1.1, just now');
         expect(setStory).not.toHaveBeenCalled();
-        await click('Yes, Restore');
+        await click('Restore this version');
         await vi.waitFor(() => expect(setStory).toHaveBeenCalledTimes(1));
         expect(setStory.mock.calls[0][0]).toEqual(old);
         expect(await storyStore.loadStory('panel-1')).toEqual(old);
@@ -208,6 +229,51 @@ describe('the restore points panel', () => {
         const back = points.find((p) => p.label === 'Before restoring an earlier version');
         expect(back).toBeTruthy();
         expect(await restorePointStore.load(back!.id)).toEqual(current);
+        host.remove();
+    });
+
+    it('lets a version saved on request be named', async () => {
+        const story = { ...storyWith('As it is.'), id: 'named-1' };
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const root = createRoot(host);
+        roots.push(root);
+        await act(async () => {
+            root.render(
+                <StoryHistoryButton story={story as never} setStory={vi.fn()} showToast={vi.fn()} loading={false} />
+            );
+        });
+        const press = (label: string) =>
+            act(async () =>
+                [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!.click()
+            );
+        await press('History');
+        await press('Save this version');
+        const field = await vi.waitFor(() => {
+            const found = document.body.querySelector<HTMLTextAreaElement>('textarea[aria-label^="Version name"]');
+            if (!found) throw new Error('The saved version is not listed yet');
+            return found;
+        });
+        // Its name is selected, so typing replaces it.
+        expect(document.activeElement).toBe(field);
+        const type = (text: string) =>
+            act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        // Escape gives the old name back and leaves History open.
+        await type('Firs');
+        await act(async () => {
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        expect(field.isConnected).toBe(true);
+        expect(field.value).toBe('Saved by you');
+        await act(async () => field.focus());
+        await type('First full draft');
+        await act(async () => field.blur());
+        const [point] = await restorePointStore.list('named-1');
+        expect(point.label).toBe('First full draft');
+        expect(await restorePointStore.load(point.id)).toEqual(story);
         host.remove();
     });
 });

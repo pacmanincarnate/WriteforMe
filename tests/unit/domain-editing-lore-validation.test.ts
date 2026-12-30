@@ -19,9 +19,7 @@ import {
     deriveSemanticChunkTopic,
     expandQueryLocally,
     extractLeadingHeading,
-    GraphManager,
     migrateLoreTitles,
-    normalizeLoreRelations,
     partitionLoreIntoSemanticSections,
     splitParagraphIntoSentenceChunks,
     splitTextIntoBoundaryAwareChunks
@@ -151,7 +149,7 @@ describe('Editing Domain: surgicalEdits', () => {
     });
 });
 
-describe('Lore Domain: queryExpansion, chunking, vectorMath, and GraphManager', () => {
+describe('Lore Domain: queryExpansion, chunking, and vectorMath', () => {
     it('expands queries locally, chunks lore documents, and computes similarity fingerprints', () => {
         const expanded = expandQueryLocally('elena secret forged ledger vault');
         expect(expanded).toContain('elena');
@@ -205,19 +203,6 @@ describe('Lore Domain: queryExpansion, chunking, vectorMath, and GraphManager', 
         ).toBe(
             computeLoreFingerprint('story_1', [{ topic: 'Veyra', detail: 'Salt roads' }], 'gemini')
         );
-    });
-
-    it('normalizes relations and builds undirected topic graph', () => {
-        expect(normalizeLoreRelations('Citadel')).toEqual(['Citadel']);
-        expect(normalizeLoreRelations([' Citadel ', '', 42])).toEqual(['Citadel']);
-
-        const gm = new GraphManager();
-        gm.buildGraph([
-            { topic: 'Citadel', related_to: ['Order of Ash'] },
-            { topic: 'Harbor', related_to: ['Citadel'] }
-        ]);
-        expect(gm.getNeighbors('Citadel')).toEqual(['Order of Ash', 'Harbor']);
-        expect(gm.getNeighbors('Order of Ash')).toEqual(['Citadel']);
     });
 });
 

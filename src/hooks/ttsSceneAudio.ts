@@ -5,7 +5,7 @@
  */
 
 import { SILENT_WAV_DATA_URI } from '@/config';
-import { buildEstimatedCueTimeline } from '@/domain/audio';
+import { buildEstimatedCueTimeline, checkSceneRecording } from '@/domain/audio';
 import { audioStore } from '@/services/storage';
 import {
     getTtsWindow,
@@ -29,13 +29,13 @@ export const createPlaySceneAudio = (
     }
 ): PlaySceneAudioFn => {
     const {
-        abortPendingTtsRequests, audioDramaSettings, audioDramaSettingsRef, clearTtsWatchdog,
+        abortPendingTtsRequests, clearTtsWatchdog,
         currentMasterAudioBlobUrlRef, getSceneProseText, isFollowingAudioRef, isPlayingMasterSceneMp3Ref,
-        isStoredSceneAudioFresh, jumpToReaderScene, readerSettingsRef, selectedScene,
+        jumpToReaderScene, readerSettingsRef, selectedScene,
         selectedSequence, setAudioDramaActiveEmotion, setAudioDramaActiveSpeaker, setIsAudioDramaModeActiveAndRef,
         setIsFollowingAudio, setIsPlayingMasterSceneMp3, setTtsCurrentChunkIndexAndRef, setTtsCurrentTime,
         setTtsDuration, setTtsError, setTtsIsMiniPlayerVisible, setTtsPlayingScene,
-        setTtsQueueAndRef, setTtsResolvedSource, setTtsStatusAndRef, setTtsStatusMessage,
+        setTtsQueueAndRef, setTtsResolvedSource, setTtsStatusAndRef,
         showToastRef, stopAuditionPlayback, story, storyRef,
         ttsAudioRef, ttsCadenceTimerRef, ttsCurrentChunkIndexRef, ttsPendingRequestsRef,
         ttsPlayingSceneRef, ttsQueueRef, ttsResolvedSourceRef, ttsSessionIdRef,
@@ -93,12 +93,7 @@ export const createPlaySceneAudio = (
                     sSc
                 );
                 if (candidateRecord && candidateRecord.blob) {
-                    const freshness = isStoredSceneAudioFresh(
-                        candidateRecord,
-                        liveProseForCheck,
-                        currentStory,
-                        audioDramaSettingsRef.current || audioDramaSettings
-                    );
+                    const freshness = checkSceneRecording(candidateRecord, liveProseForCheck, currentStory);
                     if (freshness.fresh) {
                         storedRecord = candidateRecord;
                     } else {
@@ -116,7 +111,7 @@ export const createPlaySceneAudio = (
         if (storedRecord && storedRecord.blob) {
             if (opts?.isAutoAdvance && opts?.prevSourceMode === 'live') {
                 showToastRef.current(
-                    `Switched back to saved audio for Scene ${sSeq + 1}.${sSc + 1}`,
+                    `Scene ${sSeq + 1}.${sSc + 1} is recorded. The recording plays now`,
                     'info',
                     { durationMs: 4500 }
                 );
@@ -194,7 +189,6 @@ export const createPlaySceneAudio = (
             setTtsDuration(storedRecord.durationSec || 0);
             setTtsIsMiniPlayerVisible(true);
             setTtsError(null);
-            setTtsStatusMessage('');
             setAudioDramaActiveSpeaker(null);
             setAudioDramaActiveEmotion(null);
 
@@ -304,12 +298,9 @@ export const createPlaySceneAudio = (
                 setTtsStatusAndRef('error');
                 setTtsError({
                     type: 'PLAYBACK_ERROR',
-                    title: 'Playback Error',
-                    message: 'Failed to play saved scene audio.',
+                    title: 'The recording of this scene did not play',
+                    message: 'Record the scene again on its page, or go on with the next one.',
                     suggestedAction: 'skip_line',
-                    actionLabel: 'Skip',
-                    secondaryAction: 'close',
-                    secondaryLabel: 'Close',
                     allowSettings: false
                 });
             };
@@ -349,7 +340,7 @@ export const createPlaySceneAudio = (
         } else if (opts?.isAutoAdvance) {
             advanceToNextAudioScene(sSeq, sSc, opts?.prevSourceMode || null);
         } else {
-            showToastRef.current('No audio or drafted prose found for this scene.', 'warning');
+            showToastRef.current('This scene has no text to listen to yet', 'warning');
         }
     };
 

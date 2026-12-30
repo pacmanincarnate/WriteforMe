@@ -79,7 +79,7 @@ describe('bridge dispatcher: read actions', () => {
 
     it('getLogs returns the newest entries', async () => {
         const { dispatch } = setup();
-        expect(await dispatch('getLogs', { limit: 2 })).toEqual({ count: 2, logs: [{ n: 2 }, { n: 3 }] });
+        expect(await dispatch('getLogs', { limit: 2 })).toEqual({ count: 2, logs: [{ n: 1 }, { n: 2 }] });
         expect(((await dispatch('getLogs')) as { count: number }).count).toBe(3);
     });
 
@@ -163,7 +163,7 @@ describe('bridge dispatcher: write actions', () => {
         expect(localStorage.getItem('ellipsisprose_api_provider')).toContain('openrouter');
         expect(localStorage.getItem('ellipsisprose_openrouter_key')).toContain('sk');
         expect(actions.showToast).toHaveBeenCalledWith(
-            'API configuration updated: OPENROUTER (m1) for ALL',
+            'Antigravity set the model to m1',
             'success'
         );
     });
@@ -262,9 +262,10 @@ describe('bridge dispatcher: write actions', () => {
             title: 'Second',
             relationships: {},
             graph_edges: [],
-            continuity_ledger: [],
             secret_vault: []
         });
+        expect((next as { continuity_ledger?: unknown }).continuity_ledger).toBeUndefined();
+        expect((next as { memory?: { version: number } }).memory?.version).toBe(1);
         expect(actions.setView).toHaveBeenCalledWith('dashboard');
     });
 
@@ -305,6 +306,6 @@ describe('bridge dispatcher: write actions', () => {
             success: true,
             message: 'Feedback acknowledged by EllipsisProse.'
         });
-        expect(actions.showToast).toHaveBeenCalledWith('Directive received from Antigravity: "More dread...."', 'info');
+        expect(actions.showToast).toHaveBeenCalledWith('From Antigravity: “More dread.”', 'info');
     });
 });

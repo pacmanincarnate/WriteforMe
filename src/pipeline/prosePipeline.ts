@@ -8,13 +8,11 @@
 
 import { NARRATIVE_MODES, type NarrativeModeDefinition } from '@/config';
 import { actForSequence, formOf, parseActNumber } from '@/domain/story';
-import { isModelStop } from '@/services/llm';
 import {
     asArray,
     asOptionalRecord,
     asRecord,
     asString,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
@@ -34,6 +32,7 @@ import {
 } from './proseWriteArgs';
 import { markRestorePoint } from './restorePoint';
 import { generateScenes } from './sceneBlueprints';
+import { reportStepFailure } from './stepNotices';
 
 export {
     handleCascadeSceneToProse,
@@ -108,7 +107,7 @@ export async function writeSceneProse(
         sceneLabel: initSceneLabel,
         sceneTitle: initSceneTitle,
         title: `Scene ${initSceneLabel}: ${initSceneTitle}`,
-        subStep: 'Preparing Scene Context',
+        isRewrite: Boolean(asString(proseBefore?.final).trim()),
         startedAt: Date.now()
     });
 
@@ -134,8 +133,6 @@ export async function writeSceneProse(
         s,
         autoP,
         isManualOrForceRewrite,
-        initSceneLabel,
-        initSceneTitle,
         initialSceneSetting,
         initialSceneTransitionJump,
         initialSceneEntrance,
@@ -206,10 +203,12 @@ export async function writeSceneProse(
             customBannedPhrases: draftCtx.customBannedPhrases,
             ignoreWords: draftCtx.ignoreWords,
             dialogueProfile: draftCtx.dialogueProfile,
+            verifyViaToolHints: draftCtx.verifyViaToolHints,
             getProseContext: draftCtx.getProseContext
         });
+        ctx.setGeneratingSceneDraft?.(draftRes.finalProseText);
 
-        const polishedText = await runProseQualityPasses({
+        const qualityRes = await runProseQualityPasses({
             ctx,
             storyToUse,
             scene,
@@ -228,6 +227,7 @@ export async function writeSceneProse(
             bannedPhrases,
             finalProseText: draftRes.finalProseText
         });
+        ctx.setGeneratingSceneDraft?.(qualityRes.prose);
 
         const auditRes = await runPostWriteAudits({
             ctx,
@@ -246,7 +246,7 @@ export async function writeSceneProse(
             isAudioDramaStory: draftCtx.isAudioDramaStory,
             slopConfig,
             bannedPhrases,
-            finalProseText: polishedText
+            finalProseText: qualityRes.prose
         });
 
         const audioMetricsRes = await runProseAudioAndMetricsPasses({
@@ -276,24 +276,14 @@ export async function writeSceneProse(
             beats,
             finalProseText: audioMetricsRes.finalProseText,
             rawDraft: draftRes.rawDraft,
+            openCritique: draftRes.openCritique,
             targetSceneWords: draftCtx.targetSceneWords,
             sceneTarget: draftCtx.sceneTarget,
+            injectedCanonIds: draftCtx.injectedCanonIds,
             proseMetrics: audioMetricsRes.proseMetrics,
-            performanceSheet: audioMetricsRes.performanceSheet
+            performanceSheet: audioMetricsRes.performanceSheet,
+            secretLeaks: qualityRes.secretLeaks
         });
-    } catch (e) {
-        // A Stop press is not a failure: leave quietly.
-        if (isModelStop(e)) throw e;
-        const msg = extractErrorMessage(e);
-        console.error('Scene prose writing failed:', e);
-        ctx.showToast(`Scene prose writing failed: ${msg}`, 'error');
-        if (!autoP) {
-            if (ctx.notifyAlert) ctx.notifyAlert(`Scene prose writing failed: ${msg}`);
-            else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-                window.alert(`Scene prose writing failed: ${msg}`);
-            }
-        }
-        throw e;
     } finally {
         if (!autoP) ctx.setLoading(false);
     }
@@ -327,16 +317,7 @@ export async function handleAutoGenerateScene(
     try {
         ctx.setLoading(true);
         let currentStory = ctx.getStory();
-        const isAudioDrama = asString(currentStory?.writing_mode) === 'audio_drama';
-        ctx.setLoadingStep(
-            isForceFullRewrite
-                ? isAudioDrama
-                    ? `Writing full audio drama script rewrite for Sequence ${seq + 1}, Scene ${s + 1}...`
-                    : `Writing full scene rewrite for Sequence ${seq + 1}, Scene ${s + 1}...`
-                : isAudioDrama
-                  ? `Writing audio drama script for Sequence ${seq + 1}, Scene ${s + 1}...`
-                  : `Writing prose for Sequence ${seq + 1}, Scene ${s + 1}...`
-        );
+        ctx.setLoadingStep(`Writing scene ${seq + 1}.${s + 1}`);
 
         const getScenesForSeq = (st: PipelineStory, qIdx: number) => {
             const sMap = asRecord(st.scenes);
@@ -360,22 +341,8 @@ export async function handleAutoGenerateScene(
         await writeSceneProse(ctx, seq, s, currentStory, false, '', {
             forceFullRewrite: isForceFullRewrite
         });
-        ctx.showToast(
-            isForceFullRewrite
-                ? isAudioDrama
-                    ? 'Audio Drama Script Fully Rewritten!'
-                    : 'Scene Fully Rewritten!'
-                : isAudioDrama
-                  ? 'Audio Drama Script Written!'
-                  : 'Scene Auto-Written!'
-        );
     } catch (e) {
-        const msg = extractErrorMessage(e);
-        console.error(e);
-        if (ctx.notifyAlert) ctx.notifyAlert(`Auto-Write Error: ${msg}`);
-        else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-            window.alert(`Auto-Write Error: ${msg}`);
-        }
+        reportStepFailure(ctx, 'Scene not written', e);
     } finally {
         ctx.setLoading(false);
     }

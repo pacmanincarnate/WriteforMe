@@ -1,7 +1,5 @@
 export * from './CritiqueModal';
 export * from './EditModal';
-export * from './GesmBeliefModal';
-export * from './GesmPropositionModal';
 export * from './IconPickerModal';
 export * from './InterventionModal';
 export * from './LogDetailModal';

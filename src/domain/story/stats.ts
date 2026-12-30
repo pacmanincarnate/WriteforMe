@@ -3,7 +3,7 @@
  * Story progress, scene completion, word count, and reading-time statistics.
  */
 
-import type { CastMember, ProseEntry, SceneBlueprint, Sequence } from '@/types';
+import type { CastMember, ProseEntry, SceneBlueprint, Sequence, UnifiedStoryMemory } from '@/types';
 import { formOf, formSequenceCount } from './form';
 import { actForSequence } from './storySequenceReindex';
 
@@ -39,6 +39,7 @@ export interface StoryStatsInput {
     sequences?: Partial<Sequence>[];
     cast?: CastMember[];
     lore?: unknown[];
+    memory?: UnifiedStoryMemory;
     scenes?: Record<string, SceneBlueprint[]>;
     prose?: Record<string, ProseEntry | string>;
     chapters?: Record<string, unknown[]>;
@@ -66,7 +67,12 @@ export function calculateStoryStats(story: StoryStatsInput | null | undefined): 
     const actCount = Array.isArray(story.acts) ? story.acts.length : 0;
     const seqCount = Array.isArray(story.sequences) ? story.sequences.length : 0;
     const castCount = Array.isArray(story.cast) ? story.cast.length : 0;
-    const loreCount = Array.isArray(story.lore) ? story.lore.length : 0;
+    const loreCount =
+        story.memory?.version === 1
+            ? story.memory.canon_entries.filter((c) => c.status === 'active').length
+            : Array.isArray(story.lore)
+              ? story.lore.length
+              : 0;
 
     let totalScenes = 0;
     let completedScenes = 0;

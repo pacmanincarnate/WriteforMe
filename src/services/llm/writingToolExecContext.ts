@@ -4,6 +4,10 @@
  * unrevealed secret-vault filtering, and epistemic state sanitization.
  */
 
+import {
+    isSecretRevealedBefore,
+    projectStoryBeforeCoord
+} from '@/domain/lifecycle/temporalProjection';
 import { safeEscapeRegex } from '@/utils';
 import type {
     LocalToolContext,
@@ -34,7 +38,7 @@ export interface LocalToolExecContext {
 
 export function buildLocalToolExecContext(context: LocalToolContext = {}): LocalToolExecContext {
     const {
-        story = {},
+        story: rawStory = {},
         currentScene = {},
         previousScene = null,
         previousSceneProseText = '',
@@ -42,7 +46,6 @@ export function buildLocalToolExecContext(context: LocalToolContext = {}): Local
         currentSceneCritique = '',
         activeCast = []
     } = context;
-    const characterStates = story.character_states || {};
 
     // Epistemic Sandboxing: Determine current sequence position and filter unrevealed secrets
     const currentSeqPos = Number(
@@ -79,10 +82,19 @@ export function buildLocalToolExecContext(context: LocalToolContext = {}): Local
         }
         return '';
     })();
+    const story = (
+        resolvedCoord
+            ? projectStoryBeforeCoord(rawStory as Record<string, unknown>, resolvedCoord, {
+                  mode: 'prose',
+                  inclusiveCastTimeline: !context.forceFullRewrite
+              })
+            : rawStory
+    ) as LocalToolStoryContext;
+    const characterStates = story.character_states || {};
     const unrevealedVaultSecrets: LocalToolSecretEntry[] = Array.isArray(story.secret_vault)
         ? (story.secret_vault as LocalToolSecretEntry[]).filter(
               (sec) =>
-                  sec.status !== 'revealed' &&
+                  !isSecretRevealedBefore(sec, resolvedCoord || `${currentSeqPos}.1`, story as never) &&
                   Number(sec.reveal_anchor?.sequence_number || 7) > currentSeqPos
           )
         : [];

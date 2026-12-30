@@ -33,4 +33,4 @@ Tier 2.1 translates the Story Arc, Cast, World Lore, and Secret Vault into a con
 ## 4. Downstream Waterfall & Structure UI
 
 - `formatActForDownstreamPlanners` renders all enriched per-act fields into Sequence Agent (`<act_descriptions>`) and Bookends Spine (`<acts>`), scrubbing unrevealed secrets whose `reveal_anchor.act_number > act.number`.
-- `ActArchitecturePanel` (`src/components/cards/ActArchitecturePanel.tsx`) surfaces all per-act fields on the Structure screen (`StructureActSection.tsx`) with collapsible summary counts and inline editing.
+- The Outline shows every per-act field under Details, from `ACT_PLAN`: see [OUTLINE.md](OUTLINE.md).

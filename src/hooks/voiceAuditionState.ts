@@ -21,10 +21,13 @@ export function useVoiceAuditionState({ stopTtsPlaybackRef }: UseVoiceAuditionSt
     const auditionAudioRef = useRef<HTMLAudioElement | null>(null);
     const auditionBlobUrlRef = useRef<string | null>(null);
     const auditionSessionIdRef = useRef(0);
+    /** Ends the making of a voice for a sample that nobody waits for any more. */
+    const stopMakingVoiceRef = useRef<() => void>(() => {});
     const voiceInvalidationPromiseRef = useRef<Promise<void>>(Promise.resolve());
 
     const stopAuditionPlayback = useCallback(() => {
         auditionSessionIdRef.current += 1;
+        stopMakingVoiceRef.current();
         if (auditionAudioRef.current) {
             try {
                 auditionAudioRef.current.onended = null;
@@ -70,6 +73,7 @@ export function useVoiceAuditionState({ stopTtsPlaybackRef }: UseVoiceAuditionSt
         auditionAudioRef,
         auditionBlobUrlRef,
         auditionSessionIdRef,
+        stopMakingVoiceRef,
         voiceInvalidationPromiseRef,
         stopAuditionPlayback,
         stopAllAudioPlayback,

@@ -75,7 +75,7 @@ describe('what a character is told', () => {
             member: cast()[2],
             scene,
             others: ['Dov Hale', 'Pell'],
-            views: { 'Dov Hale': 'Old friend. She thinks he is hiding something.', Pell: '' }
+            knowledge: { views: { 'Dov Hale': 'Old friend. She thinks he is hiding something.', Pell: '' } }
         });
         expect(brief).toContain('Name: Mara Vance');
         expect(brief).toContain('What you want most: To keep the harbor.');
@@ -86,16 +86,42 @@ describe('what a character is told', () => {
         expect(brief).toContain('Who is here with you: Dov Hale, Pell');
         expect(brief).toContain('Dov Hale: Old friend. She thinks he is hiding something.');
         expect(brief).not.toContain('Pell:');
+        expect(brief.indexOf('<who_you_are>')).toBeLessThan(brief.indexOf('<how_you_see_them>'));
+        expect(brief.indexOf('<how_you_see_them>')).toBeLessThan(brief.indexOf('<the_moment>'));
         for (const planned of ['confesses', 'reaches for the ledger', 'locks the office', 'The ledger']) {
             expect(brief).not.toContain(planned);
         }
     });
 
     it('gives someone who is not the point of view the other heart', () => {
-        const brief = characterBrief({ member: cast()[1], scene, others: ['Mara Vance'], views: {} });
-        expect(brief).toContain('What is on your mind: He wants her to stop looking.');
+        const brief = characterBrief({ member: cast()[1], scene, others: ['Mara Vance'] });
+        expect(brief).toContain('What you are pushing for: He wants her to stop looking.');
         expect(brief).not.toContain('<your_voice>');
         expect(brief).not.toContain('<how_you_see_them>');
+    });
+});
+
+describe('the inner line of the scene plan', () => {
+    const pushing = (who: number, others: string[], heart: string) =>
+        characterBrief({ member: cast()[who], scene: { ...scene, other_character_heart: heart }, others });
+
+    it('goes only to the one person it can mean', () => {
+        const named = 'Dov wants her to stop looking.';
+        expect(pushing(1, ['Mara Vance', 'Pell'], named)).toContain('What you are pushing for: Dov wants');
+        expect(pushing(0, ['Mara Vance', 'Dov Hale'], named)).not.toContain('What you are pushing for');
+        // With two people it could mean, and no name, nobody is told it is theirs.
+        expect(pushing(1, ['Mara Vance', 'Pell'], 'He wants her to stop.')).not.toContain('What you are pushing for');
+    });
+});
+
+describe('a long profile', () => {
+    it('ends on a whole sentence', () => {
+        const member = { ...cast()[2], details: { deep_profile: 'I count the boats twice. '.repeat(400) } };
+        const brief = characterBrief({ member, scene, others: ['Pell'] });
+        const own = brief.slice(brief.indexOf('before any of this began:'), brief.indexOf('</who_you_are>')).trimEnd();
+        expect(own.length).toBeGreaterThan(6500);
+        expect(own.length).toBeLessThan(7100);
+        expect(own.endsWith('I count the boats twice.')).toBe(true);
     });
 });
 
@@ -141,7 +167,7 @@ describe('asking the characters', () => {
     const story = {
         id: 's1',
         cast: cast(),
-        relationships: { 'Mara Vance->Dov Hale': { dynamic: 'Old friend', hidden_tension: 'She thinks he is hiding something' } },
+        relationships: { 'Mara Vance->Dov Hale': { current: 'Old friend', trust_level: 6, hidden_tension: 'She thinks he is hiding something' } },
         secret_vault: [
             {
                 id: 'sec1',
@@ -196,8 +222,8 @@ describe('asking the characters', () => {
             'Character Lines: Pell (Scene 1.1)'
         ]);
         expect(calls.every((c) => c.role === 'prose' && c.json === false && c.system.includes('Spoken words only'))).toBe(true);
-        expect(calls[0].prompt).toContain('Dov Hale: Old friend. She thinks he is hiding something');
-        // The unrevealed truth is scrubbed from the profile Dov is given, so no line can tell it.
+        expect(calls[0].prompt).toContain('Dov Hale: Old friend. Trust: Cordial. Unspoken: She thinks he is hiding something.');
+        // Nobody is recorded as knowing this secret, so it is scrubbed even from Dov's own profile.
         expect(calls[1].prompt).toContain('I never met a locked door I liked.');
         expect(calls[1].prompt).not.toContain('forged');
         expect(calls[0].prompt).not.toContain('I never met a locked door');

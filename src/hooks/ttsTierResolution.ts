@@ -1,186 +1,56 @@
 /**
  * @module hooks/ttsTierResolution
- * Live TTS tier resolution extracted from useTtsPlayback: probe-cache-backed
- * device-capability tier selection with mobile and dtype constraints.
+ * Which voices read now: the chosen ones, or the next best if those cannot. A fallback holds for
+ * the session, until the voices or the address are chosen again (`updateAudioDramaSetting`).
  */
 
 import {
     DEFAULT_AUDIO_DRAMA_SETTINGS,
-    DEFAULT_SERVICE_URLS,
-    STORAGE_KEYS,
-    TTS_PIPELINE_TIERS
+    FIRST_AUDIO_CPP_TIER,
+    TTS_PIPELINE_TIERS,
+    tierOf,
+    voicesName
 } from '@/config';
-import { getDeviceCapabilityTier, isMobileDevice } from '@/services/browser';
-import {
-    type ResolvedLiveTtsTierInfo,
-    type ResolveLiveTtsTierFn,
-    type TtsPlaybackSharedState
-} from './ttsPlaybackTypes';
+import type { ResolveLiveTtsTierFn, TtsPlaybackSharedState } from './ttsPlaybackTypes';
+import { askAudioCpp, audioStudioUrl, tierOnThisDevice, tierWithAudioCpp } from './voicesThatRead';
 
-export const createResolveLiveTtsTier = (shared: TtsPlaybackSharedState): ResolveLiveTtsTierFn => {
-    const {
-        audioDramaSettingsRef, sessionTtsTierCapRef, ttsProbeCacheRef,
-    } = shared;
-    const resolveLiveTtsTier = async (
-        desiredTierOverride: number | null = null
-    ): Promise<ResolvedLiveTtsTierInfo> => {
-        const s = audioDramaSettingsRef.current || DEFAULT_AUDIO_DRAMA_SETTINGS;
-        let tier =
-            typeof desiredTierOverride === 'number'
-                ? desiredTierOverride
-                : typeof s.pipelineTier === 'number'
-                  ? s.pipelineTier
-                  : s.backend === 'system'
-                    ? 0
-                    : (s.backend as string) === 'kokoro' || (s.backend as string) === 'browser'
-                      ? 1
-                      : s.backend === 'breeze'
-                        ? 2
-                        : (s.backend as string) === 'drama3_lines' ||
-                            (s.backend as string) === 'drama3'
-                          ? 3
-                          : 4;
+/** How long an answer of Audio.cpp counts, so that a line of a scene does not wait for it. */
+const ANSWER_COUNTS_MS = 15000;
+const WAIT_MS = 1200;
 
-        const TIER_NAMES: Record<number, string> = {
-            4: 'Drama-3',
-            3: 'Drama-3 Per-Line',
-            2: 'Breeze 2',
-            1: 'Kokoro',
-            0: 'Device Voice'
-        };
-        const desiredTier = tier;
-        let demotedFrom: number | null = null;
-        let demotedFromLabel: string | null = null;
+export const createResolveLiveTtsTier = ({
+    audioDramaSettingsRef,
+    sessionTtsTierCapRef,
+    ttsProbeCacheRef
+}: Pick<
+    TtsPlaybackSharedState,
+    'audioDramaSettingsRef' | 'sessionTtsTierCapRef' | 'ttsProbeCacheRef'
+>): ResolveLiveTtsTierFn => {
+    const audioCpp = async (url: string) => {
+        const known = ttsProbeCacheRef.current;
+        if (known?.url === url && Date.now() - known.ts <= ANSWER_COUNTS_MS) return known.health;
+        const health = await askAudioCpp(url, WAIT_MS);
+        ttsProbeCacheRef.current = { url, ts: Date.now(), health };
+        return health;
+    };
 
-        if (
-            typeof sessionTtsTierCapRef.current === 'number' &&
-            sessionTtsTierCapRef.current < tier
-        ) {
-            demotedFrom = desiredTier;
-            demotedFromLabel = TIER_NAMES[desiredTier] || 'Selected Engine';
-            tier = sessionTtsTierCapRef.current;
+    return async (desiredTierOverride: number | null = null) => {
+        const settings = audioDramaSettingsRef.current || DEFAULT_AUDIO_DRAMA_SETTINGS;
+        const chosen = desiredTierOverride ?? settings.pipelineTier ?? tierOf(settings.backend);
+        let tier = Math.min(chosen, sessionTtsTierCapRef.current ?? chosen);
+
+        if (tier >= FIRST_AUDIO_CPP_TIER) {
+            const there = tierWithAudioCpp(tier, await audioCpp(audioStudioUrl(settings.studioBridgeUrl)));
+            if (there < tier) sessionTtsTierCapRef.current = there;
+            tier = there;
         }
-
-        if (tier >= 2) {
-            const bridgeUrl = String(
-                s.studioBridgeUrl || DEFAULT_SERVICE_URLS.audioStudioBridge
-            ).replace(/\/+$/, '');
-            const isLocalhost = /:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/i.test(
-                bridgeUrl
-            );
-
-            if (isMobileDevice() && isLocalhost) {
-                demotedFrom = demotedFrom ?? desiredTier;
-                demotedFromLabel = demotedFromLabel || TIER_NAMES[desiredTier];
-                tier = 1;
-                sessionTtsTierCapRef.current = 1;
-            } else {
-                const now = Date.now();
-                let probe = ttsProbeCacheRef.current;
-                if (!probe || probe.url !== bridgeUrl || now - probe.ts > 15000) {
-                    const ctrl = new AbortController();
-                    const timer = setTimeout(() => {
-                        try {
-                            ctrl.abort();
-                        } catch {
-                            // Ignore abort failure
-                        }
-                    }, 1200);
-                    try {
-                        const res = await fetch(`${bridgeUrl}/health`, {
-                            method: 'GET',
-                            signal: ctrl.signal
-                        });
-                        clearTimeout(timer);
-                        if (res.ok) {
-                            const data = (await res.json().catch(() => ({}))) as {
-                                available_waves?: number[];
-                            };
-                            probe = {
-                                url: bridgeUrl,
-                                ts: Date.now(),
-                                ok: true,
-                                availableWaves: Array.isArray(data?.available_waves)
-                                    ? data.available_waves
-                                    : null
-                            };
-                        } else {
-                            probe = {
-                                url: bridgeUrl,
-                                ts: Date.now(),
-                                ok: false,
-                                availableWaves: null
-                            };
-                        }
-                    } catch {
-                        clearTimeout(timer);
-                        probe = {
-                            url: bridgeUrl,
-                            ts: Date.now(),
-                            ok: false,
-                            availableWaves: null
-                        };
-                    }
-                    ttsProbeCacheRef.current = probe;
-                }
-
-                if (!probe.ok) {
-                    demotedFrom = demotedFrom ?? desiredTier;
-                    demotedFromLabel = demotedFromLabel || TIER_NAMES[desiredTier];
-                    tier = 1;
-                    sessionTtsTierCapRef.current = 1;
-                } else if (Array.isArray(probe.availableWaves)) {
-                    if (tier >= 3 && !probe.availableWaves.includes(2)) {
-                        demotedFrom = demotedFrom ?? tier;
-                        demotedFromLabel = demotedFromLabel || TIER_NAMES[tier] || 'Drama-3';
-                        tier = probe.availableWaves.includes(1) ? 2 : 1;
-                        sessionTtsTierCapRef.current = tier;
-                    }
-                    if (tier === 2 && !probe.availableWaves.includes(1)) {
-                        demotedFrom = demotedFrom ?? 2;
-                        demotedFromLabel = demotedFromLabel || 'Breeze 2';
-                        tier = 1;
-                        sessionTtsTierCapRef.current = 1;
-                    }
-                }
-            }
-        }
-
-        if (tier === 1 && isMobileDevice() && getDeviceCapabilityTier() === 'mobile-constrained') {
-            const hasOptedIn =
-                typeof window !== 'undefined' &&
-                window.localStorage &&
-                window.localStorage.getItem(STORAGE_KEYS.kokoroOptIn) === 'true';
-            if (!hasOptedIn) {
-                demotedFrom = demotedFrom ?? desiredTier;
-                demotedFromLabel = demotedFromLabel || TIER_NAMES[tier];
-                tier = 0;
-            }
-        }
-
-        const tierObj = TTS_PIPELINE_TIERS[tier]
-            ? TTS_PIPELINE_TIERS[tier]
-            : {
-                  id:
-                      tier === 0
-                          ? 'system'
-                          : tier === 1
-                            ? 'kokoro'
-                            : tier === 2
-                              ? 'breeze'
-                              : tier === 3
-                                ? 'drama3_lines'
-                                : 'hybrid'
-              };
+        tier = tierOnThisDevice(tier);
 
         return {
             tier,
-            backend: tierObj.id,
-            engineLabel: TIER_NAMES[tier] || 'Audio Engine',
-            demotedFrom,
-            demotedFromLabel
+            backend: TTS_PIPELINE_TIERS[tier].id,
+            engineLabel: voicesName(tier),
+            demotedFrom: tier < chosen ? chosen : null
         };
     };
-
-    return resolveLiveTtsTier;
 };

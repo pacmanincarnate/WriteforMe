@@ -214,9 +214,6 @@ export function parseSceneBlueprintBlock(
             ? upperFriction
             : 'MODERATE';
 
-    const activationContexts =
-        getField('activation_contexts', ['activation context', 'contexts', 'context']) || '';
-
     const surfaceActivity =
         getFieldAny(
             ['physical_activity', 'surface_activity'],
@@ -318,6 +315,35 @@ export function parseSceneBlueprintBlock(
         );
     }
 
+    const settingId = getFieldAny(['setting_id'], ['setting id'])?.trim() || '';
+    const rawTimelineMode = getFieldAny(['timeline_mode'], ['timeline mode'])?.trim().toLowerCase() || '';
+    const timelineMode =
+        rawTimelineMode === 'linear' || rawTimelineMode === 'flashback' || rawTimelineMode === 'parallel'
+            ? rawTimelineMode
+            : undefined;
+    const transitionFromPrev =
+        getFieldAny(
+            ['transition_from_prev', 'opening_bridge', 'transition_jump'],
+            ['transition from prev', 'opening bridge', 'transition']
+        ) || '';
+
+    const factRequests: Array<{ query: string; entities?: string[] }> = [];
+    const factReqBlockMatch = block.match(/<fact_requests(?:\s+[^>]*)?>([\s\S]*?)<\/fact_requests>/i);
+    if (factReqBlockMatch && factReqBlockMatch[1]) {
+        for (const reqMatch of factReqBlockMatch[1].matchAll(
+            /<request(?:\s+[^>]*)?entities=["']([^"']*)["'][^>]*>([\s\S]*?)<\/request>|<request[^>]*>([\s\S]*?)<\/request>/gi
+        )) {
+            const rawEntities = (reqMatch[1] || '').trim();
+            const qText = decodeXmlEntities((reqMatch[2] || reqMatch[3] || '').trim());
+            if (!qText) continue;
+            const entities = rawEntities
+                ? rawEntities.split(/[,;]+/).map((e) => e.trim()).filter(Boolean)
+                : undefined;
+            factRequests.push(entities && entities.length > 0 ? { query: qText, entities } : { query: qText });
+            if (factRequests.length >= 4) break;
+        }
+    }
+
     return (
         normalizeSceneBlueprint(
             {
@@ -328,7 +354,11 @@ export function parseSceneBlueprintBlock(
                 scene_type: sceneTypeRaw,
                 pov_character: pov,
                 setting,
+                ...(settingId ? { setting_id: settingId } : {}),
+                ...(timelineMode ? { timeline_mode: timelineMode } : {}),
                 transition_jump: transitionJump,
+                ...(transitionFromPrev ? { transition_from_prev: transitionFromPrev } : {}),
+                ...(factRequests.length > 0 ? { fact_requests: factRequests } : {}),
                 entrance_conditions: entranceConditions,
                 exit_conditions: exitConditions,
                 scene_events: sceneEvents,
@@ -344,7 +374,6 @@ export function parseSceneBlueprintBlock(
                 value_shift: parsedValueShift,
                 exit_hook: exitHook,
                 epistemic_friction_level: epistemicFrictionLevel,
-                activation_contexts: activationContexts,
                 target_epistemic_deltas: parsedDeltas,
                 surface_activity: surfaceActivity,
                 micro_conflict_and_tactic: microConflictAndTactic,

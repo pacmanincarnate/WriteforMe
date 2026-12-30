@@ -137,14 +137,14 @@ describe('UpdateModal component', () => {
             />
         );
 
-        expect(view.container.textContent).toContain('Update Available');
+        expect(view.container.textContent).toContain('Update available');
         expect(view.container.textContent).toContain('v2.2.0');
         expect(view.container.textContent).toContain('v2.3.0');
         expect(view.container.textContent).toContain('Faster story generation');
-        expect(view.container.textContent).toContain('Hard Reload & Update');
+        expect(view.container.textContent).toContain('Reload and update');
 
         const buttons = Array.from(view.container.querySelectorAll('button'));
-        const confirmBtn = buttons.find((b) => b.textContent?.includes('Hard Reload & Update'));
+        const confirmBtn = buttons.find((b) => b.textContent?.includes('Reload and update'));
         expect(confirmBtn).toBeDefined();
         act(() => {
             confirmBtn?.click();
@@ -214,10 +214,9 @@ describe('UpdateModal component', () => {
             />
         );
 
-        expect(view.container.textContent).toContain('Desktop Installer');
         expect(view.container.textContent).toContain('50%');
         const cancelBtn = Array.from(view.container.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Cancel Download')
+            b.textContent?.trim() === 'Cancel'
         );
         expect(cancelBtn).toBeDefined();
         act(() => {

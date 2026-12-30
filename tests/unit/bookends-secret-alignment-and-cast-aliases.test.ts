@@ -131,9 +131,9 @@ describe('PR 3: Bookends/Secret Alignment & Cast Surname Alias Discovery', () =>
             ],
             bookends: {
                 destination: {
-                    closing: { event: 'Dawn at the pier.', stakes: 'Justice.', noReturn: 'No going back.' },
-                    opening: { event: 'Fog rolls in.', stakes: 'Safety.', noReturn: 'The letter arrives.' },
-                    midpoint: { event: 'The vault opens.', stakes: 'Trust.', noReturn: 'Silence breaks.' }
+                    closing: { event: 'Dawn at the pier.', stakes: 'Justice.', no_return: 'No going back.' },
+                    opening: { event: 'Fog rolls in.', stakes: 'Safety.', no_return: 'The letter arrives.' },
+                    midpoint: { event: 'The vault opens.', stakes: 'Trust.', no_return: 'Silence breaks.' }
                 },
                 spine: []
             }

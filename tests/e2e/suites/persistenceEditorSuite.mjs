@@ -180,7 +180,7 @@ export async function runPersistenceEditorSuite({ cdp, baseUrl, assert }) {
 
     // 7h. Reset stage "prose" (confirm modal -> rollback -> forced save): prose is cleared, structure stays.
     const reset = await run(`
-        const confirmLabel = 'Delete All Prose';
+        const confirmLabel = 'Delete text';
         const pending = window.handleResetStoryStage('prose');
         const clicked = await until(() => {
             const matches = Array.from(document.querySelectorAll('button')).filter((b) => (b.innerText || '').trim() === confirmLabel);
@@ -203,8 +203,8 @@ export async function runPersistenceEditorSuite({ cdp, baseUrl, assert }) {
             actsLen: (live().acts || []).length,
             modalClosed: await until(() => !Array.from(document.querySelectorAll('button')).some((b) => (b.innerText || '').trim() === confirmLabel)),
             // The reset continues after the save (images, audio, selection, world memory); it reports the outcome in a toast.
-            finished: await until(() => (document.body.innerText || '').includes('All prose and writing-time data deleted')),
-            failedToast: (document.body.innerText || '').includes('Story reset failed')
+            finished: await until(() => (document.body.innerText || '').includes('The text is deleted')),
+            failedToast: (document.body.innerText || '').includes('could not be deleted')
         };
     `);
     assert('Persistence: reset stage "prose" clears prose, keeps structure, and persists the regression',

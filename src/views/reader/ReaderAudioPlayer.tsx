@@ -1,11 +1,13 @@
 /**
  * @module views/reader/ReaderAudioPlayer
- * Floating unified Novel & Audio Drama mini-player inside ReaderView,
- * including scene-jump popover, timeline scrubber, speed cycle, and error recovery card.
+ * The audio bar floating over the Reading Room: its buttons, the position in a recording, the menu
+ * that opens above it, and the card for a voice that did not answer.
  */
 
 import { useRef, useState } from 'react';
+import { voicesName } from '@/config';
 import { READER_AUDIO_KEY_LABELS } from '@/domain/audio';
+import { useMenuDismiss } from '@/hooks/useMenuDismiss';
 import { useReaderAudioClearance } from '@/hooks/useReaderAudioClearance';
 import { useReaderAudioHotkeys } from '@/hooks/useReaderAudioHotkeys';
 import { formatPlaybackTime } from './measureReaderPages';
@@ -26,7 +28,6 @@ export function ReaderAudioPlayer({
     playbackSpeed,
     ttsStatus,
     ttsProgress,
-    ttsStatusMessage,
     ttsError,
     setTtsError,
     ttsQueue,
@@ -65,6 +66,12 @@ export function ReaderAudioPlayer({
     const [isAudioSettingsOpen, setIsAudioSettingsOpen] = useState(false);
     const barRef = useRef<HTMLDivElement | null>(null);
     useReaderAudioClearance(barRef, true, isAudioSettingsOpen, onClearanceChange);
+    useMenuDismiss({
+        isOpen: isAudioSettingsOpen,
+        menuRef: barRef,
+        close: () => setIsAudioSettingsOpen(false),
+        quietZone: '[data-reader-surface]'
+    });
 
     const activeQueueItem = ttsQueue[ttsCurrentChunkIndex] || null;
     const playingSeq = ttsPlayingScene?.seqIdx ?? activeChapterIdx;
@@ -77,8 +84,7 @@ export function ReaderAudioPlayer({
         (sc) => sc.seqIdx === playingSeq && sc.sceneIdx === playingScIdx
     );
     const playingSceneObj = (flatStoryScenes || [])[playingFlatIdx] || currentReaderSceneItem;
-    const playingTitle =
-        playingSceneObj?.scene?.title || `Chapter ${playingSeq + 1} · Scene ${playingScIdx + 1}`;
+    const playingTitle = playingSceneObj?.scene?.title || `Scene ${playingSeq + 1}.${playingScIdx + 1}`;
 
     const isBusy =
         ttsStatus === 'loading-library' ||
@@ -86,17 +92,7 @@ export function ReaderAudioPlayer({
         ttsStatus === 'generating';
     const isStoredAudio = isPlayingMasterSceneMp3 || ttsResolvedSource?.mode === 'stored';
     const tierIdx = ttsResolvedSource?.tier ?? (audioDramaSettings?.pipelineTier ?? 4);
-    const defaultTierLabel =
-        tierIdx === 4
-            ? 'Drama-3'
-            : tierIdx === 3
-              ? 'Drama-3 Per-Line'
-              : tierIdx === 2
-                ? 'Breeze 2'
-                : tierIdx === 1
-                  ? 'Kokoro'
-                  : 'Device Voice';
-    const engineLabel = ttsResolvedSource?.engineLabel || defaultTierLabel;
+    const engineLabel = ttsResolvedSource?.engineLabel || voicesName(tierIdx);
     const activeSpeaker =
         activeQueueItem?.speaker ||
         (audioDramaActiveSpeaker && audioDramaActiveSpeaker !== 'Narrator'
@@ -105,12 +101,12 @@ export function ReaderAudioPlayer({
 
     const statusSubtitle =
         ttsStatus === 'loading-library' || ttsStatus === 'loading-model'
-            ? ttsStatusMessage || `Loading voice model · ${ttsProgress}%`
+            ? `Loading the voices · ${ttsProgress}%`
             : ttsStatus === 'generating'
-              ? `Generating audio${ttsGeneratingElapsedSec > 0 ? ` · ${ttsGeneratingElapsedSec}s` : '...'}`
+              ? `Preparing the voice${ttsGeneratingElapsedSec > 0 ? ` · ${ttsGeneratingElapsedSec}s` : ''}`
               : isStoredAudio
-                ? `Saved Audio · ${formatPlaybackTime(ttsCurrentTime)} / ${formatPlaybackTime(ttsDuration)}`
-                : `Live · ${engineLabel}${activeSpeaker ? ` · ${activeSpeaker}` : ''}${
+                ? ''
+                : `${engineLabel}${activeSpeaker ? ` · ${activeSpeaker}` : ''}${
                       ttsDuration > 0
                           ? ` · ${formatPlaybackTime(ttsCurrentTime)} / ${formatPlaybackTime(ttsDuration)}`
                           : ttsQueue.length > 1
@@ -188,8 +184,9 @@ export function ReaderAudioPlayer({
     return (
         <div
             ref={barRef}
+            data-menu-open={isAudioSettingsOpen || undefined}
             className={`reader-tts-floating-bar rounded-2xl p-2.5 sm:px-3.5 sm:py-2.5 shadow-xl space-y-2 animate-fade-in ${
-                !isReaderHudVisible ? 'opacity-95 hover:opacity-100' : ''
+                !isReaderHudVisible && !isAudioSettingsOpen ? 'opacity-95 hover:opacity-100' : ''
             }`}
             onClick={(e) => e.stopPropagation()}
         >
@@ -206,11 +203,8 @@ export function ReaderAudioPlayer({
                     playSceneAudio={playSceneAudio}
                     jumpToReaderScene={jumpToReaderScene}
                     getSceneAudioStatus={getSceneAudioStatus}
-                    hasNextScene={hasNextScene}
-                    hasPrevScene={hasPrevScene}
-                    jumpToRelativeScene={jumpToRelativeScene}
+                    playbackSpeed={playbackSpeed}
                     playableScenes={playableScenes}
-                    playingPlayableIdx={playingPlayableIdx}
                     playingScIdx={playingScIdx}
                     playingSeq={playingSeq}
                     setIsAudioSettingsOpen={setIsAudioSettingsOpen}
@@ -247,17 +241,14 @@ export function ReaderAudioPlayer({
 
             {isStoredAudio && Number.isFinite(ttsDuration) && ttsDuration > 0 ? (
                 <div className="flex items-center gap-2">
-                    <span className="text-[0.59375rem] font-mono opacity-60 w-8 text-right shrink-0">
+                    <span className="text-xs tabular-nums opacity-75 w-8 text-right shrink-0">
                         {formatPlaybackTime(ttsCurrentTime)}
                     </span>
                     <input
                         type="range"
                         min={0}
                         max={ttsDuration}
-                        value={Math.min(
-                            ttsDuration,
-                            Number.isFinite(ttsCurrentTime) ? ttsCurrentTime : 0
-                        )}
+                        value={Math.min(ttsDuration, Number.isFinite(ttsCurrentTime) ? ttsCurrentTime : 0)}
                         step="0.5"
                         onChange={(e) => {
                             const val = Number(e.target.value);
@@ -267,10 +258,9 @@ export function ReaderAudioPlayer({
                             if (setTtsCurrentTime) setTtsCurrentTime(val);
                         }}
                         className="flex-1 h-1 bg-wash rounded cursor-pointer accent-gold"
-                        title="Scrub audio timeline"
-                        aria-label="Audio scrubber"
+                        aria-label="Position in the recording"
                     />
-                    <span className="text-[0.59375rem] font-mono opacity-60 w-8 shrink-0">
+                    <span className="text-xs tabular-nums opacity-75 w-8 shrink-0">
                         {formatPlaybackTime(ttsDuration)}
                     </span>
                 </div>
@@ -297,7 +287,6 @@ export function ReaderAudioPlayer({
                     ttsCurrentChunkIndex={ttsCurrentChunkIndex}
                     skipTtsChunk={skipTtsChunk}
                     showToast={showToast}
-                    audioDramaSettings={audioDramaSettings}
                     updateAudioDramaSetting={updateAudioDramaSetting}
                     requestChunkAudio={requestChunkAudio}
                     setView={setView}

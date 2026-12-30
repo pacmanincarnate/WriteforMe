@@ -4,8 +4,47 @@
  * reveal timing (pre-round reminders, premature-disclosure checks, and +1 reveal reconciliation).
  */
 
-import { textTellsSecret } from '@/domain/continuity/secretScrub';
-import type { SpineEntry } from './bookends';
+import {
+    scrubSecretFromText,
+    textTellsSecret,
+    type ScrubbableSecret
+} from '@/domain/continuity/secretScrub';
+import type { SpineEntry, StoryDestination } from './bookends';
+
+/** Scrubs unrevealed secrets from a bookends field without pink-elephant markers. */
+export function cleanBookendText(
+    text: string,
+    secrets: ReadonlyArray<ScrubbableSecret>,
+    castNames: readonly string[]
+): string {
+    if (!text || secrets.length === 0) return text;
+    let out = text;
+    for (const sec of secrets) {
+        out = scrubSecretFromText(out, sec, {
+            placeholder: '',
+            titlePlaceholder: '',
+            ignoreWords: castNames
+        });
+    }
+    return out
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+}
+
+/** True when any text field of a spine anchor discloses any secret in `secrets`. */
+export function entryTellsAnySecret(
+    entry: SpineEntry,
+    secrets: ReadonlyArray<ScrubbableSecret>,
+    castNames: readonly string[]
+): boolean {
+    const combined = `${entry.opens}\n${entry.closes}\n${entry.stakes}`;
+    return secrets.some((sec) => {
+        const truth = typeof sec.truth === 'string' ? sec.truth.trim() : '';
+        return truth.length > 5 && textTellsSecret(combined, truth, castNames);
+    });
+}
 
 export interface BookendSecretMismatch {
     secretIndex: number;
@@ -25,6 +64,8 @@ export interface BookendSecretShift {
 export interface BookendSecretAuditOptions {
     totalSequences?: number;
     isHeldFn?: (sec: Record<string, unknown>) => boolean;
+    /** Optional resolver mapping a shifted sequence number to its parent act number. */
+    resolveActNumber?: (sequenceNumber: number) => number;
 }
 
 function getPlannedRevealSeq(sec: Record<string, unknown>, totalSequences: number): number {
@@ -130,6 +171,41 @@ export function auditBookendEntriesAgainstSecrets(
 }
 
 /**
+ * Audits a Bookends `StoryDestination` (first turn, midpoint, closing scene) against
+ * `secret_vault` for premature disclosures or held series secrets before acts are planned.
+ */
+export function auditDestinationAgainstSecrets(
+    destination: StoryDestination,
+    secretVault: unknown[],
+    castNames: readonly string[],
+    positions: { first: number; midpoint: number; closing: number },
+    options: BookendSecretAuditOptions = {}
+): { premature: BookendSecretMismatch[] } {
+    const entries: SpineEntry[] = [
+        {
+            number: positions.first,
+            opens: destination.opening.event,
+            closes: destination.opening.no_return,
+            stakes: destination.opening.stakes
+        },
+        {
+            number: positions.midpoint,
+            opens: destination.midpoint.event,
+            closes: destination.midpoint.no_return,
+            stakes: destination.midpoint.stakes
+        },
+        {
+            number: positions.closing,
+            opens: destination.closing.event,
+            closes: destination.closing.no_return,
+            stakes: destination.closing.stakes
+        }
+    ];
+    const { premature } = auditBookendEntriesAgainstSecrets(entries, secretVault, castNames, options);
+    return { premature };
+}
+
+/**
  * Reconciles `secret_vault` reveal sequence anchors forward (+1 only) when the Bookends spine
  * cleanly landed a planned sequence-N reveal in sequence N+1 instead.
  */
@@ -154,14 +230,19 @@ export function reconcileSecretVaultWithBookends<T extends Record<string, unknow
             rec.reveal_anchor && typeof rec.reveal_anchor === 'object'
                 ? (rec.reveal_anchor as Record<string, unknown>)
                 : {};
+        const nextAct = options.resolveActNumber?.(shift.actualSeq);
         return {
             ...sec,
             reveal_anchor: {
                 ...existingAnchor,
-                sequence_number: shift.actualSeq
+                sequence_number: shift.actualSeq,
+                ...(nextAct !== undefined ? { act_number: nextAct } : {})
             },
             ...(rec.reveal_target_sequence !== undefined
                 ? { reveal_target_sequence: shift.actualSeq }
+                : {}),
+            ...(nextAct !== undefined && rec.reveal_target_act !== undefined
+                ? { reveal_target_act: nextAct }
                 : {})
         } as T;
     });

@@ -9,11 +9,12 @@ import { IDB_DATABASES } from '@/config';
 import {
     computeStoryProgressMetrics,
     dailyBackupDue,
+    inOrderOfWorth,
     restorePointsToDrop,
     type RestorePointKind,
     type RestorePointMeta
 } from '@/domain/story';
-import { safeJsonStringify } from '@/utils';
+import { hashText, safeJsonStringify } from '@/utils';
 import { ResilientIdbStore, isQuotaExceededIdbError } from './idbBase';
 
 const RESTORE_DB = IDB_DATABASES.restore;
@@ -21,7 +22,7 @@ const META_STORE = RESTORE_DB.stores.meta;
 const DATA_STORE = RESTORE_DB.stores.data;
 const BOTH = [META_STORE, DATA_STORE];
 
-/** A second `before` point with the same label inside this window replaces nothing: it is skipped. */
+/** The same story under the same label is not kept twice inside this window. */
 const SAME_LABEL_WINDOW_MS = 60 * 1000;
 
 interface RestoreDataRecord {
@@ -93,6 +94,24 @@ export class RestorePointStore extends ResilientIdbStore {
         });
     }
 
+    /** Gives a restore point another name. False when it could not be saved. */
+    async rename(id: string, label: string): Promise<boolean> {
+        try {
+            await this.runTransaction<void>(META_STORE, 'readwrite', (tx, _db, resolve) => {
+                const metas = tx.objectStore(META_STORE);
+                const request = metas.get(id);
+                request.onsuccess = () => {
+                    if (request.result) metas.put({ ...(request.result as RestorePointMeta), label });
+                };
+                tx.oncomplete = () => resolve();
+            });
+            return true;
+        } catch (err) {
+            console.warn('[RestorePoints] Could not rename a restore point:', err);
+            return false;
+        }
+    }
+
     async remove(ids: readonly string[]): Promise<void> {
         if (ids.length === 0) return;
         try {
@@ -128,6 +147,7 @@ export class RestorePointStore extends ResilientIdbStore {
             // An untouched template is not worth a restore point.
             if (metrics.score === 0) return null;
 
+            const print = hashText(json);
             const existing = await this.list(storyId);
             const newest = existing[0];
             if (
@@ -135,9 +155,10 @@ export class RestorePointStore extends ResilientIdbStore {
                 newest &&
                 newest.kind === 'before' &&
                 newest.label === label &&
+                newest.print === print &&
                 now - newest.timestamp < SAME_LABEL_WINDOW_MS
             ) {
-                return null;
+                return newest;
             }
 
             const meta: RestorePointMeta = {
@@ -147,14 +168,17 @@ export class RestorePointStore extends ResilientIdbStore {
                 label,
                 timestamp: now,
                 words: metrics.totalWords,
-                scenes: metrics.draftedScenes
+                scenes: metrics.draftedScenes,
+                print
             };
             try {
                 await this._write(meta, data);
             } catch (err) {
                 if (!isQuotaExceededIdbError(err)) throw err;
                 // No room: give up the oldest half of this story's points and try once more.
-                const oldest = existing.slice(Math.ceil(existing.length / 2)).map((p) => p.id);
+                const oldest = inOrderOfWorth(existing)
+                    .slice(Math.ceil(existing.length / 2))
+                    .map((p) => p.id);
                 if (oldest.length === 0) return null;
                 await this.remove(oldest);
                 await this._write(meta, data);

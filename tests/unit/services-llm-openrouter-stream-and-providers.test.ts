@@ -286,7 +286,7 @@ describe('services/llm nano-GPT, KoboldCPP & formatOpenAITools', () => {
         expect(await checkKoboldCPPStatus()).toEqual({
             online: false,
             model: null,
-            error: 'Connection Refused / Server Offline'
+            error: 'KoboldCPP is not running'
         });
 
         expect(

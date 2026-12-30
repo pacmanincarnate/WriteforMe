@@ -9,6 +9,7 @@ import {
 } from '@/domain/audio';
 import { applyParsedEdits } from './surgicalEditApplier';
 import {
+    editSummary,
     locateNeedle,
     parseSurgicalEditXmlBlocks,
     type ParsedSurgicalEdit,
@@ -34,7 +35,7 @@ export function applyVoiceDirectorSurgicalEdits(
         summary: ''
     };
     if (!edits.length || !report.text) {
-        report.summary = 'Voice Director: 0 applied, 0 rejected, 0 failed.';
+        report.summary = editSummary(0, 0, 'performance note');
         return report;
     }
 
@@ -186,6 +187,10 @@ export function applyVoiceDirectorSurgicalEdits(
         }
     }
 
-    report.summary = `Voice Director: ${report.applied.length} applied, ${report.rejected.length} rejected, ${report.failed.length} failed.`;
+    report.summary = editSummary(
+        report.applied.length,
+        report.rejected.length + report.failed.length,
+        'performance note'
+    );
     return report;
 }

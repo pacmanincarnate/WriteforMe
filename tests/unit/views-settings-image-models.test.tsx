@@ -43,7 +43,7 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders live OpenRouter image models with cost labels, cost breakdown, and Fetch Models button', () => {
+    it('renders live OpenRouter image models with cost labels, the price of the chosen one, and Update list', () => {
         const fetchOpenRouterImageModels = vi.fn();
         const setImageModel = vi.fn();
         const sampleStory: SettingsStory = {
@@ -53,11 +53,8 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
         };
 
         const OpenRouterImageHarness: React.FC = () => {
-            const [tab, setTab] = useState<string>('models');
-            const [showRouting, setShowRouting] = useState<boolean>(false);
+            const [tab, setTab] = useState<string>('pictures');
             const [slopConfig, setSlopConfig] = useState(DEFAULT_SLOP_CONFIG);
-            const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-            const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({});
             const [story, setStory] = useState<SettingsStory>(sampleStory);
             const comfyRefreshId = useRef<number>(0);
 
@@ -118,8 +115,6 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
                     basaltModelsList={[]}
                     basaltStatus={{ online: false }}
                     refreshBasaltModels={vi.fn()}
-                    showOtherApiKeys={false}
-                    setShowOtherApiKeys={vi.fn()}
                     savedModels={[]}
                     saveModel={vi.fn()}
                     deleteModel={vi.fn()}
@@ -129,8 +124,6 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
                     searchResults={[]}
                     isModelDropdownOpen={false}
                     setIsModelDropdownOpen={vi.fn()}
-                    showAdvancedModelRouting={showRouting}
-                    setShowAdvancedModelRouting={setShowRouting}
                     getEffectiveModelConfig={() => ({ provider: 'openrouter', model: 'openai/gpt-4o' })}
                     reviewProvider=""
                     setReviewProvider={vi.fn()}
@@ -229,12 +222,15 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
                     setThinkingBudgetStoryArc={vi.fn()}
                     thinkingBudgetAct={4096}
                     setThinkingBudgetAct={vi.fn()}
+                    enableThinkingAct
                     setEnableThinkingAct={vi.fn()}
                     thinkingBudgetScene={4096}
                     setThinkingBudgetScene={vi.fn()}
+                    enableThinkingScene
                     setEnableThinkingScene={vi.fn()}
                     thinkingBudgetWriting={4096}
                     setThinkingBudgetWriting={vi.fn()}
+                    enableThinkingWriting
                     setEnableThinkingWriting={vi.fn()}
                     enableNarrativeLenses={true}
                     setEnableNarrativeLenses={vi.fn()}
@@ -255,18 +251,7 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
                     slopConfig={slopConfig}
                     setSlopConfig={setSlopConfig}
                     bannedPhrases={[]}
-                    slopSearchQuery=""
-                    setSlopSearchQuery={vi.fn()}
-                    expandedSlopGroups={expandedGroups}
-                    setExpandedSlopGroups={setExpandedGroups}
-                    expandedSlopCategories={expandedCats}
-                    setExpandedSlopCategories={setExpandedCats}
-                    newBannedPhraseInput=""
-                    setNewBannedPhraseInput={vi.fn()}
-                    newCategoryItemInputs={{}}
-                    setNewCategoryItemInputs={vi.fn()}
                     handleSetSlopCategorySeverity={vi.fn()}
-                    handleAddBannedPhrase={vi.fn()}
                     handleAddSlopCategoryItem={vi.fn()}
                     handleRemoveSlopCategoryItem={vi.fn()}
                     handleImportSlopJson={vi.fn()}
@@ -277,30 +262,23 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
                     setStory={setStory}
                     audioDramaSettings={{ ...DEFAULT_AUDIO_DRAMA_SETTINGS, backend: 'hybrid', pipelineTier: 4 } as AudioDramaSettings}
                     updateAudioDramaSetting={vi.fn()}
-                    ttsActiveDevice="wasm"
-                    isAuditioningVoice={false}
-                    isAnyAudioPlaying={false}
+                    auditioningTarget={null}
                     stopAllAudioPlayback={vi.fn()}
                     testAuditionCharacterVoice={vi.fn()}
                     handleResetAllVoiceAndAudioCaches={vi.fn()}
                     handleEditNarratorSeed={vi.fn()}
-                    handleRerollNarratorSeed={vi.fn()}
                     handleEditNarratorVoiceProfile={vi.fn()}
                     handleEditNarratorReferenceText={vi.fn()}
                     handleResetNarratorReferenceText={vi.fn()}
                     handleEditCharacterSeed={vi.fn()}
-                    handleRerollCharacterSeed={vi.fn()}
+                    handleSetVoiceSeed={vi.fn()}
                     handleEditCharacterVoiceProfile={vi.fn()}
                     handleEditCharacterReferenceText={vi.fn()}
                     handleResetCharacterReferenceText={vi.fn()}
-                    theme="light"
-                    setTheme={vi.fn()}
                     customImageStyles={[]}
                     setCustomImageStyles={vi.fn()}
-                    newStyleName=""
-                    setNewStyleName={vi.fn()}
-                    newStyleDesc=""
-                    setNewStyleDesc={vi.fn()}
+                    imageStyleDraft={null}
+                    setImageStyleDraft={vi.fn()}
                     availableSceneAudioMap={{}}
                     loading={false}
                     handleExport={vi.fn()}
@@ -314,13 +292,12 @@ describe('Phase 5G: SettingsView OpenRouter image models', () => {
         renderIntoRoot(<OpenRouterImageHarness />);
 
         const optionTexts = Array.from(container.querySelectorAll('option')).map((o) => o.textContent);
-        expect(optionTexts).toContain('Recraft: Recraft V4.1 Flash V2 (free) — Free');
-        expect(optionTexts).toContain('Black Forest Labs: FLUX.2 Pro — $7.32/1M img tok');
+        expect(optionTexts).toContain('Recraft: Recraft V4.1 Flash V2 (free), Free');
+        expect(optionTexts).toContain('Black Forest Labs: FLUX.2 Pro, $7.32/1M img tok');
         expect(container.textContent).toContain('Image output: $7.32/1M tokens');
-        expect(container.textContent).toContain('text+image → image');
 
         act(() => {
-            findButton('Fetch Models').click();
+            findButton('Update list').click();
         });
         expect(fetchOpenRouterImageModels).toHaveBeenCalledWith(true);
     });

@@ -43,7 +43,7 @@ export function downloadVerboseLogFile(
 export async function copyVerboseLogToClipboard(
     text: string,
     showToast?: ((msg: string, variant?: 'success' | 'error' | 'info' | 'warning') => void) | null,
-    successMsg = 'Copied verbose log to clipboard!'
+    successMsg = 'Copied'
 ): Promise<boolean> {
     try {
         if (navigator?.clipboard?.writeText) {
@@ -63,8 +63,7 @@ export async function copyVerboseLogToClipboard(
     } catch (err) {
         console.error('Failed to copy to clipboard:', err);
         if (showToast) {
-            const msg = err instanceof Error ? err.message : String(err);
-            showToast(`Failed to copy to clipboard: ${msg}`, 'error');
+            showToast('The text could not be copied', 'error');
         }
         return false;
     }

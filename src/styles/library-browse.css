@@ -70,6 +70,7 @@
             display: flex;
             align-items: center;
             gap: 6px;
+            min-height: 2.75rem;
             padding: 8px 4px;
             color: var(--text-muted);
             font-size: 0.8125rem;
@@ -145,15 +146,7 @@
             font-weight: 700;
             color: var(--text-primary);
             letter-spacing: -0.02em;
-            margin-bottom: 10px;
-        }
-
-        .lib-empty-desc {
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-            max-width: 340px;
-            margin: 0 auto 36px;
-            line-height: 1.6;
+            margin-bottom: 24px;
         }
 
         .lib-empty-actions {

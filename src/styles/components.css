@@ -116,14 +116,14 @@
         }
         .update-changelog-prose code {
             font-family: var(--font-mono, monospace);
-            font-size: 0.7rem;
+            font-size: 0.75rem;
             padding: 0.08rem 0.3rem;
             border-radius: 0.25rem;
             background: var(--bg-surface);
-            border: 1px solid var(--edge);
+            border: 1px solid var(--border-subtle);
         }
         .update-changelog-prose hr {
             border: 0;
-            border-top: 1px solid var(--edge);
+            border-top: 1px solid var(--border-subtle);
             margin: 0.65rem 0;
         }

@@ -8,6 +8,7 @@ import {
     type PipelineStory
 } from '@/pipeline';
 import { storyStore } from '@/services/storage';
+import { useSettingsStore } from '@/stores';
 import { makeDirectiveTestContext } from './helpers/pipelineDirectiveFixtures';
 
 describe('pipeline editorial harness & autopilot orchestrators (Phase 6D)', () => {
@@ -16,7 +17,7 @@ describe('pipeline editorial harness & autopilot orchestrators (Phase 6D)', () =
         vi.spyOn(storyStore, 'saveStory').mockResolvedValue(undefined);
     });
 
-    it('revertHarnessTransaction and revertAllHarnessTransactions restore prose snapshots', async () => {
+    it('revertHarnessTransaction and revertAllHarnessTransactions take the edit out and leave the rest of the scene', async () => {
         const storyWithHarness: PipelineStory = {
             id: 's-revert',
             sequences: [{ id: 1, number: 1, parent_act: 1, title: 'Seq 1' }],
@@ -27,9 +28,6 @@ describe('pipeline editorial harness & autopilot orchestrators (Phase 6D)', () =
                 '0-0': { final: 'Patched sentence A. Patched sentence B.' }
             },
             editorial_harness: {
-                preRunProseSnapshot: {
-                    '0-0': { final: 'Original sentence A. Original sentence B.' }
-                },
                 editPlan: {
                     waves: [
                         {
@@ -75,11 +73,10 @@ describe('pipeline editorial harness & autopilot orchestrators (Phase 6D)', () =
         )['0-0']?.final;
         expect(afterSingle).toBe('Original sentence A. Patched sentence B.');
 
-        await revertAllHarnessTransactions(harness.ctx);
-        const afterAll = (
-            harness.getStorySnapshot().prose as Record<string, { final?: string }>
-        )['0-0']?.final;
-        expect(afterAll).toBe('Original sentence A. Original sentence B.');
+        const all = makeDirectiveTestContext(storyWithHarness, vi.fn(async () => ''));
+        await revertAllHarnessTransactions(all.ctx);
+        const afterAll = (all.getStorySnapshot().prose as Record<string, { final?: string }>)['0-0']?.final;
+        expect(afterAll).toBe('Original sentence A. Patched sentence B.');
     });
 
     it('handleAutopilot confirms startup and runContinuousAutopilotStep routes story arc & completion', async () => {
@@ -104,6 +101,7 @@ describe('pipeline editorial harness & autopilot orchestrators (Phase 6D)', () =
             return '{}';
         });
 
+        useSettingsStore.setState({ apiProvider: 'gemini', apiKey: 'test-key' });
         const harness = makeDirectiveTestContext(storyMissingArc, callAI);
         await handleAutopilot(harness.ctx);
         expect(harness.getConfirmCalled()).toBe(true);

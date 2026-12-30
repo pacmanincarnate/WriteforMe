@@ -296,7 +296,7 @@ describe('Phase 5B: role config, catalogs, and dispatchAI', () => {
             )
         ).rejects.toThrow(/401|Authorization Failed/i);
         expect(logs[0]?.status).toBe('error');
-        expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/401|Authorization Failed/i), 'error');
+        expect(showToast).toHaveBeenLastCalledWith('OpenRouter refused the key', 'warning', { goTo: 'settings' });
 
         // 3. AbortError timeout retries once with escalated timeout and fails on second timeout
         let abortCount = 0;
@@ -320,7 +320,7 @@ describe('Phase 5B: role config, catalogs, and dispatchAI', () => {
                 },
                 { setPromptLog, showToast, sleepFn: async () => {} }
             )
-        ).rejects.toThrow(/API Request timed out after 70s/i);
+        ).rejects.toThrow(/did not answer within 1 min 10 s in 2 tries/);
         expect(abortCount).toBe(2);
         expect(logs[0]?.parameters?.timeoutSeconds).toBe(70);
         expect(logs[0]?.parameters?.timeoutMs).toBe(70000);

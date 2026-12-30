@@ -58,6 +58,8 @@ export interface ExportedSceneAudioResult {
     textHash: string;
     voiceSigHash: string;
     totalChunks: number;
+    /** The voices that stepped in when the chosen ones could not be used. */
+    readBy?: string;
 }
 
 export interface DeferredSceneExportResult {

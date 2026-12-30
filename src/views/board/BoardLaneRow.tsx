@@ -41,7 +41,7 @@ export interface BoardLaneRowProps {
     lane: BoardLane;
     columns: number;
     cards: BoardCard[];
-    /** The board's plans for sequences that have no scene yet; the row shows its lane's. */
+    /** The board's plans for sequences that still need scenes; the row shows its lane's. */
     placeholders: Placeholder[];
     /** The small line under a card's title: who tells it, or which thread it carries. */
     meta: (card: BoardCard) => string;
@@ -109,6 +109,13 @@ export function BoardLaneRow({
                             target ? 'ring-2 ring-inset ring-gold/50' : ''
                         }`}
                     >
+                        {plan && (
+                            <BoardPlaceholder
+                                text={plan.text}
+                                open={plansOpen}
+                                onToggle={() => setPlansOpen((was) => !was)}
+                            />
+                        )}
                         {inCell.map((card) => {
                             const line = meta(card);
                             return (
@@ -152,13 +159,6 @@ export function BoardLaneRow({
                                 </button>
                             );
                         })}
-                        {plan && (
-                            <BoardPlaceholder
-                                text={plan.text}
-                                open={plansOpen}
-                                onToggle={() => setPlansOpen((was) => !was)}
-                            />
-                        )}
                         {target ? (
                             // Where the card will land: last in its new sequence.
                             <div className="h-12 rounded-xl border-2 border-dashed border-gold/50" />
@@ -168,9 +168,9 @@ export function BoardLaneRow({
                                 data-testid="board-add"
                                 aria-label={`Add a scene to Seq ${seqIdx + 1}${lane.name ? `, ${lane.name}` : ''}`}
                                 onClick={() => onAdd({ seqIdx, laneId: lane.id })}
-                                // A finger cannot hover: there the button shows in empty cells only.
+                                // A finger cannot hover: there it shows in cells that still need a scene.
                                 className={`${drag.dragging ? 'invisible' : ''} mt-auto w-full min-h-7 rounded-xl flex items-center justify-center text-ink-500 cursor-pointer outline-none transition-opacity opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 hover:bg-mist-100 hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-gold/50 ${
-                                    inCell.length
+                                    inCell.length && !plan
                                         ? '[@media(hover:none)]:hidden'
                                         : '[@media(hover:none)]:opacity-100 [@media(hover:none)]:min-h-11'
                                 }`}

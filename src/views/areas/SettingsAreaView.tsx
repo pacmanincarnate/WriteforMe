@@ -26,11 +26,11 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
         customImageStyles, customModes, editingModeId, geminiImageModelsList, handleCancelEditCustomMode,
         handleDeleteCustomMode, handleSaveCustomMode, handleStartEditCustomMode, imageApiKey, imageModel,
         imageProvider, isFetchingImageModels, newModeContext, newModeIcon, newModeId, newModePrompt,
-        newStyleDesc, newStyleName, openRouterImageModelsList, setComfyCfg, setComfyClip, setComfyLora,
+        imageStyleDraft, openRouterImageModelsList, setComfyCfg, setComfyClip, setComfyLora,
         setComfyLoraStrength, setComfySampler, setComfyScheduler, setComfySteps, setComfyTimeoutSec,
         setComfyUnet, setComfyUrl, setComfyVae, setCustomImageStyles, setImageApiKey, setImageModel,
         setImageProvider, setIsIconPickerOpen, setNewModeContext, setNewModeId, setNewModePrompt,
-        setNewStyleDesc, setNewStyleName, setStory, story
+        setImageStyleDraft, setStory, story
     } = props.storyDomain;
     const {
         anthropicKey, anthropicModel, apiKey, apiTimeout, basaltModel, basaltModelsList, basaltStatus,
@@ -49,7 +49,7 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
         setBasaltUrl, setClaudeModel,
         setClaudeUrl, setCodexModel, setCodexUrl, setDevModel, setDevProvider, setEmbeddingProvider,
         setEnableAudioDramaDirectionPass, setEnableEditorialHarnessAutopilot, setEnableReview,
-        setEnableStylePolish, setEnableThinkingAct, setEnableThinkingScene, setEnableThinkingWriting,
+        setEnableStylePolish, enableThinkingAct, enableThinkingScene, enableThinkingWriting, setEnableThinkingAct, setEnableThinkingScene, setEnableThinkingWriting,
         setGeminiModel, setIsModelDropdownOpen, setIsProseModelDropdownOpen, setIsReviewModelDropdownOpen,
         setKoboldModel, setKoboldUrl, setModelSearchQuery, setNanoGptKey, setNanoGptModel, setOpenRouterKey,
         setOpenRouterMaxTokens, setOpenRouterModel, setProseModel, setProseModelSearchQuery,
@@ -58,22 +58,21 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
         thinkingBudgetScene, thinkingBudgetStoryArc, thinkingBudgetWriting
     } = props.pipelineDomain;
     const {
-        bannedPhrases, enableNarrativeLenses, expandedSlopCategories, expandedSlopGroups,
-        handleAddBannedPhrase, handleAddSlopCategoryItem, handleExportSlopJson, handleImportSlopJson,
+        bannedPhrases, enableNarrativeLenses,
+        handleAddSlopCategoryItem, handleExportSlopJson, handleImportSlopJson,
         handleRemoveSlopCategoryItem, handleResetSlopConfig, handleSetSlopCategorySeverity,
-        newBannedPhraseInput, newCategoryItemInputs, requestConfirm, setEnableNarrativeLenses,
-        setExpandedSlopCategories, setExpandedSlopGroups, setNewBannedPhraseInput, setNewCategoryItemInputs,
-        setSettingsTab, setShowAdvancedModelRouting, setShowOtherApiKeys, setSlopConfig, setSlopSearchQuery,
-        setTheme, settingsTab, showAdvancedModelRouting, showOtherApiKeys, showToast, slopConfig,
-        slopSearchQuery, theme, view
+        requestConfirm, setEnableNarrativeLenses,
+        setSettingsTab, setSlopConfig,
+        settingsTab, showToast, slopConfig,
+        view
     } = props.shellDomain;
     const {
-        audioDramaSettings, availableSceneAudioMap, handleEditCharacterReferenceText, handleEditCharacterSeed,
+        audioDramaSettings, auditioningTarget, availableSceneAudioMap, handleEditCharacterReferenceText, handleEditCharacterSeed,
         handleEditCharacterVoiceProfile, handleEditNarratorReferenceText, handleEditNarratorSeed,
-        handleEditNarratorVoiceProfile, handleRerollCharacterSeed, handleRerollNarratorSeed,
+        handleEditNarratorVoiceProfile, handleSetVoiceSeed,
         handleResetAllVoiceAndAudioCaches, handleResetCharacterReferenceText,
-        handleResetNarratorReferenceText, isAnyAudioPlaying, isAuditioningVoice, stopAllAudioPlayback,
-        testAuditionCharacterVoice, ttsActiveDevice, updateAudioDramaSetting
+        handleResetNarratorReferenceText, stopAllAudioPlayback, testAuditionCharacterVoice,
+        updateAudioDramaSetting
     } = props.audioDomain;
     const { handleDeleteStory, handleExport, handleResetStoryStage } = props.orchestrationDomain;
     const { loading } = props.generation;
@@ -136,8 +135,6 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
             basaltModelsList={basaltModelsList}
             basaltStatus={basaltStatus}
             refreshBasaltModels={refreshBasaltModels}
-            showOtherApiKeys={showOtherApiKeys}
-            setShowOtherApiKeys={setShowOtherApiKeys}
             savedModels={savedModels}
             saveModel={saveModel}
             deleteModel={deleteModel}
@@ -147,8 +144,6 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
             searchResults={handOff(searchResults)}
             isModelDropdownOpen={isModelDropdownOpen}
             setIsModelDropdownOpen={setIsModelDropdownOpen}
-            showAdvancedModelRouting={showAdvancedModelRouting}
-            setShowAdvancedModelRouting={setShowAdvancedModelRouting}
             getEffectiveModelConfig={getEffectiveModelConfig}
             reviewProvider={reviewProvider}
             setReviewProvider={setReviewProvider}
@@ -228,12 +223,15 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
             setThinkingBudgetStoryArc={setThinkingBudgetStoryArc}
             thinkingBudgetAct={thinkingBudgetAct}
             setThinkingBudgetAct={setThinkingBudgetAct}
+            enableThinkingAct={enableThinkingAct}
             setEnableThinkingAct={setEnableThinkingAct}
             thinkingBudgetScene={thinkingBudgetScene}
             setThinkingBudgetScene={setThinkingBudgetScene}
+            enableThinkingScene={enableThinkingScene}
             setEnableThinkingScene={setEnableThinkingScene}
             thinkingBudgetWriting={thinkingBudgetWriting}
             setThinkingBudgetWriting={setThinkingBudgetWriting}
+            enableThinkingWriting={enableThinkingWriting}
             setEnableThinkingWriting={setEnableThinkingWriting}
             enableNarrativeLenses={enableNarrativeLenses}
             setEnableNarrativeLenses={setEnableNarrativeLenses}
@@ -254,18 +252,7 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
             slopConfig={slopConfig}
             setSlopConfig={setSlopConfig}
             bannedPhrases={bannedPhrases}
-            slopSearchQuery={slopSearchQuery}
-            setSlopSearchQuery={setSlopSearchQuery}
-            expandedSlopGroups={expandedSlopGroups}
-            setExpandedSlopGroups={setExpandedSlopGroups}
-            expandedSlopCategories={expandedSlopCategories}
-            setExpandedSlopCategories={setExpandedSlopCategories}
-            newBannedPhraseInput={newBannedPhraseInput}
-            setNewBannedPhraseInput={setNewBannedPhraseInput}
-            newCategoryItemInputs={newCategoryItemInputs}
-            setNewCategoryItemInputs={setNewCategoryItemInputs}
             handleSetSlopCategorySeverity={handleSetSlopCategorySeverity}
-            handleAddBannedPhrase={handleAddBannedPhrase}
             handleAddSlopCategoryItem={handleAddSlopCategoryItem}
             handleRemoveSlopCategoryItem={handleRemoveSlopCategoryItem}
             handleImportSlopJson={handleImportSlopJson}
@@ -276,30 +263,23 @@ export function SettingsAreaView(props: SettingsAreaViewProps) {
             setStory={setStory}
             audioDramaSettings={audioDramaSettings}
             updateAudioDramaSetting={updateAudioDramaSetting}
-            ttsActiveDevice={handOff(ttsActiveDevice)}
-            isAuditioningVoice={isAuditioningVoice}
-            isAnyAudioPlaying={isAnyAudioPlaying}
+            auditioningTarget={auditioningTarget}
             stopAllAudioPlayback={stopAllAudioPlayback}
             testAuditionCharacterVoice={testAuditionCharacterVoice}
             handleResetAllVoiceAndAudioCaches={handleResetAllVoiceAndAudioCaches}
             handleEditNarratorSeed={handleEditNarratorSeed}
-            handleRerollNarratorSeed={handleRerollNarratorSeed}
             handleEditNarratorVoiceProfile={handleEditNarratorVoiceProfile}
             handleEditNarratorReferenceText={handleEditNarratorReferenceText}
             handleResetNarratorReferenceText={handleResetNarratorReferenceText}
             handleEditCharacterSeed={handleEditCharacterSeed}
-            handleRerollCharacterSeed={handleRerollCharacterSeed}
+            handleSetVoiceSeed={handleSetVoiceSeed}
             handleEditCharacterVoiceProfile={handleEditCharacterVoiceProfile}
             handleEditCharacterReferenceText={handleEditCharacterReferenceText}
             handleResetCharacterReferenceText={handleResetCharacterReferenceText}
-            theme={theme}
-            setTheme={setTheme}
             customImageStyles={customImageStyles}
             setCustomImageStyles={setCustomImageStyles}
-            newStyleName={newStyleName}
-            setNewStyleName={setNewStyleName}
-            newStyleDesc={newStyleDesc}
-            setNewStyleDesc={setNewStyleDesc}
+            imageStyleDraft={imageStyleDraft}
+            setImageStyleDraft={setImageStyleDraft}
             availableSceneAudioMap={availableSceneAudioMap}
             loading={loading}
             handleExport={handleExport}

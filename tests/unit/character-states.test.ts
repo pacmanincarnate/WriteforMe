@@ -5,7 +5,7 @@ import {
     resolveStateName,
     uniqueStateNames
 } from '@/domain/continuity/characterStates';
-import { applyWorldUpdates } from '@/domain/continuity/worldUpdates';
+import { syncWorldUpdateCharacterStates } from '@/domain/continuity/worldUpdates';
 
 const LO = 'Lauren "Lo" Kaminski';
 const cast = [
@@ -80,20 +80,19 @@ describe('repairCharacterStates', () => {
     });
 });
 
-describe('applyWorldUpdates', () => {
+describe('syncWorldUpdateCharacterStates', () => {
     it('files a state update under the cast member it names', () => {
-        const next = applyWorldUpdates(
+        const nextStates = syncWorldUpdateCharacterStates(
             { cast, character_states: {} },
             {
                 character_state_updates: [
                     { name: `${LO} (by text)`, location: 'Her car' },
                     { name: 'C9', location: 'Nowhere' }
                 ]
-            } as Parameters<typeof applyWorldUpdates>[1],
-            [],
-            2,
+            },
+            cast,
             '2.1'
         );
-        expect(Object.keys(next.character_states || {})).toEqual([LO]);
+        expect(Object.keys(nextStates)).toEqual([LO]);
     });
 });

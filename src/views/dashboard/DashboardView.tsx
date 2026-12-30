@@ -1,25 +1,23 @@
 /**
  * @module views/dashboard/DashboardView
  * Story Overview Dashboard (`view === 'dashboard'`): folio sidebar plus the right
- * editorial canvas — initialization banner, Story So Far, Macro Story Arc,
- * series/serial/GESM cards, Genre/Tone/Prose style controls, narrative threads,
- * character arcs, and the Continuity Ledger. Card sections live in sibling
- * Dashboard* products; this orchestrator owns shared derived values.
+ * editorial canvas: initialization banner, story so far, the plan (`PlanSections`),
+ * series and serial, secrets and beliefs, pinned facts and pronunciation. The sections
+ * live in sibling files; this orchestrator owns shared derived values.
  */
 
 import { DashboardInitializationBanner } from './DashboardInitializationBanner';
 import { DashboardStorySoFar } from './DashboardStorySoFar';
-import { DashboardMacroArc } from './DashboardMacroArc';
-import { DashboardGenreTone } from './DashboardGenreTone';
-import { DashboardProseEngineering } from './DashboardProseEngineering';
-import { DashboardNarrativeThreads } from './DashboardNarrativeThreads';
-import { DashboardContinuityLedger } from './DashboardContinuityLedger';
 import { EditorialSubNav, type EditorialSubNavProps } from '@/components';
-import { calculateStoryStats } from '@/domain/story';
-import { DashboardEpistemicPanel } from './DashboardEpistemicPanel';
+import { calculateStoryStats, computeNovelProgressEstimate } from '@/domain/story';
 import { DashboardFolioSidebar } from './DashboardFolioSidebar';
 import { DashboardSerialPanel } from './DashboardSerialPanel';
 import { DashboardSeriesPanel } from './DashboardSeriesPanel';
+import { PinnedFacts } from './PinnedFacts';
+import { StoryArcSection, StyleSections, ThreadSections } from './PlanSections';
+import { PronunciationSection } from './PronunciationList';
+import { SecretsAndBeliefs } from './SecretsAndBeliefs';
+import type { Story } from '@/types';
 import type { DashboardViewProps } from './dashboardTypes';
 
 export function DashboardView({
@@ -42,12 +40,9 @@ export function DashboardView({
     readingProgress,
     enterReaderMode,
     loading,
-    loadingStep,
     initializingStoryId,
     continuousAutopilot,
-    isRunningEditorialHarness,
     setEditorialScopeSceneId,
-    runAutonomousEditorialHarness,
     handleExportEpub,
     handleDownloadStoryAudio,
     handleExportAudioDramaTxt,
@@ -61,21 +56,10 @@ export function DashboardView({
     handleToggleAudioAutopilot,
     handleResetStoryStage,
     initStory,
+    finishCreation,
     generateStoryArc,
     rebuildStorySoFar,
     startNextBook,
-    epistemicViewTab,
-    setEpistemicViewTab,
-    epistemicScrubberCoord,
-    setEpistemicScrubberCoord,
-    epistemicFilterChar,
-    setEpistemicFilterChar,
-    epistemicSearchQuery,
-    setEpistemicSearchQuery,
-    setEditingPropModal,
-    setEditingBeliefModal,
-    handleDeleteProposition,
-    handleInvalidateBelief,
     retroactivelyInjectClue,
     openEditModal,
     openFormModal,
@@ -88,11 +72,7 @@ export function DashboardView({
     const totalWords = stats.words;
     const readingTimeMin = stats.readingTimeMin;
     const allScenesCount = stats.totalScenes;
-    const draftedScenesCount = stats.completedScenes + stats.draftedScenes;
-    const progressPercent =
-        allScenesCount > 0
-            ? Math.min(100, Math.round((draftedScenesCount / allScenesCount) * 100))
-            : 0;
+    const progress = computeNovelProgressEstimate(story as unknown as Partial<Story>);
 
     const readingHours = Math.floor(readingTimeMin / 60);
     const readingMins = readingTimeMin % 60;
@@ -115,7 +95,6 @@ export function DashboardView({
                     story={story}
                     setStory={setStory}
                     theme={theme}
-                    isInspectorMode={isInspectorMode}
                     loadedImages={loadedImages}
                     loadingCover={loadingCover}
                     coverUploadInputRef={coverUploadInputRef}
@@ -127,10 +106,8 @@ export function DashboardView({
                     readingProgress={readingProgress}
                     enterReaderMode={enterReaderMode}
                     loading={loading}
-                    isRunningEditorialHarness={isRunningEditorialHarness}
                     setView={setView}
                     setEditorialScopeSceneId={setEditorialScopeSceneId}
-                    runAutonomousEditorialHarness={runAutonomousEditorialHarness}
                     handleExportEpub={handleExportEpub}
                     handleDownloadStoryAudio={handleDownloadStoryAudio}
                     handleExportAudioDramaTxt={handleExportAudioDramaTxt}
@@ -144,8 +121,7 @@ export function DashboardView({
                     handleToggleAudioAutopilot={handleToggleAudioAutopilot}
                     handleResetStoryStage={handleResetStoryStage}
                     showToast={showToast}
-                    progressPercent={progressPercent}
-                    draftedScenesCount={draftedScenesCount}
+                    progress={progress}
                     allScenesCount={allScenesCount}
                     totalWords={totalWords}
                     readingTimeDisplay={readingTimeDisplay}
@@ -154,13 +130,12 @@ export function DashboardView({
                 {/* RIGHT COLUMN: Rich Editorial Canvas (Full-Width Stacked Structure) */}
                 <div className="contents xl:block flex-1 xl:space-y-6 min-w-0 w-full">
                     <DashboardInitializationBanner
-                        setView={setView}
                         story={story}
                         loading={loading}
-                        loadingStep={loadingStep}
-                        initializingStoryId={initializingStoryId}
                         continuousAutopilot={continuousAutopilot}
+                        initializingStoryId={initializingStoryId}
                         initStory={initStory}
+                        finishCreation={finishCreation}
                     />
 
                     <DashboardStorySoFar
@@ -174,12 +149,12 @@ export function DashboardView({
                         stats={stats}
                     />
 
-                    <DashboardMacroArc
+                    <StoryArcSection
                         story={story}
                         setStory={setStory}
                         loading={loading}
-                        initializingStoryId={initializingStoryId}
                         generateStoryArc={generateStoryArc}
+                        requestConfirm={requestConfirm}
                         openEditModal={openEditModal}
                     />
 
@@ -197,57 +172,41 @@ export function DashboardView({
                     {/* Serial card: only for a serial */}
                     <DashboardSerialPanel story={story} />
 
-                    {/* Secret Vault & Epistemic State Machine (GESM) Card */}
-                    <DashboardEpistemicPanel
+                    <SecretsAndBeliefs
                         story={story}
                         setStory={setStory}
                         isInspectorMode={isInspectorMode}
-                        epistemicViewTab={epistemicViewTab}
-                        setEpistemicViewTab={setEpistemicViewTab}
-                        epistemicScrubberCoord={epistemicScrubberCoord}
-                        setEpistemicScrubberCoord={setEpistemicScrubberCoord}
-                        epistemicFilterChar={epistemicFilterChar}
-                        setEpistemicFilterChar={setEpistemicFilterChar}
-                        epistemicSearchQuery={epistemicSearchQuery}
-                        setEpistemicSearchQuery={setEpistemicSearchQuery}
-                        setEditingPropModal={setEditingPropModal}
-                        setEditingBeliefModal={setEditingBeliefModal}
-                        handleDeleteProposition={handleDeleteProposition}
-                        handleInvalidateBelief={handleInvalidateBelief}
+                        openFormModal={openFormModal}
+                        requestConfirm={requestConfirm}
                         retroactivelyInjectClue={retroactivelyInjectClue}
-                        openEditModal={openEditModal}
+                        loading={loading}
                     />
 
-                    <DashboardGenreTone
+                    <StyleSections
                         story={story}
                         setStory={setStory}
                         isInspectorMode={isInspectorMode}
                         openEditModal={openEditModal}
                     />
 
-                    <DashboardProseEngineering
+                    <ThreadSections
                         story={story}
                         setStory={setStory}
                         isInspectorMode={isInspectorMode}
                         openEditModal={openEditModal}
-                        totalWords={totalWords}
                     />
 
-                    <DashboardNarrativeThreads
-                        story={story}
-                        setStory={setStory}
-                        isInspectorMode={isInspectorMode}
-                        initializingStoryId={initializingStoryId}
-                        openEditModal={openEditModal}
-                    />
-
-                    <DashboardContinuityLedger
+                    <PinnedFacts
                         story={story}
                         setStory={setStory}
                         openEditModal={openEditModal}
                         openFormModal={openFormModal}
                         requestConfirm={requestConfirm}
-                        showToast={showToast}
+                    />
+
+                    <PronunciationSection
+                        list={story.pronunciations}
+                        onChange={(pronunciations) => setStory((prev) => ({ ...prev, pronunciations }))}
                     />
                 </div>
             </div>

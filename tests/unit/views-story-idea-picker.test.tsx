@@ -67,17 +67,24 @@ describe('StoryIdeaPicker', () => {
         expect(afterShuffle).toHaveLength(6);
         expect(afterShuffle).not.toEqual(beforeShuffle);
 
+        expect(cards()[0].textContent).not.toMatch(/sensory & lush/i);
         click(cards()[0]);
         expect(onPick).toHaveBeenCalledTimes(1);
         const pick = (onPick as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
             title: string;
             concept: string;
             authorNote: string;
+            styleSeed?: { pov?: string; tense?: string; authorial_triangulation?: string; mood?: string };
         };
         expect(pick.title.length).toBeGreaterThan(2);
         expect(pick.concept.length).toBeGreaterThan(20);
-        expect(pick.authorNote).toContain('Authorial Voice:');
-        expect(pick.authorNote).toContain('Narrative Lens:');
+        expect(pick.concept).not.toMatch(/sensory & lush/i);
+        expect(pick.authorNote).toMatch(/Authorial Voice: Voice inspired by .+, edged with .+\./);
+        expect(pick.authorNote).not.toContain('Tone & Mood:');
+        expect(pick.authorNote).not.toContain('Narrative Lens:');
+        expect(pick.styleSeed?.pov).toMatch(/^(First Person|Third Person, (Close|Omniscient))$/);
+        expect(pick.styleSeed?.tense).toMatch(/^(Past|Present) Tense$/);
+        expect(pick.styleSeed?.authorial_triangulation?.length).toBeGreaterThan(3);
         expect(dialog()).toBeNull();
     });
 
@@ -88,7 +95,11 @@ describe('StoryIdeaPicker', () => {
         click(cards()[0]);
         const pick = (onPick as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
             authorNote: string;
+            styleSeed?: { pov?: string; tense?: string; authorial_triangulation?: string };
         };
         expect(pick.authorNote).not.toContain('Narrative Lens:');
+        expect(pick.styleSeed?.pov).toBeUndefined();
+        expect(pick.styleSeed?.tense).toBeUndefined();
+        expect(pick.styleSeed?.authorial_triangulation?.length).toBeGreaterThan(3);
     });
 });

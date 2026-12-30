@@ -1,12 +1,13 @@
 /**
  * @module views/cast/CastBoardPanel
- * The cast board on the Cast page: a theme question, the four sides of a genre template with what
- * each stands for and who is on it, and the list of cast checks. Before there is a board, the
+ * The cast board on the Cast page: the list of cast checks, a theme question, and the four sides of
+ * a genre template with what each stands for and who is on it. Before there is a board, the
  * template guessed from the story's genre is shown as it would look, with one button to start it. The checks need no model and
  * change nothing; each says what is wrong and how to fix it.
  */
 
 import React, { useMemo, useState } from 'react';
+import { ChevronDown } from '@/components';
 import {
     CAST_BOARD_LIMITS,
     CAST_GENRE_TEMPLATES,
@@ -31,13 +32,15 @@ export interface CastBoardStory {
 export interface CastBoardPanelProps<TStory extends CastBoardStory> {
     story: TStory;
     setStory: (updater: (prev: TStory) => TStory) => unknown;
+    /** The fold itself, for the page to open and scroll to. */
+    panelRef?: React.Ref<HTMLDetailsElement>;
 }
 
 const OWN_SIDES = 'own';
 const field =
     'w-full px-2.5 py-1.5 rounded-lg border border-edge-strong bg-surface text-xs text-ink-900 outline-none focus:ring-1 focus:ring-gold-edge';
 
-export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory }: CastBoardPanelProps<TStory>) {
+export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory, panelRef }: CastBoardPanelProps<TStory>) {
     const board = useMemo(() => normalizeCastBoard(story.cast_board), [story.cast_board]);
     const checks = useMemo(() => castChecks(story), [story]);
     const cast = (story.cast || []).filter(Boolean);
@@ -47,7 +50,6 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
     const [picked, setPicked] = useState<string | null>(null);
     const previewId = picked ?? guess?.id ?? CAST_GENRE_TEMPLATES[0].id;
     const preview = board ? null : castGenreTemplate(previewId);
-    const warnings = checks.filter((check) => check.severity === 'warn').length;
 
     const save = (next: CastBoard | null): void => {
         setStory((prev) => {
@@ -88,23 +90,41 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
 
     return (
         <details
-            className="bg-surface rounded-2xl border border-edge shadow-sm"
+            ref={panelRef}
+            className="group scroll-mt-20 bg-surface rounded-2xl border border-edge shadow-sm"
             data-testid="cast-board"
             open={Boolean(board)}
         >
-            <summary className="p-5 cursor-pointer select-none flex items-center justify-between gap-3">
-                <span className="text-sm font-bold text-ink-900 font-serif">Cast Board &amp; Checks</span>
-                <span
-                    className={`shrink-0 whitespace-nowrap text-xs font-mono px-2.5 py-0.5 rounded-full border ${
-                        warnings > 0 ? 'bg-gold-tint border-gold-edge text-gold-ink' : 'bg-inset border-edge-strong text-ink-500'
-                    }`}
-                    data-testid="cast-check-count"
-                >
-                    {warnings === 0 ? 'No warnings' : `${warnings} warning${warnings === 1 ? '' : 's'}`}
-                </span>
+            <summary className="list-none [&::-webkit-details-marker]:hidden px-5 py-3 min-h-[4rem] cursor-pointer select-none flex items-center gap-3 rounded-2xl">
+                <span className="flex-1 min-w-0 text-[0.9375rem] font-semibold text-ink-900">Cast board</span>
+                <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className="shrink-0 text-ink-400 transition-transform group-open:rotate-180"
+                />
             </summary>
 
             <div className="px-5 pb-5 space-y-5">
+                {checks.length > 0 && (
+                    <ul className="space-y-1.5" aria-label="Cast checks">
+                        {checks.map((check, index) => (
+                            <li key={`${check.code}-${index}`} className="text-xs text-ink-700 flex gap-2">
+                                <span
+                                    className={`shrink-0 text-xs px-1.5 py-0.5 rounded border h-fit ${
+                                        check.severity === 'warn'
+                                            ? 'bg-gold-tint border-gold-edge text-gold-ink'
+                                            : 'bg-inset border-edge-strong text-ink-500'
+                                    }`}
+                                >
+                                    {check.severity === 'warn' ? 'Check' : 'Note'}
+                                </span>
+                                <span className="min-w-0 break-words">
+                                    {check.message} <span className="text-ink-500">{check.fix}</span>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <label className="space-y-1 text-xs text-ink-700">
                         <span className="block font-bold">Genre</span>
@@ -255,33 +275,6 @@ export function CastBoardPanel<TStory extends CastBoardStory>({ story, setStory 
                         Clear missing
                     </button>
                 )}
-
-                <div className="space-y-2" aria-label="Cast checks">
-                    <span className="text-xs font-bold text-ink-900 uppercase tracking-wider font-mono">Checks</span>
-                    {checks.length === 0 && (
-                        <p className="text-xs text-ink-500 italic">
-                            {cast.length === 0 ? 'There is no cast to check yet.' : 'Nothing to flag.'}
-                        </p>
-                    )}
-                    <ul className="space-y-1.5">
-                        {checks.map((check, index) => (
-                            <li key={`${check.code}-${index}`} className="text-xs text-ink-700 flex gap-2">
-                                <span
-                                    className={`shrink-0 font-mono uppercase text-[0.625rem] px-1.5 py-0.5 rounded border h-fit ${
-                                        check.severity === 'warn'
-                                            ? 'bg-gold-tint border-gold-edge text-gold-ink'
-                                            : 'bg-inset border-edge-strong text-ink-500'
-                                    }`}
-                                >
-                                    {check.severity === 'warn' ? 'Check' : 'Note'}
-                                </span>
-                                <span className="min-w-0 break-words">
-                                    {check.message} <span className="text-ink-500">{check.fix}</span>
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
             </div>
         </details>
     );

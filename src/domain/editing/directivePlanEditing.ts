@@ -40,7 +40,10 @@ function mapAction<P extends DirectivePlan>(
     return { ...plan, actions: plan.actions.map((action, idx) => (idx === actionIdx ? fn(action) : action)) };
 }
 
-/** Sets a top-level field on one action. The two sequence-index aliases are kept in sync. */
+/**
+ * Sets a top-level field on one action. The two sequence-index aliases are kept in sync. Another
+ * kind of change starts empty: what was said for the old kind means something else in the new one.
+ */
 export function updateDirectiveActionField<P extends DirectivePlan | null>(
     plan: P,
     actionIdx: number,
@@ -53,7 +56,8 @@ export function updateDirectiveActionField<P extends DirectivePlan | null>(
         [field]: value,
         ...(SEQUENCE_INDEX_FIELDS.includes(field)
             ? { target_seq_idx: value as number, target_sequence_idx: value as number }
-            : {})
+            : {}),
+        ...(field === 'action_type' && value !== action.action_type ? { description: '', details: {} } : {})
     })) as P;
 }
 
@@ -130,12 +134,24 @@ export function shiftExpandedAfterRemoval(
 }
 
 /**
- * The starter action for "Add manual action", chosen from how far the story is: a future mandate
- * for the first sequence without scenes, else a new scene, else (no outline yet) an Author's Note
- * edit.
+ * What "Add a change" starts with, chosen from how far the story is: a change to the first scene,
+ * a note for the first sequence while no sequence has scenes, or the Author's Note before there is
+ * an outline.
  */
 export function buildManualDirectiveAction(story: PlanStory): Record<string, unknown> {
     const stats = computeDirectiveStoryStats(story);
+    const firstWithScenes = (story.sequences || []).findIndex((_seq, idx) => (story.scenes?.[String(idx)] || []).length > 0);
+    if (firstWithScenes !== -1) {
+        return {
+            action_type: 'MODIFY_SCENE',
+            target_act_idx: Math.max(0, parseActNumber(story.sequences?.[firstWithScenes]?.parent_act, 1) - 1),
+            target_seq_idx: firstWithScenes,
+            target_sequence_idx: firstWithScenes,
+            target_scene_idx: 0,
+            description: '',
+            details: {}
+        };
+    }
     if (stats.firstUnwrittenSeq) {
         const seqIdx = stats.firstUnwrittenSeq.seqIdx;
         return {
@@ -144,25 +160,8 @@ export function buildManualDirectiveAction(story: PlanStory): Record<string, unk
             target_seq_idx: seqIdx,
             target_sequence_idx: seqIdx,
             target_scene_idx: 0,
-            description: `Guide future scenes in Sequence ${stats.firstUnwrittenSeq.number}`,
-            details: { target_scope: 'sequence', mandate_label: 'Direction', mandate_text: '' }
-        };
-    }
-    if (stats.hasOutline) {
-        return {
-            action_type: 'ADD_SCENE',
-            target_act_idx: 0,
-            target_seq_idx: 0,
-            target_sequence_idx: 0,
-            target_scene_idx: 0,
-            description: 'Add new scene blueprint to Sequence 1',
-            details: {
-                title: '',
-                scene_type: 'PROACTIVE',
-                pov_character: stats.firstCastName || '',
-                objective: '',
-                scene_events: ''
-            }
+            description: '',
+            details: { target_scope: 'sequence', mandate_text: '' }
         };
     }
     return {
@@ -171,7 +170,7 @@ export function buildManualDirectiveAction(story: PlanStory): Record<string, unk
         target_seq_idx: 0,
         target_sequence_idx: 0,
         target_scene_idx: 0,
-        description: "Update global Author's Note",
+        description: '',
         details: { author_note: story.author_note || '' }
     };
 }
@@ -182,7 +181,7 @@ export function appendDirectiveAction(
     action: Record<string, unknown>
 ): DirectivePlan {
     const base: DirectivePlan = plan || {
-        evaluation: 'Custom manual directive plan.',
+        evaluation: '',
         scope_kind: 'local',
         consistency_notes: '',
         actions: []

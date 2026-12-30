@@ -1,47 +1,61 @@
 # Editable prompts
 
-**Settings, Prompts** lists the core system prompts, one per agent, grouped by stage: concept and cast, story
-structure, writing and revision, continuity and lore, the Editorial Desk, and book series. Open one to reword it.
+**Settings, Prompts** holds the instructions of each step, folded in the order a story is made. A search opens the
+groups that have what is looked for. Open a prompt to read it, and type in it to change it.
+
+## Names
+
+`src/prompts/promptCatalog.ts` gives each prompt its group, its name and one sentence on what it does. A new prompt
+needs an entry there; a unit test names the ones that have none.
+
+- A name is the one the author sees elsewhere: the title of the step on Live Progress (`pipelineStepTitle`), of the
+  page (`VIEW_LABELS`) or of the setting (`WRITING_SETTING_TITLES` in `src/config/writingSettings.ts`).
+- The sentence has to make sense by itself, because a search can hide the rows around it.
+- The key is stored with an author's own text and written into exports, so a key is never renamed.
 
 ## Rules
 
-- **A save that would break the app is refused.** Each default shows the model which XML tags or JSON fields to
-  write, and the app reads replies by them. A wording that drops one is not saved, and the message names what is
-  missing. The tags and fields to keep are listed under the edit box. An empty prompt is refused too.
-- **Edits survive updates.** Your wording is stored apart from the shipped one (browser storage key
+- **What is typed is kept** (`promptDrafts` in the UI store) until it is saved or cancelled, also while other pages
+  are open. The row and its group say "Not saved". A reload drops it.
+- **A text that would break the app cannot be saved.** Each default shows the model which XML tags or JSON fields to
+  write, and the app reads replies by them. While one is missing, the line under the field names it and Save is off.
+  Nothing is said while nothing is missing.
+- **Edits survive updates.** The author's text is stored apart from the shipped one (browser storage key
   `ellipsisprose_prompt_overrides_v1`), with a fingerprint of the default it replaced. With the local server or the
   desktop app it is saved to disk with the other settings.
-- **"New default" flag.** When an update changes a default you have reworded, yours stays in use and the prompt is
-  flagged, with **Show default** to compare.
-- **"Not in use" flag.** If an update's new default needs a tag your wording lacks, the default is used until you
-  fix or reset yours. Your text is kept.
-- **Reset to default** removes your wording. Saving text identical to the default does the same.
-- A saved wording is used from the next model call. No reload is needed.
+- **"New default".** An update changed a default the author has replaced. Theirs stays in use. "Keep mine" stores the
+  new fingerprint and takes the mark off.
+- **"Not in use".** The new default needs a tag the author's text lacks, so the default is used until theirs is
+  repaired or reset. The text is kept.
+- **Show changes** compares with the default and shows only the lines that differ (`changedLines` in
+  `src/domain/editing/passageDiff.ts`), or the whole default when almost nothing of it is left.
+- **Reset to default** asks first. Saving a text identical to the default does the same.
+- A saved text is used from the next model call. No reload is needed.
+- A group shows one state, the most pressing of its prompts.
 
 ## Export and import
 
-**Export** downloads one JSON file (`ellipsisprose-prompts-<date>.json`) holding only the prompts you have
-reworded. **Import** reads such a file back, on this machine or another.
+**Export** downloads one JSON file (`ellipsisprose-prompts-<date>.json`) holding only the prompts the author has
+changed. **Import** reads such a file back, on this machine or another.
 
-- Import merges. A prompt in the file replaces your saved wording of the same prompt; prompts the file does not
-  mention are left alone. When the file would replace a prompt you have edited, it names them and asks first.
-- A wording that lacks a tag this version needs is still imported and flagged "Not in use", the same as after an
-  update. Nothing in the file is thrown away for that reason.
-- A prompt name this version does not have is skipped and counted in the message.
-- The file keeps the fingerprint of the default each wording replaced, so "New default" still shows after a move
+- Import merges. A prompt in the file replaces the author's text for the same prompt; prompts the file does not
+  mention are left alone. When it would replace a text of theirs, saved or only typed, it names them and asks first.
+- A text that lacks a tag this version needs is still imported, marked "Not in use" and counted in the message.
+- A prompt this version does not have is skipped and counted in the message.
+- The file keeps the fingerprint of the default each text replaced, so "New default" still shows after a move
   to a newer version.
 
 ## What is and is not editable
 
-Editable: every system prompt in the registry (`PROMPTS` in `src/prompts/`, `SERIES_PROMPTS` and `SERIAL_PROMPTS`), about sixty.
-The Audio Drama Writer is built from the Writer's audio rules plus the editable "Audio drama writing modifier".
+Editable: every system prompt in the tables of `src/prompts/` (`PROMPT_TABLES`) that a step reads, about sixty-five.
+The writer of an audio drama is built from the writer's audio rules plus the editable "Audio drama, writing".
 
 Not editable: the per-call user prompts that pipeline code builds (context blocks and output schemas, such as the
 concept step's `<output_format_description>`), and shared protocol text that is baked into several prompts at
 build time. Rewording a prompt changes only that prompt.
 
 The guard reads only the system prompt. Where the output format is given in the per-call prompt, there is nothing
-to drop, and the edit box lists no tags.
+to drop, and any text can be saved.
 
 ## Where the code is
 
@@ -49,7 +63,8 @@ to drop, and the edit box lists no tags.
 | --- | --- |
 | List, checks, apply, export, import | `src/prompts/overrides.ts` |
 | Storage and state | `src/hooks/usePromptOverrides.ts` |
-| Settings tab | `src/views/settings/SettingsPromptsTab.tsx` |
+| Names, groups and what each does | `src/prompts/promptCatalog.ts` |
+| Settings tab | `src/views/settings/SettingsPromptsTab.tsx`, `PromptEditor.tsx` |
 | Applied at startup | `hydrateAllStoresFromStorage` in `src/stores/index.ts` |
 
 `applyPromptOverrides` writes the wording in use into the live registry objects, which pipeline code reads at call
@@ -64,5 +79,4 @@ time. With no overrides the registry is byte-identical to the shipped prompts, w
 
 ## Not built
 
-- A diff view between your wording and a new default.
 - Per-story prompts. Overrides apply to every story.

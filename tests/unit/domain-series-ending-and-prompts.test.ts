@@ -90,6 +90,24 @@ describe('hard ending contract', () => {
         expect(res).toEqual({ patch: {}, openedThreads: [], newViolations: [] });
         expect(mergeContractViolations(undefined, [])).toEqual([]);
     });
+
+    it('derives thread limits strictly from target_word_count and ignores stray target_words', () => {
+        const cappedStory = seriesStory({ target_word_count: 20000, target_words: 150000 });
+        const capped = applySeriesSceneReport(
+            cappedStory,
+            { new_thread_candidates: [{ title: 'Capped thread', promise: 'Who sent it?' }] },
+            '2.1'
+        );
+        expect(capped.openedThreads).toEqual([]);
+
+        const defaultedStory = seriesStory({ target_word_count: undefined, target_words: 20000 });
+        const defaulted = applySeriesSceneReport(
+            defaultedStory,
+            { new_thread_candidates: [{ title: 'Third thread', promise: 'Who sent it?' }] },
+            '2.1'
+        );
+        expect(defaulted.openedThreads.map((t) => t.title)).toEqual(['Third thread']);
+    });
 });
 
 describe('sequel seed', () => {

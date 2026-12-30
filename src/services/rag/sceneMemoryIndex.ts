@@ -6,8 +6,10 @@
  */
 
 import { IDB_DATABASES, SCENE_RECALL } from '@/config';
+import { compareSceneCoordinates } from '@/domain/continuity';
 import { cosineSimilarity } from '@/domain/lore';
 import type { StoryMemorySceneEntry } from '@/types';
+import { hashText } from '@/utils';
 import type { EmbeddingService } from './embeddingService';
 import { VectorStore, type VectorRecord } from './vectorStore';
 
@@ -23,14 +25,65 @@ type Embedder = Pick<EmbeddingService, 'isConfigured' | 'getEmbedding' | 'getPro
 
 let sharedStore: VectorStore | null = null;
 function defaultStore(): VectorStore {
-    if (!sharedStore) sharedStore = new VectorStore(IDB_DATABASES.sceneVector.name);
+    if (!sharedStore) {
+        sharedStore = new VectorStore(
+            IDB_DATABASES.sceneVector.name,
+            IDB_DATABASES.sceneVector.version
+        );
+    }
     return sharedStore;
 }
 
-function hash(text: string): string {
-    let h = 5381;
-    for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
-    return (h >>> 0).toString(36);
+export function getDefaultSceneVectorStore(): VectorStore {
+    return defaultStore();
+}
+
+/** Clears all scene recall vectors for `storyId`, or clears the entire scene vector DB when omitted. */
+export async function clearSceneMemoryVectors(
+    storyId?: string,
+    store: Pick<VectorStore, 'clear' | 'clearStory'> = defaultStore()
+): Promise<void> {
+    if (storyId) {
+        await store.clearStory(storyId);
+    } else {
+        await store.clear();
+    }
+}
+
+/** Deletes scene recall vectors belonging to a specific 0-based `seqIdx` for `storyId`. */
+export async function deleteSceneMemoryVectorsForSequence(
+    storyId: string,
+    seqIdx: number,
+    store: Pick<VectorStore, 'getByStory' | 'deleteById'> = defaultStore()
+): Promise<void> {
+    if (!storyId) return;
+    const records = await store.getByStory<SceneVectorMeta>(storyId);
+    const prefix = `${seqIdx}-`;
+    for (const rec of records) {
+        const key = String(rec.metadata?.key || '');
+        if (key.startsWith(prefix) || key === String(seqIdx)) {
+            await store.deleteById(rec.id);
+        }
+    }
+}
+
+/** Deletes scene recall vectors for `storyId` at or after `cutoffCoord` (e.g. `'3.1'`). */
+export async function deleteSceneMemoryVectorsFromCoord(
+    storyId: string,
+    cutoffCoord: string,
+    store: Pick<VectorStore, 'getByStory' | 'deleteById'> = defaultStore()
+): Promise<void> {
+    if (!storyId || !cutoffCoord) return;
+    const records = await store.getByStory<SceneVectorMeta>(storyId);
+    for (const rec of records) {
+        const key = String(rec.metadata?.key || '');
+        const m = /^(\d+)(?:-0)?-(\d+)$/.exec(key);
+        if (!m) continue;
+        const recCoord = `${parseInt(m[1], 10) + 1}.${parseInt(m[2], 10) + 1}`;
+        if (compareSceneCoordinates(recCoord, cutoffCoord) >= 0) {
+            await store.deleteById(rec.id);
+        }
+    }
 }
 
 /** The text embedded for a scene note. */
@@ -54,7 +107,7 @@ export async function sceneSimilarities(
     if (!storyId || entries.length === 0 || !embedder.isConfigured()) return out;
 
     const label = embedder.getProviderLabel();
-    const stampOf = (entry: StoryMemorySceneEntry) => `${hash(sceneNoteText(entry))}|${label}`;
+    const stampOf = (entry: StoryMemorySceneEntry) => `${hashText(sceneNoteText(entry))}|${label}`;
 
     const all = await store.getAll<SceneVectorMeta>();
     const current = new Map<string, VectorRecord<SceneVectorMeta>>();

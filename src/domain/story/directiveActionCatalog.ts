@@ -1,6 +1,6 @@
 /**
  * @module domain/story/directiveActionCatalog
- * Directive Agent action metadata catalog, scope classification, and manuscript stats.
+ * The kinds of change Request Change can make, what each is aimed at, and manuscript stats.
  */
 
 import type { Story } from '@/types';
@@ -13,21 +13,22 @@ export const DIRECTIVE_STRUCTURAL_ACTIONS: ReadonlySet<string> = new Set([
     'DELETE_SCENE',
     'ADD_SEQUENCE',
     'DELETE_SEQUENCE',
-    'MOVE_SCENE',
+    'MOVE_SCENE'
+]);
+
+/** Changes to the written text of a scene. They leave its outline alone. */
+export const DIRECTIVE_TEXT_ACTIONS: ReadonlySet<string> = new Set([
+    'SURGICAL_PATCH_PROSE',
+    'LINE_EDIT_PROSE',
     'REWRITE_PROSE'
 ]);
 
-export const DIRECTIVE_PROSE_SAFE_ACTIONS: ReadonlySet<string> = new Set([
-    'SURGICAL_PATCH_PROSE',
-    'LINE_EDIT_PROSE'
-]);
-
 export interface DirectiveActionMeta {
+    /** What the change does, as the kind of change is picked: "Change a scene". */
     label: string;
-    scopeBadge: string;
-    category: 'mandate' | 'blueprint' | 'destructive' | 'prose' | 'entity' | string;
+    /** Where it is listed when picking a kind. */
+    group: 'Written text' | 'Outline' | 'Cast' | 'Story and world';
     targetMode: 'act' | 'sequence' | 'scene' | 'none';
-    colorClass: string;
 }
 
 export interface DirectiveStoryStats {
@@ -43,13 +44,6 @@ export interface DirectiveStoryStats {
     hasOutline: boolean;
 }
 
-export interface DirectiveActionDiffItem {
-    label: string;
-    before: string;
-    after: string;
-    mode: 'append' | 'modify' | 'add' | 'remove';
-}
-
 export interface DirectiveActionInput {
     action_type?: string;
     target_act_idx?: number | string;
@@ -63,51 +57,43 @@ export interface DirectiveActionInput {
 }
 
 export const DIRECTIVE_ACTION_META: Record<string, DirectiveActionMeta> = {
-    PERSIST_FUTURE_MANDATE: { label: 'Persist Future Mandate', scopeBadge: 'Future Mandate', category: 'mandate', targetMode: 'sequence', colorClass: 'bg-iris-tint text-iris-800 border-iris-edge' },
-    MODIFY_ACT: { label: 'Modify Act', scopeBadge: 'Act Arc', category: 'blueprint', targetMode: 'act', colorClass: 'bg-azure-tint text-azure-800 border-azure-edge' },
-    MODIFY_SEQUENCE: { label: 'Modify Sequence', scopeBadge: 'Sequence', category: 'blueprint', targetMode: 'sequence', colorClass: 'bg-iris-tint text-iris-800 border-iris-edge' },
-    ADD_SEQUENCE: { label: 'Add Sequence', scopeBadge: 'Sequence', category: 'blueprint', targetMode: 'act', colorClass: 'bg-iris-tint text-iris-800 border-iris-edge' },
-    DELETE_SEQUENCE: { label: 'Delete Sequence', scopeBadge: 'Destructive', category: 'destructive', targetMode: 'sequence', colorClass: 'bg-blush-tint text-blush-800 border-blush-edge' },
-    MODIFY_SCENE: { label: 'Modify Scene Blueprint', scopeBadge: 'Scene Blueprint', category: 'blueprint', targetMode: 'scene', colorClass: 'bg-gold-tint text-gold-ink border-gold-edge' },
-    ADD_SCENE: { label: 'Add Scene Blueprint', scopeBadge: 'New Scene', category: 'blueprint', targetMode: 'sequence', colorClass: 'bg-sage-tint text-sage-800 border-sage-edge' },
-    DELETE_SCENE: { label: 'Delete Scene', scopeBadge: 'Destructive', category: 'destructive', targetMode: 'scene', colorClass: 'bg-blush-tint text-blush-800 border-blush-edge' },
-    MOVE_SCENE: { label: 'Move Scene', scopeBadge: 'Scene Blueprint', category: 'blueprint', targetMode: 'scene', colorClass: 'bg-gold-tint text-gold-ink border-gold-edge' },
-    SURGICAL_PATCH_PROSE: { label: 'Surgical Prose Patch', scopeBadge: 'Written Prose', category: 'prose', targetMode: 'scene', colorClass: 'bg-plum-tint text-plum-800 border-plum-edge' },
-    LINE_EDIT_PROSE: { label: 'Line Edit Prose', scopeBadge: 'Written Prose', category: 'prose', targetMode: 'scene', colorClass: 'bg-orchid-tint text-orchid-800 border-orchid-edge' },
-    REWRITE_PROSE: { label: 'Write / Rewrite Prose', scopeBadge: 'Written Prose', category: 'prose', targetMode: 'scene', colorClass: 'bg-tangerine-tint text-tangerine-800 border-tangerine-edge' },
-    MODIFY_STORY_METADATA: { label: 'Modify Story Metadata', scopeBadge: 'Story Premise', category: 'entity', targetMode: 'none', colorClass: 'bg-purple-tint text-purple-800 border-purple-edge' },
-    ADD_LORE: { label: 'Add Lore', scopeBadge: 'World Bible', category: 'entity', targetMode: 'none', colorClass: 'bg-purple-tint text-purple-800 border-purple-edge' },
-    MODIFY_LORE: { label: 'Modify Lore', scopeBadge: 'World Bible', category: 'entity', targetMode: 'none', colorClass: 'bg-purple-tint text-purple-800 border-purple-edge' },
-    ADD_SECRET: { label: 'Add Secret', scopeBadge: 'Secret Vault', category: 'entity', targetMode: 'none', colorClass: 'bg-purple-tint text-purple-800 border-purple-edge' },
-    MODIFY_SECRET: { label: 'Modify Secret', scopeBadge: 'Secret Vault', category: 'entity', targetMode: 'none', colorClass: 'bg-purple-tint text-purple-800 border-purple-edge' },
-    ADD_CHARACTER: { label: 'Add Character', scopeBadge: 'Cast & Arcs', category: 'entity', targetMode: 'none', colorClass: 'bg-teal-tint text-teal-800 border-teal-edge' },
-    MODIFY_CHARACTER: { label: 'Modify Character', scopeBadge: 'Cast & Arcs', category: 'entity', targetMode: 'none', colorClass: 'bg-teal-tint text-teal-800 border-teal-edge' },
-    DELETE_CHARACTER: { label: 'Delete Character', scopeBadge: 'Destructive', category: 'destructive', targetMode: 'none', colorClass: 'bg-blush-tint text-blush-800 border-blush-edge' },
-    MODIFY_RELATIONSHIP: { label: 'Modify Relationship', scopeBadge: 'Dynamics', category: 'entity', targetMode: 'none', colorClass: 'bg-teal-tint text-teal-800 border-teal-edge' },
-    MODIFY_CHARACTER_ARC: { label: 'Modify Character Arc', scopeBadge: 'Cast & Arcs', category: 'entity', targetMode: 'none', colorClass: 'bg-teal-tint text-teal-800 border-teal-edge' },
-    ADD_CONTINUITY_FACT: { label: 'Add Continuity Fact', scopeBadge: 'Continuity', category: 'entity', targetMode: 'scene', colorClass: 'bg-azure-tint text-azure-800 border-azure-edge' },
-    ADD_THREAD: { label: 'Add Narrative Thread', scopeBadge: 'Threads', category: 'entity', targetMode: 'none', colorClass: 'bg-azure-tint text-azure-800 border-azure-edge' },
-    MODIFY_THREAD: { label: 'Modify Narrative Thread', scopeBadge: 'Threads', category: 'entity', targetMode: 'none', colorClass: 'bg-azure-tint text-azure-800 border-azure-edge' },
-    DELETE_THREAD: { label: 'Delete Narrative Thread', scopeBadge: 'Destructive', category: 'destructive', targetMode: 'none', colorClass: 'bg-blush-tint text-blush-800 border-blush-edge' },
-    ADD_PROPOSITION: { label: 'Add Epistemic Proposition', scopeBadge: 'Knowledge Graph', category: 'entity', targetMode: 'none', colorClass: 'bg-azure-tint text-azure-800 border-azure-edge' },
-    MODIFY_EPISTEMIC_BELIEF: { label: 'Modify Epistemic Belief', scopeBadge: 'Knowledge Graph', category: 'entity', targetMode: 'none', colorClass: 'bg-azure-tint text-azure-800 border-azure-edge' }
+    SURGICAL_PATCH_PROSE: { label: 'Edit the text of a scene', group: 'Written text', targetMode: 'scene' },
+    LINE_EDIT_PROSE: { label: 'Replace words in a scene', group: 'Written text', targetMode: 'scene' },
+    REWRITE_PROSE: { label: 'Write or rewrite a scene', group: 'Written text', targetMode: 'scene' },
+    MODIFY_SCENE: { label: 'Change a scene', group: 'Outline', targetMode: 'scene' },
+    ADD_SCENE: { label: 'Add a scene', group: 'Outline', targetMode: 'sequence' },
+    MOVE_SCENE: { label: 'Move a scene', group: 'Outline', targetMode: 'scene' },
+    DELETE_SCENE: { label: 'Remove a scene', group: 'Outline', targetMode: 'scene' },
+    MODIFY_SEQUENCE: { label: 'Change a sequence', group: 'Outline', targetMode: 'sequence' },
+    ADD_SEQUENCE: { label: 'Add a sequence', group: 'Outline', targetMode: 'act' },
+    DELETE_SEQUENCE: { label: 'Remove a sequence', group: 'Outline', targetMode: 'sequence' },
+    MODIFY_ACT: { label: 'Change an act', group: 'Outline', targetMode: 'act' },
+    PERSIST_FUTURE_MANDATE: { label: 'Add a note for later scenes', group: 'Outline', targetMode: 'sequence' },
+    ADD_CHARACTER: { label: 'Add a character', group: 'Cast', targetMode: 'none' },
+    MODIFY_CHARACTER: { label: 'Change a character', group: 'Cast', targetMode: 'none' },
+    DELETE_CHARACTER: { label: 'Remove a character', group: 'Cast', targetMode: 'none' },
+    MODIFY_CHARACTER_ARC: { label: 'Change a character arc', group: 'Cast', targetMode: 'none' },
+    MODIFY_RELATIONSHIP: { label: 'Change a relationship', group: 'Cast', targetMode: 'none' },
+    MODIFY_EPISTEMIC_BELIEF: { label: 'Change what someone knows', group: 'Cast', targetMode: 'none' },
+    MODIFY_STORY_METADATA: { label: 'Change the story', group: 'Story and world', targetMode: 'none' },
+    ADD_THREAD: { label: 'Add a thread', group: 'Story and world', targetMode: 'none' },
+    MODIFY_THREAD: { label: 'Change a thread', group: 'Story and world', targetMode: 'none' },
+    DELETE_THREAD: { label: 'Remove a thread', group: 'Story and world', targetMode: 'none' },
+    ADD_SECRET: { label: 'Add a secret', group: 'Story and world', targetMode: 'none' },
+    MODIFY_SECRET: { label: 'Change a secret', group: 'Story and world', targetMode: 'none' },
+    ADD_LORE: { label: 'Add to the world', group: 'Story and world', targetMode: 'none' },
+    MODIFY_LORE: { label: 'Change the world', group: 'Story and world', targetMode: 'none' },
+    ADD_CONTINUITY_FACT: { label: 'Remember a fact', group: 'Story and world', targetMode: 'scene' },
+    ADD_PROPOSITION: { label: 'Add something people can know', group: 'Story and world', targetMode: 'none' }
 };
 
-/** Returns UI presentation metadata for a directive action. */
-export function getDirectiveActionScopeMeta(action: DirectiveActionInput = {}): DirectiveActionMeta {
-    const base = DIRECTIVE_ACTION_META[action.action_type || ''] || {
-        label: action.action_type || 'Unknown Action',
-        scopeBadge: 'Action',
-        category: 'blueprint',
-        targetMode: 'scene',
-        colorClass: 'bg-mist-100 text-ink-700 border-edge-strong'
-    };
+/** What part of the outline the change is aimed at. A note for later can be kept at three levels. */
+export function directiveTargetMode(action: DirectiveActionInput = {}): DirectiveActionMeta['targetMode'] {
     if (action.action_type === 'PERSIST_FUTURE_MANDATE') {
-        const pref = String(action.details?.target_scope || 'auto').trim().toLowerCase();
-        const targetMode = pref === 'story_author_note' ? 'none' : pref === 'act' ? 'act' : 'sequence';
-        return { ...base, targetMode };
+        const place = String(action.details?.target_scope || 'auto').trim().toLowerCase();
+        return place === 'story_author_note' ? 'none' : place === 'act' ? 'act' : 'sequence';
     }
-    return base;
+    return DIRECTIVE_ACTION_META[action.action_type || '']?.targetMode || 'none';
 }
 
 /** Computes manuscript development progress summary for the Directive Agent workspace. */

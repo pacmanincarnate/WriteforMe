@@ -5,9 +5,12 @@
 
 import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import { findCastMember, type CastEntityLike } from '@/domain/continuity/castMemberMatching';
+import { compareSceneCoordinates } from '@/domain/continuity/ledgerCoordinates';
 import type { SecretEntry, SeriesSecretFields, Story, StoryForm } from '@/types';
 import { formActForSequence, formOf, formSecretDefaults, formSequenceCount } from './form';
 import { fairPlayLedgerForVaultSecret, isRevealDueThisBook } from '@/domain/series/secrets';
+import { clueMatchesSceneCast } from './clueCastPresence';
+export { clueMatchesSceneCast };
 export { matchesSecretReference, sceneStagesSecretReveal } from './secretMatching';
 
 export interface ClueScheduleItem {
@@ -16,6 +19,7 @@ export interface ClueScheduleItem {
     behavioral_directive: string;
     benign_reason: string;
     seeded_in_prose: boolean;
+    seeded_in_scene?: string;
 }
 
 export interface NormalizedSecretEntry extends SecretEntry {
@@ -38,6 +42,8 @@ export interface NormalizedSecretEntry extends SecretEntry {
         scene_hint: string;
         trigger_condition?: string;
     };
+    introduced_at_sequence?: number;
+    introduced_at_coord?: string;
     status: string;
     clue_schedule: ClueScheduleItem[];
 }
@@ -231,6 +237,8 @@ export function normalizeSecretVault(
                 );
             }
 
+            const introSeq = Number(s.introduced_at_sequence || 0);
+            const introCoord = typeof s.introduced_at_coord === 'string' ? s.introduced_at_coord.trim() : '';
             return {
                 ...pickSeriesSecretFields(s),
                 id,
@@ -243,6 +251,8 @@ export function normalizeSecretVault(
                 concealed_from_characters: concealedFrom,
                 reader_status: readerStatus,
                 reveal_anchor: revealAnchor,
+                ...(Number.isFinite(introSeq) && introSeq > 1 ? { introduced_at_sequence: inForm(introSeq, 1) } : {}),
+                ...(introCoord ? { introduced_at_coord: introCoord } : {}),
                 status: (typeof s.status === 'string' && s.status) || 'dormant',
                 clue_schedule: clueSchedule
             };
@@ -333,7 +343,15 @@ export function isSecretRevealScene(
     totalScenesInSeq = 0,
     form: StoryForm = DEFAULT_STORY_FORM
 ): boolean {
-    if (!sec || String(sec.status || '').toLowerCase() === 'revealed') return false;
+    if (!sec) return false;
+    const targetCoord = `${Number(seqNum) || 1}.${Number(sceneNum) || 1}`;
+    if (String(sec.status || '').toLowerCase() === 'revealed') {
+        const revealedAt =
+            typeof sec.revealed_in_scene === 'string' ? sec.revealed_in_scene.trim() : '';
+        if (!revealedAt || compareSceneCoordinates(revealedAt, targetCoord) < 0) {
+            return false;
+        }
+    }
     const anchor = (
         sec.reveal_anchor && typeof sec.reveal_anchor === 'object' ? sec.reveal_anchor : {}
     ) as Record<string, unknown>;
@@ -369,18 +387,49 @@ export function isSecretRevealScene(
 export function getActiveClueDirectivesForScene(
     story: Partial<Story> | null | undefined,
     seqNum: number | string = 1,
-    sceneNum: number | string = 1
+    sceneNum: number | string = 1,
+    sceneObj?: Record<string, unknown> | null
 ): ActiveClueDirective[] {
     if (!story || !Array.isArray(story.secret_vault)) return [];
     const directives: ActiveClueDirective[] = [];
+    const castList = Array.isArray(story.cast) ? (story.cast as CastEntityLike[]) : [];
 
+    const targetCoord = `${Number(seqNum) || 1}.${Number(sceneNum) || 1}`;
     story.secret_vault.forEach((sec) => {
-        if (sec.status === 'revealed') return;
+        if (sec.status === 'revealed') {
+            const revealedAt =
+                typeof sec.revealed_in_scene === 'string' ? sec.revealed_in_scene.trim() : '';
+            const anchor = (
+                sec.reveal_anchor && typeof sec.reveal_anchor === 'object' ? sec.reveal_anchor : {}
+            ) as Record<string, unknown>;
+            const revealSeq = Number(
+                anchor.sequence_number ||
+                    (sec as Record<string, unknown>).reveal_target_sequence ||
+                    formSecretDefaults(formOf(story)).revealSequence
+            );
+            const revealedBefore = revealedAt
+                ? compareSceneCoordinates(revealedAt, targetCoord) < 0
+                : revealSeq < Number(seqNum);
+            if (revealedBefore) return;
+        }
         const clues = Array.isArray(sec.clue_schedule) ? (sec.clue_schedule as Array<Record<string, unknown>>) : [];
         clues.forEach((clue) => {
             const explicitClueScene = Number(clue.scene_number || 0);
-            const sceneMatches = explicitClueScene > 0 ? explicitClueScene === Number(sceneNum) : true;
-            if (Number(clue.sequence_number) === Number(seqNum) && sceneMatches && !clue.seeded_in_prose) {
+            const sceneMatches =
+                explicitClueScene > 0
+                    ? explicitClueScene === Number(sceneNum)
+                    : clueMatchesSceneCast(clue.behavioral_directive, castList, sceneObj);
+            const seededAt =
+                typeof clue.seeded_in_scene === 'string' ? clue.seeded_in_scene.trim() : '';
+            const seededBefore =
+                Boolean(clue.seeded_in_prose) &&
+                (seededAt
+                    ? compareSceneCoordinates(seededAt, targetCoord) < 0
+                    : compareSceneCoordinates(
+                          `${Number(clue.sequence_number) || 1}.${explicitClueScene || 1}`,
+                          targetCoord
+                      ) < 0);
+            if (Number(clue.sequence_number) === Number(seqNum) && sceneMatches && !seededBefore) {
                 directives.push({
                     secret_id: sec.id,
                     title: sec.title,

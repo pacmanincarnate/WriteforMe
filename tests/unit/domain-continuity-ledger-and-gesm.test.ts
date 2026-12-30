@@ -4,14 +4,13 @@ import {
     cascadeInvalidateSourceAgent,
     commitEpistemicSceneDeltas,
     compareSceneCoordinates,
+    compileActiveState,
     compileEpistemicAsymmetryAndIrony,
     ensureEpistemicGraph,
     findIntersectingBeliefsForConsolidation,
-    formatContinuityLedgerForPrompt,
     formatSceneCoord,
     initEpistemicGraph,
     isBeliefActiveAt,
-    isFactKnownAt,
     normalizeEntityId,
     normalizeEpistemicPropositionsMap,
     parseSceneCoordinates,
@@ -23,8 +22,8 @@ import {
 } from '@/domain/continuity';
 import { makeSampleStoryState } from './helpers/continuityTestFixtures';
 
-describe('Continuity Domain: ledger', () => {
-    it('parses, formats, and compares scene coordinates and evaluates belief/fact visibility', () => {
+describe('Continuity Domain: coordinates & active state', () => {
+    it('parses, formats, and compares scene coordinates and evaluates belief visibility', () => {
         expect(parseSceneCoordinates('0.0')).toEqual({ act: 0, sequence: 0, scene: 0 });
         expect(parseSceneCoordinates('2.3')).toEqual({ act: 1, sequence: 2, scene: 3 });
         expect(formatSceneCoord(2, 3)).toBe('2.3');
@@ -37,29 +36,31 @@ describe('Continuity Domain: ledger', () => {
         expect(
             isBeliefActiveAt({ acquired_at_scene: '1.1', invalidated_at_scene: '2.1' }, '2.1')
         ).toBe(false);
-
-        expect(
-            isFactKnownAt({ valid_from_sequence: 1, valid_from_scene: 1, status: 'active' }, '1.2', makeSampleStoryState())
-        ).toBe(true);
     });
 
-    it('formats active continuity ledger entries chronologically', () => {
+    it('compiles active continuity state using unified memory', () => {
         const story = makeSampleStoryState();
-        story.continuity_ledger = [
+        const compiled = compileActiveState(
             {
-                key: 'elena_left_wrist',
-                value: 'Elena sprained her left wrist climbing the piling.',
-                category: 'physical_state',
-                valid_from_act: 1,
-                valid_from_sequence: 1,
-                valid_from_scene: 1,
-                entity_id: 'Elena Vance',
-                status: 'active'
-            }
-        ];
-
-        const formatted = formatContinuityLedgerForPrompt(story, '2.1');
-        expect(formatted).toContain('Elena');
+                ...story,
+                continuity_ledger: [
+                    {
+                        key: 'elena_left_wrist',
+                        value: 'Elena sprained her left wrist climbing the piling.',
+                        category: 'physical_state',
+                        valid_from_act: 1,
+                        valid_from_sequence: 1,
+                        valid_from_scene: 1,
+                        entity_id: 'Elena Vance',
+                        status: 'active'
+                    }
+                ]
+            },
+            { number: '2.1', characters_present: ['Elena Vance'] },
+            story.cast
+        );
+        expect(compiled).toContain('<story_state>');
+        expect(compiled).toContain('Elena');
     });
 });
 

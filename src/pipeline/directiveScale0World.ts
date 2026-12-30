@@ -4,14 +4,21 @@
  * MODIFY_CHARACTER_ARC, ADD/MODIFY_SECRET, ADD/MODIFY_LORE, ADD_CONTINUITY_FACT.
  */
 
+import { WORLD_SINGLETON_ID } from '@/config/entityRegistry';
+import {
+    commitPinnedFlag,
+    ensureCharacterRefEntity,
+    migrateLegacyStoryToUnifiedMemory,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { resolveCharacter } from '@/domain/story';
-import type { CastMember } from '@/types';
+import { syncCanonEmbeddings } from '@/services/rag';
+import type { CanonEntry, CastMember, UnifiedStoryMemory } from '@/types';
 import { asArray, asOptionalRecord, asRecord, asString, type PipelineStory } from './context';
 import type {
     DirectiveActionHandlerResult,
     DirectiveActionParams
 } from './directiveExecutorTypes';
-import { ingestLore } from './lorePipeline';
 
 export async function runScale0WorldAction(
     params: DirectiveActionParams
@@ -19,13 +26,10 @@ export async function runScale0WorldAction(
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         actIdx,
         seqIdx,
         sceneIdx,
-        details,
-        logMessage
+        details
     } = params;
     let story: PipelineStory = params.currentStory;
     let resultMessage: string;
@@ -46,7 +50,7 @@ export async function runScale0WorldAction(
         if (action.action_type === 'ADD_THREAD') {
             const nextId = reqId || `T${threads.length + 1}`;
             if (!details.name && !details.description) {
-                throw new Error('ADD_THREAD requires name or description.');
+                throw new Error('The thread has no name or description');
             }
             const entry = {
                 id: nextId,
@@ -59,7 +63,7 @@ export async function runScale0WorldAction(
         } else if (action.action_type === 'MODIFY_THREAD') {
             if (matchIdx === -1) {
                 throw new Error(
-                    `Thread "${reqId || asString(details.name) || '(missing)'}" not found.`
+                    `There is no thread called ${asString(details.name) || reqId || 'that'}`
                 );
             }
             const updated = { ...threads[matchIdx] };
@@ -72,7 +76,7 @@ export async function runScale0WorldAction(
         } else {
             if (matchIdx === -1) {
                 throw new Error(
-                    `Thread "${reqId || asString(details.name) || '(missing)'}" not found to delete.`
+                    `There is no thread called ${asString(details.name) || reqId || 'that'}`
                 );
             }
             const removed = threads.splice(matchIdx, 1)[0];
@@ -80,10 +84,6 @@ export async function runScale0WorldAction(
         }
         story = { ...story, threads };
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'MODIFY_CHARACTER_ARC') {
         const arcs = [...asArray<Record<string, unknown>>(story.character_arcs)];
         const lookup = asString(
@@ -130,10 +130,6 @@ export async function runScale0WorldAction(
         story = { ...story, character_arcs: arcs };
         resultMessage = `Updated character arc for ${asString(baseArc.char_id)}.`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (
         action.action_type === 'ADD_SECRET' ||
         action.action_type === 'MODIFY_SECRET'
@@ -157,7 +153,7 @@ export async function runScale0WorldAction(
         );
         if (action.action_type === 'ADD_SECRET') {
             if (!title && !details.truth) {
-                throw new Error('ADD_SECRET requires title or truth.');
+                throw new Error('The secret has no title or truth');
             }
             const revAct = parseInt(asString(details.reveal_target_act) || '3', 10) || 3;
             const revSeq =
@@ -189,7 +185,7 @@ export async function runScale0WorldAction(
             resultMessage = `Added secret "${newSecret.title}".`;
         } else {
             if (idx === -1) {
-                throw new Error(`Secret "${secretId || title || '(missing)'}" not found.`);
+                throw new Error(`There is no secret called ${title || secretId || 'that'}`);
             }
             const sec: Record<string, unknown> = { ...vault[idx] };
             if (title) sec.title = title;
@@ -244,53 +240,72 @@ export async function runScale0WorldAction(
         }
         story = { ...story, secret_vault: vault };
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (
         action.action_type === 'ADD_LORE' ||
         action.action_type === 'MODIFY_LORE'
     ) {
         const topic = asString(details.topic).trim();
-        const detail = details.detail;
-        if (!topic || detail === undefined) {
-            throw new Error('Lore requires topic and detail.');
+        const detail = asString(details.detail).trim();
+        if (!topic || details.detail === undefined) {
+            throw new Error('It needs a topic and what is true about it');
         }
-        const lore = [...asArray<Record<string, unknown>>(story.lore)];
-        const loreIdx = lore.findIndex(
-            (item) => asString(item.topic).toLowerCase() === topic.toLowerCase()
+        const rawMem = story.memory as UnifiedStoryMemory | undefined;
+        const nextMem: UnifiedStoryMemory =
+            rawMem?.version === 1
+                ? (JSON.parse(JSON.stringify(rawMem)) as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+        const matchIdx = nextMem.canon_entries.findIndex(
+            (e) => e.status === 'active' && asString(e.topic).toLowerCase() === topic.toLowerCase()
         );
         if (action.action_type === 'ADD_LORE') {
-            const processed = await ingestLore(ctx, {
-                topic,
-                detail: asString(detail)
-            });
-            if (loreIdx === -1) lore.push(processed as unknown as Record<string, unknown>);
-            else lore[loreIdx] = { ...lore[loreIdx], detail: processed.detail };
-            story = { ...story, lore };
-            ctx.setStory(story);
-        } else {
-            if (loreIdx === -1) throw new Error(`Lore topic "${topic}" not found.`);
-            lore[loreIdx] = { ...lore[loreIdx], detail };
-            story = { ...story, lore };
-            ctx.setStory(story);
-            try {
-                await ingestLore(ctx, lore[loreIdx] as { topic: string; detail: string });
-            } catch (err) {
-                console.warn('[Directive] Lore updated; vector indexing failed:', err);
+            if (matchIdx === -1) {
+                const entry: CanonEntry = {
+                    id: `canon_dir_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+                    topic,
+                    statement: detail,
+                    entity_ids: [WORLD_SINGLETON_ID],
+                    category: 'general',
+                    scope: 'global',
+                    authority: 'user_canon',
+                    salience: 0.9,
+                    created_coord: '0.0',
+                    valid_from_coord: '0.0',
+                    parent_canon_id: null,
+                    status: 'active'
+                };
+                nextMem.canon_entries.push(entry);
+            } else {
+                nextMem.canon_entries[matchIdx] = {
+                    ...nextMem.canon_entries[matchIdx],
+                    statement: detail,
+                    authority: 'user_canon'
+                };
             }
+        } else {
+            if (matchIdx === -1) throw new Error(`The world has nothing on ${topic} yet`);
+            nextMem.canon_entries[matchIdx] = {
+                ...nextMem.canon_entries[matchIdx],
+                statement: detail,
+                authority: 'user_canon'
+            };
+        }
+        story = { ...story, memory: nextMem };
+        ctx.setStory(story);
+        try {
+            const storyId = asString(story.id);
+            const embedder = ctx.getEmbeddingService?.();
+            const vecStore = ctx.getVectorStore?.();
+            if (storyId && embedder?.isConfigured() && vecStore) {
+                await syncCanonEmbeddings(storyId, nextMem.canon_entries, nextMem.entities, embedder, vecStore);
+            }
+        } catch (err) {
+            console.warn('[Directive] Canon updated; embedding sync skipped:', err);
         }
         resultMessage = `Updated lore topic "${topic}".`;
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'ADD_CONTINUITY_FACT') {
         const key = asString(details.key).trim();
         const value = asString(details.value ?? '').trim();
-        const category = asString(details.category || 'Directive').trim() || 'Directive';
-        if (!key || !value) throw new Error('Continuity fact requires key and value.');
+        if (!key || !value) throw new Error('The fact is not filled in');
         const entityName = asString(details.entity_name).trim();
         const entity = entityName
             ? asArray<Record<string, unknown>>(story.cast).find(
@@ -298,38 +313,29 @@ export async function runScale0WorldAction(
               )
             : null;
         if (entityName && !entity) {
-            throw new Error(`Unknown continuity character: ${entityName}.`);
+            throw new Error(`${entityName} is not in the cast`);
         }
         if (![actIdx, seqIdx, sceneIdx].every((idx) => Number.isInteger(idx) && idx >= 0)) {
-            throw new Error('Continuity target indices must be non-negative integers.');
+            throw new Error('That scene is not in the outline');
         }
-        const tag = `fact:${category}:${key}`.toLowerCase().replace(/\s+/g, '_');
-        const entry = {
-            key,
-            value,
-            category,
-            source_scene: 'Directive',
-            valid_from_act: actIdx + 1,
-            valid_from_sequence: seqIdx + 1,
-            valid_from_scene: sceneIdx + 1,
-            entity_id: asString(entity?.id),
-            tracking_tag: tag,
-            created_at: Date.now(),
-            status: 'active'
-        };
-        const ledger = [
-            ...asArray<Record<string, unknown>>(story.continuity_ledger)
-        ];
-        const existingIdx = ledger.findIndex((item) => item.tracking_tag === tag);
-        if (existingIdx !== -1) ledger.splice(existingIdx, 1);
-        ledger.push(entry);
-        story = { ...story, continuity_ledger: ledger };
+        const rawMem = story.memory as UnifiedStoryMemory | undefined;
+        const nextMem: UnifiedStoryMemory =
+            rawMem?.version === 1
+                ? (JSON.parse(JSON.stringify(rawMem)) as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...story } as LegacyMigratableStory);
+        const targetCoord = `${seqIdx + 1}.${sceneIdx + 1}`;
+        const entityId = entity?.name
+            ? ensureCharacterRefEntity(nextMem, { id: asString(entity.id) || undefined, name: asString(entity.name) }, '0.0').id
+            : WORLD_SINGLETON_ID;
+        const statement = `${key}: ${value}`;
+        const existingIdx = nextMem.pinned_flags.findIndex(
+            (f) => f.resolved_at_coord === null && f.statement.toLowerCase().startsWith(`${key.toLowerCase()}:`)
+        );
+        if (existingIdx !== -1) nextMem.pinned_flags.splice(existingIdx, 1);
+        commitPinnedFlag(nextMem, { entity_id: entityId, statement }, targetCoord);
+        story = { ...story, memory: nextMem };
         resultMessage = `Recorded continuity fact "${key}".`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else {
         return { handled: false, story };
     }

@@ -22,27 +22,26 @@ export function buildWritingSystemPrompt(
         ? `\n- <dialogue_guidance>: Audio drama spoken-dialogue vs. Narrator staging balance.`
         : `\n- <dialogue_guidance>: Natural scene-first dialogue guidance for who is in the room.`;
 
-    const authorsDeskToolsBullets = `- \`lookup_world_bible(query, max_results?)\`: Look up world-bible entries, factions, or rules.
-- \`read_earlier_scene(scene_coord?, query?, excerpt_focus?)\`: Read actual prose from an earlier scene.
-- \`lookup_character_dossier(character_name, focus?)\`: Inspect a character's background, state, or relationships (including off-screen cast).
-- \`search_story_record(query, entity?)\`: Search recorded events, continuity facts, and character knowledge.
-- \`check_upcoming_scene(aspect?)\`: Check the stopping boundary for the next scene if you are unsure where to end.
-- \`draw_scene_complication(kind?, context_hint?)\`: Draw a grounded micro-complication if a beat feels flat.`;
+    const authorsDeskToolsBullets = `- \`lookup_world_bible(query, max_results?)\`: Look up opening status quo (layouts, schedules, routines), world-bible rules, or geography omitted from <relevant_lore>.
+- \`read_earlier_scene(scene_coord?, query?, excerpt_focus?)\`: Read verbatim prose from an earlier scene in <earlier_scene_index> to match props, blocking, or dialogue.
+- \`lookup_character_dossier(character_name, focus?)\`: Inspect an off-screen character's background, state, or relationships.
+- \`search_story_record(query, entity?)\`: Verify prior commitments, object history, and character knowledge.
+- \`check_upcoming_scene(aspect?)\`: Confirm the stopping boundary before the next scene.
+- \`draw_scene_complication(kind?, context_hint?)\`: Draw a grounded micro-complication for a flat beat.`;
 
     const craftAndOutputSection = isAudioDrama
         ? `
 ## 4. AUDIO DRAMA CRAFT & AUTHOR'S-DESK TOOLS
-- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
+- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict, and governs emotional temperature even during high-stakes beats.
 - Follow the Fish Audio Drama-3 syntax contract in your prompt, keeping physical staging in cohesive "Narrator: " paragraphs and emotion/subtext in spoken lines and bracketed vocal cues.
-- **Author's-Desk Tools (optional):** Use tools ONLY when a needed fact is missing from this prompt (off-screen characters, exact earlier prose, or next-scene bounds); do not call \`lookup_character_dossier\` or \`lookup_world_bible\` for active cast, appearances, or lore already in this prompt—begin drafting directly:
+- **Author's-Desk Tools (on-demand ground truth):** <relevant_lore> omits the full opening status quo baseline to keep prompts focused. Call tools when the scene needs opening-world details, off-screen cast, earlier prose, or items flagged for verification; begin drafting directly when active cast, appearances, and lore are already provided:
 ${authorsDeskToolsBullets}
-- **Two-Stage Self-Revision (recommended) or Direct Publish:**
-  - Write your full script inside <draft_prose>...</draft_prose> to receive quick craft diagnostics, then finalize with <publish_draft/>, targeted <edits><edit><search>exact line</search><replace>revised line</replace></edit></edits>, or a revised <prose_text>...</prose_text>.
-  - Or publish directly inside <prose_text>...</prose_text> when confident.
-  - Stop immediately after the closing tag.`
+- **Two-Stage Self-Revision & Verification:**
+  - *Pass 1:* Write your script inside <draft_prose>...</draft_prose> to trigger craft and continuity diagnostics.
+  - *Pass 2:* Verify any ungrounded world or callback details with tools first, then finalize with <publish_draft/>, targeted <edits><edit><search>exact line</search><replace>revised line</replace></edit></edits>, or revised <prose_text>...</prose_text>. Or publish directly in <prose_text>...</prose_text> when fully grounded. Stop after the closing tag.`
         : `
 ## 4. SCENE CRAFT, DIALOGUE & PROSE STYLE
-- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict.
+- **Honor <author_note> Above Defaults:** When <author_note> is present inside <story_boundaries> (and echoed in <writing_anchor>), treat it as the author's direct, binding mandate—it overrides generic genre conventions, default pacing, and style heuristics whenever they conflict, and governs emotional temperature even during high-stakes beats.
 - **Honor <author_voice>:** Match the story's POV, tense, register, and sentence rhythm—whether spare and understated, brisk and punchy, or lush and lyrical—keeping the book's own voice distinct on every page.
 - **POV & Perspective Fidelity:**
   - *First Person or Close Third:* Stay strictly inside the POV character's sensory horizon and knowledge. Never state another character's hidden thoughts or unspoken motives as objective fact; show them through behavior, timing, and subtext.
@@ -50,17 +49,18 @@ ${authorsDeskToolsBullets}
 - **Immediacy Without Rigid Bans:** Render emotion through physical action, sensory detail, dialogue, and subtext rather than abstract emotion labels ("she felt devastated"). Purposeful perception verbs ("felt", "realized", "noticed") are fine when they express a genuine inner reaction; avoid flat mechanical distancing ("he saw that the door was red"—just show the red door).
 - **Natural Dialogue & Subtext:**
   - Follow <dialogue_guidance>. Let solo scenes move naturally through action and interiority without forced muttering. In multi-character scenes, let characters talk, deflect, interrupt, and act while doing something physical in the room—not trading static one-line volleys or echoing each other's phrasing.
-  - Honor each speaker's vocabulary, rhythm, and emotional defenses from <character_interviews>.
+  - Honor each speaker's vocabulary, rhythm, and emotional defenses from <character_interviews>—embody their voice in fresh phrasing native to this scene rather than quoting interview lines verbatim.
 - **Plain, Human Interiority:** Render fear, attraction, and calculation through grounded sensory detail, action, and plain human thought—steering clear of neurochemical jargon ("adrenaline", "cortisol", "amygdala"), treating people like lab experiments ("testing a hypothesis", "micro-expressions"), smug, all-knowing mastermind posturing, therapy-speak ("my attachment style"), repetitive nervous tics, and screenplay directions ("camera pulls back", "cut to").
 - **Respect <overused_wording>:** When present, avoid repeating the listed overused single words and phrase habits; choose fresh, concrete phrasing.
 
 ## 5. AUTHOR'S-DESK TOOLS & OUTPUT WORKFLOW
-Use tools ONLY when a needed fact is missing from this prompt (off-screen characters, exact earlier prose, or next-scene bounds). Begin drafting directly when active cast, appearances, and lore are already provided in <scene_cast>, <character_interviews>, <story_state>, or <relevant_lore>:
+<relevant_lore> intentionally omits the full opening status quo baseline. Call tools whenever the scene references opening-world details (layout, schedule, routines), off-screen cast, earlier prose, or items flagged for verification. Begin drafting directly when active cast, appearances, and lore are already provided in <scene_cast>, <character_interviews>, <story_state>, or <relevant_lore>:
 ${authorsDeskToolsBullets}
 
 **Output Workflow (start directly with the opening XML tag):**
-- *Two-Stage Self-Revision:* Write your complete scene inside <draft_prose>...</draft_prose>. You will receive an automatic craft check; then reply with <publish_draft/> to accept it as-is, targeted <edits><edit><search>exact quote</search><replace>new wording</replace></edit></edits>, or a revised <prose_text>...</prose_text>.
-- *Direct 1-Shot:* Or output your finished scene directly inside <prose_text>...</prose_text>. Stop immediately after the closing tag.`;
+- *Pass 1 (Draft):* Write your complete scene inside <draft_prose>...</draft_prose> for an automatic craft and continuity self-check.
+- *Pass 2 (Verify & Finalize):* Review diagnostics; call a tool first to verify any ungrounded world or callback detail, then finalize with <publish_draft/>, targeted <edits><edit><search>exact quote</search><replace>new wording</replace></edit></edits>, or revised <prose_text>...</prose_text>.
+- *Direct 1-Shot:* Or output your finished scene directly inside <prose_text>...</prose_text> when already verified. Stop immediately after the closing tag.`;
 
     return `${roleIntro}
 
@@ -92,10 +92,10 @@ ${authorsDeskToolsBullets}
 - <draft_to_revise>: Optional draft and critique during an automated revision pass.
 
 ## 2. DRAMATIZING THE SCENE
-- **Begin After <previous_scene_ending>:** Pick up cleanly from the previous scene's ending state and location without re-narrating what already happened on page.
-- **Follow <scene_brief> Organically:** Bring the opening, key events, turning point, and ending target to life as a cohesive, lived-in scene—never a mechanical checklist. Land every story commitment cleanly.
-- **Honor <story_position>${isAudioDrama ? '' : ' and <scene_style>'}:** Match the scene's place in the arc (for example, letting Sequence 1's opening world breathe before disruption, or keeping Sequence 6's pressure taut) without rushing ahead to future turns.
-- **Stop at the Ending Target:** Conclude cleanly on <scene_brief>'s ending target without preempting events that belong to the next scene.
+- **Anchor-and-Advance Opening:** Open one step after <previous_scene_ending>: ground elapsed time, physical residue, and companion status in 1–2 tactile strokes, then launch straight into <scene_brief>'s fresh action without replaying the prior closing beat or repeating a departure.
+- **Follow <scene_brief> Organically:** Dramatize the opening, turning point, and commitments as a lived-in scene rather than a checklist.
+- **Honor <story_position>${isAudioDrama ? '' : ' and <scene_style>'}:** Match the scene's arc position without rushing ahead to future turns.
+- **Hard Stop-Line & Handoff Discipline:** Stop cleanly on <scene_brief>'s Ending Target. Treat any Transition Horizon inside <scene_brief> strictly as the unwritten future scene that begins AFTER your final line—land your closing beat to set up that transition without entering its setting or staging its events early.
 
 ## 3. CONTINUITY, GEOGRAPHY & REVISION
 - **Physical & Spatial Consistency:** Track held objects, injuries, clothing, lighting, and character positions consistently across the scene, honoring <story_state> and <previous_scene_ending>. Refer to characters by their canonical names or pronouns—no generic epithets like "the older man".

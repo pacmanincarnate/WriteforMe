@@ -8,6 +8,7 @@ import {
     useAutopilotControl,
     useAutopilotLoop
 } from '@/hooks';
+import { modelCallsStopped } from '@/services/llm';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,8 +64,9 @@ function mountAutopilot(options: HarnessOptions) {
 const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 describe('useAutopilotControl', () => {
-    it('toggling on flips the ref at once; toggling off clears run state', async () => {
-        const h = mountAutopilot({ runStep: () => new Promise(() => {}) });
+    it('toggling on flips the ref at once; toggling off stays busy until the step lets go', async () => {
+        let finishStep: (value: boolean) => void = () => {};
+        const h = mountAutopilot({ runStep: () => new Promise<boolean>((resolve) => { finishStep = resolve; }) });
         expect(h.get().on).toBe(false);
         act(() => h.get().control.toggleContinuousAutopilot());
         expect(h.get().on).toBe(true);
@@ -75,9 +77,14 @@ describe('useAutopilotControl', () => {
         act(() => h.get().control.toggleContinuousAutopilot());
         expect(h.get().on).toBe(false);
         expect(h.get().control.continuousAutopilotRef.current).toBe(false);
-        expect(h.get().control.isAutopilotStepRunningRef.current).toBe(false);
         expect(h.get().control.prefetchCacheRef.current.size).toBe(0);
+        expect(h.setLoading).not.toHaveBeenCalled();
+        expect(modelCallsStopped()).toBe(true);
+        await act(async () => { finishStep(true); await vi.advanceTimersByTimeAsync(0); });
+        expect(h.get().control.isAutopilotStepRunningRef.current).toBe(false);
         expect(h.setLoading).toHaveBeenCalledWith(false);
+        expect(modelCallsStopped()).toBe(false);
+        expect(h.onRunEnded).toHaveBeenCalledWith(false);
     });
 });
 
@@ -99,6 +106,7 @@ describe('useAutopilotLoop', () => {
         expect(h.get().on).toBe(false);
         expect(h.get().control.continuousAutopilotRef.current).toBe(false);
         expect(h.onRunEnded).toHaveBeenCalledTimes(1);
+        expect(h.onRunEnded).toHaveBeenCalledWith(true);
         expect(h.showToast).not.toHaveBeenCalled();
     });
 
@@ -122,7 +130,7 @@ describe('useAutopilotLoop', () => {
         act(() => h.get().control.toggleContinuousAutopilot());
         await flush();
         expect(runStep).toHaveBeenCalledTimes(1);
-        expect(h.showToast).toHaveBeenCalledWith('Autopilot error: model timed out', 'error');
+        expect(h.showToast).toHaveBeenCalledWith('Autopilot stopped: model timed out', 'error', { durationMs: 0 });
         expect(h.get().on).toBe(false);
         expect(h.get().control.isAutopilotStepRunningRef.current).toBe(false);
         expect(h.onRunEnded).toHaveBeenCalledTimes(1);

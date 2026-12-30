@@ -1,6 +1,6 @@
 /**
  * @module components/modals/AppModalsHost
- * Phase 7b: the app's ten-modal stack, lifted verbatim out of src/App.tsx.
+ * Phase 7b: the app's modal stack, lifted out of src/App.tsx.
  *
  * Pure props forwarding: every state field and handler arrives inside the
  * domain composer results. Nothing here reads stores or publishes globals —
@@ -11,8 +11,6 @@ import { handOff } from '@/compat/shellBoundary';
 import type { UseGenerationStatusResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
 import { CritiqueModal } from './CritiqueModal';
 import { EditModal } from './EditModal';
-import { GesmBeliefModal } from './GesmBeliefModal';
-import { GesmPropositionModal } from './GesmPropositionModal';
 import { IconPickerModal } from './IconPickerModal';
 import { InterventionModal } from './InterventionModal';
 import { LogDetailModal } from './LogDetailModal';
@@ -28,8 +26,8 @@ export interface AppModalsHostProps {
 
 export function AppModalsHost(props: AppModalsHostProps) {
     const {
-        editingState, setEditingState, interventionState, setInterventionState,
-        critiqueState, setCritiqueState, logModalState, setLogModalState,
+        editingState, setEditingState, interventionState,
+        critiqueState, setCritiqueState, logDetail,
         confirmModalState, formModalState, showToast,
         isModalOpen: isUpdateModalOpen,
         updateInfo,
@@ -43,10 +41,7 @@ export function AppModalsHost(props: AppModalsHostProps) {
         openReleaseNotes
     } = props.shellDomain;
     const {
-        editingPropModal, setEditingPropModal, handleSaveProposition,
-        editingBeliefModal, setEditingBeliefModal, handleSaveBelief,
-        isIconPickerOpen, setIsIconPickerOpen, newModeIcon, setNewModeIcon,
-        story
+        isIconPickerOpen, setIsIconPickerOpen, newModeIcon, setNewModeIcon
     } = props.storyDomain;
     const { loading, continuousAutopilot } = props.generation;
 
@@ -60,39 +55,16 @@ export function AppModalsHost(props: AppModalsHostProps) {
                 onConfirm={handOff(editingState.onConfirm)}
                 onCancel={() => setEditingState(prev => ({ ...prev, isOpen: false }))}
             />
-            {/* INTERVENTION MODAL */}
-            <InterventionModal
-                isOpen={interventionState.isOpen}
-                tierName={interventionState.tierName}
-                deviationReasons={handOff(interventionState.deviationReasons)}
-                rawOutput={interventionState.rawOutput}
-                onResolve={handOff(interventionState.onResolve)}
-                onCancel={() => {
-                    if (interventionState.onResolve) interventionState.onResolve('abort');
-                    setInterventionState(prev => ({ ...prev, isOpen: false }));
-                }}
-            />
-            {/* CRITIQUE MODAL */}
+            {/* A STEP DID NOT PASS ITS CHECKS */}
+            <InterventionModal {...interventionState} />
+            {/* WHAT THE REVIEWER OBJECTS TO */}
             <CritiqueModal
                 isOpen={critiqueState.isOpen}
-                beatNumber={critiqueState.beatNumber}
                 critique={critiqueState.critique}
                 onClose={() => setCritiqueState(prev => ({ ...prev, isOpen: false }))}
             />
-            {/* PROMPT LOG DETAIL MODAL (THINKING & RESPONSE POP-UP WINDOW) */}
-            <LogDetailModal
-                isOpen={logModalState.isOpen}
-                type={logModalState.type}
-                title={logModalState.title}
-                functionName={logModalState.functionName}
-                timestamp={logModalState.timestamp}
-                model={logModalState.model}
-                tokens={logModalState.tokens}
-                content={logModalState.content}
-                entry={logModalState.entry}
-                onClose={() => setLogModalState(prev => ({ ...prev, isOpen: false }))}
-                showToast={showToast}
-            />
+            {/* AUTHOR'S LOG: ONE ENTRY */}
+            <LogDetailModal {...logDetail} showToast={showToast} />
             {/* CUSTOM EDITORIAL CONFIRM MODAL */}
             <StudioConfirmModal
                 isOpen={confirmModalState.isOpen}
@@ -101,6 +73,7 @@ export function AppModalsHost(props: AppModalsHostProps) {
                 confirmLabel={confirmModalState.confirmLabel}
                 cancelLabel={confirmModalState.cancelLabel}
                 secondaryLabel={confirmModalState.secondaryLabel}
+                isSecondaryDestructive={confirmModalState.isSecondaryDestructive}
                 danger={confirmModalState.danger}
                 warning={confirmModalState.warning}
                 onConfirm={handOff(confirmModalState.onConfirm)}
@@ -115,19 +88,10 @@ export function AppModalsHost(props: AppModalsHostProps) {
                 fields={handOff(formModalState.fields)}
                 submitLabel={formModalState.submitLabel}
                 cancelLabel={formModalState.cancelLabel}
+                removeLabel={formModalState.removeLabel}
+                onRemove={formModalState.onRemove}
                 onSubmit={handOff(formModalState.onSubmit)}
                 onCancel={handOff(formModalState.onCancel)}
-            />
-            <GesmPropositionModal
-                editingPropModal={handOff(editingPropModal)}
-                setEditingPropModal={handOff(setEditingPropModal)}
-                handleSaveProposition={handleSaveProposition}
-            />
-            <GesmBeliefModal
-                editingBeliefModal={handOff(editingBeliefModal)}
-                setEditingBeliefModal={handOff(setEditingBeliefModal)}
-                handleSaveBelief={handleSaveBelief}
-                story={story}
             />
             <IconPickerModal
                 isIconPickerOpen={isIconPickerOpen}

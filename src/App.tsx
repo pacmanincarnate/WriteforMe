@@ -39,13 +39,13 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             } = generation;
 
             // Story-domain composer (Phase 7a): open story, images, library, narrative modes,
-            // ignore rules, lore import/browse, outline expansion and epistemic editors.
+            // ignore rules, lore import/browse, outline expansion.
             const storyDomain = useStoryDomain({
                 setLoading, setLoadingStep, setWorldPrimer,
-                // Declared further down; read when a lore import runs.
-                ingestLoreBatch: (lore, options) => ingestLoreBatch(handOff(lore), options),
+                // Declared further down; read when a canon import runs.
+                syncStoryCanon: (target) => syncStoryCanon(target as typeof story, { compilePrimer: true }),
                 // Declared further down; read when a library story opens in the reader.
-                enterReaderMode: () => enterReaderMode()
+                enterReaderMode: (seqIdx, scIdx, opened) => enterReaderMode(seqIdx, scIdx, opened)
             });
             const {
                 activeStoryId, setActiveStoryId,
@@ -77,7 +77,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 hasHydratedStoryRef: hasHydratedStory,
                 skipNextIdbHydrationIdRef,
                 // Declared further down; read when the load runs.
-                getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, ingestLoreBatch: handOff(ingestLoreBatch), refreshLibrary, setView, view })
+                getLateDeps: () => ({ setWorldPrimer, vectorStore, embeddingService, ragIndexRevision: pipelineDomain.ragIndexRevision, refreshLibrary, setView, view })
             });
 
             // Pipeline-domain composer (Phase 7a): model catalog, relationship matrix,
@@ -117,8 +117,6 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 proseModel, setProseModel,
                 getDefaultModelForProvider,
                 callAI,
-                isRunningEditorialHarness,
-                editorialHarnessProgress,
                 enableEditorialHarnessAutopilot,
                 vectorStore, embeddingService,
             } = pipelineDomain;
@@ -126,12 +124,11 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             llmKeysRef.current = { apiKey, openRouterKey };
 
             // Shell-domain composer (Phase 7a): UI/pipeline/settings store reads, app updates,
-            // slop config, scene workspace, disclosures, outline collapse, autopilot bookkeeping,
+            // slop config, scene workspace, outline collapse, autopilot bookkeeping,
             // setup draft, prompt-log hydration, pipeline view state, audio-follow state,
             // shared tts refs and the shell modals.
             const shellDomain = useShellDomain({
                 story, activeStoryId,
-                modelConfig: { reviewModel, proseModel, reviewProvider, proseProvider },
                 generation: { loading, setLoading, continuousAutopilot, setContinuousAutopilot }
             });
             const {
@@ -166,8 +163,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             const loreInputRef = useRef<HTMLInputElement>(null);
             const coverUploadInputRef = useRef<HTMLInputElement>(null);
 
-
-            // Reader-domain composer (Phase 7a): useReaderController + scenesByAct lookup.
+            // Reader-domain composer (Phase 7a): useReaderController.
             const readerDomain = useReaderDomain({
                 story, activeStoryId, theme,
                 ttsStatusRef, ttsPlayingSceneRef,
@@ -192,7 +188,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 openEditModalStable, viewRef,
                 audioAutopilotProgress, setAudioAutopilotProgress,
                 setActivePipelineWork, setPipelineDisplayMode,
-                enableEditorialHarnessAutopilot, isRunningEditorialHarness, editorialHarnessProgress,
+                enableEditorialHarnessAutopilot,
                 ttsStatusRef, ttsPlayingSceneRef,
                 setIsFollowingAudio, isFollowingAudioRef,
                 readerSettings, readerSettingsRef, updateReaderSetting,
@@ -205,8 +201,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                 isAudioAutopilotRunning,
                 isAudioAutopilotQueued,
                 handleToggleAudioAutopilot,
-                ttsIsMiniPlayerVisible,
-                novelProgress, audioProgress
+                ttsIsMiniPlayerVisible
             } = audioDomain;
 
 
@@ -240,7 +235,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
             });
             const {
                 initStory, generateStoryArc,
-                generateActsAndSequences, ingestLoreBatch,
+                generateActsAndSequences, syncStoryCanon,
                 generateSequences,
                 generateScenes, writeSceneProse,
                 handleAutopilot, runContinuousAutopilotStep,
@@ -396,14 +391,11 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                             loading={loading}
                             loadingStep={loadingStep}
                             continuousAutopilot={continuousAutopilot}
-                            setContinuousAutopilot={setContinuousAutopilot}
                             handleAutopilot={handleAutopilot}
                             isAudioAutopilotRunning={isAudioAutopilotRunning}
+                            handleToggleAudioAutopilot={handleToggleAudioAutopilot}
                             isMcpConnected={isMcpConnected}
-                            activePipelineWork={handOff(activePipelineWork)}
-                            novelProgress={novelProgress}
-                            audioAutopilotProgress={handOff(audioAutopilotProgress)}
-                            audioProgress={audioProgress}
+                            activePipelineWork={activePipelineWork}
                             setPipelineDisplayMode={setPipelineDisplayMode}
                         />
 
@@ -424,7 +416,7 @@ import { AppViewRouter } from '@/views/AppViewRouter';
                         requestSequenceWeaving={requestSequenceWeaving}
                     />
                         {/* TOAST NOTIFICATION */}
-                        <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? [] : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
+                        <ToastNotification toast={handOff(toast)} actionToasts={view === 'reader' ? actionToasts.filter((t) => t.isRunEnd) : actionToasts} onOpenAction={useUiStore.getState().openActionToast} onDismissAction={useUiStore.getState().dismissActionToast} theme={theme} position={view === 'reader' && ttsIsMiniPlayerVisible && !toast?.bookCard ? 'top' : 'bottom'} onDismiss={dismissToast} />
                     </div >
                     <AppModalsHost
                         shellDomain={shellDomain}

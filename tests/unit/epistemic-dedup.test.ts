@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ensureEpistemicGraph } from '@/domain/continuity/epistemicGraph';
 import { repairEntityIds } from '@/domain/continuity/entityIds';
-import { applyWorldUpdates } from '@/domain/continuity/worldUpdates';
+import { syncWorldUpdateCast } from '@/domain/continuity/worldUpdates';
 import { lockCastField } from '@/domain/cast';
 import { executeLocalTool } from '@/services/llm/tools';
 
@@ -180,7 +180,7 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
         ]);
     });
 
-    it('applyWorldUpdates updates char.core_desire (respecting field locks), avoids details.history->core_flaw fallback, and writes zero shadow stores', () => {
+    it('syncWorldUpdateCast updates char.core_desire (respecting field locks), avoids details.history->core_flaw fallback, and writes zero shadow stores', () => {
         const storyBase = {
             cast: [
                 {
@@ -200,7 +200,6 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
             ],
             lore: [],
             relationships: {},
-            continuity_ledger: [],
             character_states: {}
         };
         const lockedStory = {
@@ -208,25 +207,26 @@ describe('epistemic_graph deduplication & shadow store retirement', () => {
             user_edited: lockCastField(undefined, storyBase.cast[1], 'core_desire')
         };
 
-        const next = applyWorldUpdates(
-            lockedStory,
-            {
-                cast_updates: [
-                    { name: 'Elena Vance', update_goals: 'Expose the harbor conspiracy' },
-                    { name: 'Marcus Cole', update_goals: 'Should be blocked by lock' }
-                ],
-                new_characters: [
-                    {
-                        name: 'Sora Lin',
-                        role: 'Ally',
-                        description: 'Dockyard smuggler with a quiet past.'
-                    }
-                ]
-            },
-            [],
-            1,
-            2
-        );
+        const next = {
+            ...lockedStory,
+            cast: syncWorldUpdateCast(
+                lockedStory,
+                {
+                    cast_updates: [
+                        { name: 'Elena Vance', update_goals: 'Expose the harbor conspiracy' },
+                        { name: 'Marcus Cole', update_goals: 'Should be blocked by lock' }
+                    ],
+                    new_characters: [
+                        {
+                            name: 'Sora Lin',
+                            role: 'Ally',
+                            description: 'Dockyard smuggler with a quiet past.'
+                        }
+                    ]
+                },
+                '1.2'
+            )
+        };
 
         const elena = next.cast?.find((c) => c.name === 'Elena Vance');
         const marcus = next.cast?.find((c) => c.name === 'Marcus Cole');

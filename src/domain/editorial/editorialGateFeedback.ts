@@ -104,6 +104,8 @@ export function compileGateFailureFeedback(
                 corrections.push(
                     'Do not include XML tags or code fences inside <ReplacementSpan>; emit only clean prose text.'
                 );
+            } else if (/asked to keep/i.test(g.details)) {
+                corrections.push(`${g.details.replace(/^Gate 1 failed: /, '')} Edit around it.`);
             } else if (/exceeds 35%/i.test(g.details)) {
                 corrections.push(
                     'Keep the revision surgical; avoid deleting or rewriting paragraphs outside the target sentence.'

@@ -9,6 +9,8 @@ export interface InvestigationDossier {
     id: string;
     hypothesisId: string;
     category: string;
+    /** The problem in the author's words, for the Polish page. */
+    summary?: string;
     proposedWave: EditorialWaveKey;
     sceneId: string;
     displayCoord: string;
@@ -25,6 +27,7 @@ export interface EditorialTicket {
     dossierId: string;
     wave: EditorialWaveKey;
     category: string;
+    summary?: string;
     sceneId: string;
     displayCoord: string;
     startAnchor: string;
@@ -45,6 +48,10 @@ export interface TribunalCase {
     rubricScores: { E: number; I: number; D: number; C: number; R: number };
     priorityScore: number;
     verdict: string;
+    /** The arguments were written by the model, not filled in from the scores. */
+    isArgued?: boolean;
+    /** One of the author's "Never change" rules covers it. */
+    isExempt?: boolean;
     ticket: EditorialTicket;
 }
 

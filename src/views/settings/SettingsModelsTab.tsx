@@ -1,396 +1,195 @@
 /**
  * @module views/settings/SettingsModelsTab
- * Model Options tab (`settingsTab === 'models'`): Primary AI Provider credentials,
- * Master Model search, 3-role multi-model routing, API timeout, and Image Generation settings.
+ * Models tab (`settingsTab === 'models'`): the AI service with its key and model, how long it may
+ * think, models of their own for some steps, and the keys of services that no step uses.
  */
 
-import React from 'react';
-import { API_TIMEOUT_BOUNDS, DEFAULT_API_TIMEOUT_SEC } from '@/config';
+import React, { useState } from 'react';
+import {
+    ChevronDown,
+    NumberField,
+    PROVIDER_TABS,
+    ProviderSelect,
+    SettingGroup,
+    SettingRow
+} from '@/components';
+import { API_TIMEOUT_BOUNDS, DEFAULT_LLM_MODELS, MODEL_TIMEOUT_LABEL } from '@/config';
+import { pickMainService } from '@/hooks';
+import { getDefaultModelForProvider } from '@/services/llm';
+import { useSettingsStore } from '@/stores';
+import { isLocalProvider, type ProviderId } from '@/types';
+import { SettingsModelPicker, cliBridgeOf } from './SettingsModelPicker';
+import { SettingsServiceAccess } from './SettingsServiceAccess';
+import { SettingsStepModel } from './SettingsStepModel';
+import { SettingsStorySearch } from './SettingsStorySearch';
+import { SettingsThinking } from './SettingsThinking';
 import type { SettingsModelsTabProps } from './settingsTypes';
-import { SettingsModelsImageGen } from './SettingsModelsImageGen';
-import { SettingsModelsOtherApiKeys } from './SettingsModelsOtherApiKeys';
-import { SettingsModelsPrimaryModel } from './SettingsModelsPrimaryModel';
-import { SettingsModelsProviderCredentials } from './SettingsModelsProviderCredentials';
-import { SettingsModelsRoleRouting } from './SettingsModelsRoleRouting';
-import { SettingsReasoning } from './SettingsReasoning';
 
-export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = ({
-    devProvider,
-    setDevProvider,
-    setApiProvider,
-    devModel,
-    setDevModel,
-    apiKey,
-    setApiKey,
-    geminiModel,
-    setGeminiModel,
-    openRouterKey,
-    setOpenRouterKey,
-    openRouterModel,
-    setOpenRouterModel,
-    openRouterMaxTokens,
-    setOpenRouterMaxTokens,
-    nanoGptKey,
-    setNanoGptKey,
-    nanoGptModel,
-    setNanoGptModel,
-    anthropicKey,
-    setAnthropicKey,
-    anthropicModel,
-    setAnthropicModel,
-    koboldUrl,
-    setKoboldUrl,
-    koboldModel,
-    setKoboldModel,
-    koboldStatus,
-    koboldError,
-    koboldLoadedModel,
-    codexUrl,
-    setCodexUrl,
-    codexModel,
-    setCodexModel,
-    codexModelsList,
-    codexStatus,
-    codexEmbeddingStatus,
-    refreshCodexModels,
-    claudeUrl,
-    setClaudeUrl,
-    claudeModel,
-    setClaudeModel,
-    claudeModelsList,
-    claudeStatus,
-    refreshClaudeModels,
-    basaltUrl,
-    setBasaltUrl,
-    basaltModel,
-    setBasaltModel,
-    basaltStatus,
-    refreshBasaltModels,
-    showOtherApiKeys,
-    setShowOtherApiKeys,
-    savedModels,
-    saveModel,
-    deleteModel,
-    modelSearchQuery,
-    setModelSearchQuery,
-    isSearchingModels,
-    searchResults,
-    isModelDropdownOpen,
-    setIsModelDropdownOpen,
-    showAdvancedModelRouting,
-    setShowAdvancedModelRouting,
-    getEffectiveModelConfig,
-    reviewProvider,
-    setReviewProvider,
-    reviewModel,
-    setReviewModel,
-    reviewModelSearchQuery,
-    setReviewModelSearchQuery,
-    isSearchingReviewModels,
-    reviewSearchResults,
-    isReviewModelDropdownOpen,
-    setIsReviewModelDropdownOpen,
-    proseProvider,
-    setProseProvider,
-    proseModel,
-    setProseModel,
-    proseModelSearchQuery,
-    setProseModelSearchQuery,
-    isSearchingProseModels,
-    proseSearchResults,
-    isProseModelDropdownOpen,
-    setIsProseModelDropdownOpen,
-    handleCatalogRefresh,
-    embeddingProvider,
-    setEmbeddingProvider,
-    apiTimeout,
-    setApiTimeout,
-    imageProvider,
-    setImageProvider,
-    imageModel,
-    setImageModel,
-    imageApiKey,
-    setImageApiKey,
-    geminiImageModelsList,
-    fetchGeminiImageModels,
-    openRouterImageModelsList,
-    fetchOpenRouterImageModels,
-    isFetchingImageModels,
-    comfyUrl,
-    setComfyUrl,
-    comfyRefreshId,
-    comfyStatus,
-    comfyOptions,
-    refreshComfyInfo,
-    comfyUnet,
-    setComfyUnet,
-    comfyClip,
-    setComfyClip,
-    comfyVae,
-    setComfyVae,
-    comfyLora,
-    setComfyLora,
-    comfySampler,
-    setComfySampler,
-    comfyScheduler,
-    setComfyScheduler,
-    comfyLoraStrength,
-    setComfyLoraStrength,
-    comfySteps,
-    setComfySteps,
-    comfyCfg,
-    setComfyCfg,
-    comfyTimeoutSec,
-    setComfyTimeoutSec,
-    setSettingsTab,
-    ...reasoning
-}) => {
-    const effRevProv = reviewProvider || devProvider || 'gemini';
-    const effPrsProv = proseProvider || devProvider || 'gemini';
+const SERVICE = 'AI service';
+/** See `servicesMissingKey` in `pipeline/modelAccess`. */
+const NO_AUTOPILOT = 'Autopilot does not start until it has a key';
 
-    /** The Codex and Claude Code bridges share one model picker; this is what differs between them. */
-    const cliBridgeFor = (provider: string) =>
-        provider === 'claude'
-            ? {
-                  name: 'Claude Code Bridge',
-                  cli: 'Claude Code',
-                  model: claudeModel,
-                  setModel: setClaudeModel,
-                  models: claudeModelsList,
-                  status: claudeStatus
-              }
-            : {
-                  name: 'Codex Bridge',
-                  cli: 'Codex CLI',
-                  model: codexModel,
-                  setModel: setCodexModel,
-                  models: codexModelsList,
-                  status: codexStatus
-              };
-    const devBridge = cliBridgeFor(devProvider);
-    const revBridge = cliBridgeFor(effRevProv);
-    const prsBridge = cliBridgeFor(effPrsProv);
+/** Each service keeps the model it was last on, so coming back to it finds it again. */
+function rememberModel(props: SettingsModelsTabProps, service: ProviderId, model: string): void {
+    const remember: Record<ProviderId, (model: string) => void> = {
+        gemini: props.setGeminiModel,
+        openrouter: props.setOpenRouterModel,
+        nanogpt: props.setNanoGptModel,
+        anthropic: props.setAnthropicModel,
+        koboldcpp: props.setKoboldModel,
+        basalt: props.setBasaltModel,
+        codex: props.setCodexModel,
+        claude: props.setClaudeModel
+    };
+    remember[service]?.(model);
+}
+
+function OtherServices({ settings, used }: { settings: SettingsModelsTabProps; used: ReadonlySet<string> }) {
+    const [isOpen, setIsOpen] = useState(false);
+    return (
+        <div>
+            <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setIsOpen(!isOpen)}
+                className="w-full min-h-[3.25rem] flex items-center justify-between gap-2 text-left text-sm font-semibold text-ink-900 cursor-pointer"
+            >
+                Keys and addresses of other services
+                <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={`text-ink-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                />
+            </button>
+            {isOpen && (
+                <div className="pb-5 space-y-4">
+                    {PROVIDER_TABS.filter(({ id }) => !used.has(id)).map(({ id }) => (
+                        <SettingsServiceAccess key={id} {...settings} service={id} isIdle />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+export const SettingsModelsTab: React.FC<SettingsModelsTabProps> = (props) => {
+    const { devProvider, devModel, apiTimeout, setApiTimeout } = props;
+    const isReviewing = useSettingsStore((s) => s.enableReview);
+    // Every service is asked for its key once, under the first row that uses it.
+    const services = [
+        devProvider,
+        props.proseProvider || devProvider,
+        props.reviewProvider || devProvider,
+        props.embeddingProvider
+    ];
+    // A bridge has a "Default" to go back to, so that one is named and not the model it was last on.
+    const mainDefault = cliBridgeOf(props, devProvider)
+        ? DEFAULT_LLM_MODELS[devProvider as ProviderId]
+        : getDefaultModelForProvider(devProvider, props);
+    const isFirstUse = (row: number) => services.indexOf(services[row]) === row;
 
     return (
-        <div className="bg-surface p-6 md:p-8 rounded-2xl border border-edge space-y-6 shadow-sm animate-fade-in">
-            {/* Step 1: Choose AI Provider & Active Credentials */}
-            <div className="space-y-4">
-                <SettingsModelsProviderCredentials
-                    devProvider={devProvider}
-                    setDevProvider={setDevProvider}
-                    setApiProvider={setApiProvider}
-                    setDevModel={setDevModel}
-                    apiKey={apiKey}
-                    setApiKey={setApiKey}
-                    openRouterKey={openRouterKey}
-                    setOpenRouterKey={setOpenRouterKey}
-                    openRouterMaxTokens={openRouterMaxTokens}
-                    setOpenRouterMaxTokens={setOpenRouterMaxTokens}
-                    nanoGptKey={nanoGptKey}
-                    setNanoGptKey={setNanoGptKey}
-                    anthropicKey={anthropicKey}
-                    setAnthropicKey={setAnthropicKey}
-                    anthropicModel={anthropicModel}
-                    koboldUrl={koboldUrl}
-                    setKoboldUrl={setKoboldUrl}
-                    koboldModel={koboldModel}
-                    setKoboldModel={setKoboldModel}
-                    koboldLoadedModel={koboldLoadedModel}
-                    codexUrl={codexUrl}
-                    setCodexUrl={setCodexUrl}
-                    codexStatus={codexStatus}
-                    codexEmbeddingStatus={codexEmbeddingStatus}
-                    refreshCodexModels={refreshCodexModels}
-                    claudeUrl={claudeUrl}
-                    setClaudeUrl={setClaudeUrl}
-                    claudeModel={claudeModel}
-                    claudeStatus={claudeStatus}
-                    refreshClaudeModels={refreshClaudeModels}
-                    basaltUrl={basaltUrl}
-                    setBasaltUrl={setBasaltUrl}
-                    basaltModel={basaltModel}
-                    basaltStatus={basaltStatus}
-                    refreshBasaltModels={refreshBasaltModels}
-                />
-
-                {/* Expandable Other Provider Keys Disclosure */}
-                <SettingsModelsOtherApiKeys
-                    devProvider={devProvider}
-                    apiKey={apiKey}
-                    setApiKey={setApiKey}
-                    openRouterKey={openRouterKey}
-                    setOpenRouterKey={setOpenRouterKey}
-                    nanoGptKey={nanoGptKey}
-                    setNanoGptKey={setNanoGptKey}
-                    anthropicKey={anthropicKey}
-                    setAnthropicKey={setAnthropicKey}
-                    koboldUrl={koboldUrl}
-                    setKoboldUrl={setKoboldUrl}
-                    basaltUrl={basaltUrl}
-                    setBasaltUrl={setBasaltUrl}
-                    codexUrl={codexUrl}
-                    setCodexUrl={setCodexUrl}
-                    claudeUrl={claudeUrl}
-                    setClaudeUrl={setClaudeUrl}
-                    showOtherApiKeys={showOtherApiKeys}
-                    setShowOtherApiKeys={setShowOtherApiKeys}
-                />
-            </div>
-
-            {/* Step 2: Primary AI Model Selection */}
-            <SettingsModelsPrimaryModel
-                devProvider={devProvider}
-                devModel={devModel}
-                setDevModel={setDevModel}
-                geminiModel={geminiModel}
-                setGeminiModel={setGeminiModel}
-                openRouterModel={openRouterModel}
-                setOpenRouterModel={setOpenRouterModel}
-                nanoGptModel={nanoGptModel}
-                setNanoGptModel={setNanoGptModel}
-                anthropicModel={anthropicModel}
-                setAnthropicModel={setAnthropicModel}
-                koboldModel={koboldModel}
-                setKoboldModel={setKoboldModel}
-                basaltModel={basaltModel}
-                setBasaltModel={setBasaltModel}
-                koboldStatus={koboldStatus}
-                koboldError={koboldError}
-                koboldLoadedModel={koboldLoadedModel}
-                savedModels={savedModels}
-                saveModel={saveModel}
-                deleteModel={deleteModel}
-                modelSearchQuery={modelSearchQuery}
-                setModelSearchQuery={setModelSearchQuery}
-                isSearchingModels={isSearchingModels}
-                searchResults={searchResults}
-                isModelDropdownOpen={isModelDropdownOpen}
-                setIsModelDropdownOpen={setIsModelDropdownOpen}
-                handleCatalogRefresh={handleCatalogRefresh}
-                devBridge={devBridge}
-            />
-
-            <SettingsReasoning {...reasoning} />
-
-            {/* Step 3: Multi-Model Pipeline Routing (Expandable Disclosure) */}
-            <SettingsModelsRoleRouting
-                koboldUrl={koboldUrl}
-                koboldModel={koboldModel}
-                koboldStatus={koboldStatus}
-                koboldError={koboldError}
-                koboldLoadedModel={koboldLoadedModel}
-                savedModels={savedModels}
-                saveModel={saveModel}
-                deleteModel={deleteModel}
-                showAdvancedModelRouting={showAdvancedModelRouting}
-                setShowAdvancedModelRouting={setShowAdvancedModelRouting}
-                reviewProvider={reviewProvider}
-                setReviewProvider={setReviewProvider}
-                reviewModel={reviewModel}
-                setReviewModel={setReviewModel}
-                reviewModelSearchQuery={reviewModelSearchQuery}
-                setReviewModelSearchQuery={setReviewModelSearchQuery}
-                isSearchingReviewModels={isSearchingReviewModels}
-                reviewSearchResults={reviewSearchResults}
-                isReviewModelDropdownOpen={isReviewModelDropdownOpen}
-                setIsReviewModelDropdownOpen={setIsReviewModelDropdownOpen}
-                proseProvider={proseProvider}
-                setProseProvider={setProseProvider}
-                proseModel={proseModel}
-                setProseModel={setProseModel}
-                proseModelSearchQuery={proseModelSearchQuery}
-                setProseModelSearchQuery={setProseModelSearchQuery}
-                isSearchingProseModels={isSearchingProseModels}
-                proseSearchResults={proseSearchResults}
-                isProseModelDropdownOpen={isProseModelDropdownOpen}
-                setIsProseModelDropdownOpen={setIsProseModelDropdownOpen}
-                handleCatalogRefresh={handleCatalogRefresh}
-                embeddingProvider={embeddingProvider}
-                setEmbeddingProvider={setEmbeddingProvider}
-                getEffectiveModelConfig={getEffectiveModelConfig}
-                effRevProv={effRevProv}
-                effPrsProv={effPrsProv}
-                revBridge={revBridge}
-                prsBridge={prsBridge}
-            />
-
-            {/* API Request Timeout Setting */}
-            <div className="pt-5 border-t border-edge-strong space-y-2">
-                <label className="block text-xs font-bold text-ink-700 uppercase tracking-wider font-mono">
-                    API Request Timeout
-                </label>
-                <p className="text-xs text-ink-500 mb-2">
-                    The maximum time to wait for a model response (or idle gap between streamed tokens/thinking) before cleanly terminating a stalled request.
-                </p>
-                <div className="flex items-center gap-3">
-                    <div className="flex-1">
-                        <input
-                            type="number"
+        <div className="space-y-8 animate-fade-in">
+            <SettingGroup>
+                <SettingRow
+                    title={SERVICE}
+                    below={<SettingsServiceAccess {...props} service={devProvider} saysWhereKept />}
+                >
+                    <ProviderSelect
+                        name={SERVICE}
+                        value={devProvider}
+                        options={PROVIDER_TABS}
+                        onChange={(id) => pickMainService(props, id)}
+                    />
+                </SettingRow>
+                <div className="py-4">
+                    <SettingsModelPicker
+                        settings={props}
+                        service={devProvider}
+                        name="Model"
+                        model={devModel}
+                        modelWhenEmpty={mainDefault}
+                        onSelect={(model) => {
+                            props.setDevModel(model);
+                            rememberModel(props, devProvider as ProviderId, model);
+                        }}
+                        search={{
+                            query: props.modelSearchQuery,
+                            setQuery: props.setModelSearchQuery,
+                            isSearching: props.isSearchingModels,
+                            results: props.searchResults,
+                            isOpen: props.isModelDropdownOpen,
+                            setIsOpen: props.setIsModelDropdownOpen
+                        }}
+                    />
+                </div>
+                <SettingsThinking {...props} />
+                <SettingRow
+                    title={MODEL_TIMEOUT_LABEL}
+                    help={
+                        isLocalProvider(devProvider)
+                            ? 'For cloud services. One on this computer always gets 15 minutes.'
+                            : 'After this the call is stopped and tried again.'
+                    }
+                >
+                    <label className="flex items-center gap-2 text-xs text-ink-700">
+                        <NumberField
+                            name={`${MODEL_TIMEOUT_LABEL}, in seconds`}
                             value={apiTimeout}
-                            onChange={(e) =>
-                                setApiTimeout(
-                                    Math.max(
-                                        API_TIMEOUT_BOUNDS.min,
-                                        Math.min(
-                                            API_TIMEOUT_BOUNDS.max,
-                                            parseInt(e.target.value, 10) || DEFAULT_API_TIMEOUT_SEC
-                                        )
-                                    )
-                                )
-                            }
-                            className="w-full bg-inset border border-edge-strong rounded-xl px-3.5 py-2 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors font-mono"
-                            placeholder={String(DEFAULT_API_TIMEOUT_SEC)}
+                            onChange={setApiTimeout}
                             min={API_TIMEOUT_BOUNDS.min}
                             max={API_TIMEOUT_BOUNDS.max}
+                            className="w-20 text-center"
                         />
-                    </div>
-                    <span className="text-xs text-ink-500 font-semibold font-mono">
-                        Seconds (Default: {DEFAULT_API_TIMEOUT_SEC})
-                    </span>
-                </div>
-            </div>
+                        seconds
+                    </label>
+                </SettingRow>
+            </SettingGroup>
 
-            {/* Image Generation Settings */}
-            <SettingsModelsImageGen
-                imageProvider={imageProvider}
-                setImageProvider={setImageProvider}
-                imageModel={imageModel}
-                setImageModel={setImageModel}
-                imageApiKey={imageApiKey}
-                setImageApiKey={setImageApiKey}
-                geminiImageModelsList={geminiImageModelsList}
-                fetchGeminiImageModels={fetchGeminiImageModels}
-                openRouterImageModelsList={openRouterImageModelsList}
-                fetchOpenRouterImageModels={fetchOpenRouterImageModels}
-                isFetchingImageModels={isFetchingImageModels}
-                comfyUrl={comfyUrl}
-                setComfyUrl={setComfyUrl}
-                comfyRefreshId={comfyRefreshId}
-                comfyStatus={comfyStatus}
-                comfyOptions={comfyOptions}
-                refreshComfyInfo={refreshComfyInfo}
-                setSettingsTab={setSettingsTab}
-                comfyUnet={comfyUnet}
-                setComfyUnet={setComfyUnet}
-                comfyClip={comfyClip}
-                setComfyClip={setComfyClip}
-                comfyVae={comfyVae}
-                setComfyVae={setComfyVae}
-                comfyLora={comfyLora}
-                setComfyLora={setComfyLora}
-                comfySampler={comfySampler}
-                setComfySampler={setComfySampler}
-                comfyScheduler={comfyScheduler}
-                setComfyScheduler={setComfyScheduler}
-                comfyLoraStrength={comfyLoraStrength}
-                setComfyLoraStrength={setComfyLoraStrength}
-                comfySteps={comfySteps}
-                setComfySteps={setComfySteps}
-                comfyCfg={comfyCfg}
-                setComfyCfg={setComfyCfg}
-                comfyTimeoutSec={comfyTimeoutSec}
-                setComfyTimeoutSec={setComfyTimeoutSec}
-            />
+            <SettingGroup>
+                <SettingsStepModel
+                    settings={props}
+                    title="Model for text and characters"
+                    service={props.proseProvider}
+                    setService={props.setProseProvider}
+                    model={props.proseModel}
+                    setModel={props.setProseModel}
+                    whenNoKey={NO_AUTOPILOT}
+                    asksForAccess={isFirstUse(1)}
+                    search={{
+                        query: props.proseModelSearchQuery,
+                        setQuery: props.setProseModelSearchQuery,
+                        isSearching: props.isSearchingProseModels,
+                        results: props.proseSearchResults,
+                        isOpen: props.isProseModelDropdownOpen,
+                        setIsOpen: props.setIsProseModelDropdownOpen
+                    }}
+                />
+                <SettingsStepModel
+                    settings={props}
+                    title="Model for checks and memory"
+                    help="Reads every step, edits what it finds, and notes what happened in each scene."
+                    service={props.reviewProvider}
+                    setService={props.setReviewProvider}
+                    model={props.reviewModel}
+                    setModel={props.setReviewModel}
+                    whenNoKey={isReviewing ? NO_AUTOPILOT : 'These steps fail until it has a key'}
+                    asksForAccess={isFirstUse(2)}
+                    search={{
+                        query: props.reviewModelSearchQuery,
+                        setQuery: props.setReviewModelSearchQuery,
+                        isSearching: props.isSearchingReviewModels,
+                        results: props.reviewSearchResults,
+                        isOpen: props.isReviewModelDropdownOpen,
+                        setIsOpen: props.setIsReviewModelDropdownOpen
+                    }}
+                />
+                <SettingsStorySearch settings={props} asksForAccess={isFirstUse(3)} />
+            </SettingGroup>
+
+            <SettingGroup>
+                <OtherServices settings={props} used={new Set(services)} />
+            </SettingGroup>
         </div>
     );
 };

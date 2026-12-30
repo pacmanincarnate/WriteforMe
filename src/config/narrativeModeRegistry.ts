@@ -14,6 +14,13 @@ export interface NarrativeModeDefinition {
     icon?: string;
 }
 
+/** `ENVIRONMENTAL_IMMERSION` in words. */
+export function lensLabel(mode: string): string {
+    if (mode === 'BASELINE_NEUTRAL') return 'None';
+    const words = mode.replace(/_/g, ' ').toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const NARRATIVE_MODE_CATEGORIES = [
     'Baseline & Pacing',
     'Action & Tension',
@@ -66,9 +73,9 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         id: 'QUIET_SLICE_OF_LIFE',
         category: 'Baseline & Pacing',
         context:
-            'Grounded, low-stakes normalcy—sharing a meal, walking a market, or enjoying an ordinary routine as a calm breather between heavy arcs.',
+            'Grounded, low-stakes everyday life—sharing a meal, walking a market, or enjoying an ordinary routine with warmth and specificity.',
         prompt:
-            'Offer the reader a restorative, unhurried pause—a warm window into ordinary life that reminds us who these characters are when the storm is quiet. Use unhurried dialogue tangents—easy small talk, minor preferences, or gentle banter that reveals personality without serving an urgent plot goal—paired with earned contrast, letting simple everyday pleasures (a shared meal, morning light, a familiar errand) carry quiet emotional richness because of everything the characters have endured. Keep the pacing relaxed and the sensory details simple, specific, and grounded in the present moment, giving the story breathing room so the reader feels what normal life looks like for these people and why it matters.'
+            'Offer the reader an unhurried, lived-in window into ordinary life that reveals who these characters are in their natural rhythm. Use easy dialogue tangents—small talk, personal quirks, or affectionate banter that reveals personality without serving an urgent plot deadline—paired with tactile everyday pleasures (a shared meal, morning light, a familiar errand, a workspace routine) that carry warmth and charm in their own right. Keep the pacing relaxed and the sensory details concrete, observant, and anchored in the present moment so the reader delights in the characters’ world and companionship.'
     },
     KINETIC_ACTION: {
         id: 'KINETIC_ACTION',
@@ -82,19 +89,19 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         id: 'ATMOSPHERIC_SUSPENSE',
         category: 'Action & Tension',
         context:
-            'Stealth, pursuit, and creeping dread when a threat is suspected or closing in. Stretches tension through quiet detail and hyper-vigilance.',
+            'Stealth, pursuit, and watchful suspense when a concrete threat is suspected or closing in. Stretches tension through quiet detail and hyper-vigilance.',
         prompt:
-            'Steep the scene in quiet, watchful dread—the prickling certainty that a threat is nearby or closing in. Use dramatic irony and delayed release by placing a subtle, unsettling detail on the page a beat before the character acts on it (such as a draft shifting where a room should be still, or a familiar sound stopping half a second too soon), giving the reader time to brace right alongside them. Pair Motivation–Reaction Units with sound-to-silence contrast: move through measured, observant sentences that track shadows, sightlines, and blind spots, then break them with a sudden short stop to mimic a held breath or a sharp freeze. Show fear through physical stillness and heightened awareness—a tight grip, shallow breathing, ears straining—so the reader feels the pressure in their own chest. If other characters are present, keep exchanges hushed and economical; if the POV character is alone, let quiet movement and watchful silence tighten the vise.',
+            'Steep the scene in quiet, watchful suspense—the prickling certainty that a concrete threat is nearby or closing in. Use dramatic irony and delayed release by placing a subtle, telling detail on the page a beat before the character acts on it (such as a draft shifting where a room should be still, or a familiar sound stopping half a second too soon), giving the reader time to brace right alongside them. Pair Motivation–Reaction Units with sound-to-silence contrast: move through measured, observant sentences that track sightlines and blind spots, then break them with a sudden short stop to mimic a held breath or a sharp freeze. Show alertness through physical stillness and heightened awareness—a tight grip, steady breathing, ears straining—scaled to the novel’s genre rather than defaulting to horror tropes. If other characters are present, keep exchanges hushed and economical; if the POV character is alone, let quiet movement and watchful silence build momentum.',
         boundaryNote:
-            'Use when a threat is known or suspected (predator-prey tension). Use UNCERTAINTY when the rules of reality or the situation itself cannot be comprehended.'
+            'Use ONLY when a concrete threat, stealth, or pursuit is active. Use UNCERTAINTY for puzzling situations, ENVIRONMENTAL_IMMERSION for pure atmosphere, and QUIET_SLICE_OF_LIFE or REFLECTION for calm quiet scenes.'
     },
     GRAND_SCALE: {
         id: 'GRAND_SCALE',
         category: 'Action & Tension',
         context:
-            'In-the-moment macro-scale set pieces (armies, disasters, orbital dockings, massive crowds) experienced through a grounded human vantage point.',
+            'In-the-moment macro-scale set pieces (orbital dockings, vast natural phenomena, expeditions, fleets, festivals, or disasters) experienced through a grounded human vantage point.',
         prompt:
-            "Open the frame wide so the reader feels the breathtaking, humbling weight of something far larger than any single person. Anchor that magnitude through scale-by-contrast—placing one small, vulnerable human detail directly beside a vast force (for example, a lone figure shielding their eyes as a horizon fills with motion, or a trembling hand steadying against vibrating ground)—so the sheer size feels visceral rather than distant. Build momentum with anaphora and rhythmic swell, letting sweeping, layered sentences gather cadence as visuals, ground-level vibration, and immense sound converge. Keep the spectacle filtered through the POV character's limited vantage point; if others are nearby, weave in brief, shouted or hushed human reactions shaped by the sheer volume of the moment so the scale stays rooted in lived experience."
+            "Open the frame wide so the reader feels the breathtaking magnitude of something far larger than any single person—whether exhilarating awe, civic splendor, or perilous scale matched to the story's genre. Anchor that magnitude through scale-by-contrast—placing one crisp, specific human detail directly beside a vast phenomenon (for example, a lone figure shading their eyes as a horizon fills with motion, or a brass instrument needle swinging past its mark as engines wake)—so the sheer size feels visceral rather than distant. Build momentum with anaphora and rhythmic swell, letting sweeping, layered sentences gather cadence as visuals, vibration, and sound converge. Keep the spectacle filtered through the POV character's vantage point; if others are nearby, weave in brief, lively or hushed human reactions shaped by the sheer volume of the moment so the scale stays rooted in lived experience."
     },
     COVER_AND_BLUFF: {
         id: 'COVER_AND_BLUFF',
@@ -164,23 +171,33 @@ export const NARRATIVE_MODES: Record<string, NarrativeModeDefinition> = {
         prompt:
             "Slow the reader's stride and invite them to inhabit this place fully, turning setting into a living mood rather than a painted backdrop. Use proximity layering—guiding attention smoothly from the wide feel of light, air, and architecture down to two or three sharply observed close-up textures—so the space becomes vivid and memorable while staying crisp. Bring the surroundings to life with active, mood-colored verbs (letting light pool, wind worry at an edge, or shadows lengthen) and filter every impression through subjective POV so the location reflects the character's wonder, nostalgia, or unease. Match the sentence rhythm to the character's movement—whether strolling through the space or absorbing it from a still vantage point—weaving brief, grounded impressions naturally into the atmosphere."
     },
+    WONDER_AND_DISCOVERY: {
+        id: 'WONDER_AND_DISCOVERY',
+        category: 'Discovery & World',
+        context:
+            'Exhilarating awe, scientific or magical breakthroughs, inventive exploration, and first-contact curiosity driven by active observation and lucid excitement.',
+        prompt:
+            "Charge the scene with crisp curiosity, imaginative precision, and the exhilarating thrill of understanding something genuinely new. Keep discovery active rather than passive scenery description: drive each beat through hands-on inquiry—testing a hypothesis, adjusting an instrument, tracing an unfamiliar mechanism, or comparing lively observations with a companion—so wonder earns forward momentum through concrete surprises and small practical snags. Translate alien, arcane, or monumental phenomena into lucid, tactile sensory clarity (light, geometry, sound, motion, proportion) filtered through the POV character's fascination and expertise. Let sentence cadence brighten and quicken as scattered details snap into a breathtaking realization that widens the characters' horizon.",
+        boundaryNote:
+            'Use for awe, breakthroughs, scientific or magical discovery, and exhilarating exploration. Use PROCEDURAL_MYSTERY for methodical clue-solving and UNCERTAINTY for stalled dead ends.'
+    },
     UNCERTAINTY: {
         id: 'UNCERTAINTY',
         category: 'Discovery & World',
         context:
-            'Navigating strange occurrences, contradictory clues, or a strategic impasse where characters are lucid but genuinely do not know what is happening or how to proceed.',
+            'Navigating strange occurrences, contradictory clues, or a strategic impasse where characters are lucid and actively testing what does not yet fit together.',
         prompt:
-            "Settle the scene into lucid, uneasy perplexity—the quiet friction of clear-headed characters facing something strange or hitting a dead end with no obvious next move. Use contradictory framing by placing two plain, undeniable observations side by side that refuse to fit together (for example, a familiar place behaving by unfamiliar rules, or two solid facts pointing in opposite directions), keeping the prose itself crisp and clear so the reader experiences the exact puzzle the characters are facing. Show hesitant, half-formed guesses, false starts, and unanswered questions left hanging in silence to capture the weight of stalled momentum. Match the mood to your novel's genre—whether quiet curiosity, unease, or mounting frustration—letting dialogue among multiple characters reflect competing theories and honest admissions of not knowing what comes next, or following a lone character's careful, unresolved probing.",
+            "Settle the scene into lucid curiosity or perplexity—the crisp friction of clear-headed characters facing something unexpected or hitting an impasse with no obvious next move. Use contradictory framing by placing two plain, undeniable observations side by side that refuse to fit together (for example, a familiar place behaving by unfamiliar rules, or two solid facts pointing in opposite directions), keeping the prose itself sharp and legible so the reader experiences the exact puzzle the characters are facing. Show active guesses, false starts, and open questions to capture the energy of an unsolved puzzle. Match the mood strictly to your novel's genre—whether intrigued curiosity, wry amusement, unease, or mounting frustration—letting dialogue among multiple characters reflect competing theories and candid exchanges, or following a lone character's careful probing.",
         boundaryNote:
-            'Use for lucid confusion or strategic impasse. Use ATMOSPHERIC_SUSPENSE for suspected danger/stealth, PROCEDURAL_MYSTERY for methodical clue-solving, and ALTERED_STATE for compromised perception.'
+            'Use for lucid confusion or strategic impasse. Use WONDER_AND_DISCOVERY for exhilarating breakthroughs, ATMOSPHERIC_SUSPENSE for suspected danger/stealth, PROCEDURAL_MYSTERY for methodical clue-solving, and ALTERED_STATE for compromised perception.'
     },
     REFLECTION: {
         id: 'REFLECTION',
         category: 'Emotion & Interiority',
         context:
-            'Quiet aftermath scenes where a POV character processes grief, trauma, or major change through grounded, embodied memory.',
+            'Quiet aftermath or turning-point scenes where a POV character processes a major realization, relief, longing, change, or loss through grounded, embodied memory.',
         prompt:
-            'Let the pace soften into quiet, unhurried stillness as the POV character absorbs the weight of what has happened. Anchor their inner world with an objective correlative and associative sensory triggers—allowing an ordinary, present-moment detail (such as the warmth of a mug, a familiar sound outside, or the rhythm of a simple household task) to unexpectedly pull up a memory or mirror their grief, relief, or change. Slip smoothly into free indirect discourse so thoughts and memories surface in natural, human waves rather than tidy speeches, keeping the character physically grounded in the room so emotion stays embodied and real. If another character is already present in the scene, keep their presence gentle and understated, letting shared quiet carry as much comfort as spoken words; if the POV character is alone, let the solitude hold the full depth of the beat.'
+            'Let the pace soften into quiet, unhurried stillness as the POV character absorbs the meaning of what has shifted. Anchor their inner world with an objective correlative and associative sensory triggers—allowing an ordinary, present-moment detail (such as the warmth of a mug, evening light through a window, or the rhythm of a simple task) to unexpectedly pull up a memory or mirror their relief, wonder, longing, or grief. Slip smoothly into free indirect discourse so thoughts and memories surface in natural, human waves rather than tidy speeches, keeping the character physically grounded in the room so emotion stays embodied and real. If another character is already present in the scene, keep their presence gentle and understated, letting shared quiet carry as much resonance as spoken words; if the POV character is alone, let the solitude hold the full depth of the beat.'
     },
     MORAL_DILEMMA: {
         id: 'MORAL_DILEMMA',
@@ -240,7 +257,7 @@ export const NARRATIVE_MODE_ICONS: Record<string, string> = {
     BASELINE_NEUTRAL: 'book-open',
     MONTAGE_SUMMARY: 'film',
     QUIET_SLICE_OF_LIFE: 'coffee',
-    KINETIC_ACTION: 'zap',
+    KINETIC_ACTION: 'swords',
     ATMOSPHERIC_SUSPENSE: 'eye',
     GRAND_SCALE: 'globe',
     COVER_AND_BLUFF: 'fingerprint',
@@ -251,6 +268,7 @@ export const NARRATIVE_MODE_ICONS: Record<string, string> = {
     PROCEDURAL_MYSTERY: 'search',
     WORLD_BUILDING: 'scroll',
     ENVIRONMENTAL_IMMERSION: 'compass',
+    WONDER_AND_DISCOVERY: 'sparkles',
     UNCERTAINTY: 'help-circle',
     REFLECTION: 'brain',
     MORAL_DILEMMA: 'scale',
@@ -261,97 +279,146 @@ export const NARRATIVE_MODE_ICONS: Record<string, string> = {
     INTIMACY_COORDINATOR: 'flame',
     // Legacy fallbacks for unmigrated scene payloads
     ORGANIC_EXPOSITION: 'layers',
-    REVELATION: 'sparkles',
+    REVELATION: 'sun',
     CATHARTIC_INTIMACY: 'flame'
 };
+
+/** The icon of a mode the author did not give one. */
+export const DEFAULT_MODE_ICON = 'tag';
+
+/** A mode's icon by name: the author's own choice, or the one it comes with. */
+export function narrativeModeIcon(modeId: string, modes: Record<string, unknown> = NARRATIVE_MODES): string {
+    const chosen = (modes[modeId] as NarrativeModeDefinition | undefined)?.icon;
+    return chosen || NARRATIVE_MODE_ICONS[modeId] || DEFAULT_MODE_ICON;
+}
 
 export const STRUCTURAL_MODALITIES: Record<string, StructuralModalityDefinition> = {
     DIRECT_ENGAGEMENT: {
         id: 'DIRECT_ENGAGEMENT',
         name: 'Direct Engagement',
         category: 'Interpersonal Dynamics',
-        summary: 'Characters address the core friction head-on; opposing goals collide openly.',
+        summary: 'Characters address the core friction or goal head-on; competing priorities meet openly.',
         instruction:
-            'Characters address core friction without evasion or polite deflection. Opposing objectives collide openly in dialogue or physical demands. High dramatic clarity: stakes are named, ultimatums are delivered, and neither side conceals their immediate goal.'
+            'Characters address what matters without evasion or polite deflection. Competing priorities, honest requests, or clear proposals meet openly in dialogue and action, calibrated strictly to the novel’s genre and emotional register.'
     },
     SUBTEXTUAL_EVASION: {
         id: 'SUBTEXTUAL_EVASION',
         name: 'Subtextual Evasion',
         category: 'Interpersonal Dynamics',
-        summary: 'Characters talk around the true issue, masking stakes behind mundane tasks or polite deflection.',
+        summary: 'Characters talk around the real subject, carrying unspoken feelings or stakes beneath everyday conversation.',
         instruction:
-            'Characters actively circle the unspeakable core conflict, burying true stakes beneath mundane tasks, administrative routine, or stiff politeness. Casual talk masks high tension; reveal conflict through charged silences, timing, and physical displacements.'
+            'Characters circle what they are not yet ready to say aloud, letting everyday tasks, banter, or polite routine carry the surface while timing, pauses, and small physical gestures reveal the real undercurrent.'
     },
     VULNERABILITY_DROP: {
         id: 'VULNERABILITY_DROP',
         name: 'Vulnerability Drop',
         category: 'Interpersonal Dynamics',
-        summary: 'A sudden removal of emotional armor; surrendering leverage by revealing a truth.',
+        summary: 'A character lowers their guard and shares an honest, unarmored truth.',
         instruction:
-            'A character voluntarily disarms their cynical defenses, sarcasm, or conversational leverage to state a raw, vulnerable truth. The dynamic shifts from defensive sparring to disorienting emotional exposure and somatic stillness.'
+            'A character sets aside defensiveness, banter, or rehearsed composure to say something genuinely unguarded. The room shifts from protected performance to quiet, human honesty.'
     },
     DEFENSIVE_DISENGAGEMENT: {
         id: 'DEFENSIVE_DISENGAGEMENT',
         name: 'Defensive Disengagement',
         category: 'Interpersonal Dynamics',
-        summary: 'A character actively pulls away—emotionally or physically—to protect themselves.',
+        summary: 'A character pulls back emotionally or physically to protect their footing.',
         instruction:
-            'A character recognizes an approaching emotional threshold or personal threat and actively withdraws. They erect cold boundaries, break eye contact, increase physical distance, or terminate a topic, leaving a tense vacuum.'
+            'A character senses a topic getting too close or a moment moving too fast and steps back—changing the subject, creating physical space, or closing a conversation so the unspoken gap hangs in the air.'
     },
     SUSPENDED_TENSION: {
         id: 'SUSPENDED_TENSION',
         name: 'Suspended Tension',
         category: 'Interpersonal Dynamics',
-        summary: 'High friction built entirely without dialogue, relying on proximity and anticipation.',
+        summary: 'Anticipation built through proximity, timing, and unspoken awareness rather than heavy dialogue.',
         instruction:
-            'Construct unrelenting tension purely through physical proximity, shared space, held breath, and the dread or desire of the next inevitable motion without spoken dialogue. Micro-acoustics and spatial positioning carry heavy dramatic weight.'
+            'Build quiet anticipation through physical proximity, shared space, and the pause before the next move—whether suspense, comic timing, or romantic yearning—letting small ambient sounds and body language carry the beat.'
+    },
+    PLAYFUL_ESCALATION: {
+        id: 'PLAYFUL_ESCALATION',
+        name: 'Playful Escalation',
+        category: 'Interpersonal Dynamics',
+        summary: 'Lively banter, comic timing, or spirited teasing where missteps and wit raise the energy.',
+        instruction:
+            'Let wit, dry understatement, affectionate teasing, or snowballing situational mishaps drive the beat. Each turn raises the comic or social energy through sharp timing and distinct character quirks.'
+    },
+    WARM_RAPPORT: {
+        id: 'WARM_RAPPORT',
+        name: 'Warm Rapport',
+        category: 'Interpersonal Dynamics',
+        summary: 'Easy familiarity, mutual curiosity, or quiet encouragement that deepens trust and connection.',
+        instruction:
+            'Let comfort, shared humor, attentive listening, and small acts of caretaking carry the scene. Show affection or camaraderie through natural shorthand and unhurried responsiveness.'
     },
     SENSORY_ANCHORING: {
         id: 'SENSORY_ANCHORING',
         name: 'Sensory Anchoring',
         category: 'Internal Mechanics',
-        summary: 'Processing a shock or realization purely through heightened physical sensation rather than internal monologue.',
+        summary: 'Processing a realization or feeling through concrete, genre-authentic sensory detail rather than abstract summary.',
         instruction:
-            'Bypass abstract internal monologues. Ground shock, revelation, or decision making entirely in visceral somatic sensation: cold metal, bitter taste, vibrations through the floor, or harsh light. Physical sensation drives immediate reflexes.'
+            'Ground the character’s reaction in immediate, specific sensory detail matched to the story’s world and mood—warmth, light, scent, texture, or rhythm—letting physical perception carry the emotional shift without abstract lecturing.'
     },
     INTERNAL_REALIGNMENT: {
         id: 'INTERNAL_REALIGNMENT',
         name: 'Internal Realignment',
         category: 'Internal Mechanics',
-        summary: 'The POV character is forced to instantly reconcile new information that breaks their assumptions.',
+        summary: 'New information or perspective causes the POV character to revise an assumption.',
         instruction:
-            'A new revelation shatters a prior assumption or belief. Narrate the sudden emotional vertigo and shock as the ground shifts beneath the character: prior memories take on painful or startling new meaning, loyalties fracture, and the character is forced to make an immediate, messy choice without losing narrative momentum.'
+            'A fresh detail or realization reframes how the POV character understands a person, plan, or situation. Show the mental pivot through concrete observation and an immediate change in how they respond next.'
     },
     FOCUS_SHIFT: {
         id: 'FOCUS_SHIFT',
         name: 'Focus Shift',
         category: 'Internal Mechanics',
-        summary: 'The narrative lens suddenly widens to realize overwhelming scope, or hyper-focuses on a mundane detail.',
+        summary: 'The lens widens to take in the larger picture, or zooms in on one telling everyday detail.',
         instruction:
-            'Abruptly alter perceptual focal length: either widen the lens to the crushing scope of systemic stakes, or snap into hyper-focus on an absurdly mundane physical detail to cope with overwhelming reality.'
+            'Shift perceptual scale cleanly: either widen out to appreciate the broader context and stakes, or zoom in on one small, concrete detail that anchors the character in the moment.'
+    },
+    SHARED_CRAFT_AND_CURIOSITY: {
+        id: 'SHARED_CRAFT_AND_CURIOSITY',
+        name: 'Shared Craft & Curiosity',
+        category: 'Internal Mechanics',
+        summary: 'Engrossed problem-solving, learning, or curious discovery in a skill, puzzle, or place.',
+        instruction:
+            'Center the beat on active curiosity, tactile craft, or collaborative troubleshooting. Let characters test ideas, compare observations, and enjoy the momentum of figuring something out together.'
+    },
+    HOPEFUL_MOMENTUM: {
+        id: 'HOPEFUL_MOMENTUM',
+        name: 'Hopeful Momentum',
+        category: 'Internal Mechanics',
+        summary: 'Opening possibilities, small wins, or rising optimism that widen the character’s horizon.',
+        instruction:
+            'Let a genuine breakthrough, encouraging turn, or fresh possibility lift the scene’s energy. Ground optimism in concrete progress so forward momentum feels earned and buoyant.'
     },
     ENVIRONMENTAL_FRICTION: {
         id: 'ENVIRONMENTAL_FRICTION',
         name: 'Environmental Friction',
         category: 'Environmental Mechanics',
-        summary: "The physical setting actively complicates the characters' goals.",
+        summary: "The physical setting actively shapes or complicates the characters' immediate task.",
         instruction:
-            'The physical setting actively resists, disrupts, and taxes the characters. Weather, geometry, decaying equipment, or unstable footing forces characters to continuously adapt their physical blocking, voice volume, and timing.'
+            'Let the physical environment—weather, crowd flow, narrow spaces, stubborn tools, or local acoustics—require characters to adapt their movement, volume, and timing organically in the story’s native tone.'
     },
     PUBLIC_PRIVATE_COLLISION: {
         id: 'PUBLIC_PRIVATE_COLLISION',
         name: 'Public/Private Collision',
         category: 'Environmental Mechanics',
-        summary: 'The outside world interrupts an intimate dynamic, forcing characters to mask their situation.',
+        summary: 'An outside interruption or audience enters a private exchange, forcing characters to adjust.',
         instruction:
-            'An intense personal confrontation or secret is suddenly intruded upon by outsiders or public circumstances. Characters must mask their conflict with rehearsed composure while fierce subtext continues beneath.'
+            'Bystanders, coworkers, or social obligations intersect a private conversation. Characters adapt their posture and phrasing for the room while the real undercurrent continues between them.'
     },
     ACCELERATED_PHYSICALITY: {
         id: 'ACCELERATED_PHYSICALITY',
         name: 'Accelerated Physicality',
         category: 'Environmental Mechanics',
-        summary: 'Pacing accelerates as characters rely on physical movement rather than words; actions produce immediate, irreversible physical results.',
+        summary: 'Pacing quickens as physical movement and immediate action take center stage.',
         instruction:
-            'Urgency elevates as physical action replaces conversation. Movements, spatial hazards, and mass drive consequences forward rapidly. Every action produces immediate, irreversible physical results on the page.'
+            'Shift momentum into brisk physical action—hurrying, dodging, catching, building, or chasing—where concrete movement and clear spatial blocking produce immediate on-page results.'
+    },
+    QUIET_DOMESTICITY: {
+        id: 'QUIET_DOMESTICITY',
+        name: 'Quiet Domesticity',
+        category: 'Environmental Mechanics',
+        summary: 'Lived-in everyday routines—meals, errands, shared chores—providing warmth and grounded texture.',
+        instruction:
+            'Anchor the scene in unhurried, tactile everyday life: brewing tea, cooking, tidying, walking familiar streets, or tending a workspace so character bonds and subtle shifts unfold naturally.'
     }
 };

@@ -5,7 +5,8 @@
  */
 
 import { PROMPTS } from '@/prompts';
-import { compareSceneCoordinates, isBeliefActiveAt, type ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates, isBeliefActiveAt } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { resolveEntityId } from './entityIds';
 import { ensureEpistemicGraph } from './epistemicGraphSync';
 import { resolveEntityDisplayName } from './epistemicGraphUtils';

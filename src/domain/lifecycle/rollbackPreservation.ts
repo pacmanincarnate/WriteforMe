@@ -3,12 +3,19 @@
  * Pure pre-writing preservation, cast cleaning, relationship rewinding, and scene filtering helpers for rollback.
  */
 
-import type { SecretEntry, Sequence } from '@/types';
-import { extractBaselineText, rollbackCastTimelineToCoord } from '@/domain/cast';
+import type { CastTimelineEntry, SecretEntry, Sequence } from '@/types';
+import {
+    extractBaselineText,
+    isCastFieldLocked,
+    renderCastTimelineText
+} from '@/domain/cast';
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
+import { HAND_EDIT_CHAPTER, type RelationshipHandEdit } from '@/domain/story/relationshipEdits';
 import type {
     RollbackCastMember,
     RollbackLoreItem,
     RollbackRelationshipEntry,
+    RollbackRelationshipHistoryEntry,
     RollbackStoryState,
     StoryResetStageKey
 } from './rollbackStageConfig';
@@ -21,11 +28,7 @@ export function isPreservedPreWritingLoreItem(item: RollbackLoreItem | null | un
     const desc = String(item.description || '').trim();
     const rels = Array.isArray(item.related_to) ? item.related_to : [];
     const rawText = String(item.text || item.detail || '');
-    if (
-        topic === 'Status Quo Setting' ||
-        topic === 'World Bible Setting' ||
-        mergedFrom === 'Status Quo Setting'
-    ) {
+    if (isStatusQuoTopic(topic) || isStatusQuoTopic(mergedFrom)) {
         return true;
     }
     if (
@@ -53,8 +56,7 @@ export function restorePreservedLoreItem(
             cloned.detail = cloned.text;
             if (cloned.title) cloned.topic = cloned.title;
         } else if (
-            (cloned.topic === 'Status Quo Setting' ||
-                cloned.merged_from_topic === 'Status Quo Setting') &&
+            (isStatusQuoTopic(cloned.topic) || isStatusQuoTopic(cloned.merged_from_topic)) &&
             sourceStory?.status_quo
         ) {
             cloned.topic = 'Status Quo Setting';
@@ -77,7 +79,6 @@ export function isGeneratedCastMemberForStage(
     if (!char || typeof char !== 'object') return true;
     if (char.is_initial_cast) return false;
     const id = String(char.id || '').trim();
-    if (id.startsWith('char_')) return false;
     if (id.startsWith('C_dyn_')) return true;
     if (/^C_.+_\d{10,}/.test(id)) return true;
 
@@ -98,6 +99,8 @@ export function isGeneratedCastMemberForStage(
     if (isActSpawn) return stage === 'acts';
     if (isSeqSpawn) return stage === 'sequences' || stage === 'acts';
     if (eventsText.startsWith('Spawned during ')) return true;
+    if (char.spawned_dynamically === true) return true;
+    if (id.startsWith('char_')) return false;
 
     const hasDeepProfile = Boolean(
         char.details &&
@@ -119,35 +122,113 @@ export function isGeneratedCastMemberForStage(
     return true;
 }
 
-/** Strips prose-time `[New]:` mutations and post-setup event bullets from preserved cast profiles. */
-export function cleanPreservedCastMember(char: RollbackCastMember): RollbackCastMember {
-    if (!char.details || typeof char.details !== 'object') {
-        return { ...char };
-    }
-    const rolled = rollbackCastTimelineToCoord(char, '0.0');
-    const nextDetails: NonNullable<RollbackCastMember['details']> = {
-        ...(rolled.details || {})
-    };
-    if (!Array.isArray(nextDetails.history_entries) && typeof nextDetails.history === 'string') {
-        nextDetails.history = extractBaselineText(nextDetails.history, 'history');
-    }
-    if (
-        !Array.isArray(nextDetails.story_event_entries) &&
-        typeof nextDetails.story_events === 'string'
-    ) {
-        if (nextDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
-            nextDetails.story_events = 'Identified in conceptual worldbuilding';
-        } else if (nextDetails.story_events.startsWith('Newly added to cast.')) {
-            nextDetails.story_events = 'Newly added to cast.';
-        } else {
-            nextDetails.story_events = extractBaselineText(
-                nextDetails.story_events,
+export interface CleanPreservedCastOptions {
+    sourceStory?: RollbackStoryState | null;
+    hadWritingProgress?: boolean;
+}
+
+function isUserTimelineEntry(entry: CastTimelineEntry | null | undefined): boolean {
+    if (!entry || typeof entry !== 'object') return false;
+    const coord = typeof entry.coord === 'string' ? entry.coord.trim().toLowerCase() : '';
+    return coord === 'user' || entry.source === 'user';
+}
+
+/** Strips prose-time `[New]:` mutations, legacy backfilled `'0.0'` prose lines, and post-setup event bullets from preserved cast profiles. */
+export function cleanPreservedCastMember(
+    char: RollbackCastMember,
+    options: CleanPreservedCastOptions = {}
+): RollbackCastMember {
+    const nextChar: RollbackCastMember = { ...char };
+    let hadNonUserTimelineEntries = false;
+
+    if (char.details && typeof char.details === 'object') {
+        const nextDetails: NonNullable<RollbackCastMember['details']> = {
+            ...char.details
+        };
+
+        if (Array.isArray(char.details.history_entries)) {
+            const keptUserHistory = (char.details.history_entries as CastTimelineEntry[]).filter(
+                isUserTimelineEntry
+            );
+            if (keptUserHistory.length < char.details.history_entries.length) {
+                hadNonUserTimelineEntries = true;
+            }
+            const baselineHistory = extractBaselineText(char.details.history, 'history');
+            nextDetails.history_entries = keptUserHistory;
+            nextDetails.history = renderCastTimelineText(baselineHistory, keptUserHistory, 'history');
+        } else if (typeof nextDetails.history === 'string') {
+            const stripped = extractBaselineText(nextDetails.history, 'history');
+            if (stripped !== nextDetails.history.trim()) hadNonUserTimelineEntries = true;
+            nextDetails.history = stripped;
+        }
+
+        if (Array.isArray(char.details.story_event_entries)) {
+            const keptUserEvents = (char.details.story_event_entries as CastTimelineEntry[]).filter(
+                isUserTimelineEntry
+            );
+            if (keptUserEvents.length < char.details.story_event_entries.length) {
+                hadNonUserTimelineEntries = true;
+            }
+            const rawEvents = typeof char.details.story_events === 'string' ? char.details.story_events : '';
+            const baselineEvents = rawEvents.startsWith('Identified in conceptual worldbuilding')
+                ? 'Identified in conceptual worldbuilding'
+                : rawEvents.startsWith('Newly added to cast.')
+                  ? 'Newly added to cast.'
+                  : extractBaselineText(rawEvents, 'story_events');
+            nextDetails.story_event_entries = keptUserEvents;
+            nextDetails.story_events = renderCastTimelineText(
+                baselineEvents,
+                keptUserEvents,
                 'story_events'
             );
+        } else if (typeof nextDetails.story_events === 'string') {
+            if (nextDetails.story_events.startsWith('Identified in conceptual worldbuilding')) {
+                if (nextDetails.story_events.trim() !== 'Identified in conceptual worldbuilding') {
+                    hadNonUserTimelineEntries = true;
+                }
+                nextDetails.story_events = 'Identified in conceptual worldbuilding';
+            } else if (nextDetails.story_events.startsWith('Newly added to cast.')) {
+                if (nextDetails.story_events.trim() !== 'Newly added to cast.') {
+                    hadNonUserTimelineEntries = true;
+                }
+                nextDetails.story_events = 'Newly added to cast.';
+            } else {
+                const stripped = extractBaselineText(nextDetails.story_events, 'story_events');
+                if (stripped !== nextDetails.story_events.trim()) hadNonUserTimelineEntries = true;
+                nextDetails.story_events = stripped;
+            }
         }
+
+        if (nextDetails.story_events_digest) {
+            hadNonUserTimelineEntries = true;
+        }
+        delete nextDetails.story_events_digest;
+        if (Array.isArray(nextDetails.desire_entries) && nextDetails.desire_entries.length > 0) {
+            hadNonUserTimelineEntries = true;
+        }
+        delete nextDetails.desire_entries;
+        delete (nextDetails as Record<string, unknown>)['goals'];
+        nextChar.details = nextDetails;
     }
-    delete (nextDetails as Record<string, unknown>)['goals'];
-    return { ...rolled, details: nextDetails };
+
+    if (typeof char.initial_core_desire === 'string') {
+        nextChar.core_desire = char.initial_core_desire;
+    } else if (
+        (options.hadWritingProgress || hadNonUserTimelineEntries) &&
+        !isCastFieldLocked(
+            options.sourceStory as { user_edited?: Record<string, boolean | undefined> } | null | undefined,
+            char,
+            'core_desire'
+        )
+    ) {
+        nextChar.core_desire = '';
+    }
+
+    if (Array.isArray(char.initial_aliases)) {
+        nextChar.aliases = [...char.initial_aliases];
+    }
+
+    return nextChar;
 }
 
 /** Rebuilds baseline runtime character state entries for surviving cast members. */
@@ -167,6 +248,28 @@ export function rebuildBaselineCharacterStates(
         };
     });
     return nextStates;
+}
+
+/**
+ * The relationship as its author last wrote it. The values it had before that edit go too, so the
+ * next scene starts from the edit.
+ */
+function relationshipAsHandEdited(
+    rel: RollbackRelationshipEntry,
+    edit: RelationshipHandEdit,
+    history: RollbackRelationshipHistoryEntry[]
+): RollbackRelationshipEntry {
+    const next: RollbackRelationshipEntry = {
+        ...rel,
+        current: edit.feeling,
+        hidden_tension: edit.hidden_tension || undefined,
+        trust_level: edit.trust_level,
+        history: history.map((entry) => ({ ...entry }))
+    };
+    delete next.initial_feeling;
+    delete next.initial_hidden_tension;
+    delete next.initial_trust_level;
+    return next;
 }
 
 /** Rewinds relationship dynamics and prunes dynamically spawned character pairs. */
@@ -198,11 +301,16 @@ export function cleanRelationshipsForRollback(
         const keptHistory = origHistory.filter((h) => {
             if (!h) return false;
             const chap = String(h.chapter || '').trim();
-            if (chap === 'Act 1, Starting' || chap === 'Manual' || chap === 'Initial') return true;
+            if (chap === 'Act 1, Starting' || chap === HAND_EDIT_CHAPTER || chap === 'Initial') return true;
             if (!clearActs && chap === 'Act Structure planning') return true;
             return false;
         });
         if (origHistory.length > 0 && keptHistory.length === 0) {
+            return;
+        }
+        const lastKept = keptHistory[keptHistory.length - 1];
+        if (lastKept?.chapter === HAND_EDIT_CHAPTER && lastKept.feeling) {
+            nextRels[key] = relationshipAsHandEdited(rel, lastKept as RelationshipHandEdit, keptHistory);
             return;
         }
         let restoredCurrent = rel.current || '';
@@ -226,11 +334,30 @@ export function cleanRelationshipsForRollback(
         } else if (rel.initial_feeling) {
             restoredCurrent = rel.initial_feeling;
         }
-        nextRels[key] = {
+        const hadProseMutations = origHistory.length > keptHistory.length;
+        const nextRel: RollbackRelationshipEntry = {
             ...rel,
             current: restoredCurrent,
             history: keptHistory.map((h) => ({ ...h }))
         };
+
+        if (rel.initial_hidden_tension !== undefined) {
+            if (rel.initial_hidden_tension === null || rel.initial_hidden_tension === '') {
+                delete nextRel.hidden_tension;
+            } else {
+                nextRel.hidden_tension = rel.initial_hidden_tension;
+            }
+        } else if (hadProseMutations) {
+            delete nextRel.hidden_tension;
+        }
+
+        if (rel.initial_trust_level !== undefined) {
+            nextRel.trust_level = rel.initial_trust_level;
+        } else if (hadProseMutations) {
+            nextRel.trust_level = 5;
+        }
+
+        nextRels[key] = nextRel;
     });
     return nextRels;
 }
@@ -314,3 +441,9 @@ export function cleanScenesForProseRollback(
     });
     return nextScenes;
 }
+
+export {
+    cleanCastBoardForRollback,
+    cleanSequencesForRollback,
+    resetLongformStateForRollback
+} from './rollbackLongform';

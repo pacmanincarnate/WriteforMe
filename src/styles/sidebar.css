@@ -20,6 +20,11 @@
             color: var(--text-primary);
         }
 
+        .nav-btn:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
         .nav-btn.active {
             background-color: var(--nav-active-bg);
             color: var(--gold-ink);
@@ -171,7 +176,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.625rem;
+            font-size: 0.75rem;
             font-weight: 700;
             background: var(--act-badge-bg);
             color: var(--text-secondary);
@@ -179,8 +184,8 @@
         }
 
         .act-node-btn.active .act-node-badge {
-            background: var(--accent-gold);
-            color: var(--on-gold-ink);
+            background: var(--gold-ink);
+            color: var(--bg-surface);
         }
 
         /* Option B Overview: Book Cover Frame */

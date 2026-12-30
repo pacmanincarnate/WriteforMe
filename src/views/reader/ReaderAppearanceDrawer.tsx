@@ -66,8 +66,8 @@ export function ReaderAppearanceDrawer({
                 </div>
 
                 <div className="space-y-2">
-                    <label className="text-[0.625rem] font-bold font-mono uppercase opacity-60 tracking-wider">
-                        Palette Theme
+                    <label className="text-xs font-bold opacity-60">
+                        Palette theme
                     </label>
                     <div className="grid grid-cols-4 gap-2">
                         {READER_THEMES.map((t) => (
@@ -86,14 +86,14 @@ export function ReaderAppearanceDrawer({
                                 }}
                             >
                                 <span className="font-serif font-bold">Aa</span>
-                                <span className="text-[0.625rem] font-sans">{t.label}</span>
+                                <span className="text-xs font-sans">{t.label}</span>
                             </button>
                         ))}
                     </div>
                 </div>
 
                 <div className="space-y-2">
-                    <label className="text-[0.625rem] font-bold font-mono uppercase opacity-60 tracking-wider">
+                    <label className="text-xs font-bold opacity-60">
                         Typeface
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -116,7 +116,7 @@ export function ReaderAppearanceDrawer({
 
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                        <div className="flex justify-between text-[0.625rem] font-bold font-mono uppercase opacity-60">
+                        <div className="flex justify-between text-xs font-bold opacity-60">
                             <span>{READER_TEXT_SIZE_LABEL}</span>
                             <span>{readerSettings.fontSize}</span>
                         </div>
@@ -147,7 +147,7 @@ export function ReaderAppearanceDrawer({
                     </div>
 
                     <div className="space-y-1.5">
-                        <div className="flex justify-between text-[0.625rem] font-bold font-mono uppercase opacity-60">
+                        <div className="flex justify-between text-xs font-bold opacity-60">
                             <span>Line Spacing</span>
                             <span>{readerSettings.lineHeight}x</span>
                         </div>
@@ -171,8 +171,8 @@ export function ReaderAppearanceDrawer({
 
                 <div className="grid grid-cols-2 gap-4 pt-2 border-t reader-ui-border">
                     <div className="space-y-1.5">
-                        <label className="text-[0.625rem] font-bold font-mono uppercase opacity-60">
-                            Flow Mode
+                        <label className="text-xs font-bold opacity-60">
+                            Flow mode
                         </label>
                         <div className="flex items-center gap-1 bg-wash p-1 rounded-xl">
                             <button
@@ -199,7 +199,7 @@ export function ReaderAppearanceDrawer({
                     </div>
 
                     <div className="space-y-1.5">
-                        <label className="text-[0.625rem] font-bold font-mono uppercase opacity-60">
+                        <label className="text-xs font-bold opacity-60">
                             Paragraphs
                         </label>
                         <div className="flex items-center gap-1 bg-wash p-1 rounded-xl">
@@ -229,7 +229,7 @@ export function ReaderAppearanceDrawer({
 
                 <div className="grid grid-cols-2 gap-4 pt-2 border-t reader-ui-border">
                     <div className="space-y-1.5">
-                        <label className="text-[0.625rem] font-bold font-mono uppercase opacity-60">
+                        <label className="text-xs font-bold opacity-60">
                             Margins
                         </label>
                         <div className="flex items-center gap-1 bg-wash p-1 rounded-xl">
@@ -237,7 +237,7 @@ export function ReaderAppearanceDrawer({
                                 <button
                                     key={w}
                                     onClick={() => updateReaderSetting('contentWidth', w)}
-                                    className={`flex-1 py-1.5 rounded-lg text-[0.6875rem] font-semibold capitalize cursor-pointer ${
+                                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
                                         readerSettings.contentWidth === w
                                             ? 'bg-surface shadow-2xs font-bold text-gold-ink'
                                             : 'opacity-70'
@@ -250,7 +250,7 @@ export function ReaderAppearanceDrawer({
                     </div>
 
                     <div className="space-y-1.5">
-                        <label className="text-[0.625rem] font-bold font-mono uppercase opacity-60">
+                        <label className="text-xs font-bold opacity-60">
                             Alignment
                         </label>
                         <div className="flex items-center gap-1 bg-wash p-1 rounded-xl">

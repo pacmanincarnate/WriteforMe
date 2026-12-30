@@ -1,7 +1,7 @@
 /**
  * @module domain/continuity/epistemicEditing
- * Manual edits to a story's epistemic graph (the GESM tab): save / delete a proposition and
- * save / invalidate a character belief. Each takes a story and returns a new one whose
+ * Manual edits to a story's epistemic graph: save / delete a proposition and save a character's
+ * belief. Each takes a story and returns a new one whose
  * `epistemic_graph` carries the change.
  */
 
@@ -13,7 +13,8 @@ import {
     type EpistemicGraph,
     type EpistemicProposition
 } from './epistemicGraph';
-import { compareSceneCoordinates, type ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 
 /** Fields of the proposition form; everything is optional and defaulted on save. */
 export interface PropositionDraft {
@@ -38,8 +39,6 @@ export interface BeliefDraft {
     acquired_at_scene?: string;
     invalidated_at_scene?: string | null;
 }
-
-type BeliefEdgeRef = Pick<EpistemicBeliefEdge, 'holder_id' | 'proposition_id' | 'acquired_at_scene'>;
 
 function beliefEdgesOf(graph: EpistemicGraph): EpistemicBeliefEdge[] {
     return Array.isArray(graph.holds_belief_edges) ? graph.holds_belief_edges : [];
@@ -89,59 +88,61 @@ export function deleteProposition<T extends ContinuityStoryState>(story: T, prop
 }
 
 /**
- * Records a belief for a holder. Any belief the holder still held about the same proposition at
- * `acquired_at_scene` is closed at that scene; a new edge is added unless the stance is
- * `UNAWARE`, which only closes.
+ * Records what a holder thinks of a proposition from `acquired_at_scene` on. What they thought until
+ * then ends there, and what they come to think later stays. `UNAWARE` only ends.
+ * With `edited` that belief is changed instead of a new one added.
  */
-export function saveBelief<T extends ContinuityStoryState>(story: T, draft: BeliefDraft): T {
+export function saveBelief<T extends ContinuityStoryState>(
+    story: T,
+    draft: BeliefDraft,
+    edited?: EpistemicBeliefEdge
+): T {
     const graph = ensureEpistemicGraph(story);
     const holderId = resolveEntityId(draft.holder_id || 'meta_reader', story.cast);
     const propId = draft.proposition_id;
-    const acquiredAt = draft.acquired_at_scene || '1.1';
+    const from = draft.acquired_at_scene || '1.1';
     const stance = draft.stance || 'BELIEVES_TRUE';
-    const confidence =
-        typeof draft.confidence === 'number' ? Math.max(0, Math.min(1, draft.confidence)) : 0.85;
+    const isAfter = (a: string, b: string): boolean => compareSceneCoordinates(a, b, story) > 0;
+    const isEdited = (e: EpistemicBeliefEdge): boolean =>
+        Boolean(edited) &&
+        e.holder_id === edited?.holder_id &&
+        e.proposition_id === edited.proposition_id &&
+        e.acquired_at_scene === edited.acquired_at_scene &&
+        e.stance === edited.stance;
 
-    const nextEdges = beliefEdgesOf(graph).map((e) => {
-        const stillOpen =
-            !e.invalidated_at_scene || compareSceneCoordinates(e.invalidated_at_scene, acquiredAt, story) > 0;
-        return e.holder_id === holderId && e.proposition_id === propId && stillOpen
-            ? { ...e, invalidated_at_scene: acquiredAt }
-            : e;
+    const edges = beliefEdgesOf(graph);
+    const others = edges.filter((e) => e.holder_id === holderId && e.proposition_id === propId && !isEdited(e));
+    const nextEdges = edges.flatMap((e): EpistemicBeliefEdge[] => {
+        // Ended rather than dropped: the graph writes a belief from a secret again when it finds none.
+        if (isEdited(e)) {
+            const start = e.acquired_at_scene || '0.0';
+            return stance === 'UNAWARE' ? [{ ...e, invalidated_at_scene: isAfter(from, start) ? from : start }] : [];
+        }
+        const isStanding =
+            others.includes(e) &&
+            !isAfter(e.acquired_at_scene || '0.0', from) &&
+            (!e.invalidated_at_scene || isAfter(e.invalidated_at_scene, from));
+        return [isStanding ? { ...e, invalidated_at_scene: from } : e];
     });
 
     if (stance !== 'UNAWARE') {
+        const ends = [draft.invalidated_at_scene || edited?.invalidated_at_scene, ...others.map((e) => e.acquired_at_scene)]
+            .filter((end): end is string => Boolean(end) && isAfter(String(end), from))
+            .sort((a, b) => compareSceneCoordinates(a, b, story));
         // Manually added edges carry no `id`, as in the original editor.
         nextEdges.push({
+            emotional_charge: 0.5,
+            ...edited,
             holder_id: holderId,
             proposition_id: propId,
             stance,
-            confidence,
+            confidence: typeof draft.confidence === 'number' ? Math.max(0, Math.min(1, draft.confidence)) : 0.85,
             source_type: draft.source_type || 'DIRECT_OBSERVATION',
             source_agent_id: draft.source_agent_id ? resolveEntityId(draft.source_agent_id, story.cast) : null,
-            acquired_at_scene: acquiredAt,
-            invalidated_at_scene: draft.invalidated_at_scene || null,
-            emotional_charge: 0.5
+            acquired_at_scene: from,
+            invalidated_at_scene: ends[0] || null
         } as EpistemicBeliefEdge);
     }
 
-    return withGraph(story, { ...graph, holds_belief_edges: nextEdges });
-}
-
-/** Closes a belief edge (matched by identity, or by holder + proposition + acquisition scene). */
-export function invalidateBelief<T extends ContinuityStoryState>(
-    story: T,
-    edge: BeliefEdgeRef,
-    sceneCoord: string
-): T {
-    const graph = ensureEpistemicGraph(story);
-    const nextEdges = beliefEdgesOf(graph).map((e) =>
-        e === edge ||
-        (e.holder_id === edge.holder_id &&
-            e.proposition_id === edge.proposition_id &&
-            e.acquired_at_scene === edge.acquired_at_scene)
-            ? { ...e, invalidated_at_scene: sceneCoord }
-            : e
-    );
     return withGraph(story, { ...graph, holds_belief_edges: nextEdges });
 }

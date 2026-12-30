@@ -110,7 +110,9 @@ export function InlineChoiceField({
                 onClick={edit}
                 className={`group inline-flex items-center gap-1 max-w-full min-w-0 text-left cursor-pointer rounded-md hover:bg-wash focus-visible:ring-1 focus-visible:ring-gold outline-none transition-colors ${className}`}
             >
-                <span className="break-words min-w-0">{shown || placeholder}</span>
+                <span className={`break-words min-w-0 ${shown ? '' : 'italic font-normal text-ink-400'}`}>
+                    {shown || placeholder}
+                </span>
                 {options.length > 0 && (
                     <ChevronDown
                         size={11}
@@ -162,7 +164,7 @@ export function InlineChoiceField({
                     id={listId}
                     role="listbox"
                     aria-label={label}
-                    className="absolute left-0 top-full mt-1 z-30 min-w-[11rem] max-h-64 overflow-y-auto bg-surface border border-edge-strong rounded-xl shadow-lg p-1"
+                    className="absolute left-0 top-full mt-1 z-30 w-max min-w-[11rem] max-w-[17rem] max-h-72 overflow-y-auto bg-surface border border-edge-strong rounded-xl shadow-lg p-1"
                 >
                     {visible.map((option, index) => (
                         <li
@@ -174,13 +176,16 @@ export function InlineChoiceField({
                                 commit(option.value);
                             }}
                             onPointerEnter={() => setActive(index)}
-                            className={`flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer whitespace-nowrap ${
+                            className={`flex items-center justify-between gap-3 px-2.5 py-1.5 max-md:min-h-11 rounded-lg text-xs cursor-pointer ${
                                 index === active ? 'bg-wash text-ink-900' : 'text-ink-700'
                             }`}
                         >
-                            {option.label}
+                            <span>
+                                {option.label}
+                                {option.hint && <span className="block text-ink-500">{option.hint}</span>}
+                            </span>
                             {option.value === value && (
-                                <Check size={12} className="text-gold-ink" />
+                                <Check size={12} className="shrink-0 text-gold-ink" />
                             )}
                         </li>
                     ))}

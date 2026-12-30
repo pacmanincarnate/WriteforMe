@@ -53,7 +53,7 @@ export async function synthesizeViaOpenRouterBackend({
     ).trim();
     if (!effectiveKey) {
         throw new Error(
-            'OpenRouter API Key is missing. Please configure it in Settings under Audio Drama or Model Options.'
+            'OpenRouter API Key is missing. Add it in Settings.'
         );
     }
 
@@ -134,7 +134,7 @@ export async function synthesizeViaGeminiBackend({
     const effectiveKey = String(effSettingsRec.geminiApiKey || mainApiKey || '').trim();
     if (!effectiveKey) {
         throw new Error(
-            'Gemini API Key is missing. Please configure it in Settings under Audio Drama or Model Options.'
+            'Gemini API Key is missing. Add it in Settings.'
         );
     }
 

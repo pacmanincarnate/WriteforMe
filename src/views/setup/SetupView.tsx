@@ -1,81 +1,32 @@
 /**
  * @module views/setup/SetupView
- * New Story Setup screen: title, manuscript format (Novel vs Audio Drama), archetype inspiration,
- * target length selector, concept, author's note, and drag-and-drop setup lore ingestion.
+ * New Story: a title, what the story is about and how long it is, then Create Story or Autopilot.
+ * Everything else has a default and waits under More Options.
  */
 
-import React from 'react';
-import {
-    ChevronDown,
-    Loader2,
-    LoreFileCard,
-    Sparkles,
-    Upload,
-    WRITING_MODE_ICONS,
-    Feather,
-    type LoreFileItem
-} from '@/components';
+import { useRef, useState } from 'react';
+import { Feather, MenuField, Square } from '@/components';
 import { VIEW_LABELS } from '@/config';
-import {
-    WRITING_MODE_LABELS,
-    WRITING_MODE_ORDER,
-    WRITING_MODE_TITLE,
-    writingModeId,
-    type WritingModeId
-} from '@/config';
-import { LENGTH_CONTROL } from '@/domain/story';
-import { ContentDialSelect } from './ContentDialSelect';
-import { StoryFormField } from './StoryFormPicker';
+import { LENGTH_CONTROL, type PremiseStyleSeed } from '@/domain/story';
+import { useIdeaPick, type MainServiceSource, type StoryStart } from '@/hooks';
+import { SetupMoreOptions, type SetupMoreOptionsProps } from './SetupMoreOptions';
+import { mainServiceNeedsKey, SetupService } from './SetupService';
 import { StoryIdeaPicker } from './StoryIdeaPicker';
+import { WordCountField } from './WordCountField';
 
-/** How each mode sounds; the one place the three are told apart. */
-const WRITING_MODE_BLURBS: Record<WritingModeId, string> = {
-    novel: 'One narrator reads it all',
-    full_cast: 'Characters voice their own lines',
-    audio_drama: 'A script for a cast and narrator'
-};
-
-export interface SetupViewProps {
+export interface SetupViewProps extends SetupMoreOptionsProps {
+    /** The model settings, to ask for the main service's key here. Optional so older callers still fit. */
+    mainService?: MainServiceSource;
     inputTitle: string;
     setInputTitle: (title: string) => void;
     inputConcept: string;
     setInputConcept: (concept: string) => void;
-    inputAuthorNote: string;
-    setInputAuthorNote: (note: string) => void;
     inputBookType: string;
     setInputBookType: (bookType: string) => void;
     inputCustomWords: number;
     setInputCustomWords: (words: number) => void;
-    /** True when the story is planned as Book 1 of a series. Optional so older callers still fit. */
-    inputSeriesOpener?: boolean;
-    setInputSeriesOpener?: (opener: boolean) => void;
-    inputSeriesTitle?: string;
-    setInputSeriesTitle?: (title: string) => void;
-    /** True when the story is a serial: ongoing arcs released in episodes. A serial is always a series. */
-    inputSerial?: boolean;
-    setInputSerial?: (serial: boolean) => void;
-    inputSerialRotation?: 'anchored' | 'ensemble';
-    setInputSerialRotation?: (rotation: 'anchored' | 'ensemble') => void;
-    inputWritingMode: string;
-    setInputWritingMode: (mode: string) => void;
-    /** Content dial preset for the new story; '' leaves it without a dial. Optional so older callers still fit. */
-    inputContentPreset?: string;
-    setInputContentPreset?: (preset: string) => void;
-    /** Id of the story form picked from the bank; '' is the default form. */
-    inputStoryForm?: string;
-    setInputStoryForm?: (formId: string) => void;
-    importedLoreFiles: LoreFileItem[];
-    importingLore: boolean;
-    isDraggingSetupLore: boolean;
-    setIsDraggingSetupLore: (dragging: boolean) => void;
-    loreInputRef: React.RefObject<HTMLInputElement>;
-    handleLoreImport: (
-        eOrFiles: React.ChangeEvent<HTMLInputElement> | File[]
-    ) => void | Promise<void>;
-    handleUpdateLoreFile: (id: string, nextText: string) => void;
-    handleRemoveLoreFile: (id: string) => void;
-    clearImportedLore: () => void;
-    loading: boolean;
+    inputStyleSeed?: PremiseStyleSeed | null;
+    setInputStyleSeed?: (seed: PremiseStyleSeed | null) => void;
     continuousAutopilot: boolean;
     initStory: (
         isAutopilotOrEvent?: boolean,
@@ -84,349 +35,124 @@ export interface SetupViewProps {
     handleAutopilot: (options?: Record<string, unknown>) => void | Promise<void>;
 }
 
-export function SetupView({
-    inputTitle,
-    setInputTitle,
-    inputConcept,
-    setInputConcept,
-    inputAuthorNote,
-    setInputAuthorNote,
-    inputBookType,
-    setInputBookType,
-    inputCustomWords,
-    setInputCustomWords,
-    inputSeriesOpener = false,
-    setInputSeriesOpener,
-    inputSeriesTitle = '',
-    setInputSeriesTitle,
-    inputSerial = false,
-    setInputSerial,
-    inputSerialRotation = 'anchored',
-    setInputSerialRotation,
-    inputWritingMode,
-    setInputWritingMode,
-    inputContentPreset = '',
-    setInputContentPreset,
-    inputStoryForm = '',
-    setInputStoryForm,
-    importedLoreFiles,
-    importingLore,
-    isDraggingSetupLore,
-    setIsDraggingSetupLore,
-    loreInputRef,
-    handleLoreImport,
-    handleUpdateLoreFile,
-    handleRemoveLoreFile,
-    clearImportedLore,
-    loading,
-    continuousAutopilot,
-    initStory,
-    handleAutopilot
-}: SetupViewProps) {
+export function SetupView(props: SetupViewProps) {
+    const { mainService, inputTitle, inputConcept, inputAuthorNote, inputBookType } = props;
+    const { importingLore, loading, continuousAutopilot } = props;
+    const [asksFor, setAsksFor] = useState<'key' | 'concept' | null>(null);
+    const keyInput = useRef<HTMLInputElement>(null);
+    const conceptInput = useRef<HTMLTextAreaElement>(null);
+
+    const fill = ({ title, concept, authorNote, styleSeed }: StoryStart): void => {
+        props.setInputTitle(title);
+        props.setInputConcept(concept);
+        props.setInputAuthorNote(authorNote);
+        props.setInputStyleSeed?.(styleSeed ?? null);
+    };
+    const pickIdea = useIdeaPick(
+        {
+            title: inputTitle,
+            concept: inputConcept,
+            authorNote: inputAuthorNote,
+            styleSeed: props.inputStyleSeed ?? null
+        },
+        fill
+    );
+
+    /** Starts, or goes to the field that is still needed. */
+    const start = (run: () => void): void => {
+        const missing = mainService && mainServiceNeedsKey(mainService) ? 'key' : inputConcept.trim() ? null : 'concept';
+        setAsksFor(missing);
+        if (missing === 'key') keyInput.current?.focus();
+        else if (missing === 'concept') conceptInput.current?.focus();
+        else run();
+    };
+    const lacksConcept = asksFor === 'concept' && !inputConcept.trim();
+
     return (
-        <div className="max-w-xl mx-auto py-16 text-center animate-fade-in">
-            <div className="w-16 h-16 rounded-2xl bg-gold-tint border border-gold-edge text-gold-ink flex items-center justify-center mx-auto mb-6 shadow-sm">
-                <Sparkles size={28} />
-            </div>
-            <h1 className="text-3xl font-bold font-serif text-ink-900 mb-8 tracking-tight">
-                {VIEW_LABELS.setup}
-            </h1>
+        <div className="max-w-xl mx-auto py-6 md:py-12 animate-fade-in">
+            <h1 className="text-3xl font-bold font-serif text-ink-900 mb-6 tracking-tight">{VIEW_LABELS.setup}</h1>
+
+            {mainService && (
+                <SetupService source={mainService} isAsked={asksFor === 'key'} keyInputRef={keyInput} />
+            )}
 
             <input
-                className="w-full bg-surface border border-edge-strong rounded-xl p-4 mb-4 focus:ring-2 focus:ring-gold/40 focus:border-gold outline-none font-bold text-ink-900 shadow-2xs placeholder:text-ink-400 font-serif text-lg"
-                placeholder="Story Title (e.g. The Last Starship)"
+                aria-label="Title"
+                className="w-full bg-surface border border-edge-strong rounded-xl p-4 mb-3 focus:ring-2 focus:ring-gold/40 focus:border-gold outline-none font-bold text-ink-900 shadow-2xs placeholder:text-ink-400 placeholder:font-normal font-serif text-lg"
+                placeholder="Title (optional)"
                 value={inputTitle}
-                onChange={(e) => setInputTitle(e.target.value)}
-            />
-
-            <div className="mb-4 text-left">
-                <div id="setup-writing-mode" className="text-xs font-bold text-ink-400 uppercase tracking-wider font-mono mb-2 block">
-                    {WRITING_MODE_TITLE}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-labelledby="setup-writing-mode">
-                    {WRITING_MODE_ORDER.map((mode) => {
-                        const picked = writingModeId(inputWritingMode) === mode;
-                        const Icon = WRITING_MODE_ICONS[mode];
-                        return (
-                            <button
-                                key={mode}
-                                type="button"
-                                role="radio"
-                                aria-checked={picked}
-                                onClick={() => setInputWritingMode(mode)}
-                                className={`p-3.5 rounded-xl border text-left transition-all flex flex-col cursor-pointer ${
-                                    picked
-                                        ? 'bg-surface border-gold ring-1 ring-gold/40 shadow-xs'
-                                        : 'bg-surface/50 border-edge-strong hover:border-stone-400 hover:bg-lift'
-                                }`}
-                            >
-                                <div className="flex items-center gap-2 mb-1.5">
-                                    <Icon size={16} className={picked ? 'text-gold-ink' : 'text-ink-400'} />
-                                    <span className="font-bold text-sm text-ink-900 font-serif">
-                                        {WRITING_MODE_LABELS[mode]}
-                                    </span>
-                                </div>
-                                <p className="text-xs text-ink-500 leading-snug text-pretty">{WRITING_MODE_BLURBS[mode]}</p>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Target Novel Length & Format Selector */}
-            <div className="mb-4 text-left">
-                <div className="flex gap-2 items-center">
-                    <div className="relative flex-1">
-                        <div className="absolute right-3.5 top-3.5 text-ink-400 pointer-events-none">
-                            <ChevronDown size={15} />
-                        </div>
-                        <select
-                            className="w-full bg-surface border border-edge-strong rounded-xl p-3.5 pr-10 text-xs text-ink-700 focus:border-gold outline-none appearance-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium"
-                            value={inputBookType}
-                            onChange={(e) => {
-                                const newType = e.target.value;
-                                setInputBookType(newType);
-                                const preset =
-                                    LENGTH_CONTROL.BOOK_TYPES[
-                                        newType as keyof typeof LENGTH_CONTROL.BOOK_TYPES
-                                    ];
-                                if (newType !== 'custom' && preset) {
-                                    setInputCustomWords(preset.words);
-                                }
-                            }}
-                        >
-                            <option value="short_story">Short Story (~20,000 words)</option>
-                            <option value="novella">Novella (~40,000 words)</option>
-                            <option value="popular">Popular (~80,000 words) — Recommended</option>
-                            <option value="full_length">Full Length (~100,000 words)</option>
-                            <option value="epic">Epic (~200,000 words)</option>
-                            <option value="custom">Custom Target Length...</option>
-                        </select>
-                    </div>
-                    {inputBookType === 'custom' && (
-                        <div className="w-36 shrink-0">
-                            <input
-                                type="number"
-                                min="5000"
-                                max="500000"
-                                step="1000"
-                                value={inputCustomWords}
-                                onChange={(e) =>
-                                    setInputCustomWords(
-                                        Math.max(1000, parseInt(e.target.value, 10) || 0)
-                                    )
-                                }
-                                placeholder="Target words"
-                                className="w-full bg-surface border border-edge-strong rounded-xl p-3 text-xs text-ink-800 font-mono font-bold focus:border-gold outline-none shadow-2xs"
-                                title="Custom target word count"
-                            />
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {setInputStoryForm && <StoryFormField value={inputStoryForm} onChange={setInputStoryForm} />}
-
-            {/* Series option: Book 1 plans threads and secrets that outlast the book */}
-            {setInputSeriesOpener && (
-                <div className="mb-4 text-left">
-                    <label className="flex items-start gap-2.5 text-xs text-ink-700 cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            className="mt-0.5 accent-gold"
-                            checked={inputSeriesOpener || inputSerial}
-                            disabled={inputSerial}
-                            onChange={(e) => setInputSeriesOpener(e.target.checked)}
-                        />
-                        <span>
-                            <span className="font-semibold">This is Book 1 of a series</span>
-                            <span className="block text-ink-500 mt-0.5">
-                                The book still tells a complete story, and it also plants threads
-                                and secrets for later books.
-                            </span>
-                        </span>
-                    </label>
-                    {setInputSerial && (
-                        <label className="flex items-start gap-2.5 text-xs text-ink-700 cursor-pointer select-none mt-2.5">
-                            <input
-                                type="checkbox"
-                                className="mt-0.5 accent-gold"
-                                checked={inputSerial}
-                                onChange={(e) => setInputSerial(e.target.checked)}
-                            />
-                            <span>
-                                <span className="font-semibold">Run it as a serial</span>
-                                <span className="block text-ink-500 mt-0.5">
-                                    An ongoing story told in arcs and released in episodes. Each
-                                    book is one arc, side plots open and close along the way, and
-                                    the cast can change between arcs.
-                                </span>
-                            </span>
-                        </label>
-                    )}
-                    {inputSerial && setInputSerialRotation && (
-                        <select
-                            aria-label="Cast rotation"
-                            className="w-full mt-2.5 bg-surface border border-edge-strong rounded-xl p-3 text-sm text-ink-900 focus:border-gold outline-none shadow-2xs"
-                            value={inputSerialRotation}
-                            onChange={(e) =>
-                                setInputSerialRotation(e.target.value === 'ensemble' ? 'ensemble' : 'anchored')
-                            }
-                        >
-                            <option value="anchored">The lead is in every arc; the rest of the cast rotates</option>
-                            <option value="ensemble">Ensemble: anyone, the lead included, can sit an arc out</option>
-                        </select>
-                    )}
-                    {(inputSeriesOpener || inputSerial) && (
-                        <input
-                            type="text"
-                            className="w-full mt-2.5 bg-surface border border-edge-strong rounded-xl p-3 text-sm text-ink-900 focus:border-gold outline-none shadow-2xs placeholder:text-ink-400"
-                            placeholder="Series title (optional)"
-                            value={inputSeriesTitle}
-                            onChange={(e) => setInputSeriesTitle?.(e.target.value)}
-                        />
-                    )}
-                </div>
-            )}
-
-            <StoryIdeaPicker
-                writingMode={inputWritingMode}
-                contentPreset={inputContentPreset}
-                onPick={({ title, concept, authorNote }) => {
-                    setInputTitle(title);
-                    setInputConcept(concept);
-                    setInputAuthorNote(authorNote);
-                }}
+                onChange={(e) => props.setInputTitle(e.target.value)}
             />
 
             <textarea
-                className="w-full bg-surface border border-edge-strong rounded-xl p-4 h-36 mb-4 focus:ring-2 focus:ring-gold/40 focus:border-gold outline-none text-ink-900 shadow-2xs placeholder:text-ink-400 text-sm leading-relaxed"
-                placeholder="Concept (e.g. A fantasy world where magic costs memories...)"
-                value={inputConcept}
-                onChange={(e) => setInputConcept(e.target.value)}
-            />
-
-            <StoryIdeaPicker
-                writingMode={inputWritingMode}
-                contentPreset={inputContentPreset}
-                onPick={({ title, concept, authorNote }) => {
-                    setInputTitle(title);
-                    setInputConcept(concept);
-                    setInputAuthorNote(authorNote);
-                }}
-            />
-
-            <textarea
-                className="w-full bg-surface border border-edge-strong rounded-xl p-4 h-24 mb-4 focus:ring-2 focus:ring-gold/40 focus:border-gold outline-none text-ink-900 shadow-2xs placeholder:text-ink-400 text-sm leading-relaxed"
-                placeholder="Author's Note (e.g. Focus heavily on atmospheric tension. Make the protagonist more sarcastic.)"
-                value={inputAuthorNote}
-                onChange={(e) => setInputAuthorNote(e.target.value)}
-            />
-
-            {setInputContentPreset && (
-                <ContentDialSelect value={inputContentPreset} onChange={setInputContentPreset} />
-            )}
-
-            {/* Import Lore UI */}
-            <div
-                onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsDraggingSetupLore(true);
-                }}
-                onDragEnter={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsDraggingSetupLore(true);
-                }}
-                onDragLeave={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsDraggingSetupLore(false);
-                }}
-                onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsDraggingSetupLore(false);
-                    const droppedFiles = Array.from(e.dataTransfer?.files || []);
-                    if (droppedFiles.length) handleLoreImport(droppedFiles);
-                }}
-                className={`mb-8 text-left p-4 rounded-xl border transition-all shadow-2xs ${
-                    isDraggingSetupLore
-                        ? 'border-dashed border-2 border-gold bg-gold-tint/25 ring-2 ring-gold/20 shadow-md'
-                        : 'bg-surface border-edge-strong'
+                ref={conceptInput}
+                aria-label="Concept"
+                aria-invalid={lacksConcept}
+                aria-describedby={lacksConcept ? 'setup-concept-needed' : undefined}
+                className={`w-full bg-surface border rounded-xl p-4 h-44 focus:ring-2 outline-none text-ink-900 shadow-2xs placeholder:text-ink-400 text-base leading-relaxed ${
+                    lacksConcept
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-400/40'
+                        : 'border-edge-strong focus:border-gold focus:ring-gold/40'
                 }`}
-            >
-                <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
-                    <label className="text-xs font-bold text-ink-500 uppercase tracking-wider font-mono flex items-center gap-1.5">
-                        <span>Existing Lore / Notes / Bibles (Optional)</span>
-                        {isDraggingSetupLore && (
-                            <span className="text-gold-ink font-semibold animate-pulse">
-                                — Drop files to import
-                            </span>
-                        )}
-                    </label>
-                    <button
-                        onClick={() => loreInputRef.current?.click()}
-                        disabled={loading || importingLore}
-                        className="text-xs text-gold-ink hover:underline flex items-center gap-1 font-semibold disabled:opacity-50 cursor-pointer"
-                    >
-                        <Upload size={12} /> {importingLore ? 'Reading files...' : 'Add Documents'}
-                    </button>
-                    <input
-                        type="file"
-                        id="loreFileInput"
-                        ref={loreInputRef}
-                        onChange={handleLoreImport}
-                        className="hidden"
-                        accept=".txt,.md,.markdown,.docx,.pdf,.epub,.json,.csv"
-                        multiple
-                        disabled={loading || importingLore}
-                        aria-label="Add lore files"
-                    />
-                </div>
-                <p className="text-xs text-ink-500">
-                    Select or drop multiple .txt, .md, .docx, .pdf, .epub, .json, or .csv files.
-                    All files will be unified and grounded across your story.
+                placeholder="What is the story about? A sentence is enough, e.g. In a city where magic costs memories, a thief forgets who hired her."
+                value={inputConcept}
+                onChange={(e) => props.setInputConcept(e.target.value)}
+            />
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <p id="setup-concept-needed" role="alert" className="text-xs text-blush-700">
+                    {lacksConcept && 'A story needs a concept first'}
                 </p>
-                {importedLoreFiles.length > 0 && (
-                    <div className="animate-fade-in mt-3 space-y-2">
-                        <div className="flex justify-between items-center gap-2 text-xs">
-                            <span className="text-ink-500 font-mono" role="status">
-                                {importedLoreFiles.length} document
-                                {importedLoreFiles.length === 1 ? '' : 's'} added
-                            </span>
-                            <button
-                                onClick={clearImportedLore}
-                                className="text-ink-500 hover:text-blush-600 cursor-pointer font-mono text-[0.6875rem]"
-                            >
-                                Clear all
-                            </button>
-                        </div>
-                        {importedLoreFiles.map((file) => (
-                            <LoreFileCard
-                                key={file.id}
-                                file={file}
-                                onUpdate={handleUpdateLoreFile}
-                                onRemove={handleRemoveLoreFile}
-                            />
+                <StoryIdeaPicker
+                    writingMode={props.inputWritingMode}
+                    contentPreset={props.inputContentPreset}
+                    onPick={pickIdea}
+                />
+            </div>
+
+            <div className="mb-3 flex gap-2 items-stretch">
+                <div className="flex-1 min-w-0">
+                    <MenuField
+                        name="Length"
+                        value={inputBookType}
+                        onChange={(picked) => {
+                            const preset = LENGTH_CONTROL.BOOK_TYPES[picked];
+                            props.setInputBookType(picked);
+                            if (preset) props.setInputCustomWords(preset.words);
+                        }}
+                    >
+                        {Object.entries(LENGTH_CONTROL.BOOK_TYPES).map(([id, { label, words }]) => (
+                            <option key={id} value={id}>
+                                {label}, about {words.toLocaleString()} words
+                            </option>
                         ))}
-                    </div>
+                        <option value="custom">Custom length</option>
+                    </MenuField>
+                </div>
+                {inputBookType === 'custom' && (
+                    <WordCountField value={props.inputCustomWords} onChange={props.setInputCustomWords} />
                 )}
             </div>
 
-            <div className="flex gap-4">
+            <SetupMoreOptions {...props} />
+
+            <div className="flex gap-3">
                 <button
-                    onClick={() => initStory(false, { fromSetup: true })}
-                    disabled={loading || importingLore || !inputConcept}
-                    className="flex-1 bg-surface border border-edge-300 hover:border-stone-400 text-ink-900 py-3.5 rounded-xl font-bold transition-all shadow-2xs hover:bg-lift disabled:opacity-50"
+                    type="button"
+                    onClick={() => start(() => void props.initStory(false, { fromSetup: true }))}
+                    disabled={loading || importingLore}
+                    className="flex-1 min-h-12 px-3 bg-surface border border-edge-300 hover:border-stone-400 text-ink-900 rounded-xl font-bold transition-colors shadow-2xs hover:bg-lift disabled:opacity-50 cursor-pointer"
                 >
-                    Initialize Story
+                    Create Story
                 </button>
                 <button
-                    onClick={() => handleAutopilot({ fromSetup: true })}
-                    disabled={!continuousAutopilot && (loading || importingLore || !inputConcept)}
-                    className={`flex-1 py-3.5 rounded-xl font-bold transition-all shadow-md flex items-center justify-center gap-2 ${
+                    type="button"
+                    onClick={() =>
+                        continuousAutopilot
+                            ? void props.handleAutopilot({ fromSetup: true })
+                            : start(() => void props.handleAutopilot({ fromSetup: true }))
+                    }
+                    disabled={!continuousAutopilot && (loading || importingLore)}
+                    className={`flex-1 min-h-12 px-3 rounded-xl font-bold transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer ${
                         continuousAutopilot
                             ? 'bg-blush-tint border border-blush-edge text-blush-800 hover:bg-blush-tint-strong'
                             : 'bg-btn hover:bg-btn-hover text-btn-ink disabled:opacity-50'
@@ -434,13 +160,11 @@ export function SetupView({
                 >
                     {continuousAutopilot ? (
                         <>
-                            <Loader2 className="animate-spin text-blush-600" size={18} /> Stop
-                            Autopilot
+                            <Square className="text-blush-600 fill-current" size={14} /> Stop Autopilot
                         </>
                     ) : (
                         <>
-                            <Feather size={18} className="text-amber-300" /> Start
-                            Autopilot
+                            <Feather size={18} className="text-btn-accent" /> Start Autopilot
                         </>
                     )}
                 </button>

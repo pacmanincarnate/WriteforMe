@@ -85,3 +85,10 @@ export function countBannedPhrases(text: string, list: string[]): BannedPhraseCo
     }
     return { count, matches };
 }
+
+/** A short stamp of a text, to see later whether it changed. Not for anything secret. */
+export function hashText(text: string): string {
+    let h = 5381;
+    for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+}

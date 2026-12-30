@@ -1,17 +1,14 @@
 import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import React, { act, useState } from 'react';
+import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
-    GesmBeliefModal,
-    GesmPropositionModal,
     IconPickerModal,
     StudioHeader,
-    StudioSidebar,
-    type GesmBeliefModalState,
-    type GesmPropositionModalState
+    StudioSidebar
 } from '@/components';
+import { useSceneWritingStore } from '@/stores';
 import type { Story } from '@/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -134,6 +131,14 @@ describe('Phase 5H: StudioSidebar, StudioHeader, and remaining modals', () => {
             Array.from(container.querySelectorAll('button')).some((b) => /export|import/i.test(b.textContent || ''))
         ).toBe(false);
 
+        // The scene being written is marked, and the open page does not change
+        expect(container.querySelector('[aria-label="Being written now"]')).toBeNull();
+        act(() => useSceneWritingStore.getState().setSceneKey('0-0'));
+        expect(
+            container.querySelector('[aria-label="Being written now"]')?.closest('button')?.textContent
+        ).toContain('1.1. Signal Fire');
+        act(() => useSceneWritingStore.getState().setSceneKey(null));
+
         // Collapse toggle
         const collapseBtn = container.querySelector('button[aria-label="Collapse sidebar"]') as HTMLButtonElement;
         act(() => {
@@ -146,7 +151,7 @@ describe('Phase 5H: StudioSidebar, StudioHeader, and remaining modals', () => {
         const setView = vi.fn();
         const setIsSidebarOpen = vi.fn();
         const toggleTheme = vi.fn();
-        const setContinuousAutopilot = vi.fn();
+        const handleAutopilot = vi.fn();
 
         renderIntoRoot(
             <StudioHeader
@@ -160,22 +165,20 @@ describe('Phase 5H: StudioSidebar, StudioHeader, and remaining modals', () => {
                 loading={false}
                 loadingStep=""
                 continuousAutopilot={false}
-                setContinuousAutopilot={setContinuousAutopilot}
-                handleAutopilot={vi.fn()}
+                handleAutopilot={handleAutopilot}
                 isAudioAutopilotRunning={false}
+                handleToggleAudioAutopilot={vi.fn()}
                 isMcpConnected={true}
                 activePipelineWork={null}
-                novelProgress={{ overallPct: 40 }}
-                audioAutopilotProgress={null}
-                audioProgress={{ overallPct: 0 }}
                 setPipelineDisplayMode={vi.fn()}
             />
         );
 
         expect(container.textContent).toContain('The Salt Observatory');
-        expect(container.textContent).toContain('Antigravity MCP');
+        expect(container.textContent).toContain('MCP');
+        expect(container.textContent).not.toContain('Antigravity MCP');
 
-        const menuBtn = container.querySelector('button[aria-label="Open Navigation Menu"]') as HTMLButtonElement;
+        const menuBtn = container.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement;
         act(() => {
             menuBtn.click();
         });
@@ -184,85 +187,28 @@ describe('Phase 5H: StudioSidebar, StudioHeader, and remaining modals', () => {
         act(() => {
             findButton('Autopilot').click();
         });
-        expect(setContinuousAutopilot).toHaveBeenCalledWith(true);
+        // The button never starts a run by itself: handleAutopilot asks first.
+        expect(handleAutopilot).toHaveBeenCalledWith({ fromSetup: false });
 
-        const themeBtn = container.querySelector('button[aria-label="Toggle Theme"]') as HTMLButtonElement;
+        const themeBtn = container.querySelector('button[aria-label="Use dark mode"]') as HTMLButtonElement;
         act(() => {
             themeBtn.click();
         });
         expect(toggleTheme).toHaveBeenCalledTimes(1);
     });
 
-    it('renders and submits GesmPropositionModal, GesmBeliefModal, and IconPickerModal', () => {
-        const handleSaveProposition = vi.fn();
-        const handleSaveBelief = vi.fn();
+    it('picks an icon in IconPickerModal', () => {
         const setIsIconPickerOpen = vi.fn();
         const setNewModeIcon = vi.fn();
-
-        const ModalsHarness: React.FC = () => {
-            const [propModal, setPropModal] = useState<GesmPropositionModalState>({
-                isOpen: true,
-                isNew: true,
-                id: 'prop_test',
-                claim_text: 'The key is missing.',
-                subject_id: 'c1',
-                predicate: 'LOST',
-                object_id: 'brass_key',
-                objective_truth: 'TRUE',
-                world_valid_from_scene: '1.1'
-            });
-            const [beliefModal, setBeliefModal] = useState<GesmBeliefModalState>({
-                isOpen: true,
-                isNew: false,
-                holder_id: 'c1',
-                proposition_id: 'prop_beacon',
-                stance: 'BELIEVES_TRUE',
-                confidence: 0.85,
-                source_type: 'DIRECT_OBSERVATION',
-                acquired_at_scene: '1.1'
-            });
-            return (
-                <>
-                    <GesmPropositionModal
-                        editingPropModal={propModal}
-                        setEditingPropModal={setPropModal}
-                        handleSaveProposition={handleSaveProposition}
-                    />
-                    <GesmBeliefModal
-                        editingBeliefModal={beliefModal}
-                        setEditingBeliefModal={setBeliefModal}
-                        handleSaveBelief={handleSaveBelief}
-                        story={sampleStory}
-                    />
-                    <IconPickerModal
-                        isIconPickerOpen={true}
-                        setIsIconPickerOpen={setIsIconPickerOpen}
-                        newModeIcon="sparkles"
-                        setNewModeIcon={setNewModeIcon}
-                    />
-                </>
-            );
-        };
-
-        renderIntoRoot(<ModalsHarness />);
-
-        expect(container.textContent).toContain('New Epistemic Proposition');
-        expect(container.textContent).toContain('Edit Character Belief Edge');
+        renderIntoRoot(
+            <IconPickerModal
+                isIconPickerOpen={true}
+                setIsIconPickerOpen={setIsIconPickerOpen}
+                newModeIcon="sparkles"
+                setNewModeIcon={setNewModeIcon}
+            />
+        );
         expect(container.textContent).toContain('Select Mode Icon');
-
-        act(() => {
-            findButton('Save Proposition').click();
-        });
-        expect(handleSaveProposition).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'prop_test', claim_text: 'The key is missing.' })
-        );
-
-        act(() => {
-            findButton('Save Belief Edge').click();
-        });
-        expect(handleSaveBelief).toHaveBeenCalledWith(
-            expect.objectContaining({ holder_id: 'c1', proposition_id: 'prop_beacon', confidence: 0.85 })
-        );
 
         const iconButtons = container.querySelectorAll('.grid.grid-cols-9 button');
         expect(iconButtons.length).toBeGreaterThan(5);

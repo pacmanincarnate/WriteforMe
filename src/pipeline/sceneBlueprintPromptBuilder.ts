@@ -13,8 +13,9 @@ import {
     type SequenceLengthPlan
 } from '@/domain/story';
 import { buildSceneSharedContext } from '@/domain/story/scenePromptContext';
-import type { LoreItem, Story } from '@/types';
+import type { Story } from '@/types';
 import { asArray, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
+import { retrievePlannerCanon } from './sceneMemoryAssembly';
 
 export interface ScenePlannerPromptContext {
     lengthPlan: SequenceLengthPlan;
@@ -47,15 +48,12 @@ export async function buildScenePlannerPromptContext(
     const targetIdeal = lengthPlan.idealScenes;
 
     const seqQuery = `Sequence ${currentSeqNum}: ${asString(currentSequence.title)}. ${asString(currentSequence.description) || asString(currentSequence.sequence_objective)}`;
-    const seqLoreDocs = await ctx.retrieveContext(
-        seqQuery,
-        0.6,
-        (meta) =>
-            !meta ||
-            !meta.valid_from_act ||
-            Number(meta.valid_from_act) <= Number(currentSequence.parent_act || 1),
-        asArray<LoreItem>(storyToUse.lore)
-    );
+    const seqLoreDocs = await retrievePlannerCanon(ctx, storyToUse, seqQuery, {
+        targetCoord: `${currentSeqNum}.1`,
+        strictBefore: true,
+        limit: 6,
+        excludeGlobalStatusQuo: true
+    });
     const sequenceLoreBlock = formatLoreForPrompt(null, seqLoreDocs);
 
     // A serial plans this sequence's episodes once, so every attempt sees the same plan.

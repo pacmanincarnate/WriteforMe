@@ -61,7 +61,7 @@ async function runMode(opts) {
         if (opts.mode === 'legacy') {
             server = await startStaticHttpServer({ port, staticDir: ensureLegacySite(), indexFile: 'index.html' });
             session = await launchChromeSession(userDataDir, cdpPort);
-            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, screenshotDir: opts.screenshots, results });
+            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, screenshotDir: opts.screenshots, results, isLegacy: true });
         } else if (opts.mode === 'local') {
             const distDir = path.join(ROOT_DIR, 'dist');
             if (!fs.existsSync(path.join(distDir, 'index.html'))) {
@@ -69,7 +69,7 @@ async function runMode(opts) {
             }
             server = await startLocalAppServer({ port, staticDir: distDir, dataDir });
             session = await launchChromeSession(userDataDir, cdpPort);
-            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, screenshotDir: opts.screenshots, results });
+            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, screenshotDir: opts.screenshots, results, isLegacy: false });
             await runOfflineSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, stopServer: () => server.close(), results });
         } else if (opts.mode === 'subpath') {
             const distDir = path.join(ROOT_DIR, 'dist');
@@ -78,7 +78,7 @@ async function runMode(opts) {
             }
             server = await startStaticHttpServer({ port, mountPrefix: '/WriteforMe/', staticDir: distDir, indexFile: 'index.html' });
             session = await launchChromeSession(userDataDir, cdpPort);
-            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/WriteforMe/`, screenshotDir: opts.screenshots, results });
+            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/WriteforMe/`, screenshotDir: opts.screenshots, results, isLegacy: false });
             const nonStatusApi404s = session.api404Responses.filter((r) => !String(r.url || '').endsWith('/api/storage/status'));
             const api404CheckName = 'Subpath mode emits at most 1 /api/storage/status probe per load and 0 other /api/storage/* 404s';
             if (session.api404Responses.length <= CORE_SUITE_PAGE_LOADS && nonStatusApi404s.length === 0) {
@@ -98,7 +98,7 @@ async function runMode(opts) {
             }
             server = await startStaticHttpServer({ port, staticDir: sfDir, indexFile: 'EllipsisProse-portable.html' });
             session = await launchChromeSession(userDataDir, cdpPort);
-            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, screenshotDir: opts.screenshots, results });
+            await runCoreSuite({ ...session, baseUrl: `http://127.0.0.1:${port}/`, screenshotDir: opts.screenshots, results, isLegacy: false });
 
             const fileState = await waitForAppMount(session.cdp, pathToFileURL(sfFile).href);
             if (fileState.rootLen > 2000 && fileState.promptCount >= 59 && session.exceptions.length === 0) {

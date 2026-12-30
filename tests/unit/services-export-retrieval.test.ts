@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GraphManager } from '@/domain/lore';
 import { ensureJSZip } from '@/services/documents';
 import {
     buildAudioDramaTxtScript,
@@ -10,7 +9,8 @@ import {
     parseStoryImportFile,
     persistImportedStory
 } from '@/services/export';
-import { retrieveLoreContext, searchLoreLexical } from '@/services/rag';
+import { computeSceneProseHash } from '@/domain/audio';
+import { hybridSearchCanon, searchLoreLexical } from '@/services/rag';
 import {
     imageStore,
     storyStore,
@@ -100,7 +100,7 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
                 durationSec: 40,
                 includedSceneIndices: [0],
                 totalScenesInStructure: 1,
-                sceneHashes: { '0': 'abc123' }
+                sceneHashes: { '0': computeSceneProseHash(story.prose['0-0'].final) }
             }
         ];
         const mockAudioStore = {
@@ -165,9 +165,13 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
             textHash: 'abc123'
         });
 
-        const epubResult = await buildStoryEpubBlob(story, { imageStore, audioStore: mockAudioStore });
+        const epubResult = await buildStoryEpubBlob(story, {
+            imageStore,
+            audioStore: mockAudioStore,
+            appendix: true
+        });
         expect(epubResult.audioCount).toBe(1);
-        expect(epubResult.filename).toMatch(/^ELP_Glass_Meridian_\d{6}_01\.epub$/);
+        expect(epubResult.filename).toMatch(/^ELP_Glass_Meridian_Cast_and_Lore_\d{6}_01\.epub$/);
 
         const JSZip = await ensureJSZip();
         const epubBytes = await epubResult.blob.arrayBuffer();
@@ -181,7 +185,7 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         );
         expect(Array.from(embeddedMp3Bytes)).toEqual([0xff, 0xfb, 0x90, 0x64]);
 
-        const chapHtml = await loadedZip.file('OEBPS/Text/Act_1_Part_1_Chap_1.xhtml')?.async('text');
+        const chapHtml = await loadedZip.file('OEBPS/Text/Chapter_1.xhtml')?.async('text');
         expect(chapHtml).toContain('appendix-ref');
         expect(chapHtml).toContain('Appendix.xhtml#char_c_elen');
 
@@ -196,12 +200,13 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         });
         const parsedPayload = await parseStoryImportFile(epubFile);
         const imported = await persistImportedStory(parsedPayload, {
-            confirmOverwrite: async () => false,
+            confirmOverwrite: async () => 'copy',
             storyStore,
             imageStore,
             audioStore: mockAudioStore
         });
 
+        if (!imported) throw new Error('The copy was not imported');
         expect(imported.storyId).not.toBe(storyId);
         expect(String(imported.story.title)).toContain('(Imported ');
         expect(imported.importedAudioCount).toBe(1);
@@ -218,12 +223,29 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
             seqIdx: 0,
             durationSec: 40,
             includedSceneIndices: [0],
-            sceneHashes: { '0': 'abc123' }
+            sceneHashes: { '0': computeSceneProseHash(story.prose['0-0'].final) }
         });
         expect(restoredSequence?.blob.size).toBe(5);
+
+        // Replacing the story here keeps the text it had in History, and gives up its audio.
+        const addPoint = vi.fn(async () => null);
+        const before = await storyStore.loadStory(storyId);
+        const replaced = await persistImportedStory(
+            { ...parsedPayload, zipInstance: null },
+            {
+                confirmOverwrite: async () => 'replace',
+                storyStore,
+                imageStore,
+                audioStore: mockAudioStore,
+                restorePointStore: { add: addPoint }
+            }
+        );
+        expect(replaced?.storyId).toBe(storyId);
+        expect(addPoint).toHaveBeenCalledWith(storyId, before, 'before', 'Before replacing it with an import');
+        expect(await mockAudioStore.getSceneAudio(storyId, 0, 0)).toBeNull();
     });
 
-    it('ranks lore via BM25 lexical search and augments results via vector fallback and GraphManager', async () => {
+    it('ranks lore via BM25 lexical search and falls back cleanly in hybridSearchCanon when embeddings fail', async () => {
         const lore = [
             {
                 id: 'l1',
@@ -254,29 +276,39 @@ describe('Phase 5A: domain templates/stats, image API, export/import, and RAG re
         expect(filtered[0]?.metadata.topic).toBe('Sunken Lantern');
         expect(filtered.every((item) => item.metadata.topic !== 'Future Vault')).toBe(true);
 
-        const graphManager = new GraphManager();
-        graphManager.buildGraph(lore);
-
-        const retrieved = await retrieveLoreContext(
-            'Sunken Lantern',
-            {
-                embeddingService: {
-                    isConfigured: () => true,
-                    getEmbedding: async () => {
-                        throw new Error('embedding offline');
-                    }
-                },
-                vectorStore: {
-                    search: async () => []
-                },
-                graphManager,
-                fallbackLoreList: lore
+        const retrieved = await hybridSearchCanon({
+            storyId: 's1',
+            query: 'Sunken Lantern breakwater beacon',
+            entries: lore.map((l) => ({
+                id: l.id,
+                topic: l.topic,
+                statement: l.detail,
+                entity_ids: ['world_main'],
+                category: 'general',
+                scope: 'global',
+                authority: 'user_canon',
+                salience: 0.8,
+                created_coord: '0.0',
+                status: 'active'
+            })),
+            embedder: {
+                isConfigured: () => true,
+                getProviderLabel: () => 'test',
+                getEmbedding: async () => {
+                    throw new Error('embedding offline');
+                }
             },
-            0.5
-        );
+            vectorStore: {
+                add: async () => {},
+                getByStory: async () => [],
+                deleteById: async () => {},
+                search: async () => [],
+                checkRedundancy: async () => null
+            },
+            limit: 3
+        });
 
-        const topics = retrieved.map((r) => r.metadata.topic);
+        const topics = retrieved.hits.map((r) => r.entry.topic);
         expect(topics).toContain('Sunken Lantern');
-        expect(topics).toContain('Tide Guild');
     });
 });

@@ -194,9 +194,9 @@ export async function synthesizeDrama3SegmentChunk({
                     dramaPayload.references_meta.length === 0
                 ) {
                     lastErr = new Error(
-                        `Missing valid voice references for [${(
+                        `No voice could be made for ${(
                             dramaPayload.missing_ref_speakers || []
-                        ).join(', ')}]`
+                        ).join(', ')}`
                     );
                     logAudioStageError(
                         'drama3_request',
@@ -411,7 +411,7 @@ export async function synthesizeDrama3SegmentChunk({
                 );
                 return URL.createObjectURL(masteredBlob);
             }
-            lastErr = new Error('Drama-3 returned silent or empty WAV output.');
+            lastErr = new Error('Drama-3 sent back silence');
         }
 
         console.warn(

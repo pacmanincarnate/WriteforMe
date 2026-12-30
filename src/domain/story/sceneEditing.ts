@@ -14,7 +14,10 @@ import {
     sequenceNumberOf,
     str,
     type SceneEditableStory
-} from './beatEditing';
+} from './editableStory';
+
+/** Why a scene's text wants a look after its plan was edited. */
+export const BLUEPRINT_EDITED_REASON = 'The plan changed after this was written';
 
 // ───────────────────────────── Scenes ─────────────────────────────
 
@@ -28,11 +31,13 @@ export function removeSceneAt<T extends SceneEditableStory>(story: T, sequenceIn
     const nextScenes = [...(scenes[sequenceKey] || [])];
     const nextBeats = { ...(story.beats || {}) };
     const nextProse = { ...(story.prose || {}) };
+    const nextSheets = { ...(story.performance_sheets as Record<string, unknown> | undefined) };
     const numScenes = nextScenes.length;
 
     const deletedKey = `${sequenceIndex}-${sceneIdx}`;
     delete nextBeats[deletedKey];
     delete nextProse[deletedKey];
+    delete nextSheets[deletedKey];
 
     for (let idx = sceneIdx + 1; idx < numScenes; idx++) {
         const oldKey = `${sequenceIndex}-${idx}`;
@@ -44,6 +49,10 @@ export function removeSceneAt<T extends SceneEditableStory>(story: T, sequenceIn
         if (nextProse[oldKey]) {
             nextProse[newKey] = nextProse[oldKey];
             delete nextProse[oldKey];
+        }
+        if (nextSheets[oldKey]) {
+            nextSheets[newKey] = nextSheets[oldKey];
+            delete nextSheets[oldKey];
         }
     }
 
@@ -60,7 +69,8 @@ export function removeSceneAt<T extends SceneEditableStory>(story: T, sequenceIn
         ...story,
         scenes: { ...scenes, [sequenceKey]: renumbered },
         beats: nextBeats,
-        prose: nextProse
+        prose: nextProse,
+        ...(story.performance_sheets !== undefined && { performance_sheets: nextSheets })
     };
 }
 
@@ -92,6 +102,7 @@ export function insertSceneAt<T extends SceneEditableStory>(
 
     const nextBeats = { ...(story.beats || {}) };
     const nextProse = { ...(story.prose || {}) };
+    const nextSheets = { ...(story.performance_sheets as Record<string, unknown> | undefined) };
     const shiftUp = (map: Record<string, unknown>, oldKey: string, newKey: string): void => {
         if (map[oldKey] !== undefined) {
             map[newKey] = map[oldKey];
@@ -101,6 +112,7 @@ export function insertSceneAt<T extends SceneEditableStory>(
     for (let idx = prevSeqScenes.length - 1; idx >= insertIdx; idx--) {
         shiftUp(nextBeats, `${sequenceIndex}-${idx}`, `${sequenceIndex}-${idx + 1}`);
         shiftUp(nextProse, `${sequenceIndex}-${idx}`, `${sequenceIndex}-${idx + 1}`);
+        shiftUp(nextSheets, `${sequenceIndex}-${idx}`, `${sequenceIndex}-${idx + 1}`);
         shiftUp(nextBeats, `${sequenceIndex}-0-${idx}`, `${sequenceIndex}-0-${idx + 1}`);
         shiftUp(nextProse, `${sequenceIndex}-0-${idx}`, `${sequenceIndex}-0-${idx + 1}`);
     }
@@ -152,7 +164,8 @@ export function insertSceneAt<T extends SceneEditableStory>(
             ...story,
             scenes: { ...(story.scenes || {}), [sequenceKey]: reindexed },
             beats: nextBeats,
-            prose: nextProse
+            prose: nextProse,
+            ...(story.performance_sheets !== undefined && { performance_sheets: nextSheets })
         },
         insertIdx,
         title
@@ -167,7 +180,7 @@ export interface MoveSceneResult<T> {
     toIdx: number;
 }
 
-/** Swaps a scene with its neighbour (`direction` -1 up, +1 down), carrying its beats and prose along. */
+/** Swaps a scene with its neighbour (`direction` -1 up, +1 down), carrying its beats, prose and speakers along. */
 export function moveSceneBy<T extends SceneEditableStory>(
     story: T,
     sequenceIndex: number,
@@ -222,7 +235,10 @@ export function moveSceneBy<T extends SceneEditableStory>(
             ...story,
             scenes: { ...(story.scenes || {}), [sequenceKey]: reindexed },
             beats: swapMapKeys(story.beats),
-            prose: swapMapKeys(story.prose)
+            prose: swapMapKeys(story.prose),
+            ...(story.performance_sheets !== undefined && {
+                performance_sheets: swapMapKeys(story.performance_sheets as Record<string, unknown>)
+            })
         },
         moved: true,
         title,
@@ -348,13 +364,15 @@ export function applySceneBlueprintUpdate<T extends SceneEditableStory>(
             (existingProse as { prose?: unknown }).prose ||
             (existingProse as { draft?: unknown }).draft);
     if (changedFields.length > 0 && options.markStale !== false && hasWrittenProse) {
+        const marked = (existingProse as { stale?: Partial<ProseStaleInfo> }).stale;
         nextProse[sceneKey] = {
             ...(typeof existingProse === 'object' ? existingProse : { final: String(existingProse) }),
             stale: {
-                reason: 'Scene blueprint was manually edited.',
-                changedFields,
-                at: now
-            }
+                reason: BLUEPRINT_EDITED_REASON,
+                changedFields: [...new Set([...(marked?.changedFields ?? []), ...changedFields])],
+                at: now,
+                ...(marked?.moved_from ? { moved_from: marked.moved_from } : {})
+            } satisfies ProseStaleInfo
         };
     }
 
@@ -381,11 +399,21 @@ export function dismissStaleProse<T extends SceneEditableStory>(story: T, sequen
     };
 }
 
+/** Why a scene's text may no longer fit its plan or its place. */
+export interface ProseStaleInfo {
+    reason: string;
+    /** Plan fields edited since the text was written. */
+    changedFields: string[];
+    at: number;
+    /** Where the scene stood when it was written ("sequence-scene"), once it has been moved. */
+    moved_from?: string;
+}
+
 /** The text a scene's prose entry holds, whichever shape it was stored in. */
-function proseEntryText(entry: unknown): string {
+export function proseEntryText(entry: unknown): string {
     if (typeof entry === 'string') return entry;
-    const final = (entry as { final?: unknown } | null | undefined)?.final;
-    return typeof final === 'string' ? final : '';
+    const { final, prose, draft } = (entry || {}) as Record<string, unknown>;
+    return [final, prose, draft].find((text): text is string => typeof text === 'string' && text !== '') ?? '';
 }
 
 /**
@@ -407,7 +435,15 @@ export function withSceneProseEdited<S extends { prose?: Record<string, unknown>
     };
     delete entry.stale;
     const was = typeof entry.before_edits === 'string' && entry.before_edits ? entry.before_edits : proseEntryText(existing);
-    if (was && was !== text) entry.before_edits = was;
-    else delete entry.before_edits;
+    if (was && was !== text) {
+        entry.before_edits = was;
+        entry.memory_stale = true;
+        delete entry.secret_leaks;
+    } else {
+        delete entry.before_edits;
+        if (was) delete entry.memory_stale;
+        // Text put into an empty scene: the story's memory has not read it either.
+        else entry.memory_stale = true;
+    }
     return { ...story, prose: { ...(story.prose || {}), [sceneKey]: entry } };
 }

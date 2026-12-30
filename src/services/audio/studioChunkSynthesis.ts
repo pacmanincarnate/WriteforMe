@@ -384,7 +384,7 @@ export async function synthesizeStudioChunk(
         // A silence placeholder here used to master into a scene of room tone that was
         // stored and exported as if it were finished. Chunks rendered so far stay cached.
         throw new Error(
-            `The voice backend returned no audio for segment ${i + 1} of ${totalChunks}.`
+            `No audio came back for line ${i + 1} of ${totalChunks}`
         );
     }
     return { chunk: ch, blob: synthBlob, transcript: null };

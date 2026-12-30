@@ -6,31 +6,3 @@ export interface TtsPipelineTier {
     description?: string;
     [key: string]: unknown;
 }
-
-export interface VoiceOption {
-    id: string;
-    name: string;
-    gender?: string;
-    accent?: string;
-    description?: string;
-    [key: string]: unknown;
-}
-
-export interface ScriptSegment {
-    speaker: string;
-    text: string;
-    spokenText?: string;
-    breezeText?: string;
-    emotion?: string;
-    isNarrator?: boolean;
-    [key: string]: unknown;
-}
-
-export interface CuePoint {
-    index: number;
-    speaker?: string;
-    startSec: number;
-    endSec: number;
-    text?: string;
-    [key: string]: unknown;
-}

@@ -1,7 +1,7 @@
 /**
  * @module config/audioVoices
  * Static TTS voice catalogs (Kokoro, ElevenLabs, Gemini 3.8 Studio),
- * 5-tier pipeline definitions, default audio studio settings, and migration.
+ * the five sets of voices, default audio settings, and migration.
  */
 
 import { DEFAULT_TTS_MODELS } from './defaults';
@@ -26,13 +26,14 @@ export interface KokoroVoiceGroup {
 export interface TtsPipelineTier {
     id: 'system' | 'kokoro' | 'breeze' | 'drama3_lines' | 'hybrid';
     tier: 0 | 1 | 2 | 3 | 4;
-    label: string;
+    /** What these voices are called everywhere. */
     shortLabel: string;
-    category: string;
-    badge: string;
+    /** What the author gets, and what it asks for. */
     desc: string;
-    fallbackTo: 'system' | 'kokoro' | 'breeze' | null;
 }
+
+/** From this tier on the voices come from Audio.cpp, a program on the author's computer. */
+export const FIRST_AUDIO_CPP_TIER = 2;
 
 export interface AudioDramaSettings {
     enabled: boolean;
@@ -52,9 +53,6 @@ export interface AudioDramaSettings {
     dramaCodecBackend: 'same' | 'cpu';
     dramaContextLength: number;
     dramaThreads: number | null;
-    verifierModelId: string;
-    studioSwapMode: 'patternA' | 'patternB' | string;
-    asrMode: 'auto' | 'server' | 'browser' | 'off';
     dialoguePauseMs: number;
     narratorPauseMs: number;
     scenePauseGapMs: number;
@@ -64,14 +62,10 @@ export interface AudioDramaSettings {
     musicModelId: string;
     /** Loudness of the music between lines, in dBFS. */
     musicVolumeDb: number;
-    targetLufsDialogue: number;
-    targetLufsNarration: number;
-    truePeakLimitDb: number;
     geminiApiKey: string;
     geminiModel: string;
     openRouterApiKey: string;
     openRouterModel: string;
-    autoFallbackToBrowser: boolean;
     [key: string]: unknown;
 }
 
@@ -138,54 +132,76 @@ export const TTS_PIPELINE_TIERS: readonly TtsPipelineTier[] = [
     {
         id: 'system',
         tier: 0,
-        label: 'Lightweight: System Voices',
-        shortLabel: 'System Voices',
-        category: 'Lightweight',
-        badge: 'Device Native',
-        desc: "Instant playback using your device's built-in speech synthesis. 0MB download, 0ms latency, zero server required.",
-        fallbackTo: null
+        shortLabel: 'Device voice',
+        desc: 'One voice for everyone. It cannot be recorded.'
     },
     {
         id: 'kokoro',
         tier: 1,
-        label: 'CPU-based: Kokoro TTS',
-        shortLabel: 'Kokoro TTS',
-        category: 'CPU-based',
-        badge: 'Neural Ensemble',
-        desc: 'Client-side neural speech synthesis running in-browser via WebAssembly / WebGPU with multi-voice character casting.',
-        fallbackTo: 'system'
+        shortLabel: 'Kokoro',
+        desc: 'Ready-made voices, matched to the cast. An 85 MB download.'
     },
     {
         id: 'breeze',
         tier: 2,
-        label: 'Expressive: Breeze 2 TTS',
-        shortLabel: 'Breeze 2 TTS',
-        category: 'Expressive',
-        badge: 'Acoustic Anchoring',
-        desc: 'Local high-fidelity Breeze 2 speech model via Audio.cpp with prompt-driven voice design and emotion conditioning.',
-        fallbackTo: 'kokoro'
+        shortLabel: 'Breeze 2',
+        desc: 'A voice made for each character. 5 GB of voice models.'
     },
     {
         id: 'drama3_lines',
         tier: 3,
-        label: 'Consistent: Drama-3 Per-Line',
-        shortLabel: 'Drama-3 Per-Line',
-        category: 'Consistent',
-        badge: 'Anti-Drift',
-        desc: 'Synthesizes each script line individually with Fish Audio Drama-3 using Breeze 2 master voices. Slightly less organic pacing, but strongly resists multi-turn voice drift.',
-        fallbackTo: 'breeze'
+        shortLabel: 'Drama-3 line by line',
+        desc: 'The voices of Breeze 2, acted, and steady through a long scene. 28 GB of voice models.'
     },
     {
         id: 'hybrid',
         tier: 4,
-        label: 'Dramatic Reading: Hybrid Breeze 2 and Drama-3',
-        shortLabel: 'Hybrid Breeze 2 & Drama-3',
-        category: 'Dramatic Reading',
-        badge: 'Full Cast Production',
-        desc: 'Dual-engine local studio: Breeze 2 crafts acoustic master identities and solo narration, while Fish Audio Drama-3 synthesizes expressive multi-speaker dialogue.',
-        fallbackTo: 'breeze'
+        shortLabel: 'Drama-3',
+        desc: 'The voices of Breeze 2, acted together, so talk flows best. 28 GB of voice models.'
     }
 ];
+
+/** The name of the voices of one tier. */
+export function voicesName(tier: number): string {
+    return (TTS_PIPELINE_TIERS[tier] || TTS_PIPELINE_TIERS[TTS_PIPELINE_TIERS.length - 1]).shortLabel;
+}
+
+/** Who reads, inside a sentence: the voice of the device has no name of its own. */
+export function readerName(tier: number): string {
+    return tier === 0 ? 'the voice of this device' : voicesName(tier);
+}
+
+/** The place of a backend in the list of voices; the last one for what is not in it. */
+export function tierOf(backend: string | undefined): number {
+    const tier = TTS_PIPELINE_TIERS.findIndex(({ id }) => id === backend);
+    return tier < 0 ? TTS_PIPELINE_TIERS.length - 1 : tier;
+}
+
+/** Said when the chosen voices cannot be used and others read instead. */
+export function otherVoicesNotice(chosenTier: number, tier: number): string {
+    if (chosenTier === 0) return `The voice of this device cannot be recorded, so ${readerName(tier)} reads`;
+    return `${voicesName(chosenTier)} is not available, so ${readerName(tier)} reads`;
+}
+
+/** The same for a recording, by the backend that made it; '' when the chosen voices did. */
+export function othersReadNotice(chosen: string | undefined, readBy: string | undefined): string {
+    return readBy ? otherVoicesNotice(tierOf(chosen), tierOf(readBy)) : '';
+}
+
+/** The name of the voices these settings pick. */
+export function ttsTierLabel(settings: Partial<AudioDramaSettings> | null | undefined): string {
+    const tier =
+        TTS_PIPELINE_TIERS.find(({ id }) => id === settings?.backend) ||
+        TTS_PIPELINE_TIERS[Number(settings?.pipelineTier)] ||
+        TTS_PIPELINE_TIERS[TTS_PIPELINE_TIERS.length - 1];
+    return tier.shortLabel;
+}
+
+/** Whose voices are on a recording. That of the device can only be heard, so Kokoro is recorded. */
+export function recordingVoices(settings: Partial<AudioDramaSettings> | null | undefined): string {
+    const chosen = ttsTierLabel(settings);
+    return chosen === voicesName(0) ? `${voicesName(1)}, as the voice of this device cannot be recorded` : chosen;
+}
 
 export const DEFAULT_AUDIO_DRAMA_SETTINGS: AudioDramaSettings = {
     enabled: true,
@@ -205,9 +221,6 @@ export const DEFAULT_AUDIO_DRAMA_SETTINGS: AudioDramaSettings = {
     dramaCodecBackend: 'same',
     dramaContextLength: 8192,
     dramaThreads: null,
-    verifierModelId: 'whisper_verifier',
-    studioSwapMode: 'patternA',
-    asrMode: 'auto',
     dialoguePauseMs: 150,
     narratorPauseMs: 250,
     scenePauseGapMs: 2000,
@@ -215,14 +228,10 @@ export const DEFAULT_AUDIO_DRAMA_SETTINGS: AudioDramaSettings = {
     backgroundMusic: false,
     musicModelId: 'ace-step',
     musicVolumeDb: -30,
-    targetLufsDialogue: -18.0,
-    targetLufsNarration: -16.5,
-    truePeakLimitDb: -1.5,
     geminiApiKey: '',
     geminiModel: DEFAULT_TTS_MODELS.geminiTts,
     openRouterApiKey: '',
-    openRouterModel: 'elevenlabs/eleven-v4',
-    autoFallbackToBrowser: true
+    openRouterModel: 'elevenlabs/eleven-v4'
 };
 
 /**
@@ -274,9 +283,6 @@ export function migrateAudioDramaSettings(saved: Record<string, unknown> | null 
         migrated.breezeModelId = 'breeze-tts';
     }
     if (!migrated.dramaModelId) migrated.dramaModelId = 'drama-3';
-    if (!migrated.verifierModelId) migrated.verifierModelId = 'whisper_verifier';
-    if (!migrated.studioSwapMode) migrated.studioSwapMode = 'patternA';
-    if (!migrated.asrMode) migrated.asrMode = 'auto';
     if (migrated.scenePauseGapMs === undefined) migrated.scenePauseGapMs = 2000;
     if (migrated.breezeAudioTemperature === undefined) migrated.breezeAudioTemperature = 0.35;
     if (migrated.dramaAudioTemperature === undefined || migrated.dramaAudioTemperature === 0.9) {
@@ -332,6 +338,9 @@ export function migrateAudioDramaSettings(saved: Record<string, unknown> | null 
     delete migrated.mossAudioTopK;
     delete migrated.mossAudioRepetitionPenalty;
     delete migrated.enableMultiExpressionSlots;
+    delete migrated.verifierModelId;
+    delete migrated.studioSwapMode;
+    delete migrated.asrMode;
 
     return migrated as AudioDramaSettings;
 }

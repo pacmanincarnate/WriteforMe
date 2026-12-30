@@ -9,6 +9,7 @@ import {
     isMetaCommentaryText,
     normalizeAudioDramaScript
 } from '@/domain/audio';
+import { stripLeadingSceneHeader } from '@/domain/validation';
 import { runGeminiAgenticLoop } from './agenticLoopGeminiRunner';
 import { runOpenAiCompatAgenticLoop } from './agenticLoopOpenAiRunner';
 import { createAgenticLoopSession } from './agenticLoopSession';
@@ -65,6 +66,8 @@ export async function callAgenticLoop(params: AgenticLoopParams): Promise<Agenti
 
     if (cleanProse && (isAudioDramaMode || isAudioDramaScriptText(cleanProse))) {
         cleanProse = normalizeAudioDramaScript(cleanProse);
+    } else if (cleanProse) {
+        cleanProse = stripLeadingSceneHeader(cleanProse);
     }
 
     return {

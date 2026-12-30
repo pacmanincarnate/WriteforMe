@@ -5,20 +5,28 @@
  */
 
 import { isAudioDramaScriptText, normalizeAudioDramaScript } from '@/domain/audio';
-import { createContinuityEntry } from '@/domain/continuity';
 import { computeChangeRatio, SURGICAL_MAX_CHANGE_RATIO } from '@/domain/editing';
+import {
+    commitPinnedFlag,
+    ensureCharacterRefEntity,
+    migrateLegacyStoryToUnifiedMemory,
+    resolveOrCreateEntity,
+    type LegacyMigratableStory
+} from '@/domain/memory';
 import { PROMPTS, getSurgicalPromptForMode } from '@/prompts';
 import { storyStore } from '@/services/storage';
+import type { UnifiedStoryMemory } from '@/types';
 import {
     asArray,
     asOptionalRecord,
     asRecord,
     asString,
     asStringArray,
-    extractErrorMessage,
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { markRestorePoint } from './restorePoint';
+import { reportStepFailure } from './stepNotices';
 import { applySurgicalEditsWithRetry } from './surgicalPatch';
 
 export interface RsiSlotResult {
@@ -46,7 +54,7 @@ export async function checkAndExecuteRSI(
     const item = match[2].trim();
 
     ctx.showToast(
-        `RSI: Triggered for ${charName} lacking [${item}]. Finding open context slot...`,
+        `${charName} needs ${item} here. Adding it to an earlier scene.`,
         'info'
     );
 
@@ -95,7 +103,7 @@ export async function checkAndExecuteRSI(
     }
 
     ctx.setLoadingStep(
-        `RSI: Injecting [${item}] into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1}...`
+        `Planting a clue in scene ${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`
     );
 
     const isAudioMode =
@@ -139,16 +147,6 @@ BEGIN RETROACTIVE STATE INJECTION`;
     }
 
     const sceneIdStr = `${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`;
-    const ledgerEntry = createContinuityEntry({
-        key: `${charName}: ${item}`,
-        value: `${charName} acquires ${item} (retroactively injected into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1})`,
-        category: 'Discovery',
-        source_scene: `Scene ${sceneIdStr}`,
-        valid_from_sequence: openSlot.seqNumber,
-        valid_from_scene: openSlot.sceneIdx + 1,
-        entity_id: charName
-    });
-
     const resolvedSlot = openSlot;
     ctx.setStory((prev) => {
         const nextProse = { ...asRecord(prev.prose) };
@@ -161,7 +159,7 @@ BEGIN RETROACTIVE STATE INJECTION`;
         const existingSceneBeats = asArray<Record<string, unknown>>(nextBeats[resolvedSlot.sId]);
         if (existingSceneBeats.length > 0) {
             const beat = { ...existingSceneBeats[0] };
-            const note = `[Metadata RSI: ${charName} acquires ${item}]`;
+            const note = `${charName} picks up ${item}.`;
             const beatDesc = asString(beat.description);
             if (!beatDesc.includes(note)) {
                 beat.description = `${beatDesc.trim()} ${note}`;
@@ -171,16 +169,34 @@ BEGIN RETROACTIVE STATE INJECTION`;
             nextBeats[resolvedSlot.sId] = clonedBeats;
         }
 
-        const nextLedger = [...asArray(prev.continuity_ledger), ledgerEntry];
+        const rawMem = prev.memory as UnifiedStoryMemory | undefined;
+        const nextMem: UnifiedStoryMemory =
+            rawMem?.version === 1
+                ? (JSON.parse(JSON.stringify(rawMem)) as UnifiedStoryMemory)
+                : migrateLegacyStoryToUnifiedMemory({ ...prev } as LegacyMigratableStory);
+        const charRef = ensureCharacterRefEntity(nextMem, { name: charName }, '0.0');
+        const objRes = resolveOrCreateEntity(
+            nextMem,
+            { primitive: 'object', subtype: 'key_item', canonical_name: item, attached_to: charRef.id },
+            sceneIdStr
+        );
+        commitPinnedFlag(
+            nextMem,
+            {
+                entity_id: objRes.id || charRef.id,
+                statement: `${charName} picked up ${item} in Scene ${sceneIdStr}`
+            },
+            sceneIdStr
+        );
         return {
             ...prev,
             prose: nextProse,
             beats: nextBeats,
-            continuity_ledger: nextLedger
+            memory: nextMem
         };
     });
 
-    ctx.showToast(surgicalReport.summary, surgicalReport.failed.length ? 'warning' : 'success');
+    ctx.showToast(`${charName} now picks up ${item} in Scene ${sceneIdStr}`, 'success');
     return { slot: openSlot, item };
 }
 
@@ -194,14 +210,15 @@ export async function retroactivelyInjectClue(
     slot: RsiSlotResult['slot'];
     newProse: string;
 } | null> {
+    if (ctx.getLoading?.()) return null;
     if (!currentStory || !Array.isArray(currentStory.secret_vault)) {
-        ctx.showToast('No secret vault found in story.', 'error');
+        ctx.showToast('This story has no secrets', 'error');
         return null;
     }
     const secretVault = asArray<Record<string, unknown>>(currentStory.secret_vault);
     const secret = secretVault.find((s) => asString(s.id) === secretId);
     if (!secret) {
-        ctx.showToast(`Secret "${secretId}" not found in vault.`, 'error');
+        ctx.showToast('This secret is gone', 'error');
         return null;
     }
     const clueList = Array.isArray(secret.clue_schedule)
@@ -209,11 +226,11 @@ export async function retroactivelyInjectClue(
         : asArray<Record<string, unknown>>(secret.clues);
     const clue = asOptionalRecord(clueList[clueIdx]);
     if (!clue) {
-        ctx.showToast('Specified clue not found on secret.', 'error');
+        ctx.showToast('This clue is gone', 'error');
         return null;
     }
     if (clue.seeded_in_prose) {
-        ctx.showToast('This clue is already marked as seeded in prose.', 'info');
+        ctx.showToast('This clue is already in the text', 'info');
         return null;
     }
 
@@ -246,16 +263,15 @@ export async function retroactivelyInjectClue(
 
     if (!openSlot) {
         ctx.showToast(
-            `No drafted prose found in Sequence ${targetSeqNum} to inject clue into.`,
+            `Sequence ${targetSeqNum} has no written scene to put the clue in`,
             'warning'
         );
         return null;
     }
 
+    const sceneName = `${openSlot.seqNumber}.${openSlot.sceneIdx + 1}`;
     ctx.setLoading(true);
-    ctx.setLoadingStep(
-        `RSI: Surgically injecting clue into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1}...`
-    );
+    ctx.setLoadingStep(`Planting a clue in scene ${sceneName}`);
 
     try {
         const isAudioMode =
@@ -292,7 +308,7 @@ BEGIN RETROACTIVE STATE INJECTION`;
         });
 
         if (!surgicalReport.applied.length) {
-            ctx.showToast('RSI: Could not apply surgical edits cleanly.', 'warning');
+            ctx.showToast('The clue was not added: the edit did not fit the scene.', 'warning');
             return null;
         }
 
@@ -302,26 +318,27 @@ BEGIN RETROACTIVE STATE INJECTION`;
         const changeRatio = computeChangeRatio(openSlot.prose, newProse);
         if (changeRatio > SURGICAL_MAX_CHANGE_RATIO) {
             ctx.showToast(
-                `RSI rejected: Would alter ${(changeRatio * 100).toFixed(0)}% of the scene (limit 60%).`,
+                `The clue was not added: it would have changed ${(changeRatio * 100).toFixed(0)}% of the scene.`,
                 'warning'
             );
             return null;
         }
 
-        const updatedVault = secretVault.map((s) => {
+        await markRestorePoint(ctx, `Before adding a clue to Scene ${sceneName}`, ctx.getStory());
+        const withClue = (s: Record<string, unknown>): Record<string, unknown> => {
             if (asString(s.id) !== secretId) return s;
             const existingClues = Array.isArray(s.clue_schedule)
                 ? asArray<Record<string, unknown>>(s.clue_schedule)
                 : asArray<Record<string, unknown>>(s.clues);
             const sClues = existingClues.map((c, i) =>
-                i === clueIdx ? { ...c, seeded_in_prose: true } : c
+                i === clueIdx ? { ...c, seeded_in_prose: true, seeded_in_scene: sceneName } : c
             );
             return {
                 ...s,
                 status: s.status === 'dormant' ? 'seeded' : s.status,
                 clue_schedule: sClues
             };
-        });
+        };
 
         const resolvedSlot = openSlot;
         ctx.setStory((prev) => {
@@ -333,7 +350,7 @@ BEGIN RETROACTIVE STATE INJECTION`;
             const merged: PipelineStory = {
                 ...prev,
                 prose: nextProse,
-                secret_vault: updatedVault
+                secret_vault: asArray<Record<string, unknown>>(prev.secret_vault).map(withClue)
             };
             const mergedId = asString(merged.id);
             if (mergedId) {
@@ -344,14 +361,10 @@ BEGIN RETROACTIVE STATE INJECTION`;
             return merged;
         });
 
-        ctx.showToast(
-            `Surgically seeded clue into Sequence ${openSlot.seqNumber}, Scene ${openSlot.sceneIdx + 1}!`,
-            'success'
-        );
+        ctx.showToast(`Clue added to Scene ${sceneName}`, 'success');
         return { slot: openSlot, newProse };
     } catch (err) {
-        console.error('Retroactive clue injection error:', err);
-        ctx.showToast(`Failed to inject clue: ${extractErrorMessage(err)}`, 'error');
+        reportStepFailure(ctx, 'Clue not added', err);
         return null;
     } finally {
         ctx.setLoading(false);

@@ -159,10 +159,8 @@ describe('useStoryReset', () => {
                 view: options.view ?? 'writer',
                 viewRef: options.viewRef ? { current: options.viewRef } : undefined,
                 setView: log('view'),
-                graphManager: { current: { buildGraph: (lore) => void calls.push(`graph:${lore.length}`) } },
                 vectorStore: { current: { clear: async () => void calls.push('vectorsClear') } },
                 embeddingService: { current: { isConfigured: () => !!options.embeddings } },
-                ingestLoreBatch: async (lore, opts) => void ingested.push([lore, opts]),
                 refreshLibrary: async () => void calls.push('refreshLibrary'),
                 setLibraryStories: log('libraryStories'),
                 setLibraryCovers: log('libraryCovers'),
@@ -184,14 +182,14 @@ describe('useStoryReset', () => {
     it('rejects an unknown stage without asking', async () => {
         const h = mount();
         await expect(h.api().handleResetStoryStage('everything')).resolves.toBe(false);
-        expect(h.toasts).toEqual([['Unknown reset stage: everything', 'error']]);
+        expect(h.toasts).toEqual([['Nothing was reset', 'error']]);
         expect(h.confirms).toEqual([]);
     });
 
     it('returns the confirmation handle and does nothing until confirmed', () => {
         const h = mount();
         expect(h.api().handleResetStoryStage('prose')).toBe('confirm-handle');
-        expect(h.confirms[0]).toMatchObject({ title: 'Reset Story: Delete All Prose?', confirmLabel: 'Delete All Prose' });
+        expect(h.confirms[0]).toMatchObject({ title: 'Delete the text?', confirmLabel: 'Delete text' });
         expect(h.calls).toEqual([]);
     });
 
@@ -218,7 +216,6 @@ describe('useStoryReset', () => {
         expect(storage.imageStore.deleteImagesByPrefix.mock.calls.map((c) => c[0])).toEqual(['scene_s1_', 'beat_s1_']);
         expect(h.loaded()).toEqual({ cover: 'c', portraits: { char_a: 'p' } });
         expect(localStorage.getItem('ellipsisprose_reading_progress_s1')).toBeNull();
-        expect(localStorage.getItem('ellipsisprose_rag_fingerprint')).toBeNull();
         expect(h.calls).toEqual([
             'autopilot:false',
             'setStory:s1',
@@ -226,12 +223,11 @@ describe('useStoryReset', () => {
             'prefetchClear',
             'clearTts:s1',
             'feedbackLedger:{}',
-            'graph:1',
             'vectorsClear',
             'refreshLibrary'
         ]);
         expect(h.ingested).toEqual([]);
-        expect(h.toasts).toEqual([['All prose and writing-time data deleted. Planned scenes preserved.', 'success']]);
+        expect(h.toasts).toEqual([['The text is deleted, the outline is still there', 'success']]);
     });
 
     it('deeper resets clear selection and leave views that lost their content', async () => {
@@ -250,13 +246,12 @@ describe('useStoryReset', () => {
         expect(reader.calls).not.toContain('selectedScene:null');
     });
 
-    it('re-indexes surviving lore when embeddings are configured', async () => {
+    it('clears story vectors cleanly on reset without requiring legacy ingestLoreBatch', async () => {
         const h = mount({ embeddings: true });
         h.api().handleResetStoryStage('prose');
         await h.confirm();
-        expect(h.ingested).toHaveLength(1);
-        expect(h.ingested[0][0]).toBe(h.storyRef.current.lore);
-        expect(h.ingested[0][1]).toEqual({ clearExisting: true, deduplicate: false, storyId: 's1', fingerprintProcessed: false });
+        expect(h.calls).toContain('vectorsClear');
+        expect(h.ingested).toHaveLength(0);
     });
 
     it('resets a story passed in explicitly instead of the open one', async () => {
@@ -288,7 +283,7 @@ describe('useStoryReset', () => {
         });
         h.api().handleResetStoryStage('prose');
         await h.confirm();
-        expect(h.toasts).toEqual([['Story reset failed: setReadingProgress is not defined', 'error']]);
+        expect(h.toasts).toEqual([['The text could not be deleted: setReadingProgress is not defined', 'error']]);
     });
 
     it('factory reset erases everything and returns to setup', async () => {
@@ -296,7 +291,7 @@ describe('useStoryReset', () => {
         localStorage.setItem('ellipsisprose_theme', 'dark');
         const h = mount();
         await h.api().handleDeleteStory();
-        expect(h.confirms[0]).toMatchObject({ title: 'Factory Reset: Erase All Stories & Library?', confirmLabel: 'Erase All Data' });
+        expect(h.confirms[0]).toMatchObject({ title: 'Delete all stories?', confirmLabel: 'Delete all stories' });
         expect(storage.storyStore.clear).not.toHaveBeenCalled();
         await h.confirm();
 
@@ -319,6 +314,23 @@ describe('useStoryReset', () => {
             'libraryCovers:{}',
             'view:"setup"'
         ]);
-        expect(h.toasts).toEqual([['All application data and stories erased.', 'success']]);
+        expect(h.toasts).toEqual([['All stories are deleted', 'success']]);
+    });
+
+    it('clears failed review critiques and bumps RAG index revision on stage reset and factory reset', async () => {
+        const setFailedReviewCritiques = vi.fn();
+        const bumpRagIndexRevision = vi.fn(() => 1);
+        const h = mount({
+            overrides: { setFailedReviewCritiques, bumpRagIndexRevision }
+        });
+        h.api().handleResetStoryStage('scenes');
+        await h.confirm();
+        expect(setFailedReviewCritiques).toHaveBeenCalledWith([]);
+        expect(bumpRagIndexRevision).toHaveBeenCalledTimes(1);
+
+        await h.api().handleDeleteStory();
+        await h.confirm(1);
+        expect(setFailedReviewCritiques).toHaveBeenCalledTimes(2);
+        expect(bumpRagIndexRevision).toHaveBeenCalledTimes(2);
     });
 });

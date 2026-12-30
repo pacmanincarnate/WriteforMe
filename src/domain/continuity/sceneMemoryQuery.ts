@@ -4,7 +4,8 @@
  * with fallback to completed sequence scenes.
  */
 
-import type { ContinuityStoryState } from './ledger';
+import { compareSceneCoordinates } from './ledgerCoordinates';
+import type { ContinuityStoryState } from './ledgerTypes';
 
 export interface RecentSceneMemoryEntry {
     scene_id: string;
@@ -15,9 +16,9 @@ export interface RecentSceneMemoryEntry {
 /** Queries canonical `story_memory.scenes` (with fallback to completed sequence scenes) in reverse chronological order. */
 export function queryRecentSceneMemory(
     storyState: ContinuityStoryState = {},
-    opts: { entityNames?: string[]; query?: string; limit?: number } = {}
+    opts: { entityNames?: string[]; query?: string; limit?: number; beforeCoord?: string } = {}
 ): RecentSceneMemoryEntry[] {
-    const { entityNames = [], query = '', limit = 5 } = opts;
+    const { entityNames = [], query = '', limit = 5, beforeCoord } = opts;
     const cleanEntities = (Array.isArray(entityNames) ? entityNames : [])
         .map((e) => String(e || '').toLowerCase().trim())
         .filter(Boolean);
@@ -41,9 +42,14 @@ export function queryRecentSceneMemory(
             const summary = String(sc.synopsis || sc.summary || '').trim();
             if (!summary) return;
             const sceneId = String(sc.sceneNumber || sc.coord || sc.key || '').trim();
-            const title = typeof sc.title === 'string' ? sc.title.trim() : undefined;
             const seqIdx = Number(sc.seqIdx) || 0;
             const sceneIdx = Number(sc.sceneIdx) || 0;
+            const entryCoord =
+                sceneId || `${seqIdx + 1}.${sceneIdx + 1}`;
+            if (beforeCoord && compareSceneCoordinates(entryCoord, beforeCoord, storyState) >= 0) {
+                return;
+            }
+            const title = typeof sc.title === 'string' ? sc.title.trim() : undefined;
             const sortOrder =
                 seqIdx > 0 || sceneIdx > 0
                     ? seqIdx * 1000 + sceneIdx
@@ -70,6 +76,9 @@ export function queryRecentSceneMemory(
                 const summary = String(scn.summary || scn.synopsis || '').trim();
                 if (!summary) return;
                 const sceneId = String(scn.number || `${seqNum}.${scIdx + 1}`).trim();
+                if (beforeCoord && compareSceneCoordinates(sceneId, beforeCoord, storyState) >= 0) {
+                    return;
+                }
                 const title = typeof scn.title === 'string' ? scn.title.trim() : undefined;
                 const pov = String(scn.pov_character || '');
                 collected.push({

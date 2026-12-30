@@ -26,7 +26,7 @@ export const createToggleTtsPlayPause = (
     const {
         isAuditioningVoice, isPlayingMasterSceneMp3Ref, playSceneAudioFnRef, readerSettingsRef,
         selectedScene, selectedSequence, setTtsError, setTtsStatusAndRef,
-        showToastRef, stopAuditionPlayback, ttsAudioRef, ttsAutoPlayNextRef,
+        stopAuditionPlayback, ttsAudioRef, ttsAutoPlayNextRef,
         ttsCadenceTimerRef, ttsCurrentChunkIndexRef, ttsQueueRef, ttsResolvedSourceRef,
         ttsStatus, unlockBrowserAudioElement, viewRef, visibleScrollSceneRef,
         speakChunkWithSpeechSynthesis, playAudioChunk, stopTtsPlayback,
@@ -132,7 +132,6 @@ export const createToggleTtsPlayPause = (
             ttsStatus === 'generating'
         ) {
             stopTtsPlayback();
-            showToastRef.current('Playback canceled');
             return;
         }
 
@@ -156,7 +155,7 @@ export const createAdvanceToNextAudioScene = (shared: TtsPlaybackSharedState): A
     const {
         availableSceneAudioMapRef, flatStoryScenesRef, getSceneProseText, isFollowingAudioRef,
         isPlayingMasterSceneMp3Ref, playSceneAudioFnRef, setAudioDramaActiveEmotion, setAudioDramaActiveSpeaker,
-        setIsPlayingMasterSceneMp3, setTtsCurrentTime, setTtsStatusAndRef, setTtsStatusMessage,
+        setIsPlayingMasterSceneMp3, setTtsCurrentTime, setTtsStatusAndRef,
         story, storyRef, ttsCadenceTimerRef,
     } = shared;
     const advanceToNextAudioScene = (
@@ -184,9 +183,6 @@ export const createAdvanceToNextAudioScene = (shared: TtsPlaybackSharedState): A
         }
 
         if (nextFlatItem) {
-            setTtsStatusMessage(
-                `Next: Scene ${nextFlatItem.seqIdx + 1}.${nextFlatItem.sceneIdx + 1}...`
-            );
             if (ttsCadenceTimerRef.current) clearTimeout(ttsCadenceTimerRef.current);
             ttsCadenceTimerRef.current = setTimeout(() => {
                 ttsCadenceTimerRef.current = null;
@@ -207,7 +203,6 @@ export const createAdvanceToNextAudioScene = (shared: TtsPlaybackSharedState): A
             setIsPlayingMasterSceneMp3(false);
             isPlayingMasterSceneMp3Ref.current = false;
             setTtsStatusAndRef('ready');
-            setTtsStatusMessage('Finished listening');
             setTtsCurrentTime(0);
             setAudioDramaActiveSpeaker(null);
             setAudioDramaActiveEmotion(null);

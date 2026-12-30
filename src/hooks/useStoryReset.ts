@@ -7,7 +7,12 @@
  */
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { STORAGE_KEYS } from '@/config';
+import {
+    clearSceneMemoryVectors,
+    getDefaultSceneVectorStore,
+    syncCanonEmbeddings
+} from '@/services/rag';
+import type { UnifiedStoryMemory } from '@/types';
 import {
     STORY_RESET_STAGES,
     buildRolledBackStoryState,
@@ -24,9 +29,11 @@ import {
     deleteStageResetImages,
     eraseAllStoredData,
     imageStore,
+    logStore,
     restorePointStore,
     storyStore
 } from '@/services/storage';
+import { problemInWords } from '@/utils';
 
 type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 type ResetStory = RollbackStoryState & { id?: string; lore?: unknown[] };
@@ -54,6 +61,8 @@ export interface UseStoryResetParams<TStory extends ResetStory = ResetStory> {
     prefetchCacheRef?: MutableRefObject<{ clear: () => void } | null>;
     setLoadedImages: Dispatch<SetStateAction<LoadedStoryImages>>;
     setFeedbackLedger: (ledger: Record<string, unknown>) => void;
+    setFailedReviewCritiques?: (critiques: string[]) => void;
+    bumpRagIndexRevision?: () => number;
 
     /** Outline selection and expansion state that may point at deleted acts, sequences or scenes. */
     setSelectedAct: (idx: number | null) => void;
@@ -66,11 +75,9 @@ export interface UseStoryResetParams<TStory extends ResetStory = ResetStory> {
     viewRef?: MutableRefObject<string>;
     setView: (view: string) => void;
 
-    /** World-memory indexes rebuilt from the lore that survives a reset. */
-    graphManager?: MutableRefObject<{ buildGraph: (lore: unknown[]) => void } | null>;
-    vectorStore?: MutableRefObject<{ clear: () => Promise<unknown> } | null>;
-    embeddingService?: MutableRefObject<{ isConfigured: () => boolean } | null>;
-    ingestLoreBatch: (lore: unknown[], options: Record<string, unknown>) => Promise<unknown>;
+    /** World-memory indexes rebuilt from the canon that survives a reset. */
+    vectorStore?: MutableRefObject<{ clear: () => Promise<unknown>; clearStory?: (storyId: string) => Promise<unknown> } | null>;
+    embeddingService?: MutableRefObject<{ isConfigured: () => boolean; getEmbedding?: unknown; getProviderLabel?: () => string } | null>;
 
     refreshLibrary: () => Promise<void>;
     setLibraryStories: (stories: never[]) => void;
@@ -88,7 +95,6 @@ export interface UseStoryResetResult<TStory extends ResetStory = ResetStory> {
     handleDeleteStory: () => Promise<void>;
 }
 
-const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 const removeStorageKey = (key: string): void => {
     try {
         localStorage.removeItem(key);
@@ -105,12 +111,12 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
     const resetStage = async (stage: StoryResetStageKey, targetStoryObj: TStory | null): Promise<void> => {
         const cfg = STORY_RESET_STAGES[stage];
         const sourceStory = targetStoryObj || storyRef.current || story;
-        if (cfg.ttsOnly || stage === 'tts') {
+        if (stage === 'tts') {
             if (!sourceStory || typeof sourceStory !== 'object') {
                 throw new Error('Cannot reset an empty story object.');
             }
             await params.clearStoryTtsArtifacts(sourceStory.id);
-            showToast(cfg.toastMessage, 'success');
+            showToast(cfg.doneMessage, 'success');
             return;
         }
 
@@ -121,7 +127,7 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
                 sourceStory.id,
                 sourceStory as Record<string, unknown>,
                 'before',
-                `Before reset: ${cfg.label}`
+                `Before deleting the ${cfg.what}`
             );
         }
         const { nextStory, removedCharIds, flags } = buildRolledBackStoryState(sourceStory, stage);
@@ -163,26 +169,45 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
             params.setCollapsedActs({});
         }
         params.setFeedbackLedger({});
+        params.setFailedReviewCritiques?.([]);
+        params.bumpRagIndexRevision?.();
 
         const nextView = viewAfterStageReset(params.viewRef?.current || params.view, flags);
         if (nextView) params.setView(nextView);
 
-        // Rebuild world memory from the lore that survived.
-        params.graphManager?.current?.buildGraph(nextStory.lore || []);
-        removeStorageKey(STORAGE_KEYS.ragFingerprint);
-        const vectors = params.vectorStore?.current;
-        if (vectors) {
+        // Clear per-story scene recall vectors so prior-run scenes never bleed back.
+        if (nextStory.id) {
             try {
-                await vectors.clear();
-                if (nextStory.lore && nextStory.lore.length > 0 && params.embeddingService?.current?.isConfigured()) {
-                    params
-                        .ingestLoreBatch(nextStory.lore, {
-                            clearExisting: true,
-                            deduplicate: false,
-                            storyId: nextStory.id,
-                            fingerprintProcessed: false
-                        })
-                        .catch((err) => console.warn('[handleResetStoryStage] Async RAG rebuild warning:', err));
+                await clearSceneMemoryVectors(nextStory.id);
+            } catch (sceneVecErr) {
+                console.warn('[handleResetStoryStage] Scene vector store cleanup warning:', sceneVecErr);
+            }
+        }
+
+        // Rebuild per-story vector memory from the canon that survived.
+        const vectors = params.vectorStore?.current;
+        const embedder = params.embeddingService?.current;
+        const nextMem = (nextStory as { memory?: UnifiedStoryMemory }).memory;
+        if (vectors && nextStory.id) {
+            try {
+                if (typeof vectors.clearStory === 'function') {
+                    await vectors.clearStory(nextStory.id);
+                } else {
+                    await vectors.clear();
+                }
+                if (
+                    nextMem?.version === 1 &&
+                    nextMem.canon_entries.length > 0 &&
+                    embedder?.isConfigured() &&
+                    typeof embedder.getEmbedding === 'function'
+                ) {
+                    syncCanonEmbeddings(
+                        nextStory.id,
+                        nextMem.canon_entries,
+                        nextMem.entities,
+                        embedder as never,
+                        vectors as never
+                    ).catch((err) => console.warn('[handleResetStoryStage] Async canon sync warning:', err));
                 }
             } catch (ragErr) {
                 console.warn('[handleResetStoryStage] Vector store cleanup warning:', ragErr);
@@ -190,26 +215,26 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
         }
 
         params.refreshLibrary().catch(() => {});
-        showToast(cfg.toastMessage, 'success');
+        showToast(cfg.doneMessage, 'success');
     };
 
     const handleResetStoryStage = (stage: string, targetStoryObj: TStory | null = null): unknown => {
         const cfg = STORY_RESET_STAGES[stage as StoryResetStageKey];
         if (!cfg) {
-            showToast(`Unknown reset stage: ${stage}`, 'error');
+            showToast('Nothing was reset', 'error');
             return Promise.resolve(false);
         }
         return requestConfirm({
-            title: cfg.title,
+            title: `Delete the ${cfg.what}?`,
             message: cfg.message,
-            confirmLabel: cfg.confirmLabel,
+            confirmLabel: `Delete ${cfg.what}`,
             danger: true,
             onConfirm: async () => {
                 try {
                     await resetStage(stage as StoryResetStageKey, targetStoryObj);
                 } catch (err) {
                     console.error('[handleResetStoryStage] Failed:', err);
-                    showToast(`Story reset failed: ${errorMessage(err)}`, 'error');
+                    showToast(`The ${cfg.what} could not be deleted: ${problemInWords(err)}`, 'error');
                 }
             }
         });
@@ -217,18 +242,27 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
 
     const handleDeleteStory = async (): Promise<void> => {
         requestConfirm({
-            title: 'Factory Reset: Erase All Stories & Library?',
+            title: 'Delete all stories?',
             message:
-                'WARNING: This will permanently delete ALL stories in your library, world lore, cast characters, outlines, generated prose, vector memory index, and custom covers from the entire app!\n\nThis application-wide reset cannot be undone. Are you absolutely sure you want to erase everything?',
-            confirmLabel: 'Erase All Data',
+                'Every story on the Bookshelf is deleted, with its pictures, its audio and its History. Your settings stay. This cannot be undone.',
+            confirmLabel: 'Delete all stories',
             danger: true,
             onConfirm: async () => {
                 const defaultStory = createDefaultStoryTemplate('story_default');
                 setStory(defaultStory as unknown as TStory);
                 params.setActiveStoryId('story_default');
+                params.setFailedReviewCritiques?.([]);
+                params.bumpRagIndexRevision?.();
                 FACTORY_RESET_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
                 await eraseAllStoredData(
-                    { storyStore, imageStore, audioStore, vectorStore: params.vectorStore?.current },
+                    {
+                        storyStore,
+                        imageStore,
+                        logStore,
+                        audioStore,
+                        vectorStore: params.vectorStore?.current,
+                        sceneVectorStore: getDefaultSceneVectorStore()
+                    },
                     defaultStory as unknown as Record<string, unknown>
                 );
                 params.setSelectedAct(null);
@@ -238,7 +272,7 @@ export function useStoryReset<TStory extends ResetStory = ResetStory>(
                 params.setLibraryStories([]);
                 params.setLibraryCovers({});
                 params.setView('setup');
-                showToast('All application data and stories erased.', 'success');
+                showToast('All stories are deleted', 'success');
             }
         });
     };

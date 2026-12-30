@@ -5,34 +5,28 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { safeLocalStorageSet } from '@/utils';
-import type { ReadingProgressState } from './readerControllerTypes';
+import type { FlatReaderSceneItem, ReadingProgressState } from './readerControllerTypes';
+
+const progressKey = (storyId: string): string => `ellipsisprose_reader_progress_${storyId}`;
+
+/** The place saved for a story, or an empty one. */
+export function readSavedProgress(storyId: string): ReadingProgressState {
+    try {
+        const saved = localStorage.getItem(progressKey(storyId));
+        return saved ? (JSON.parse(saved) as ReadingProgressState) : {};
+    } catch {
+        return {};
+    }
+}
 
 /** Owns the per-story reading-progress state and re-hydrates it on story switch. */
 export function useReaderProgressStorage(activeStoryId: string) {
-    const [readingProgress, setReadingProgress] = useState<ReadingProgressState>(() => {
-        try {
-            const key = `ellipsisprose_reader_progress_${activeStoryId}`;
-            const saved = localStorage.getItem(key);
-            return saved ? (JSON.parse(saved) as ReadingProgressState) : {};
-        } catch {
-            return {};
-        }
-    });
+    const [readingProgress, setReadingProgress] = useState(() => readSavedProgress(activeStoryId));
 
     useEffect(() => {
-        try {
-            const key = `ellipsisprose_reader_progress_${activeStoryId}`;
-            const saved = localStorage.getItem(key);
-            if (saved) {
-                setReadingProgress(JSON.parse(saved) as ReadingProgressState);
-            } else {
-                setReadingProgress({});
-            }
-        } catch {
-            // Ignore malformed reading progress cache
-        }
+        setReadingProgress(readSavedProgress(activeStoryId));
     }, [activeStoryId]);
 
     return { readingProgress, setReadingProgress };
@@ -40,12 +34,14 @@ export function useReaderProgressStorage(activeStoryId: string) {
 
 export interface UseSaveReadingProgressParams {
     activeStoryId: string;
+    flatStoryScenesRef: MutableRefObject<FlatReaderSceneItem[]>;
     setReadingProgress: Dispatch<SetStateAction<ReadingProgressState>>;
 }
 
-/** Persists reading progress (including completed scenes) to localStorage. */
+/** Saves where the reader is, and which scenes they opened. A chapter without text is no place. */
 export function useSaveReadingProgress({
     activeStoryId,
+    flatStoryScenesRef,
     setReadingProgress
 }: UseSaveReadingProgressParams) {
     const saveReadingProgress = useCallback(
@@ -56,6 +52,9 @@ export function useSaveReadingProgress({
             scrollRatio = 0
         ) => {
             if (seqIdx === null || sceneIdx === null) return;
+            const readable = flatStoryScenesRef.current.filter((sc) => sc.seqIdx === seqIdx && sc.hasProse);
+            if (readable.length === 0) return;
+            const isRead = readable.some((sc) => sc.sceneIdx === sceneIdx);
             setReadingProgress((prev) => {
                 const updated: ReadingProgressState = {
                     storyId: activeStoryId,
@@ -66,13 +65,10 @@ export function useSaveReadingProgress({
                     timestamp: new Date().toISOString(),
                     completedScenes: {
                         ...(prev.completedScenes || {}),
-                        [`${seqIdx}-${sceneIdx}`]: true
+                        ...(isRead ? { [`${seqIdx}-${sceneIdx}`]: true } : {})
                     }
                 };
-                safeLocalStorageSet(
-                    `ellipsisprose_reader_progress_${activeStoryId}`,
-                    JSON.stringify(updated)
-                );
+                safeLocalStorageSet(progressKey(activeStoryId), JSON.stringify(updated));
                 return updated;
             });
         },

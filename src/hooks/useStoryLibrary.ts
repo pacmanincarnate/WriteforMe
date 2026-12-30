@@ -8,7 +8,8 @@
 import { useEffect, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { STORAGE_KEYS } from '@/config';
-import { createDefaultStoryTemplate } from '@/domain/lifecycle';
+import { createDefaultStoryTemplate, hasStoryStarted } from '@/domain/lifecycle';
+import { clearSceneMemoryVectors } from '@/services/rag';
 import {
     audioStore,
     deleteStoryRecord,
@@ -24,7 +25,7 @@ import {
     type StoryRecord
 } from '@/services/storage';
 import { useUiStore } from '@/stores';
-import { safeLocalStorageSet } from '@/utils';
+import { problemInWords, safeLocalStorageSet } from '@/utils';
 
 type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 type LibraryStory = Record<string, unknown> & { id?: string; title?: string };
@@ -76,9 +77,13 @@ export interface UseStoryLibraryResult {
     ) => Promise<void>;
 }
 
-const defaultStores: LibraryStores = { storyStore, imageStore, logStore, audioStore };
-const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
+const defaultStores: LibraryStores = {
+    storyStore,
+    imageStore,
+    logStore,
+    audioStore,
+    sceneVectorStore: { clearStory: (storyId) => clearSceneMemoryVectors(storyId) }
+};
 export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({
     getActiveStory,
     setStory,
@@ -103,7 +108,8 @@ export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({
 
     const refreshLibrary = async (): Promise<void> => {
         try {
-            const list = await listLibraryStories(stores, getActiveStory());
+            const all = await listLibraryStories(stores, getActiveStory());
+            const list = all.filter((record) => hasStoryStarted(record.data));
             // Show the list first; covers and audio counts follow.
             setLibraryStories(list);
             const { covers, audioCounts } = await loadLibraryExtras(stores, list);
@@ -156,10 +162,10 @@ export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({
         try {
             const cloned = await duplicateStoryRecord(stores, storyItem, generateStoryId());
             await refreshLibrary();
-            showToast(`Duplicated as "${cloned.title}"`, 'success');
+            showToast(`Copied as “${cloned.title}”`, 'success');
         } catch (err) {
             console.error('Failed to duplicate story:', err);
-            showToast('Failed to duplicate story: ' + errorMessage(err), 'error');
+            showToast('The story was not copied: ' + problemInWords(err), 'error');
         }
     };
 
@@ -172,10 +178,10 @@ export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({
         const storyTitle = (storyItem.data?.title as string | undefined) || 'Untitled Story';
 
         requestConfirm({
-            title: `Permanently delete "${storyTitle}"?`,
+            title: `Delete “${storyTitle}”?`,
             message:
-                "This will erase this story's configuration, characters, outline, and generated prose from your library. This action cannot be undone.",
-            confirmLabel: 'Delete Story',
+                'Its cast, world, outline, text, pictures and audio are deleted. This cannot be undone.',
+            confirmLabel: 'Delete',
             danger: true,
             onConfirm: async () => {
                 try {
@@ -203,10 +209,10 @@ export function useStoryLibrary<TStory extends LibraryStory = LibraryStory>({
                     }
 
                     await refreshLibrary();
-                    showToast(`Deleted "${storyTitle}"`, 'success');
+                    showToast(`“${storyTitle}” deleted`, 'success');
                 } catch (err) {
                     console.error('Failed to delete story:', err);
-                    showToast('Failed to delete story: ' + errorMessage(err), 'error');
+                    showToast('The story was not deleted: ' + problemInWords(err), 'error');
                 }
             }
         });

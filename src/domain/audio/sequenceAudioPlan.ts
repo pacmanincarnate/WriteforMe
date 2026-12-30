@@ -4,6 +4,7 @@
  * stitching/export planning across sequences and stories.
  */
 
+import { sceneAudioText } from './performanceSheet';
 import type {
     AudioExportSlot,
     AudioStorageRecordLike,
@@ -23,6 +24,17 @@ export function computeSceneProseHash(text: unknown): string {
         hash = Math.imul(hash, 0x01000193);
     }
     return (hash >>> 0).toString(16);
+}
+
+/** Whether the joined audio of a sequence still has the text of every scene in it. */
+export function isJoinedAudioCurrent(
+    story: AudioStoryLike | null | undefined,
+    seqIdx: number,
+    sceneHashes: Record<string, string> | null | undefined
+): boolean {
+    return Object.entries(sceneHashes || {}).every(
+        ([sceneIdx, hash]) => !hash || hash === computeSceneProseHash(sceneAudioText(story, seqIdx, Number(sceneIdx)))
+    );
 }
 
 /** Builds a deduplicated audio stitching plan for one sequence from scene and sequence recordings. */
@@ -54,7 +66,11 @@ export function resolveSequenceAudioPlan(
     const validSceneIndices = Array.from(sceneMap.keys()).sort((a, b) => a - b);
     const sceneSet = new Set(validSceneIndices);
 
-    const hasSeqBlob = Boolean(seqRecord && seqRecord.blob && Number(seqRecord.seqIdx ?? safeSeq) === safeSeq);
+    const hasSeqBlob = Boolean(
+        seqRecord?.blob &&
+        Number(seqRecord.seqIdx ?? safeSeq) === safeSeq &&
+        isJoinedAudioCurrent(story, safeSeq, seqRecord.sceneHashes)
+    );
     const rawSeqIncluded =
         hasSeqBlob && Array.isArray(seqRecord?.includedSceneIndices) && seqRecord.includedSceneIndices.length > 0
             ? seqRecord.includedSceneIndices
@@ -166,39 +182,6 @@ export function resolveSequenceAudioPlan(
         status,
         usedSequenceRecord
     };
-}
-
-/** Formats missing audio slots across sequences into a concise summary string. */
-export function formatMissingAudioSlotsSummary(
-    missingSlots: AudioExportSlot[] | null | undefined,
-    seqPlans: SequenceAudioPlanResult[] | null | undefined
-): string {
-    if (!missingSlots || missingSlots.length === 0) return '';
-    const planBySeq = new Map((seqPlans || []).map((p) => [p.seqIdx, p]));
-    const grouped = new Map<number, AudioExportSlot[]>();
-    missingSlots.forEach((slot) => {
-        if (!grouped.has(slot.seqIdx)) grouped.set(slot.seqIdx, []);
-        grouped.get(slot.seqIdx)!.push(slot);
-    });
-
-    const parts: string[] = [];
-    grouped.forEach((slotsForSeq, sIdx) => {
-        const plan = planBySeq.get(sIdx);
-        const seqNum = plan ? plan.seqNum : sIdx + 1;
-        if (!plan || plan.totalScenes === 0 || slotsForSeq.length >= plan.totalScenes) {
-            parts.push(
-                plan && plan.totalScenes > 0
-                    ? `Sequence ${seqNum} (all ${plan.totalScenes} scenes)`
-                    : `Sequence ${seqNum}`
-            );
-        } else {
-            const labels = slotsForSeq.map((s) => s.label);
-            parts.push(labels.length === 1 ? `Scene ${labels[0]}` : `Scenes ${labels.join(', ')}`);
-        }
-    });
-
-    if (parts.length <= 6) return parts.join('; ');
-    return `${parts.slice(0, 6).join('; ')}, and ${parts.length - 6} more`;
 }
 
 /**
@@ -319,10 +302,6 @@ export function buildStoryAudioExportPlan(
         totalOutlinedScenes,
         coveredSceneCount,
         totalSeqs,
-        coveredSeqCount,
-        missingBeforeLast,
-        missingAfterLast,
-        missingBeforeSummary: formatMissingAudioSlotsSummary(missingBeforeLast, seqPlans),
-        missingAfterSummary: formatMissingAudioSlotsSummary(missingAfterLast, seqPlans)
+        coveredSeqCount
     };
 }

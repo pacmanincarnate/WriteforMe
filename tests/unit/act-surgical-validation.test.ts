@@ -46,12 +46,10 @@ function makeMinimalCtx(initialStory: PipelineStory, callAI: CallAiFn): Pipeline
         logPipelineValidation: vi.fn(),
         logPipelineError: vi.fn(),
         getVectorStore: () => null,
-        getGraphManager: () => null,
         getEmbeddingService: () => null,
         getRagIndexRevision: () => 0,
         bumpRagIndexRevision: () => 1,
         getLoreImportVersion: () => 0,
-        retrieveContext: async () => [],
         callAI
     };
 }

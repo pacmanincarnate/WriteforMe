@@ -241,7 +241,7 @@ describe('the music model', () => {
 
         expect(await render(cue, 30)).toBeNull();
         expect(await render({ ...cue, key: 'other' }, 30)).toBeNull();
-        expect(reasons).toEqual(['The music model answered 404: model not found.']);
+        expect(reasons).toEqual(['the music model answered with an error (404): model not found']);
     });
 
     it('points at the download when the music wave will not start', async () => {
@@ -333,48 +333,5 @@ describe('exporting with music', () => {
 
         expect(mp3.size).toBeGreaterThan(1000);
         expect(reasons).toHaveLength(1);
-    });
-});
-
-describe('the Settings switch', () => {
-    it('shows only the volume when on, as a percentage, and saves both', async () => {
-        const React = await import('react');
-        const { createRoot } = await import('react-dom/client');
-        const { act } = await import('react');
-        const { SettingsBackgroundMusic, musicVolumePercent } = await import('@/views/settings/SettingsBackgroundMusic');
-        const { DEFAULT_AUDIO_DRAMA_SETTINGS } = await import('@/config');
-        expect([musicVolumePercent(-42), musicVolumePercent(-30), musicVolumePercent(-18)]).toEqual([0, 50, 100]);
-
-        (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-        const host = document.createElement('div');
-        document.body.appendChild(host);
-        const root = createRoot(host);
-        const saved: Array<[string, unknown]> = [];
-        const draw = (backgroundMusic: boolean) =>
-            act(() => {
-                root.render(
-                    React.createElement(SettingsBackgroundMusic, {
-                        audioDramaSettings: { ...DEFAULT_AUDIO_DRAMA_SETTINGS, backgroundMusic },
-                        updateAudioDramaSetting: (key, value) => {
-                            saved.push([String(key), value]);
-                        }
-                    })
-                );
-            });
-
-        await draw(false);
-        expect(host.querySelector('input[type="range"]')).toBeNull();
-        await act(async () => {
-            (host.querySelector('[role="switch"]') as HTMLButtonElement).click();
-        });
-        expect(saved).toEqual([['backgroundMusic', true]]);
-
-        await draw(true);
-        const slider = host.querySelector('input[type="range"]') as HTMLInputElement;
-        expect(slider.getAttribute('aria-label')).toBe('Background music volume');
-        expect(host.textContent).toContain('50%');
-
-        await act(async () => root.unmount());
-        host.remove();
     });
 });

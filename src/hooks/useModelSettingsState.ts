@@ -33,6 +33,7 @@ import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, type ModelDescriptor } fr
 import { safeLocalStorageSet, safeSessionStorageSet } from '@/utils';
 import { useLocalStorageState } from './useLocalStorageState';
 import type { NanoGptCatalogEntry } from './useModelSearch';
+import { useSettingsMirror } from './useSettingsMirror';
 
 /** Owns every model-catalog state slice; `showToast` is kept behind a ref for stable callbacks. */
 export function useModelSettingsState(
@@ -292,6 +293,15 @@ export function useModelSettingsState(
             reviewProvider
         ]
     );
+
+    useSettingsMirror({
+        ...getModelSettingsSnapshot(),
+        apiKey,
+        openRouterKey,
+        nanoGptKey,
+        anthropicKey,
+        enableReview
+    });
 
     const getDefaultModelForProvider = useCallback(
         (prov: string): string => resolveDefaultModelForProvider(prov, getModelSettingsSnapshot()),

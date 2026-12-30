@@ -16,12 +16,13 @@ import {
     Layers,
     Library,
     RefreshCw,
+    Plus,
     Settings,
-    Sparkles,
     Workflow,
     X
 } from '@/components/icons';
-import { APP_VERSION } from '@/config';
+import { APP_VERSION, VIEW_LABELS } from '@/config';
+import { hasStoryStarted } from '@/domain/lifecycle';
 import type { Story } from '@/types';
 import { SidebarStoryTree } from './SidebarStoryTree';
 
@@ -98,6 +99,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
     onCheckForUpdates,
     onOpenUpdateModal
 }) => {
+    // Places in a story, and runs over one, are only here while there is one.
+    const hasStory = hasStoryStarted(story);
 
     return (
         <>
@@ -131,14 +134,14 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                     <button
                                         type="button"
                                         onClick={onOpenUpdateModal}
-                                        className="text-xs font-mono font-bold bg-gold-tint text-gold-ink border border-gold-edge px-2 py-0.5 rounded-full inline-flex items-center gap-1 hover:brightness-95 transition-all cursor-pointer"
-                                        title={`Update v${availableUpdateVersion || ''} available — click to review`}
+                                        className="font-sans text-xs tabular-nums font-bold bg-gold-tint text-gold-ink border border-gold-edge px-2 py-0.5 rounded-full inline-flex items-center gap-1 hover:brightness-95 transition-all cursor-pointer"
+                                        title={`Version ${availableUpdateVersion || ''} is ready`}
                                     >
                                         <span>{APP_VERSION}</span>
                                         <span className="w-1.5 h-1.5 rounded-full bg-gold animate-pulse" />
                                     </button>
                                 ) : (
-                                    <span className="text-xs font-mono font-bold bg-mist-200/80 text-ink-700 px-2 py-0.5 rounded-full">
+                                    <span className="font-sans text-xs tabular-nums font-bold bg-mist-200/80 text-ink-700 px-2 py-0.5 rounded-full">
                                         {APP_VERSION}
                                     </span>
                                 )}
@@ -180,154 +183,153 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                 refreshLibrary();
                             }}
                             className={`nav-btn ${view === 'library' ? 'active' : ''}`}
-                            title="Bookshelf"
+                            title={VIEW_LABELS.library}
                         >
-                            <Library size={15} /> <span className="nav-label">Bookshelf</span>
+                            <Library size={15} /> <span className="nav-label">{VIEW_LABELS.library}</span>
                         </button>
                         <button
                             onClick={() => setView('setup')}
                             className={`nav-btn ${view === 'setup' ? 'active' : ''}`}
-                            title="New Story"
+                            title={VIEW_LABELS.setup}
                         >
-                            <Sparkles size={15} /> <span className="nav-label">New Story</span>
+                            <Plus size={15} /> <span className="nav-label">{VIEW_LABELS.setup}</span>
                         </button>
                     </div>
 
-                    {/* SPACES 2, 3, 4: EDITORIAL CREATIVE SPACES */}
-                    <div className="space-y-0.5">
-                        <button
-                            onClick={() => setView('dashboard')}
-                            className={`nav-btn ${
-                                ['dashboard', 'cast', 'relationships', 'lore', 'inspector'].includes(view) ? 'active' : ''
-                            }`}
-                            title="Overview & World Bible"
-                        >
-                            <Activity size={15} /> <span className="nav-label">Overview</span>
-                        </button>
-                        <button
-                            onClick={() => setView('pipeline')}
-                            className={`nav-btn ${view === 'pipeline' ? 'active' : ''}`}
-                            title="Live Progress"
-                        >
-                            <div className="relative flex items-center">
-                                <Workflow size={15} />
-                                {(loading || continuousAutopilot || isAudioAutopilotRunning) && (
-                                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                                )}
+                    {hasStory && (
+                        <>
+                            <div className="space-y-0.5">
+                                <button
+                                    onClick={() => setView('dashboard')}
+                                    className={`nav-btn ${
+                                        ['dashboard', 'cast', 'relationships', 'lore', 'inspector'].includes(view) ? 'active' : ''
+                                    }`}
+                                    title={VIEW_LABELS.dashboard}
+                                >
+                                    <Activity size={15} /> <span className="nav-label">{VIEW_LABELS.dashboard}</span>
+                                </button>
+                                <button
+                                    onClick={() => setView('pipeline')}
+                                    className={`nav-btn ${view === 'pipeline' ? 'active' : ''}`}
+                                    title={VIEW_LABELS.pipeline}
+                                >
+                                    <div className="relative flex items-center">
+                                        <Workflow size={15} />
+                                        {(loading || continuousAutopilot || isAudioAutopilotRunning) && (
+                                            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                                        )}
+                                    </div>
+                                    <span className="nav-label flex items-center justify-between flex-1">
+                                        <span>{VIEW_LABELS.pipeline}</span>
+                                        {(loading || continuousAutopilot || isAudioAutopilotRunning) && (
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-1" />
+                                        )}
+                                    </span>
+                                </button>
+                                <button
+                                    onClick={() => setView('structure')}
+                                    className={`nav-btn ${
+                                        [
+                                            'structure',
+                                            'board',
+                                            'sequence_dashboard',
+                                            'chapter_dashboard',
+                                            'writer',
+                                            'directive',
+                                            'editorial'
+                                        ].includes(view)
+                                            ? 'active'
+                                            : ''
+                                    }`}
+                                    title={VIEW_LABELS.structure}
+                                >
+                                    <Layers size={15} /> <span className="nav-label">{VIEW_LABELS.structure}</span>
+                                </button>
+                                <button
+                                    onClick={() => enterReaderMode()}
+                                    className={`nav-btn ${view === 'reader' ? 'active' : ''}`}
+                                    title={VIEW_LABELS.reader}
+                                >
+                                    <BookOpen size={15} /> <span className="nav-label">{VIEW_LABELS.reader}</span>
+                                </button>
                             </div>
-                            <span className="nav-label flex items-center justify-between flex-1">
-                                <span>Live Progress</span>
-                                {(loading || continuousAutopilot || isAudioAutopilotRunning) && (
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-1" />
-                                )}
-                            </span>
-                        </button>
-                        <button
-                            onClick={() => {
-                                if (selectedSequence !== null && selectedScene !== null) {
-                                    setView('writer');
-                                } else {
-                                    setView('structure');
-                                }
-                            }}
-                            className={`nav-btn ${
-                                [
-                                    'structure',
-                                    'board',
-                                    'sequence_dashboard',
-                                    'chapter_dashboard',
-                                    'writer',
-                                    'directive',
-                                    'editorial'
-                                ].includes(view)
-                                    ? 'active'
-                                    : ''
-                            }`}
-                            title="Novel Structure"
-                        >
-                            <Layers size={15} /> <span className="nav-label">Novel Structure</span>
-                        </button>
-                        <button
-                            onClick={() => enterReaderMode()}
-                            className={`nav-btn ${view === 'reader' ? 'active' : ''}`}
-                            title="Reading & Listening Room"
-                        >
-                            <BookOpen size={15} /> <span className="nav-label">Reading Room</span>
-                        </button>
-                    </div>
 
-                    {/* Runs, not places: each row says what a click does. Autopilot asks before it starts. */}
-                    <div className="space-y-0.5">
-                        <button
-                            type="button"
-                            onClick={() => handleAutopilot({ fromSetup: view === 'setup' })}
-                            className={`nav-btn ${continuousAutopilot ? 'active' : ''}`}
-                            title={continuousAutopilot ? 'Stop Autopilot' : 'Start Autopilot'}
-                        >
-                            <Feather size={15} />
-                            <span className="nav-label flex items-center justify-between flex-1 gap-2">
-                                <span>Autopilot</span>
-                                <span className="text-xs font-normal text-ink-500">
-                                    {continuousAutopilot ? 'Stop' : 'Start'}
-                                </span>
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleToggleAudioAutopilot}
-                            className={`nav-btn ${isAudioAutopilotRunning ? 'active' : ''}`}
-                            title={
-                                isAudioAutopilotRunning
-                                    ? `Stop Audio Autopilot (${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} scenes have audio)`
-                                    : isAudioAutopilotQueued
-                                      ? 'Audio Autopilot starts when Autopilot finishes. Click to cancel.'
-                                      : 'Start Audio Autopilot'
-                            }
-                        >
-                            <Headphones size={15} />
-                            <span className="nav-label flex items-center justify-between flex-1 gap-2 min-w-0">
-                                <span className="truncate">Audio Autopilot</span>
-                                <span className="text-xs font-normal text-ink-500 tabular-nums shrink-0">
-                                    {isAudioAutopilotRunning
-                                        ? `${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} · Stop`
-                                        : isAudioAutopilotQueued
-                                          ? 'Queued'
-                                          : 'Start'}
-                                </span>
-                            </span>
-                        </button>
-                    </div>
+                            {/* Runs, not places: each row says what a click does. Autopilot asks before it starts. */}
+                            <div className="space-y-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleAutopilot({ fromSetup: view === 'setup' })}
+                                    disabled={!continuousAutopilot && (loading || isAudioAutopilotRunning)}
+                                    className={`nav-btn ${continuousAutopilot ? 'active' : ''}`}
+                                    title={continuousAutopilot ? 'Stop Autopilot' : 'Start Autopilot'}
+                                >
+                                    <Feather size={15} />
+                                    <span className="nav-label flex items-center justify-between flex-1 gap-2">
+                                        <span>Autopilot</span>
+                                        <span className="text-xs font-normal text-ink-500">
+                                            {continuousAutopilot ? 'Stop' : 'Start'}
+                                        </span>
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleToggleAudioAutopilot}
+                                    disabled={loading && !continuousAutopilot && !isAudioAutopilotRunning}
+                                    className={`nav-btn ${isAudioAutopilotRunning ? 'active' : ''}`}
+                                    title={
+                                        isAudioAutopilotRunning
+                                            ? `Stop Audio Autopilot (${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} scenes recorded)`
+                                            : isAudioAutopilotQueued
+                                              ? 'Audio Autopilot starts when Autopilot finishes. Click to cancel.'
+                                              : 'Start Audio Autopilot'
+                                    }
+                                >
+                                    <Headphones size={15} />
+                                    <span className="nav-label flex items-center justify-between flex-1 gap-2 min-w-0">
+                                        <span className="truncate">Audio Autopilot</span>
+                                        <span className="text-xs font-normal text-ink-500 tabular-nums shrink-0">
+                                            {isAudioAutopilotRunning
+                                                ? `${storyAudioSummary.readyCount} of ${storyAudioSummary.totalDrafted} · Stop`
+                                                : isAudioAutopilotQueued
+                                                  ? 'Queued'
+                                                  : 'Start'}
+                                        </span>
+                                    </span>
+                                </button>
+                            </div>
 
-                    <SidebarStoryTree
-                        view={view}
-                        setView={setView}
-                        story={story}
-                        selectedSequence={selectedSequence}
-                        setSelectedSequence={setSelectedSequence}
-                        selectedScene={selectedScene}
-                        setSelectedScene={setSelectedScene}
-                        setIsSidebarOpen={setIsSidebarOpen}
-                        collapsedActs={collapsedActs}
-                        toggleAct={toggleAct}
-                        getSceneProseText={getSceneProseText}
-                        getSceneAudioStatus={getSceneAudioStatus}
-                    />
+                            <SidebarStoryTree
+                                view={view}
+                                setView={setView}
+                                story={story}
+                                selectedSequence={selectedSequence}
+                                setSelectedSequence={setSelectedSequence}
+                                selectedScene={selectedScene}
+                                setSelectedScene={setSelectedScene}
+                                setIsSidebarOpen={setIsSidebarOpen}
+                                collapsedActs={collapsedActs}
+                                toggleAct={toggleAct}
+                                getSceneProseText={getSceneProseText}
+                                getSceneAudioStatus={getSceneAudioStatus}
+                            />
+                        </>
+                    )}
 
                     {/* SYSTEM & SETTINGS */}
                     <div className="space-y-0.5 pt-2 border-t border-edge">
                         <button
                             onClick={() => setView('settings')}
                             className={`nav-btn ${view === 'settings' ? 'active' : ''}`}
-                            title="Settings"
+                            title={VIEW_LABELS.settings}
                         >
-                            <Settings size={15} /> <span className="nav-label">Settings</span>
+                            <Settings size={15} /> <span className="nav-label">{VIEW_LABELS.settings}</span>
                         </button>
                         <button
                             onClick={() => setView('logs')}
                             className={`nav-btn ${view === 'logs' ? 'active' : ''}`}
-                            title="Author's Log (LLM Logs)"
+                            title={VIEW_LABELS.logs}
                         >
-                            <History size={15} /> <span className="nav-label">Author&apos;s Log</span>
+                            <History size={15} /> <span className="nav-label">{VIEW_LABELS.logs}</span>
                         </button>
                         {onCheckForUpdates && (
                             <button
@@ -337,8 +339,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                 className="nav-btn"
                                 title={
                                     hasAvailableUpdate
-                                        ? `Update v${availableUpdateVersion || ''} available — click to view changelog`
-                                        : 'Check for EllipsisProse updates'
+                                        ? `Version ${availableUpdateVersion || ''} is ready`
+                                        : 'Check for updates'
                                 }
                             >
                                 <div className="relative flex items-center">
@@ -350,7 +352,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                                 <span className="nav-label flex items-center justify-between flex-1 gap-1.5">
                                     <span>{isCheckingUpdates ? 'Checking…' : 'Check for Updates'}</span>
                                     {hasAvailableUpdate && (
-                                        <span className="text-[0.625rem] font-mono font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge shrink-0">
+                                        <span className="text-xs font-bold bg-gold-tint text-gold-ink px-1.5 py-0.5 rounded-full border border-gold-edge shrink-0">
                                             Update
                                         </span>
                                     )}

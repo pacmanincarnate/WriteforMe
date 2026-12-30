@@ -263,9 +263,9 @@
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-            font-size: 0.6875rem;
+            font-size: 0.75rem;
             color: var(--text-muted);
-            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
             padding-top: 6px;
             margin-top: auto;
             border-top: 1px solid var(--lib-meta-edge);
@@ -290,16 +290,16 @@
 
         .lib-meta-sep {
             color: var(--lib-meta-sep);
-            font-size: 0.625rem;
+            font-size: 0.75rem;
         }
 
         .lib-meta-complete {
             display: inline-flex;
             align-items: center;
             gap: 3px;
-            color: var(--accent-emerald);
+            color: var(--sage-800);
             font-weight: 600;
-            font-size: 0.625rem;
+            font-size: 0.75rem;
         }
 
         .lib-meta-progress {

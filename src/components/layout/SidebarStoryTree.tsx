@@ -3,8 +3,11 @@
  * Story hierarchy tree: acts, sequences, and scenes with audio status and inline navigation.
  */
 
+import { RecordedMark } from '@/components/common/RecordedMark';
+import { WorkingMark } from '@/components/common/WorkingMark';
 import { ChevronDown, ChevronRight, Headphones } from '@/components/icons';
-import { actForSequence, formOf, parseActNumber } from '@/domain/story';
+import { actForSequence, actHeading, formOf, parseActNumber, shortSequenceName } from '@/domain/story';
+import { useSceneWritingStore } from '@/stores';
 import type { Act, ProseEntry, SceneBlueprint, Sequence } from '@/types';
 import type { StudioSidebarProps } from './StudioSidebar';
 
@@ -38,6 +41,9 @@ export function SidebarStoryTree({
     getSceneProseText,
     getSceneAudioStatus,
 }: SidebarStoryTreeProps) {
+    const working = useSceneWritingStore((s) => s.sceneKey);
+    const workingSequence = working === null ? null : Number(working.split('-')[0]);
+
     const displayActs: Act[] =
         story.acts && story.acts.length > 0
             ? story.acts
@@ -75,25 +81,18 @@ export function SidebarStoryTree({
                                         );
                                         return parentAct === actNum;
                                     });
-                                const cleanTitle = act.title
-                                    ? act.title.replace(/^Act\s+[0-9IVXLCDM]+[:\s-]*/i, '').trim()
-                                    : '';
-                                const displayTitle = cleanTitle
-                                    ? `Act ${actNum}: ${cleanTitle}`
-                                    : act.title
-                                      ? /^Act\s+/i.test(act.title)
-                                          ? act.title
-                                          : `Act ${actNum}: ${act.title}`
-                                      : `Act ${actNum}`;
-
                                 return (
                                     <div key={actIdx} className="ml-1">
                                         <button
                                             onClick={() => toggleAct(actIdx)}
                                             className="w-full flex items-center justify-between text-xs text-ink-800 font-bold px-2 py-1.5 rounded-lg hover:bg-wash transition-colors"
                                         >
-                                            <span className="truncate">{displayTitle}</span>
-                                            <div className="text-ink-400 shrink-0">
+                                            <span className="truncate">{actHeading(actNum, act.title)}</span>
+                                            <div className="text-ink-400 shrink-0 flex items-center gap-1.5">
+                                                {collapsedActs[actIdx] &&
+                                                    actSequences.some((s) => s.origIdx === workingSequence) && (
+                                                        <WorkingMark label="Being worked on now" />
+                                                    )}
                                                 {collapsedActs[actIdx] ? (
                                                     <ChevronRight size={12} />
                                                 ) : (
@@ -136,24 +135,28 @@ export function SidebarStoryTree({
                                                                 }`}
                                                             >
                                                                 <span className="truncate">
-                                                                    Seq {sequence.number || seqIdx + 1}:{' '}
-                                                                    {sequence.title || `Sequence ${seqIdx + 1}`}
+                                                                    {shortSequenceName(sequence.number || seqIdx + 1, sequence.title)}
                                                                 </span>
                                                                 <div className="flex items-center gap-1 shrink-0 ml-1">
-                                                                    {seqReadyCount > 0 && (
+                                                                    {working === `${seqIdx}` && (
+                                                                        <WorkingMark label="Scenes being planned now" />
+                                                                    )}
+                                                                    {seqReadyCount > 0 ? (
                                                                         <span
-                                                                            className="text-[0.59375rem] font-mono px-1 rounded bg-sage-tint text-sage-800 border border-sage-edge"
+                                                                            className="text-xs tabular-nums text-sage-800 font-medium inline-flex items-center gap-1"
                                                                             title={`${seqReadyCount} of ${
                                                                                 seqDraftedCount || sceneList.length
-                                                                            } scenes have saved offline audio`}
+                                                                            } scenes recorded`}
                                                                         >
                                                                             {seqReadyCount}/
                                                                             {seqDraftedCount || sceneList.length}
+                                                                            <Headphones size={11} />
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="text-xs tabular-nums text-ink-600 font-medium">
+                                                                            {sceneList.length || ''}
                                                                         </span>
                                                                     )}
-                                                                    <span className="text-xs font-mono text-ink-400 font-medium">
-                                                                        {sceneList.length}
-                                                                    </span>
                                                                 </div>
                                                             </button>
 
@@ -200,7 +203,9 @@ export function SidebarStoryTree({
                                                                         }`}
                                                                     >
                                                                         <div className="flex items-center gap-1.5 truncate min-w-0">
-                                                                            {hasProse ? (
+                                                                            {working === sceneKey ? (
+                                                                                <WorkingMark label="Being written now" />
+                                                                            ) : hasProse ? (
                                                                                 <span
                                                                                     className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
                                                                                     title="Prose written"
@@ -221,27 +226,7 @@ export function SidebarStoryTree({
                                                                                 {scene.title || `Scene ${sIdx + 1}`}
                                                                             </span>
                                                                         </div>
-                                                                        {scAudio.status === 'ready' ? (
-                                                                            <span
-                                                                                className="inline-flex shrink-0"
-                                                                                title="Saved offline audio ready"
-                                                                            >
-                                                                                <Headphones
-                                                                                    size={11}
-                                                                                    className="text-sage-600 shrink-0"
-                                                                                />
-                                                                            </span>
-                                                                        ) : scAudio.status === 'stale' ? (
-                                                                            <span
-                                                                                className="inline-flex shrink-0"
-                                                                                title="Saved audio outdated vs edited text"
-                                                                            >
-                                                                                <Headphones
-                                                                                    size={11}
-                                                                                    className="text-amber-500 shrink-0"
-                                                                                />
-                                                                            </span>
-                                                                        ) : null}
+                                                                        <RecordedMark status={scAudio.status} />
                                                                     </button>
                                                                 );
                                                             })}

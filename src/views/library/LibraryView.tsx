@@ -4,6 +4,7 @@
  * completion progress, search filtering, duplication, import, and deletion.
  */
 
+import { useMemo, useRef } from 'react';
 import type React from 'react';
 import { VIEW_LABELS } from '@/config';
 import {
@@ -16,13 +17,13 @@ import {
     Loader2,
     Plus,
     Search,
-    Sparkles,
+    Shuffle,
     StylizedBlankCover,
     Trash2,
     X
 } from '@/components';
 import { seriesBadgeLabel } from '@/domain/series';
-import { calculateStoryStats, getCoverStyleIndex } from '@/domain/story';
+import { calculateStoryStats, computeNovelProgressEstimate, getCoverStyleIndex } from '@/domain/story';
 import type { Story } from '@/types';
 
 export interface LibraryStoryRecord {
@@ -90,11 +91,19 @@ export function LibraryView({
     handleUpdateStoryCoverStyle,
     onSelectStory
 }: LibraryViewProps) {
+    const fileRef = useRef<HTMLInputElement>(null);
+    const pickFile = () => fileRef.current?.click();
+
     // Enrich stories with computed stats
-    const enrichedStories = libraryStories.map((item) => {
-        const stats = calculateStoryStats(item.data);
-        return { ...item, stats };
-    });
+    const enrichedStories = useMemo(
+        () =>
+            libraryStories.map((item) => ({
+                ...item,
+                stats: calculateStoryStats(item.data),
+                writtenPct: computeNovelProgressEstimate(item.data).writtenPct
+            })),
+        [libraryStories]
+    );
 
     // Search filter (covers title, concept, genre, cast names)
     const q = (librarySearchQuery || '').trim().toLowerCase();
@@ -132,22 +141,18 @@ export function LibraryView({
                             </p>
                         )}
                     </div>
-                    <div className="lib-header-actions">
-                        <label className="lib-import-btn">
-                            <Download size={14} />
-                            <span>Import</span>
-                            <input
-                                type="file"
-                                onChange={handleImport}
-                                className="hidden"
-                                accept=".json,.epub"
-                            />
-                        </label>
-                        <button onClick={() => setView('setup')} className="lib-new-btn">
-                            <Plus size={15} />
-                            <span>New Story</span>
-                        </button>
-                    </div>
+                    {libraryStories.length > 0 && (
+                        <div className="lib-header-actions">
+                            <button type="button" onClick={pickFile} className="lib-import-btn">
+                                <Download size={14} />
+                                <span>Import</span>
+                            </button>
+                            <button onClick={() => setView('setup')} className="lib-new-btn">
+                                <Plus size={15} />
+                                <span>New Story</span>
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* Search */}
@@ -173,27 +178,20 @@ export function LibraryView({
                 )}
             </header>
 
+            <input ref={fileRef} type="file" onChange={handleImport} hidden accept=".json,.epub" />
+
             {/* ── Content ── */}
             {libraryStories.length === 0 ? (
                 /* Empty state */
                 <div className="lib-empty">
                     <h2 className="lib-empty-title font-serif">No stories yet</h2>
-                    <p className="lib-empty-desc">
-                        Begin your first novel from a concept, or import an existing manuscript.
-                    </p>
                     <div className="lib-empty-actions">
                         <button onClick={() => setView('setup')} className="lib-empty-primary">
                             <Plus size={16} /> New Story
                         </button>
-                        <label className="lib-empty-secondary">
+                        <button type="button" onClick={pickFile} className="lib-empty-secondary">
                             <Download size={14} /> Import
-                            <input
-                                type="file"
-                                onChange={handleImport}
-                                className="hidden"
-                                accept=".json,.epub"
-                            />
-                        </label>
+                        </button>
                     </div>
                 </div>
             ) : filteredStories.length === 0 ? (
@@ -223,18 +221,8 @@ export function LibraryView({
                             ? String((s.series as { title?: string } | undefined)?.title || '')
                             : '';
 
-                        // Sequence-based completion: each sequence contributes equally,
-                        // with partial credit based on completed scenes / total scenes.
-                        const seqPct = (() => {
-                            const seqs = stats.sequencesStatus;
-                            if (!seqs || seqs.length === 0) return 0;
-                            const frac = seqs.reduce(
-                                (sum, sq) => sum + (sq.total > 0 ? sq.completed / sq.total : 0),
-                                0
-                            );
-                            return Math.round((frac / seqs.length) * 100);
-                        })();
-                        const isComplete = seqPct === 100;
+                        const { writtenPct } = item;
+                        const isComplete = writtenPct === 100;
 
                         const defaultDest = stats?.words > 0 ? 'reader' : 'dashboard';
 
@@ -269,7 +257,7 @@ export function LibraryView({
                                                 onSelectStory(item, 'reader');
                                             }}
                                             className="lib-card-action-btn lib-card-action-btn--gold"
-                                            title="Read Novel"
+                                            title="Read"
                                         >
                                             <BookOpen size={13} />
                                         </button>
@@ -288,9 +276,10 @@ export function LibraryView({
                                                     handleUpdateStoryCoverStyle(item.id, nextStyle);
                                                 }}
                                                 className="lib-card-action-btn"
-                                                title="Cycle Typography & Palette"
+                                                title="Change cover style"
+                                                aria-label="Change cover style"
                                             >
-                                                <Sparkles size={13} />
+                                                <Shuffle size={13} />
                                             </button>
                                         )}
                                         <button
@@ -300,7 +289,7 @@ export function LibraryView({
                                                 handleDuplicateStory(item);
                                             }}
                                             className="lib-card-action-btn"
-                                            title="Duplicate Story"
+                                            title="Duplicate story"
                                         >
                                             <Copy size={13} />
                                         </button>
@@ -311,7 +300,7 @@ export function LibraryView({
                                                 handleDeleteLibraryStory(item, e);
                                             }}
                                             className="lib-card-action-btn lib-card-action-btn--danger"
-                                            title="Delete Story"
+                                            title="Delete story"
                                         >
                                             <Trash2 size={13} />
                                         </button>
@@ -358,7 +347,7 @@ export function LibraryView({
                                         {isActive && (
                                             <span
                                                 className="lib-active-dot"
-                                                title="Active project"
+                                                title="Open now"
                                             />
                                         )}
                                         <h2
@@ -374,7 +363,7 @@ export function LibraryView({
                                     </div>
                                     {seriesBadge && (
                                         <div
-                                            className="text-xs font-mono text-ink-500 -mt-1 mb-1 truncate"
+                                            className="text-xs tabular-nums text-ink-500 -mt-1 mb-1 truncate"
                                             title={`${seriesBadge} of the series ${seriesTitle}`}
                                         >
                                             <span className="font-bold text-gold-ink">{seriesBadge}</span>
@@ -403,10 +392,9 @@ export function LibraryView({
                                         <div className="lib-meta-right">
                                             {initializingStoryId === item.id &&
                                             !isComplete &&
-                                            seqPct === 0 ? (
+                                            writtenPct === 0 ? (
                                                 <span
-                                                    className="inline-flex items-center gap-1 text-[0.6875rem] font-mono font-semibold text-gold-ink"
-                                                    title="Initializing Story Bible"
+                                                    className="inline-flex items-center gap-1 text-xs tabular-nums font-semibold text-gold-ink"
                                                 >
                                                     <Loader2 size={11} className="animate-spin" />
                                                     Building…
@@ -414,24 +402,24 @@ export function LibraryView({
                                             ) : isComplete ? (
                                                 <span
                                                     className="lib-meta-complete"
-                                                    title="All sequences completed"
+                                                    title="Every scene is written"
                                                 >
                                                     <CheckCircle size={12} />
-                                                    Done
+                                                    Written
                                                 </span>
                                             ) : (
                                                 <span
                                                     className="lib-meta-progress"
-                                                    title={`Completion: ${seqPct}%`}
+                                                    title={`${writtenPct}% written`}
                                                 >
-                                                    <span className="text-xs font-mono font-medium">
-                                                        {seqPct}%
+                                                    <span className="text-xs tabular-nums font-medium">
+                                                        {writtenPct}%
                                                     </span>
                                                     <span className="lib-progress-track">
                                                         <span
                                                             className="lib-progress-fill"
                                                             style={{
-                                                                width: `${Math.max(seqPct, 4)}%`
+                                                                width: `${writtenPct && Math.max(writtenPct, 4)}%`
                                                             }}
                                                         />
                                                     </span>
@@ -448,8 +436,7 @@ export function LibraryView({
                                                 e.stopPropagation();
                                                 onSelectStory(item, 'reader');
                                             }}
-                                            className="flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all bg-gold-tint hover:bg-gold-tint border border-gold-edge text-gold-ink active:scale-95 shadow-2xs cursor-pointer"
-                                            title="Read Manuscript"
+                                            className="flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all bg-gold-tint hover:border-gold border border-gold-edge text-gold-ink active:scale-95 shadow-2xs cursor-pointer"
                                         >
                                             <BookOpen size={12} />
                                             <span>Read</span>
@@ -461,10 +448,9 @@ export function LibraryView({
                                                 onSelectStory(item, 'dashboard');
                                             }}
                                             className="flex-1 py-1 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all bg-surface hover:bg-wash border border-edge-strong text-ink-700 active:scale-95 shadow-2xs cursor-pointer"
-                                            title="Open Studio"
                                         >
                                             <Activity size={12} />
-                                            <span>Studio</span>
+                                            <span>{VIEW_LABELS.dashboard}</span>
                                         </button>
                                     </div>
                                 </div>

@@ -1,6 +1,6 @@
 # Character history
 
-A character's "Current Status & Arc" stays short however long the book runs.
+A character's "Current status & arc" stays short however long the book runs.
 
 ## Why
 

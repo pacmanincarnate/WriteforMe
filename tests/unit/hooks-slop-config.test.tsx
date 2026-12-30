@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_BANNED_PHRASES } from '@/config';
 import {
     AI_SLOP_REGISTRY,
-    addCustomSlopPhrase,
     addSlopCategoryItem,
     addStoryAllowlistTerm,
     normalizeSlopConfig,
@@ -27,12 +26,6 @@ describe('slop config edits (pure)', () => {
         const config = base();
         expect(setSlopCategorySeverity(config, 'x', 'hard').categorySeverities.x).toBe('hard');
         expect(setSlopCategorySeverity(config, 'x', 'loud')).toBe(config);
-    });
-
-    it('adds custom phrases once, case-insensitively', () => {
-        const once = addCustomSlopPhrase(base(), 'Ozone tang');
-        expect(once.customItemsByCategory.custom_user).toContain('Ozone tang');
-        expect(addCustomSlopPhrase(once, 'ozone TANG')).toBe(once);
     });
 
     it('removing a built-in records it as removed; re-adding it restores it', () => {
@@ -119,20 +112,19 @@ describe('useSlopConfig', () => {
         expect(h.current().slopConfig.enableSlopAudit).toBe(true);
     });
 
-    it('adds a banned phrase to both lists, clears the input and rejects duplicates', () => {
+    it('adds a word of the author to both lists, and only once', () => {
         const h = mountSlop();
-        act(() => h.current().setNewBannedPhraseInput('  gossamer  '));
-        act(() => h.current().handleAddBannedPhrase());
+        act(() => h.current().handleAddSlopCategoryItem('custom_user', '  gossamer  '));
         expect(h.current().bannedPhrases).toContain('gossamer');
         expect(h.current().slopConfig.customItemsByCategory.custom_user).toContain('gossamer');
-        expect(h.current().newBannedPhraseInput).toBe('');
-        expect(h.toasts.at(-1)).toEqual(['Added "gossamer" to custom phrases.', 'success']);
         expect(JSON.parse(localStorage.getItem('ellipsisprose_banned_phrases') || '[]')).toContain('gossamer');
+        expect(h.toasts).toEqual([['“gossamer” added', 'success']]);
 
-        act(() => h.current().setNewBannedPhraseInput('GOSSAMER'));
-        act(() => h.current().handleAddBannedPhrase());
+        act(() => h.current().handleAddSlopCategoryItem('custom_user', 'GOSSAMER'));
         expect(h.current().bannedPhrases.filter((p) => p.toLowerCase() === 'gossamer')).toHaveLength(1);
-        expect(h.toasts.at(-1)).toEqual(['"GOSSAMER" is already in custom phrases.', 'info']);
+        expect(h.toasts.at(-1)).toEqual(['“GOSSAMER” is already on this list', 'info']);
+        act(() => h.current().handleAddSlopCategoryItem('custom_user', '   '));
+        expect(h.toasts).toHaveLength(2);
     });
 
     it('category items mirror into the legacy list only for the custom category', () => {
@@ -142,7 +134,6 @@ describe('useSlopConfig', () => {
         act(() => h.current().handleAddSlopCategoryItem(builtInCategory.id, 'thrumming'));
         expect(h.current().bannedPhrases).not.toContain('thrumming');
         expect(h.current().slopConfig.customItemsByCategory[builtInCategory.id]).toContain('thrumming');
-        expect(h.toasts.at(-1)?.[0]).toBe(`Added "thrumming" to ${builtInCategory.id.replace(/_/g, ' ')}.`);
 
         act(() => h.current().handleRemoveSlopCategoryItem('custom_user', 'Velvet Dark'));
         expect(h.current().bannedPhrases).not.toContain('velvet dark');
@@ -155,19 +146,47 @@ describe('useSlopConfig', () => {
         const good = new File([JSON.stringify({ name: 'Mine', categories: [{ id: 'a', title: 'A', items: ['x'] }] })], 'mine.json');
         await act(async () => h.current().handleImportSlopJson(good));
         expect(h.current().slopConfig.importedPackMeta).toMatchObject({ name: 'Mine', categoryCount: 1 });
-        expect(h.toasts.at(-1)).toEqual(['Imported slop dictionary "Mine" (1 categories).', 'success']);
+        expect(h.toasts.at(-1)).toEqual(['“Mine” replaces the lists of the app', 'success']);
 
         await act(async () => h.current().handleImportSlopJson(new File(['{"nope":1}'], 'bad.json')));
-        expect(h.toasts.at(-1)?.[1]).toBe('error');
+        expect(h.toasts.at(-1)).toEqual(['That file is not a phrase list', 'error']);
         await act(async () => h.current().handleImportSlopJson(new File(['not json'], 'bad.json')));
-        expect(h.toasts.at(-1)?.[0]).toMatch(/^Failed to import slop JSON: /);
+        expect(h.toasts.at(-1)?.[0]).toMatch(/^The file could not be read: /);
 
-        act(() => h.current().handleSetSlopCategorySeverity('custom_user', 'hard'));
-        expect(h.current().slopConfig.categorySeverities.custom_user).toBe('hard');
         act(() => h.current().handleResetSlopConfig());
         expect(h.current().slopConfig.importedPack).toBeNull();
-        expect(h.current().bannedPhrases).toEqual([...DEFAULT_BANNED_PHRASES]);
-        expect(h.toasts.at(-1)).toEqual(['Restored default AI Slop & Naming configuration.', 'info']);
+        expect(h.toasts.at(-1)).toEqual(['Back to the lists the app comes with', 'info']);
+    });
+
+    it('restores the lists of the app and leaves the rest of the settings alone', () => {
+        const h = mountSlop();
+        act(() => h.current().handleAddSlopCategoryItem('custom_user', 'gossamer'));
+        act(() => h.current().handleSetSlopCategorySeverity('custom_user', 'hard'));
+        act(() => h.current().handleSetSlopCategorySeverity(builtInCategory.id, 'off'));
+        act(() => h.current().handleRemoveSlopCategoryItem(builtInCategory.id, builtInItem));
+        act(() => h.current().handleAddSlopCategoryItem(builtInCategory.id, 'thrumming'));
+        act(() =>
+            h.current().setSlopConfig((prev) => ({
+                ...prev,
+                enableSlopAudit: false,
+                enableNameBank: false,
+                upstreamNameAuditFlagOnly: true,
+                emDashMode: 'strict',
+                categorySeverities: { ...prev.categorySeverities, em_dash: 'hard' }
+            }))
+        );
+        act(() => h.current().handleResetSlopConfig());
+        const { slopConfig, bannedPhrases } = h.current();
+        expect(slopConfig).toMatchObject({
+            enableSlopAudit: false,
+            enableNameBank: false,
+            upstreamNameAuditFlagOnly: true,
+            emDashMode: 'strict',
+            removedDefaultItems: {}
+        });
+        expect(slopConfig.categorySeverities).toEqual({ smart_quotes: 'off', em_dash: 'hard', custom_user: 'hard' });
+        expect(slopConfig.customItemsByCategory).toEqual({ custom_user: expect.arrayContaining(['gossamer']) });
+        expect(bannedPhrases).toContain('gossamer');
     });
 });
 
@@ -203,7 +222,7 @@ describe('useStoryEditors: story allowlist', () => {
         expect(saves).toHaveLength(0);
         api!.handleAddStoryAllowlistItem('Thorne');
         expect(saves).toEqual([['Voss', 'Thorne']]);
-        expect(toasts.at(-1)).toBe('Allowed "Thorne" in this story.');
+        expect(toasts.at(-1)).toBe('“Thorne” is allowed in this story');
         api!.handleAddStoryAllowlistItem('   ');
         expect(toasts).toHaveLength(2);
         api!.handleRemoveStoryAllowlistItem('VOSS');

@@ -45,12 +45,12 @@ describe('imported lore files (pure)', () => {
     });
 
     it('describes an import batch', () => {
-        expect(describeLoreFileImport(1, [])).toEqual({ message: '1 document imported successfully!', variant: 'success' });
-        expect(describeLoreFileImport(3, []).message).toBe('3 documents imported successfully!');
+        expect(describeLoreFileImport(1, [])).toEqual({ message: '1 document added', variant: 'success' });
+        expect(describeLoreFileImport(3, []).message).toBe('3 documents added');
         const partial = describeLoreFileImport(1, ['bad.xyz', 'empty.txt']);
         expect(partial.variant).toBe('error');
-        expect(partial.message).toMatch(/^Added 1 file\. Could not load: bad\.xyz, empty\.txt\. Supported formats:/);
-        expect(describeLoreFileImport(0, ['x']).message).toMatch(/^Added 0 files\./);
+        expect(partial.message).toMatch(/^1 document added\. Not read: bad\.xyz, empty\.txt\. Text, /);
+        expect(describeLoreFileImport(0, ['x']).message).toMatch(/^Not read: x\. /);
     });
 
     it('strips the extension for a document title', () => {
@@ -96,10 +96,9 @@ describe('useLoreImport', () => {
                 showToast: (m, v) => toasts.push([m, v]),
                 setLoading: (v) => loading.push(v),
                 setLoadingStep: (s) => steps.push(s),
-                ingestLoreBatch: async (lore, opts) => {
-                    ingests.push([lore, opts]);
+                syncStoryCanon: async (story, opts) => {
+                    ingests.push([[story], opts ? { sync: true, ...opts } : { sync: true }]);
                     if (options.ingestFails) throw new Error('embeddings offline');
-                    return options.ingestResult;
                 }
             });
             return null;
@@ -135,7 +134,7 @@ describe('useLoreImport', () => {
         expect(h.api().importingLore).toBe(false);
         expect(h.steps).toEqual(['parsing a.txt', 'parsing b.md']);
         expect(h.box.primerResets).toBe(1);
-        expect(h.toasts).toEqual([['2 documents imported successfully!', 'success']]);
+        expect(h.toasts).toEqual([['2 documents added', 'success']]);
         expect(JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]')).toHaveLength(2);
     });
 
@@ -145,7 +144,7 @@ describe('useLoreImport', () => {
         await act(() => h.api().handleLoreImport([file('ok.txt'), file('blank.txt'), file('bad.xyz')]));
         expect(h.api().importedLoreFiles.map((f) => f.name)).toEqual(['ok.txt']);
         expect(h.toasts[0][1]).toBe('error');
-        expect(h.toasts[0][0]).toContain('Could not load: blank.txt, bad.xyz');
+        expect(h.toasts[0][0]).toContain('Not read: blank.txt, bad.xyz');
     });
 
     it('does nothing for an empty selection', async () => {
@@ -187,30 +186,32 @@ describe('useLoreImport', () => {
         expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
     });
 
-    it('adds documents to an existing story: chunks, indexes, appends and saves', async () => {
+    it('adds documents to an existing story: chunks, appends user_canon to story.memory, and saves', async () => {
         const h = mount({ ingestResult: [] });
         mocks.extractTextFromFile.mockResolvedValue('The harbour town of Vey keeps a ledger of tides. '.repeat(20));
         const event = { target: { files: [file('World Bible.docx')], value: 'x' as string | null } };
         await act(() => h.api().handlePostGenLoreImport(event));
         expect(event.target.value).toBeNull();
-        const [combined, opts] = h.ingests[0];
-        expect(opts).toEqual({ clearExisting: true, fingerprintProcessed: true });
-        expect(combined[0]).toEqual({ topic: 'existing' });
-        expect(combined.length).toBeGreaterThan(1);
-        expect(combined[1]).toMatchObject({ description: 'Imported from World Bible.docx', docTitle: 'World Bible' });
-        expect(h.box.story.lore).toBe(combined);
+        expect(h.ingests).toHaveLength(1);
+        expect(h.ingests[0][1]).toMatchObject({ sync: true, compilePrimer: true, forcePrimerWhenEmpty: true });
+        const mem = (h.box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+        expect(mem?.canon_entries[0]).toMatchObject({ topic: 'existing', authority: 'user_canon' });
+        expect(mem?.canon_entries.length).toBeGreaterThan(1);
+        expect(mem?.canon_entries[1]).toMatchObject({ doc_title: 'World Bible', authority: 'user_canon' });
         expect(mocks.saveStory).toHaveBeenCalledWith('s1', h.box.story);
         expect(h.loading).toEqual([true, false]);
-        expect(h.toasts[0]).toEqual(["Reading and parsing 'World Bible.docx'...", 'info']);
-        expect(h.toasts[1][0]).toMatch(/^Successfully ingested 1 document \(\d+ RAG segments\) into World Lore!$/);
+        expect(h.toasts).toHaveLength(1);
+        expect(h.toasts[0][0]).toMatch(/^\d+ facts? added from World Bible\.docx\.$/);
     });
 
-    it('uses the processed list when indexing returns one', async () => {
+    it('preserves existing canon entries and appends new user_canon entries functionally', async () => {
         const processed = [{ topic: 'deduplicated' }];
         const h = mount({ ingestResult: processed });
         mocks.extractTextFromFile.mockResolvedValue('Some lore text that is long enough to keep.');
         await act(() => h.api().handlePostGenLoreImport(file('a.txt')));
-        expect(h.box.story.lore).toBe(processed);
+        const mem = (h.box.story as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+        expect(mem?.canon_entries.some((c) => c.topic === 'existing')).toBe(true);
+        expect(mem?.canon_entries.length).toBe(2);
     });
 
     it('skips unreadable documents and stops when nothing was readable', async () => {
@@ -218,11 +219,7 @@ describe('useLoreImport', () => {
         mocks.extractTextFromFile.mockResolvedValue('   ');
         await act(() => h.api().handlePostGenLoreImport([file('blank.txt')]));
         expect(h.ingests).toEqual([]);
-        expect(h.toasts.map((t) => t[0])).toEqual([
-            "Reading and parsing 'blank.txt'...",
-            "Document 'blank.txt' contains no readable text.",
-            'No readable text found in selected document(s).'
-        ]);
+        expect(h.toasts.map((t) => t[0])).toEqual(['There is no text to read in blank.txt.']);
         expect(h.loading).toEqual([true, false]);
     });
 
@@ -231,7 +228,7 @@ describe('useLoreImport', () => {
         mocks.extractTextFromFile.mockResolvedValue('Some lore text that is long enough to keep.');
         await act(() => h.api().handlePostGenLoreImport(file('a.txt')));
         expect(h.box.story.lore).toEqual([{ topic: 'existing' }]);
-        expect(h.toasts.at(-1)).toEqual(['Document ingestion failed: embeddings offline', 'error']);
+        expect(h.toasts.at(-1)).toEqual(['The import did not work: embeddings offline', 'error']);
         expect(h.loading).toEqual([true, false]);
     });
 });

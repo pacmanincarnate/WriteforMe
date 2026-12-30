@@ -1,364 +1,166 @@
 /**
  * @module components/modals/LogDetailModal
- * Multi-tab Author's Log inspector modal (verbose dossier, sent prompts, reasoning trace, response).
+ * One entry of the Author's Log at full size: why it failed when it did, then the answer, the
+ * thinking, the prompt and the facts of the call, one tab each. See `docs/LOG_ENTRIES.md`.
  */
 
-import { useEffect, useState } from 'react';
-import { ArrowUpRight, Brain, Copy, Download, FileText, Layers, MessageSquare, X } from '@/components/icons';
-import { formatVerboseLogEntry, type VerboseLogEntry } from '@/domain/story';
+import { useRef, useState } from 'react';
+import { ChoiceBar } from '@/components/common/ChoiceBar';
+import { Findings } from '@/components/common/Findings';
+import { READER_ICON_BUTTON, ReaderDialog } from '@/components/common/ReaderDialog';
+import { Copy, Download } from '@/components/icons';
+import { pipelineStepTitle } from '@/config';
+import {
+    formatVerboseLogEntry,
+    logCallName,
+    logDuration,
+    logEntryFailed,
+    logEntryKind,
+    logFacts,
+    logProblem,
+    logStatus,
+    logTabs,
+    logTime,
+    type LogTab,
+    type LogViewEntry
+} from '@/domain/story';
+import { useOpensAtTop } from '@/hooks/useOpensAtTop';
 import { copyVerboseLogToClipboard, downloadVerboseLogFile } from '@/services/browser';
 
-export type LogDetailTab = 'verbose' | 'prompt' | 'thinking' | 'response';
-
-export interface LogDetailModalEntry extends VerboseLogEntry {
-    responseSnippet?: string;
-}
-
 export interface LogDetailModalProps {
-    isOpen: boolean;
-    type?: LogDetailTab | string;
-    title?: string;
-    functionName?: string;
-    timestamp?: string;
-    model?: string;
-    tokens?: number | null;
-    content?: string;
-    entry?: LogDetailModalEntry | null;
+    /** Null while the window is closed. */
+    entry: LogViewEntry | null;
     onClose: () => void;
+    onStep?: (delta: -1 | 1) => void;
+    hasPrevious?: boolean;
+    hasNext?: boolean;
     showToast?: (message: string, type?: string) => void;
 }
 
-export function LogDetailModal({
-    isOpen,
-    type,
-    title,
-    functionName,
-    timestamp,
-    model,
-    tokens,
-    content,
-    entry,
-    onClose,
-    showToast
-}: LogDetailModalProps) {
-    const [activeTab, setActiveTab] = useState<string>(type || 'verbose');
+const FOOTER_BUTTON =
+    'min-h-11 md:min-h-9 px-3 rounded-lg text-xs font-bold bg-surface hover:bg-wash text-ink-800 border border-edge-strong transition-colors flex items-center gap-1.5';
+const DETAILS: LogTab = { id: 'details', label: 'Details', parts: [] };
 
-    useEffect(() => {
-        if (isOpen) {
-            setActiveTab(type || 'verbose');
-        }
-    }, [isOpen, type]);
+/** Many steps answer in tags or JSON, which only line up in a fixed-width font. */
+const isMarkup = (text: string): boolean => /^\s*(?:[[{<]|```)/.test(text);
 
-    if (!isOpen) return null;
+export function LogDetailModal({ entry, ...rest }: LogDetailModalProps) {
+    return entry ? <LogEntryReader entry={entry} {...rest} /> : null;
+}
 
-    const getTabContent = (tabKey: string): string => {
-        if (tabKey === 'verbose') {
-            return entry
-                ? formatVerboseLogEntry(entry)
-                : type === 'verbose'
-                  ? content || ''
-                  : formatVerboseLogEntry({
-                        function: functionName,
-                        timestamp,
-                        modelUsed: model,
-                        response: content,
-                        validationSummary: title
-                    });
-        }
-        if (tabKey === 'prompt') {
-            if (entry) {
-                let p = '';
-                if (entry.finalSystemPrompt && entry.finalSystemPrompt.trim()) {
-                    p += `=== SYSTEM PROMPT (Final With Directives) ===\n\n${entry.finalSystemPrompt.trim()}\n\n`;
-                } else if (entry.systemPrompt && entry.systemPrompt.trim()) {
-                    p += `=== SYSTEM PROMPT ===\n\n${entry.systemPrompt.trim()}\n\n`;
-                }
-                if (entry.prompt && entry.prompt.trim()) {
-                    p += `=== USER PROMPT & INPUT DATA ===\n\n${entry.prompt.trim()}`;
-                }
-                return p || '(No prompt context recorded for this step.)';
-            }
-            return type === 'prompt' ? content || '' : '(No prompt context recorded for this step.)';
-        }
-        if (tabKey === 'thinking') {
-            return (
-                entry?.reasoningText ||
-                (type === 'thinking'
-                    ? content || ''
-                    : '(No internal thinking/reasoning trace was returned for this prompt execution.)')
-            );
-        }
-        if (tabKey === 'response') {
-            return (
-                entry?.response ||
-                entry?.responseSnippet ||
-                (type === 'response' ? content || '' : '(No response output recorded.)')
-            );
-        }
-        return content || '';
+function LogEntryReader({ entry, showToast, ...dialog }: LogDetailModalProps & { entry: LogViewEntry }) {
+    // Kept while stepping, so one can read the prompt of call after call.
+    const [picked, setPicked] = useState<LogTab['id'] | null>(null);
+    const bodyRef = useRef<HTMLDivElement | null>(null);
+    const tabs = [...logTabs(entry), ...(logEntryKind(entry) === 'call' ? [DETAILS] : [])];
+    const tab = tabs.find(({ id }) => id === picked) || tabs[0] || DETAILS;
+    useOpensAtTop(bodyRef, `${entry.id} ${tab.id}`);
+
+    const facts = logFacts(entry);
+    const name = logCallName(entry.function);
+    const problem = logProblem(entry);
+    const status = logStatus(entry);
+    const subtitle = [
+        status !== 'Done' && status,
+        pipelineStepTitle(entry.stepId),
+        logTime(entry),
+        logDuration(entry),
+        entry.modelUsed
+    ].filter(Boolean);
+
+    const copy = (text: string, what: string): void => {
+        copyVerboseLogToClipboard(text, showToast, `Copied the ${what}`);
     };
-
-    const displayContent = getTabContent(activeTab);
-    const isVerbose = activeTab === 'verbose';
-    const isThinking = activeTab === 'thinking';
-    const isPrompt = activeTab === 'prompt';
-    const charCount = (displayContent || '').length;
-    const wordCount = (displayContent || '').trim() ? (displayContent || '').trim().split(/\s+/).length : 0;
-
-    const handleCopyCurrent = () => {
-        if (displayContent) {
-            const label = isVerbose
-                ? 'verbose dossier'
-                : isThinking
-                  ? 'thinking trace'
-                  : isPrompt
-                    ? 'sent prompt context'
-                    : 'response';
-            copyVerboseLogToClipboard(displayContent, showToast, `Copied ${label} to clipboard!`);
-        }
-    };
-
-    const handleCopyVerboseAll = () => {
-        const verboseText = entry
-            ? formatVerboseLogEntry(entry)
-            : type === 'verbose'
-              ? content || ''
-              : formatVerboseLogEntry({
-                    function: functionName,
-                    timestamp,
-                    modelUsed: model,
-                    response: content,
-                    validationSummary: title
-                });
-        copyVerboseLogToClipboard(
-            verboseText,
-            showToast,
-            `Copied full verbose dossier for "${functionName || 'step'}"!`
-        );
-    };
-
-    const handleExportSingle = () => {
-        const verboseText = entry ? formatVerboseLogEntry(entry) : displayContent;
-        const safeName = (functionName || 'step').toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30);
-        downloadVerboseLogFile(
-            `ellipsis_log_${safeName}_${Date.now()}.txt`,
-            verboseText,
-            'text/plain;charset=utf-8'
-        );
-        if (showToast) showToast(`Exported verbose log for "${functionName || 'step'}"`, 'success');
-    };
-
-    const getHeaderTheme = () => {
-        if (isVerbose) return 'bg-gold-tint border-gold-edge text-gold-ink';
-        if (isThinking) return 'bg-plum-tint border-plum-edge text-plum-950';
-        if (isPrompt) return 'bg-sage-tint border-sage-edge text-sage-950';
-        return 'bg-azure-tint border-azure-edge text-blue-950';
-    };
-
-    const params = (entry?.parameters || {}) as Record<string, unknown>;
+    const tabText =
+        tab.id === 'details'
+            ? facts.map(({ label, value }) => `${label}: ${value}`).join('\n')
+            : tab.parts.map(({ heading, text }) => (heading ? `${heading}\n\n${text}` : text)).join('\n\n');
+    const hasTabs = tabs.length > 1;
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-3 sm:p-4 animate-fade-in"
-            onClick={onClose}
+        <ReaderDialog
+            {...dialog}
+            className="log-entry-reader"
+            label={name}
+            noun="entry"
+            title={name}
+            subtitle={subtitle.join(' · ')}
+            bar={
+                hasTabs && (
+                    <div className="px-4 md:px-6 py-2 border-b border-edge overflow-x-auto no-scrollbar">
+                        <ChoiceBar
+                            name="Part of this entry"
+                            value={tab.id}
+                            options={tabs.map(({ id, label }) => ({ value: id, label }))}
+                            onChange={setPicked}
+                        />
+                    </div>
+                )
+            }
+            footer={
+                <footer className="flex items-center justify-end gap-2 px-4 md:px-6 py-3 border-t border-edge">
+                    <button
+                        type="button"
+                        className={`${READER_ICON_BUTTON} mr-auto -ml-3`}
+                        aria-label="Download as text"
+                        title="Download as text"
+                        onClick={() =>
+                            downloadVerboseLogFile(
+                                `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`,
+                                formatVerboseLogEntry(entry)
+                            )
+                        }
+                    >
+                        <Download size={16} />
+                    </button>
+                    <button
+                        type="button"
+                        className={FOOTER_BUTTON}
+                        onClick={() => copy(formatVerboseLogEntry(entry), 'whole entry')}
+                    >
+                        <Copy size={13} /> {hasTabs ? 'Copy everything' : 'Copy'}
+                    </button>
+                    {hasTabs && (
+                        <button
+                            type="button"
+                            className={FOOTER_BUTTON}
+                            onClick={() => copy(tabText, tab.label.toLowerCase())}
+                        >
+                            <Copy size={13} /> Copy {tab.label.toLowerCase()}
+                        </button>
+                    )}
+                </footer>
+            }
         >
-            <div
-                className="glass-modal w-full max-w-5xl rounded-2xl flex flex-col max-h-[90vh] shadow-2xl overflow-hidden bg-surface border border-edge-strong"
-                onClick={(e) => e.stopPropagation()}
-            >
-                <div
-                    className={`p-4 sm:p-5 border-b border-edge-strong flex flex-wrap justify-between items-center gap-3 ${getHeaderTheme()}`}
-                >
-                    <div className="flex items-center gap-3 min-w-0">
-                        <div
-                            className={`p-2.5 rounded-xl border shrink-0 ${
-                                isVerbose
-                                    ? 'bg-gold-tint-strong border-gold-edge text-gold-ink'
-                                    : isThinking
-                                      ? 'bg-plum-tint-strong border-plum-edge text-plum-700'
-                                      : isPrompt
-                                        ? 'bg-sage-tint-strong border-sage-edge text-sage-800'
-                                        : 'bg-blue-100 border-azure-edge text-blue-700'
+            <div ref={bodyRef} className="flex-1 min-w-0 overflow-y-auto px-4 md:px-6 py-4 space-y-4">
+                {problem && <Findings {...problem} failed={logEntryFailed(entry)} />}
+                {tab.id === 'details' && (!problem || hasTabs) && (
+                    <dl className="grid grid-cols-1 md:grid-cols-[10rem_minmax(0,1fr)] gap-x-4 md:gap-y-2 text-sm">
+                        {facts.map(({ label, value }, i) => (
+                            <div key={`${label}-${i}`} className="contents">
+                                <dt className="text-ink-500">{label}</dt>
+                                <dd className="text-ink-900 whitespace-pre-wrap break-words mb-2 md:mb-0">
+                                    {value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
+                {tab.parts.map(({ heading, text }) => (
+                    <section key={heading || tab.id} className="space-y-1">
+                        {heading && <h3 className="text-sm font-bold text-ink-900">{heading}</h3>}
+                        <p
+                            className={`leading-relaxed text-ink-800 whitespace-pre-wrap break-words ${
+                                tab.id === 'prompt' || isMarkup(text)
+                                    ? 'font-mono text-xs'
+                                    : 'text-sm max-w-prose'
                             }`}
                         >
-                            {isVerbose ? (
-                                <FileText size={20} />
-                            ) : isThinking ? (
-                                <Brain size={20} />
-                            ) : isPrompt ? (
-                                <ArrowUpRight size={20} />
-                            ) : (
-                                <MessageSquare size={20} />
-                            )}
-                        </div>
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-base font-bold font-serif truncate">
-                                    {isVerbose ? 'Complete Verbose Dossier' : title || 'Pipeline Step Inspector'}
-                                </h3>
-                                {(entry?.stepTier || entry?.stepId) && (
-                                    <span className="text-[0.6875rem] font-bold font-mono px-2.5 py-0.5 rounded-full bg-gold-tint text-gold-ink border border-gold-edge flex items-center gap-1 shrink-0">
-                                        <Layers size={11} className="text-gold-ink" />
-                                        {entry.stepTier || `Step ${entry.stepId}`}
-                                        {entry.stepId && <span className="opacity-70 font-normal">#{entry.stepId}</span>}
-                                    </span>
-                                )}
-                                <span className="text-[0.6875rem] font-bold font-mono px-2.5 py-0.5 rounded-full bg-mist-200/90 text-ink-800 border border-edge-300 shrink-0">
-                                    {functionName || 'AI Step'}
-                                </span>
-                                {entry?.stepTitle && (
-                                    <span className="text-xs text-ink-500 font-sans italic truncate">
-                                        {entry.stepTitle}
-                                    </span>
-                                )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3 text-xs text-ink-600 mt-1 font-mono">
-                                {timestamp && <span>🕒 {timestamp}</span>}
-                                {entry?.provider && <span>🏢 {entry.provider.toUpperCase()}</span>}
-                                {model && <span>🤖 {model}</span>}
-                                {params.maxTokens !== undefined && params.maxTokens !== null && (
-                                    <span>📦 Max: {String(params.maxTokens)} tok</span>
-                                )}
-                                {tokens !== null && tokens !== undefined && (
-                                    <span
-                                        className={`font-bold px-2 py-0.5 rounded border ${
-                                            isVerbose
-                                                ? 'bg-gold-tint-strong text-gold-ink border-gold-edge'
-                                                : isThinking
-                                                  ? 'bg-plum-tint-strong text-plum-800 border-plum-edge'
-                                                  : isPrompt
-                                                    ? 'bg-sage-tint-strong text-sage-800 border-sage-edge'
-                                                    : 'bg-blue-100 text-blue-800 border-blue-300'
-                                        }`}
-                                    >
-                                        {isVerbose
-                                            ? 'Total'
-                                            : isThinking
-                                              ? 'Thinking'
-                                              : isPrompt
-                                                ? 'Sent'
-                                                : 'Response'}{' '}
-                                        Tokens: {tokens.toLocaleString()}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                        <button
-                            onClick={handleCopyCurrent}
-                            className="px-3 py-1.5 rounded-xl bg-surface hover:bg-wash border border-edge-300 text-ink-700 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                            title="Copy visible text"
-                        >
-                            <Copy size={13} /> Copy Tab
-                        </button>
-                        <button
-                            onClick={handleCopyVerboseAll}
-                            className="px-3 py-1.5 rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                            title="Copy full verbose dossier (all context, parameters, and responses)"
-                        >
-                            <Copy size={13} /> Copy Verbose Log
-                        </button>
-                        <button
-                            onClick={handleExportSingle}
-                            className="p-1.5 text-ink-600 hover:text-ink-900 bg-surface hover:bg-wash rounded-xl border border-edge-300 transition-colors cursor-pointer"
-                            title="Export full log as .txt"
-                        >
-                            <Download size={15} />
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="p-1.5 text-ink-400 hover:text-ink-800 hover:bg-wash rounded-xl transition-colors cursor-pointer ml-1"
-                            title="Close"
-                        >
-                            <X size={18} />
-                        </button>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 px-4 sm:px-6 py-2 bg-surface border-b border-edge-strong overflow-x-auto text-xs font-sans">
-                    <button
-                        onClick={() => setActiveTab('verbose')}
-                        className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'verbose'
-                                ? 'bg-gold-tint text-gold-ink border border-gold-edge shadow-2xs'
-                                : 'text-ink-600 hover:text-ink-900 hover:bg-lift'
-                        }`}
-                    >
-                        <FileText size={13} />
-                        <span>Full Dossier &amp; Parameters</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('prompt')}
-                        className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'prompt'
-                                ? 'bg-sage-tint text-sage-900 border border-sage-edge shadow-2xs'
-                                : 'text-ink-600 hover:text-ink-900 hover:bg-lift'
-                        }`}
-                    >
-                        <ArrowUpRight size={13} />
-                        <span>Sent Context &amp; Prompts</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('thinking')}
-                        className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'thinking'
-                                ? 'bg-plum-tint text-plum-900 border border-plum-edge shadow-2xs'
-                                : 'text-ink-600 hover:text-ink-900 hover:bg-lift'
-                        }`}
-                    >
-                        <Brain size={13} />
-                        <span>Thinking Trace</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('response')}
-                        className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'response'
-                                ? 'bg-azure-tint text-blue-900 border border-azure-edge shadow-2xs'
-                                : 'text-ink-600 hover:text-ink-900 hover:bg-lift'
-                        }`}
-                    >
-                        <MessageSquare size={13} />
-                        <span>AI Response Output</span>
-                    </button>
-                </div>
-
-                <div className="flex-1 p-5 sm:p-6 overflow-y-auto font-mono text-xs text-ink-800 whitespace-pre-wrap bg-inset leading-relaxed custom-scrollbar border-b border-edge-strong select-text">
-                    {displayContent}
-                </div>
-
-                <div className="p-3.5 sm:p-4 bg-mist-50 border-t border-edge-strong flex flex-wrap justify-between items-center gap-3 text-xs text-ink-500 font-mono">
-                    <div className="flex items-center gap-4">
-                        <span>
-                            Words: <strong className="text-ink-800">{wordCount.toLocaleString()}</strong>
-                        </span>
-                        <span>
-                            Characters: <strong className="text-ink-800">{charCount.toLocaleString()}</strong>
-                        </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={handleCopyCurrent}
-                            className="px-3.5 py-1.5 rounded-xl bg-surface hover:bg-wash border border-edge-300 text-ink-700 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 font-sans cursor-pointer"
-                        >
-                            <Copy size={13} /> Copy Tab
-                        </button>
-                        <button
-                            onClick={handleCopyVerboseAll}
-                            className="px-4 py-1.5 rounded-xl bg-gold-tint hover:bg-gold/25 border border-gold-edge text-gold-ink text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 font-sans cursor-pointer"
-                        >
-                            <Copy size={13} /> Copy Verbose Log
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="px-5 py-1.5 rounded-xl text-xs font-bold text-btn-ink bg-btn hover:bg-btn-hover shadow-sm transition-all font-sans cursor-pointer"
-                        >
-                            Close
-                        </button>
-                    </div>
-                </div>
+                            {text}
+                        </p>
+                    </section>
+                ))}
             </div>
-        </div>
+        </ReaderDialog>
     );
 }

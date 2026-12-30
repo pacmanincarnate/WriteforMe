@@ -8,22 +8,27 @@ import { useState } from 'react';
 import {
     ArrowRight,
     ChevronDown,
-    ChevronRight,
     ReaderDialog,
-    Shuffle,
-    Sparkles
+    Shuffle
 } from '@/components';
 import { STORY_IDEAS_TITLE, type PremiseGenreName } from '@/config';
 import {
     availablePremiseGenres,
     dealStoryPremises,
+    formatMoodDescriptor,
+    type PremiseStyleSeed,
     type StoryPremiseIdea
 } from '@/domain/story';
 
 export interface StoryIdeaPickerProps {
     writingMode: string;
     contentPreset?: string;
-    onPick: (pick: { title: string; concept: string; authorNote: string }) => void;
+    onPick: (pick: {
+        title: string;
+        concept: string;
+        authorNote: string;
+        styleSeed?: PremiseStyleSeed;
+    }) => void;
 }
 
 const IDEAS_PER_DEAL = 6;
@@ -53,13 +58,10 @@ export function StoryIdeaPicker({ writingMode, contentPreset, onPick }: StoryIde
                 data-testid="story-idea-trigger"
                 aria-haspopup="dialog"
                 onClick={handleOpen}
-                className="w-full mb-4 bg-surface border border-edge-strong rounded-xl p-3.5 text-xs max-xl:text-base text-ink-700 text-left focus:border-gold outline-none cursor-pointer hover:bg-lift transition-colors shadow-2xs font-medium flex items-center justify-between gap-3"
+                className="shrink-0 min-h-11 flex items-center gap-1.5 text-sm font-semibold text-gold-ink hover:underline cursor-pointer"
             >
-                <span className="min-w-0 flex items-center gap-2">
-                    <Sparkles size={15} className="shrink-0 text-gold-ink" />
-                    <span className="min-w-0 truncate">Need Inspiration? Browse Story Ideas</span>
-                </span>
-                <ChevronRight size={15} className="shrink-0 text-ink-400" />
+                <Shuffle size={15} aria-hidden="true" />
+                {STORY_IDEAS_TITLE}
             </button>
 
             {open && (
@@ -118,19 +120,24 @@ export function StoryIdeaPicker({ writingMode, contentPreset, onPick }: StoryIde
                                         onPick({
                                             title: idea.title,
                                             concept: idea.conceptText,
-                                            authorNote: idea.authorNoteText
+                                            authorNote: idea.authorNoteText,
+                                            styleSeed: idea.styleSeed
                                         });
                                         setOpen(false);
                                     }}
                                     className="group text-left bg-surface border border-edge-strong hover:border-gold hover:bg-lift rounded-2xl p-4 md:p-5 flex flex-col gap-3 transition-all cursor-pointer shadow-2xs focus:outline-none focus:ring-2 focus:ring-gold/40"
                                 >
                                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                        <span className="min-w-0 break-words font-mono text-xs font-bold uppercase tracking-wider text-gold-ink">
+                                        <span className="min-w-0 break-words text-xs font-bold text-gold-ink">
                                             {idea.subGenre}
                                             {idea.isCrossGenre ? ` · ${idea.genre}` : ''}
                                         </span>
                                         <span className="min-w-0 break-words text-xs text-ink-500">
-                                            {idea.moodShade}, {idea.primaryMood.toLowerCase()}
+                                            {formatMoodDescriptor(
+                                                idea.primaryMood,
+                                                idea.moodShade,
+                                                idea.subGenre
+                                            ).noteLabel}
                                         </span>
                                     </div>
 

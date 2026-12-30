@@ -4,7 +4,7 @@
  */
 
 import type React from 'react';
-import { Loader2 } from '@/components';
+import { Loader2, RedlineParts } from '@/components';
 import { PASSAGE_INSTRUCTION_MAX_CHARS } from '@/domain/editing';
 import type { Stage } from './writerTypes';
 
@@ -112,7 +112,7 @@ export function PassageRewriteForm({
                                 )}
                             </div>
                             {stage.kind === 'ask' && stage.problem && (
-                                <p role="status" className="text-xs text-rose-700">
+                                <p role="status" className="text-xs text-blush-700">
                                     {stage.problem}
                                 </p>
                             )}
@@ -125,21 +125,11 @@ export function PassageRewriteForm({
                                 data-testid="passage-result"
                                 className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap px-1 font-serif text-[1.125rem] leading-[1.85] text-ink-900"
                             >
-                                {stage.redline
-                                    ? stage.redline.map((part, at) =>
-                                          part.kind === 'cut' ? (
-                                              <del key={at} className="passage-cut">
-                                                  {part.text}
-                                              </del>
-                                          ) : part.kind === 'added' ? (
-                                              <ins key={at} className="passage-added">
-                                                  {part.text}
-                                              </ins>
-                                          ) : (
-                                              part.text
-                                          )
-                                      )
-                                    : <ins className="passage-added">{stage.rewrite}</ins>}
+                                {stage.redline ? (
+                                    <RedlineParts parts={stage.redline} />
+                                ) : (
+                                    <ins className="passage-added">{stage.rewrite}</ins>
+                                )}
                             </p>
                             <div className="flex items-center gap-3">
                                 <button type="button" className={`${quietButton} ${size}`} onClick={close}>

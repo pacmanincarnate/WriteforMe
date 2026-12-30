@@ -49,11 +49,12 @@ export const DEFAULT_COMFY_CONFIG = {
     timeoutSec: 600
 } as const;
 
+/** "Medium" in `thinkingLevels`. "Long" made the first run of a new author slow and costly. */
 export const DEFAULT_THINKING_BUDGETS = {
-    storyArc: 16384,
-    act: 16384,
-    scene: 16384,
-    writing: 16384
+    storyArc: 4096,
+    act: 4096,
+    scene: 4096,
+    writing: 4096
 } as const;
 
 export const DEFAULT_TOKEN_LIMITS = {
@@ -63,6 +64,8 @@ export const DEFAULT_TOKEN_LIMITS = {
 } as const;
 
 export const DEFAULT_API_TIMEOUT_SEC = 300;
+/** The setting, as Settings and the message about a call that ran into it name it. */
+export const MODEL_TIMEOUT_LABEL = 'Time limit for an answer';
 export const LEGACY_DEFAULT_API_TIMEOUT_SEC = 120;
 
 export const API_TIMEOUT_BOUNDS = {

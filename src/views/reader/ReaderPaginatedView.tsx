@@ -4,15 +4,14 @@
  */
 
 import { useMemo } from 'react';
-import { PenTool } from '@/components/icons';
 import { layoutWidthPx } from '@/config';
 import { createAudioDramaSpeakerPalette, formatReaderProse } from '@/utils';
+import { ReaderUnwritten } from './ReaderUnwritten';
 import type { ReaderChapterEntry, ReaderSceneEntry, ReaderViewProps } from './readerTypes';
 
 type ReaderPaginatedViewProps = Pick<
     ReaderViewProps,
     | 'story'
-    | 'goToNextReaderChapter'
     | 'isSceneTransitioning'
     | 'isTouchDragging'
     | 'pageSlideDirection'
@@ -20,6 +19,7 @@ type ReaderPaginatedViewProps = Pick<
     | 'readerContainerWidth'
     | 'readerPageIndex'
     | 'readerSettings'
+    | 'runningStep'
     | 'setView'
     | 'storyChapters'
     | 'touchDragOffset'
@@ -33,7 +33,6 @@ type ReaderPaginatedViewProps = Pick<
 
 export function ReaderPaginatedView({
     story,
-    goToNextReaderChapter,
     isSceneTransitioning,
     isTouchDragging,
     pageSlideDirection,
@@ -41,6 +40,7 @@ export function ReaderPaginatedView({
     readerContainerWidth,
     readerPageIndex,
     readerSettings,
+    runningStep,
     setView,
     storyChapters = [],
     touchDragOffset,
@@ -61,7 +61,7 @@ export function ReaderPaginatedView({
         [story?.cast]
     );
 
-    // The column is measured against the page text, which Interface Size does not touch, so its
+    // The column is measured against the page text, which Interface size does not touch, so its
     // width is divided back out of the root size: a larger interface must not lengthen the line.
     const widthClass =
         readerSettings.contentWidth === 'compact'
@@ -129,12 +129,14 @@ export function ReaderPaginatedView({
                         {isSceneTransitioning && activeChapter && (
                             <div className="absolute inset-0 z-25 flex items-center justify-center pointer-events-none transition-opacity duration-300">
                                 <div className="px-6 py-4 rounded-2xl reader-ui-card border reader-ui-border shadow-2xl text-center max-w-sm space-y-1.5 animate-scale-in backdrop-blur-md">
-                                    <span className="text-[0.625rem] font-mono uppercase tracking-widest text-gold font-bold block">
+                                    <span className="text-xs text-gold-ink font-bold block">
                                         Chapter {activeChapter.chapterNumber}
                                     </span>
-                                    <h4 className="font-serif font-bold text-base text-ink-900 dark:text-stone-100">
-                                        {activeChapter.title}
-                                    </h4>
+                                    {activeChapter.title && (
+                                        <h4 className="font-serif font-bold text-base text-ink-900">
+                                            {activeChapter.title}
+                                        </h4>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -188,12 +190,12 @@ export function ReaderPaginatedView({
                                     }}
                                 >
                                     <div className="reader-chapter-header space-y-1.5 text-center">
-                                        <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-gold shadow-2xs mb-2">
+                                        <div className="inline-block px-3.5 py-1 rounded-full reader-ui-card border reader-ui-border text-xs font-bold text-gold-ink shadow-2xs mb-2">
                                             <span className="reader-chapter-number">
                                                 Chapter {activeChapter.chapterNumber}
                                             </span>
                                         </div>
-                                        <h2 className="reader-chapter-title font-serif font-bold text-2xl sm:text-3xl text-ink-900 dark:text-stone-100 tracking-tight leading-tight">
+                                        <h2 className="reader-chapter-title font-serif font-bold text-2xl sm:text-3xl text-ink-900 tracking-tight leading-tight">
                                             {activeChapter.title}
                                         </h2>
                                     </div>
@@ -234,34 +236,18 @@ export function ReaderPaginatedView({
                                 </div>
                             </div>
                         ) : (
-                            <div className="text-center my-auto p-8 rounded-2xl reader-ui-card max-w-md mx-auto space-y-4 border">
-                                <div className="w-12 h-12 rounded-2xl bg-gold-tint text-gold flex items-center justify-center mx-auto">
-                                    <PenTool size={22} />
-                                </div>
-                                <h3 className="text-lg font-bold font-serif">
-                                    Prose Not Yet Drafted
-                                </h3>
-                                <p className="text-xs opacity-70 leading-relaxed">
-                                    Chapter {activeChapter?.chapterNumber || 1} has not been written
-                                    yet.
-                                </p>
-                                <div className="flex gap-2 justify-center pt-2">
-                                    <button
-                                        onClick={() => setView('writer')}
-                                        className="px-4 py-2 bg-btn text-btn-ink rounded-xl text-xs font-bold shadow-sm cursor-pointer"
-                                    >
-                                        Draft in Studio
-                                    </button>
-                                    {activeChapterIdx < storyChapters.length - 1 && (
-                                        <button
-                                            onClick={goToNextReaderChapter}
-                                            className="px-4 py-2 reader-ui-card rounded-xl text-xs font-bold border shadow-2xs cursor-pointer"
-                                        >
-                                            Next Chapter
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
+                            <ReaderUnwritten
+                                story={story}
+                                setView={setView}
+                                runningStep={runningStep}
+                                title={
+                                    !storyChapters.some((ch) => ch.hasAnyProse)
+                                        ? 'Nothing is written yet'
+                                        : storyChapters.slice(activeChapterIdx).some((ch) => ch.hasAnyProse)
+                                          ? `Chapter ${activeChapter?.chapterNumber || 1} is not written yet`
+                                          : 'The rest is not written yet'
+                                }
+                            />
                         )}
                     </div>
     );

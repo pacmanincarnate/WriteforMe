@@ -47,50 +47,50 @@ export const NARRATIVE_ACTS: Record<NarrativeActId, NarrativeActDefinition> = {
         sequenceScope: 'Sequences 1–2',
         primaryJob: 'Setup, world grounding, character investment, and disruption into commitment.',
         pacingStakesRule:
-            'Keep larger mysteries open; establish lived-in setting reality before shifting the ground.',
+            'Keep larger mysteries open; establish lived-in setting reality and native tone before shifting the ground.',
         context:
-            "Establish the protagonist's normal world, core desire, and hidden flaw; actively build out the lived-in texture of the setting, plant early seeds, and disrupt the status quo until they cross a point of no return.",
+            "Establish the protagonist's normal world, core desire, and default habit; actively build out the lived-in texture of the setting, plant early seeds, and disrupt the status quo until they make a one-way commitment.",
         prompt:
-            "Ground this scene in the gravity of Act 1: inviting the reader into a believable, tactile reality while letting small, early fissures hint at the larger story ahead. Prioritize verisimilitude and lived-in world expansion—actively paint and flesh out where and when this story lives by weaving in concrete, era- or world-authentic background details (such as everyday tools, local customs, workplace rhythms, ambient sounds, or social norms that stay faithful to your established canon) so the story immediately feels rooted in a real place rather than floating in a blank room. Build character investment and foreshadowing by showing who the POV character is through their daily habits, loyalties, and blind spots (for example, how they navigate a minor friction or protect a quiet vulnerability) so the reader cares deeply before the ground shifts beneath them. Use controlled exposition and thematic seeding: introduce key relationships, rules, and recurring motifs lightly as organic parts of the scene, keeping the central mysteries and larger conflict open and unfolding rather than answered all at once. Let every disruption feel consequential enough to pull the character off balance while preserving the full weight of the story's stakes for later acts."
+            "Ground this scene in the lived-in texture and forward pull of Act 1: inviting the reader into a believable, tactile reality while letting early sparks of curiosity, attraction, friction, or unanswered questions hint at the larger story ahead. Prioritize verisimilitude and lived-in world expansion—actively paint and flesh out where and when this story lives by weaving in concrete, era- or world-authentic background details (such as everyday tools, local customs, workplace rhythms, ambient sounds, or social norms that stay faithful to your established canon) so the story immediately feels rooted in a real place rather than floating in a blank room. Build character investment and foreshadowing by showing who the POV character is through their daily competence, loyalties, humor, and blind spots so the reader cares deeply before the main adventure or complication takes hold. Use controlled exposition and thematic seeding: introduce key relationships, rules, and recurring motifs lightly as organic parts of the scene, keeping the central mysteries and larger arc open and unfolding rather than answered all at once. Let every disruption feel consequential enough to pull the character off their routine while preserving the full range of the story's native tone and stakes."
     },
     ACT_2A: {
         id: 'ACT_2A',
         actNumber: 2,
         title: 'Exploration, Complication & Rising Momentum',
         sequenceScope: 'Sequences 3–4',
-        primaryJob: 'Exploration, promise of the premise, widening cast, and rising complications.',
+        primaryJob: 'Exploration, promise of the premise, widening cast, and rising momentum.',
         pacingStakesRule:
-            'Deliver genre pleasures while every small win adds a fresh wrinkle leading toward the Midpoint.',
+            'Deliver genre pleasures while every discovery or win opens a fresh wrinkle or deeper layer leading toward the Midpoint.',
         context:
-            'Deliver the promise of the premise as the protagonist tests this new reality, deepens alliances, and hits escalating complications leading toward the midpoint.',
+            'Deliver the promise of the premise as the protagonist explores this new reality, deepens alliances, and hits escalating discoveries and complications leading toward the midpoint.',
         prompt:
-            "Steer this scene with the expansive, testing energy of early Act 2: the protagonist is navigating unfamiliar territory, learning the rules of the new situation, and reacting to obstacles that keep proving trickier than expected. Lean on escalating complication and promise of the premise—let each scene deliver the core pleasures, relationships, and world dynamics the reader came for, while ensuring that every small win or discovery introduces a fresh wrinkle, cost, or unanswered question (for instance, solving an immediate problem only to reveal how much bigger the real obstacle is). Deepen secondary relationships and subplots naturally so the cast and stakes widen, keeping the protagonist's original assumptions intact enough that a coming shift in perspective will genuinely surprise them."
+            "Steer this scene with the expansive, inquisitive energy of early Act 2: the protagonist is exploring unfamiliar territory, learning the rules of the new situation, and testing ideas against obstacles and counterparts that keep proving richer and trickier than expected. Lean on promise of the premise and rising momentum—let each scene deliver the core pleasures, wonder, chemistry, relationships, and world dynamics the reader came for, while ensuring that every small win or discovery introduces a fresh wrinkle, deeper question, or consequential trade-off (for instance, solving an immediate puzzle only to uncover how much wider the real world or challenge is). Deepen secondary relationships and subplots naturally so the cast and stakes widen, keeping enough of the protagonist's opening assumptions intact that the coming Midpoint shift genuinely reframes the story."
     },
     ACT_2B: {
         id: 'ACT_2B',
         actNumber: 2,
-        title: 'Proactive Push, Tightening Pressure & Crisis',
+        title: 'Proactive Push, Compounding Stakes & Turning Test',
         sequenceScope: 'Sequences 5–6',
-        primaryJob: 'Proactive push under duress, narrowing exits, and compounding consequences.',
+        primaryJob: 'Proactive push, converging threads, and real consequences in the genre’s native currency.',
         pacingStakesRule:
-            'Converge existing threads and strip away safety nets; avoid introducing brand-new subplots.',
+            'Converge existing threads and test old assumptions; express pressure strictly in the story’s native genre tone.',
         context:
-            'Shift the protagonist from reacting to driving events as opposition intensifies and safety nets strip away toward the lowest point.',
+            'Shift the protagonist from reacting to driving events as earlier choices compound and easy shortcuts stop working.',
         prompt:
-            'Tighten the narrative vise with the relentless, narrowing pressure of late Act 2: the exploratory phase is over, and every choice now carries visible, compounding consequences. Center the scene on proactive agency under duress and erosion of safety nets—the POV character is actively pushing toward their goal with clearer eyes, yet external opposition, internal flaws, or competing loyalties steadily close off their easy exits (such as a trusted plan failing, an alliance fraying, or a personal compromise coming due). Let earlier planted threads and mistakes begin to collide rather than introducing brand-new subplots, so the reader feels the walls moving inward and the cost of failure growing unmistakable.'
+            'Move into the focused, proactive momentum of late Act 2: the exploratory phase is over, and every choice now carries clear, compounding consequences in the novel’s native genre currency. Center the scene on active commitment and converging threads—the POV character pushes toward their goal with clearer eyes while competing loyalties, old habits, or rising complications close off easy shortcuts (such as a clever workaround backfiring, a relationship requiring honesty, or a deadline arriving). Let earlier planted threads converge cleanly rather than introducing unrelated subplots, matching emotional intensity strictly to the story’s genre and tone.'
     },
     ACT_3: {
         id: 'ACT_3',
         actNumber: 3,
-        title: 'Convergence, Reckoning & Resonant Aftermath',
+        title: 'Convergence, Decisive Choice & Resonant Aftermath',
         sequenceScope: 'Sequences 7–8',
-        primaryJob: 'Convergence, decisive reckoning, transformation proof, and resonant aftermath.',
+        primaryJob: 'Convergence, decisive commitment, transformation proof, and resonant aftermath.',
         pacingStakesRule:
-            'Pay off planted threads through action; echo the opening to show irreversible change.',
+            'Pay off planted threads through action; echo the opening to show genuine change in the story’s own tone.',
         context:
-            "Converge established threads into decisive action, test the protagonist's transformation under maximum stakes, and close with a resonant echo of the beginning.",
+            "Converge established threads into decisive action, prove the protagonist's growth through choice, and close with a resonant echo of the beginning.",
         prompt:
-            "Bring the full weight of the novel into sharp, decisive focus: Act 3 is about payoff, reckoning, and irreversible commitment. Drive the scene through thematic convergence—pulling established relationships, earlier clues, and the protagonist's core inner struggle directly into the foreground so every beat resolves or transforms threads the reader has already invested in. Test the character's growth through behavioral proof (showing them make a choice or take a stand they would have been incapable of in Act 1) so transformation feels earned through action rather than declared in speeches. As the dust settles in the closing beats, weave in a structural echo—revisiting a familiar image, setting, or dynamic from the opening chapters—so the reader can feel in one glance how profoundly the character and their world have changed."
+            "Bring the novel's threads into sharp, rewarding focus: Act 3 is about payoff, decisive choice, and earned change. Drive the scene through thematic convergence—pulling established relationships, earlier setups, and the protagonist's core inner shift directly into the foreground so every beat resolves or transforms threads the reader has already invested in. Prove the character's growth through concrete action (showing them make a choice or take a stand they could not have managed in Act 1) rather than speeches. As the story settles into its closing beats, weave in a structural echo—revisiting a familiar image, setting, or dynamic from the opening chapters—so the reader feels in one glance how genuinely the character and their world have shifted, calibrated cleanly to the book's genre."
     }
 };
 
@@ -100,38 +100,39 @@ export const NARRATIVE_SEQUENCES: Record<NarrativeSequenceId, NarrativeSequenceD
         sequenceNumber: 1,
         parentActId: 'ACT_1',
         title: 'Status Quo & Inciting Disruption',
-        aiPitfallAddressed: 'Rushing status quo in 2 paragraphs; throat-clearing openings.',
+        aiPitfallAddressed:
+            'Rushing status quo in two lines OR padding it with static, solitary routine scenes where nothing happens.',
         keyCraftElevation:
-            'Micro-arc of normalcy, demonstrated equilibrium, hairline crack, oblique disruption.',
+            'Active setup mini-arc, live relationships, hairline crack, grounded foreshadowing, oblique disruption.',
         context:
-            'Give the normal world room to breathe as its own self-contained mini-arc—establishing lived-in rhythms, relationships, and a subtle hairline crack—before letting the inciting disruption intrude sideways.',
+            'Build the opening stretch as an active, self-contained setup mini-arc—introducing the world, living relationships (including supporting cast), a subtle hairline crack, and organic foreshadowing of coming complications—before the inciting disruption intrudes.',
         prompt:
-            'Give the ordinary world full room to breathe, treating the status quo as its own rewarding, self-contained mini-story before anything breaks. Open with an in-motion status quo built around a micro-arc of normalcy—give the POV character a concrete, small-scale everyday goal with its own minor friction, character-revealing choices, and quiet resolution (such as completing a familiar responsibility, handling a routine social snag, or protecting a small personal ritual) so the reader immediately enjoys inhabiting their life in real time. Anchor this baseline through demonstrated equilibrium: show the textures, comforts, and unspoken rules of their world through at least two lived-in pillars—such as a daily competence and a familiar relationship—paired with a subtle hairline crack (a livable imperfection or quiet longing) that hints at who they could become. Stay fully immersed in this ordinary arc for every scene leading up to the catalyst; only when the scene outline explicitly calls for the turning point, stage an oblique disruption that intrudes sideways into a grounded, ordinary moment so the reader feels the genuine shock of a real, fully realized life tilting off its axis.'
+            'Build the ordinary world as an active, rewarding setup mini-arc with real momentum before the main disruption breaks loose. Open with an in-motion status quo built around a concrete, small-scale everyday pursuit that carries its own beginning, interpersonal friction, character-revealing choices, and tangible outcome (such as seeing someone off, navigating a workplace snag, settling a domestic obligation, or handling a tense social exchange) so the reader experiences the protagonist’s life through live interaction rather than solitary brooding or static routines. Ground this baseline in two lived-in pillars—daily competence and active relationships (drawing freely on supporting cast when main co-leads arrive later)—paired with a visible hairline crack (an unaddressed tension, constraint, or private longing) and ordinary planted details that organically foreshadow or enable the coming complication. Stay immersed in this opening mini-arc through every beat leading up to the catalyst; when the outline calls for the turning point, let the disruption intrude sideways out of those grounded setups so the reader feels a real, inhabited life tilt off its axis.'
     },
     SEQUENCE_2: {
         id: 'SEQUENCE_2',
         sequenceNumber: 2,
         parentActId: 'ACT_1',
         title: 'Predicament, Resistance & Lock-In',
-        aiPitfallAddressed: 'Instant compliance or passive, repetitive whining.',
+        aiPitfallAddressed: 'Instant compliance or passive, repetitive hesitation.',
         keyCraftElevation:
-            'Active resistance (patching the leak), narrowing options, earned lock-in choice.',
+            'Active engagement (trying familiar fixes), narrowing easy detours, earned one-way lock-in choice.',
         context:
-            "Turn reluctance into active, intelligent attempts to preserve normal life until the protagonist's own efforts tangle them deeper and force an irreversible choice.",
+            "Turn reluctance into active, intelligent attempts to handle the shift on familiar terms until the protagonist's own efforts deepen their involvement and lead to an earned one-way choice.",
         prompt:
-            'Hold these scenes in the taut, human friction of someone fighting to keep their footing as the ground shifts beneath them. Drive the middle of this sequence through active resistance—have the POV character take concrete, sensible, character-authentic steps to contain the disruption or restore their old equilibrium (for example, calling in a favor, testing a quick workaround, or setting a firm boundary), letting those very attempts expose how deep the problem runs and tangle them further. Use narrowing options across each beat so every half-measure closes an easy exit while clarifying what is truly at stake. Build toward an earned lock-in: frame the Act 1 turning point as an active, character-revealing decision—even under heavy pressure—so crossing into the main story feels chosen, costly, and irreversible.'
+            'Hold these scenes in the lively, human friction of someone actively trying to handle a major shift on their own familiar terms. Drive the middle of this sequence through active response—have the POV character take concrete, sensible, character-authentic steps to manage the disruption or keep their routine intact (for example, calling in a favor, testing a clever workaround, setting a boundary, or investigating an odd lead), letting those very steps show how compelling or unavoidable the larger story is. Narrow easy detours across each beat so staying put becomes less viable while clarifying what can be won, lost, or discovered. Build toward an earned lock-in: frame the Act 1 turning point as an active, character-revealing choice calibrated to the genre so stepping across the threshold feels chosen, consequential, and one-way.'
     },
     SEQUENCE_3: {
         id: 'SEQUENCE_3',
         sequenceNumber: 3,
         parentActId: 'ACT_2A',
         title: 'First Attempt & Early Friction',
-        aiPitfallAddressed: 'Episodic "and then..." drift; instant ally harmony; easy wins.',
-        keyCraftElevation: 'Tight causal chaining, productive ally friction, competent failure.',
+        aiPitfallAddressed: 'Episodic "and then..." drift; instant effortless harmony; zero resistance.',
+        keyCraftElevation: 'Tight causal chaining, independent ally motives, partial breakthrough revealing deeper rules.',
         context:
-            "Chain scenes through tight cause-and-effect as the protagonist's clever first plan collides with deeper rules and new allies bring prickly, independent agendas.",
+            "Chain scenes through tight cause-and-effect as the protagonist's smart first approach wins genuine traction while exposing deeper rules and lively, independent partner agendas.",
         prompt:
-            'Launch the protagonist onto unfamiliar ground with brisk, investigative energy where every scene pulls directly into the next. Link events through tight causal chaining—using "therefore" and "but" momentum so each scene\'s outcome actively triggers the next obstacle, keeping the sequence taut and cohesive. Ground early relationships in productive ally friction: give new partners, mentors, or counterparts their own distinct motives, blind spots, or guarded boundaries (such as helping for a different reason, or questioning the protagonist\'s judgment) so trust feels earned inch by inch. Steer the sequence toward competent failure: let the protagonist\'s first strategy be genuinely smart and grounded in their old strengths, yet still fall short because it treats a surface symptom rather than the deeper rule governing this new territory.'
+            'Launch the protagonist onto unfamiliar ground with brisk, inquisitive energy where every scene pulls directly into the next. Link events through tight causal chaining—using "therefore" and "but" momentum so each scene\'s outcome actively triggers the next move, keeping the sequence taut and cohesive. Ground early relationships in independent ally motives: give new partners, mentors, love interests, or counterparts their own distinct goals, curiosities, or guarded boundaries (helping for a different reason, teasing an assumption, or testing the protagonist\'s approach) so rapport and trust feel genuinely earned. Steer the sequence toward a partial breakthrough and revealing complication: let the protagonist\'s first smart strategy score real progress, discovery, or connection while uncovering the deeper rule or complication governing this new territory.'
     },
     SEQUENCE_4: {
         id: 'SEQUENCE_4',
@@ -142,48 +143,48 @@ export const NARRATIVE_SEQUENCES: Record<NarrativeSequenceId, NarrativeSequenceD
         keyCraftElevation:
             'B-story entanglement, earned contrast before turn, retroactive recontextualization.',
         context:
-            'Entangle personal bonds with external stakes, let a beat of genuine warmth or false footing breathe, and pivot on a Midpoint that retroactively re-illuminates earlier details.',
+            'Entangle personal bonds with external stakes, let a beat of genuine warmth or momentum breathe, and pivot on a Midpoint discovery, commitment, or reversal that retroactively re-illuminates earlier details.',
         prompt:
-            "Build a rising current of personal investment and mounting tension that converges on a perspective-altering hinge. Weave B-story entanglement directly into the external plot so the protagonist's closest relationship or inner desire begins pulling against—or reshaping—what they thought they wanted to win. Carve out earned contrast right before the turn: allow a brief, genuine beat of confidence, warmth, or apparent progress to breathe so the coming shift lands with maximum emotional drop. Anchor the Midpoint in retroactive recontextualization—design the discovery, false victory, or reversal so it suddenly re-illuminates a seemingly small detail, habit, or promise from earlier chapters, reframing the entire story in a single stroke and transforming how the protagonist sees the road ahead."
+            "Build a rising current of personal investment and active stakes that converges on a perspective-altering hinge. Weave B-story entanglement directly into the external plot so the protagonist's closest relationship or inner desire begins pulling against—or reshaping—what they thought they wanted to achieve. Carve out earned contrast right before the turn: allow a genuine beat of warmth, wonder, humor, or apparent progress to breathe so the coming shift lands with sharp dramatic contrast—whether an exhilarating breakthrough, deepening bond, unexpected discovery, or sudden reversal matched to the genre. Anchor the Midpoint in retroactive recontextualization—design the turn so it suddenly re-illuminates a seemingly small detail, habit, or promise from earlier chapters, reframing the entire story in a single stroke and transforming how the protagonist sees the road ahead."
     },
     SEQUENCE_5: {
         id: 'SEQUENCE_5',
         sequenceNumber: 5,
         parentActId: 'ACT_2B',
-        title: 'Proactive Push & Counter-Pressure',
+        title: 'Proactive Push & Adaptive Counter-Response',
         aiPitfallAddressed: 'One-note loudness; cartoonish opposition; forgetting internal flaw.',
         keyCraftElevation:
-            'Intelligent counter-strategy and pyrrhic victories (tactical wins with moral/relational debt).',
+            'Adaptive counter-response and mixed wins (tactical progress carrying a relational or personal trade-off).',
         context:
-            'Pit a sharper, proactive protagonist against an observant, adaptive opposing force, letting tactical victories quietly accumulate moral or relational debt.',
+            'Pit a sharper, proactive protagonist against an observant counterpart or evolving circumstance, letting practical wins carry a real personal or relational trade-off.',
         prompt:
-            "Tighten these scenes into a sharp, high-stakes chess match where both sides are thinking two moves ahead. Elevate the tension through intelligent counter-strategy: treat the opposing force—whether a rival, an institution, or escalating circumstances—as observant and adaptive, responding specifically to what it can realistically see and closing loopholes the protagonist counted on. Layer complexity with pyrrhic victories: let the protagonist's proactive push score genuine tactical gains that quietly carry a steep moral, emotional, or relational debt (for instance, securing an advantage by withholding a truth from an ally, or leaning too hard on their oldest defensive habit). Let the reader feel the unsettling tension of a character winning the battle while steadily compromising what matters most, steering cleanly toward a sobering setback."
+            "Build sharp, purposeful momentum where both the protagonist and the opposing pressure—whether a rival, social expectation, institution, or evolving circumstance—respond intelligently to what they can realistically see. Layer complexity with mixed wins: let the protagonist's proactive push score genuine progress that also introduces a meaningful trade-off in the story's native currency (such as winning an argument while straining a friendship, pulling off a bold bluff that raises expectations, or gaining ground by leaning too hard on an old habit). Keep tone strictly aligned with the novel's genre—witty, warm, romantic, or tense as appropriate—steering cleanly toward a consequential setback."
     },
     SEQUENCE_6: {
         id: 'SEQUENCE_6',
         sequenceNumber: 6,
         parentActId: 'ACT_2B',
-        title: 'Compounding Fallout & Lowest Point',
+        title: 'Compounding Fallout & Honest Impasse',
         aiPitfallAddressed: 'Random misery pile-on; melodramatic despair monologues.',
         keyCraftElevation:
-            'Tragic irony (self-authored collapse) and understated devastation via quiet specifics.',
+            'Self-authored setback (old habit coming due) and grounded, specific emotional truth.',
         context:
-            "Let the protagonist's own Act 1 blind spot help trigger the collapse, conveying rock bottom through quiet, specific absence and understated devastation.",
+            "Let the protagonist's own Act 1 habit help trigger the setback, conveying the low point through concrete, understated specifics matched to the genre.",
         prompt:
-            "Bring the full weight of earlier choices crashing together so the collapse feels both devastating and deeply earned. Anchor the turning point in tragic irony—ensure the crisis is triggered, at least in part, by the protagonist's own Act 1 flaw, defensive lie, or blind spot finally coming due alongside external pressure, making the defeat painfully personal. As backup plans and safety nets fall away across the sequence, deliver rock bottom through understated devastation: convey the darkest beat via quiet, concrete specifics—a broken ordinary routine, an empty chair, a small object left behind, or a conversation that simply stops—so restraint lets the reader feel the full hollowness of the loss. Leave the protagonist genuinely stripped of their old armor at the bottom of the trough, with only the raw truth left standing."
+            "Bring earlier choices together so the setback feels earned and deeply personal. Anchor the turning point in character truth—ensure the impasse grows, at least in part, out of the protagonist's own Act 1 default habit or blind spot colliding with events. Convey the low point through concrete, proportionate specifics matched to the novel's genre rather than melodrama (a quiet misunderstanding, a missed moment, an awkward silence, a stalled plan, or a genuine loss when the genre is dark). Leave the protagonist ready to face the real truth without hiding behind their old fallback."
     },
     SEQUENCE_7: {
         id: 'SEQUENCE_7',
         sequenceNumber: 7,
         parentActId: 'ACT_3',
-        title: 'Regroup, Renewed Resolve & Climax Threshold',
+        title: 'Regroup, Fresh Clarity & Climax Threshold',
         aiPitfallAddressed: 'Pep-talk flaw cures; last-minute magic-bullet finale plans.',
         keyCraftElevation:
-            'Costly clarity, earned resourcefulness, and threshold break forcing improvisation.',
+            'Earned clarity, grounded resourcefulness, and a fresh wrinkle demanding improvisation.',
         context:
-            'Ground the shift in reluctant, costly honesty, build the final push strictly from established tools and bonds, and break the plan at the threshold so the climax demands improvisation.',
+            'Ground the shift in honest self-awareness, build the final push from established tools and bonds, and introduce a live wrinkle at the threshold so the climax demands improvisation.',
         prompt:
-            "Turn the quiet stillness of rock bottom into hard-won, imperfect resolve that accelerates toward the climax. Open the turn with costly clarity—let the protagonist's shift in mindset arrive as reluctant, grounded honesty while they are still bruised and uncertain, accepting a painful truth they resisted all story rather than curing their flaw overnight. Build the final rally through earned resourcefulness, drawing strictly on established relationships, skills, and hard-won knowledge from earlier chapters so every piece of the push feels paid for. Then spring a sharp threshold break right before the finale—a sudden complication, shifting timeline, or unexpected sacrifice that shatters the neat plan on contact, propelling the protagonist into the climax forced to improvise under maximum stakes."
+            "Turn the pause of the low point into earned, human resolve that accelerates toward the finale. Open the turn with honest clarity—let the protagonist's shift in mindset arrive as grounded self-recognition rather than an overnight personality transplant. Build the final rally through established resourcefulness, drawing strictly on relationships, skills, and setups earned in earlier chapters. Then spring a sharp threshold wrinkle right before the finale—a timing shift, unexpected arrival, or comic/dramatic complication that pushes the neat plan off-script and asks the protagonist to improvise in the moment."
     },
     SEQUENCE_8: {
         id: 'SEQUENCE_8',
@@ -192,11 +193,11 @@ export const NARRATIVE_SEQUENCES: Record<NarrativeSequenceId, NarrativeSequenceD
         title: 'Climax & Resonant Resolution',
         aiPitfallAddressed: 'Thematic speeches; neat-bow epilogues; fortune-cookie endings.',
         keyCraftElevation:
-            'Thematic proof through sacrifice/restraint, textured aftermath, quiet structural echo.',
+            'Thematic proof through concrete choice, lived-in aftermath, quiet structural echo.',
         context:
-            'Prove transformation through a costly climactic choice, then land in a textured, slightly asymmetrical aftermath that quietly echoes Sequence 1.',
+            'Prove growth through a defining climactic choice in the genre’s native currency, then land in a textured, authentic aftermath that echoes Sequence 1.',
         prompt:
-            "Focus every beat of the climax into a decisive crucible where character and plot resolve as one. Deliver thematic proof through sacrifice or restraint—let the turning point hinge on a concrete, costly choice that only the transformed protagonist could make (such as releasing a lifelong grudge, risking something precious for another, or choosing truth over safety), proving who they have become entirely through action. Once the peak breaks, ease into a textured aftermath: honor the real human residue of the journey—a lingering ache, a changed dynamic, or a bittersweet trade-off alongside the victory—so the ending feels lived-in and true. Close on a quiet structural echo—a simple sensory image, gesture, or everyday moment that mirrors Sequence 1 in a transformed light—trusting the contrast itself to carry the story's lasting meaning."
+            "Focus the climax into a clear, decisive moment where character growth and plot resolve as one. Deliver thematic proof through concrete action—let the turning point hinge on a meaningful choice that only the changed protagonist could make (such as telling an honest truth, extending trust, stepping up openly, or letting go of a defensive habit), calibrated directly to the book's genre and tone. Once the peak resolves, ease into a lived-in aftermath that honors the real human texture of the journey—warm, joyful, wry, or bittersweet as the story calls for—and close on a quiet structural echo that mirrors Sequence 1 in a transformed light."
     }
 };
 

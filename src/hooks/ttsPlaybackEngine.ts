@@ -4,6 +4,7 @@
  * fallback chain and audio request lifecycle.
  */
 
+import { otherVoicesNotice, voicesName } from '@/config';
 import { getHumanReadableTtsError } from '@/domain/audio';
 import { synthesizeAudioDramaChunk } from '@/services/audio';
 import {
@@ -182,13 +183,6 @@ export const createRequestChunkAudio = (
                         browser: 1,
                         system: 0
                     };
-                    const TIER_LABELS: Record<number, string> = {
-                        4: 'Drama-3',
-                        3: 'Drama-3 Per-Line',
-                        2: 'Breeze 2',
-                        1: 'Kokoro',
-                        0: 'Device Voice'
-                    };
                     const FALLBACK_CHAIN: Record<string, string | undefined> = {
                         hybrid: 'breeze',
                         audiocpp: 'breeze',
@@ -209,7 +203,7 @@ export const createRequestChunkAudio = (
                         }
 
                         const fbTier = BACKEND_TO_TIER[fallbackBackend] ?? 1;
-                        const fbLabel = TIER_LABELS[fbTier] || fallbackBackend;
+                        const notice = otherVoicesNotice(BACKEND_TO_TIER[curBackend] ?? 1, fbTier);
                         sessionTtsTierCapRef.current = Math.min(
                             sessionTtsTierCapRef.current ?? 4,
                             fbTier
@@ -222,7 +216,7 @@ export const createRequestChunkAudio = (
                             mode: 'live',
                             tier: fbTier,
                             backend: fallbackBackend,
-                            engineLabel: fbLabel
+                            engineLabel: voicesName(fbTier)
                         };
                         ttsResolvedSourceRef.current = nextSrc;
                         setTtsResolvedSource(nextSrc);
@@ -301,10 +295,7 @@ export const createRequestChunkAudio = (
                         }
 
                         if (fallbackBackend === 'system') {
-                            showToastRef.current(
-                                `${TIER_LABELS[BACKEND_TO_TIER[curBackend] ?? 1]} unavailable — switched to Device Voice.`,
-                                'info'
-                            );
+                            showToastRef.current(notice, 'info');
                             clearTtsWatchdog(chunkIdx);
                             ttsAbortControllersRef.current.delete(chunkIdx);
                             ttsPendingRequestsRef.current.delete(chunkIdx);
@@ -313,10 +304,7 @@ export const createRequestChunkAudio = (
                         }
 
                         try {
-                            showToastRef.current(
-                                `${TIER_LABELS[BACKEND_TO_TIER[curBackend] ?? 2] || 'Audio server'} unavailable — using ${fbLabel}`,
-                                'info'
-                            );
+                            showToastRef.current(notice, 'info');
                             const freshKeys = getLlmKeysRef.current();
                             fallbackUrl = await synthesizeAudioDramaChunk({
                                 chunk: workingChunk,
@@ -377,7 +365,7 @@ export const createRequestChunkAudio = (
                     clearTtsWatchdog(chunkIdx);
                     ttsAbortControllersRef.current.delete(chunkIdx);
                     ttsPendingRequestsRef.current.delete(chunkIdx);
-                    const humanErr = getHumanReadableTtsError(err, curBackend, workingChunk);
+                    const humanErr = getHumanReadableTtsError(err, curBackend);
                     setTtsQueueAndRef((prev) => {
                         const nextQ = [...prev];
                         if (nextQ[chunkIdx]) {
@@ -388,7 +376,6 @@ export const createRequestChunkAudio = (
                     if (chunkIdx === ttsCurrentChunkIndexRef.current) {
                         setTtsError(humanErr);
                         setTtsStatusAndRef('error');
-                        showToastRef.current(humanErr.title, 'warning');
                     }
                 });
 

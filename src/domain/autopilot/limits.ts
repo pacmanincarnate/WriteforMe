@@ -8,7 +8,7 @@
 export type AutopilotPauseAt = 'never' | 'scene' | 'sequence' | 'act';
 
 export const AUTOPILOT_PAUSE_CHOICES: ReadonlyArray<{ value: AutopilotPauseAt; label: string }> = [
-    { value: 'never', label: 'Never (run to the end)' },
+    { value: 'never', label: 'Never' },
     { value: 'scene', label: 'After every scene' },
     { value: 'sequence', label: 'After every sequence' },
     { value: 'act', label: 'After every act' }
@@ -57,8 +57,8 @@ export interface RunCaps {
 
 export interface RunUsage {
     tokens: number;
-    /** Dollars spent since the run began, or null when the provider cannot say. */
-    spent: number | null;
+    /** Dollars spent since the run began, as far as prices are known. */
+    spent: number;
 }
 
 /** Why Autopilot should stop before its next step, or '' to keep going. */
@@ -68,7 +68,7 @@ export function capPause(caps: RunCaps, usage: RunUsage): string {
         return `Autopilot paused: this run has used ${usage.tokens.toLocaleString()} tokens, past your cap of ${tokenCap.toLocaleString()}. Turn it on again to start a new run.`;
     }
     const spendCap = Math.max(0, Number(caps.spendCap) || 0);
-    if (spendCap > 0 && usage.spent !== null && usage.spent >= spendCap) {
+    if (spendCap > 0 && usage.spent >= spendCap) {
         return `Autopilot paused: this run has spent $${usage.spent.toFixed(2)}, past your cap of $${spendCap.toFixed(2)}. Turn it on again to start a new run.`;
     }
     return '';

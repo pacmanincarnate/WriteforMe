@@ -5,8 +5,9 @@
  */
 
 import React from 'react';
+import { FoldedSection } from '@/components';
 import { ArrowRight, X } from '@/components/icons';
-import { pronunciationRows, type Pronunciation } from '@/domain/audio';
+import { pronunciationRows, pronunciationSummary, type Pronunciation } from '@/domain/audio';
 
 export interface PronunciationListProps {
     list: unknown;
@@ -83,3 +84,9 @@ export const PronunciationList: React.FC<PronunciationListProps> = ({ list, onCh
         </ul>
     );
 };
+
+export const PronunciationSection: React.FC<PronunciationListProps> = (props) => (
+    <FoldedSection title="Pronunciation" summary={pronunciationSummary(props.list)}>
+        <PronunciationList {...props} />
+    </FoldedSection>
+);

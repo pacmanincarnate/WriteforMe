@@ -7,7 +7,7 @@
  * `buildStoryBoard` and the changes from `boardEdit`; see `docs/STORY_BOARD.md`.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
     EditorialSubNav,
@@ -22,8 +22,10 @@ import { VIEW_LABELS } from '@/config';
 import {
     addBoardScene,
     buildStoryBoard,
+    castNames,
     moveBoardScene,
     removeSceneAt,
+    undoSceneMove,
     type BoardCard,
     type BoardCell,
     type BoardLaneMode,
@@ -48,11 +50,7 @@ export interface StoryBoardViewProps {
     setStory: (updater: (prev: SceneEditableStory) => SceneEditableStory) => void;
     enableNarrativeLenses?: boolean;
     allNarrativeModes?: Record<string, unknown>;
-    updateSceneBlueprint: (
-        seqIdx: number,
-        sceneIdx: number,
-        patch: Record<string, unknown>
-    ) => void;
+    updateSceneBlueprint: (seqIdx: number, sceneIdx: number, patch: Record<string, unknown>) => void;
     openEditModal: (title: string, initialVal: string, onSave: (val: string) => void) => void;
     showToast: (msg: string, type?: string, options?: Record<string, unknown>) => void;
     requestConfirm: (opts: {
@@ -127,25 +125,29 @@ export function StoryBoardView({
         const result = moveBoardScene(before, mode, card, cell);
         if (!result.changed) return;
         const apply = () => {
-            setStory((prev) => moveBoardScene(prev, mode, card, cell).story);
+            let [from, moved]: SceneEditableStory[] = [before, before];
+            setStory((prev) => {
+                from = prev;
+                moved = moveBoardScene(prev, mode, card, cell).story;
+                return moved;
+            });
             if (keepFocus) setFocusKey(`${result.at.seqIdx}-${result.at.sceneIdx}`);
             showToast(`Moved \u201c${card.title}\u201d to ${cellName(cell)}`, 'info', {
                 actionLabel: 'Undo',
                 onAction: () =>
-                    setStory((prev) => ({
-                        ...prev,
-                        scenes: before.scenes,
-                        beats: before.beats,
-                        prose: before.prose
-                    }))
+                    setStory((prev) => {
+                        const undone = undoSceneMove(prev, from, moved);
+                        if (!undone) showToast('The story has changed since', 'warning');
+                        return undone ?? prev;
+                    })
             });
         };
         // Prose keeps the voice it was written in: a new narrator is a rewrite, so ask first.
         if (mode === 'pov' && card.state === 'written' && cell.laneId && cell.laneId !== card.pov) {
             requestConfirm({
                 title: `Give \u201c${card.title}\u201d to ${cell.laneId}?`,
-                message: `This scene is already written from ${card.pov || 'another'}'s point of view. Its prose stays as it is until you rewrite it.`,
-                confirmLabel: 'Move Scene',
+                message: `This scene is already written from ${card.pov || 'another'}'s point of view. Its text stays as it is until you rewrite it.`,
+                confirmLabel: 'Move it',
                 onConfirm: apply
             });
         } else apply();
@@ -169,20 +171,21 @@ export function StoryBoardView({
         moveCard(card.key, { seqIdx, laneId: board.lanes[laneAt].id }, true);
     };
     // A scene started from the board and closed untouched was a stray press: it is not kept.
-    const [fresh, setFresh] = useState<string | null>(null);
+    // A ref: leaving a field saves it and the close that follows must already know.
+    const fresh = useRef<string | null>(null);
     const addScene = (cell: BoardCell) => {
         const result = addBoardScene(story as SceneEditableStory, mode, cell);
         if (!result.changed) return;
         const key = `${result.at.seqIdx}-${result.at.sceneIdx}`;
         setStory((prev) => addBoardScene(prev, mode, cell).story);
-        setFresh(key);
+        fresh.current = key;
         setOpenKey(key);
     };
     const closeReader = () => {
-        if (open && fresh === open.key) {
+        if (open && fresh.current === open.key) {
             setStory((prev) => removeSceneAt(prev, open.seqIdx, open.sceneIdx));
         }
-        setFresh(null);
+        fresh.current = null;
         setOpenKey(null);
     };
 
@@ -367,23 +370,24 @@ export function StoryBoardView({
                 <SceneReader
                     scene={openScene}
                     number={open.number}
+                    people={castNames(story)}
                     onClose={closeReader}
+                    isNew={fresh.current === open.key}
                     onStep={(delta) => {
-                        setFresh(null);
+                        fresh.current = null;
                         setOpenKey(board.cards[openAt + delta]?.key ?? open.key);
                     }}
                     hasPrevious={openAt > 0}
                     hasNext={openAt < board.cards.length - 1}
                     allNarrativeModes={allNarrativeModes}
                     enableNarrativeLenses={enableNarrativeLenses}
-                    onPatch={(patch, toast) => {
-                        setFresh(null);
+                    onPatch={(patch) => {
+                        fresh.current = null;
                         updateSceneBlueprint(open.seqIdx, open.sceneIdx, patch);
-                        showToast(toast);
                     }}
                     openEditModal={openEditModal}
                     onWrite={() => {
-                        setFresh(null);
+                        fresh.current = null;
                         setSelectedSequence(open.seqIdx);
                         setSelectedScene(open.sceneIdx);
                         setView('writer');

@@ -144,28 +144,31 @@ describe('directive plan edits (pure)', () => {
                 { number: 1, parent_act: 1 },
                 { number: 2, parent_act: 2 }
             ],
-            scenes: { '0': [{ title: 's' }] },
+            scenes: {},
             cast: [{ name: 'Ashe' }]
         };
         expect(buildManualDirectiveAction(outlined)).toMatchObject({
             action_type: 'PERSIST_FUTURE_MANDATE',
-            target_act_idx: 1,
-            target_seq_idx: 1,
-            target_sequence_idx: 1,
-            description: 'Guide future scenes in Sequence 2',
-            details: { target_scope: 'sequence', mandate_label: 'Direction', mandate_text: '' }
+            target_act_idx: 0,
+            target_seq_idx: 0,
+            target_sequence_idx: 0,
+            description: '',
+            details: { target_scope: 'sequence', mandate_text: '' }
         });
 
-        const developed: AnyStory = { ...outlined, scenes: { '0': [{ title: 's' }], '1': [{ title: 't' }] } };
+        const developed: AnyStory = { ...outlined, scenes: { '1': [{ title: 't' }] } };
         expect(buildManualDirectiveAction(developed)).toMatchObject({
-            action_type: 'ADD_SCENE',
-            details: { scene_type: 'PROACTIVE', pov_character: 'Ashe' }
+            action_type: 'MODIFY_SCENE',
+            target_act_idx: 1,
+            target_sequence_idx: 1,
+            target_scene_idx: 0,
+            details: {}
         });
     });
 
     it('appends to a plan, or starts a manual one', () => {
         const started = appendDirectiveAction(null, { action_type: 'ADD_SCENE' });
-        expect(started).toMatchObject({ evaluation: 'Custom manual directive plan.', scope_kind: 'local' });
+        expect(started).toMatchObject({ evaluation: '', scope_kind: 'local' });
         expect(started.actions).toHaveLength(1);
         const base = plan([action()]);
         expect(appendDirectiveAction(base, { action_type: 'X' }).actions).toHaveLength(2);

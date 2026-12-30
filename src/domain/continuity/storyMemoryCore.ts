@@ -8,9 +8,6 @@ import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import { actForSequence, parseActNumber } from '@/domain/story';
 import type { StoryForm, StoryMemory, StoryMemoryActEntry, StoryMemorySceneEntry, StoryMemorySequenceEntry } from '@/types';
 
-/** Word-count threshold above which an unstructured `story_so_far` is flagged as needing compression. */
-export const STORY_SO_FAR_BLOATED_WORD_THRESHOLD = 1200;
-
 /** Creates a blank hierarchical `StoryMemory` container. */
 export function createEmptyStoryMemory(): StoryMemory {
     return {

@@ -12,7 +12,7 @@ export async function extractTextFromDocx(
     fileOrBuffer: ArrayBuffer | ExtractableFileInput,
     onProgress?: ExtractionProgressCallback
 ): Promise<string> {
-    onProgress?.({ stage: 'loading', message: 'Loading Word document parser...' });
+    onProgress?.({ stage: 'loading', message: 'Opening the Word document' });
     const mammoth = await ensureMammoth();
 
     let arrayBuffer: ArrayBuffer;
@@ -28,7 +28,7 @@ export async function extractTextFromDocx(
         throw new Error('Word document (.docx) file is empty (0 bytes).');
     }
 
-    onProgress?.({ stage: 'parsing', message: 'Converting Word styles and headings...' });
+    onProgress?.({ stage: 'parsing', message: 'Reading the Word document' });
     await yieldToMain();
 
     try {
@@ -39,7 +39,7 @@ export async function extractTextFromDocx(
         const result = await mammoth.convertToHtml({ arrayBuffer }, options);
         const html = result.value || '';
 
-        onProgress?.({ stage: 'converting', message: 'Generating Markdown hierarchy...' });
+        onProgress?.({ stage: 'converting', message: 'Reading the Word document' });
         await yieldToMain();
 
         let md = convertHtmlToMarkdown(html);
@@ -69,7 +69,7 @@ export async function extractTextFromPdf(
     fileOrBuffer: ArrayBuffer | ExtractableFileInput,
     onProgress?: ExtractionProgressCallback
 ): Promise<string> {
-    onProgress?.({ stage: 'loading', message: 'Loading PDF engine...' });
+    onProgress?.({ stage: 'loading', message: 'Opening the PDF' });
     const pdfjsLib = await ensurePdfJs();
 
     let arrayBuffer: ArrayBuffer;
@@ -85,7 +85,7 @@ export async function extractTextFromPdf(
         throw new Error('PDF file is empty (0 bytes).');
     }
 
-    onProgress?.({ stage: 'opening', message: 'Opening PDF document...' });
+    onProgress?.({ stage: 'opening', message: 'Opening the PDF' });
     await yieldToMain();
 
     let pdfDoc;
@@ -97,7 +97,7 @@ export async function extractTextFromPdf(
         const msg = err instanceof Error ? err.message : String(err);
         if (name === 'PasswordException') {
             throw new Error(
-                'This PDF is password-protected. Please provide an unlocked document.',
+                'This PDF is locked with a password',
                 { cause: err }
             );
         }
@@ -120,7 +120,7 @@ export async function extractTextFromPdf(
             stage: 'reading',
             page: pageNum,
             total: totalPages,
-            message: `Extracting text from page ${pageNum} of ${totalPages}...`
+            message: `Reading page ${pageNum} of ${totalPages}`
         });
 
         await yieldToMain();
@@ -179,7 +179,7 @@ export async function extractTextFromPdf(
     const combinedText = pageTexts.join('\n\n---\n\n').trim();
     if (!combinedText) {
         throw new Error(
-            'This PDF contains no selectable text (it may be a scanned image or photo). Please run an OCR tool on it before uploading.'
+            'This PDF holds pictures of its pages and no text'
         );
     }
 
@@ -191,7 +191,7 @@ export async function extractTextFromEpub(
     fileOrBuffer: ArrayBuffer | ExtractableFileInput,
     onProgress?: ExtractionProgressCallback
 ): Promise<string> {
-    onProgress?.({ stage: 'loading', message: 'Loading EPUB parser...' });
+    onProgress?.({ stage: 'loading', message: 'Opening the book' });
     const JSZip = await ensureJSZip();
 
     let zipData: ArrayBuffer;
@@ -203,7 +203,7 @@ export async function extractTextFromEpub(
         throw new Error('Invalid input: expected File, Blob, or ArrayBuffer for .epub parsing.');
     }
 
-    onProgress?.({ stage: 'unpacking', message: 'Reading EPUB container...' });
+    onProgress?.({ stage: 'unpacking', message: 'Opening the book' });
     await yieldToMain();
 
     let zip;
@@ -242,7 +242,7 @@ export async function extractTextFromEpub(
     const opfFile = zip.file(opfPath);
     if (!opfFile) throw new Error(`Could not find OPF file at path '${opfPath}'.`);
 
-    onProgress?.({ stage: 'manifest', message: 'Reading table of contents and reading spine...' });
+    onProgress?.({ stage: 'manifest', message: 'Reading the contents' });
     await yieldToMain();
 
     const opfXml = await opfFile.async('text');
@@ -287,7 +287,7 @@ export async function extractTextFromEpub(
             stage: 'extracting',
             current: i + 1,
             total: totalChapters,
-            message: `Reading chapter ${i + 1} of ${totalChapters}...`
+            message: `Reading chapter ${i + 1} of ${totalChapters}`
         });
         await yieldToMain();
 

@@ -4,13 +4,8 @@
  * Tier 0.2 Staggered Character Interviews, and Tier 1.1 Story Arc seeding.
  */
 
-import { isModelStop } from '@/services/llm';
 import { buildUploadLoreChunks } from '@/domain/lore';
-import {
-    isSeriesStory,
-    mergeCarriedCharacterStates,
-    mergeCarriedRelationships
-} from '@/domain/series';
+import { mergeCarriedCharacterStates, mergeCarriedRelationships } from '@/domain/series';
 import {
     computePacingRanges,
     LENGTH_CONTROL,
@@ -20,21 +15,19 @@ import {
     readRememberedNarration
 } from '@/domain/story';
 import { stripXmlTags } from '@/utils';
+import { asArray, asRecord, asString, type PipelineRuntimeContext, type PipelineStory } from './context';
+import { completeCreation, readFirstFacts, whileCreating } from './completeCreation';
 import {
-    asArray,
-    asRecord,
-    asString,
-    extractErrorMessage,
-    type PipelineRuntimeContext,
-    type PipelineStory
-} from './context';
-import { auditTier01Entities, parseConceptRelationships } from './initStoryConceptAudit';
+    auditTier01Entities,
+    parseConceptRelationships,
+    sanitizeDuplicateNeighborAddress
+} from './initStoryConceptAudit';
 import { parseConceptFoundation } from './initStoryConceptCastParser';
-import { recoverTier01CharacterBriefs, runTier01ConceptCall } from './initStoryConceptPrompt';
-import { runTier02Interviews } from './initStoryInterviews';
-import { finalizeInitStoryWorld, runInitStoryArc } from './initStoryWorldAndMemory';
-import { chooseStoryForm } from './storyFormChoice';
-import { runSeriesArchitect } from './seriesPipeline';
+import {
+    recoverTier01CharacterBriefs,
+    recoverTier01StatusQuo,
+    runTier01ConceptCall
+} from './initStoryConceptPrompt';
 import {
     activateCreatedStory,
     createStoryEntityFromSetup,
@@ -80,36 +73,27 @@ export async function initStory(
     console.log(
         `[initStory] Starting story bible initialization... Title: "${titleToUse}" | ID: ${newStoryId} | Autopilot: ${isAutopilot}`
     );
-    ctx.setLoading(true);
-    const initStoryRef = ctx.getInitializingStoryIdRef?.();
-    if (initStoryRef) initStoryRef.current = newStoryId;
-    ctx.setInitializingStoryId?.(newStoryId);
-
     const hasInitialLore = Boolean(loreTextToUse && loreTextToUse.trim().length > 0);
-    ctx.setActivePipelineWork?.(
-        hasInitialLore
-            ? {
-                  mode: 'novel',
-                  phase: 1,
-                  elementType: 'lore',
-                  title: 'World Lore Primer',
-                  subStep: 'Synthesizing World Lore',
-                  startedAt: Date.now()
-              }
-            : {
-                  mode: 'novel',
-                  phase: 1,
-                  elementType: 'story',
-                  title: titleToUse,
-                  subStep: 'Conceptual Development (Tier 0.1)',
-                  startedAt: Date.now()
-              }
-    );
-    ctx.setLoadingStep(
-        hasInitialLore ? 'Synthesizing World Lore...' : 'Conceptual Development (Tier 0.1)...'
-    );
+    return whileCreating(ctx, newStoryId, isAutopilot, async () => {
+        ctx.setActivePipelineWork?.(
+            hasInitialLore
+                ? {
+                      mode: 'novel',
+                      phase: 1,
+                      elementType: 'lore',
+                      title: 'World Lore Primer',
+                      startedAt: Date.now()
+                  }
+                : {
+                      mode: 'novel',
+                      phase: 1,
+                      elementType: 'story',
+                      title: titleToUse,
+                      startedAt: Date.now()
+                  }
+        );
+        ctx.setLoadingStep(hasInitialLore ? 'Reading the world notes' : 'Creating the cast and world');
 
-    try {
         const { conceptOutput, primer, indexedUploadedChunks, seriesReturningCast } =
             await runTier01ConceptCall({
                 ctx,
@@ -132,7 +116,7 @@ export async function initStory(
             genre,
             styleDesc,
             toneAtmosphere,
-            statusQuo,
+            premisePillars,
             heartOfTheDilemma,
             authorialPersona,
             genreRules,
@@ -140,17 +124,20 @@ export async function initStory(
             narratorCadence
         } = parsedFoundation;
 
+        let statusQuo = parsedFoundation.statusQuo;
         let startingCast = parsedFoundation.startingCast;
         let relationshipSourceOutput = conceptOutput;
 
         if (parsedFoundation.parsedCastCount < 2 && seriesReturningCast.length < 2) {
-            ctx.showToast('Tier 0.1 omitted character briefs — running focused cast recovery...', 'info');
+            ctx.setLoadingStep('Creating the cast');
             ctx.logPipelineValidation(
-                'Conceptual Development Cast Recovery (Tier 0.1)',
+                'Conceptual Development Cast',
                 false,
-                `Parsed ${parsedFoundation.parsedCastCount} character brief(s); requesting focused <character_briefs> recovery.`,
+                parsedFoundation.parsedCastCount === 1
+                    ? 'Only one character came back.'
+                    : 'No characters came back.',
                 null,
-                { tierName: 'Conceptual Development', type: 'structural_gate', actionTaken: 'Running cast recovery' }
+                { tierName: 'Conceptual Development', actionTaken: 'The cast was asked for again.' }
             );
             const recoveryOutput = await recoverTier01CharacterBriefs({
                 ctx,
@@ -178,14 +165,46 @@ export async function initStory(
         }
 
         if (startingCast.length === 0) {
-            ctx.showToast('Conceptual Development returned no character briefs. Please retry Story Setup.', 'error');
-            throw new Error(
-                'Conceptual Development returned no character briefs after recovery. Please retry Story Setup.'
+            throw new Error('The model sent no characters, not even when asked again. Start it once more.');
+        }
+
+        if (!statusQuo || statusQuo.trim().length < 10) {
+            ctx.setLoadingStep('Grounding the opening status quo');
+            ctx.logPipelineValidation(
+                'Conceptual Development Status Quo',
+                false,
+                'The opening status quo was missing or incomplete.',
+                null,
+                { tierName: 'Conceptual Development', actionTaken: 'Asked for the status quo again.' }
             );
+            const castSummary = startingCast
+                .map((c) => `- ${c.name} (${c.role || 'Character'}): ${c.summary || c.core_flaw || ''}`)
+                .join('\n');
+            const sqRecovery = await recoverTier01StatusQuo({
+                ctx,
+                conceptToUse,
+                authorNote: authorNoteToUse,
+                heartOfTheDilemma,
+                genre,
+                toneAtmosphere,
+                castSummary
+            });
+            const recoveredSq = parseConceptFoundation({
+                ctx,
+                conceptOutput: sqRecovery,
+                conceptToUse,
+                seriesReturningCast: [],
+                allowPlaceholderFallback: false
+            }).statusQuo;
+            if (recoveredSq && recoveredSq.trim().length >= 10) {
+                statusQuo = recoveredSq.trim();
+            } else if (sqRecovery && sqRecovery.trim().length >= 10) {
+                statusQuo = stripXmlTags(sqRecovery).trim();
+            }
         }
 
         const parsedRelationships = parseConceptRelationships(relationshipSourceOutput, startingCast);
-        startingCast = startingCast.map((c) => ({ ...c, is_initial_cast: true }));
+        startingCast = startingCast.map((c) => ({ ...c, is_initial_cast: true, tier01_cast: true }));
         const uploadedLoreChunks =
             loreTextToUse && loreTextToUse.trim().length > 0
                 ? indexedUploadedChunks.length > 0
@@ -201,14 +220,35 @@ export async function initStory(
             uploadedLoreChunks,
             statusQuo,
             startingCast,
-            relationships: parsedRelationships
+            relationships: parsedRelationships,
+            extraTexts: {
+                styleDesc,
+                toneAtmosphere,
+                heartOfTheDilemma,
+                premisePillars,
+                authorialPersona,
+                genreRules,
+                strictAntiPatterns
+            }
         });
         startingCast = auditRes.startingCast;
-        const { auditedStatusQuo, relationships, slopConfig } = auditRes;
+        const { auditedStatusQuo, relationships, auditedExtraTexts } = auditRes;
+        const auditedStyleDesc = auditedExtraTexts.styleDesc ?? styleDesc;
+        const auditedToneAtmosphere = auditedExtraTexts.toneAtmosphere ?? toneAtmosphere;
+        const auditedHeartOfTheDilemma = auditedExtraTexts.heartOfTheDilemma ?? heartOfTheDilemma;
+        const auditedPremisePillars = auditedExtraTexts.premisePillars ?? premisePillars;
+        const auditedAuthorialPersona = auditedExtraTexts.authorialPersona ?? authorialPersona;
+        const auditedGenreRules = auditedExtraTexts.genreRules ?? genreRules;
+        const auditedStrictAntiPatterns = auditedExtraTexts.strictAntiPatterns ?? strictAntiPatterns;
 
         const parsedGenreObj = parseStructuredGenre(genre);
-        const parsedToneObj = parseStructuredTone(toneAtmosphere);
-        const parsedStyleObj = parseStructuredStyle(styleDesc);
+        const parsedToneObj = parseStructuredTone(auditedToneAtmosphere);
+        const parsedStyleObj = parseStructuredStyle(auditedStyleDesc);
+        const cleanedStrictAntiPatterns = sanitizeDuplicateNeighborAddress(
+            auditedStrictAntiPatterns,
+            auditedStatusQuo,
+            parsedGenreObj.boundaries
+        );
 
         const initialCharacterStates: Record<string, Record<string, unknown>> = {};
         startingCast.forEach((c) => {
@@ -222,10 +262,7 @@ export async function initStory(
             };
         });
 
-        const bookTypesMap = LENGTH_CONTROL.BOOK_TYPES as Record<
-            string,
-            { words?: number } | undefined
-        >;
+        const bookTypesMap = LENGTH_CONTROL.BOOK_TYPES as Record<string, { words?: number } | undefined>;
         const resolvedTargetWords =
             bookTypeToUse === 'custom'
                 ? parseInt(String(customWordsToUse || ''), 10) || 80000
@@ -235,9 +272,29 @@ export async function initStory(
         const baselineSeqRanges = asRecord(baselineRanges.scenes_per_sequence);
         const parsedStyleRec = asRecord(parsedStyleObj);
 
+        const baseStyle = asRecord(baselineStory.style);
+        const explicitPov = asString(baseStyle.pov).trim();
+        const explicitTense = asString(baseStyle.tense).trim();
+        const explicitPovNote = asString(baseStyle.pov_note).trim();
+        const explicitAuthors = asString(baseStyle.authorial_triangulation).trim();
+        const resolvedAuthors = explicitAuthors || parsedToneObj.authorialTriangulation;
+        const resolvedToneRaw = explicitAuthors
+            ? auditedToneAtmosphere
+                ? /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i.test(auditedToneAtmosphere)
+                    ? auditedToneAtmosphere.replace(
+                          /<authorial_triangulation>[\s\S]*?<\/authorial_triangulation>/i,
+                          `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>`
+                      )
+                    : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>\n${auditedToneAtmosphere}`
+                : `<authorial_triangulation>${explicitAuthors}</authorial_triangulation>`
+            : auditedToneAtmosphere;
+
         const tier01Style = {
-            // The point of view and tense last picked on any story; nothing stored means the fallback.
+            // The point of view and tense last picked on any story; an explicit seed on this story wins.
             ...readRememberedNarration(),
+            ...(explicitPov ? { pov: explicitPov } : {}),
+            ...(explicitTense ? { tense: explicitTense } : {}),
+            ...(explicitPovNote ? { pov_note: explicitPovNote } : {}),
             genre: parsedGenreObj.primaryEngine || (genre ? stripXmlTags(genre) : 'Fiction'),
             genre_raw: genre,
             primary_engine: parsedGenreObj.primaryEngine,
@@ -245,15 +302,15 @@ export async function initStory(
             tropes_subverted: parsedGenreObj.ruthlesslySubverted,
             boundaries: parsedGenreObj.boundaries,
             mood:
-                parsedToneObj.authorialTriangulation ||
-                (toneAtmosphere ? stripXmlTags(toneAtmosphere) : 'Dramatic'),
-            tone_raw: toneAtmosphere,
-            authorial_triangulation: parsedToneObj.authorialTriangulation,
+                resolvedAuthors ||
+                (auditedToneAtmosphere ? stripXmlTags(auditedToneAtmosphere) : 'Dramatic'),
+            tone_raw: resolvedToneRaw,
+            authorial_triangulation: resolvedAuthors,
             sensory_directive: parsedToneObj.sensoryDirective,
             writing_guide:
                 asString(parsedStyleRec.thematicLexicon) ||
-                (styleDesc ? stripXmlTags(styleDesc) : 'Standard'),
-            style_raw: styleDesc,
+                (auditedStyleDesc ? stripXmlTags(auditedStyleDesc) : 'Standard'),
+            style_raw: auditedStyleDesc,
             focalizer_bias: parsedStyleObj.focalizerBias,
             thematic_lexicon: parsedStyleObj.thematicLexicon || asString(parsedStyleRec.thematicLexicon),
             syntactic_rhythm: parsedStyleObj.syntacticRhythm,
@@ -290,7 +347,7 @@ export async function initStory(
         const carriedSeriesLore = seriesCarryover ? asArray<Record<string, unknown>>(baselineStory.lore) : [];
 
         const activeStoryId = newStoryId;
-        let initialStoryState =
+        const initialStoryState =
             (await ctx.updateStoryById(activeStoryId, (prev) => ({
                 ...prev,
                 id: activeStoryId,
@@ -298,7 +355,8 @@ export async function initStory(
                 world_primer: primer || prev.world_primer || null,
                 writing_mode: prev.writing_mode || writingModeToUse || 'novel',
                 concept: prev.concept || conceptToUse,
-                heart_of_the_dilemma: heartOfTheDilemma,
+                premise_pillars: auditedPremisePillars || prev.premise_pillars || '',
+                heart_of_the_dilemma: auditedHeartOfTheDilemma,
                 author_note: prev.author_note !== undefined ? prev.author_note : authorNoteToUse,
                 book_type: prev.book_type || resolvedBookType,
                 target_word_count: prev.target_word_count || resolvedTargetWords,
@@ -308,14 +366,15 @@ export async function initStory(
                         ? prev.narrator_vocal_cadence
                         : narratorCadence,
                 narrator_voice_seed: prev.narrator_voice_seed || 718281,
-                synthesized_authorial_persona: authorialPersona,
-                genre_pacing_and_dialogue_rules: genreRules,
-                strict_anti_patterns: strictAntiPatterns,
+                synthesized_authorial_persona: auditedAuthorialPersona,
+                genre_pacing_and_dialogue_rules: auditedGenreRules,
+                strict_anti_patterns: cleanedStrictAntiPatterns,
                 character_states: startingCharacterStates,
                 style: tier01Style,
                 cast: startingCast,
                 lore: seriesCarryover ? [...tier01Lore, ...carriedSeriesLore] : tier01Lore,
                 relationships: startingRelationships,
+                unfinished_creation: readFirstFacts(conceptOutput),
                 generation_ranges: prev.generation_ranges || {
                     scenes_per_sequence: {
                         min: baselineSeqRanges.min,
@@ -325,87 +384,13 @@ export async function initStory(
                 }
             }))) || baselineStory;
 
-        const chosenForm = await chooseStoryForm(ctx, {
-            storyId: activeStoryId,
-            story: initialStoryState
-        });
-        if (chosenForm) {
-            initialStoryState = { ...initialStoryState, form: chosenForm };
-        }
-
-        initialStoryState = await runTier02Interviews({
-            ctx,
-            activeStoryId,
-            initialStoryState,
+        return completeCreation(ctx, initialStoryState, isAutopilot, {
             baselineStory,
             startingCast,
             indexedUploadedChunks,
-            primer,
-            conceptToUse,
-            heartOfTheDilemma,
-            statusQuo: auditedStatusQuo,
-            genre,
-            toneAtmosphere,
-            slopConfig
-        });
-
-        // SERIES ARCHITECT (series only): plans this book's place in the series before the arc.
-        if (isSeriesStory(initialStoryState)) {
-            initialStoryState = await runSeriesArchitect(ctx, activeStoryId, initialStoryState);
-        }
-
-        const arcRes = await runInitStoryArc({
-            ctx,
-            activeStoryId,
-            initialStoryState,
-            isAutopilot,
-            conceptToUse,
-            heartOfTheDilemma,
-            statusQuo: auditedStatusQuo,
-            authorialPersona,
-            genreRules,
-            strictAntiPatterns,
-            primer,
-            indexedUploadedChunks,
-            startingCast
-        });
-        initialStoryState = arcRes.storyState;
-
-        return await finalizeInitStoryWorld({
-            ctx,
-            activeStoryId,
-            initialStoryState,
-            isAutopilot,
-            storyArcGenerated: arcRes.storyArcGenerated,
-            statusQuo: auditedStatusQuo,
-            primer,
             uploadedLoreChunks,
             carriedSeriesLore,
-            startingCast,
             relationships
         });
-    } catch (e) {
-        // A Stop press is not a failure: leave quietly.
-        if (isModelStop(e)) throw e;
-        const msg = extractErrorMessage(e);
-        console.error('[initStory] FAILURE: Initialization failed with error:', e);
-        if (!isAutopilot) {
-            if (ctx.notifyAlert) ctx.notifyAlert(`Initialization failed: ${msg}`);
-            else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-                window.alert(`Initialization failed: ${msg}`);
-            }
-        } else {
-            ctx.showToast(`Initialization failed: ${msg}`, 'error');
-        }
-        return undefined;
-    } finally {
-        if (initStoryRef && initStoryRef.current === newStoryId) {
-            initStoryRef.current = null;
-            ctx.setInitializingStoryId?.(null);
-        }
-        if (!isAutopilot) {
-            ctx.setLoading(false);
-            ctx.setLoadingStep('');
-        }
-    }
+    });
 }

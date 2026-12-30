@@ -7,7 +7,8 @@
  */
 
 import { handOff, setStoryFor, storyFor, storyRefFor } from '@/compat/shellBoundary';
-import { findCastIndexForChar } from '@/hooks';
+import { storyMemoryOf } from '@/domain/memory';
+import { useCanonEditors } from '@/hooks';
 import type { RefObject } from 'react';
 import type { UseAudioDomainResult, UseGenerationStatusResult, UseOrchestrationDomainResult, UsePipelineDomainResult, UseReaderDomainResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
 import { CastView } from '../cast/CastView';
@@ -35,52 +36,53 @@ export interface CatalogAreaViewProps {
 
 export function CatalogAreaView(props: CatalogAreaViewProps) {
     const {
-        lorePageSize: LORE_PAGE_SIZE, activeStoryId, filteredLore, generateCharacterPortrait,
+        activeStoryId, filteredLore, generateCharacterPortrait,
         handleAddNovelIgnoreRule, handleDeleteLibraryStory, handleDeleteLore, handleDuplicateStory,
-        handleLoreImport, handleLorebookImport, handlePostGenLoreImport, handleRemoveLoreFile,
+        handleLoreImport, handlePostGenLoreImport, handleRemoveLoreFile,
         handleRemoveNovelIgnoreRule, handleSelectLibraryStory, handleUpdateLoreFile,
         handleUpdateStoryCoverStyle, importedLoreFiles, importingLore, initializingStoryId, isDraggingLoreTab,
         isDraggingSetupLore, libraryAudioCounts, libraryCovers, librarySearchQuery, libraryStories,
-        loadedImages, lorePage, loreSearch, novelIgnoreDraftRule, paginatedLore, portraitLoading,
+        loadedImages, lorePage, loreSearch, paginatedLore, portraitLoading,
         removeCharacterPortrait, setIsDraggingLoreTab, setIsDraggingSetupLore, setLibrarySearchQuery,
-        setLorePage, setLoreSearch, setNovelIgnoreDraftRule, setStory, story, storyRef, totalLorePages,
+        setLorePage, setLoreSearch, setStory, story, storyRef, totalLorePages,
         uploadCharacterPortrait
     } = props.storyDomain;
     const {
-        editorialHarnessPhase, editorialHarnessProgress, editorialHarnessTab, editorialScopeSceneId,
+        editorialScopeSceneId,
         editorialToolArgs, editorialToolName, editorialToolOutput, editorialUseDeepLLM,
-        enableEditorialHarnessAutopilot, handleRagTest, isRebuildingRag, isRunningEditorialHarness,
+        handleRagTest, isRebuildingRag, isRunningEditorialHarness,
         matrixScroll, matrixScrollRef, matrixView, measureMatrixScroll, ragStatus, ragTestLoading, ragTestQuery,
-        ragTestResults, selectMatrixRelationship, selectedRel, setEditorialHarnessTab, setEditorialScopeSceneId,
-        setEditorialToolArgs, setEditorialToolName, setEditorialUseDeepLLM, setEnableEditorialHarnessAutopilot,
-        setMatrixView, setRagTestQuery, setSelectedRel
+        ragTestResults, selectedPair, setEditorialScopeSceneId,
+        setEditorialToolArgs, setEditorialToolName, setEditorialUseDeepLLM,
+        setMatrixView, setRagTestQuery, setSelectedPair
     } = props.pipelineDomain;
     const {
-        bannedPhrases, inputAuthorNote, inputBookType, inputConcept, inputContentPreset,
+        inputAuthorNote, inputBookType, inputConcept, inputContentPreset,
         inputCustomWords, inputSerial, inputSerialRotation, inputSeriesOpener, inputSeriesTitle, inputStoryForm,
-        inputTitle, inputWritingMode, isInspectorMode, logFilter, openEditModal, openFormModal,
+        inputStyleSeed, inputTitle, inputWritingMode, isInspectorMode, logFilter, openEditModal, openFormModal,
         openLogDetailModal, promptLog, requestConfirm, selectedScene, selectedSequence,
         setInputAuthorNote, setInputBookType, setInputConcept, setInputContentPreset, setInputCustomWords,
         setInputSerial, setInputSerialRotation, setInputSeriesOpener, setInputSeriesTitle, setInputStoryForm,
-        setInputTitle, setInputWritingMode, setLogFilter, setPromptLog, setView, showToast, slopConfig, theme,
+        setInputStyleSeed, setInputTitle, setInputWritingMode, setLogFilter, setPromptLog, setSelectedScene, setSelectedSequence, setView, showToast, theme,
         view
     } = props.shellDomain;
-    const { scenesByAct } = props.readerDomain;
     const {
-        commitVoiceEditUpdate, handleRerollCharacterSeed, handleResetCharacterReferenceText, isAnyAudioPlaying,
-        isAuditioningVoice, stopAllAudioPlayback, testAuditionCharacterVoice
-    } = props.audioDomain;
-    const {
-        executeSingleHarnessTransaction, handleAutopilot, handleBuildWorld, handleImport, ingestLore, initStory,
-        rebuildRagIndex, revertAllHarnessTransactions, revertHarnessTransaction, runAutonomousEditorialHarness
+        executeSingleHarnessTransaction, handleAutopilot, handleBuildWorld, handleImport, initStory,
+        rebuildRagIndex, revertAllHarnessTransactions, revertHarnessTransaction, runAutonomousEditorialHarness,
+        syncStoryCanon
     } = props.orchestrationDomain;
     const { continuousAutopilot, loading, worldPrimer } = props.generation;
     const { clearImportedLore, handleRunHarnessInspectorTool, loreInputRef } = props;
+    const canonEditors = useCanonEditors<typeof story>({
+        story, setStory: setStoryFor(setStory), openForm: handOff(openFormModal),
+        deleteEntry: handleDeleteLore, showToast, refile: handOff(syncStoryCanon)
+    });
 
     return (
         <>
             {view === 'setup' && (
                 <SetupView
+                    mainService={props.pipelineDomain}
                     inputTitle={inputTitle}
                     setInputTitle={setInputTitle}
                     inputConcept={inputConcept}
@@ -100,6 +102,7 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     inputSerialRotation={inputSerialRotation}
                     setInputSerialRotation={setInputSerialRotation}
                     inputContentPreset={inputContentPreset} setInputContentPreset={setInputContentPreset} inputStoryForm={inputStoryForm} setInputStoryForm={setInputStoryForm}
+                    inputStyleSeed={inputStyleSeed} setInputStyleSeed={setInputStyleSeed}
                     inputWritingMode={inputWritingMode}
                     setInputWritingMode={handOff(setInputWritingMode)}
                     importedLoreFiles={importedLoreFiles}
@@ -130,20 +133,13 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     selectedScene={selectedScene}
                     loadedImages={loadedImages}
                     portraitLoading={portraitLoading}
-                    isAnyAudioPlaying={isAnyAudioPlaying}
-                    isAuditioningVoice={isAuditioningVoice}
                     openEditModal={openEditModal}
                     openFormModal={handOff(openFormModal)}
                     showToast={showToast}
-                    findCastIndexForChar={findCastIndexForChar}
-                    commitVoiceEditUpdate={handOff(commitVoiceEditUpdate)}
                     generateCharacterPortrait={generateCharacterPortrait}
                     uploadCharacterPortrait={uploadCharacterPortrait}
                     removeCharacterPortrait={removeCharacterPortrait}
-                    handleRerollCharacterSeed={handleRerollCharacterSeed}
-                    handleResetCharacterReferenceText={handleResetCharacterReferenceText}
-                    testAuditionCharacterVoice={testAuditionCharacterVoice}
-                    stopAllAudioPlayback={stopAllAudioPlayback}
+                    audio={props.audioDomain}
                 />
             )}
 
@@ -160,23 +156,16 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     setLoreSearch={setLoreSearch}
                     lorePage={lorePage}
                     setLorePage={setLorePage}
-                    lorePageSize={LORE_PAGE_SIZE}
                     filteredLore={filteredLore}
                     paginatedLore={paginatedLore}
                     totalLorePages={totalLorePages}
-                    scenesByAct={handOff(scenesByAct)}
                     isDraggingLoreTab={isDraggingLoreTab}
                     setIsDraggingLoreTab={setIsDraggingLoreTab}
                     ragStatus={ragStatus}
-                    isRebuildingRag={isRebuildingRag}
-                    rebuildRagIndex={rebuildRagIndex}
                     handlePostGenLoreImport={handlePostGenLoreImport}
-                    handleLorebookImport={handleLorebookImport}
                     buildWorld={handleBuildWorld}
-                    ingestLore={ingestLore}
-                    handleDeleteLore={handleDeleteLore}
-                    openEditModal={openEditModal}
-                    openFormModal={handOff(openFormModal)}
+                    addFact={canonEditors.addEntry}
+                    editFact={canonEditors.editEntry}
                     showToast={showToast}
                 />
             )}
@@ -196,9 +185,8 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     matrixScroll={matrixScroll}
                     matrixScrollRef={matrixScrollRef}
                     measureMatrixScroll={measureMatrixScroll}
-                    selectedRel={selectedRel}
-                    setSelectedRel={setSelectedRel}
-                    selectMatrixRelationship={selectMatrixRelationship}
+                    selectedPair={selectedPair}
+                    setSelectedPair={setSelectedPair}
                     openFormModal={handOff(openFormModal)}
                     requestConfirm={requestConfirm}
                     showToast={showToast}
@@ -213,25 +201,21 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     isInspectorMode={isInspectorMode}
                     selectedSequence={selectedSequence}
                     selectedScene={selectedScene}
-                    bannedPhrases={bannedPhrases}
-                    slopConfig={slopConfig}
-                    editorialHarnessTab={editorialHarnessTab}
-                    setEditorialHarnessTab={setEditorialHarnessTab}
+                    openScene={(sequence, scene) => {
+                        setSelectedSequence(sequence);
+                        setSelectedScene(scene);
+                        setView('writer');
+                    }}
+                    isBusy={loading || continuousAutopilot || isRunningEditorialHarness}
+                    isRunningEditorialHarness={isRunningEditorialHarness}
                     editorialScopeSceneId={editorialScopeSceneId}
                     setEditorialScopeSceneId={setEditorialScopeSceneId}
                     editorialUseDeepLLM={editorialUseDeepLLM}
                     setEditorialUseDeepLLM={setEditorialUseDeepLLM}
-                    enableEditorialHarnessAutopilot={enableEditorialHarnessAutopilot}
-                    setEnableEditorialHarnessAutopilot={setEnableEditorialHarnessAutopilot}
-                    isRunningEditorialHarness={isRunningEditorialHarness}
-                    editorialHarnessPhase={editorialHarnessPhase}
-                    editorialHarnessProgress={editorialHarnessProgress}
                     runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
                     revertAllHarnessTransactions={revertAllHarnessTransactions}
                     executeSingleHarnessTransaction={executeSingleHarnessTransaction}
                     revertHarnessTransaction={revertHarnessTransaction}
-                    novelIgnoreDraftRule={novelIgnoreDraftRule}
-                    setNovelIgnoreDraftRule={handOff(setNovelIgnoreDraftRule)}
                     handleAddNovelIgnoreRule={handleAddNovelIgnoreRule}
                     handleRemoveNovelIgnoreRule={handleRemoveNovelIgnoreRule}
                     editorialToolName={editorialToolName}
@@ -269,6 +253,10 @@ export function CatalogAreaView(props: CatalogAreaViewProps) {
                     ragTestLoading={ragTestLoading}
                     ragTestResults={handOff(ragTestResults)}
                     handleRagTest={handleRagTest}
+                    facts={storyMemoryOf(story).canon_entries.filter((fact) => fact.status === 'active')}
+                    editFact={canonEditors.editEntry}
+                    isRebuilding={isRebuildingRag || ragStatus === 'indexing'}
+                    rebuildSearch={rebuildRagIndex}
                 />
             )}
 

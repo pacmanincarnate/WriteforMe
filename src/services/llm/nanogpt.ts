@@ -64,7 +64,8 @@ export async function callNanoGPT(
 
         const payload: Record<string, unknown> = {
             model: modelId,
-            messages
+            messages,
+            ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {})
         };
 
         if (isJson && (!opts.tools || opts.tools.length === 0)) {

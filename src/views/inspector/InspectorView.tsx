@@ -1,18 +1,27 @@
 /**
  * @module views/inspector/InspectorView
- * Memory Search (RAG Inspector) view displaying query testing, active World Primer, and match scores.
+ * The Memory page: asks the story's facts a question, the way the writer's own look-ups do, and
+ * shows the short account of the world that goes with every scene.
  */
 
-import { Book, EditorialSubNav, Loader2, Search, type EditorialSubNavProps } from '@/components';
+import {
+    EditorialSubNav,
+    FoldedSection,
+    Loader2,
+    LoreCard,
+    Search,
+    type EditorialSubNavProps,
+    type LoreEntryItem
+} from '@/components';
 import { VIEW_LABELS } from '@/config';
+import type { CanonEntry } from '@/types';
+import { parseMarkdown } from '@/utils';
 
-export interface RagTestResultItem {
+export interface MemorySearchResult {
     score: number;
-    text: string;
-    metadata: {
-        topic?: string;
-        [key: string]: unknown;
-    };
+    entry: LoreEntryItem;
+    /** How the search ranked it, for inspector mode. */
+    metadata: Record<string, unknown>;
 }
 
 export interface InspectorViewProps {
@@ -26,8 +35,14 @@ export interface InspectorViewProps {
     ragTestQuery: string;
     setRagTestQuery: (query: string) => void;
     ragTestLoading: boolean;
-    ragTestResults: RagTestResultItem[];
+    /** Null until something was asked and answered. */
+    ragTestResults: MemorySearchResult[] | null;
     handleRagTest: () => void | Promise<void>;
+    /** Every fact as it is now, so that a found one shows what was changed since the search. */
+    facts: readonly CanonEntry[];
+    editFact: (fact: Partial<CanonEntry>) => void;
+    isRebuilding: boolean;
+    rebuildSearch: () => void | Promise<void>;
 }
 
 export function InspectorView({
@@ -42,10 +57,25 @@ export function InspectorView({
     setRagTestQuery,
     ragTestLoading,
     ragTestResults,
-    handleRagTest
+    handleRagTest,
+    facts,
+    editFact,
+    isRebuilding,
+    rebuildSearch
 }: InspectorViewProps) {
+    const found = (ragTestResults || []).flatMap(({ entry, ...rest }) => {
+        const current = facts.find((fact) => fact.id === entry.id);
+        return current ? [{ ...rest, entry: current }] : [];
+    });
+    const answer =
+        found.length === 0
+            ? 'Nothing found'
+            : found.length === 1
+              ? '1 fact found'
+              : `${found.length} facts found`;
+
     return (
-        <div className="max-w-7xl mx-auto space-y-6 animate-fade-in">
+        <div className="max-w-7xl mx-auto space-y-6 animate-fade-in pb-24">
             <EditorialSubNav
                 activeView={view}
                 onSelectView={setView}
@@ -54,81 +84,78 @@ export function InspectorView({
                 selectedSequence={selectedSequence}
                 selectedScene={selectedScene}
             />
-            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-ink-900 mb-6 flex items-center gap-2.5">
-                <Search className="text-gold-ink" /> {VIEW_LABELS.inspector}{' '}
-                {isInspectorMode ? '(RAG Inspector)' : ''}
-            </h2>
-
-            {/* Test Input */}
             <div className="bg-surface p-6 sm:p-7 rounded-2xl border border-edge shadow-sm">
-                <label className="block text-xs font-bold uppercase tracking-wider text-ink-500 mb-2 font-mono">
-                    Test Query
-                </label>
-                <div className="flex gap-2">
-                    <input
-                        className="flex-1 min-w-0 bg-inset border border-edge-strong rounded-xl px-4 py-2 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors"
-                        placeholder="e.g., 'What acts of magic are illegal?'"
-                        value={ragTestQuery}
-                        onChange={(e) => setRagTestQuery(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleRagTest()}
-                    />
-                    <button
-                        onClick={handleRagTest}
-                        disabled={ragTestLoading}
-                        className="shrink-0 bg-btn hover:bg-btn-hover text-btn-ink px-6 py-2 rounded-xl font-bold text-xs shadow-sm transition-all disabled:opacity-50 flex items-center gap-2"
+                <h2 className="text-2xl font-bold font-serif text-ink-900 flex items-center gap-2.5 tracking-tight">
+                    <Search className="text-gold-ink" size={22} /> {VIEW_LABELS.inspector}
+                </h2>
+                {facts.length === 0 ? (
+                    <p className="text-sm text-ink-600 mt-3">No facts about the world yet</p>
+                ) : (
+                    <form
+                        className="flex gap-2 mt-5"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (ragTestQuery.trim() && !ragTestLoading) void handleRagTest();
+                        }}
                     >
-                        {ragTestLoading ? <Loader2 className="animate-spin" size={14} /> : 'Search'}
-                    </button>
-                </div>
+                        <input
+                            type="search"
+                            aria-label="Search what the story knows"
+                            placeholder="Who may use magic?"
+                            value={ragTestQuery}
+                            onChange={(event) => setRagTestQuery(event.target.value)}
+                            className="flex-1 min-w-0 bg-inset border border-edge-strong rounded-xl px-4 py-2 min-h-11 md:min-h-0 text-sm text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none"
+                        />
+                        <button
+                            type="submit"
+                            disabled={ragTestLoading || !ragTestQuery.trim()}
+                            className="shrink-0 bg-btn hover:bg-btn-hover text-btn-ink px-6 py-2 min-h-11 md:min-h-0 rounded-xl font-bold text-xs shadow-sm transition-all disabled:opacity-50"
+                        >
+                            {ragTestLoading ? (
+                                <Loader2 className="animate-spin" size={14} aria-label="Searching" />
+                            ) : (
+                                'Search'
+                            )}
+                        </button>
+                    </form>
+                )}
+                <p role="status" className="text-xs text-ink-500 tabular-nums mt-3 empty:mt-0">
+                    {ragTestResults && !ragTestLoading ? answer : ''}
+                </p>
             </div>
 
-            {/* World Primer Status */}
-            {worldPrimer && (
-                <div className="bg-inset border border-edge-strong p-5 rounded-2xl space-y-2">
-                    <h3 className="text-xs font-bold text-ink-800 uppercase mb-2 flex items-center gap-2 font-mono">
-                        <Book size={14} className="text-gold-ink" /> Active World Primer
-                    </h3>
-                    <div className="text-xs text-ink-700 max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed font-serif">
-                        {worldPrimer}
-                    </div>
+            {found.map(({ score, entry, metadata }) => (
+                <div key={entry.id} className="space-y-1">
+                    <LoreCard lore={entry} onEdit={() => editFact(entry)} />
+                    {isInspectorMode && (
+                        <pre className="text-xs text-ink-500 font-mono px-5 whitespace-pre-wrap break-words">
+                            {JSON.stringify({ score: Number(score.toFixed(3)), ...metadata })}
+                        </pre>
+                    )}
                 </div>
+            ))}
+
+            {worldPrimer && (
+                <FoldedSection title="The world in short" summary={worldPrimer}>
+                    <div
+                        className="prose max-w-none text-sm text-ink-700 font-serif [&_p]:!text-sm [&_p]:!leading-relaxed [&_p:last-child]:!mb-0"
+                        dangerouslySetInnerHTML={{ __html: parseMarkdown(worldPrimer) }}
+                    />
+                </FoldedSection>
             )}
 
-            {/* Results */}
-            <div className="space-y-4">
-                <h3 className="text-xs font-bold text-ink-400 uppercase tracking-wider font-mono">
-                    Retrieval Results
-                </h3>
-                {ragTestResults.length === 0 ? (
-                    <div className="text-center text-ink-400 italic py-12 bg-surface rounded-2xl border border-edge shadow-sm">
-                        Run a search to inspect vector matches.
-                    </div>
-                ) : (
-                    ragTestResults.map((res, i) => (
-                        <div
-                            key={i}
-                            className="bg-surface rounded-2xl border border-edge p-5 shadow-sm space-y-3"
-                        >
-                            <div className="flex justify-between items-start">
-                                <div className="text-xs font-bold text-sage-800 bg-sage-tint border border-sage-edge px-2.5 py-0.5 rounded-full font-mono">
-                                    Score: {(res.score * 100).toFixed(1)}%
-                                </div>
-                                <div className="text-xs text-ink-500 font-mono">
-                                    Topic: {res.metadata.topic}
-                                </div>
-                            </div>
-                            <p className="text-ink-800 text-xs leading-relaxed font-serif">
-                                {res.text}
-                            </p>
-
-                            {/* Metadata Debug */}
-                            <div className="text-xs text-ink-500 font-mono bg-inset p-2.5 rounded-xl border border-edge-strong">
-                                {JSON.stringify(res.metadata)}
-                            </div>
-                        </div>
-                    ))
-                )}
-            </div>
+            {facts.length > 0 && (
+                <div className="flex justify-end">
+                    <button
+                        type="button"
+                        onClick={() => void rebuildSearch()}
+                        disabled={isRebuilding}
+                        className="text-xs font-semibold text-ink-500 hover:text-ink-900 min-h-11 md:min-h-0 disabled:opacity-60"
+                    >
+                        {isRebuilding ? 'Rebuilding the search…' : 'Rebuild the search'}
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

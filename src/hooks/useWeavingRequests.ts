@@ -9,8 +9,10 @@
 
 import { storyFor } from '@/compat/shellBoundary';
 import { compileNarrativeStateGraph, createHarnessInspectionTools, runFullManuscriptNlpTelemetry } from '@/domain/editorial';
+import { rollbackStoryFromCoord } from '@/domain/lifecycle';
 import { formOf, normalizeSequences, storySequenceCount } from '@/domain/story';
-import { storyStore } from '@/services/storage';
+import { deleteSceneMemoryVectorsFromCoord } from '@/services/rag';
+import { restorePointStore, storyStore } from '@/services/storage';
 import type { UseOrchestrationDomainResult } from './useOrchestrationDomain';
 import type { UsePipelineDomainResult } from './usePipelineDomain';
 import type { UseShellDomainResult } from './useShellDomain';
@@ -62,14 +64,14 @@ export function useWeavingRequests(params: UseWeavingRequestsParams) {
             if (updated.id) {
                 storyStore.saveStory(updated.id, updated).catch(err => console.warn("Failed saving padded sequences:", err));
             }
-            showToast("Restored all sequences without overwriting existing scenes!", "success");
+            showToast("The missing sequences are back. No scene was changed.", "success");
             return;
         }
         if (story.sequences && story.sequences.length >= storySequenceCount(story)) {
             requestConfirm({
-                title: "Rerun Sequence Weaver?",
-                message: "Rerunning the Sequence Weaver will overwrite ALL sequences and subsequent scenes/beats. This cannot be undone.",
-                confirmLabel: "Rerun Weaver",
+                title: "Re-weave the sequences?",
+                message: "Every sequence is planned again, and all scenes and their text are deleted. History keeps the ones you have now.",
+                confirmLabel: "Re-weave sequences",
                 danger: true,
                 onConfirm: () => generateSequences()
             });
@@ -80,11 +82,63 @@ export function useWeavingRequests(params: UseWeavingRequestsParams) {
 
     const requestSceneWeaving = (seqIdx?: unknown) => {
         const sIdx = typeof seqIdx === 'number' ? seqIdx : (selectedSequence !== null ? selectedSequence : 0);
-        if ((story.scenes?.[`${sIdx}`]?.length ?? 0) > 0) {
+        const currentStory = storyRef.current || story;
+        const seqNum = Number(currentStory.sequences?.[sIdx]?.number || sIdx + 1) || sIdx + 1;
+        const hasLaterContent =
+            Object.entries(currentStory.scenes || {}).some(([k, list]) => {
+                const idx = parseInt(k, 10);
+                return Number.isFinite(idx) && idx > sIdx && Array.isArray(list) && list.length > 0;
+            }) ||
+            Object.keys(currentStory.prose || {}).some((k) => {
+                const m = /^(\d+)(?:-0)?-\d+$/.exec(k);
+                return Boolean(m && parseInt(m[1], 10) > sIdx);
+            });
+
+        if ((currentStory.scenes?.[`${sIdx}`]?.length ?? 0) > 0) {
+            if (hasLaterContent) {
+                requestConfirm({
+                    title: `Re-weave Sequence ${seqNum}?`,
+                    message: `Its scenes are planned again, and their text is deleted. The scenes of later sequences may no longer fit: “From here on” deletes those too. History keeps the ones you have now.`,
+                    confirmLabel: `Only this one`,
+                    secondaryLabel: `From here on`,
+                    isSecondaryDestructive: true,
+                    danger: true,
+                    onConfirm: () => generateScenes(sIdx),
+                    onSecondary: async () => {
+                        const live = storyRef.current || story;
+                        const cutoffCoord = `${seqNum}.1`;
+                        if (live.id) {
+                            await restorePointStore.add(
+                                live.id,
+                                live as Record<string, unknown>,
+                                'before',
+                                `Before deleting the scenes from Sequence ${seqNum} on`
+                            );
+                        }
+                        const rewound = rollbackStoryFromCoord(
+                            live as unknown as Record<string, unknown>,
+                            cutoffCoord,
+                            { includeScenesFromCoord: true }
+                        ) as typeof live;
+                        storyRef.current = rewound;
+                        setStory(rewound);
+                        if (rewound.id) {
+                            await deleteSceneMemoryVectorsFromCoord(rewound.id, cutoffCoord).catch(() => {});
+                            await storyStore
+                                .saveStory(rewound.id, rewound as Record<string, unknown>, {
+                                    allowRegression: true
+                                })
+                                .catch((err) => console.warn('Failed saving rewound story:', err));
+                        }
+                        generateScenes(sIdx, rewound);
+                    }
+                });
+                return;
+            }
             requestConfirm({
-                title: `Rerun Scene Weaver for Sequence ${sIdx + 1}?`,
-                message: `Rerunning the Scene Weaver will overwrite ALL existing scenes, beats, and drafted prose for Sequence ${sIdx + 1}. This cannot be undone.`,
-                confirmLabel: "Rerun Weaver",
+                title: `Re-weave the scenes of Sequence ${seqNum}?`,
+                message: `They are planned again, and their text is deleted. History keeps the ones you have now.`,
+                confirmLabel: "Re-weave scenes",
                 danger: true,
                 onConfirm: () => generateScenes(sIdx)
             });

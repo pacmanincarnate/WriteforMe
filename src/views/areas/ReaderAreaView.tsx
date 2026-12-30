@@ -7,7 +7,8 @@
  */
 
 import { handOff } from '@/compat/shellBoundary';
-import type { UseAudioDomainResult, UseReaderDomainResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
+import { describeRunningWork } from '@/domain/story';
+import type { UseAudioDomainResult, UseGenerationStatusResult, UseReaderDomainResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
 import { ReaderView } from '../reader/ReaderView';
 
 export interface ReaderAreaViewProps {
@@ -15,6 +16,7 @@ export interface ReaderAreaViewProps {
     shellDomain: UseShellDomainResult;
     readerDomain: UseReaderDomainResult;
     audioDomain: UseAudioDomainResult;
+    generation: UseGenerationStatusResult;
 }
 
 export function ReaderAreaView(props: ReaderAreaViewProps) {
@@ -22,12 +24,12 @@ export function ReaderAreaView(props: ReaderAreaViewProps) {
     const { isFollowingAudio, returnToAudioNonce, selectedScene, selectedSequence, setIsFollowingAudio, setSettingsTab, setView, showToast } = props.shellDomain;
     const {
         currentChapter, currentChapterIndex, currentFlatSceneIndex, currentReaderSceneItem, flatStoryScenes,
-        goToNextReaderChapter, goToNextReaderScene, goToPrevReaderChapter, handleReaderTouchEnd,
+        goToNextReaderScene, goToPrevReaderChapter, handleReaderTouchEnd,
         handleReaderTouchMove, handleReaderTouchStart, isAppearanceOpen, isFullscreen, isProgrammaticScrollRef,
         isReaderHudVisible, isSceneTransitioning, isTocOpen, isTouchDragging, jumpToReaderChapter,
         jumpToReaderScene, justTappedRef, pageSlideDirection, readerColumnsContainerRef, readerContainerWidth,
         readerPageIndex, readerPageIndexRef, readerScrollContainerRef, readerSettings, readerTotalPages,
-        readingProgress, resetReaderHudTimer, returnToActiveAudio, saveReadingProgress, scrollReaderToElement,
+        readingProgress, resetReaderHudTimer, returnToActiveAudio, saveReadingProgress,
         setIsAppearanceOpen, setIsTocOpen, setTocSearchQuery, setVisibleScrollChapter, storyChapters,
         tocSearchQuery, toggleFullscreen, toggleReaderHud, touchDragOffset, touchHasDraggedRef, turnReaderPage,
         updateReaderSetting, visibleScrollChapter, visibleScrollSceneRef
@@ -42,8 +44,10 @@ export function ReaderAreaView(props: ReaderAreaViewProps) {
         skipTtsChunk, startTtsFromProse, stopAllAudioPlayback, stopTtsPlayback, storyAudioSummary,
         toggleTtsPlayPause, ttsActiveDevice, ttsAudioRef, ttsCurrentChunkIndex, ttsCurrentTime, ttsDuration,
         ttsError, ttsGeneratingElapsedSec, ttsIsMiniPlayerVisible, ttsPlayingScene, ttsProgress, ttsQueue,
-        ttsResolvedSource, ttsStatus, ttsStatusMessage, updateAudioDramaSetting
+        ttsResolvedSource, ttsStatus, updateAudioDramaSetting
     } = props.audioDomain;
+
+    const { continuousAutopilot, loading, loadingStep } = props.generation;
 
     return (
         <ReaderView
@@ -59,7 +63,6 @@ export function ReaderAreaView(props: ReaderAreaViewProps) {
             visibleScrollChapter={visibleScrollChapter}
             setVisibleScrollChapter={setVisibleScrollChapter}
             jumpToReaderChapter={handOff(jumpToReaderChapter)}
-            goToNextReaderChapter={goToNextReaderChapter}
             goToPrevReaderChapter={goToPrevReaderChapter}
             readerSettings={handOff(readerSettings)}
             updateReaderSetting={handOff(updateReaderSetting)}
@@ -67,6 +70,11 @@ export function ReaderAreaView(props: ReaderAreaViewProps) {
             readerPageIndexRef={readerPageIndexRef}
             readerTotalPages={readerTotalPages}
             readerContainerWidth={readerContainerWidth}
+            runningStep={
+                loading || continuousAutopilot
+                    ? describeRunningWork(loadingStep, props.shellDomain.activePipelineWork).title
+                    : ''
+            }
             readingProgress={handOff(readingProgress)}
             saveReadingProgress={saveReadingProgress}
             isReaderHudVisible={isReaderHudVisible}
@@ -97,7 +105,6 @@ export function ReaderAreaView(props: ReaderAreaViewProps) {
             setView={setView}
             ttsStatus={ttsStatus}
             ttsProgress={ttsProgress}
-            ttsStatusMessage={ttsStatusMessage}
             ttsActiveDevice={handOff(ttsActiveDevice)}
             ttsError={ttsError}
             setTtsError={handOff(setTtsError)}
@@ -117,7 +124,6 @@ export function ReaderAreaView(props: ReaderAreaViewProps) {
             initTtsEngine={initTtsEngine}
             showToast={showToast}
             changeTtsVoice={changeTtsVoice}
-            scrollReaderToElement={scrollReaderToElement}
             visibleScrollSceneRef={visibleScrollSceneRef}
             isProgrammaticScrollRef={isProgrammaticScrollRef}
             audioDramaSettings={audioDramaSettings}

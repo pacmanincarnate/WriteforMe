@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryBoardView } from '@/views/board';
@@ -22,6 +22,9 @@ const story = {
     },
     prose: {}
 };
+
+type BoardStory = Record<string, unknown> & { scenes: object };
+type SceneLists = Record<string, Array<Record<string, unknown>>>;
 
 const spies = {
     setView: vi.fn(),
@@ -52,6 +55,41 @@ function mount(shown: object = story) {
     );
 }
 
+/** The board with a story that really changes. */
+function LiveBoard({ onStory }: { onStory: (story: BoardStory) => void }) {
+    const [shown, setShown] = useState<BoardStory>(story);
+    onStory(shown);
+    return (
+        <StoryBoardView
+            view="board"
+            story={shown as never}
+            selectedSequence={null}
+            selectedScene={null}
+            {...spies}
+            setStory={(updater) => setShown((prev) => updater(prev as never) as never)}
+            updateSceneBlueprint={(seqIdx, sceneIdx, patch) =>
+                setShown((prev) => {
+                    const list = [...(prev.scenes as SceneLists)[String(seqIdx)]];
+                    list[sceneIdx] = { ...list[sceneIdx], ...patch };
+                    return { ...prev, scenes: { ...prev.scenes, [String(seqIdx)]: list } };
+                })
+            }
+        />
+    );
+}
+
+function type(el: HTMLTextAreaElement, value: string) {
+    act(() => {
+        el.focus();
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+        set.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+}
+const press = (el: Element, key: string) =>
+    act(() => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
 const click = (el: Element | null | undefined) =>
     act(() => {
         el!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -92,7 +130,7 @@ describe('StoryBoardView', () => {
         const dialog = document.querySelector('[role="dialog"]');
         expect(dialog?.textContent).toContain('Tide');
         const write = [...dialog!.querySelectorAll('button')].find((b) =>
-            /write/i.test(b.textContent || b.getAttribute('aria-label') || '')
+            b.textContent === 'Open scene'
         );
         click(write);
         expect(spies.setSelectedSequence).toHaveBeenCalledWith(0);
@@ -126,6 +164,30 @@ describe('StoryBoardView', () => {
         expect(added.scenes['1'][0]).toMatchObject({ number: '2.1', active_thread_ids: ['T1'] });
     });
 
+    it('opens a scene just added with its title selected, and keeps it once it is named', () => {
+        let now = story as unknown as { scenes: SceneLists };
+        host = document.createElement('div');
+        document.body.appendChild(host);
+        root = createRoot(host);
+        act(() => root!.render(<LiveBoard onStory={(s) => (now = s as never)} />));
+        const add = () => click(document.querySelectorAll('[data-testid="board-add"]')[1]);
+        const title = () => document.querySelector<HTMLTextAreaElement>('[aria-label="Scene title"]')!;
+
+        add();
+        expect(document.activeElement).toBe(title());
+        expect([title().selectionStart, title().selectionEnd]).toEqual([0, 'Scene 2.1'.length]);
+        // Closed untouched, it was a stray press.
+        press(title(), 'Escape');
+        expect(document.querySelector('.scene-reader')).toBeNull();
+        expect(now.scenes['1']).toEqual([]);
+
+        add();
+        type(title(), 'The Reef');
+        press(title(), 'Escape');
+        expect(document.querySelector('.scene-reader')).toBeNull();
+        expect(now.scenes['1'].map((scene) => scene.title)).toEqual(['The Reef']);
+    });
+
     it('offers to fill the scenes that have only a title', () => {
         mount();
         const fill = document.querySelector('[data-testid="board-fill"]');
@@ -138,13 +200,11 @@ describe('StoryBoardView', () => {
         mount();
         click(document.querySelector('[data-testid="board-seq"]'));
         const box = document.querySelector<HTMLTextAreaElement>('[data-testid="beat-pinned"]')!;
-        act(() => {
-            const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-            set.call(box, 'Imre sinks the seal.');
-            box.dispatchEvent(new Event('input', { bubbles: true }));
-        });
+        type(box, 'Imre sinks the seal.');
         expect(spies.setStory).not.toHaveBeenCalled();
-        click(document.querySelector('.beat-dialog [aria-label="Close"]'));
+        // Escape leaves from inside the field, with what was typed.
+        press(box, 'Escape');
+        expect(spies.setStory).toHaveBeenCalledTimes(1);
         const saved = spies.setStory.mock.calls[0][0](story);
         expect(saved.form.acts[0].sequences[0].pinned).toBe('Imre sinks the seal.');
         expect(document.querySelector('.beat-dialog')).toBeNull();
@@ -159,7 +219,7 @@ describe('StoryBoardView', () => {
             'New Sequence'
         );
         expect(spies.showToast).toHaveBeenCalledWith(
-            'Added Seq 2',
+            'Sequence 2 added',
             'info',
             expect.objectContaining({ actionLabel: 'Undo' })
         );
@@ -167,11 +227,7 @@ describe('StoryBoardView', () => {
         expect(spies.setStory.mock.calls[1][0](grown).form).toBeUndefined();
 
         const name = document.querySelector<HTMLTextAreaElement>('[data-testid="beat-name"]')!;
-        act(() => {
-            const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-            set.call(name, 'The Flood');
-            name.dispatchEvent(new Event('input', { bubbles: true }));
-        });
+        type(name, 'The Flood');
         click(document.querySelector('.beat-dialog [aria-label="Close"]'));
         const named = spies.setStory.mock.calls[2][0](story);
         expect(named.form.id).toBe('custom');
@@ -181,7 +237,7 @@ describe('StoryBoardView', () => {
         click(document.querySelector('[data-testid="board-seq"]'));
         click(document.querySelector('[data-testid="beat-remove"]'));
         expect(spies.requestConfirm).toHaveBeenCalledWith(
-            expect.objectContaining({ title: 'Remove Seq 1 and its 2 scenes?' })
+            expect.objectContaining({ title: 'Remove Sequence 1?' })
         );
         act(() => spies.requestConfirm.mock.calls[0][0].onConfirm());
         const shrunk = spies.setStory.mock.calls[3][0](story);

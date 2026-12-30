@@ -5,7 +5,7 @@
 
 import type { ProseEntry, SceneBlueprint, Story, StoryForm } from '@/types';
 import { DEFAULT_STORY_FORM } from '@/config/storyForms';
-import { formOf, formSequenceCount } from './form';
+import { formOf, formSequenceCount, formSequenceWithRole } from './form';
 
 export interface BookTypeSpec {
     label: string;
@@ -15,6 +15,8 @@ export interface BookTypeSpec {
 
 export const LENGTH_CONTROL = {
     DEFAULT_TARGET_WORDS: 80000,
+    /** The shortest book a target can ask for. */
+    MIN_TARGET_WORDS: 1000,
     NOMINAL_SCENE_WORDS: 1500,
     BOOK_TYPES: {
         short_story: { label: 'Short Story', words: 20000, sceneFloor: 2 },
@@ -33,6 +35,8 @@ export const LENGTH_CONTROL = {
     LENGTH_SHARE: 0.4,
     WORDS_ABS_MIN: 1100,
     WORDS_ABS_MAX: 2600,
+    /** How short a scene gets when the whole book is short; see `docs/STORY_LENGTH.md`. */
+    SHORT_BOOK_WORDS_MIN: 200,
     INNER_MIN: 0.85,
     INNER_MAX: 1.15,
     INNER_SLEW: 0.1,
@@ -110,6 +114,38 @@ export interface StoryProgressMetrics {
 export function scaledSceneFloor(sceneFloor: number, form: StoryForm): number {
     const scale = formSequenceCount(DEFAULT_STORY_FORM) / formSequenceCount(form);
     return Math.max(1, Math.round(sceneFloor * scale));
+}
+
+/** The book's length in words, as the author set it. */
+export function storyTargetWords(story: object | null | undefined): number {
+    const { target_word_count: asked } = (story ?? {}) as { target_word_count?: unknown };
+    const words = parseInt(String(asked ?? ''), 10) || LENGTH_CONTROL.DEFAULT_TARGET_WORDS;
+    return Math.max(LENGTH_CONTROL.MIN_TARGET_WORDS, words);
+}
+
+/**
+ * The fewest scenes a sequence is planned with. The book type and the climax ask for a number, but
+ * never for more scenes than the sequence's share of the words can hold: a short story gets one
+ * scene for a sequence instead of several times the length that was asked for.
+ */
+export function sequenceSceneFloor(params: {
+    form: StoryForm;
+    /** Counted from 1. */
+    sequenceNumber: number;
+    bookType: string;
+    /** The sequence's share of the book, in words. */
+    budgetWords: number;
+}): number {
+    const { form, sequenceNumber, bookType, budgetWords } = params;
+    const spec = LENGTH_CONTROL.BOOK_TYPES[bookType] || LENGTH_CONTROL.BOOK_TYPES.popular;
+    let wanted = scaledSceneFloor(spec.sceneFloor || 3, form);
+    if (sequenceNumber === formSequenceWithRole(form, 'climax')) {
+        wanted = Math.max(wanted, LENGTH_CONTROL.CLIMAX_MIN_SCENES);
+    } else if (sequenceNumber === formSequenceWithRole(form, 'resolution')) {
+        wanted = Math.max(wanted, LENGTH_CONTROL.RESOLUTION_MIN_SCENES);
+    }
+    const roomFor = Math.max(1, Math.floor(budgetWords / LENGTH_CONTROL.WORDS_ABS_MIN));
+    return Math.min(wanted, roomFor);
 }
 
 /**

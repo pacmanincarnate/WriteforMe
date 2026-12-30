@@ -8,7 +8,8 @@ import {
     initEpistemicGraph,
     type EpistemicGraph
 } from '@/domain/continuity';
-import type { StoryMemory } from '@/types';
+import { createEmptyUnifiedMemory } from '@/domain/memory';
+import type { StoryMemory, UnifiedStoryMemory } from '@/types';
 
 export interface DefaultStoryTemplate extends Record<string, unknown> {
     id: string;
@@ -21,6 +22,7 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     concept: string;
     story_so_far: string;
     story_memory: StoryMemory;
+    memory: UnifiedStoryMemory;
     status_quo: string;
     inciting_incident: string;
     themes: string;
@@ -33,7 +35,6 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     scenes: Record<string, unknown[]>;
     beats: Record<string, unknown[]>;
     prose: Record<string, unknown>;
-    continuity_ledger: unknown[];
     relationships: Record<string, unknown>;
     secret_vault: unknown[];
     epistemic_graph: EpistemicGraph;
@@ -48,11 +49,13 @@ export interface DefaultStoryTemplate extends Record<string, unknown> {
     };
 }
 
+export const BLANK_STORY_TITLE = 'Untitled Story';
+
 /** Creates a blank canonical story object initialized with an empty GESM graph. */
 export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTemplate {
     return {
         id: id || 'story_default',
-        title: 'Untitled Story',
+        title: BLANK_STORY_TITLE,
         world_primer: null,
         writing_mode: 'novel',
         book_type: 'popular',
@@ -61,6 +64,7 @@ export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTe
         concept: '',
         story_so_far: '',
         story_memory: createEmptyStoryMemory(),
+        memory: createEmptyUnifiedMemory(),
         status_quo: '',
         inciting_incident: '',
         themes: '',
@@ -73,7 +77,6 @@ export function createDefaultStoryTemplate(id = 'story_default'): DefaultStoryTe
         scenes: {},
         beats: {},
         prose: {},
-        continuity_ledger: [],
         relationships: {},
         secret_vault: [],
         epistemic_graph: initEpistemicGraph(),

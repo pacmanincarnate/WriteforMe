@@ -24,12 +24,9 @@ export async function runScale1And2StructureAction(
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         actIdx,
         seqIdx,
         details,
-        logMessage,
         rekeyResultScenes
     } = params;
     let story: PipelineStory = params.currentStory;
@@ -70,12 +67,8 @@ export async function runScale1And2StructureAction(
             actsList[actIdx] = act;
             story = { ...story, acts: actsList };
             ctx.setStory(story);
-            logMessage(
-                `[Action ${actionNum}/${totalActions}] Success: Surgically modified Act ${asString(act.number) || actIdx + 1} mandate.`,
-                'success'
-            );
         } else {
-            throw new Error(`Act at index ${actIdx} not found.`);
+            throw new Error(`Act ${actIdx + 1} is not in the outline`);
         }
     }
 
@@ -88,7 +81,7 @@ export async function runScale1And2StructureAction(
                 action.description
         ).trim();
         if (!mandateText) {
-            throw new Error('PERSIST_FUTURE_MANDATE requires mandate_text.');
+            throw new Error('The note is empty');
         }
         const label = asString(details.mandate_label).trim();
         const scopePref = asString(details.target_scope || 'auto').trim().toLowerCase();
@@ -131,10 +124,6 @@ export async function runScale1And2StructureAction(
             resultMessage = "Persisted future mandate onto Story Author's Note.";
         }
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'MODIFY_SEQUENCE') {
         const seqList = [...asArray<Record<string, unknown>>(story.sequences)];
         if (seqList[seqIdx]) {
@@ -189,16 +178,12 @@ export async function runScale1And2StructureAction(
             seqList[seqIdx] = seq;
             story = { ...story, sequences: seqList };
             ctx.setStory(story);
-            logMessage(
-                `[Action ${actionNum}/${totalActions}] Success: Surgically modified Sequence ${asString(seq.number) || seqIdx + 1}.`,
-                'success'
-            );
         } else {
-            throw new Error(`Sequence at index ${seqIdx} not found.`);
+            throw new Error(`Sequence ${seqIdx + 1} is not in the outline`);
         }
     } else if (action.action_type === 'ADD_SEQUENCE') {
         const acts = asArray(story.acts);
-        if (!acts[actIdx]) throw new Error(`Act at index ${actIdx} not found.`);
+        if (!acts[actIdx]) throw new Error(`Act ${actIdx + 1} is not in the outline`);
         const parentAct = actIdx + 1;
         const sequences = asArray<Record<string, unknown>>(story.sequences);
         const firstIdx = sequences.findIndex(
@@ -215,7 +200,7 @@ export async function runScale1And2StructureAction(
                 ? Number(requestedIdx)
                 : endIdx;
         if (!Number.isInteger(insertIdx) || insertIdx < startIdx || insertIdx > endIdx) {
-            throw new Error('ADD_SEQUENCE insertion index must be within the target act.');
+            throw new Error(`A sequence for Act ${parentAct} has to be placed inside that act`);
         }
         story = reindexStoryForSequenceInsert(
             story as unknown as Partial<Story> & Record<string, unknown>,
@@ -245,10 +230,6 @@ export async function runScale1And2StructureAction(
         );
         resultMessage = `Added Sequence ${insertIdx + 1} in Act ${parentAct}.`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else if (action.action_type === 'DELETE_SEQUENCE') {
         story = reindexStoryForSequenceDelete(
             story as unknown as Partial<Story> & Record<string, unknown>,
@@ -265,10 +246,6 @@ export async function runScale1And2StructureAction(
         );
         resultMessage = `Deleted Sequence ${seqIdx + 1}.`;
         ctx.setStory(story);
-        logMessage(
-            `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-            'success'
-        );
     } else {
         return { handled: false, story };
     }

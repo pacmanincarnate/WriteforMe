@@ -14,6 +14,7 @@ import {
 import { normalizeIntentionalOverrides } from '@/domain/story';
 import { extractProseEntryText as proseEntryText } from '@/utils';
 import { storyStore } from '@/services/storage';
+import { isModelStop, throwIfModelStopped } from '@/services/llm';
 import {
     asRecord,
     asString,
@@ -21,6 +22,7 @@ import {
     type PipelineRuntimeContext,
     type PipelineStory
 } from './context';
+import { reportStepDoneElsewhere, reportStepFailure } from './stepNotices';
 import { markRestorePoint } from './restorePoint';
 import {
     HARNESS_MAX_ATTEMPTS,
@@ -30,7 +32,6 @@ import {
 } from './editorialHarnessTypes';
 import { runEditorialAnalysisPhases } from './editorialAnalysisPhases';
 import {
-    buildPreRunProseSnapshot,
     recordOutcome,
     runHarnessTransaction,
     writePatchedProse
@@ -50,19 +51,14 @@ export async function runAutonomousEditorialHarness(
     const baseStory = storyOverride || ctx.getStory();
     const allDrafted = getDraftedStoryScenesList(baseStory as unknown as EditorialStoryInput);
     if (allDrafted.length === 0) {
-        ctx.showToast(
-            'Write at least one scene before running the Autonomous Editorial Harness.',
-            'warning',
-            { goTo: 'writer' }
-        );
+        ctx.showToast('Write a scene before you polish', 'warning', { goTo: 'writer' });
         return null;
     }
 
-    await markRestorePoint(ctx, 'Before the editorial pass', baseStory);
+    await markRestorePoint(ctx, 'Before polishing', baseStory);
     ctx.setIsRunningEditorialHarness?.(true);
     ctx.setLoading(true);
     ctx.setCurrentPipelineStep?.(21);
-    ctx.setEditorialHarnessProgress?.(5);
 
     const existingHarness = asRecord(baseStory.editorial_harness);
     const runLogs = [
@@ -105,14 +101,6 @@ export async function runAutonomousEditorialHarness(
         let fullTelemetry = analysis.fullTelemetry;
         let nsg = analysis.nsg;
 
-        const previouslyTouched = Array.isArray(workingHarness.touchedProseKeys)
-            ? (workingHarness.touchedProseKeys as string[])
-            : [];
-        const preRunProseSnapshot = buildPreRunProseSnapshot(
-            workingHarness.preRunProseSnapshot,
-            previouslyTouched,
-            workingStory.prose
-        );
         // Prose as it was when this run started. Commits are merged back only into scenes that
         // still match it, so an author's edit made while the harness ran is never overwritten.
         const runStartProse = JSON.parse(JSON.stringify(baseStory.prose || {})) as Record<
@@ -127,16 +115,13 @@ export async function runAutonomousEditorialHarness(
             editPlan &&
             Array.isArray(editPlan.waves)
         ) {
-            ctx.setEditorialHarnessPhase?.(
-                'Phase 4 & 5: Executing 3-Wave Surgical Patches & 4-Gate Literary CI/CD Suite...'
-            );
-            ctx.setLoadingStep('Editorial Harness Phases 4–5: 3-Wave Patches & 4-Gate CI/CD...');
-            ctx.setEditorialHarnessProgress?.(85);
+            ctx.setLoadingStep('Making the edits');
 
             for (const wave of editPlan.waves) {
                 for (let tIdx = 0; tIdx < (wave.transactions || []).length; tIdx++) {
                     const tx = wave.transactions[tIdx] as ExtendedEditPlanTransaction;
-                    if (tx.status === 'COMMITTED') continue;
+                    // Edits the author undid, and those tried before, are only made again one by one.
+                    if ((tx.status || 'PENDING') !== 'PENDING') continue;
                     if (
                         scopeSceneId &&
                         scopeSceneId !== 'ALL' &&
@@ -163,8 +148,7 @@ export async function runAutonomousEditorialHarness(
                         elementType: 'editorial',
                         startedAt: Date.now(),
                         sceneLabel: sceneItem.displayCoord,
-                        title: sceneItem.title || sceneItem.displayCoord,
-                        subStep: 'Phases 4–5: Surgical Patch & 4-Gate CI/CD'
+                        title: sceneItem.title || sceneItem.displayCoord
                     });
 
                     const outcome = await runHarnessTransaction({
@@ -188,8 +172,7 @@ export async function runAutonomousEditorialHarness(
                         writePatchedProse(
                             workingProseMap,
                             sceneItem.proseKey,
-                            outcome.afterProse,
-                            tx.transactionId
+                            outcome.afterProse
                         );
                         workingStory.prose = workingProseMap;
                         committedThisRun.set(sceneItem.proseKey, [
@@ -254,6 +237,8 @@ export async function runAutonomousEditorialHarness(
                   )
                 : 0;
 
+        // The checks above fall back to simpler ones when a model call fails, a stopped one too.
+        throwIfModelStopped();
         // If the author opened another story while this ran, the results belong to the story the
         // run started on, not the one now open.
         const runStoryId = asString(baseStory.id);
@@ -269,7 +254,7 @@ export async function runAutonomousEditorialHarness(
             txs.forEach((tx) => {
                 tx.status = 'SKIPPED_CONFLICT';
                 tx.afterProse = tx.beforeProse;
-                tx.skipReason = 'The scene was edited while the harness ran; your edit was kept.';
+                tx.skipReason = 'You changed the scene while this ran, so your version was kept.';
                 appendHarnessLog(
                     'Merge',
                     `SKIPPED [${tx.transactionId}] on ${tx.sceneId}: the scene changed while the harness ran, so your version was kept.`,
@@ -284,7 +269,6 @@ export async function runAutonomousEditorialHarness(
         );
         const countStatus = (...statuses: string[]): number =>
             planTxs.filter((tx) => statuses.includes(String(tx.status))).length;
-        const touchedProseKeys = Array.from(new Set([...previouslyTouched, ...mergedKeys]));
 
         const harnessState: EditorialHarnessState = {
             lastRunAt: new Date().toISOString(),
@@ -309,24 +293,18 @@ export async function runAutonomousEditorialHarness(
             dossiers,
             tribunalResult,
             editPlan,
-            preRunProseSnapshot,
-            touchedProseKeys,
             summary: {
                 scenesEvaluated: Object.keys(layer0Map).length,
                 meanDivergence: postMeanDivergence,
                 dossiersCompiled: dossiers.length,
                 verifiedTicketsCount: tribunalResult?.verifiedTickets?.length || 0,
-                dismissedTicketsCount: Math.max(
-                    0,
-                    (tribunalResult?.tribunalCases?.length || 0) -
-                        (tribunalResult?.verifiedTickets?.length || 0)
-                ),
+                dismissedTicketsCount: tribunalResult?.dismissedCount || 0,
                 totalTransactions: editPlan?.allTransactions?.length || 0,
                 // Counted from the plan, so "Execute plan" after a review reports the whole plan
                 // rather than only what this click changed.
                 committedTransactions: countStatus('COMMITTED'),
                 rolledBackTransactions: countStatus('ROLLED_BACK'),
-                skippedTransactions: countStatus('SKIPPED_STALE', 'SKIPPED_CONFLICT')
+                skippedTransactions: countStatus('SKIPPED_STALE', 'SKIPPED_CONFLICT', 'SKIPPED_RULE')
             },
             logs: runLogs.slice(-100)
         };
@@ -362,20 +340,17 @@ export async function runAutonomousEditorialHarness(
             await storyStore.saveStory(savedId, finalHarnessStory);
         }
 
-        ctx.setEditorialHarnessProgress?.(100);
-        ctx.setEditorialHarnessPhase?.('Complete: 5-Phase Autonomous Editorial Harness Finished.');
 
-        const toastSummary =
-            mode === 'review_only'
-                ? `Editorial Review complete! ${harnessState.summary.verifiedTicketsCount} verified tickets queued across 3 waves.`
-                : `Editorial Harness complete! ${committedNow} surgical revision(s) passed all 4 CI/CD gates.${harnessState.summary.skippedTransactions ? ` ${harnessState.summary.skippedTransactions} skipped because their text had changed.` : ''}`;
-        ctx.showToast(toastSummary, 'success');
+        if (!isAutopilot) {
+            const count = mode === 'review_only' ? countStatus('PENDING') : committedNow;
+            const what = mode === 'review_only' ? 'weak passage' : 'edit';
+            const result = count ? `${count} ${what}${count === 1 ? '' : 's'}` : `no ${what}s`;
+            reportStepDoneElsewhere(ctx, `${mode === 'review_only' ? 'Review' : 'Polish'} finished: ${result}`, 'editorial');
+        }
         return harnessState;
     } catch (err) {
-        const msg = extractErrorMessage(err);
-        console.error('[runAutonomousEditorialHarness] Error:', err);
-        appendHarnessLog('Error', `Editorial Harness failed: ${msg}`, 'error');
-        ctx.showToast(`Editorial Harness error: ${msg}`, 'error');
+        if (!isModelStop(err)) appendHarnessLog('Error', `Failed: ${extractErrorMessage(err)}`, 'error');
+        reportStepFailure(ctx, mode === 'review_only' ? 'Review did not finish' : 'Polish did not finish', err);
         return null;
     } finally {
         ctx.setIsRunningEditorialHarness?.(false);

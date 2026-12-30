@@ -85,14 +85,12 @@ export function useSceneAudioGeneration({
             const currentStory = useOverride ? storyOverride : liveActiveStory;
             const targetStoryId = currentStory?.id;
             if (!targetStoryId || !currentStory) {
-                throw new Error('Cannot generate scene audio without an active story ID.');
+                throw new Error('No story is open');
             }
             const proseText = sceneAudioText(currentStory, targetSeq, targetScene);
 
             if (!proseText || !proseText.trim()) {
-                throw new Error(
-                    `No prose drafted for Scene ${targetSeq + 1}.${targetScene + 1}`
-                );
+                throw new Error('The scene has no text to read');
             }
 
             const isCurrentActiveScene =
@@ -178,14 +176,10 @@ export function useSceneAudioGeneration({
                 const activeAudioStore = win.audioStore || audioStore;
                 const outBlob = result?.mp3Blob || result?.blob;
                 if (!activeAudioStore) {
-                    throw new Error(
-                        `AudioStore is unavailable to persist Scene ${targetSeq + 1}.${targetScene + 1}.`
-                    );
+                    throw new Error('This browser keeps no audio');
                 }
                 if (!(outBlob instanceof Blob) || outBlob.size <= 0) {
-                    throw new Error(
-                        `Scene ${targetSeq + 1}.${targetScene + 1} audio render produced an empty blob.`
-                    );
+                    throw new Error('The recording is empty');
                 }
 
                 try {
@@ -249,7 +243,7 @@ export function useSceneAudioGeneration({
                             current: 100,
                             total: 100,
                             stage: 'done',
-                            message: 'Saved to offline audio library.'
+                            message: 'Recorded'
                         });
                     }
                 } catch (saveErr) {
@@ -290,9 +284,7 @@ export function useSceneAudioGeneration({
             }
 
             if (!exportRes || 'finalize' in exportRes) {
-                throw new Error(
-                    `Scene ${targetSeq + 1}.${targetScene + 1} audio render returned no result.`
-                );
+                throw new Error('The recording is empty');
             }
 
             return await persistRenderedResult(exportRes as ExportedSceneAudioResult, true);

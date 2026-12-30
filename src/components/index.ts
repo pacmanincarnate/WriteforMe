@@ -5,3 +5,4 @@ export * from './icons';
 export * from './icons/writingModeIcons';
 export * from './layout';
 export * from './modals';
+export * from './plan';

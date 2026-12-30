@@ -11,7 +11,7 @@ import {
     type SceneWordTarget,
     type SequenceLengthPlan
 } from './bookLengthSpecs';
-import { computeSequenceLengthPlan } from './novelLengthCalculator';
+import { computeSequenceLengthPlan, sceneCountRange } from './novelLengthCalculator';
 import { formOf, formSequenceCount, formSequenceWeights } from './form';
 
 /**
@@ -38,7 +38,7 @@ export function computeSceneWordTarget(
         seqPlan.sequenceBudget ||
         LENGTH_CONTROL.DEFAULT_TARGET_WORDS * (formSequenceWeights(form)[safeSeq] || 1 / formSequenceCount(form));
     const wordsWrittenInSeq = measure.perSequenceWords[safeSeq] || 0;
-    const remainingBudget = Math.max(1000, seqBudget - wordsWrittenInSeq);
+    const remainingBudget = Math.max(Math.min(1000, seqBudget), seqBudget - wordsWrittenInSeq);
 
     const scenesMap = (story?.scenes || {}) as Record<string, SceneBlueprint[]>;
     const seqScenes = scenesMap[`${safeSeq}`] || scenesMap[safeSeq] || [];
@@ -62,7 +62,7 @@ export function computeSceneWordTarget(
 
     let targetWords = Math.round(baseTarget * dampedFactor);
     targetWords = Math.max(
-        LENGTH_CONTROL.WORDS_ABS_MIN,
+        Math.min(LENGTH_CONTROL.WORDS_ABS_MIN, baseTarget),
         Math.min(LENGTH_CONTROL.WORDS_ABS_MAX, targetWords)
     );
 
@@ -82,7 +82,7 @@ export function computeSceneWordTarget(
 
     targetWords = Math.round(targetWords / 50) * 50;
 
-    const pageCount = Math.max(4, Math.round(targetWords / 250));
+    const pageCount = Math.max(1, Math.round(targetWords / 250));
     const minWords = Math.round((targetWords * 0.9) / 50) * 50;
     const maxWords = Math.round((targetWords * 1.1) / 50) * 50;
 
@@ -139,8 +139,8 @@ export function buildSceneCountTargetBlock(
     const seqNumber = sequence.number || sequenceIndex + 1;
     const seqTitle = sequence.title || `Sequence ${seqNumber}`;
     return `<scene_count_target>
-Target Scene Count: Plan approximately ${plan.idealScenes} scenes for Sequence ${seqNumber}: ${seqTitle}.
-Acceptable Range: You may plan between ${plan.rangeMin} and ${plan.rangeMax} scenes, but never fewer than ${plan.floor}.
+Target Scene Count: Plan approximately ${sceneCountRange(plan.idealScenes, plan.idealScenes)} for Sequence ${seqNumber}: ${seqTitle}.
+Acceptable Range: ${plan.rangeMax > plan.rangeMin ? `You may plan between ${plan.rangeMin} and ${plan.rangeMax} scenes, but never fewer than ${plan.floor}` : `Exactly ${sceneCountRange(plan.rangeMin, plan.rangeMax)}: this is a short book, and one more would overrun its length`}.
 Scene Length: Each scene will be drafted at approximately ${plan.sceneWordTarget.toLocaleString()} words. Please ensure every scene you plan has enough substance to support this length.
 Pacing Directive: ${plan.sceneRegister.name}. ${plan.sceneRegister.directive}
 </scene_count_target>`;

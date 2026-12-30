@@ -10,8 +10,8 @@
 export const UI_SCALE = { min: 85, max: 150, step: 5, default: 100 } as const;
 export const READER_TEXT_SIZE = { min: 14, max: 32, step: 1, default: 18 } as const;
 
-export const UI_SCALE_LABEL = 'Interface Size';
-export const READER_TEXT_SIZE_LABEL = 'Reading Text Size';
+export const UI_SCALE_LABEL = 'Interface size';
+export const READER_TEXT_SIZE_LABEL = 'Reading text size';
 
 interface Range {
     min: number;
@@ -72,10 +72,10 @@ export function applyUiScaleToDom(scale: number): void {
 }
 
 /**
- * Interface Font: an easier-to-read typeface for the whole interface. The Reading Room's page
+ * Interface font: an easier-to-read typeface for the whole interface. The Reading Room's page
  * text keeps its own font choice (its appearance drawer), and code keeps its monospace.
  */
-export const INTERFACE_FONT_LABEL = 'Interface Font';
+export const INTERFACE_FONT_LABEL = 'Interface font';
 export const INTERFACE_FONTS = [
     { id: 'default', label: 'Default', family: '' },
     { id: 'atkinson', label: 'Atkinson Hyperlegible', family: "'Atkinson Hyperlegible', system-ui, sans-serif" },
@@ -99,7 +99,7 @@ export function applyInterfaceFontToDom(font: InterfaceFont): void {
 /** Motion: follow the computer's reduced-motion setting, or override it either way. */
 export const MOTION_LABEL = 'Motion';
 export const MOTION_OPTIONS = [
-    { id: 'system', label: 'Match System' },
+    { id: 'system', label: 'Match system' },
     { id: 'reduce', label: 'Reduced' },
     { id: 'full', label: 'Full' }
 ] as const;

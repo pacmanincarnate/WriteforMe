@@ -1,7 +1,7 @@
 /**
  * @module hooks/useStoryImagesTypes
  * Shared contracts for the story-images hook family: loaded-image map, the public
- * useStoryImages params/result, and the cover/portrait & scene/beat sub-hook params.
+ * useStoryImages params/result, and the cover/portrait & scene sub-hook params.
  */
 
 import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction } from 'react';
@@ -19,6 +19,8 @@ export type LoadedImagesMap = {
 
 export interface UseStoryImagesParams {
     story: Record<string, unknown> | null | undefined;
+    /** Writes on the scene which picture is its own. */
+    setStory?: (updater: (prev: Record<string, unknown>) => Record<string, unknown>) => unknown;
     selectedSequence: number | null;
     selectedScene: number | null;
     apiKey?: string;
@@ -34,7 +36,7 @@ export interface UseStoryImagesParams {
     showToast: (
         message: string,
         variant?: 'success' | 'error' | 'info' | 'warning',
-        options?: { goTo?: string }
+        options?: { goTo?: string; durationMs?: number }
     ) => void;
     requestConfirm: (options: {
         title: string;
@@ -43,7 +45,6 @@ export interface UseStoryImagesParams {
         danger?: boolean;
         onConfirm: () => void | Promise<void>;
     }) => void;
-    notifyAlert?: (message: string) => void;
     imageStoreInstance?: ImageStore;
 }
 
@@ -97,10 +98,9 @@ export interface UseStoryImagesResult {
     setPortraitReload: Dispatch<SetStateAction<number>>;
     loadingCover: boolean;
     loadingImages: Record<string, boolean>;
-    newStyleName: string;
-    setNewStyleName: Dispatch<SetStateAction<string>>;
-    newStyleDesc: string;
-    setNewStyleDesc: Dispatch<SetStateAction<string>>;
+    /** The style in the form in Settings, kept while the author is elsewhere. */
+    imageStyleDraft: ImageStylePreset | null;
+    setImageStyleDraft: Dispatch<SetStateAction<ImageStylePreset | null>>;
     callImageAPI: (
         prompt: string,
         aspectRatio?: string,
@@ -125,10 +125,9 @@ export interface UseStoryImagesResult {
     ) => Promise<void>;
     deleteCoverImage: () => Promise<void>;
     handleCoverUpload: (event: ChangeEvent<HTMLInputElement>) => void;
-    generateBeatImage: (seqIdx?: number, sceneIdx?: number, beatIdx?: number) => Promise<void>;
-    deleteBeatImage: (seqIdx?: number, sceneIdx?: number, beatIdx?: number) => Promise<void>;
-    generateSceneImage: (seqIdx?: number | null, sceneIdx?: number | null) => Promise<void>;
-    deleteSceneImage: (seqIdx?: number | null, sceneIdx?: number | null) => Promise<void>;
+    deleteBeatImage: (seqIdx: number, sceneIdx: number, beatIdx: number) => void;
+    generateSceneImage: (seqIdx: number, sceneIdx: number) => Promise<void>;
+    deleteSceneImage: (seqIdx: number, sceneIdx: number) => void;
 }
 
 export interface UseCoverAndPortraitImagesParams {
@@ -149,11 +148,10 @@ export interface UseCoverAndPortraitImagesParams {
     imageStore: ImageStore;
     customImageStyles: ImageStylePreset[];
     loadingCover: boolean;
-    raiseAlert: (msg: string) => void;
     showToast: (
         message: string,
         variant?: 'success' | 'error' | 'info' | 'warning',
-        options?: { goTo?: string }
+        options?: { goTo?: string; durationMs?: number }
     ) => void;
     requestConfirm: (options: {
         title: string;
@@ -170,10 +168,8 @@ export interface UseCoverAndPortraitImagesParams {
     portraitStoryId: MutableRefObject<string | undefined>;
 }
 
-export interface UseSceneAndBeatImagesParams {
+export interface UseSceneImagesParams extends Pick<UseStoryImagesParams, 'setStory'> {
     story: Record<string, unknown> | null | undefined;
-    selectedSequence: number | null;
-    selectedScene: number | null;
     storyId: string | undefined;
     callAI: (
         prompt: string,
@@ -189,11 +185,10 @@ export interface UseSceneAndBeatImagesParams {
     ) => Promise<string>;
     imageStore: ImageStore;
     customImageStyles: ImageStylePreset[];
-    raiseAlert: (msg: string) => void;
     showToast: (
         message: string,
         variant?: 'success' | 'error' | 'info' | 'warning',
-        options?: { goTo?: string }
+        options?: { goTo?: string; durationMs?: number }
     ) => void;
     requestConfirm: (options: {
         title: string;

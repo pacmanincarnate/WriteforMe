@@ -7,11 +7,14 @@ import {
     formatModalityHand,
     formatWriterStoryPositionXml
 } from '@/config';
-import { normalizeCastBoard } from '@/domain/cast';
+import { normalizeCastBoard, shouldIncludeCharacterInterview } from '@/domain/cast';
+import { projectStoryBeforeCoord } from '@/domain/lifecycle/temporalProjection';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import {
     buildEarlierSceneIndexContent,
     compileActiveState,
+    formatBridgeDestinationNote,
+    formatWriterTransitionHorizon,
     getSequenceScenesList,
     isPreCatalystSequenceOneScene,
     type ContinuityStoryState
@@ -32,7 +35,11 @@ import {
 import { getFeatureOptions } from '@/stores/useFeatureOptionsStore';
 import type { CastMember, SceneBlueprint, Sequence, Story } from '@/types';
 import { buildActiveCharacterProfilesBlock, buildCanonicalInterviewsBlock } from './proseCastBlocks';
-import { sanitizeActiveCast, unrevealedSecretsAt } from './proseCastSanitization';
+import {
+    mergeProjectedActiveCast,
+    sanitizeActiveCast,
+    unrevealedSecretsAt
+} from './proseCastSanitization';
 import type { BuildProseContextParams, ProseContextStoryInput } from './proseContextTypes';
 import { buildDialogueTargetBlock } from './proseDialoguePacing';
 import { buildStoryVoiceBlocks } from './proseVoiceBlocks';
@@ -83,13 +90,24 @@ export function buildProseContext({
     recentReviewNotes = '',
     suppressPriorDraftContext = false,
     overusedWordingXml = '',
-    lengthMandateBlock = ''
+    lengthMandateBlock = '',
+    precomputedMemoryPull = null
 }: BuildProseContextParams = {}): string {
     void actData;
     const seqObj = (sequenceData || {}) as Partial<Sequence> & Record<string, unknown>;
     const currentSeqNum = Number(seqObj.number || seq + 1 || 1);
-    const unrevealedSecrets = unrevealedSecretsAt(storyToUse, currentSeqNum);
-    const sanitizedActiveCast = sanitizeActiveCast(activeCast, unrevealedSecrets);
+    const sceneCoord = `${currentSeqNum}.${s + 1}`;
+    storyToUse = projectStoryBeforeCoord(
+        storyToUse as unknown as Record<string, unknown>,
+        sceneCoord,
+        { mode: 'prose' }
+    ) as unknown as typeof storyToUse;
+    const projectedActiveCast = mergeProjectedActiveCast(
+        activeCast,
+        storyToUse.cast as CastMember[] | undefined
+    );
+    const unrevealedSecrets = unrevealedSecretsAt(storyToUse, currentSeqNum, sceneCoord);
+    const sanitizedActiveCast = sanitizeActiveCast(projectedActiveCast, unrevealedSecrets);
     const voiceBlocks = buildStoryVoiceBlocks(storyToUse);
     const povName = String(scene.pov_character || sanitizedActiveCast[0]?.name || '').trim();
 
@@ -102,7 +120,14 @@ export function buildProseContext({
         includeSheets: true,
         includeMandate: true,
         povName,
-        povMode: voiceBlocks.povMode
+        povMode: voiceBlocks.povMode,
+        interviewFilter: (ch) =>
+            shouldIncludeCharacterInterview(
+                storyToUse as Record<string, unknown>,
+                ch as Record<string, unknown>,
+                seq,
+                s
+            )
     }).trim();
     const castBoard = normalizeCastBoard(storyToUse.cast_board);
     const sceneCastXml = buildActiveCharacterProfilesBlock(
@@ -143,6 +168,10 @@ export function buildProseContext({
             ? `<relevant_lore>\n${rawLoreText}\n</relevant_lore>`
             : '';
 
+    const prevCoordForState =
+        previousScene && typeof previousScene.number === 'string' && previousScene.number.includes('.')
+            ? previousScene.number
+            : null;
     const storyStateXml = compileActiveState(
         storyToUse as unknown as ContinuityStoryState,
         scene,
@@ -154,7 +183,10 @@ export function buildProseContext({
             includeRecentEvents: false,
             proseMode: true,
             povMode: voiceBlocks.povMode,
-            povName
+            povName,
+            previousScene,
+            prevCoord: prevCoordForState,
+            precomputedPull: precomputedMemoryPull
         }
     ).trim();
 
@@ -252,22 +284,12 @@ export function buildProseContext({
               .map((v) => String(v).trim())
               .join(' — ');
 
-    const bridgeHandoffNote = (() => {
-        if (!scene?.is_bridge_scene) return '';
-        const seqScenesList =
-            storyToUse.scenes?.[`${seq}`] ||
-            storyToUse.scenes?.[`${seq}-0`] ||
-            storyToUse.scenes?.[`0-${seq}`] ||
-            storyToUse.scenes?.['0-0'] ||
-            [];
-        const targetNextScene = (seqScenesList[s + 1] ||
-            scene.bridged_to_scene_snapshot ||
-            null) as (SceneBlueprint & Record<string, unknown>) | null;
-        if (!targetNextScene) return '';
-        return `Bridge Destination: Deliver the characters physically and situationally to ${
-            targetNextScene.setting || 'the next scene’s starting threshold'
-        } ready for ${targetNextScene.entrance_conditions || 'the next handoff'}.`;
-    })();
+    const bridgeHandoffNote = formatBridgeDestinationNote(
+        storyToUse as Partial<Story> & Record<string, unknown>,
+        scene,
+        seq,
+        s
+    );
 
     const resolvedLensPrompt = (injectionPrompt || narrativeModeObj?.prompt || '').trim();
     const hasActiveNonNeutralStyle = Boolean(
@@ -343,10 +365,21 @@ export function buildProseContext({
         .filter(Boolean)
         .join('\n');
 
+    const transitionHorizonNote = formatWriterTransitionHorizon({
+        storyToUse: storyToUse as Partial<Story> & Record<string, unknown>,
+        seq,
+        s,
+        sequenceData: seqObj,
+        gateSeq1,
+        unrevealedSecrets,
+        castNames: sanitizedActiveCast.map((c) => String(c?.name || '')).filter(Boolean)
+    });
+
     const closingGroup = [
         `Ending Target: ${scene.exit_conditions || scene.exit_condition || 'Resolved scene beat'} — Closing Beat: ${
             scene.exit_hook || 'Lead naturally forward without rushing past this scene.'
         }`,
+        transitionHorizonNote,
         bridgeHandoffNote,
         gateSeq1
             ? 'Sequence 1 Opening Phase: Let the ordinary world breathe first; do not rush ahead to later disruptions.'
@@ -387,6 +420,7 @@ ${resolvedLensPrompt}
         if (passages.length === 0) return '';
         const built = buildOverusedWordingBlock({
             recentSceneTexts: passages.map((p) => p.text),
+            interviewTexts: activeCast.map((ch) => String(ch?.details?.deep_profile || ch?.deep_profile || '').trim()).filter((t) => t.length >= 20),
             ignoreWords: ignoreOpts.ignoreWords
         });
         if (built) return built;

@@ -104,6 +104,12 @@ export interface SceneBlueprint {
     synopsis?: string;
     prose?: string;
     dominant_narrative_mode?: string;
+    transition_from_prev?: string;
+    setting_id?: string;
+    fact_requests?: import('./memory').FactRequest[];
+    timeline_mode?: import('./memory').TimelineMode;
+    /** The end of the name its picture is stored under (`domain/story/scenePictures`). */
+    illustration?: string;
     [key: string]: unknown;
 }
 
@@ -129,6 +135,7 @@ export interface CastDetails {
     story_events?: string;
     history_entries?: CastTimelineEntry[];
     story_event_entries?: CastTimelineEntry[];
+    desire_entries?: CastTimelineEntry[];
     story_events_digest?: CastEventsDigest;
     aliases?: unknown[];
     [key: string]: unknown;
@@ -138,15 +145,19 @@ export interface CastMember {
     id?: string;
     name: string;
     aliases?: string[];
+    initial_aliases?: string[];
     role?: string;
     core_flaw?: string;
     core_desire?: string;
+    initial_core_desire?: string;
     vocal_cadence?: string;
     corner_role?: string;
     secret_id?: string;
     reference_text?: string;
     audio_voice_id?: string;
     voice_seed?: number | string;
+    created_coord?: string;
+    spawned_dynamically?: boolean;
     details?: CastDetails;
     [key: string]: unknown;
 }
@@ -165,13 +176,24 @@ export interface LoreItem {
     [key: string]: unknown;
 }
 
+export interface SecretLeakRecord {
+    secretId: string;
+    secretTitle?: string;
+    quote: string;
+    why?: string;
+    severity?: 'spoiler' | 'near_spoiler';
+    dismissed?: boolean;
+}
+
 export interface ProseEntry {
     final?: string;
     draft?: string;
     prose?: string;
     text?: string;
     stale?: boolean;
+    memory_stale?: boolean;
     target_words?: number;
+    secret_leaks?: SecretLeakRecord[];
     [key: string]: unknown;
 }
 
@@ -184,6 +206,16 @@ export interface BeatItem {
     [key: string]: unknown;
 }
 
+export interface RelationshipHistoryEntry {
+    chapter?: string;
+    change?: string;
+    coord?: string;
+    feeling?: string;
+    trust_level?: number;
+    hidden_tension?: string | null;
+    [key: string]: unknown;
+}
+
 export interface Relationship {
     char_a?: string;
     char_b?: string;
@@ -193,9 +225,13 @@ export interface Relationship {
     tension?: string;
     dynamic?: string;
     current?: string;
+    initial_feeling?: string;
     hidden_tension?: string | null;
+    initial_hidden_tension?: string | null;
     trust_level?: number | string;
-    history?: Array<{ chapter?: string; change?: string; [key: string]: unknown }>;
+    initial_trust_level?: number | string;
+    created_coord?: string;
+    history?: RelationshipHistoryEntry[];
     [key: string]: unknown;
 }
 
@@ -205,6 +241,7 @@ export interface SecretEntry {
     truth?: string;
     climax_impact?: string;
     status?: string;
+    revealed_in_scene?: string;
     reveal_anchor?: {
         act_number?: number;
         sequence_number?: number;
@@ -258,6 +295,16 @@ export interface StoryMemory {
     manualBaseText?: string;
 }
 
+/** On a story while its creation is not finished: what is still to be made of the first answer. */
+export interface UnfinishedCreation {
+    /** Who has had their interview, by id. */
+    interviewed: string[];
+    /** First facts of the world, which go into the story's memory at the end. */
+    tracking_slots?: string[];
+    season?: string;
+    places?: string[];
+}
+
 export interface Story {
     id: string;
     title: string;
@@ -270,6 +317,7 @@ export interface Story {
     world_primer?: string;
     story_so_far?: string;
     story_memory?: StoryMemory;
+    memory?: import('./memory').UnifiedStoryMemory;
     author_note?: string;
     /** Central thematic thesis of the story (set by the Story Architect / Concept step). */
     core_thematic_argument?: string;
@@ -288,6 +336,7 @@ export interface Story {
     style?: {
         genre?: string;
         mood?: string;
+        authorial_triangulation?: string;
         writing_guide?: string;
         focalizer_bias?: string;
         thematic_lexicon?: string;
@@ -297,13 +346,18 @@ export interface Story {
         pov?: string;
         /** One of `NARRATION_TENSE_OPTIONS`. */
         tense?: string;
+        /** Optional multi-POV rotation note carried from a Story Idea. */
+        pov_note?: string;
     };
     cast?: CastMember[];
     user_edited?: Record<string, boolean | undefined>;
+    unfinished_creation?: UnfinishedCreation;
     narrator_vocal_cadence?: string;
     narrator_voice_seed?: number;
     acts?: Act[];
     sequences?: Sequence[];
+    /** Sequences planned so far in a run that has not reached the last one. */
+    sequence_draft?: { basis: string; sequences: Sequence[] };
     scenes?: Record<string, SceneBlueprint[]>;
     beats?: Record<string, BeatItem[]>;
     prose?: Record<string, ProseEntry | string>;

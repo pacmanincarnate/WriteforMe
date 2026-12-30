@@ -3,14 +3,12 @@ import { DEFAULT_STORY_FORM } from '@/config/storyForms';
 import {
     actForSequence,
     buildCharacterArcsBlock,
-    buildDirectiveActionPreview,
     buildGenreToneBlocks,
     buildGenreToneStyleBlocks,
     buildLengthMandateBlock,
     buildRelationshipFrictionBlock,
     buildSceneCountTargetBlock,
     buildStoryInfoBlock,
-    computeAudioProductionEstimate,
     computeDirectiveStoryStats,
     computeNovelProgressEstimate,
     computePacingRanges,
@@ -22,12 +20,10 @@ import {
     extractRelationship,
     extractStoryProseText,
     formatAudioDuration,
-    formatBytesCompact,
     formatLoreForPrompt,
     formatSceneSummary,
     getActiveClueDirectivesForScene,
     getAuthorNoteXml,
-    getDirectiveActionScopeMeta,
     getRecentStoryArtifacts,
     getSecretRevealDirectiveForScene,
     isActionBlockedByProtection,
@@ -52,9 +48,7 @@ import {
     reindexStoryForSequenceDelete,
     reindexStoryForSequenceInsert,
     resolveCharacter,
-    resolveDirectiveTargetLabel,
-    sanitizeStoryContextForPosition,
-    translateLoadingStepToHuman
+    sanitizeStoryContextForPosition
 } from '@/domain/story';
 
 describe('Story Domain: clues', () => {
@@ -325,39 +319,24 @@ describe('Story Domain: directives and progress', () => {
             editorial_harness: { enabled: false }
         };
 
-        expect(isActionBlockedByProtection({ action_type: 'DELETE_SCENE', target_seq_idx: 0, target_scene_idx: 0 }, story, true)).toBe(true);
-        expect(isActionBlockedByProtection({ action_type: 'SURGICAL_PATCH_PROSE', target_seq_idx: 0, target_scene_idx: 0 }, story, true)).toBe(false);
-
-        const meta = getDirectiveActionScopeMeta({ action_type: 'MODIFY_SCENE' });
-        expect(meta.targetMode).toBe('scene');
+        expect(isActionBlockedByProtection({ action_type: 'DELETE_SCENE', target_seq_idx: 0, target_scene_idx: 0 }, story, { protectWrittenProse: true })).toBe(true);
+        expect(isActionBlockedByProtection({ action_type: 'SURGICAL_PATCH_PROSE', target_seq_idx: 0, target_scene_idx: 0 }, story, { protectWrittenProse: true })).toBe(false);
 
         const dStats = computeDirectiveStoryStats(story);
         expect(dStats.writtenSceneCount).toBe(1);
         expect(dStats.firstCastName).toBe('Elena');
 
-        expect(resolveDirectiveTargetLabel({ action_type: 'MODIFY_SCENE', target_seq_idx: 0, target_scene_idx: 0 }, story)).toContain('Opening');
-        const diff = buildDirectiveActionPreview({ action_type: 'MODIFY_STORY_METADATA', details: { title: 'New Title' } }, story);
-        expect(Array.isArray(diff)).toBe(true);
-
         expect(formatAudioDuration(0)).toBe('0s');
         expect(formatAudioDuration(125)).toBe('2m 05s');
         expect(formatAudioDuration(3665)).toBe('1h 01m');
-        expect(formatBytesCompact(2048)).toBe('2 KB');
-        expect(formatBytesCompact(2 * 1024 * 1024)).toBe('2.0 MB');
         expect(mapAudioStageToCanonical('synthesizing', 'Chunk 2')).toBe('synthesis');
 
-        const stepStatus = translateLoadingStepToHuman('Prose Drafting', { sceneIndex: 0, totalScenes: 4 });
-        expect(stepStatus.humanHeadline.length).toBeGreaterThan(0);
-
         const estimate = computeNovelProgressEstimate(story);
-        expect(estimate.completedScenes).toBe(1);
-        expect(estimate.overallPct).toBeGreaterThan(0);
-
-        const audioEst = computeAudioProductionEstimate(story, { '0-0': { duration: 42, size: 4096 } });
-        expect(audioEst.readyCount).toBe(1);
+        expect(estimate.writtenScenes).toBe(1);
+        expect(estimate.writtenPct).toBeGreaterThan(0);
 
         const artifacts = getRecentStoryArtifacts(story);
-        expect(artifacts.latestProse?.wordCount).toBe(5);
+        expect(artifacts.latestProse).toMatchObject({ seqIdx: 0, sceneIdx: 0 });
         expect(artifacts.latestCharacter?.name).toBe('Elena');
     });
 });

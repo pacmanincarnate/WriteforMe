@@ -1,109 +1,100 @@
 /**
  * @module domain/audio/voiceProfilePools
- * Deterministic phrase pools backing synthesized Studio Voice Design profiles.
+ * What a voice is made of where the story leaves it open. The choice follows from the name and the
+ * place in the cast, so that two people do not sound alike and one person always sounds the same.
  */
 
-export type AgeCategory = 'child' | 'teenager' | 'young adult' | 'middle-aged' | 'elderly';
+import type { AgeCategory, VoiceGender } from './voicePerson';
 
-    export const AGE_DETAIL_POOLS: Record<AgeCategory, string[]> = {
-        child: ['around eight years old', 'around ten years old', 'nine years old', 'eleven years old'],
-        teenager: ['sixteen years old', 'late teens', 'mid-teens', 'seventeen years old'],
-        'young adult': ['early twenties', 'mid-twenties', 'late twenties', 'early thirties'],
-        'middle-aged': ['late thirties', 'early forties', 'mid-forties', 'early fifties'],
-        elderly: ['late fifties', 'mid-sixties', 'early seventies', 'weathered sixties']
-    };
+export const AGE_DETAIL_POOLS: Record<AgeCategory, string[]> = {
+    child: ['eight years old', 'ten years old', 'nine years old', 'eleven years old'],
+    teenager: ['sixteen years old', 'fifteen years old', 'seventeen years old'],
+    'young adult': ['mid-twenties', 'late twenties', 'early thirties', 'mid-thirties'],
+    'middle-aged': ['early forties', 'mid-forties', 'late forties', 'early fifties'],
+    elderly: ['mid-sixties', 'late sixties', 'early seventies', 'mid-seventies']
+};
 
-    export const PITCH_POOLS: Record<'male' | 'female' | 'neutral', Record<AgeCategory, string[]>> = {
-        male: {
-            child: ['high pitch', 'bright high pitch'],
-            teenager: ['medium-high pitch', 'light tenor pitch', 'medium pitch with youthful resonance'],
-            'young adult': [
-                'medium pitch',
-                'warm baritone pitch',
-                'resonant tenor pitch',
-                'low-medium pitch',
-                'deep baritone'
-            ],
-            'middle-aged': [
-                'deep baritone',
-                'low pitch with chest resonance',
-                'resonant low-medium pitch',
-                'grounded baritone pitch'
-            ],
-            elderly: [
-                'low gravelly baritone',
-                'deep low pitch',
-                'weathered low-medium pitch',
-                'resonant bass-baritone'
-            ]
-        },
-        female: {
-            child: ['high pitch', 'bright high-pitched register'],
-            teenager: ['high-pitched with bright resonance', 'light soprano pitch', 'clear medium-high pitch'],
-            'young adult': [
-                'medium pitch',
-                'high-pitched with resonance',
-                'warm mezzo-soprano pitch',
-                'low contralto pitch',
-                'clear medium-high pitch'
-            ],
-            'middle-aged': [
-                'rich contralto pitch',
-                'medium-low pitch with resonance',
-                'grounded medium pitch',
-                'warm alto register'
-            ],
-            elderly: ['low contralto pitch', 'weathered medium-low pitch', 'soft medium pitch with resonance']
-        },
-        neutral: {
-            child: ['high pitch', 'clear medium-high pitch'],
-            teenager: ['medium-high pitch', 'medium pitch with light resonance'],
-            'young adult': ['medium pitch', 'low-medium pitch with resonance', 'high-pitched with resonance'],
-            'middle-aged': ['medium-low pitch', 'low resonant pitch', 'balanced medium pitch'],
-            elderly: ['low pitch with dry resonance', 'measured medium-low pitch']
-        }
-    };
+/** For somebody whose age is told nowhere: grown up, neither young nor old. */
+export const ANY_ADULT: Array<{ category: AgeCategory; detail: string }> = [
+    { category: 'young adult', detail: 'early thirties' },
+    { category: 'middle-aged', detail: 'late thirties' },
+    { category: 'young adult', detail: 'mid-thirties' },
+    { category: 'middle-aged', detail: 'early forties' }
+];
 
-    export const PACE_POOL = [
-        'moderate pace',
-        'deliberate pace with pauses',
-        'fast, nimble pace',
-        'slow, unhurried pace',
-        'rapid-fire pace',
-        'measured, moderate pace',
-        'brisk, purposeful pace'
-    ];
+export const PITCH_POOLS: Record<VoiceGender, Record<AgeCategory, string[]>> = {
+    male: {
+        child: ['high pitch', 'bright high pitch'],
+        teenager: ['medium-high pitch', 'light tenor pitch', 'medium pitch with youthful resonance'],
+        'young adult': [
+            'medium pitch',
+            'warm baritone pitch',
+            'resonant tenor pitch',
+            'low-medium pitch',
+            'deep baritone'
+        ],
+        'middle-aged': [
+            'deep baritone',
+            'low pitch with chest resonance',
+            'resonant low-medium pitch',
+            'grounded baritone pitch'
+        ],
+        elderly: [
+            'low gravelly baritone',
+            'deep low pitch',
+            'weathered low-medium pitch',
+            'resonant bass-baritone'
+        ]
+    },
+    female: {
+        child: ['high pitch', 'bright high-pitched register'],
+        teenager: ['high-pitched with bright resonance', 'light soprano pitch', 'clear medium-high pitch'],
+        'young adult': [
+            'medium pitch',
+            'high-pitched with resonance',
+            'warm mezzo-soprano pitch',
+            'low contralto pitch',
+            'clear medium-high pitch'
+        ],
+        'middle-aged': [
+            'rich contralto pitch',
+            'medium-low pitch with resonance',
+            'grounded medium pitch',
+            'warm alto register'
+        ],
+        elderly: ['low contralto pitch', 'weathered medium-low pitch', 'soft medium pitch with resonance']
+    },
+    neutral: {
+        child: ['high pitch', 'clear medium-high pitch'],
+        teenager: ['medium-high pitch', 'medium pitch with light resonance'],
+        'young adult': ['medium pitch', 'low-medium pitch with resonance', 'high-pitched with resonance'],
+        'middle-aged': ['medium-low pitch', 'low resonant pitch', 'balanced medium pitch'],
+        elderly: ['low pitch with dry resonance', 'measured medium-low pitch']
+    }
+};
 
-    export const EMOTION_POOL = [
-        'calm and reassuring',
-        'serious and focused',
-        'gentle and empathetic',
-        'lively and expressive',
-        'soothing and steady',
-        'intense and commanding',
-        'cheerful and spirited'
-    ];
+/** What the throat gives a voice, nothing about the mood. */
+export const TIMBRES = [
+    'smooth with a slight breathiness',
+    'crisp and articulate',
+    'rich with mellow undertones',
+    'raspy and weathered',
+    'clear with a light, airy texture',
+    'smoky and slightly hoarse',
+    'mellow with crisp diction',
+    'resonant with a dark, rich timbre',
+    'velvety and close',
+    'gravelly and rugged'
+];
+/** The timbres of `TIMBRES` that take years to get, and those that a low voice does not have. */
+export const WORN = /\b(?:weathered|hoarse|gravelly|dark)\b/;
+export const LIGHT = /\b(?:airy|breathiness)\b/;
 
-    export const CHARACTERISTIC_PAIRS = [
-        'warm and smooth with a slight breathiness',
-        'crisp and articulate with a magnetic edge',
-        'rich and velvety with mellow undertones',
-        'raspy and weathered with gravelly resonance',
-        'sweet and clear with a gentle airy texture',
-        'hoarse and smoky with intense presence',
-        'mellow and grounded with crisp diction',
-        'magnetic and resonant with a dark, rich timbre',
-        'breathy and intimate with a soft, sweet warmth',
-        'gravelly and rugged with a commanding, rich weight'
-    ];
-
-    export const USE_CASE_POOL = [
-        'dramatic audiobook narration or intimate character monologue',
-        'immersive audio drama performance or cinematic voice-over',
-        'suspenseful thriller narration or investigative news broadcast',
-        'guided meditation or audiobook narration',
-        'dynamic commercial ad voice-over or spirited audio drama dialogue',
-        'authoritative documentary narration or historical audio drama',
-        'expressive literary audiobook or character-driven voice-over',
-        'late-night radio broadcast or atmospheric audio drama performance'
-    ];
+/** For somebody the story gives no manner: a voice that claims nothing about them. */
+export const OPEN_DELIVERY = [
+    'natural and even',
+    'plain and clear',
+    'calm and attentive',
+    'relaxed and natural'
+];
+export const OPEN_PACE = ['moderate pace', 'measured, moderate pace', 'easy, moderate pace'];

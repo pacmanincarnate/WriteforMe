@@ -1,6 +1,6 @@
 # Slop audit extras
 
-Three additions to the slop audit. None of them calls a model.
+Additions to the slop audit. None of them calls a model.
 
 ## 1. Repeated phrases
 
@@ -21,8 +21,8 @@ It is used in two places:
   off with the other rules.
 - **Across scenes.** Before a scene is written, the last six written scenes are checked for
   wording used in three or more of them, and the writer prompt gets a `<phrase_habits>` block
-  naming up to five such phrases with an instruction not to use them. Settings, Pipeline,
-  "Repeated Phrase Watch" set to Flag logs the phrases without telling the writer; Off skips the
+  naming up to five such phrases with an instruction not to use them. Settings, Writing,
+  "Repeated phrases" set to Flag logs the phrases without telling the writer; Off skips the
   check (`docs/CHECK_MODES.md`).
 
 ## 2. Wikipedia's "Signs of AI writing"
@@ -48,6 +48,17 @@ than", and a few entries that are ordinary in fiction ("quietly", "turning point
 A pattern in the registry or in an imported pack may now have `regex` and `flags`. The scanner
 runs it as written; a regex that does not compile is skipped. Patterns without a regex are still
 the built-in ones matched by id. Exported packs keep the regex.
+
+## What a scene's page shows
+
+The Slop audit button counts the hits a text should not keep: the hard ones and the closing lines.
+With none of those it has no number. A scene without any hit has no button, unless the story has
+allowed words, which are taken back in the drawer.
+`groupSlopHits` in `src/domain/slop/slopHitGroups.ts` makes the split. Everything else is a smaller
+note, folded in the drawer, with its own button to rewrite it.
+
+A word that is a surname and also an ordinary word is not a hit where it names a street or a
+thing: "Cross Street", "the Stone" (`isPlaceOrThing` in `slopTextSpans.ts`).
 
 ## Not included
 

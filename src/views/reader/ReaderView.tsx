@@ -32,13 +32,13 @@ export function ReaderView({
     visibleScrollChapter = 0,
     setVisibleScrollChapter,
     jumpToReaderChapter,
-    goToNextReaderChapter,
     readerSettings,
     updateReaderSetting,
     readerPageIndex,
     readerPageIndexRef,
     readerTotalPages,
     readerContainerWidth,
+    runningStep,
     readingProgress,
     saveReadingProgress,
     isReaderHudVisible,
@@ -67,7 +67,6 @@ export function ReaderView({
     setView,
     ttsStatus,
     ttsProgress,
-    ttsStatusMessage,
     ttsError,
     setTtsError,
     ttsIsMiniPlayerVisible,
@@ -82,7 +81,6 @@ export function ReaderView({
     skipTtsChunk,
     showToast,
     changeTtsVoice,
-    scrollReaderToElement,
     visibleScrollSceneRef,
     isProgrammaticScrollRef,
     audioDramaSettings,
@@ -142,24 +140,13 @@ export function ReaderView({
         }
     }, [playbackSpeed, ttsAudioRef]);
 
-
-
-
-    const overallProgressPct =
-        storyChapters.length > 0
-            ? Math.min(
-                  100,
-                  Math.round(
-                      ((activeChapterIdx +
-                          (readerPageIndex + 1) / Math.max(1, readerTotalPages)) /
-                          storyChapters.length) *
-                          100
-                  )
-              )
-            : 0;
-
-
-
+    // How much of the text is read, page by page. A chapter without text adds nothing.
+    const wordsBefore = storyChapters.slice(0, activeChapterIdx).reduce((sum, ch) => sum + ch.totalWords, 0);
+    const wordsRead =
+        wordsBefore +
+        (activeChapter?.totalWords || 0) * Math.min(1, (readerPageIndex + 1) / Math.max(1, readerTotalPages));
+    const totalWords = storyChapters.reduce((sum, ch) => sum + ch.totalWords, 0);
+    const overallProgressPct = totalWords > 0 ? Math.round((wordsRead / totalWords) * 100) : 0;
 
     const themeClass =
         readerSettings.readerTheme === 'sepia'
@@ -169,7 +156,8 @@ export function ReaderView({
               : readerSettings.readerTheme === 'oled'
                 ? 'reader-theme-oled'
                 : 'reader-theme-light';
-
+    // The paper has its own light and dark, whatever the rest of the app is set to.
+    const isDarkPaper = ['dark', 'oled'].includes(readerSettings.readerTheme);
 
     // OpenDyslexic ships with the app but is only loaded once someone picks it.
     useEffect(() => {
@@ -218,6 +206,7 @@ export function ReaderView({
 
     return (
         <div
+            data-theme={isDarkPaper ? 'dark' : 'light'}
             className={`fixed inset-0 z-50 flex flex-col select-none ${themeClass} transition-colors duration-300 overflow-hidden`}
             onTouchStart={handleReaderTouchStart}
             onTouchMove={handleReaderTouchMove}
@@ -264,7 +253,6 @@ export function ReaderView({
                 ttsPlayingScene={ttsPlayingScene}
                 ttsProgress={ttsProgress}
                 ttsStatus={ttsStatus}
-                ttsStatusMessage={ttsStatusMessage}
                 updateReaderSetting={updateReaderSetting}
                 visibleScrollChapter={visibleScrollChapter}
                 visibleScrollSceneRef={visibleScrollSceneRef}
@@ -294,7 +282,6 @@ export function ReaderView({
                 {readerSettings.readingMode === 'paginated' ? (
                     <ReaderPaginatedView
                         story={story}
-                        goToNextReaderChapter={goToNextReaderChapter}
                         isSceneTransitioning={isSceneTransitioning}
                         isTouchDragging={isTouchDragging}
                         pageSlideDirection={pageSlideDirection}
@@ -302,6 +289,7 @@ export function ReaderView({
                         readerContainerWidth={readerContainerWidth}
                         readerPageIndex={readerPageIndex}
                         readerSettings={readerSettings}
+                        runningStep={runningStep}
                         setView={setView}
                         storyChapters={storyChapters}
                         touchDragOffset={touchDragOffset}
@@ -323,6 +311,7 @@ export function ReaderView({
                         readerScrollContainerRef={readerScrollContainerRef}
                         readerSettings={readerSettings}
                         saveReadingProgress={saveReadingProgress}
+                        runningStep={runningStep}
                         setView={setView}
                         toggleReaderHud={toggleReaderHud}
                         touchHasDraggedRef={touchHasDraggedRef}
@@ -351,7 +340,6 @@ export function ReaderView({
                     playbackSpeed={playbackSpeed}
                     ttsStatus={ttsStatus}
                     ttsProgress={ttsProgress}
-                    ttsStatusMessage={ttsStatusMessage}
                     ttsError={ttsError}
                     setTtsError={setTtsError}
                     ttsQueue={ttsQueue}
@@ -390,12 +378,14 @@ export function ReaderView({
             )}
 
             {/* ZEN AMBIENT PROGRESS LINE */}
-            <ReaderZenProgress
-                isReaderHudVisible={isReaderHudVisible}
-                readerSettings={readerSettings}
-                overallProgressPct={overallProgressPct}
-                scrollProgressPct={scrollProgressPct}
-            />
+            {(readerSettings.readingMode === 'scroll' || hasAnyChapterProse) && (
+                <ReaderZenProgress
+                    isReaderHudVisible={isReaderHudVisible}
+                    readerSettings={readerSettings}
+                    overallProgressPct={overallProgressPct}
+                    scrollProgressPct={scrollProgressPct}
+                />
+            )}
 
             {/* BOTTOM FLOATING HUD & PROGRESS BAR */}
             <ReaderBottomChrome
@@ -414,23 +404,17 @@ export function ReaderView({
                 readerSettings={readerSettings}
                 readerTotalPages={readerTotalPages}
                 readingProgress={readingProgress}
-                saveReadingProgress={saveReadingProgress}
                 setIsAppearanceOpen={setIsAppearanceOpen}
                 setIsTocOpen={setIsTocOpen}
                 setTocSearchQuery={setTocSearchQuery}
-                setVisibleScrollChapter={setVisibleScrollChapter}
                 stopAllAudioPlayback={stopAllAudioPlayback}
                 story={story}
                 storyChapters={storyChapters}
                 tocSearchQuery={tocSearchQuery}
                 updateReaderSetting={updateReaderSetting}
                 visibleScrollChapter={visibleScrollChapter}
-                scrollReaderToElement={scrollReaderToElement}
-                readerScrollContainerRef={readerScrollContainerRef}
-                isProgrammaticScrollRef={isProgrammaticScrollRef}
                 activeChapter={activeChapter}
                 activeChapterIdx={activeChapterIdx}
-                displayChapter={displayChapter}
                 overallProgressPct={overallProgressPct}
                 scrollProgressPct={scrollProgressPct}
             />

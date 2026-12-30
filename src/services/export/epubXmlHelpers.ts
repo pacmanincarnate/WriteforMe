@@ -6,14 +6,25 @@
  */
 
 import type { JSZipArchive } from '@/services/documents';
-import type { SceneBlueprint } from '@/types';
+import { escapeXml } from '@/utils';
 import type { ExportLegacyChapter, StoryExportInput } from './audioDramaTxtExport';
+import type { EpubBuildContext } from './epubExportTypes';
+
 export function requireFolder(parent: JSZipArchive, name: string): JSZipArchive {
     const folder = parent.folder(name);
     if (!folder) {
         throw new Error(`Failed to create EPUB zip folder "${name}".`);
     }
     return folder;
+}
+
+/**
+ * Opens an entry of toc.ncx for a page in `Text/`. The caller adds the entries under it, if any,
+ * and closes it with `</navPoint>`.
+ */
+export function openNavPoint(ctx: EpubBuildContext, heading: string, file: string): string {
+    const order = ctx.playOrder++;
+    return `<navPoint id="navPoint-${order}" playOrder="${order}"><navLabel><text>${escapeXml(heading)}</text></navLabel><content src="Text/${file}"/>`;
 }
 
 export function dataUrlToBlob(dataUrl: string): Blob {
@@ -37,22 +48,19 @@ export function getMimeAndExt(dataUrl: string): { mime: string; ext: string } {
     return { mime, ext };
 }
 
-export function ensureXhtmlVoidTags(html: string): string {
-    return String(html || '').replace(
-        /<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)([^>]*?)(?<!\/)>/gi,
-        '<$1$2 />'
-    );
-}
+/** The first lines of every page. A page is read as XML, which knows no `&nbsp;` or `&bull;`. */
+export const XHTML_OPEN = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">`;
 
-export function isActionScene(scene: SceneBlueprint | undefined, sIdx: number): boolean {
-    if (scene && (scene.scene_type || scene.type)) {
-        const t = String(scene.scene_type || scene.type)
-            .toLowerCase()
-            .trim();
-        if (t.includes('proactive') || t.includes('action') || t === 'scene') return true;
-        if (t.includes('reactive') || t.includes('reaction') || t.includes('sequel')) return false;
-    }
-    return sIdx % 2 === 0;
+/** Closes void tags and spells out the one HTML entity the browser writes, so the page is XML. */
+export function toXhtml(html: string): string {
+    return String(html || '')
+        .replace(
+            /<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)([^>]*?)(?<!\/)>/gi,
+            '<$1$2 />'
+        )
+        .replace(/&nbsp;/g, '&#160;');
 }
 
 export function getChaptersForAct(

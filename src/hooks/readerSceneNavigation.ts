@@ -9,6 +9,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { UI_DELAYS_MS, layoutWidthPx, type ReaderSettings } from '@/config';
 import { measureReaderPages } from '@/views/reader/measureReaderPages';
 import type { ReaderChapterItem } from './readerControllerTypes';
+import { readerScrollTarget } from './readerScrollTarget';
 
 export interface UseReaderSceneNavigationParams {
     isTtsSessionActive: () => boolean;
@@ -104,14 +105,12 @@ export function useReaderSceneNavigation({
             triggerPageSlide(dir);
             setSelectedSequence(seqIdx);
             setSelectedScene(sceneIdx);
-            setVisibleScrollChapter(seqIdx);
+            if (storyChapters[seqIdx]?.hasAnyProse) setVisibleScrollChapter(seqIdx);
             setIsTocOpen(false);
 
             if (readerSettings.readingMode === 'scroll') {
                 setTimeout(() => {
-                    const targetEl =
-                        document.getElementById(`reader-scene-${seqIdx}-${sceneIdx}`) ||
-                        document.getElementById(`reader-chapter-${seqIdx}`);
+                    const targetEl = readerScrollTarget(seqIdx, sceneIdx);
                     if (targetEl) {
                         scrollReaderToElement(targetEl, true);
                     }
@@ -161,7 +160,7 @@ export function useReaderSceneNavigation({
             setIsFollowingAudio,
             setSelectedScene,
             setSelectedSequence,
-            storyChapters.length,
+            storyChapters,
             triggerMicroHaptic,
             triggerPageSlide
         ]

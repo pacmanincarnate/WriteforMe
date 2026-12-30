@@ -1,4 +1,5 @@
 export * from './textNormalization';
+export * from './audioRun';
 export * from './vocalEventSynonyms';
 export * from './vocalEventVectorStore';
 export * from './dramaChunker';

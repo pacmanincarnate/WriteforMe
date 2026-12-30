@@ -12,6 +12,13 @@ import {
     normalizeAudioDramaScript
 } from '@/domain/audio';
 import { DEFAULT_SLOP_CONFIG, scanTextForSlop } from '@/domain/slop';
+import {
+    sanitizeAndAuditProseIntegrity,
+    stripLeadingSceneHeader,
+    type ProseIntegrityAudit
+} from './proseIntegrity';
+
+export { sanitizeAndAuditProseIntegrity, stripLeadingSceneHeader, type ProseIntegrityAudit };
 
 export interface RollingDialogueSceneStat {
     wordCount?: number;
@@ -59,6 +66,7 @@ export interface ProseQualityAnalysis {
 export interface ProseQualityOptions {
     slopConfig?: Partial<SlopConfig>;
     story?: Partial<Story> | null;
+    scene?: Record<string, unknown> | null;
     isAudioDrama?: boolean;
 }
 
@@ -188,13 +196,14 @@ export function analyzeProseQuality(
         slopConfig: (options?.slopConfig || DEFAULT_SLOP_CONFIG) as SlopConfig,
         customBannedPhrases: bannedPhrases,
         story: (options?.story || null) as Story | null,
+        scene: options?.scene || null,
         isAudioDrama: Boolean(options?.isAudioDrama)
     });
     const actionable = [
         ...(auditRes.hardHits || []),
         ...(auditRes.closerHits || []),
         ...(auditRes.clusteredFlagHits || [])
-    ];
+    ].filter((h) => h.categoryId !== 'smart_quotes');
     const bannedPhraseCount = actionable.length;
     const bannedMatches: string[] = [];
     const seenBm = new Set<string>();
@@ -265,6 +274,8 @@ export function parseWritingOutput(text: unknown): { prose: string } {
 
     if (rawProse && isAudioDramaScriptText(rawProse)) {
         rawProse = normalizeAudioDramaScript(rawProse);
+    } else if (rawProse) {
+        rawProse = sanitizeAndAuditProseIntegrity(stripLeadingSceneHeader(rawProse)).prose;
     }
 
     return { prose: rawProse };
@@ -311,7 +322,7 @@ export function validatePromptCacheOrder(promptText: unknown): PromptCacheOrderV
         '<world_primer>',
         '<lore_context>',
         '<relevant_lore>',
-        '<continuity_ledger>'
+        '<story_state>'
     ];
     const dynamicMarkers = [
         '<recent_review_notes>',

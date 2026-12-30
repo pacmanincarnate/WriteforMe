@@ -2,8 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CharacterCard, characterReaderSections } from '@/components';
-import { formatCanonicalWorldFactsForArchivist } from '@/domain/continuity';
+import { CharacterReader, characterReaderSections } from '@/components';
 import { buildProseContext, sanitizeActiveCast } from '@/pipeline';
 import { makeTestStory } from './helpers/characterUtilizationFixtures';
 
@@ -89,94 +88,29 @@ describe('Task 3: details.appearance Utilization & Scrubbing', () => {
         expect(sanitizedAppearance).not.toContain('sink the rival barge');
     });
 
-    it('3. formatCanonicalWorldFactsForArchivist() prepends [Physical Canon] appearance and deduplicates against continuity_ledger', () => {
-        const cast = [
-            {
-                id: 'c_mara',
-                name: 'Mara Vance',
-                details: {
-                    appearance: 'Salt-bleached braid and oilskin coat.'
-                }
-            },
-            {
-                id: 'c_tobias',
-                name: 'Tobias Wren',
-                details: {
-                    appearance: 'Silver pocket watch on a frayed chain.'
-                }
-            }
-        ];
-
-        const block = formatCanonicalWorldFactsForArchivist(
-            {
-                continuity_ledger: [
-                    {
-                        category: 'Appearance',
-                        key: 'Tobias Wren Appearance',
-                        value: 'Silver pocket watch on a frayed chain.',
-                        persistence: 'permanent'
-                    }
-                ]
-            },
-            cast
-        );
-
-        expect(block).toContain(
-            '- [Physical Canon] Mara Vance Appearance: Salt-bleached braid and oilskin coat.'
-        );
-        const tobiasMatches =
-            block.match(/Silver pocket watch on a frayed chain\./g) || [];
-        expect(tobiasMatches).toHaveLength(1);
-    });
-
-    it('4. CharacterCard renders Physical Appearance and wires onEdit("details.appearance", ...); characterReaderSections includes it in profile when non-empty', () => {
+    it('4. the character reader shows the appearance on the profile and edits it there', () => {
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         const onEdit = vi.fn();
         host = document.createElement('div');
         document.body.appendChild(host);
         root = createRoot(host);
-
-        const charWithAppearance = {
+        const appearance = 'Salt-bleached braid, crooked left collarbone, oilskin coat.';
+        const character = {
             id: 'c_mara',
             name: 'Mara Vance',
             role: 'Protagonist',
-            core_desire: 'Keep the family chandlery solvent',
-            core_flaw: 'Hoards every receipt',
-            details: {
-                appearance: 'Salt-bleached braid, crooked left collarbone, oilskin coat.',
-                history: 'Grew up on Pier Four.'
-            }
+            details: { appearance, history: 'Grew up on Pier Four.' }
         };
-
         act(() => {
-            root!.render(createElement(CharacterCard, { c: charWithAppearance, onEdit }));
+            root!.render(createElement(CharacterReader, { character, onEdit, onClose: () => {} }));
         });
+        expect(document.querySelector('[role="tabpanel"]')?.textContent).toContain(appearance);
+        act(() => document.querySelector<HTMLButtonElement>('[title="Edit Appearance"]')!.click());
+        expect(onEdit).toHaveBeenCalledWith('details.appearance', 'Appearance', appearance);
 
-        expect(host.textContent).toContain('Physical Appearance');
-        expect(host.textContent).toContain(
-            'Salt-bleached braid, crooked left collarbone, oilskin coat.'
-        );
-
-        const editBtn = host.querySelector('[title="Edit Physical Appearance"]');
-        expect(editBtn).not.toBeNull();
-        act(() => {
-            editBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        });
-        expect(onEdit).toHaveBeenCalledWith(
-            'details.appearance',
-            'Physical Appearance',
-            'Salt-bleached braid, crooked left collarbone, oilskin coat.'
-        );
-
-        const sections = characterReaderSections(charWithAppearance);
-        const profile = sections.find((s) => s.id === 'profile');
-        expect(profile?.parts.some((p) => p.field === 'details.appearance')).toBe(true);
-
-        const emptySections = characterReaderSections({
-            ...charWithAppearance,
-            details: { history: 'Grew up on Pier Four.' }
-        });
-        const emptyProfile = emptySections.find((s) => s.id === 'profile');
-        expect(emptyProfile?.parts.some((p) => p.field === 'details.appearance')).toBe(false);
+        const fieldsOf = (details: Record<string, string>) =>
+            characterReaderSections({ ...character, details }).flatMap((s) => s.parts.map((p) => p.field));
+        expect(fieldsOf({ appearance })).toEqual(['details.appearance']);
+        expect(fieldsOf({ history: 'Grew up on Pier Four.' })).toEqual(['details.history']);
     });
 });

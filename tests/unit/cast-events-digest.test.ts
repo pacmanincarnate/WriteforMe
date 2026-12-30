@@ -8,7 +8,7 @@ import {
     upsertCastTimelineEntry
 } from '@/domain/cast';
 import type { CastDetails, CastMember } from '@/types';
-import { applyCastNestedFieldUpdate } from '@/views/cast/CastView';
+import { editCastField } from '@/domain/cast/editCastField';
 
 vi.mock('@/pipeline/escalation', () => ({
     runAgentWithEscalation: vi.fn(async (_ctx: unknown, opts: { parserFn: (raw: string) => unknown; validateFn: (d: unknown) => { valid: boolean } }) => {
@@ -94,7 +94,12 @@ describe('cast events digest', () => {
 
     it('turns into plain text the moment the writer edits the field', () => {
         const d = applyEventsDigest(withEvents(10), 'Kai lost the mill.', undigestedEvents(withEvents(10)))!;
-        const edited = applyCastNestedFieldUpdate(d, 'details.story_events', 'story_events', `${d.story_events} He regrets it.`);
+        const edited = editCastField(
+            { cast: [{ name: 'Kai', details: d }] },
+            0,
+            'details.story_events',
+            `${d.story_events} He regrets it.`
+        ).cast[0].details;
         expect(edited.story_events).toBe('A miller in Vell.\nKai lost the mill. He regrets it.');
         expect(edited.story_events_digest).toBeUndefined();
         expect(edited.story_event_entries).toEqual([]);

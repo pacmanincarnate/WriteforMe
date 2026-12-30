@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+    applyNewScenes,
     applySceneFill,
     buildSceneFillPrompt,
+    missingSceneCount,
+    parseNewScenes,
     parseSceneFill,
     unplannedSceneCounts
 } from '@/domain/story';
@@ -103,6 +106,47 @@ describe('scene fill', () => {
             scene_events: 'She opens the cage.',
             goal: 'Find the page.'
         });
+    });
+
+    it('counts the scenes a hand-started sequence still needs, and none once it was planned', () => {
+        const s = story();
+        expect(missingSceneCount(s, 0)).toBeGreaterThan(0);
+        expect(missingSceneCount(s, 2)).toBe(0);
+        expect(missingSceneCount({ ...s, prose: { '0-0': { final: 'Text.' } } }, 0)).toBe(0);
+        expect(missingSceneCount({ ...s, length_control: { sequences: { '0': { floor: 3 } } } }, 0)).toBe(0);
+    });
+
+    it('adds new scenes around the author’s and says where theirs went', () => {
+        const added = (after: string, title: string) =>
+            `<scene after="${after}"><title>${title}</title><pov_character>Dace</pov_character><plot_threads>The Night Ledger</plot_threads><scene_events>Something happens.</scene_events></scene>`;
+        const scenes = parseNewScenes(
+            `${added('1.2', 'Last')}${added('start', 'First')}${added('1.1', 'Middle')}${added('1.1', 'One too many')}<scene after="1.1"><title>No events</title></scene>`
+        );
+        expect(scenes.map((scene) => scene.afterCount)).toEqual([2, 0, 1, 1]);
+        const result = applyNewScenes(story(), 0, scenes, 3);
+        expect(result.added).toBe(3);
+        expect(result.movedTo).toEqual([1, 3]);
+        const row = result.story.scenes['0'] as Array<Record<string, unknown>>;
+        expect(row.map((scene) => `${scene.number} ${scene.title}`)).toEqual([
+            '1.1 First',
+            '1.2 Ink',
+            '1.3 Middle',
+            '1.4 The Second Ledger',
+            '1.5 Last'
+        ]);
+        expect(row[0]).toMatchObject({
+            pov_character: 'Dace',
+            active_thread_ids: ['T1'],
+            user_edited: false
+        });
+        expect(row[1]).toMatchObject({ scene_events: 'She counts.', exit_hook: 'A page is missing.' });
+    });
+
+    it('asks for new scenes only when some are wanted', () => {
+        expect(buildSceneFillPrompt(story(), 0)).not.toContain('<new_scenes');
+        const prompt = buildSceneFillPrompt(story(), 0, 2);
+        expect(prompt).toContain('<new_scenes count="2">');
+        expect(prompt).toContain('FILL IN THE SCENES MARKED fill="true" AND ADD 2 NEW SCENES');
     });
 
     it('fills every sequence that holds an empty scene, one call each', async () => {

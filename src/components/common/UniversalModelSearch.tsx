@@ -1,11 +1,12 @@
 /**
  * @module components/common/UniversalModelSearch
- * Searchable model dropdown with saved-model chips and KoboldCPP status panel.
+ * The model of a service, a search in the service's list, and the models the author saved. For
+ * KoboldCPP, which runs one model, that model and whether it answers.
  */
 
-import { useEffect, useRef } from 'react';
-import { Bookmark, Loader2, RefreshCw, Search, X } from '@/components/icons';
-import { getKoboldLoadedModelName, isCloudModelName } from '@/services/llm';
+import { useEffect, useRef, useState } from 'react';
+import { Bookmark, RefreshCw, Search, X } from '@/components/icons';
+import { getKoboldLoadedModelName, isCloudModelName, savedModelEntry, savedModelsOf } from '@/services/llm';
 
 export interface SearchableModelEntry {
     id?: string;
@@ -31,12 +32,18 @@ export interface UniversalModelSearchProps {
     searchResults?: SearchableModelEntry[];
     isDropdownOpen: boolean;
     setIsDropdownOpen: (open: boolean) => void;
+    /** Whose model it is, for screen readers. On screen it says "Model". */
     label?: string;
+    /** Under the name of a step, where "Model" is a field and not a setting. */
+    isNested?: boolean;
     koboldStatus?: 'idle' | 'checking' | 'connected' | 'offline' | string;
     koboldError?: string | null;
     koboldLoadedModel?: string;
-    onRefreshCatalog?: (() => void) | null;
+    onRefreshCatalog?: (() => void | Promise<void>) | null;
 }
+
+const REFRESH =
+    'min-h-11 md:min-h-0 text-xs text-gold-ink hover:text-ink-900 font-semibold flex items-center gap-1 transition-colors cursor-pointer';
 
 export function UniversalModelSearch({
     apiProvider,
@@ -51,13 +58,16 @@ export function UniversalModelSearch({
     searchResults = [],
     isDropdownOpen,
     setIsDropdownOpen,
-    label = 'Model Selection',
+    label = 'Model',
+    isNested = false,
     koboldStatus = 'idle',
     koboldError = null,
     koboldLoadedModel = 'koboldcpp',
     onRefreshCatalog = null
 }: UniversalModelSearchProps) {
+    const nameClass = isNested ? 'text-xs font-bold text-ink-700' : 'text-sm font-semibold text-ink-900';
     const dropdownRef = useRef<HTMLDivElement | null>(null);
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -86,306 +96,218 @@ export function UniversalModelSearch({
     }, [apiProvider, koboldLoadedModel, activeModel, onSelectModel]);
 
     if (apiProvider === 'koboldcpp') {
-        const isConnected = koboldStatus === 'connected';
         const isChecking = koboldStatus === 'checking';
-        const displayModel =
+        const model =
             koboldLoadedModel ||
             getKoboldLoadedModelName() ||
-            (activeModel && !isCloudModelName(activeModel) && activeModel !== 'koboldcpp'
-                ? activeModel
-                : 'koboldcpp');
-
+            (activeModel && !isCloudModelName(activeModel) ? activeModel : 'koboldcpp');
         return (
             <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-ink-600 font-mono">
-                        {label}
-                    </label>
+                <div className="max-md:-my-2 flex items-center justify-between gap-3">
+                    <span className={nameClass}>Model</span>
                     {onRefreshCatalog && (
                         <button
                             type="button"
-                            onClick={onRefreshCatalog}
+                            onClick={() => void onRefreshCatalog()}
                             disabled={isChecking}
-                            className="text-xs text-gold-ink hover:text-ink-900 font-medium flex items-center gap-1 transition-colors"
+                            className={REFRESH}
                         >
-                            <RefreshCw size={12} className={isChecking ? 'animate-spin' : ''} />
-                            Check Connection
+                            <RefreshCw
+                                size={12}
+                                aria-hidden="true"
+                                className={isChecking ? 'animate-spin' : ''}
+                            />
+                            Check again
                         </button>
                     )}
                 </div>
-                <div className="bg-inset border border-edge-strong rounded-xl p-3.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <span className="text-xs text-ink-500 font-medium">Loaded Model:</span>
-                            <span className="font-mono text-xs text-ink-900 font-semibold truncate max-w-[15rem]">
-                                {displayModel}
-                            </span>
-                        </div>
-                        <span
-                            className={`text-[0.625rem] px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 font-bold uppercase tracking-wider ${
-                                isConnected
-                                    ? 'bg-sage-tint border-sage-edge text-sage-800'
-                                    : isChecking
-                                      ? 'bg-ember-tint border-ember-edge text-ember-800'
-                                      : 'bg-blush-tint border-blush-edge text-blush-800'
-                            }`}
-                        >
-                            <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                    isConnected
-                                        ? 'bg-emerald-500 animate-pulse'
-                                        : isChecking
-                                          ? 'bg-amber-500 animate-pulse'
-                                          : 'bg-rose-500'
-                                }`}
-                            />
-                            {isConnected ? 'Connected' : isChecking ? 'Checking...' : 'Offline'}
-                        </span>
-                    </div>
-                    {koboldError && (
-                        <p className="text-xs text-blush-700 bg-blush-tint border border-blush-edge p-2 rounded-lg">
-                            {koboldError}
-                        </p>
+                <p role="status" className="text-xs text-ink-700 break-words">
+                    {koboldStatus === 'connected' ? (
+                        <span className="font-mono font-semibold text-ink-900">{model}</span>
+                    ) : isChecking ? (
+                        'Checking…'
+                    ) : (
+                        <span className="text-blush-700">{koboldError || 'KoboldCPP does not answer'}</span>
                     )}
-                    <p className="text-[0.6875rem] text-ink-500 italic">
-                        KoboldCPP hosts a single active model on localhost:5001. Model catalog search is disabled.
-                    </p>
-                </div>
+                </p>
             </div>
         );
     }
 
-    const isCurrentSaved = activeModel && savedModels.includes(activeModel);
+    const saved = savedModelsOf(apiProvider, savedModels);
+    const savedEntry = (model: string): string | undefined => saved.find((s) => s.model === model)?.entry;
+    const refresh = async (): Promise<void> => {
+        setIsRefreshing(true);
+        await onRefreshCatalog?.();
+        setIsRefreshing(false);
+    };
+    const pick = (model: string): void => {
+        onSelectModel(model);
+        setSearchQuery('');
+        setIsDropdownOpen(false);
+    };
+    const typed = searchQuery.trim();
+    const found = searchResults
+        .slice(0, 50)
+        .map((result) => ({ id: result.id || result.name || '', result }));
+    const isListed = found.some(({ id }) => id === typed);
+    // What Enter takes: the model with this very id, or the first one in the list.
+    const firstMatch = typed ? (isListed ? typed : found[0]?.id) : undefined;
+
+    const saveButton = (model: string) => {
+        const entry = savedEntry(model);
+        if (!onSaveModel || !onDeleteModel) return null;
+        return (
+            <button
+                type="button"
+                aria-pressed={Boolean(entry)}
+                aria-label={`Save ${model}`}
+                title={entry ? 'Take off your saved models' : 'Save this model'}
+                onClick={() =>
+                    entry ? onDeleteModel(entry) : onSaveModel(savedModelEntry(apiProvider, model))
+                }
+                className={`shrink-0 min-h-11 min-w-11 md:min-h-8 md:min-w-8 flex items-center justify-center rounded-lg hover:bg-wash cursor-pointer ${
+                    entry ? 'text-gold-ink' : 'text-ink-500'
+                }`}
+            >
+                <Bookmark size={14} aria-hidden="true" fill={entry ? 'currentColor' : 'none'} />
+            </button>
+        );
+    };
 
     return (
-        <div className="space-y-2.5 relative" ref={dropdownRef}>
-            <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold uppercase tracking-wider text-ink-600 font-mono">
-                    {label}
-                </label>
+        <div
+            className="space-y-2"
+            ref={dropdownRef}
+            onKeyDown={(e) => {
+                if (e.key === 'Escape') setIsDropdownOpen(false);
+            }}
+            onBlur={(e) => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setIsDropdownOpen(false);
+            }}
+        >
+            <div className="max-md:-my-2 flex items-center justify-between gap-3">
+                <span className={nameClass}>Model</span>
                 {onRefreshCatalog && (
                     <button
                         type="button"
-                        onClick={onRefreshCatalog}
-                        className="text-xs text-gold-ink hover:text-ink-900 font-medium flex items-center gap-1 transition-colors"
-                        title="Refresh model catalog from server"
+                        onClick={() => void refresh()}
+                        disabled={isRefreshing}
+                        className={REFRESH}
                     >
-                        <RefreshCw size={12} className={isSearching ? 'animate-spin' : ''} />
-                        Refresh Catalog
+                        <RefreshCw
+                            size={12}
+                            aria-hidden="true"
+                            className={isSearching || isRefreshing ? 'animate-spin' : ''}
+                        />
+                        Update list
                     </button>
                 )}
+            </div>
+
+            <div className="flex items-center gap-1">
+                <span className="min-w-0 truncate font-mono text-xs font-semibold text-ink-900">
+                    {activeModel || <span className="font-sans font-normal text-blush-700">None chosen</span>}
+                </span>
+                {activeModel && saveButton(activeModel)}
             </div>
 
             <div className="relative">
-                <div className="relative flex items-center">
-                    <Search size={15} className="absolute left-3.5 text-ink-400 pointer-events-none" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => {
-                            setSearchQuery(e.target.value);
-                            setIsDropdownOpen(true);
-                        }}
-                        onFocus={() => setIsDropdownOpen(true)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && searchQuery.trim()) {
-                                onSelectModel(searchQuery.trim());
-                                setIsDropdownOpen(false);
-                            }
-                        }}
-                        placeholder={`Search or enter ${apiProvider} model ID...`}
-                        className="w-full bg-surface border border-edge-strong rounded-xl pl-9 pr-24 py-2 text-xs text-ink-800 focus:border-gold focus:ring-1 focus:ring-gold/30 outline-none transition-colors font-mono placeholder:text-ink-400 shadow-2xs"
-                    />
-                    <div className="absolute right-2.5 flex items-center gap-1.5">
-                        {isSearching && <Loader2 size={14} className="animate-spin text-gold-ink" />}
-                        {searchQuery && (
-                            <button
-                                type="button"
-                                onClick={() => setSearchQuery('')}
-                                className="text-ink-400 hover:text-ink-600 p-0.5"
-                                title="Clear search"
-                            >
-                                <X size={13} />
-                            </button>
-                        )}
-                        {searchQuery && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    onSelectModel(searchQuery.trim());
-                                    setIsDropdownOpen(false);
-                                }}
-                                className="bg-btn hover:bg-btn-hover text-btn-ink text-[0.6875rem] font-bold px-2.5 py-1 rounded-lg transition-colors shadow-2xs"
-                                title="Use entered model ID"
-                            >
-                                Use
-                            </button>
-                        )}
-                    </div>
-                </div>
+                <Search
+                    size={14}
+                    aria-hidden="true"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-500 pointer-events-none"
+                />
+                <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setIsDropdownOpen(true);
+                    }}
+                    onFocus={() => setIsDropdownOpen(true)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && typed) pick(firstMatch ?? typed);
+                    }}
+                    aria-label={`${label}: search`}
+                    aria-expanded={isDropdownOpen}
+                    placeholder="Search, or type a model id"
+                    className="w-full min-h-11 md:min-h-[2.25rem] bg-surface border border-edge-strong rounded-lg pl-8 pr-3 text-xs max-md:text-base text-ink-900 focus:border-gold focus:ring-1 focus:ring-gold-edge outline-none"
+                />
 
                 {isDropdownOpen && (
-                    <div className="absolute z-50 left-0 right-0 mt-1.5 bg-surface border border-edge-strong rounded-xl shadow-xl max-h-64 overflow-y-auto custom-scrollbar">
-                        {searchResults.length === 0 ? (
-                            <div className="p-4 text-xs text-ink-400 text-center italic">
-                                {isSearching
-                                    ? 'Fetching models...'
-                                    : 'No matching models found. Press Enter to use typed ID.'}
-                            </div>
-                        ) : (
-                            <div className="py-1 divide-y divide-edge-soft">
-                                {searchResults.slice(0, 50).map((m) => {
-                                    const modelId = m.id || m.name || '';
-                                    const isSelected = activeModel === modelId;
-                                    const isSaved = savedModels.includes(modelId);
-
-                                    return (
-                                        <div
-                                            key={modelId}
-                                            onClick={() => {
-                                                onSelectModel(modelId);
-                                                setIsDropdownOpen(false);
-                                            }}
-                                            className={`px-3.5 py-2.5 text-xs flex items-center justify-between cursor-pointer hover:bg-lift transition-colors ${
-                                                isSelected ? 'bg-gold-tint text-ink-900 font-semibold' : 'text-ink-700'
-                                            }`}
-                                        >
-                                            <div className="flex flex-col min-w-0 pr-2">
-                                                <span className="font-mono text-xs font-medium truncate">
-                                                    {modelId}
-                                                </span>
-                                                {m.name && m.name !== modelId && (
-                                                    <span className="text-[0.625rem] text-ink-500 truncate">
-                                                        {m.name}
-                                                    </span>
-                                                )}
-                                                {m.description && (
-                                                    <span className="text-[0.625rem] text-ink-400 line-clamp-1">
-                                                        {m.description}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-2 flex-shrink-0">
-                                                {m.capabilities && (
-                                                    <div className="flex gap-1">
-                                                        {m.capabilities.vision && (
-                                                            <span className="text-[0.5625rem] bg-plum-tint text-plum-700 border border-plum-edge px-1.5 py-0.5 rounded-full font-bold">
-                                                                Vision
-                                                            </span>
-                                                        )}
-                                                        {m.capabilities.reasoning && (
-                                                            <span className="text-[0.5625rem] bg-ember-tint text-ember-800 border border-ember-edge px-1.5 py-0.5 rounded-full font-bold">
-                                                                Reasoning
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                )}
-                                                {m.contextLength && (
-                                                    <span className="text-[0.625rem] bg-mist-100 border border-edge-strong text-ink-600 px-1.5 py-0.5 rounded font-mono">
-                                                        {Math.round(m.contextLength / 1024)}k ctx
-                                                    </span>
-                                                )}
-                                                {onSaveModel && onDeleteModel && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            if (isSaved) {
-                                                                onDeleteModel(modelId);
-                                                            } else {
-                                                                onSaveModel(modelId);
-                                                            }
-                                                        }}
-                                                        className={`p-1 rounded-lg hover:bg-wash transition-colors ${
-                                                            isSaved
-                                                                ? 'text-gold-ink'
-                                                                : 'text-ink-400 hover:text-ink-600'
-                                                        }`}
-                                                        title={
-                                                            isSaved
-                                                                ? 'Remove from saved models'
-                                                                : 'Save model to quick chips'
-                                                        }
-                                                    >
-                                                        <Bookmark
-                                                            size={13}
-                                                            fill={isSaved ? 'currentColor' : 'none'}
-                                                        />
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                )}
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-ink-600 bg-inset border border-edge-strong rounded-xl px-3.5 py-2">
-                <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-ink-400 font-bold uppercase tracking-wider text-[0.625rem] font-mono flex-shrink-0">
-                        Active Model:
-                    </span>
-                    <span className="font-mono text-ink-900 font-semibold truncate text-xs">
-                        {activeModel || '(None selected)'}
-                    </span>
-                </div>
-                {activeModel && onSaveModel && onDeleteModel && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (isCurrentSaved) {
-                                onDeleteModel(activeModel);
-                            } else {
-                                onSaveModel(activeModel);
-                            }
-                        }}
-                        className={`text-[0.6875rem] flex items-center gap-1 px-2.5 py-1 rounded-lg border font-bold transition-all ${
-                            isCurrentSaved
-                                ? 'bg-gold-tint border-gold-edge text-gold-ink hover:bg-gold/25'
-                                : 'bg-surface border-edge-strong text-ink-600 hover:text-ink-900 shadow-2xs'
-                        }`}
-                    >
-                        <Bookmark size={11} fill={isCurrentSaved ? 'currentColor' : 'none'} />
-                        {isCurrentSaved ? 'Saved' : 'Save Chip'}
-                    </button>
-                )}
-            </div>
-
-            {savedModels.length > 0 && onDeleteModel && (
-                <div className="space-y-1.5 pt-1">
-                    <label className="text-[0.625rem] font-bold text-ink-400 uppercase tracking-wider font-mono">
-                        Saved Model Chips
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                        {savedModels.map((model) => (
-                            <div
-                                key={model}
-                                onClick={() => onSelectModel(model)}
-                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs cursor-pointer transition-all ${
-                                    activeModel === model
-                                        ? 'bg-gold-tint border-gold-edge text-gold-ink font-semibold'
-                                        : 'bg-surface border-edge-strong text-ink-600 hover:border-edge-300 shadow-2xs'
-                                }`}
-                            >
-                                <span className="truncate max-w-[11.25rem] font-mono text-[0.6875rem]">{model}</span>
+                    <ul className="absolute z-50 left-0 right-0 mt-1.5 py-1 bg-surface border border-edge-strong rounded-xl shadow-xl max-h-64 overflow-y-auto custom-scrollbar divide-y divide-edge-soft">
+                        {found.map(({ id, result }) => {
+                            const isActive = activeModel === id;
+                            return (
+                                <li
+                                    key={id}
+                                    className={`flex items-center gap-1 pr-1 ${isActive ? 'bg-gold-tint' : id === firstMatch ? 'bg-lift' : 'hover:bg-lift'}`}
+                                >
+                                    <button
+                                        type="button"
+                                        aria-current={isActive || undefined}
+                                        onClick={() => pick(id)}
+                                        className="flex-1 min-w-0 px-3 py-2.5 text-left text-xs text-ink-900 cursor-pointer"
+                                    >
+                                        <span className="block font-mono font-medium truncate">{id}</span>
+                                        {result.name && result.name !== id && (
+                                            <span className="block text-ink-600 truncate">{result.name}</span>
+                                        )}
+                                    </button>
+                                    {saveButton(id)}
+                                </li>
+                            );
+                        })}
+                        {typed && !isListed && (
+                            <li>
                                 <button
                                     type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onDeleteModel(model);
-                                    }}
-                                    className="text-ink-400 hover:text-blush-600 p-0.5 rounded-full hover:bg-blush-tint transition-colors"
-                                    title="Remove model chip"
+                                    onClick={() => pick(typed)}
+                                    className="w-full px-3 py-2.5 text-left text-xs text-ink-900 hover:bg-lift cursor-pointer break-words"
                                 >
-                                    <X size={12} />
+                                    Use “<span className="font-mono">{typed}</span>”
                                 </button>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+                            </li>
+                        )}
+                        {searchResults.length === 0 && (isSearching || !typed) && (
+                            <li className="px-3 py-2.5 text-xs text-ink-600">
+                                {isSearching ? 'Asking the service…' : 'The list is empty'}
+                            </li>
+                        )}
+                    </ul>
+                )}
+            </div>
+
+            {saved.length > 0 && onDeleteModel && (
+                <ul aria-label="Saved models" className="flex flex-wrap gap-1.5">
+                    {saved.map(({ entry, model }) => (
+                        <li
+                            key={entry}
+                            className={`max-w-full flex items-center rounded-full border text-xs ${
+                                activeModel === model
+                                    ? 'bg-gold-tint border-gold-edge text-gold-ink font-semibold'
+                                    : 'bg-inset border-edge text-ink-800'
+                            }`}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => pick(model)}
+                                className="min-h-11 md:min-h-0 min-w-0 pl-3 py-1 truncate font-mono cursor-pointer"
+                            >
+                                {model}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onDeleteModel(entry)}
+                                className="h-11 w-11 md:h-7 md:w-7 shrink-0 flex items-center justify-center text-ink-500 hover:text-blush-700 cursor-pointer"
+                                aria-label={`Remove ${model} from saved models`}
+                            >
+                                <X size={12} aria-hidden="true" />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
             )}
         </div>
     );

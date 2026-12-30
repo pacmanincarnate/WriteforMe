@@ -12,7 +12,7 @@ export async function extractTextFromJson(
     fileOrString: string | ExtractableFileInput,
     onProgress?: ExtractionProgressCallback
 ): Promise<string> {
-    onProgress?.({ stage: 'parsing', message: 'Parsing JSON data...' });
+    onProgress?.({ stage: 'parsing', message: 'Reading the file' });
     await yieldToMain();
 
     let jsonString: string;
@@ -42,7 +42,7 @@ export async function extractTextFromJson(
         }
     }
 
-    onProgress?.({ stage: 'formatting', message: 'Synthesizing semantic Markdown records...' });
+    onProgress?.({ stage: 'formatting', message: 'Reading the file' });
     await yieldToMain();
 
     if (
@@ -135,7 +135,7 @@ export async function extractTextFromCsv(
     fileOrString: string | ExtractableFileInput,
     onProgress?: ExtractionProgressCallback
 ): Promise<string> {
-    onProgress?.({ stage: 'reading', message: 'Reading CSV data...' });
+    onProgress?.({ stage: 'reading', message: 'Reading the table' });
     await yieldToMain();
 
     let rawCsv: string;
@@ -158,7 +158,7 @@ export async function extractTextFromCsv(
     const delimiter =
         tabCount > commaCount && tabCount > semiCount ? '\t' : semiCount > commaCount ? ';' : ',';
 
-    onProgress?.({ stage: 'parsing', message: 'Parsing CSV records...' });
+    onProgress?.({ stage: 'parsing', message: 'Reading the table' });
     await yieldToMain();
 
     const rows: string[][] = [];
@@ -210,7 +210,7 @@ export async function extractTextFromCsv(
         throw new Error('CSV contains only a header line with no data rows.');
     }
 
-    onProgress?.({ stage: 'synthesizing', message: 'Generating entity cards and tables...' });
+    onProgress?.({ stage: 'synthesizing', message: 'Reading the table' });
     await yieldToMain();
 
     const tableHeader = '| ' + headers.map((h) => h.replace(/\|/g, '\\|')).join(' | ') + ' |';
@@ -245,7 +245,7 @@ export async function extractTextFromPlainText(
     fileOrText: string | ExtractableFileInput,
     onProgress?: ExtractionProgressCallback
 ): Promise<string> {
-    onProgress?.({ stage: 'reading', message: 'Reading text file...' });
+    onProgress?.({ stage: 'reading', message: 'Reading the text' });
     await yieldToMain();
 
     let text: string;

@@ -48,7 +48,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
             }}
         >
             <div className="bg-surface border border-edge-strong rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
-                <div className="p-5 border-b border-edge flex items-center justify-between gap-4 bg-card">
+                <div className="p-5 border-b border-edge flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
                         <div className="p-2 rounded-xl bg-gold-tint border border-gold-edge text-gold-ink shrink-0">
                             <Globe size={18} />
@@ -79,7 +79,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                 <div className="p-5 overflow-y-auto space-y-6 text-sm text-ink-800">
                     {pitch && (
                         <div className="bg-inset border border-edge-soft rounded-xl p-4 space-y-1">
-                            <div className="text-[0.6875rem] font-mono uppercase tracking-wider text-ink-500 font-bold">
+                            <div className="text-xs text-ink-500 font-bold">
                                 Pitch
                             </div>
                             <p className="text-sm text-ink-900 leading-relaxed">{pitch}</p>
@@ -93,7 +93,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                             </h4>
                             {regions.length > 0 && (
                                 <div className="space-y-2">
-                                    <div className="text-xs font-mono uppercase tracking-wider text-ink-500 font-bold">
+                                    <div className="text-xs text-ink-500 font-bold">
                                         Regions ({regions.length})
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -108,14 +108,14 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                             )}
                             {places.length > 0 && (
                                 <div className="space-y-2">
-                                    <div className="text-xs font-mono uppercase tracking-wider text-ink-500 font-bold">
+                                    <div className="text-xs text-ink-500 font-bold">
                                         Places ({places.length})
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                         {places.map((place) => (
                                             <div key={place.name} className="p-3 rounded-xl bg-inset border border-edge-soft">
                                                 <div className="font-bold text-xs text-ink-900">{place.name}</div>
-                                                <div className="text-[0.6875rem] text-ink-500">
+                                                <div className="text-xs text-ink-500">
                                                     {place.kind} · {place.region}
                                                 </div>
                                                 <p className="text-xs text-ink-600 mt-1 leading-relaxed">{place.summary}</p>
@@ -134,7 +134,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                             </h4>
                             {peoples.length > 0 && (
                                 <div className="space-y-2">
-                                    <div className="text-xs font-mono uppercase tracking-wider text-ink-500 font-bold">
+                                    <div className="text-xs text-ink-500 font-bold">
                                         Peoples ({peoples.length})
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -149,7 +149,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                             )}
                             {factions.length > 0 && (
                                 <div className="space-y-2">
-                                    <div className="text-xs font-mono uppercase tracking-wider text-ink-500 font-bold">
+                                    <div className="text-xs text-ink-500 font-bold">
                                         Factions ({factions.length})
                                     </div>
                                     <div className="space-y-2">
@@ -157,7 +157,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                                             <div key={faction.name} className="p-3 rounded-xl bg-inset border border-edge-soft space-y-1">
                                                 <div className="font-bold text-xs text-ink-900">{faction.name}</div>
                                                 <p className="text-xs text-ink-700 leading-relaxed">{faction.goal}</p>
-                                                <div className="text-[0.6875rem] text-ink-500 flex flex-wrap gap-x-3 gap-y-0.5">
+                                                <div className="text-xs text-ink-500 flex flex-wrap gap-x-3 gap-y-0.5">
                                                     {faction.holds.length > 0 && <span>Holds: {faction.holds.join(', ')}</span>}
                                                     {faction.rivals.length > 0 && <span>Rivals: {faction.rivals.join(', ')}</span>}
                                                     {faction.allies.length > 0 && <span>Allies: {faction.allies.join(', ')}</span>}
@@ -177,7 +177,7 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                             </h4>
                             {history.length > 0 && (
                                 <div className="space-y-2">
-                                    <div className="text-xs font-mono uppercase tracking-wider text-ink-500 font-bold">
+                                    <div className="text-xs text-ink-500 font-bold">
                                         History ({history.length})
                                     </div>
                                     <ul className="space-y-1.5">
@@ -192,8 +192,8 @@ export const GeneratedWorldModal: React.FC<GeneratedWorldModalProps> = ({
                             )}
                             {rules.length > 0 && (
                                 <div className="space-y-2">
-                                    <div className="text-xs font-mono uppercase tracking-wider text-ink-500 font-bold">
-                                        Rules of the World ({rules.length})
+                                    <div className="text-xs text-ink-500 font-bold">
+                                        Rules of the world ({rules.length})
                                     </div>
                                     <ul className="space-y-1.5">
                                         {rules.map((rule) => (

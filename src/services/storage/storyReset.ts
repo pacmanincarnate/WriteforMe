@@ -31,8 +31,10 @@ interface Clearable {
 export interface EraseAllStores {
     storyStore: Clearable & { saveStory(id: string, data: Record<string, unknown>): Promise<unknown> };
     imageStore: Clearable;
+    logStore?: Clearable | null;
     audioStore?: Clearable | null;
     vectorStore?: Clearable | null;
+    sceneVectorStore?: Clearable | null;
 }
 
 /** localStorage keys that point at the open story and selection; removed by a factory reset. */
@@ -64,6 +66,11 @@ export async function eraseAllStoredData(
         console.warn('Failed to clear IndexedDB images:', err);
     }
     try {
+        if (stores.logStore) await stores.logStore.clear();
+    } catch (err) {
+        console.warn('Failed to clear story log store:', err);
+    }
+    try {
         if (stores.audioStore) await stores.audioStore.clear();
     } catch (err) {
         console.warn('Failed to clear IndexedDB audio store:', err);
@@ -73,6 +80,13 @@ export async function eraseAllStoredData(
             await stores.vectorStore.clear();
         } catch (err) {
             console.warn('Failed to clear RAG vector store:', err);
+        }
+    }
+    if (stores.sceneVectorStore) {
+        try {
+            await stores.sceneVectorStore.clear();
+        } catch (err) {
+            console.warn('Failed to clear scene vector store:', err);
         }
     }
 }

@@ -7,9 +7,11 @@ import type {
     SlopSeverity,
     Story
 } from '@/types';
+import { isStatusQuoTopic } from '@/domain/memory/canonKeyHelpers';
 import {
     AI_SLOP_REGISTRY,
     DEFAULT_SLOP_CONFIG,
+    STOP_WORDS_SLOP,
     cloneJsonSafe,
     getAllDefaultItemLowerSet
 } from './slopDefaultConfig';
@@ -108,12 +110,12 @@ export function normalizeSlopConfig(
 export function validateImportedSlopJson(parsed: unknown): { valid: boolean; error?: string } {
     const obj = parsed as Partial<SlopPack> | null;
     if (!obj || typeof obj !== 'object' || !Array.isArray(obj.categories)) {
-        return { valid: false, error: 'Invalid ai-slop.json: expected a JSON object with a "categories" array.' };
+        return { valid: false, error: 'That file is not a phrase list' };
     }
     for (let i = 0; i < obj.categories.length; i++) {
         const cat = obj.categories[i];
         if (!cat || typeof cat !== 'object' || !cat.id || !Array.isArray(cat.items)) {
-            return { valid: false, error: `Invalid category at index ${i}: expected "id" and "items" array.` };
+            return { valid: false, error: `List ${i + 1} in that file has no id or no words` };
         }
     }
     return { valid: true };
@@ -264,9 +266,19 @@ export function exportSlopConfigAsJson(slopConfig?: SlopConfig | null) {
     };
 }
 
+/**
+ * True when `smart_quotes` is set to `'hard'` (auto-fix). Smart quotes are normalized
+ * deterministically in code rather than routed through LLM rewrite passes.
+ */
+export function shouldAutoNormalizeSmartQuotes(slopConfig?: Partial<SlopConfig> | null): boolean {
+    if (!slopConfig || slopConfig.enableSlopAudit === false) return false;
+    const eff = buildEffectiveSlopData(slopConfig as SlopConfig);
+    return eff.patterns.some((p) => p.id === 'smart_quotes' && p.severity === 'hard');
+}
+
 export function buildStoryGrandfatherSet(
     story?: Partial<Story> | null,
-    options?: { includeCast?: boolean }
+    options?: { includeCast?: boolean; scene?: Record<string, unknown> | null }
 ): StoryGrandfatherSet {
     const opts = options || {};
     const includeCast = opts.includeCast !== false;
@@ -274,13 +286,15 @@ export function buildStoryGrandfatherSet(
     const tokenLower = new Set<string>();
 
     function addTerm(raw: unknown) {
-        const s = String(raw || '').trim();
+        const s = String(raw || '').trim().replace(/['’]s$/i, '');
         if (!s || s.length < 2) return;
         const low = s.toLowerCase();
+        if (STOP_WORDS_SLOP.has(low)) return;
         exactLower.add(low);
         const parts = low.split(/[\s,]+/).filter(Boolean);
         for (let i = 0; i < parts.length; i++) {
-            if (parts[i].length >= 2) tokenLower.add(parts[i]);
+            const cleaned = parts[i].replace(/['’]s$/i, '');
+            if (cleaned.length >= 2 && !STOP_WORDS_SLOP.has(cleaned)) tokenLower.add(cleaned);
         }
     }
 
@@ -297,14 +311,41 @@ export function buildStoryGrandfatherSet(
         extractCapitalizedFromUserText(story.concept);
         extractCapitalizedFromUserText(story.author_note);
 
-        if (Array.isArray(story.lore)) {
+        if (story.memory?.version === 1) {
+            Object.values(story.memory.entities).forEach((ent) => {
+                if (!ent || ent.merged_into_id || ent.primitive === 'world') return;
+                addTerm(ent.canonical_name);
+                ent.aliases.forEach((al) => addTerm(al));
+            });
+            story.memory.canon_entries.forEach((entry) => {
+                if (!entry || entry.status !== 'active' || isStatusQuoTopic(entry.topic)) return;
+                addTerm(entry.topic);
+                extractCapitalizedFromUserText(entry.statement);
+            });
+        } else if (Array.isArray(story.lore)) {
             for (let li = 0; li < story.lore.length; li++) {
                 const lItem = story.lore[li] as Record<string, unknown> | undefined;
-                if (!lItem || lItem.topic === 'Status Quo Setting') continue;
+                if (!lItem || isStatusQuoTopic(String(lItem.topic || ''))) continue;
                 addTerm(lItem.topic);
                 addTerm(lItem.keyword);
                 extractCapitalizedFromUserText(lItem.detail || lItem.text || '');
             }
+        }
+
+        const epistemicEntities = (story.epistemic_graph as { entities?: Record<string, unknown> } | undefined)?.entities;
+        if (epistemicEntities && typeof epistemicEntities === 'object') {
+            Object.values(epistemicEntities).forEach((rawEnt) => {
+                const ent = rawEnt as {
+                    type?: string;
+                    name?: string;
+                    attributes?: { aliases?: unknown[] };
+                } | null;
+                if (!ent || ent.type === 'meta_reader' || ent.type === 'world') return;
+                addTerm(ent.name);
+                if (Array.isArray(ent.attributes?.aliases)) {
+                    ent.attributes.aliases.forEach((al) => addTerm(al));
+                }
+            });
         }
 
         if (includeCast) {
@@ -338,6 +379,12 @@ export function buildStoryGrandfatherSet(
                 if (ov && ov.pattern) addTerm(ov.pattern);
             }
         }
+    }
+
+    if (opts.scene && typeof opts.scene === 'object') {
+        extractCapitalizedFromUserText(opts.scene.title);
+        extractCapitalizedFromUserText(opts.scene.setting);
+        extractCapitalizedFromUserText(opts.scene.setting_anchor);
     }
 
     return {

@@ -6,22 +6,36 @@
  * confirmation dialogs, toasts and persistence.
  */
 
-import type { Dispatch, SetStateAction } from 'react';
+import { useRef, type Dispatch, type SetStateAction } from 'react';
 import {
-    applyBeatFieldChange,
     applySceneBlueprintUpdate,
     dismissStaleProse,
-    insertBeatAfter,
     insertSceneAt,
+    markProseMoved,
+    placeOfScene,
+    sceneAsItIs,
+    undoSceneMove,
     moveSceneBy,
-    removeBeatAt,
     removeSceneAt,
     type SceneBlueprintUpdateOptions,
     removeLoreAt,
     type SceneEditableStory
 } from '@/domain/story';
 import { addStoryAllowlistTerm, removeStoryAllowlistTerm } from '@/domain/slop';
-import { storyStore as defaultStoryStore } from '@/services/storage';
+import {
+    canonName,
+    cloneUnifiedMemory,
+    shiftMemoryCoordsAfterSceneDelete,
+    statusQuoChange,
+    storyMemoryOf
+} from '@/domain/memory';
+import {
+    restorePointStore as defaultRestorePointStore,
+    storyStore as defaultStoryStore,
+    type RestorePointStore
+} from '@/services/storage';
+
+import type { SceneBlueprint } from '@/types';
 
 export type EditorStory = SceneEditableStory & { id?: string; slop_allowlist?: unknown };
 
@@ -36,7 +50,11 @@ export interface UseStoryEditorsParams<TStory extends EditorStory = EditorStory>
     selectedScene: number | null;
     setSelectedSequence: Dispatch<SetStateAction<number | null>>;
     setSelectedScene: Dispatch<SetStateAction<number | null>>;
-    showToast: (message: string, variant?: ToastVariant) => void;
+    showToast: (
+        message: string,
+        variant?: ToastVariant,
+        options?: { actionLabel?: string; onAction?: () => void; goTo?: string; durationMs?: number }
+    ) => void;
     requestConfirm: (options: {
         title: string;
         message: string;
@@ -46,25 +64,11 @@ export interface UseStoryEditorsParams<TStory extends EditorStory = EditorStory>
     }) => void;
     /** Test seam; defaults to the app's story store. */
     storyStoreInstance?: { saveStory: (id: string, data: TStory) => Promise<unknown> };
+    /** Test seam; defaults to the app's restore points. */
+    restorePointStoreInstance?: Pick<RestorePointStore, 'add'>;
 }
 
 export interface UseStoryEditorsResult<TStory extends EditorStory = EditorStory> {
-    /**
-     * Accepts `(seqIdx, sceneIdx, beatIdx, field, text)`, `(seqIdx, sceneIdx, beatIdx, text)`
-     * (edits `action`), or the legacy `(sceneIdx, beatIdx, text, anyString)` form (a string in
-     * third position) that targets the selected sequence and edits `description`.
-     */
-    handleBeatChange: (
-        seqIdx: number,
-        sceneIdx: number,
-        beatIdx?: number | string,
-        fieldOrText?: string,
-        maybeText?: string
-    ) => void;
-    /** `(seqIdx, sceneIdx, insertAfterIdx)` or legacy `(sceneIdx, insertAfterIdx)` on the selected sequence. */
-    handleAddBeat: (seqIdx: number, sceneIdx: number, insertAfterIdx?: number) => void;
-    /** `(seqIdx, sceneIdx, beatIdx)` or legacy `(sceneIdx, beatIdx)` on the selected sequence. */
-    handleDeleteBeat: (seqIdx: number, sceneIdx: number, beatIdx?: number) => void;
     handleDeleteScene: (seqIdx: number | null | undefined, sceneIdx: number) => void;
     updateSceneBlueprint: (
         seqIdx?: number | null,
@@ -78,8 +82,8 @@ export interface UseStoryEditorsResult<TStory extends EditorStory = EditorStory>
     /** Lets the slop audit ignore a term in this story only. */
     handleAddStoryAllowlistItem: (term: unknown) => void;
     handleRemoveStoryAllowlistItem: (term: unknown) => void;
-    /** Asks for confirmation, then removes the lore item at `index` from world memory. */
-    handleDeleteLore: (index: number) => void;
+    /** Removes a canon entry by ID or legacy lore item by numeric index. */
+    handleDeleteLore: (idOrIndex: number | string) => void;
 }
 
 export function useStoryEditors<TStory extends EditorStory = EditorStory>({
@@ -91,8 +95,12 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
     setSelectedScene,
     showToast,
     requestConfirm,
-    storyStoreInstance
+    storyStoreInstance,
+    restorePointStoreInstance
 }: UseStoryEditorsParams<TStory>): UseStoryEditorsResult<TStory> {
+    const points = restorePointStoreInstance || defaultRestorePointStore;
+    const current = useRef(story);
+    current.current = story;
     const store = storyStoreInstance || (defaultStoryStore as unknown as NonNullable<typeof storyStoreInstance>);
 
     const fallbackSequence = (): number => (selectedSequence !== null ? selectedSequence : 0);
@@ -107,87 +115,64 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
         }
     };
 
-    const handleBeatChange: UseStoryEditorsResult<TStory>['handleBeatChange'] = (
-        seqIdx,
-        sceneIdx,
-        beatIdx,
-        fieldOrText,
-        maybeText
-    ) => {
-        let seq = seqIdx;
-        let scene = sceneIdx;
-        let beat = beatIdx as number;
-        let field = 'action';
-        let text = '';
-
-        if (maybeText !== undefined) {
-            field = fieldOrText as string;
-            text = maybeText;
-        } else if (typeof fieldOrText === 'string') {
-            if (beatIdx !== undefined && typeof beatIdx === 'string') {
-                seq = fallbackSequence();
-                scene = seqIdx;
-                beat = sceneIdx;
-                text = beatIdx;
-                field = 'description';
-            } else {
-                text = fieldOrText;
-                field = 'action';
-            }
-        }
-
-        setStory((prev) => applyBeatFieldChange(prev, `${seq}-${scene}`, beat, field, text));
-    };
-
-    const handleAddBeat: UseStoryEditorsResult<TStory>['handleAddBeat'] = (seqIdx, sceneIdx, insertAfterIdx) => {
-        let seq = seqIdx;
-        let scene = sceneIdx;
-        let insertAfter = insertAfterIdx as number;
-        if (insertAfterIdx === undefined) {
-            seq = fallbackSequence();
-            scene = seqIdx;
-            insertAfter = sceneIdx;
-        }
-        setStory((prev) => insertBeatAfter(prev, `${seq}-${scene}`, insertAfter));
-        showToast(`Beat added after Beat ${insertAfter + 1}`);
-    };
-
-    const handleDeleteBeat: UseStoryEditorsResult<TStory>['handleDeleteBeat'] = (seqIdx, sceneIdx, beatIdx) => {
-        let seq = seqIdx;
-        let scene = sceneIdx;
-        let beat = beatIdx as number;
-        if (beatIdx === undefined) {
-            seq = fallbackSequence();
-            scene = seqIdx;
-            beat = sceneIdx;
-        }
-        requestConfirm({
-            title: `Delete Beat ${beat + 1}?`,
-            message: 'This will remove the beat and its generated prose. This action cannot be undone.',
-            confirmLabel: 'Delete Beat',
-            danger: true,
-            onConfirm: () => {
-                setStory((prev) => removeBeatAt(prev, `${seq}-${scene}`, beat));
-                showToast(`Beat ${beat + 1} deleted`);
-            }
-        });
+    /** Takes back a scene that was moved or deleted, unless the scenes were changed since. `goTo` is where the version before is kept. */
+    const undoSceneChange = (before: TStory, after: TStory, failureLabel: string, goTo?: string): boolean => {
+        let undone: TStory | null = null;
+        setStory((prev) => (undone = undoSceneMove(prev, before, after)) ?? prev);
+        if (undone) persist(undone, failureLabel);
+        else if (goTo) showToast('The story has changed since. The scene is still in History', 'warning', { goTo });
+        else showToast('The story has changed since', 'warning');
+        return Boolean(undone);
     };
 
     const handleDeleteScene: UseStoryEditorsResult<TStory>['handleDeleteScene'] = (seqIdx, sceneIdx) => {
-        const sIdx = resolveSequence(seqIdx);
-        const scene = (story.scenes?.[`${sIdx}`] || [])[sceneIdx];
-        if (!scene) return;
-        const label = scene.title || `Scene ${sceneIdx + 1}`;
+        const known = sceneAsItIs(story, `${resolveSequence(seqIdx)}-${sceneIdx}`);
+        if (!known.scene) return;
+        const label = (known.scene as SceneBlueprint).title || `Scene ${sceneIdx + 1}`;
 
         requestConfirm({
-            title: `Delete Scene "${label}"?`,
-            message:
-                'This will remove all its beats and prose, and shift subsequent scenes. This cannot be undone.',
-            confirmLabel: 'Delete Scene',
+            title: `Delete “${label}”?`,
+            message: 'Its plan and its text are deleted, and the scenes after it move up.',
+            confirmLabel: 'Delete',
             danger: true,
-            onConfirm: () => {
-                setStory((prev) => removeSceneAt(prev, sIdx, sceneIdx));
-                showToast(`Deleted Scene "${label}"`);
+            onConfirm: async () => {
+                const kept = await points
+                    .add(String(story.id || ''), current.current as Record<string, unknown>, 'before', `Before deleting “${label}”`)
+                    .catch(() => null);
+                // Autopilot can have put scenes before it while the question was open.
+                const place = placeOfScene(current.current, known);
+                if (!place) return;
+                const [sIdx, sceneIdx] = place.split('-').map(Number);
+                let before: TStory | null = null;
+                const without = setStory((prev) => {
+                    before = prev;
+                    const next = removeSceneAt(prev, sIdx, sceneIdx);
+                    const rawMem = (prev as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                    if (rawMem?.version !== 1) return next;
+                    const cloned = {
+                        ...next,
+                        memory: cloneUnifiedMemory(rawMem),
+                        epistemic_graph: (prev as { epistemic_graph?: Record<string, unknown> | null }).epistemic_graph
+                            ? JSON.parse(JSON.stringify((prev as { epistemic_graph?: Record<string, unknown> | null }).epistemic_graph))
+                            : null
+                    };
+                    shiftMemoryCoordsAfterSceneDelete(cloned as never, sIdx, sceneIdx);
+                    return cloned;
+                });
+                const undo = (): void => {
+                    const isBack = undoSceneChange(
+                        before as unknown as TStory,
+                        without,
+                        'Failed bringing a scene back:',
+                        kept ? 'dashboard' : undefined
+                    );
+                    if (isBack) showToast(`“${label}” is back`, 'success');
+                };
+                showToast(kept ? `“${label}” deleted` : `“${label}” deleted. History had no room to keep it`, 'info', {
+                    actionLabel: 'Undo',
+                    onAction: undo,
+                    ...(kept ? {} : { durationMs: 0 })
+                });
             }
         });
     };
@@ -232,29 +217,39 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
         setSelectedSequence(sIdx);
         setSelectedScene(resolvedInsertIdx);
         persist(updatedStory, 'Failed saving added scene:');
-        showToast(`Added "${createdTitle}"`, 'success');
+        showToast(`“${createdTitle}” added`, 'success');
     };
 
     const handleMoveScene: UseStoryEditorsResult<TStory>['handleMoveScene'] = (seqIdx, fromIdx, direction) => {
         const sIdx = resolveSequence(seqIdx);
         const toIdx = fromIdx + direction;
         let movedTitle = '';
-        let didMove = false;
+        let before: TStory | null = null;
 
         const updatedStory = setStory((prev) => {
             const result = moveSceneBy(prev, sIdx, fromIdx, direction);
-            didMove = result.moved;
+            if (!result.moved) return prev;
+            before = prev;
             movedTitle = result.title;
-            return result.story;
+            return markProseMoved(result.story, `${sIdx}-${fromIdx}`, `${sIdx}-${toIdx}`);
         });
 
-        if (!didMove) return;
-        if (selectedSequence === sIdx) {
-            if (selectedScene === fromIdx) setSelectedScene(toIdx);
-            else if (selectedScene === toIdx) setSelectedScene(fromIdx);
-        }
+        if (!before) return;
+        // The open scene stays open, whichever of the two it is.
+        const follow = (from: number, to: number) => {
+            if (selectedSequence !== sIdx) return;
+            if (selectedScene === from) setSelectedScene(to);
+            else if (selectedScene === to) setSelectedScene(from);
+        };
+        follow(fromIdx, toIdx);
         persist(updatedStory, 'Failed saving scene reorder:');
-        showToast(`Moved "${movedTitle}" ${direction < 0 ? 'up' : 'down'}`, 'info');
+        showToast(`Moved \u201c${movedTitle}\u201d ${direction < 0 ? 'up' : 'down'}`, 'info', {
+            actionLabel: 'Undo',
+            onAction: () => {
+                const isBack = undoSceneChange(before as TStory, updatedStory, 'Failed saving scene reorder:');
+                if (isBack && selectedSequence === sIdx) setSelectedScene(selectedScene);
+            }
+        });
     };
 
     const handleAddStoryAllowlistItem = (term: unknown): void => {
@@ -265,7 +260,7 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
             if (next !== prev && next.id) store.saveStory(next.id, next).catch(() => undefined);
             return next;
         });
-        showToast(`Allowed "${clean}" in this story.`, 'info');
+        showToast(`“${clean}” is allowed in this story`, 'info');
     };
 
     const handleRemoveStoryAllowlistItem = (term: unknown): void => {
@@ -276,23 +271,41 @@ export function useStoryEditors<TStory extends EditorStory = EditorStory>({
         });
     };
 
-    const handleDeleteLore = (index: number): void => {
+    const handleDeleteLore = (idOrIndex: number | string): void => {
+        const known =
+            typeof idOrIndex === 'string'
+                ? storyMemoryOf(story).canon_entries.find((entry) => entry.id === idOrIndex)
+                : undefined;
         requestConfirm({
-            title: 'Delete Lore Item?',
-            message: 'Are you sure you want to delete this lore item from world memory?',
-            confirmLabel: 'Delete Lore',
+            title: known ? `Delete “${canonName(known)}”?` : 'Delete this fact?',
+            message: 'The story no longer keeps to it. What is already written stays as it is.',
+            confirmLabel: 'Delete',
             danger: true,
             onConfirm: () => {
-                setStory((prev) => removeLoreAt(prev as TStory & { lore?: unknown[] }, index));
-                showToast('Lore item deleted.', 'info');
+                if (typeof idOrIndex === 'string') {
+                    setStory((prev) => {
+                        const mem = (prev as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+                        if (!mem || mem.version !== 1) return prev;
+                        const updated = {
+                            ...prev,
+                            ...statusQuoChange(prev, idOrIndex, null),
+                            memory: {
+                                ...mem,
+                                canon_entries: mem.canon_entries.filter((c) => c.id !== idOrIndex)
+                            }
+                        };
+                        persist(updated, 'Failed saving canon deletion:');
+                        return updated;
+                    });
+                } else {
+                    setStory((prev) => removeLoreAt(prev as TStory & { lore?: unknown[] }, idOrIndex));
+                }
+                showToast('Fact deleted', 'info');
             }
         });
     };
 
     return {
-        handleBeatChange,
-        handleAddBeat,
-        handleDeleteBeat,
         handleDeleteScene,
         updateSceneBlueprint,
         handleDismissStaleProse,

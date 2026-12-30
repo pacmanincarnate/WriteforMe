@@ -86,12 +86,10 @@ describe('checkpoints', () => {
 describe('caps', () => {
     it('pauses on tokens or money, whichever is passed first', () => {
         expect(capPause({ tokenCapK: 0, spendCap: 0 }, { tokens: 9_000_000, spent: 99 })).toBe('');
-        expect(capPause({ tokenCapK: 200, spendCap: 0 }, { tokens: 199_999, spent: null })).toBe('');
-        expect(capPause({ tokenCapK: 200, spendCap: 0 }, { tokens: 200_000, spent: null })).toContain('200,000 tokens');
+        expect(capPause({ tokenCapK: 200, spendCap: 0 }, { tokens: 199_999, spent: 0 })).toBe('');
+        expect(capPause({ tokenCapK: 200, spendCap: 0 }, { tokens: 200_000, spent: 0 })).toContain('200,000 tokens');
         expect(capPause({ tokenCapK: 0, spendCap: 2 }, { tokens: 5, spent: 1.99 })).toBe('');
         expect(capPause({ tokenCapK: 0, spendCap: 2 }, { tokens: 5, spent: 2.004 })).toContain('spent $2.00, past your cap of $2.00');
-        // A provider that reports no spending cannot trip the money cap.
-        expect(capPause({ tokenCapK: 0, spendCap: 2 }, { tokens: 5, spent: null })).toBe('');
     });
 
     it('cleans what is typed into the settings fields', () => {
@@ -139,6 +137,23 @@ describe('caps', () => {
         // A new run counts from where the account stands now.
         resetUsageMeter();
         expect(await autopilotCapPause()).toBe('');
+    });
+
+    it('measures money by the list price where the account cannot be read', async () => {
+        setOptions({ autopilotSpendCap: 1.5 });
+        const asked = { provider: 'anthropic', model: 'claude-sonnet-5-6' };
+        // $2 per million in, $10 per million out.
+        noteModelUsageFrom({ promptTokens: 500_000, responseTokens: 40_000 }, asked);
+        expect(getUsageMeter().usd).toBeCloseTo(1.4, 6);
+        expect(await autopilotCapPause()).toBe('');
+        noteModelUsageFrom({ promptTokens: 100_000, responseTokens: 0 }, asked);
+        expect(await autopilotCapPause()).toContain('spent $1.60, past your cap of $1.50');
+    });
+
+    it("takes the provider's own charge over the list price", () => {
+        const asked = { provider: 'openrouter', model: 'anthropic/claude-sonnet-5-6' };
+        noteModelUsageFrom({ promptTokens: 500_000, responseTokens: 40_000, reportedCost: 0.25 }, asked);
+        expect(getUsageMeter().usd).toBe(0.25);
     });
 
     it('has no money cap for a provider that reports no spending', async () => {
@@ -197,7 +212,12 @@ describe('the limits panel', () => {
         document.body.appendChild(host);
         const root = createRoot(host);
         roots.push(root);
-        await act(async () => { root.render(<SettingsAutopilotLimits />); });
+        await act(async () => { root.render(
+                <SettingsAutopilotLimits
+                    enableEditorialHarnessAutopilot={false}
+                    setEnableEditorialHarnessAutopilot={() => {}}
+                />
+            ); });
         await vi.waitFor(() => expect(host.textContent).toContain('OpenRouter: Credits left $12.34 of $50.00'));
 
         act(() => noteModelUsage(4321));

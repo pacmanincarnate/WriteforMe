@@ -7,11 +7,13 @@
 import {
     CLOUD_API_URLS,
     DEFAULT_SERVICE_URLS,
-    getPipelineStepInfo
+    mapLogNameToStepId
 } from '@/config';
 import { takeCachePoint } from '@/domain/prompt/cacheLayout';
 import { sharedPrefixPoints } from '@/domain/prompt/sharedPrefix';
+import { capLog } from '@/domain/story/logCap';
 import { CLI_BRIDGE_DEFAULT_URLS, isCliBridgeProvider, isLocalProvider } from '@/types';
+import { buildBasaltSamplerSummary } from './koboldcppRequestBuilder';
 import { costLogFields } from './llmCallCost';
 import {
     DEFAULT_PROMPT_LOG_CAP,
@@ -19,6 +21,7 @@ import {
     type AgenticLoopSession
 } from './agenticLoopTypes';
 import type { LlmCallOptions, LlmSuccessMetadata } from './llmTypes';
+import { isModelStop, STOPPED_CALL } from './stop';
 import { noteModelUsageFrom } from './usageMeter';
 
 export function createAgenticLoopSession(params: AgenticLoopParams): AgenticLoopSession {
@@ -47,7 +50,6 @@ export function createAgenticLoopSession(params: AgenticLoopParams): AgenticLoop
             : Promise.resolve();
 
     console.log(`[Pipeline - Writing Agent] Starting session with ${effectiveProvider} (${model})...`);
-    if (onProgress) onProgress(`Agentic Loop: Initializing ${effectiveProvider} session...`);
 
     const toolXmlDocumentation = `\n\nAUTHOR'S-DESK TOOLS (OPTIONAL):
 You may call these short-argument tools if you need to check a detail or draw a dramatic spark:
@@ -75,7 +77,7 @@ OUTPUT PROTOCOL:
             (typeof systemPrompt === 'string' &&
                 systemPrompt.includes('MANDATORY OVERRIDE: AUDIO DRAMA SCRIPT'))
     );
-    const baseLogName = options?.logName || 'Writing Agent (Agentic Loop)';
+    const baseLogName = options?.logName || 'Writing Agent';
     // Scene after scene the prompt opens with the same cast and story so far. A builder that
     // marks its prompt wants caching, so the start shared with the last scene is marked too.
     const cacheSharedPoints =
@@ -145,7 +147,6 @@ OUTPUT PROTOCOL:
         const startTime = performance.now();
         const logId = `agentic_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const turnLogName = `${baseLogName} (Turn ${turnNum}/${maxTurns})`;
-        const stepInfo = getPipelineStepInfo(baseLogName);
         const initialEstPromptToks = Math.round(
             ((systemPrompt || '') + ' ' + (turnPromptText || '')).trim().split(/\s+/).length * 1.33
         );
@@ -157,6 +158,16 @@ OUTPUT PROTOCOL:
             isJson: false,
             maxTokens: resolvedMaxTokens,
             temperature: resolvedTemp,
+            ...(effectiveProvider === 'basalt'
+                ? {
+                      sampler: buildBasaltSamplerSummary({
+                          isWritingAgent: true,
+                          isCreativeArchitecture: false,
+                          isSurgicalOrExtraction: false,
+                          temperature: resolvedTemp
+                      })
+                  }
+                : {}),
             timeoutSeconds:
                 isLocalProvider(effectiveProvider)
                     ? 15 * 60
@@ -171,9 +182,7 @@ OUTPUT PROTOCOL:
                 timestamp: new Date().toLocaleTimeString(),
                 isoTimestamp: new Date().toISOString(),
                 function: turnLogName,
-                stepId: stepInfo?.stepId || null,
-                stepTier: stepInfo?.stepTier || 'Tier 5.1',
-                stepTitle: stepInfo?.stepTitle || 'Writing Agent (Prose Generator)',
+                stepId: mapLogNameToStepId(baseLogName),
                 prompt: turnPromptText,
                 systemPrompt,
                 finalSystemPrompt: systemPrompt,
@@ -203,13 +212,13 @@ OUTPUT PROTOCOL:
                 reasoningText: '',
                 response: '',
                 responseSnippet: '',
-                validationSummary: `Dispatched to ${model} [${effectiveProvider} / prose] (Turn ${turnNum}/${maxTurns}). Waiting for response...`
+                validationSummary: ''
             };
-            logPromptFn((prev) => [entry, ...(prev || [])].slice(0, logCap));
+            logPromptFn((prev) => capLog([entry, ...(prev || [])], logCap));
         }
 
         const turnOnSuccess = (metadata: Partial<LlmSuccessMetadata> = {}): void => {
-            noteModelUsageFrom(metadata);
+            noteModelUsageFrom(metadata, { provider: effectiveProvider, model });
             if (!logPromptFn) return;
             const durationSec = ((performance.now() - startTime) / 1000).toFixed(2);
             const durationMs = Math.round(performance.now() - startTime);
@@ -256,8 +265,7 @@ OUTPUT PROTOCOL:
                                   ? fullResp.length > 300
                                       ? fullResp.slice(0, 300) + '...'
                                       : fullResp
-                                  : e.responseSnippet,
-                              validationSummary: `Valid response received in ${durationSec}s (${durationMs}ms)`
+                                  : e.responseSnippet
                           }
                 )
             );
@@ -295,7 +303,6 @@ OUTPUT PROTOCOL:
                                 ? Number(e.responseTokens)
                                 : estRespToks;
                         const finalThinkToks = Number(e.thinkingTokens) || 0;
-                        const prevValidation = String(e.validationSummary || '');
                         return {
                             ...e,
                             status: 'success',
@@ -306,10 +313,7 @@ OUTPUT PROTOCOL:
                             promptTokens: finalPromptToks,
                             responseTokens: finalRespToks,
                             tokensUsed:
-                                e.tokensUsed ?? finalPromptToks + finalThinkToks + finalRespToks,
-                            validationSummary: prevValidation.startsWith('Valid response')
-                                ? prevValidation
-                                : `Valid response received (${respStr.length} chars) in ${durationSec}s`
+                                e.tokensUsed ?? finalPromptToks + finalThinkToks + finalRespToks
                         };
                     })
                 );
@@ -327,6 +331,7 @@ OUTPUT PROTOCOL:
                             : {
                                   ...e,
                                   status: 'error',
+                                  ...(isModelStop(err) ? { isStopped: true, validationSummary: STOPPED_CALL } : {}),
                                   durationSec,
                                   durationMs,
                                   error: errMsg,
@@ -338,8 +343,7 @@ OUTPUT PROTOCOL:
                                           timestamp: new Date().toLocaleTimeString(),
                                           error: errMsg
                                       }
-                                  ],
-                                  validationSummary: `Turn ${turnNum}/${maxTurns} failed: ${errMsg}`
+                                  ]
                               }
                     )
                 );

@@ -5,6 +5,7 @@
  */
 
 import type { MutableRefObject } from 'react';
+import { VIEW_LABELS } from '@/config';
 import {
     cardToCastMember,
     linkSheetRelationships,
@@ -15,6 +16,7 @@ import {
     type CharacterSheet
 } from '@/domain/imports';
 import { CARD_FILE_ACCEPT, openCardFile } from '@/services/documents';
+import { problemInWords } from '@/utils';
 
 export const CAST_FILE_ACCEPT = `${CARD_FILE_ACCEPT},.md,.markdown,.txt`;
 
@@ -59,7 +61,7 @@ export function useCastImport<TMember extends CastImportMember, TStory extends C
             const { card, picture } = await openCardFile(file);
             const name = card.character.name;
             if (takenNames().has(name.toLowerCase())) {
-                showToast(`The cast already has a character named "${name}". Rename or remove them first.`, 'warn');
+                showToast(`“${name}” is in the cast already. Rename or remove one of them first`, 'warn');
                 return;
             }
             const newChar = cardToCastMember(card, `char_${Date.now()}`) as unknown as TMember;
@@ -67,13 +69,13 @@ export function useCastImport<TMember extends CastImportMember, TStory extends C
             const notes = [
                 card.unused.length > 0 ? `Not brought over: ${card.unused.join(', ')}.` : '',
                 card.book
-                    ? `The card carries a lorebook of ${card.book.entries.length} ${card.book.entries.length === 1 ? 'entry' : 'entries'}: use Import Lorebook in the Lore tab with the same file to add it.`
+                    ? `The card also has a lorebook. To add it, import the same file on the ${VIEW_LABELS.lore} page.`
                     : ''
             ].filter(Boolean);
-            showToast(`Imported "${name}" from a ${card.format} as a supporting character. ${notes.join(' ')}`.trim(), 'success');
+            showToast(`“${name}” added as a supporting character. ${notes.join(' ')}`.trim(), 'success');
             if (picture) uploadCharacterPortrait(newChar, picture);
         } catch (err) {
-            showToast(`Card import failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+            showToast(`The card could not be read: ${problemInWords(err)}`, 'error');
         }
     };
 

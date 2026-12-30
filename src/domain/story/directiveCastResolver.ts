@@ -252,7 +252,7 @@ export function appendPersistedMandate(
     const cleanMandate = String(mandateText || '').trim();
     if (!cleanMandate) return String(existingText || '');
     const cleanLabel = String(label || '').trim();
-    const line = `- **DIRECTIVE MANDATE${cleanLabel ? ` (${cleanLabel})` : ''}:** ${cleanMandate}`;
+    const line = `- **Author's request${cleanLabel ? ` (${cleanLabel})` : ''}:** ${cleanMandate}`;
     const base = String(existingText || '').trim();
     if (!base) return line;
     if (base.toLowerCase().includes(cleanMandate.toLowerCase())) return base;

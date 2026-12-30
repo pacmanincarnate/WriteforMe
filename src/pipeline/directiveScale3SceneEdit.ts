@@ -5,9 +5,11 @@
 
 import {
     canonicalizeModalityHand,
+    hasLaterTextChange,
     normalizeSceneBlueprint,
     parseValueShiftInput,
-    resolveSceneCastFields
+    resolveSceneCastFields,
+    type DirectiveActionInput
 } from '@/domain/story';
 import type { CastMember, SceneBlueprint } from '@/types';
 import { asArray, asOptionalRecord, asRecord, asString, type PipelineStory } from './context';
@@ -22,16 +24,13 @@ export async function runScale3SceneEditAction(
     const {
         ctx,
         action,
-        actionNum,
-        totalActions,
         seqIdx,
         sceneIdx,
         sceneKey,
         sId,
         details,
         planActions,
-        actionIndex,
-        logMessage
+        actionIndex
     } = params;
     let story: PipelineStory = params.currentStory;
     let resultMessage: string;
@@ -72,8 +71,7 @@ export async function runScale3SceneEditAction(
                 'sensory_palette',
                 'scene_pacing_tempo',
                 'character_voice_directives',
-                'epistemic_friction_level',
-                'activation_contexts'
+                'epistemic_friction_level'
             ].forEach((field) => {
                 if (details[field] !== undefined) scene[field] = details[field];
             });
@@ -161,36 +159,13 @@ export async function runScale3SceneEditAction(
                     JSON.stringify(origScene[field] ?? '')
             );
 
-            const hasExplicitProseActionLater = planActions
-                .slice(actionIndex + 1)
-                .some((nextAct) => {
-                    const nextSeq = parseInt(
-                        String(
-                            nextAct.target_sequence_idx ?? nextAct.target_seq_idx ?? 0
-                        ),
-                        10
-                    );
-                    const nextScene = parseInt(
-                        String(nextAct.target_scene_idx ?? 0),
-                        10
-                    );
-                    return (
-                        `${nextSeq}-${nextScene}` === sId &&
-                        [
-                            'SURGICAL_PATCH_PROSE',
-                            'LINE_EDIT_PROSE',
-                            'REWRITE_PROSE'
-                        ].includes(nextAct.action_type)
-                    );
-                });
-
             const currentSceneProseFinal = asString(
                 asOptionalRecord(asRecord(story.prose)[sId])?.final
             );
             if (
                 blueprintDiffFields.length > 0 &&
                 currentSceneProseFinal &&
-                !hasExplicitProseActionLater
+                !hasLaterTextChange(planActions as DirectiveActionInput[], actionIndex, sId)
             ) {
                 cascadeInstructions = `Modify Scene ${seqIdx + 1}.${sceneIdx + 1} prose to reflect these updated Scene Blueprint fields:\n${JSON.stringify(
                     blueprintDiffFields.map((field) => ({
@@ -210,13 +185,9 @@ export async function runScale3SceneEditAction(
             };
             ctx.setStory(story);
             resultMessage = `Modified Scene ${seqIdx + 1}.${sceneIdx + 1} ("${asString(normalizedScene.title)}") blueprint.`;
-            logMessage(
-                `[Action ${actionNum}/${totalActions}] Success: ${resultMessage}`,
-                'success'
-            );
         } else {
             throw new Error(
-                `Scene at index ${sceneIdx} in Sequence ${seqIdx + 1} not found.`
+                `Scene ${seqIdx + 1}.${sceneIdx + 1} is not in the outline`
             );
         }
     } else {

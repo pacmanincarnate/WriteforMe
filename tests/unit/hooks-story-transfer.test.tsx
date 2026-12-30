@@ -43,10 +43,10 @@ describe('summarizeImportedStory', () => {
         });
     });
 
-    it('counts offline audio scenes and falls back on missing figures', () => {
-        expect(summarizeImportedStory(importResult({ importedAudioCount: 1 })).message).toBe('Ready with 1 offline audio scene');
+    it('counts recorded scenes and falls back on missing figures', () => {
+        expect(summarizeImportedStory(importResult({ importedAudioCount: 1 })).message).toBe('Ready with 1 recorded scene');
         const many = summarizeImportedStory(importResult({ importedAudioCount: 3, totalDraftedScenes: 0, story: {}, coverUrl: null }));
-        expect(many).toMatchObject({ message: 'Ready with 3 offline audio scenes', totalScenes: 3, title: 'Untitled Story', coverSrc: null });
+        expect(many).toMatchObject({ message: 'Ready with 3 recorded scenes', totalScenes: 3, title: 'Untitled Story', coverSrc: null });
         expect(summarizeImportedStory(importResult({ totalDraftedScenes: 0 })).totalScenes).toBe(0);
     });
 });
@@ -76,9 +76,8 @@ describe('useStoryTransfer', () => {
     function mount() {
         const calls: string[] = [];
         const toasts: Array<[string, string | undefined, { bookCard?: BookCard } | null | undefined]> = [];
-        const alerts: string[] = [];
         const storyRef = { current: { id: 'open', title: 'Open' } as Record<string, unknown> };
-        const confirmAnswers: boolean[] = [];
+        const confirmAnswers: Array<boolean | 'secondary'> = [];
         const confirms: Array<Record<string, unknown>> = [];
         const loaded: Array<{ cover: string | null }> = [];
         let portraitReload = 0;
@@ -105,8 +104,7 @@ describe('useStoryTransfer', () => {
                     return confirmAnswers.shift() ?? false;
                 },
                 enterReaderMode: (s, c) => calls.push(`reader:${s}-${c}`),
-                playSceneAudio: (s, c, o) => calls.push(`play:${s}-${c}:${o.autoplay}:${o.follow}`),
-                notifyAlert: (m) => alerts.push(m)
+                playSceneAudio: (s, c, o) => calls.push(`play:${s}-${c}:${o.autoplay}:${o.follow}`)
             });
             return null;
         }
@@ -115,7 +113,7 @@ describe('useStoryTransfer', () => {
         act(() => root.render(<Probe />));
         return {
             api: () => latest as UseStoryTransferResult,
-            calls, toasts, alerts, storyRef, confirms, confirmAnswers, loaded,
+            calls, toasts, storyRef, confirms, confirmAnswers, loaded,
             portraitReload: () => portraitReload
         };
     }
@@ -123,7 +121,7 @@ describe('useStoryTransfer', () => {
     const fileEvent = (file: unknown = { name: 'saga.json' }) =>
         ({ target: { files: file ? [file] : [], value: 'C:\\fakepath\\saga.json' } }) as unknown as ChangeEvent<HTMLInputElement>;
 
-    it('exports JSON and alerts on failure', () => {
+    it('exports JSON and says so when it fails', () => {
         const h = mount();
         h.api().handleExport();
         expect(exportMocks.exportStoryJson).toHaveBeenCalledWith(h.storyRef.current);
@@ -131,7 +129,7 @@ describe('useStoryTransfer', () => {
             throw new Error('disk');
         });
         h.api().handleExport();
-        expect(h.alerts).toEqual(['Export failed: disk']);
+        expect(h.toasts.map(([m, v]) => [m, v])).toEqual([['Nothing was exported: disk', 'error']]);
     });
 
     it('exports the audio drama script and reports the scene count, an empty story or a failure', () => {
@@ -145,9 +143,9 @@ describe('useStoryTransfer', () => {
         });
         h.api().handleExportAudioDramaTxt();
         expect(h.toasts.map(([m, v]) => [m, v])).toEqual([
-            ['Exported full audio drama script (3 scenes).', 'success'],
-            ['No drafted scenes found to export yet.', 'info'],
-            ['Export failed: bad', 'error']
+            ['Script saved: 3 scenes', 'success'],
+            ['No scene is written yet', 'info'],
+            ['Nothing was exported: bad', 'error']
         ]);
     });
 
@@ -155,14 +153,21 @@ describe('useStoryTransfer', () => {
         const h = mount();
         exportMocks.exportStoryEpub.mockResolvedValueOnce({});
         await h.api().handleExportEpub();
-        expect(Object.keys(exportMocks.exportStoryEpub.mock.calls[0][1])).toEqual(['imageStore', 'audioStore']);
+        expect(exportMocks.exportStoryEpub.mock.calls[0][1]).toMatchObject({
+            imageStore: expect.anything(),
+            audioStore: expect.anything(),
+            appendix: false
+        });
+        exportMocks.exportStoryEpub.mockResolvedValueOnce({});
+        await h.api().handleExportEpub(true);
+        expect(exportMocks.exportStoryEpub.mock.calls[1][1]).toMatchObject({ appendix: true });
         exportMocks.exportStoryEpub.mockRejectedValueOnce(new Error('Could not load the EPUB library (offline).'));
         await h.api().handleExportEpub();
         exportMocks.exportStoryEpub.mockRejectedValueOnce('zip broke');
         await h.api().handleExportEpub();
         expect(h.toasts.map(([m, v]) => [m, v])).toEqual([
-            ['Could not load the EPUB library (offline).', 'error'],
-            ['EPUB Generation failed: zip broke', 'error']
+            ['Could not load the EPUB library (offline)', 'error'],
+            ['Nothing was exported: zip broke', 'error']
         ]);
     });
 
@@ -178,16 +183,21 @@ describe('useStoryTransfer', () => {
         exportMocks.parseStoryImportFile.mockResolvedValueOnce(payload);
         exportMocks.persistImportedStory.mockImplementationOnce(async (_payload, options) => {
             await options.onAfterAudioImport('imp1');
-            h.confirmAnswers.push(true);
-            expect(await options.confirmOverwrite({ existingStoryId: 'imp1', mergedStory: {} })).toBe(true);
+            const ask = () => options.confirmOverwrite({ existingStoryId: 'imp1', mergedStory: { title: 'Imported Saga' } });
+            h.confirmAnswers.push(true, 'secondary', false);
+            expect([await ask(), await ask(), await ask()]).toEqual(['copy', 'replace', 'cancel']);
             return importResult({ importedAudioCount: 2 });
         });
         const event = fileEvent();
         await h.api().handleImport(event);
 
         expect(exportMocks.persistImportedStory.mock.calls[0][0]).toBe(payload);
-        expect(h.confirms[0]).toMatchObject({ title: 'Story Already Exists', confirmLabel: 'Overwrite', cancelLabel: 'Import as Copy' });
-        expect(String(h.confirms[0].message)).toContain('"imp1"');
+        expect(h.confirms[0]).toMatchObject({
+            title: '“Imported Saga” is already on the Bookshelf',
+            confirmLabel: 'Import a copy',
+            secondaryLabel: 'Replace it',
+            isSecondaryDestructive: true
+        });
         expect(h.calls).toEqual(['audio:imp1', 'active:imp1', 'setStory:imp1', 'view:dashboard', 'refreshLibrary']);
         expect(h.storyRef.current).toEqual({ id: 'imp1', title: 'Imported Saga' });
         expect(h.loaded).toEqual([{ cover: 'data:cover' }]);
@@ -195,10 +205,20 @@ describe('useStoryTransfer', () => {
         expect(event.target.value).toBe('');
 
         const [message, variant, options] = h.toasts[0];
-        expect([message, variant]).toEqual(['Ready with 2 offline audio scenes', 'success']);
+        expect([message, variant]).toEqual(['Ready with 2 recorded scenes', 'success']);
         expect(options?.bookCard).toMatchObject({
             title: 'Imported Saga', coverSrc: 'data:cover', badge: 'Imported to Bookshelf', audioCount: 2, totalScenes: 4
         });
+    });
+
+    it('leaves everything as it is when the author calls the import off', async () => {
+        const h = mount();
+        exportMocks.parseStoryImportFile.mockResolvedValueOnce({});
+        exportMocks.persistImportedStory.mockResolvedValueOnce(null);
+        await h.api().handleImport(fileEvent());
+        expect(h.calls).toEqual([]);
+        expect(h.toasts).toEqual([]);
+        expect(h.storyRef.current.id).toBe('open');
     });
 
     it('wires the book card buttons to the reader, playback and studio', async () => {
@@ -226,7 +246,7 @@ describe('useStoryTransfer', () => {
         exportMocks.parseStoryImportFile.mockRejectedValueOnce(new Error('Invalid file format.'));
         const event = fileEvent();
         await h.api().handleImport(event);
-        expect(h.toasts.map(([m, v]) => [m, v])).toEqual([['Invalid file format.', 'error']]);
+        expect(h.toasts.map(([m, v]) => [m, v])).toEqual([['Invalid file format', 'error']]);
         expect(h.calls).toEqual([]);
         expect(h.storyRef.current.id).toBe('open');
         expect(event.target.value).toBe('');

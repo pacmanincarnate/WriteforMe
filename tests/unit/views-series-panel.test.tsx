@@ -61,7 +61,7 @@ describe('DashboardSeriesPanel', () => {
     it('offers a sequel for a standalone story that has prose', () => {
         const p = props({ id: 'solo', title: 'Solo', prose: { '0-0': { final: 'Written.' } } });
         render(<DashboardSeriesPanel {...p} />);
-        expect(container.textContent).not.toContain('Series Plan');
+        expect(container.textContent).not.toContain('Series plan');
         act(() => button('Start a sequel')?.click());
         const form = p.openFormModal.mock.calls[0][0] as DashboardOpenFormOptions;
         expect(form.fields.map((f) => f.key)).toEqual(['seriesTitle', 'title', 'concept']);
@@ -95,7 +95,7 @@ describe('DashboardSeriesPanel', () => {
         const p = props(story);
         render(<DashboardSeriesPanel {...p} />);
         const text = container.textContent || '';
-        expect(text).toContain('Series Plan');
+        expect(text).toContain('Series plan');
         expect(text).toContain('Can the harbour govern itself?');
         expect(text).toContain('Will Elena expose the fraud?');
         expect(text).toContain('The missing ledger');

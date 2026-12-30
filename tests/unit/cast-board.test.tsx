@@ -59,10 +59,6 @@ const web = (): TestMember[] => [
     }
 ];
 
-const codes = (story: Parameters<typeof castChecks>[0], severity = 'warn'): string[] =>
-    castChecks(story)
-        .filter((c) => c.severity === severity)
-        .map((c) => c.code);
 
 describe('templates', () => {
     it('has seventeen genres of four named sides each', () => {
@@ -122,9 +118,8 @@ describe('templates', () => {
 });
 
 describe('web checks', () => {
-    it('has no warnings for a complete web, only the three reminders', () => {
-        expect(codes({ cast: web() })).toEqual([]);
-        expect(codes({ cast: web() }, 'info')).toEqual(['corner-reminder', 'corner-reminder', 'corner-reminder']);
+    it('says nothing about a complete web', () => {
+        expect(castChecks({ cast: web() })).toEqual([]);
         expect(castChecks({ cast: [] })).toEqual([]);
         expect(castChecks(null)).toEqual([]);
     });
@@ -134,8 +129,8 @@ describe('web checks', () => {
         cast[1] = { ...cast[1], why_it_is_appealing: '' };
         const found = castChecks({ cast }).filter((c) => c.severity === 'warn');
         expect(found.map((c) => c.code)).toEqual(['role-fields', 'missing-corner']);
-        expect(found[0].message).toBe('Dov Hale (Challenger) has nothing yet for why it is appealing.');
-        expect(found[1].message).toBe('The web has no Warning yet.');
+        expect(found[0].message).toBe('Dov Hale is the challenger, and this is still empty: “Why it appeals to the main character”.');
+        expect(found[1].message).toContain('No one is the warning yet.');
     });
 
     it('flags two main characters, a shared desire, starting text, a double name and a crowd', () => {
@@ -244,8 +239,7 @@ describe('the board panel', () => {
                 )
             );
         render();
-        expect(host.querySelector('[data-testid="cast-check-count"]')?.textContent).toBe('1 warning');
-        expect(host.textContent).toContain('The web has no Warning yet.');
+        expect(host.textContent).toContain('No one is the warning yet.');
         expect(host.querySelector('[data-testid="cast-side-0"]')).toBeNull();
 
         const select = host.querySelector('select')!;

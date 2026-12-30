@@ -131,7 +131,7 @@ describe('MCP WebSocket connection', () => {
         await socket.receive({ action: 'getStatus' }); // no id: ignored
         await socket.receive('not json'); // ignored
         expect(socket.sent.slice(1)).toEqual([
-            { id: 'r1', success: true, result: { count: 1, logs: [{ n: 3 }] } },
+            { id: 'r1', success: true, result: { count: 1, logs: [{ n: 1 }] } },
             { id: 'r2', success: false, error: "Unrecognized bridge action: 'bogus'" }
         ]);
 

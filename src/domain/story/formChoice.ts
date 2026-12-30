@@ -24,6 +24,15 @@ export function wantsFormChoice(story: object | null | undefined): boolean {
     return s?.form_choice === STORY_FORM_AUTO && !isStoryForm(s.form);
 }
 
+/**
+ * The forms a book of this length can be told in, for the model to choose from. A form with more
+ * sequences than the words can fill would make the book longer than the author asked for.
+ */
+export function formsForLength(targetWords: number, bank: StoryFormBankEntry[] = STORY_FORM_BANK): StoryFormBankEntry[] {
+    const mostSequences = Math.max(5, Math.floor(targetWords / 1000));
+    return bank.filter(({ form }) => formSequenceCount(form) <= mostSequences);
+}
+
 /** The bank as the chooser reads it: every form with its acts and beats. */
 export function formatFormBankXml(bank: StoryFormBankEntry[] = STORY_FORM_BANK): string {
     const forms = bank

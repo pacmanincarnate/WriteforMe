@@ -137,7 +137,7 @@ describe('Editorial Domain: Phase 1–5 Autonomous Editorial Harness', () => {
         const tools = createHarnessInspectionTools(story, nsg, fullTel, layer0Map);
         expect(tools.grep_manuscript({ pattern: 'cobblestones' })).toContain('sc_0_0:p1:s1');
 
-        const { dossiers } = await runAutonomousInvestigationStage(story, nsg, fullTel, layer0Map, null, false);
+        const { dossiers } = await runAutonomousInvestigationStage(story, nsg, fullTel, layer0Map);
         expect(dossiers.length).toBeGreaterThan(0);
 
         const tribMock = vi.fn(

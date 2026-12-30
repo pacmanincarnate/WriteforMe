@@ -7,12 +7,19 @@ import type { Story } from '@/types';
 import {
     LENGTH_CONTROL,
     measureNovelLength,
-    scaledSceneFloor,
+    sequenceSceneFloor,
+    storyTargetWords,
     type PacingRegister,
     type SequenceLengthPlan,
     type StoryProgressMetrics
 } from './bookLengthSpecs';
-import { formOf, formSequenceCount, formSequenceWeights, formSequenceWithRole, isFinalActSequence } from './form';
+import { formOf, formSequenceCount, formSequences, formSequenceWeights, isFinalActSequence } from './form';
+
+/** "4–6 scenes", or "1 scene" when there is no choice. */
+export function sceneCountRange(min: number, max: number): string {
+    if (max > min) return `${min}–${max} scenes`;
+    return `${min} ${min === 1 ? 'scene' : 'scenes'}`;
+}
 
 /**
  * Outer loop: runs before planning each sequence and computes target scene count,
@@ -25,10 +32,7 @@ export function computeSequenceLengthPlan(
     const form = formOf(story);
     const seqCount = formSequenceCount(form);
     const safeSeq = Math.max(0, Math.min(seqCount - 1, parseInt(String(sequenceIndex), 10) || 0));
-    const targetWords = Math.max(
-        10000,
-        parseInt(String(story?.target_word_count || ''), 10) || LENGTH_CONTROL.DEFAULT_TARGET_WORDS
-    );
+    const targetWords = storyTargetWords(story);
     const bookTypeKey = story?.book_type || 'popular';
     const bookTypeConfig = LENGTH_CONTROL.BOOK_TYPES[bookTypeKey] || LENGTH_CONTROL.BOOK_TYPES.popular;
     const weights = formSequenceWeights(form);
@@ -92,7 +96,7 @@ export function computeSequenceLengthPlan(
     const mLength = Math.pow(m, LENGTH_CONTROL.LENGTH_SHARE);
 
     const nominalSceneWords = LENGTH_CONTROL.NOMINAL_SCENE_WORDS;
-    const sceneWordTarget = Math.round(
+    const steeredSceneWords = Math.round(
         Math.max(
             LENGTH_CONTROL.WORDS_ABS_MIN,
             Math.min(LENGTH_CONTROL.WORDS_ABS_MAX, nominalSceneWords * mLength)
@@ -100,19 +104,26 @@ export function computeSequenceLengthPlan(
     );
 
     const adjustedSeqBudget = sequenceBudgetIdeal * m;
-    const idealScenesRaw = adjustedSeqBudget / Math.max(500, sceneWordTarget * r);
-    const idealScenes = Math.max(1, Math.round(idealScenesRaw));
-
-    let baseFloor = scaledSceneFloor(bookTypeConfig.sceneFloor || 3, form);
-    if (safeSeq + 1 === formSequenceWithRole(form, 'climax')) {
-        baseFloor = Math.max(baseFloor, LENGTH_CONTROL.CLIMAX_MIN_SCENES);
-    } else if (safeSeq + 1 === formSequenceWithRole(form, 'resolution')) {
-        baseFloor = Math.max(baseFloor, LENGTH_CONTROL.RESOLUTION_MIN_SCENES);
-    }
+    const baseFloor = sequenceSceneFloor({
+        form,
+        sequenceNumber: safeSeq + 1,
+        bookType: bookTypeKey,
+        budgetWords: sequenceBudgetIdeal
+    });
+    const idealScenes = Math.max(baseFloor, Math.round(adjustedSeqBudget / Math.max(500, steeredSceneWords * r)));
 
     const floor = Math.max(baseFloor, idealScenes - 2);
     const rangeMin = Math.max(floor, idealScenes - 1);
-    const rangeMax = Math.max(rangeMin + 1, idealScenes + 1);
+    // One more scene is only offered while the sequence can hold it at the shortest usual length.
+    const roomFor = Math.floor(sequenceBudgetIdeal / LENGTH_CONTROL.WORDS_ABS_MIN);
+    const rangeMax = Math.max(rangeMin, Math.min(Math.max(rangeMin, idealScenes) + 1, Math.max(idealScenes, roomFor)));
+
+    // When even the fewest scenes would overrun the sequence at the usual length, they get shorter.
+    const wordsPerScene = Math.round(adjustedSeqBudget / (idealScenes * r));
+    const sceneWordTarget =
+        wordsPerScene < LENGTH_CONTROL.WORDS_ABS_MIN
+            ? Math.max(LENGTH_CONTROL.SHORT_BOOK_WORDS_MIN, wordsPerScene)
+            : steeredSceneWords;
 
     let sceneRegister: PacingRegister = {
         name: 'BALANCED',
@@ -148,17 +159,6 @@ export function computeSequenceLengthPlan(
     if (m < 0.95) driftState = 'Running expansive (gently consolidating)';
     else if (m > 1.05) driftState = 'Running lean (gently expanding)';
 
-    const seqLabels = [
-        'Setup & Status Quo',
-        'Inciting Incident & Lock-In',
-        'First Obstacles & Subplots',
-        'Escalation & Midpoint Reversal',
-        'Midpoint Fallout & Friction',
-        'Tightening Net & Dark Night',
-        'Climax & Decisive Confrontation',
-        'Resolution & Transformed Equilibrium'
-    ];
-
     return {
         seqIdx: safeSeq,
         targetWords,
@@ -176,7 +176,7 @@ export function computeSequenceLengthPlan(
         driftE: Math.round(driftE),
         driftState,
         sceneRegister,
-        justification: `Sequence ${safeSeq + 1} (${seqLabels[safeSeq]}): Calibrated for ${bookTypeConfig.label} format (${targetWords.toLocaleString()} words). Recommended ${rangeMin}–${rangeMax} scenes (${floor} minimum).`
+        justification: `Sequence ${safeSeq + 1} (${formSequences(form)[safeSeq]?.title}): Calibrated for ${bookTypeConfig.label} format (${targetWords.toLocaleString()} words). Recommended ${sceneCountRange(rangeMin, rangeMax)} (${floor} minimum).`
     };
 }
 
@@ -211,11 +211,6 @@ export function computePacingRanges(
             min: plan.floor,
             max: plan.rangeMax,
             justification: plan.justification
-        },
-        beats_per_scene: {
-            min: 1,
-            max: 1,
-            justification: 'Beats deprecated; pacing governed by dynamic scene length controller.'
         },
         _lengthPlan: plan
     };
@@ -290,7 +285,13 @@ export function computeStoryProgressMetrics(
     const sequenceCount = Array.isArray(storyData.sequences) ? storyData.sequences.length : 0;
     const actCount = Array.isArray(storyData.acts) ? storyData.acts.length : 0;
     const castCount = Array.isArray(storyData.cast) ? storyData.cast.length : 0;
-    const loreCount = Array.isArray(storyData.lore) ? storyData.lore.length : 0;
+    const mem = (storyData as { memory?: import('@/types').UnifiedStoryMemory }).memory;
+    const loreCount =
+        mem?.version === 1
+            ? mem.canon_entries.filter((c) => c.status === 'active').length
+            : Array.isArray(storyData.lore)
+              ? storyData.lore.length
+              : 0;
     const title = String(storyData.title || '').trim();
     const hasConcept = Boolean(
         String(storyData.concept || '').trim() ||

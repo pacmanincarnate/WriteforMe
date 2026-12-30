@@ -10,9 +10,9 @@ export interface CastEntityLike {
     aliases?: unknown;
 }
 
-const TYPE_PREFIX = /^(?:char|obj|loc|meta)_/;
+const TYPE_PREFIX = /^(?:char|obj|loc|meta|world|place|conn|group)_/;
 
-/** Normalizes any entity name or ID into a canonical `char_*` / `obj_*` / `loc_*` / `meta_*` ID. */
+/** Normalizes any entity name or ID into a canonical prefixed entity ID. */
 export function normalizeEntityId(rawIdOrName: unknown): string {
     if (!rawIdOrName) return 'entity_unknown';
     const clean = String(rawIdOrName)
@@ -147,7 +147,7 @@ export function findCastMember<T extends CastEntityLike>(
     cast: readonly T[] | null | undefined
 ): T | undefined {
     if (!rawIdOrName || !Array.isArray(cast)) return undefined;
-    if (/^(?:obj|loc|meta)_/i.test(String(rawIdOrName).trim())) return undefined;
+    if (/^(?:obj|loc|meta|world|place|conn|group)_/i.test(String(rawIdOrName).trim())) return undefined;
     const members = cast.filter((c) => c && (c.id || c.name));
     const raw = String(rawIdOrName).trim();
     const strippedParen = raw.replace(/\s*\([^)]*\)\s*$/g, '').trim();
@@ -303,11 +303,37 @@ export function resolveRelationshipEndpoints(
     };
 }
 
-/** The canonical graph ID for a raw name or ID: the cast member's when it names one. */
+/** The canonical graph ID for a raw name or ID: cast member first, then unified memory entities. */
 export function resolveEntityId(
     rawIdOrName: unknown,
-    cast: readonly CastEntityLike[] | null | undefined
+    cast: readonly CastEntityLike[] | null | undefined,
+    memory?: import('@/types/memory').UnifiedStoryMemory | null
 ): string {
     const member = findCastMember(rawIdOrName, cast);
-    return member ? normalizeEntityId(member.id || member.name) : normalizeEntityId(rawIdOrName);
+    if (member) return normalizeEntityId(member.id || member.name);
+
+    const raw = String(rawIdOrName ?? '').trim();
+    if (raw && memory?.entities) {
+        const follow = (id: string): string => {
+            let cur = id;
+            const seen = new Set<string>();
+            while (cur && !seen.has(cur)) {
+                seen.add(cur);
+                const ent = memory.entities[cur];
+                if (!ent?.merged_into_id) return cur;
+                cur = ent.merged_into_id;
+            }
+            return cur;
+        };
+        if (memory.entities[raw]) return follow(raw);
+        const lower = raw.toLowerCase();
+        const match = Object.values(memory.entities).find((ent) => {
+            if (!ent || ent.merged_into_id) return false;
+            if (ent.canonical_name.toLowerCase() === lower) return true;
+            return ent.aliases.some((al) => al.toLowerCase() === lower);
+        });
+        if (match) return follow(match.id);
+    }
+
+    return normalizeEntityId(rawIdOrName);
 }

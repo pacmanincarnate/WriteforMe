@@ -28,7 +28,7 @@ export function ReaderZenProgress({
                 style={{ height: '1.5px' }}
             >
                 <div
-                    className="h-full bg-gold/70 dark:bg-gold/60 transition-all duration-300"
+                    className="h-full bg-gold/70 transition-all duration-300"
                     style={{
                         width: `${
                             readerSettings.readingMode === 'paginated'

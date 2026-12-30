@@ -1,6 +1,6 @@
 /**
  * @module views/board/BoardPlaceholder
- * What a sequence plans for a lane, shown in the cell until the sequence has a scene. It is
+ * What a sequence plans for a lane, shown in the cell until the sequence is planned. It is
  * text, not a card: no edge, no dot, nothing to drag. A long plan is folded, and a press
  * unfolds every plan of its lane, since a row is as tall as its tallest cell.
  */

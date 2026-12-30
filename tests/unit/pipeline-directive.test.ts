@@ -65,32 +65,23 @@ describe('pipeline directive orchestrators (Phase 6D)', () => {
             return '{}';
         });
 
-        const logs: Array<{ text: string; status: string }> = [];
-        const logFn = (text: string, status = 'pending'): void => {
-            logs.push({ text, status });
-        };
-
         const harness = makeDirectiveTestContext(story, callAI, { enableReview: true });
         const verified = await verifyAndArchiveDirectiveScene(
             harness.ctx,
             harness.getStorySnapshot(),
-            '0-0',
-            logFn
+            '0-0'
         );
 
         expect(verified.review.status).toBe('PASS');
         expect(verified.review.issues).toHaveLength(0);
-        expect(logs.some((l) => l.text.includes('[Verify] Scene 1.1: PASS'))).toBe(true);
 
         const consistency = await reviewDirectiveConsistency(
             harness.ctx,
             verified.story,
             ['0-0', '0-1'],
-            'Keep the wet ledger prop consistent.',
-            logFn
+            'Keep the wet ledger prop consistent.'
         );
         expect(consistency.status).toBe('PASS');
-        expect(logs.some((l) => l.text.includes('Cross-scene consistency: PASS'))).toBe(true);
     });
 
     it('runDirectivePlanner scopes targets and parses XML plan actions', async () => {

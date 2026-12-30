@@ -57,9 +57,8 @@ export function useTtsPlaybackState(params: UseTtsPlaybackStateParams) {
     const isAnyAudioPlaying = isTtsBusyOrPlaying || isAuditioningVoice;
 
     const [ttsProgress, setTtsProgress] = useState(0);
-    const [ttsStatusMessage, setTtsStatusMessage] = useState('');
     const [ttsActiveDevice, setTtsActiveDevice] = useState<string | null>(null);
-    const [ttsError, setTtsError] = useState<string | HumanReadableTtsError | null>(null);
+    const [ttsError, setTtsError] = useState<HumanReadableTtsError | null>(null);
     const [ttsIsMiniPlayerVisible, setTtsIsMiniPlayerVisible] = useState(false);
     const [ttsQueue, setTtsQueue] = useState<SharedTtsQueueItem[]>([]);
     const [ttsCurrentChunkIndex, setTtsCurrentChunkIndex] = useState(0);
@@ -126,8 +125,6 @@ export function useTtsPlaybackState(params: UseTtsPlaybackStateParams) {
         isAnyAudioPlaying,
         ttsProgress,
         setTtsProgress,
-        ttsStatusMessage,
-        setTtsStatusMessage,
         ttsActiveDevice,
         setTtsActiveDevice,
         ttsError,

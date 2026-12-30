@@ -1,34 +1,28 @@
 /**
  * @module components/cards/SceneLensSelect
- * Picks the narrative lens a scene is written through. Used on the scene card and in the scene
- * reader, so both list the same lenses in the same groups.
+ * Picks the narrative lens a scene is written through, in the scene reader.
  */
 
-import { groupNarrativeModesForSelect, resolveNarrativeModeId } from '@/config';
+import { useRef } from 'react';
+import { STORAGE_KEYS, groupNarrativeModesForSelect, lensLabel, resolveNarrativeModeId } from '@/config';
+import { useSettingsStore } from '@/stores';
 
 export interface SceneLensSelectProps {
     value?: string;
     modes: Record<string, unknown>;
-    /** False while lenses are switched off for generation: the choice is kept but marked. */
+    /** False while lenses are switched off for generation: the choice is kept, and they can be turned on here. */
     enabled?: boolean;
     onChange: (mode: string) => void;
-    /** Reads as plain text beside other values (the reader), not as a boxed code (the card). */
-    plain?: boolean;
-}
-
-/** `ENVIRONMENTAL_IMMERSION` as the card shows it, or as words for the reader. */
-export function lensLabel(mode: string, plain = false): string {
-    const words = mode.replace(/_/g, ' ');
-    return plain ? words.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : words;
 }
 
 export function SceneLensSelect({
     value,
     modes,
     enabled = true,
-    onChange,
-    plain = false
+    onChange
 }: SceneLensSelectProps) {
+    const selectRef = useRef<HTMLSelectElement>(null);
+    const updateSetting = useSettingsStore((state) => state.updateSetting);
     const resolvedLens = resolveNarrativeModeId(value || 'BASELINE_NEUTRAL', modes);
     const activeModeMeta = modes[resolvedLens] as { context?: string } | undefined;
     const { grouped, uncategorized, hasCategories } = groupNarrativeModesForSelect(modes);
@@ -37,18 +31,15 @@ export function SceneLensSelect({
     return (
         <>
             <select
+                ref={selectRef}
                 value={resolvedLens}
                 title={activeModeMeta?.context || undefined}
                 aria-label="Lens"
                 onChange={(e) => onChange(e.target.value)}
-                className={`max-w-full min-w-0 outline-none cursor-pointer ${
-                    plain
-                        ? 'bg-transparent text-ink-900 text-sm rounded-md hover:bg-wash focus-visible:ring-1 focus-visible:ring-gold -ml-1'
-                        : 'bg-surface border border-edge-strong text-ink-800 rounded px-2.5 py-0.5 text-xs font-mono focus:border-gold'
-                }`}
+                className="max-w-full min-w-0 [field-sizing:content] outline-none cursor-pointer bg-transparent text-ink-900 text-sm rounded-md hover:bg-wash focus-visible:ring-1 focus-visible:ring-gold -ml-1"
             >
                 {hasMissingCurrent && (
-                    <option value={resolvedLens}>{lensLabel(resolvedLens, plain)}</option>
+                    <option value={resolvedLens}>{lensLabel(resolvedLens)}</option>
                 )}
                 {hasCategories ? (
                     <>
@@ -56,16 +47,16 @@ export function SceneLensSelect({
                             <optgroup key={grp.category} label={grp.category}>
                                 {grp.keys.map((modeKey) => (
                                     <option key={modeKey} value={modeKey}>
-                                        {lensLabel(modeKey, plain)}
+                                        {lensLabel(modeKey)}
                                     </option>
                                 ))}
                             </optgroup>
                         ))}
                         {uncategorized.length > 0 && (
-                            <optgroup label="Custom Modes">
+                            <optgroup label="Your own">
                                 {uncategorized.map((modeKey) => (
                                     <option key={modeKey} value={modeKey}>
-                                        {lensLabel(modeKey, plain)}
+                                        {lensLabel(modeKey)}
                                     </option>
                                 ))}
                             </optgroup>
@@ -74,18 +65,23 @@ export function SceneLensSelect({
                 ) : (
                     Object.keys(modes).map((modeKey) => (
                         <option key={modeKey} value={modeKey}>
-                            {lensLabel(modeKey, plain)}
+                            {lensLabel(modeKey)}
                         </option>
                     ))
                 )}
             </select>
-            {!enabled && (
-                <span
-                    className="text-xs font-mono text-ink-400 italic bg-mist-100 px-1.5 py-0.5 rounded border border-edge"
-                    title="Narrative lenses are temporarily disabled for generation in Settings / Writer header"
+            {!enabled && resolvedLens !== 'BASELINE_NEUTRAL' && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        updateSetting('enableNarrativeLenses', true, STORAGE_KEYS.enableNarrativeLensesV2);
+                        // The button goes away once they are on.
+                        selectRef.current?.focus();
+                    }}
+                    className="min-h-11 md:min-h-0 text-xs font-semibold text-gold-ink hover:underline cursor-pointer"
                 >
-                    bypassed
-                </span>
+                    Turn on lenses for all scenes
+                </button>
             )}
         </>
     );

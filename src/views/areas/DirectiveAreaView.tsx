@@ -1,12 +1,16 @@
 /**
  * @module views/areas/DirectiveAreaView
- * Phase 7b: the directive planning branch, lifted verbatim out of src/App.tsx.
- * Pure props forwarding from the domain composer results; no stores are read
- * and no globals are published here.
+ * Request Change: passes the state and steps of the domain composers to its view.
  */
 
-import { handOff, setStoryFor, storyFor } from '@/compat/shellBoundary';
-import type { UseOrchestrationDomainResult, UsePipelineDomainResult, UseShellDomainResult, UseStoryDomainResult } from '@/hooks';
+import { handOff, storyFor } from '@/compat/shellBoundary';
+import type {
+    UseGenerationStatusResult,
+    UseOrchestrationDomainResult,
+    UsePipelineDomainResult,
+    UseShellDomainResult,
+    UseStoryDomainResult
+} from '@/hooks';
 import { DirectiveView } from '../directive/DirectiveView';
 
 export interface DirectiveAreaViewProps {
@@ -14,70 +18,62 @@ export interface DirectiveAreaViewProps {
     pipelineDomain: UsePipelineDomainResult;
     shellDomain: UseShellDomainResult;
     orchestrationDomain: UseOrchestrationDomainResult;
+    generation: UseGenerationStatusResult;
 }
 
 export function DirectiveAreaView(props: DirectiveAreaViewProps) {
-    const { allNarrativeModes, setStory, story } = props.storyDomain;
+    const { allNarrativeModes, story } = props.storyDomain;
     const {
-        cascadeSceneChanges, directiveExecutionLogs, directiveInput, directivePlan, directivePlanHistory,
-        directivePlanPhase, directiveProgress, directiveRefinement, directiveUndoSnapshot,
-        expandedDirectiveActions, handleAddManualDirectiveAction, handleRemoveDirectiveAction,
-        handleToggleDirectiveActionSkip, handleUndoSurgicalEdit, handleUpdateActionDetail,
-        handleUpdateActionField, handleUpdateAppliedEdit, isExecutingDirective, isPlanningDirective,
-        protectWrittenProse, restorePreviousDirectivePlan, setCascadeSceneChanges, setDirectiveExecutionLogs,
-        setDirectiveInput, setDirectivePlan, setDirectivePlanHistory, setDirectiveRefinement,
-        setDirectiveUndoSnapshot, setExpandedDirectiveActions, setProtectWrittenProse, setVerifyDirectiveEdits,
-        verifyDirectiveEdits
+        cascadeSceneChanges, directiveInput, directivePlan, directivePlanHistory,
+        directiveRefinement, directiveUndoSnapshot, discardDirectivePlan, expandedDirectiveActions,
+        handleAddManualDirectiveAction, handleRemoveDirectiveAction, handleToggleDirectiveActionSkip,
+        handleUndoSurgicalEdit, handleUpdateActionDetail, handleUpdateActionField, isExecutingDirective,
+        isPlanningDirective, protectWrittenProse, restorePreviousDirectivePlan, setCascadeSceneChanges,
+        setDirectiveInput, setDirectiveRefinement, setExpandedDirectiveActions, setProtectWrittenProse,
+        startNewDirectiveRequest
     } = props.pipelineDomain;
-    const { isInspectorMode, selectedScene, selectedSequence, setView, showToast, view } = props.shellDomain;
-    const { executeDirectivePlan, handleFixDirectiveReview, runDirectivePlanner } = props.orchestrationDomain;
+    const { isInspectorMode, selectedScene, selectedSequence, setView, view } = props.shellDomain;
+    const { executeDirectivePlan, handleFixDirectiveReview, revertDirectivePlan, runDirectivePlanner } =
+        props.orchestrationDomain;
 
     return (
         <DirectiveView
             view={view}
             setView={setView}
             story={storyFor(story)}
-            setStory={setStoryFor(setStory)}
             isInspectorMode={isInspectorMode}
             selectedSequence={selectedSequence}
             selectedScene={selectedScene}
             allNarrativeModes={allNarrativeModes}
+            isWorking={props.generation.loading}
             directiveInput={directiveInput}
             setDirectiveInput={setDirectiveInput}
             protectWrittenProse={protectWrittenProse}
             setProtectWrittenProse={setProtectWrittenProse}
             cascadeSceneChanges={cascadeSceneChanges}
             setCascadeSceneChanges={setCascadeSceneChanges}
-            verifyDirectiveEdits={verifyDirectiveEdits}
-            setVerifyDirectiveEdits={setVerifyDirectiveEdits}
             isPlanningDirective={isPlanningDirective}
             isExecutingDirective={isExecutingDirective}
-            directivePlanPhase={handOff(directivePlanPhase)}
             directivePlan={handOff(directivePlan)}
-            setDirectivePlan={handOff(setDirectivePlan)}
             directivePlanHistory={handOff(directivePlanHistory)}
-            setDirectivePlanHistory={handOff(setDirectivePlanHistory)}
             directiveRefinement={directiveRefinement}
             setDirectiveRefinement={setDirectiveRefinement}
             expandedDirectiveActions={expandedDirectiveActions}
             setExpandedDirectiveActions={setExpandedDirectiveActions}
-            directiveExecutionLogs={handOff(directiveExecutionLogs)}
-            setDirectiveExecutionLogs={handOff(setDirectiveExecutionLogs)}
-            directiveProgress={directiveProgress}
             directiveUndoSnapshot={handOff(directiveUndoSnapshot)}
-            setDirectiveUndoSnapshot={setDirectiveUndoSnapshot}
             runDirectivePlanner={runDirectivePlanner}
-            restorePreviousDirectivePlan={restorePreviousDirectivePlan}
             executeDirectivePlan={handOff(executeDirectivePlan)}
+            revertDirectivePlan={handOff(revertDirectivePlan)}
+            restorePreviousDirectivePlan={restorePreviousDirectivePlan}
+            discardDirectivePlan={discardDirectivePlan}
+            startNewDirectiveRequest={startNewDirectiveRequest}
             handleAddManualDirectiveAction={handleAddManualDirectiveAction}
             handleToggleDirectiveActionSkip={handleToggleDirectiveActionSkip}
             handleRemoveDirectiveAction={handleRemoveDirectiveAction}
             handleUpdateActionField={handleUpdateActionField}
             handleUpdateActionDetail={handleUpdateActionDetail}
-            handleUpdateAppliedEdit={handleUpdateAppliedEdit}
             handleUndoSurgicalEdit={handleUndoSurgicalEdit}
             handleFixDirectiveReview={handleFixDirectiveReview}
-            showToast={showToast}
         />
     );
 }

@@ -1,4 +1,4 @@
 export * from './writerTypes';
-export * from './WriterBlueprintPane';
-export * from './WriterManuscriptPane';
+export * from './WriterScenePlan';
+export * from './WriterSceneText';
 export * from './WriterView';

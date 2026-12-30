@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-    applyWorldUpdates,
     findCastMember,
     resolveRelationshipEndpoints,
+    syncWorldUpdateCast,
+    syncWorldUpdateRelationships,
     type WorldUpdateStoryState
 } from '@/domain/continuity';
 
@@ -71,15 +72,22 @@ describe('applyWorldUpdates new_characters alias merging', () => {
             relationships: {}
         };
 
-        const updated = applyWorldUpdates(baseStory, {
-            new_characters: [
+        const updated: WorldUpdateStoryState = {
+            ...baseStory,
+            cast: syncWorldUpdateCast(
+                baseStory,
                 {
-                    name: 'Miller',
-                    role: 'Executive',
-                    description: 'Attended the emergency board meeting.'
-                }
-            ]
-        });
+                    new_characters: [
+                        {
+                            name: 'Miller',
+                            role: 'Executive',
+                            description: 'Attended the emergency board meeting.'
+                        }
+                    ]
+                },
+                '1.1'
+            )
+        };
 
         expect(updated.cast).toHaveLength(1);
         const miller = updated.cast?.[0];
@@ -134,10 +142,11 @@ describe('resolveRelationshipEndpoints and relationship_updates hygiene', () => 
             relationships: {}
         };
 
-        const updated = applyWorldUpdates(
-            baseStory,
-            {
-                relationship_updates: [
+        const updated: WorldUpdateStoryState = {
+            ...baseStory,
+            relationships: syncWorldUpdateRelationships(
+                baseStory,
+                [
                     {
                         from: 'Brittany Cox and Riko Tanaka',
                         to: 'Dr. Elena Vance',
@@ -150,12 +159,12 @@ describe('resolveRelationshipEndpoints and relationship_updates hygiene', () => 
                         new_feeling: 'Hostile',
                         trigger: 'Board vote'
                     }
-                ]
-            },
-            [],
-            1,
-            2
-        );
+                ],
+                baseStory.cast || [],
+                1,
+                2
+            )
+        };
 
         expect(Object.keys(updated.relationships || {})).toEqual([
             'Brittany Cox->Elena Vance',
@@ -167,13 +176,10 @@ describe('resolveRelationshipEndpoints and relationship_updates hygiene', () => 
 });
 
 describe('Archivist prompt schema and cast/relationship instructions', () => {
-    const pipelineSource = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/pipeline/continuityArchivist.ts'),
+    const archivistBlock = fs.readFileSync(
+        path.resolve(process.cwd(), 'src/prompts/tiers/postSceneMemoryPrompts.ts'),
         'utf8'
     );
-    const startIdx = pipelineSource.indexOf('const archivistPrompt =');
-    const endIdx = pipelineSource.indexOf('BEGIN EXTRACTING SCENE ARCHIVE FACTS');
-    const archivistBlock = pipelineSource.slice(startIdx, endIdx);
 
     it('uses core_desire and core_flaw instead of details.goals in new_characters schema', () => {
         const newCharMatch = archivistBlock.match(/"new_characters":\s*\[[\s\S]*?\]/);

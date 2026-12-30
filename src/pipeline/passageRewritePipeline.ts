@@ -15,6 +15,7 @@ import {
 } from '@/domain/editing';
 import { SAFEGUARD_PROMPTS } from '@/prompts';
 import { isModelStop } from '@/services/llm';
+import { problemInWords } from '@/utils';
 import type { PipelineRuntimeContext } from './context';
 import { asArray, asRecord, asString } from './context';
 
@@ -79,7 +80,7 @@ export async function rewritePassage(
         }
     } catch (err) {
         if (isModelStop(err)) return { ok: false, problem: 'Stopped.' };
-        return { ok: false, problem: err instanceof Error ? err.message : String(err) };
+        return { ok: false, problem: problemInWords(err) };
     }
     return { ok: false, problem: `${problem} The passage was left as it was.` };
 }

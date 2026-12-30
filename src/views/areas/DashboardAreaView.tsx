@@ -24,13 +24,10 @@ export interface DashboardAreaViewProps {
 
 export function DashboardAreaView(props: DashboardAreaViewProps) {
     const {
-        deleteCoverImage, epistemicFilterChar, epistemicScrubberCoord, epistemicSearchQuery, epistemicViewTab,
-        generateCoverImage, handleCoverUpload, handleDeleteProposition, handleInvalidateBelief,
-        initializingStoryId, loadedImages, loadingCover, setEditingBeliefModal, setEditingPropModal,
-        setEpistemicFilterChar, setEpistemicScrubberCoord, setEpistemicSearchQuery, setEpistemicViewTab,
-        setStory, story
+        deleteCoverImage, generateCoverImage, handleCoverUpload, initializingStoryId, loadedImages,
+        loadingCover, setStory, story
     } = props.storyDomain;
-    const { isRunningEditorialHarness, setEditorialScopeSceneId } = props.pipelineDomain;
+    const { setEditorialScopeSceneId } = props.pipelineDomain;
     const {
         isInspectorMode, openEditModal, openFormModal, requestConfirm, selectedScene, selectedSequence, setView,
         showToast, theme, view
@@ -42,9 +39,9 @@ export function DashboardAreaView(props: DashboardAreaViewProps) {
         storyAudioSummary
     } = props.audioDomain;
     const {
-        generateStoryArc, handleExportAudioDramaTxt, handleExportEpub, handleExportMarkdown, handleExportPdf,
+        finishCreation, generateStoryArc, handleExportAudioDramaTxt, handleExportEpub, handleExportMarkdown, handleExportPdf,
         handleResetStoryStage, initStory, rebuildStorySoFar, retroactivelyInjectClue,
-        runAutonomousEditorialHarness, startNextBook
+        startNextBook
     } = props.orchestrationDomain;
     const { continuousAutopilot, loading, loadingStep } = props.generation;
     const { coverUploadInputRef } = props;
@@ -72,9 +69,7 @@ export function DashboardAreaView(props: DashboardAreaViewProps) {
             loadingStep={loadingStep}
             initializingStoryId={initializingStoryId}
             continuousAutopilot={continuousAutopilot}
-            isRunningEditorialHarness={isRunningEditorialHarness}
             setEditorialScopeSceneId={setEditorialScopeSceneId}
-            runAutonomousEditorialHarness={handOff(runAutonomousEditorialHarness)}
             handleExportEpub={handleExportEpub}
             handleDownloadStoryAudio={handleDownloadStoryAudio}
             handleExportAudioDramaTxt={handleExportAudioDramaTxt}
@@ -88,21 +83,10 @@ export function DashboardAreaView(props: DashboardAreaViewProps) {
             handleToggleAudioAutopilot={handleToggleAudioAutopilot}
             handleResetStoryStage={handleResetStoryStage}
             initStory={handOff(initStory)}
+            finishCreation={finishCreation}
             generateStoryArc={handOff(generateStoryArc)}
             rebuildStorySoFar={rebuildStorySoFar}
             startNextBook={startNextBook}
-            epistemicViewTab={epistemicViewTab}
-            setEpistemicViewTab={setEpistemicViewTab}
-            epistemicScrubberCoord={epistemicScrubberCoord}
-            setEpistemicScrubberCoord={setEpistemicScrubberCoord}
-            epistemicFilterChar={epistemicFilterChar}
-            setEpistemicFilterChar={setEpistemicFilterChar}
-            epistemicSearchQuery={epistemicSearchQuery}
-            setEpistemicSearchQuery={setEpistemicSearchQuery}
-            setEditingPropModal={handOff(setEditingPropModal)}
-            setEditingBeliefModal={handOff(setEditingBeliefModal)}
-            handleDeleteProposition={handleDeleteProposition}
-            handleInvalidateBelief={handOff(handleInvalidateBelief)}
             retroactivelyInjectClue={handOff(retroactivelyInjectClue)}
             openEditModal={openEditModal}
             openFormModal={handOff(openFormModal)}

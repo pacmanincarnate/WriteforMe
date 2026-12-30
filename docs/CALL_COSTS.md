@@ -5,9 +5,20 @@ write, cache read, thinking and output, and a table of the pipeline steps that u
 (`src/views/logs/LogUsage.tsx`, sums in `src/domain/story/usageSummary.ts`). It starts closed,
 as the totals line and the bar; a click on that line opens the legend and the table, and the
 choice is remembered. Each finished
-model call shows what it cost, and its cache read and cache write counts when it has any. `≈ $0.076` is an estimate (tokens times a list price); a bare `$0.0041` is
+model call shows what it cost; how much of its prompt came from the cache is under Details in its
+window. `≈ $0.076` is an estimate (tokens times a list price); a bare `$0.0041` is
 the charge the provider reported. Local providers (KoboldCPP, the Claude Code and Codex
-bridges), free models and models nobody has a price for show nothing.
+bridges) and free models show nothing. A cloud model nobody has a price for says "no price" on
+its chip, and the totals line counts the calls that the cost leaves out ("+ 12 calls without
+a price").
+
+## The list keeps 250 entries, the totals keep everything
+
+A story's log holds its newest 250 entries. Older calls are added up, one row per step and
+model, in one last entry (`capLog` in `src/domain/story/logCap.ts`), so tokens, calls and cost
+still cover the whole story. Their prompts and answers are gone; the line under the list says how
+many calls that is. Clearing the log clears them too. Anything that lists log entries takes
+`splitOlderCalls(log).listed`.
 
 ## Models and filters
 
@@ -26,7 +37,7 @@ the selection has no tokens (local images or audio), the totals line counts call
 Only the totals line, the bar and its legend follow the selection (`72.2K tokens in 6 of 14
 calls`). The chips and the rows always list everything with their own full figures, so a pick
 never hides another pick. "Clear filters" sits under the totals line whenever a filter is on,
-open or closed. While a filter is on, entries that are not model calls (delays, validations)
+open or closed. While a filter is on, entries that are not model calls (pauses, checks)
 are hidden. The token types in the legend are not filters: nearly every call has input and
 output, so they would not narrow anything.
 
@@ -45,10 +56,12 @@ step with no cost stays last in both directions. `sortSteps()` and `nextStepSort
 
 `src/views/logs/LogsHeader.tsx` holds the title, the actions on the whole log and the tabs.
 Clear is the leftmost action and asks once on the button itself ("Clear all 25 entries?")
-before it empties the log. The tabs are All, Calls, Errors, Validations and Audio; the last three appear only when the log
-has entries of their kind. All five fit one row at 390px. There is no Delays tab: a wait
-between retries only means something beside the call that caused it, and it is still listed
-under All. Only Errors carries a count, capped at "99+".
+before it empties the log. The tabs are All, Calls, Failed, Checks and Audio; the last three
+appear only when the log has entries of their kind. All five fit one row at 390px. There is no
+tab for pauses: a wait between retries only means something beside the call that caused it, and it
+is still listed under All. Only Failed carries a count, capped at "99+".
+
+What the list and the window of one entry show is in [LOG_ENTRIES.md](LOG_ENTRIES.md).
 
 ## Calls logged before costs were kept
 
@@ -94,9 +107,9 @@ one step, "Audio", with the voice engine as its model ("Voice engine" when the e
 name one). The stages around it are not calls.
 
 A step whose calls all ran on this machine (KoboldCPP, ComfyUI, a local voice engine) says
-"Local" in the Cost column; a blank there means a cloud call nobody has a price for. Steps with
-no tokens leave Tokens and Share blank; the totals line counts every call, with or without
-tokens (`isUsageCall`, `isLocalCall` in `usageSummary.ts`).
+"Local" in the Cost column. "no price" there means a cloud call nobody has a price for, and a
+`+` after a cost means that some of the step's calls are missing from it. Steps with no tokens
+leave Tokens and Share blank; the totals line counts every call, with or without tokens (`isUsageCall`, `isLocalCall` in `usageSummary.ts`).
 
 ## Keeping the list current
 
@@ -123,6 +136,8 @@ provider's prompt cache) and `cacheWriteTokens` (stored for later calls):
 | Anthropic | `cache_read_input_tokens` | `cache_creation_input_tokens` |
 | OpenRouter, nano-GPT (OpenAI, DeepSeek and others) | `prompt_tokens_details.cached_tokens` | `prompt_tokens_details.cache_write_tokens` |
 | Gemini | `cachedContentTokenCount` | none: implicit caching has no write step |
+| Local servers (Basalt, llama.cpp `llama-server`, LM Studio, vLLM, KoboldCPP-compatible) | `prompt_tokens_details.cached_tokens`, `timings.cache_n`, `cached_tokens`, `prompt_cache_hit_tokens`, or `prompt_progress.cache` | `prompt_tokens_details.cache_write_tokens` when reported |
+| Claude Code CLI bridge | `prompt_tokens_details.cached_tokens` (from `cache_read_input_tokens`) | `prompt_tokens_details.cache_write_tokens` (from `cache_creation_input_tokens`) |
 
 A call showing neither is normal. Claude only caches a marked part of at least 512 to 4096
 tokens (it depends on the model), and only the system prompt and the scene-writing prompt are

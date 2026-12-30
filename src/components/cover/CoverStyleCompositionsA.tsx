@@ -61,28 +61,6 @@ export function MonumentalSpineComposition({
                         >
                             ✦
                         </span>
-                        <div
-                            className={`text-[0.46875rem] font-mono tracking-[0.25em] uppercase font-bold mt-1 ${
-                                isDark ? 'text-[#C9A96E]' : 'text-gold-ink'
-                            }`}
-                        >
-                            FOLIO 01
-                        </div>
-                    </div>
-
-                    <div className="text-right pb-1">
-                        <div
-                            className={`w-6 h-[1px] ml-auto mb-2 ${
-                                isDark ? 'bg-[#C9A96E]/40' : 'bg-gold/40'
-                            }`}
-                        />
-                        <span
-                            className={`text-[0.46875rem] font-mono tracking-[0.3em] uppercase block ${
-                                isDark ? 'text-[#8C7A58]' : 'text-ink-400'
-                            }`}
-                        >
-                            ELLIPSIS
-                        </span>
                     </div>
                 </div>
             </div>
@@ -110,21 +88,6 @@ export function GraphicChunkComposition({
                 }`}
             >
                 {cycleBtn}
-                <div className="flex justify-between items-start z-10">
-                    <div
-                        className={`px-2 py-0.5 rounded-xs text-[0.46875rem] font-mono uppercase font-black tracking-wider ${
-                            isDark
-                                ? 'bg-[#C9A96E] text-ink-950 shadow-[0_0_10px_rgba(201,169,110,0.5)]'
-                                : 'bg-stone-900 text-white'
-                        }`}
-                    >
-                        NOVEL // 01
-                    </div>
-                    <span className={`text-[0.5rem] font-mono tracking-widest ${isDark ? 'text-ink-500' : 'text-ink-400'}`}>
-                        SPEC.2026
-                    </span>
-                </div>
-
                 <div className="my-auto z-10 text-left py-1">
                     <h2
                         style={{
@@ -142,11 +105,6 @@ export function GraphicChunkComposition({
                             isDark ? 'bg-gradient-to-r from-[#C9A96E] to-[#F4E2B8]' : 'bg-gold'
                         }`}
                     />
-                </div>
-
-                <div className="flex justify-between items-end z-10 font-mono text-[0.4375rem] tracking-widest text-ink-400">
-                    <span>ATELIER EDITION</span>
-                    <span>ELLIPSIS PROSE</span>
                 </div>
             </div>
     );
@@ -181,11 +139,11 @@ export function TiltedScriptComposition({
 
                 <div className="text-center z-10 pt-1">
                     <span
-                        className={`text-[0.5rem] font-mono tracking-[0.28em] uppercase ${
+                        className={`text-base ${
                             isDark ? 'text-[#C9A96E]' : 'text-gold-ink'
                         }`}
                     >
-                        ✦ A TALE OF ✦
+                        ✦
                     </span>
                 </div>
 
@@ -232,14 +190,7 @@ export function ArchitecturalMonolithComposition({
                 }`}
             >
                 {cycleBtn}
-                <div className="flex justify-between items-center z-10">
-                    <span
-                        className={`text-[0.5rem] font-mono tracking-[0.25em] uppercase font-semibold ${
-                            isDark ? 'text-ink-400' : 'text-ink-500'
-                        }`}
-                    >
-                        ARCHIVE // 01
-                    </span>
+                <div className="flex justify-end z-10">
                     <span className={`w-1.5 h-1.5 rounded-full ${isDark ? 'bg-[#C9A96E]' : 'bg-gold'}`} />
                 </div>
 
@@ -270,16 +221,6 @@ export function ArchitecturalMonolithComposition({
                         <div className={`w-2 h-2 rounded-full ${isDark ? 'bg-[#C9A96E]' : 'bg-gold'}`} />
                         <div className={`absolute w-full h-[1px] ${isDark ? 'bg-[#C9A96E]/30' : 'bg-gold/30'}`} />
                     </div>
-                </div>
-
-                <div className="text-center z-10">
-                    <span
-                        className={`text-[0.46875rem] font-mono tracking-[0.35em] uppercase px-2.5 py-0.5 border ${
-                            isDark ? 'border-stone-700 text-ink-300' : 'border-edge-300 text-ink-700'
-                        }`}
-                    >
-                        [ ELLIPSIS // PROSE ]
-                    </span>
                 </div>
             </div>
     );

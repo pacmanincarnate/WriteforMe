@@ -156,7 +156,12 @@ export function shiftStoryForShape<T extends object>(
             );
         }
     }
-    return { ...story, ...(scenes ? { scenes } : {}), ...(beats ? { beats } : {}) };
+    return {
+        ...story,
+        ...(scenes ? { scenes } : {}),
+        ...(beats ? { beats } : {}),
+        ...('bookends' in s && s.bookends ? { bookends: null } : {})
+    };
 }
 
 /** How many scenes sequence `number` of the story holds: they go with it when it is removed. */

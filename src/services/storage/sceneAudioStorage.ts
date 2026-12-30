@@ -125,7 +125,7 @@ export async function saveSceneAudioRecord(
 
     const mimeType = blob.type || configuredMime || 'audio/mpeg';
     const id = `${storyId}:${numSeq}:${numScene}`;
-    const updatedAt = Date.now();
+    const updatedAt = (typeof storyIdOrConfig === 'object' && storyIdOrConfig.updatedAt) || Date.now();
     const record: SceneAudioRecord = {
         id,
         storyId,

@@ -3,11 +3,7 @@
  * Cast/arc/vault/ledger synchronization into the GESM graph with active-edge deduplication.
  */
 
-import {
-    formatSceneCoord,
-    parseSceneCoordinates,
-    type ContinuityStoryState
-} from './ledger';
+import type { ContinuityStoryState } from './ledgerTypes';
 import { normalizeEntityId, repairEntityIds, resolveEntityId } from './entityIds';
 import {
     deduplicateActiveBeliefEdges,
@@ -16,7 +12,13 @@ import {
 } from './epistemicGraphUtils';
 import type { EpistemicGraph } from './epistemicGraphTypes';
 
-/** Synchronizes cast, character arcs, secret vault, and opinion ledger entries into `epistemic_graph`. */
+/** A proposition made from a secret or an arc says what that says now, also after the author edits it. */
+function followSource(propositions: EpistemicGraph['propositions'], id: string, claim_text: string): void {
+    const told = propositions[id];
+    if (told && claim_text && told.claim_text !== claim_text) propositions[id] = { ...told, claim_text };
+}
+
+/** Synchronizes cast, character arcs, and secret vault entries into `epistemic_graph`. */
 export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): EpistemicGraph {
     const graph = initEpistemicGraph(storyState);
     const entities = graph.entities || {};
@@ -55,7 +57,21 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
         }
     });
 
-    const toId = (rawIdOrName: unknown) => resolveEntityId(rawIdOrName, castList);
+    const toId = (rawIdOrName: unknown) => resolveEntityId(rawIdOrName, castList, storyState.memory);
+    if (storyState.memory?.entities) {
+        Object.values(storyState.memory.entities).forEach((memEnt) => {
+            if (!memEnt || memEnt.merged_into_id || memEnt.primitive === 'character_ref') return;
+            if (!entities[memEnt.id]) {
+                entities[memEnt.id] = {
+                    id: memEnt.id,
+                    name: memEnt.canonical_name,
+                    type: memEnt.primitive,
+                    status: 'active',
+                    attributes: { subtype: memEnt.subtype, aliases: memEnt.aliases }
+                };
+            }
+        });
+    }
     ({ holds, secondOrder } = repairEntityIds(
         { entities, propositions, holds, secondOrder, cascadeLog: graph.cascade_log },
         castList
@@ -74,6 +90,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
 
         if (lieText) {
             const propLieId = `prop_core_lie_${cId}`;
+            followSource(propositions, propLieId, lieText);
             if (!propositions[propLieId]) {
                 propositions[propLieId] = {
                     id: propLieId,
@@ -107,6 +124,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
 
         if (truthNeeded) {
             const propTruthId = `prop_truth_needed_${cId}`;
+            followSource(propositions, propTruthId, truthNeeded);
             if (!propositions[propTruthId]) {
                 propositions[propTruthId] = {
                     id: propTruthId,
@@ -167,6 +185,16 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
             firstClue.benign_reason || coverText || 'Plausible situational stress or distraction.'
         );
 
+        const introducedAtSeq = Number(sec.introduced_at_sequence || 0);
+        const activationCoord =
+            typeof sec.introduced_at_coord === 'string' && sec.introduced_at_coord.trim()
+                ? sec.introduced_at_coord.trim()
+                : Number.isFinite(introducedAtSeq) && introducedAtSeq > 1
+                  ? `${Math.trunc(introducedAtSeq)}.1`
+                  : '0.0';
+
+        followSource(propositions, propTruthId, truthText);
+        followSource(propositions, propCoverId, coverText);
         if (!propositions[propTruthId] && truthText) {
             propositions[propTruthId] = {
                 id: propTruthId,
@@ -177,7 +205,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                 benign_behavioral_tell: tell,
                 benign_cover_interpretation: coverReason,
                 objective_truth: sec.category === 'red_herring' ? 'FALSE' : 'TRUE',
-                world_valid_from_scene: '0.0',
+                world_valid_from_scene: activationCoord,
                 world_valid_to_scene: null,
                 secret_id: sId,
                 activation_context: ['INVESTIGATION', 'HIGH_STAKES_DIALOGUE', 'CONFRONTATION', 'REVELATION'],
@@ -195,7 +223,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                 benign_behavioral_tell: 'Normal everyday routine and public demeanor.',
                 benign_cover_interpretation: 'Baseline reality accepted by the community.',
                 objective_truth: 'FALSE',
-                world_valid_from_scene: '0.0',
+                world_valid_from_scene: activationCoord,
                 world_valid_to_scene: null,
                 secret_id: sId,
                 activation_context: ['BASELINE_STATUS_QUO'],
@@ -214,7 +242,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                     confidence: 1.0,
                     source_type: 'DIRECT_OBSERVATION',
                     source_agent_id: null,
-                    acquired_at_scene: '0.0',
+                    acquired_at_scene: activationCoord,
                     invalidated_at_scene: null,
                     emotional_charge: 0.85
                 });
@@ -245,7 +273,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                     confidence: 0.85,
                     source_type: 'TOLD_BY_AGENT',
                     source_agent_id: primaryHolder,
-                    acquired_at_scene: '0.0',
+                    acquired_at_scene: activationCoord,
                     invalidated_at_scene: null,
                     emotional_charge: -0.5
                 });
@@ -264,7 +292,7 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                     confidence: 1.0,
                     source_type: 'DIRECT_OBSERVATION',
                     source_agent_id: null,
-                    acquired_at_scene: '0.0',
+                    acquired_at_scene: activationCoord,
                     invalidated_at_scene: null,
                     emotional_charge: 0.9
                 });
@@ -289,71 +317,13 @@ export function ensureEpistemicGraph(storyState: ContinuityStoryState = {}): Epi
                         target_agent_id: cId,
                         proposition_id: propTruthId,
                         assumed_stance: 'UNAWARE',
-                        acquired_at_scene: '0.0',
+                        acquired_at_scene: activationCoord,
                         invalidated_at_scene: null,
                         archived: false
                     });
                 }
             });
         });
-    });
-
-    const ledger = Array.isArray(storyState.continuity_ledger) ? storyState.continuity_ledger : [];
-    ledger.forEach((entry, lIdx) => {
-        if (!entry || typeof entry !== 'object' || entry.status === 'resolved') return;
-        const cat = String(entry.category || '').trim().toLowerCase();
-        if (cat !== 'opinion') return;
-        const claimText = String(entry.value ?? entry.detail ?? entry.description ?? '').trim();
-        if (!claimText) return;
-        const rawHolder =
-            entry.character ||
-            entry.entity_id ||
-            entry.from_character ||
-            castList[0]?.name ||
-            'Protagonist';
-        const holderId = toId(rawHolder);
-        const slug = String(entry.key || `op_${lIdx}`)
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '_')
-            .replace(/^_|_$/g, '')
-            .slice(0, 36);
-        const propOpId = `prop_opinion_${slug}`;
-        const parsedCoord = parseSceneCoordinates(entry.source_scene || entry, storyState);
-        const acquiredCoord =
-            parsedCoord && parsedCoord.sequence > 0
-                ? formatSceneCoord(parsedCoord.sequence, parsedCoord.scene || 1)
-                : '0.0';
-
-        if (!propositions[propOpId]) {
-            propositions[propOpId] = {
-                id: propOpId,
-                subject_id: holderId,
-                predicate: 'HOLDS_OPINION',
-                object_id: entry.to_character ? toId(entry.to_character) : 'entity_world',
-                claim_text: claimText,
-                benign_behavioral_tell: '',
-                benign_cover_interpretation: '',
-                objective_truth: 'UNRESOLVED',
-                world_valid_from_scene: acquiredCoord,
-                world_valid_to_scene: null,
-                activation_context: ['INTERPERSONAL_CONFLICT', 'DIALOGUE'],
-                tell_seeded_scenes: []
-            };
-        }
-        if (!holds.some((e) => e.holder_id === holderId && e.proposition_id === propOpId)) {
-            holds.push({
-                id: `hb_opinion_${slug}_${holderId}`,
-                holder_id: holderId,
-                proposition_id: propOpId,
-                stance: 'BELIEVES_TRUE',
-                confidence: 0.8,
-                source_type: 'INFERRED',
-                source_agent_id: null,
-                acquired_at_scene: acquiredCoord,
-                invalidated_at_scene: null,
-                emotional_charge: 0.6
-            });
-        }
     });
 
     graph.entities = entities;

@@ -72,7 +72,8 @@ export function findOverflow() {
         const style = styleOf(el);
         if (style.display === 'inline' || style.display === 'contents') return false;
         const painted = style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent';
-        const bordered = ['Top', 'Right', 'Bottom', 'Left'].some(
+        // A rule above or below a row holds nothing in sideways; the card around it does.
+        const bordered = ['Right', 'Left'].some(
             (side) => parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== 'none'
         );
         return painted || bordered || style.backgroundImage !== 'none';

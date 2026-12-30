@@ -1,9 +1,9 @@
 import { vi } from 'vitest';
 import React, { useRef, useState } from 'react';
+import type { OpenPlanForm, OpenTextEditor } from '@/components';
 import type { SlopAuditReport } from '@/types';
 import {
     WriterView,
-    type SceneBlueprintDraft,
     type WriterStory
 } from '@/views';
 
@@ -141,6 +141,11 @@ interface HarnessOptions {
     onRegenerateAudio?: (seqIdx: number, sceneIdx: number) => void;
     audioStatus?: 'none' | 'ready' | 'stale';
     isAnyAudioPlaying?: boolean;
+    /** The second scene has a plan of three facts and no text. */
+    selectedScene?: number;
+    onUpdateState?: (name: string, updates: Record<string, unknown>) => void;
+    onOpenEditor?: OpenTextEditor;
+    onOpenForm?: OpenPlanForm;
 }
 
 const WriterHarness: React.FC<HarnessOptions> = ({
@@ -155,7 +160,11 @@ const WriterHarness: React.FC<HarnessOptions> = ({
     onToast = vi.fn(),
     onRegenerateAudio = vi.fn(),
     audioStatus = 'ready',
-    isAnyAudioPlaying = false
+    isAnyAudioPlaying = false,
+    selectedScene = 0,
+    onUpdateState = vi.fn(),
+    onOpenEditor = vi.fn(),
+    onOpenForm = vi.fn()
 }) => {
     const [story, setStory] = useState<WriterStory>(() => buildSampleWriterStory());
     const storyRef = useRef<WriterStory>(story);
@@ -164,16 +173,7 @@ const WriterHarness: React.FC<HarnessOptions> = ({
     const [activeSceneDropdown, setActiveSceneDropdown] = useState<string | null>(null);
     const [sceneWorkspaceTab, setSceneWorkspaceTab] = useState<string>(initialWorkspaceTab);
     const [isSceneSplitView, setIsSceneSplitView] = useState<boolean>(false);
-    const [, setIsBlueprintCollapsed] = useState<boolean>(false);
-    const [blueprintActiveTab, setBlueprintActiveTab] = useState<string>('narrative');
-    const [isEditingSceneBlueprint, setIsEditingSceneBlueprint] = useState<boolean>(false);
-    const [sceneBlueprintDraft, setSceneBlueprintDraft] = useState<SceneBlueprintDraft | null>(null);
-    const [isEditingProseInline, setIsEditingProseInline] = useState<boolean>(false);
-    const [inlineProseDraft, setInlineProseDraft] = useState<string>('');
-    const [enableNarrativeLenses, setEnableNarrativeLenses] = useState<boolean>(true);
     const [slopAuditDrawerOpen, setSlopAuditDrawerOpen] = useState<boolean>(false);
-    const [slopAuditFilter, setSlopAuditFilter] = useState<string>('all');
-    const [slopAllowlistExpanded, setSlopAllowlistExpanded] = useState<boolean>(false);
 
     return (
         <WriterView
@@ -184,7 +184,7 @@ const WriterHarness: React.FC<HarnessOptions> = ({
             setStory={setStory}
             isInspectorMode={false}
             selectedSequence={0}
-            selectedScene={0}
+            selectedScene={selectedScene}
             setSelectedScene={onSetSelectedScene}
             activeSceneDropdown={activeSceneDropdown}
             setActiveSceneDropdown={setActiveSceneDropdown}
@@ -192,24 +192,8 @@ const WriterHarness: React.FC<HarnessOptions> = ({
             setSceneWorkspaceTab={setSceneWorkspaceTab}
             isSceneSplitView={isSceneSplitView}
             setIsSceneSplitView={setIsSceneSplitView}
-            setIsBlueprintCollapsed={setIsBlueprintCollapsed}
-            blueprintActiveTab={blueprintActiveTab}
-            setBlueprintActiveTab={setBlueprintActiveTab}
-            isEditingSceneBlueprint={isEditingSceneBlueprint}
-            setIsEditingSceneBlueprint={setIsEditingSceneBlueprint}
-            sceneBlueprintDraft={sceneBlueprintDraft}
-            setSceneBlueprintDraft={setSceneBlueprintDraft}
-            isEditingProseInline={isEditingProseInline}
-            setIsEditingProseInline={setIsEditingProseInline}
-            inlineProseDraft={inlineProseDraft}
-            setInlineProseDraft={setInlineProseDraft}
             allNarrativeModes={{ BASELINE_NEUTRAL: {}, POETIC_LYRICAL: {} }}
-            enableNarrativeLenses={enableNarrativeLenses}
-            setEnableNarrativeLenses={setEnableNarrativeLenses}
-            collapsedBeats={{}}
-            toggleBeats={vi.fn()}
-            expandedBeatAnalysis={{}}
-            toggleBeatAnalysis={vi.fn()}
+            enableNarrativeLenses
             loading={false}
             loadingImages={{}}
             loadedImages={{}}
@@ -217,41 +201,33 @@ const WriterHarness: React.FC<HarnessOptions> = ({
             isRegeneratingSceneAudio={false}
             isDirectingVoices={false}
             isAnyAudioPlaying={isAnyAudioPlaying}
-            isRunningEditorialHarness={false}
             isRunningManualSlopClean={false}
             writerSlopAudit={sampleSlopAudit}
             slopAuditDrawerOpen={slopAuditDrawerOpen}
             setSlopAuditDrawerOpen={setSlopAuditDrawerOpen}
-            slopAuditFilter={slopAuditFilter}
-            setSlopAuditFilter={setSlopAuditFilter}
-            slopAllowlistExpanded={slopAllowlistExpanded}
-            setSlopAllowlistExpanded={setSlopAllowlistExpanded}
             getSceneAudioStatus={() => ({ status: audioStatus })}
             updateSceneBlueprint={onUpdateSceneBlueprint}
-            updateCharacterStateForScene={vi.fn()}
+            updateCharacterStateForScene={onUpdateState}
             handleAutoGenerateScene={onAutoGenerate}
             handleCascadeSceneToProse={onCascade}
             handleDismissStaleProse={vi.fn()}
             handleDownloadSceneAudio={vi.fn()}
             handleRegenerateSceneAudio={onRegenerateAudio}
             handleDirectSceneVoices={vi.fn()}
-            handleAddBeat={vi.fn()}
-            handleBeatChange={vi.fn()}
-            handleDeleteBeat={vi.fn()}
             generateSceneImage={vi.fn()}
-            generateBeatImage={vi.fn()}
             deleteSceneImage={vi.fn()}
             deleteBeatImage={vi.fn()}
             copyFullScene={vi.fn()}
             enterReaderMode={onEnterReader}
             playSceneAudio={vi.fn()}
             stopAllAudioPlayback={vi.fn()}
-            runAutonomousEditorialHarness={vi.fn()}
             setEditorialScopeSceneId={vi.fn()}
             handleRunManualSlopClean={onSlopClean}
             handleAddStoryAllowlistItem={onAllowlist}
             handleRemoveStoryAllowlistItem={vi.fn()}
-            openEditModal={vi.fn()}
+            openEditModal={onOpenEditor}
+            openFormModal={onOpenForm}
+            requestConfirm={vi.fn()}
             openCritiqueModal={vi.fn()}
             showToast={onToast}
         />

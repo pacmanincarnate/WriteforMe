@@ -24,6 +24,7 @@ export interface ParsedConceptFoundation {
     styleDesc: string;
     toneAtmosphere: string;
     statusQuo: string;
+    premisePillars: string;
     heartOfTheDilemma: string;
     authorialPersona: string;
     genreRules: string;
@@ -53,6 +54,7 @@ export function parseConceptFoundation(args: {
     const toneAtmosphere = extractTag(conceptOutput, 'tone_and_atmosphere');
     const statusQuo =
         extractTag(conceptOutput, 'status_quo') || extractTag(conceptOutput, 'world_bible');
+    const premisePillars = extractTag(conceptOutput, 'premise_pillars') || '';
     const heartOfTheDilemma = extractTag(conceptOutput, 'heart_of_the_dilemma') || '';
     const authorialPersona = extractTag(conceptOutput, 'synthesized_authorial_persona') || '';
     const genreRules = extractTag(conceptOutput, 'genre_pacing_and_dialogue_rules') || '';
@@ -179,6 +181,8 @@ export function parseConceptFoundation(args: {
                         summary: decodeXmlEntities(extractTag(b, 'summary') || ''),
                         core_flaw: decodedFlaw,
                         core_desire: decodedDesire,
+                        initial_core_desire: decodedDesire,
+                        created_coord: '0.0',
                         vocal_cadence: isValidVoiceDesignProfile(cleanedCadence)
                             ? cleanedCadence
                             : synthesizeVoiceDesignProfile(
@@ -186,6 +190,7 @@ export function parseConceptFoundation(args: {
                                       id,
                                       name: decodedName,
                                       role: decodedRole,
+                                      summary: decodeXmlEntities(extractTag(b, 'summary') || ''),
                                       corner_role: cornerRole,
                                       core_flaw: decodedFlaw,
                                       core_desire: decodedDesire
@@ -232,23 +237,17 @@ export function parseConceptFoundation(args: {
             {
                 role: 'Key Supporting Figure / Foil / Confidante',
                 flaw: 'Shields internal vulnerability behind skepticism and emotional reserve.',
-                desire: 'Seeks genuine connection and loyalty, but fears being compromised or abandoned.',
-                cadence:
-                    'A young female voice, mid-twenties, warm and smooth with a slight breathiness. Moderate pace, calm and reassuring delivery. Suitable for guided meditation or audiobook narration.'
+                desire: 'Seeks genuine connection and loyalty, but fears being compromised or abandoned.'
             },
             {
                 role: 'Antagonist / Pressure Agent / Rival',
                 flaw: 'Believes that control, order, or individual victory supersedes all moral compromise.',
-                desire: 'Unyielding ambition to enforce their agenda, directly colliding with the protagonist.',
-                cadence:
-                    'A middle-aged male voice, late forties, deep baritone with a gravelly, hoarse texture. Deliberate pace with pauses, serious and intense delivery. Suitable for dramatic audiobook narration or documentary voice-over.'
+                desire: 'Unyielding ambition to enforce their agenda, directly colliding with the protagonist.'
             },
             {
                 role: 'Mentor / Mirror Character / Unexpected Ally',
                 flaw: 'Haunted by a past failure, hesitant to commit fully until forced by crisis.',
-                desire: 'Quiet yearning for redemption and passing the torch to a worthy successor.',
-                cadence:
-                    'An elderly male voice, mid-sixties, low resonant pitch with a raspy, mellow warmth. Slow, unhurried pace, gentle and soothing delivery. Suitable for historical chronicle narration or reflective audio drama.'
+                desire: 'Quiet yearning for redemption and passing the torch to a worthy successor.'
             }
         ];
 
@@ -280,7 +279,9 @@ export function parseConceptFoundation(args: {
                 role: tpl.role,
                 core_flaw: tpl.flaw,
                 core_desire: tpl.desire,
-                vocal_cadence: synthesized || tpl.cadence,
+                initial_core_desire: tpl.desire,
+                created_coord: '0.0',
+                vocal_cadence: synthesized,
                 voice_seed: getDeterministicVoiceSeed({ name: charName }, null)
             });
             existingNames.add(charName.toLowerCase());
@@ -291,32 +292,30 @@ export function parseConceptFoundation(args: {
         genre || styleDesc || statusQuo || startingCast.length > 0
     );
     ctx.logPipelineValidation(
-        'Conceptual Development Gate (Tier 0.1)',
+        'Conceptual Development Result',
         conceptParsedSuccessfully,
         conceptParsedSuccessfully
-            ? `Conceptual foundation established: Genre: ${genre || 'General Fiction'}, Starting Cast: ${startingCast.length} characters.`
-            : 'Failed to parse conceptual foundation or starting cast from output.',
+            ? `A ${genre || 'general fiction'} story with a cast of ${startingCast.length}.`
+            : 'The answer was not in the form the app reads.',
         null,
         {
             tierName: 'Conceptual Development',
-            type: 'structural_gate',
-            actionTaken: conceptParsedSuccessfully
-                ? 'Proceeding to Tier 0.2 Character Interviews'
-                : 'Falling back to legacy defaults'
+            actionTaken: conceptParsedSuccessfully ? undefined : 'It went on with a plain starting point.'
         }
     );
 
     if (seriesReturningCast.length > 0) {
         startingCast = mergeReturningCast(startingCast, seriesReturningCast);
         if (!validateSequelLead(startingCast, seriesReturningCast)) {
+            const lead = findSequelLead(startingCast)?.name || 'The lead';
             ctx.logPipelineValidation(
-                'Series Lead Gate (Tier 0.1)',
+                'Series Lead Check',
                 false,
-                `The lead "${findSequelLead(startingCast)?.name || 'unknown'}" is new to the series. Sequels should be led by a returning character; review the cast.`,
+                `${lead} is not in the earlier books, which a sequel's lead should be.`,
                 null,
-                { tierName: 'Conceptual Development', type: 'structural_gate', actionTaken: 'Proceeding with the generated cast' }
+                { tierName: 'Conceptual Development', actionTaken: 'Kept as it is. Have a look at the cast.' }
             );
-            ctx.showToast('Series: the new book is led by a character the series has not met before.', 'warning');
+            ctx.showToast(`${lead} leads this book but is not in the earlier ones`, 'warning', { goTo: 'cast' });
         }
     }
     return {
@@ -324,6 +323,7 @@ export function parseConceptFoundation(args: {
         styleDesc,
         toneAtmosphere,
         statusQuo,
+        premisePillars,
         heartOfTheDilemma,
         authorialPersona,
         genreRules,

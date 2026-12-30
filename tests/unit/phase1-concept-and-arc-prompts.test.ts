@@ -60,9 +60,8 @@ function makeInitCtx(story: PipelineStory, callAI: ReturnType<typeof vi.fn>) {
         setWorldPrimer: () => {},
         setActiveStoryId: () => {},
         setView: () => {},
-        isAutopilotProtectedView: () => false,
         refreshLibrary: async () => {},
-        getSlopConfig: () => ({ enableSlopAudit: false, enableNameBank: false }),
+        getSlopConfig: () => ({ enableSlopAudit: false, enableUpstreamNameAudit: false, enableNameBank: false }),
         getEffectiveModelConfig: () => ({ provider: 'gemini' }),
         getApiProvider: () => 'gemini',
         getRagEnabled: () => false,
@@ -84,21 +83,34 @@ function makeInitCtx(story: PipelineStory, callAI: ReturnType<typeof vi.fn>) {
 }
 
 describe('Phase 1 Initial Concept, Auto Form, and Story Arc Prompt Overhaul', () => {
-    it('keeps system prompts free of closing XML tags and TTS voice-over instructions', () => {
-        expect(requiredTagsOf(PROMPTS.conceptualDevelopment)).toEqual([]);
+    it('keeps system prompts free of output-schema XML tags and TTS voice-over instructions', () => {
+        expect(requiredTagsOf(PROMPTS.conceptualDevelopment)).toEqual([
+            'core_mandate',
+            'output_contract',
+            'system_role'
+        ]);
         expect(requiredTagsOf(PROMPTS.characterDevelopment)).toEqual([]);
         expect(requiredTagsOf(PROMPTS.storyArc)).toEqual([]);
         expect(requiredTagsOf(PROMPTS.arcReview)).toEqual([]);
-        for (const key of ['conceptualDevelopment', 'characterDevelopment', 'storyArc', 'arcReview'] as const) {
+        for (const key of [
+            'conceptualDevelopment',
+            'conceptDirectionTask',
+            'conceptEnsembleTask',
+            'conceptWorldAndWebTask',
+            'characterDevelopment',
+            'storyArc',
+            'arcReview'
+        ] as const) {
             expect(PROMPTS[key]).not.toMatch(/vocal_cadence|Breeze 2|ad voice-over|news broadcast/i);
         }
     });
 
-    it('Tier 0.1 omits title and TTS specs, includes scale/author_direction/pillars, and fixes C1->C3 Comforter matrix', async () => {
+    it('Tier 0.1 omits title and TTS specs across all 3 passes, includes scale/author_direction/pillars, and fixes C1->C3 Comforter matrix', async () => {
         const prompts: string[] = [];
-        const callAI = vi.fn(async (prompt: string) => {
+        const callAI = vi.fn(async (prompt: string, _sys: string, _j: boolean, logName: string) => {
             prompts.push(prompt);
-            return `<response>
+            if (logName.includes('1/3')) {
+                return `<response>
   <synthesized_authorial_persona>Warm maritime novelist.</synthesized_authorial_persona>
   <genre_pacing_and_dialogue_rules>Keep 30% spoken dialogue.</genre_pacing_and_dialogue_rules>
   <strict_anti_patterns>Avoid clinical detachment; show human warmth.</strict_anti_patterns>
@@ -118,12 +130,23 @@ describe('Phase 1 Initial Concept, Auto Form, and Story Arc Prompt Overhaul', ()
     <syntactic_rhythm>Modulates crisp dockside beats with unhurried reflective clauses.</syntactic_rhythm>
     <anti_patterns>Avoid melodramatic doom foreshadowing.</anti_patterns>
   </writing_style_description>
+  <premise_pillars>- Nora Hale refuses outside favors to run her late father's boatyard alone.</premise_pillars>
   <heart_of_the_dilemma>Keep the boathouse closed to protect pride, or ask the harbor guild for help?</heart_of_the_dilemma>
-  <status_quo>Oakhaven pier hums at low tide.</status_quo>
+</response>`;
+            }
+            if (logName.includes('2/3')) {
+                return `<response>
   <character_briefs>
     <brief><id>C1</id><name>Nora Hale</name><corner_role>MAIN_CHARACTER</corner_role><role>Protagonist</role><summary>Boatwright keeping her yard afloat.</summary><core_flaw>Refuses favors</core_flaw><core_desire>Save the yard</core_desire></brief>
     <brief><id>C2</id><name>Tomas Reed</name><corner_role>THE_CHALLENGER</corner_role><role>Foil</role><summary>Rigger who trades help freely.</summary><core_flaw>Overpromises</core_flaw><core_desire>Build a co-op</core_desire></brief>
   </character_briefs>
+</response>`;
+            }
+            return `<response>
+  <status_quo>Oakhaven pier hums at low tide as Nora Hale sands planks while Tomas Reed hauls oakum along Berth 4.</status_quo>
+  <relationship_matrix>
+    <relationship><source_id>C1</source_id><target_id>C2</target_id><dynamic_summary>Guarded respect</dynamic_summary><hidden_tension>Unspoken need for help</hidden_tension><trust_level>5</trust_level></relationship>
+  </relationship_matrix>
 </response>`;
         });
         const { ctx } = makeInitCtx(
@@ -140,13 +163,18 @@ describe('Phase 1 Initial Concept, Auto Form, and Story Arc Prompt Overhaul', ()
             loreTextToUse: ''
         });
 
-        expect(prompts[0]).not.toContain(TITLE_CANARY);
-        expect(prompts[0]).not.toMatch(/vocal_cadence|narrator_vocal_cadence|Breeze 2/i);
-        expect(prompts[0]).toContain('<story_scale>');
-        expect(prompts[0]).toContain('<author_direction>');
+        expect(prompts).toHaveLength(3);
+        for (const p of prompts) {
+            expect(p).not.toContain(TITLE_CANARY);
+            expect(p).not.toMatch(/vocal_cadence|narrator_vocal_cadence|Breeze 2/i);
+            expect(p).toContain('<story_scale>');
+            expect(p).toContain('<author_direction>');
+        }
         expect(prompts[0]).toContain('<synthesized_authorial_persona>');
         expect(prompts[0]).toContain('<thematic_lexicon>');
-        expect(prompts[0]).toContain('<trust_level>8</trust_level>');
+        expect(prompts[1]).toContain('<established_story_direction>');
+        expect(prompts[2]).toContain('<established_ensemble>');
+        expect(prompts[2]).toContain('<trust_level>8</trust_level>');
 
         const parsed = parseConceptFoundation({
             ctx,
@@ -288,11 +316,13 @@ describe('Phase 1 Initial Concept, Auto Form, and Story Arc Prompt Overhaul', ()
             callAI
         );
         const result = await initStory(ctx, true, { existingStory: ctx.getStory() });
-        expect(callOrder[0]).toContain('Conceptual Development');
-        expect(callOrder[1]).toBe('Story Form Chooser');
+        expect(callOrder[0]).toBe('Conceptual Development (1/3 - Voice & Premise)');
+        expect(callOrder[1]).toBe('Conceptual Development (2/3 - Core Ensemble)');
+        expect(callOrder[2]).toBe('Conceptual Development (3/3 - World & Ties)');
+        expect(callOrder[3]).toBe('Story Form Chooser');
         const firstInterviewIdx = callOrder.findIndex((c) => c.includes('Character Developer'));
         const arcIdx = callOrder.findIndex((c) => c.includes('Story Arc Agent'));
-        expect(firstInterviewIdx).toBeGreaterThan(1);
+        expect(firstInterviewIdx).toBeGreaterThan(3);
         expect(arcIdx).toBeGreaterThan(firstInterviewIdx);
         expect(result?.form).toMatchObject({ id: 'kishotenketsu', chosen_by: 'model' });
         expect(arcPromptSeen).toContain('<story_form name="Kishōtenketsu"');

@@ -7,11 +7,13 @@
  * is read, and how the lines are shown to the writer.
  */
 
+import { desiresOf } from './desires';
+
 export type CharacterLinesMode = 'off' | 'key' | 'all';
 
 export const CHARACTER_LINES_CHOICES: ReadonlyArray<{ value: CharacterLinesMode; label: string }> = [
     { value: 'off', label: 'Off' },
-    { value: 'key', label: 'Key scenes (the last scene of each sequence)' },
+    { value: 'key', label: 'Sequence endings' },
     { value: 'all', label: 'Every scene' }
 ];
 
@@ -19,7 +21,7 @@ export function isCharacterLinesMode(value: unknown): value is CharacterLinesMod
     return CHARACTER_LINES_CHOICES.some((choice) => choice.value === value);
 }
 
-export const CHARACTER_LINES_LIMITS = { speakers: 4, lines: 4, lineChars: 280, wantsChars: 300, profileChars: 2400 } as const;
+export const CHARACTER_LINES_LIMITS = { speakers: 4, lines: 4, lineChars: 280, wantsChars: 300, historyChars: 1600, profileChars: 7000 } as const;
 
 /** Whether this scene is one the setting covers. A key scene is the one that closes its sequence. */
 export function wantsCharacterLines(mode: CharacterLinesMode, sceneIdx: number, scenesInSequence: number): boolean {
@@ -71,52 +73,143 @@ export interface CharacterBriefScene {
     other_character_heart?: unknown;
 }
 
+/** What the character knows and feels as the scene opens (`characterKnowledgeAt` in domain/continuity). */
+export interface CharacterBriefKnowledge {
+    /** Whole lines that say how sure they are: "You suspect this: ...". */
+    beliefs: string[];
+    /** What has happened to them in the story, oldest first. */
+    events: string[];
+    /** Unrevealed secrets they know, the story others accept, and who present they keep it from. */
+    secrets: ReadonlyArray<{ truth: string; cover: string; keptFrom: string[] }>;
+    promises: string[];
+    carrying: string[];
+    feeling: string;
+    worry: string;
+    body: string;
+    /** How they see each other person present, by name. */
+    views: Record<string, string>;
+}
+
 export interface CharacterBriefInput {
     member: SpeakingCastMember;
     scene: CharacterBriefScene;
     /** Names of the other people present. */
     others: string[];
-    /** How this character sees each other person present, by name. */
-    views: Record<string, string>;
+    knowledge?: Partial<CharacterBriefKnowledge>;
     /** Optional standing author direction for the story. */
     authorNote?: string;
+    /** Optional genre and tone register calibrating emotional expression. */
+    storyRegister?: string;
+    /** Optional story lock metadata used to resolve lasting vs. immediate desire. */
+    story?: { user_edited?: Record<string, boolean | undefined> } | null;
+}
+
+/** `value` up to `limit` characters, ending on a whole sentence where there is one. */
+function clipToSentence(value: string, limit: number): string {
+    if (value.length <= limit) return value;
+    const head = value.slice(0, limit);
+    const ends = Array.from(head.matchAll(/[.!?…]["”'’)]*(?=\s)/g));
+    const last = ends[ends.length - 1];
+    return last && last.index > limit / 2 ? head.slice(0, last.index + last[0].length) : `${head.trimEnd()}…`;
+}
+
+/** Whether the text names this person by their full name or any part of it. */
+function namesPerson(value: string, name: string): boolean {
+    const words = new Set(value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+    return (name.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).some((part) => words.has(part));
 }
 
 /**
- * What one character is told before they speak. It holds who they are, where they are and who is
- * there. It leaves out what the scene is planned to do, how it turns and how it ends, since they
- * cannot know that.
+ * The scene plan's inner line for this character. It has one for the point of view and one for "the
+ * counterpart" without saying who that is, so the second goes only to someone it can only mean.
  */
-export function characterBrief({ member, scene, others, views, authorNote }: CharacterBriefInput): string {
+function innerLine(name: string, scene: CharacterBriefScene, others: string[]): string {
+    const pov = text(scene.pov_character).toLowerCase();
+    if (pov === name.toLowerCase()) {
+        const heart = text(scene.main_character_heart);
+        return heart ? `What is on your mind: ${heart}` : '';
+    }
+    const pressure = text(scene.other_character_heart);
+    const rest = others.filter((other) => other.toLowerCase() !== pov);
+    const isTheirs = rest.length === 0 || (namesPerson(pressure, name) && !rest.some((other) => namesPerson(pressure, other)));
+    return pressure && isTheirs ? `What you are pushing for: ${pressure}` : '';
+}
+
+const list = (heading: string, items: ReadonlyArray<string> = []): string =>
+    items.length > 0 ? `${heading}\n${items.map((item) => `- ${item}`).join('\n')}` : '';
+const block = (tag: string, parts: string[], separator = '\n'): string => {
+    const body = parts.filter(Boolean).join(separator);
+    return body ? `<${tag}>\n${body}\n</${tag}>` : '';
+};
+
+/**
+ * What one character is told before they speak: who they are, what they know, how they feel and how
+ * they see the others, then the scene around them. It leaves out what the scene is planned to do,
+ * how it turns and how it ends, since they cannot know that.
+ */
+export function characterBrief({ member, scene, others, knowledge = {}, authorNote, storyRegister, story }: CharacterBriefInput): string {
     const name = text(member.name);
     const details = member.details || {};
-    const profile = text(details.deep_profile) || text(details.history);
-    const isPov = text(scene.pov_character).toLowerCase() === name.toLowerCase();
-    const heart = isPov ? text(scene.main_character_heart) : text(scene.other_character_heart);
-    const who = [
-        `Name: ${name}`,
-        text(member.role) ? `Role in the story: ${text(member.role)}` : '',
-        text(member.summary) ? `Who you are: ${text(member.summary)}` : '',
-        text(member.core_desire) ? `What you want most: ${text(member.core_desire)}` : '',
-        text(member.core_flaw) ? `What gets in your way: ${text(member.core_flaw)}` : '',
-        profile ? `In your own words:\n${profile.slice(0, CHARACTER_LINES_LIMITS.profileChars)}` : ''
-    ].filter(Boolean);
-    const moment = [
-        text(scene.setting || scene.environment) ? `Where: ${text(scene.setting || scene.environment)}` : '',
-        text(scene.entrance_conditions) ? `As it begins: ${text(scene.entrance_conditions)}` : '',
-        text(scene.surface_activity) ? `What people are doing: ${text(scene.surface_activity)}` : '',
-        heart ? `What is on your mind: ${heart}` : '',
-        others.length > 0 ? `Who is here with you: ${others.join(', ')}` : ''
-    ].filter(Boolean);
-    const seen = others.filter((other) => text(views[other])).map((other) => `${other}: ${text(views[other])}`);
-    const cleanNote = text(authorNote);
+    const profile = text(details.deep_profile) || text(member.deep_profile);
+    const history = text(details.history).replace(/^\s*\[New\]:\s*/gim, '');
+    const labelled = (label: string, value: unknown): string => (text(value) ? `${label}: ${text(value)}` : '');
+    const views = knowledge.views || {};
+    const wants = desiresOf(story, member);
+    const lastingDesire = wants.lasting || text(member.core_desire);
 
-    return (
-        `<who_you_are>\n${who.join('\n')}\n</who_you_are>\n\n` +
-        `<the_moment>\n${moment.join('\n') || 'A scene is about to begin.'}\n</the_moment>` +
-        `${seen.length > 0 ? `\n\n<how_you_see_them>\n${seen.join('\n')}\n</how_you_see_them>` : ''}` +
-        `${cleanNote ? `\n\n<author_note>\n${cleanNote}\n</author_note>` : ''}`
-    );
+    return [
+        block('who_you_are', [
+            `Name: ${name}`,
+            labelled('Role in the story', member.role),
+            labelled('Who you are', member.summary),
+            labelled('What you want most', lastingDesire),
+            labelled('What you are after right now', wants.now),
+            labelled('What gets in your way', member.core_flaw),
+            history ? `Your life so far:\n${clipToSentence(history, CHARACTER_LINES_LIMITS.historyChars)}` : '',
+            profile
+                ? `In your own words, before any of this began:\n${clipToSentence(profile, CHARACTER_LINES_LIMITS.profileChars)}`
+                : ''
+        ]),
+        block(
+            'what_you_know',
+            [
+                list('What has happened to you, oldest first:', knowledge.events),
+                list('What you believe:', knowledge.beliefs),
+                list(
+                    'What you are hiding:',
+                    knowledge.secrets?.map((secret) =>
+                        [
+                            secret.truth,
+                            secret.cover ? `The story people accept: ${secret.cover}` : '',
+                            secret.keptFrom.length > 0 ? `Here, you are keeping it from ${secret.keptFrom.join(' and ')}.` : ''
+                        ]
+                            .filter(Boolean)
+                            .join(' ')
+                    )
+                ),
+                list('What you have promised or owe:', knowledge.promises),
+                list('What you have with you:', knowledge.carrying)
+            ],
+            '\n\n'
+        ),
+        block('how_you_feel', [
+            labelled('Mood', knowledge.feeling),
+            labelled('What is bothering you', knowledge.worry),
+            labelled('Your body', knowledge.body)
+        ]),
+        block('how_you_see_them', others.filter((other) => text(views[other])).map((other) => `${other}: ${text(views[other])}`)),
+        block('the_moment', [
+            labelled('Where', scene.setting || scene.environment),
+            labelled('As it begins', scene.entrance_conditions),
+            labelled('What people are doing', scene.surface_activity),
+            innerLine(name, scene, others),
+            others.length > 0 ? `Who is here with you: ${others.join(', ')}` : ''
+        ]) || block('the_moment', ['A scene is about to begin.']),
+        block('story_register', [text(storyRegister)]),
+        block('author_note', [text(authorNote)])
+    ]
+        .filter(Boolean)
+        .join('\n\n');
 }
 
 export interface CharacterLines {
