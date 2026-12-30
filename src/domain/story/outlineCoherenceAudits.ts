@@ -255,20 +255,25 @@ export function auditScenePlanCoherence(
         }
     }
 
-    // 4. Adjacent scenes must not repeat essentially identical exit hooks, and continuous transitions
-    //    must not teleport between unrelated settings without a departure/travel cue.
+    // 4a. Scenes within a sequence (adjacent or non-adjacent) must not repeat near-identical exit hooks.
+    for (let i = 0; i < scenes.length; i++) {
+        const hookA = contentTokens(scenes[i]?.exit_hook);
+        if (hookA.size < 5) continue;
+        for (let j = i + 1; j < scenes.length; j++) {
+            const hookB = contentTokens(scenes[j]?.exit_hook);
+            const dup = overlap(hookA, hookB);
+            if (dup.minSize >= 5 && dup.ratio >= 0.78) {
+                issues.push(
+                    `Scene ${currentSeqNum}.${i + 1} and Scene ${currentSeqNum}.${j + 1} end on near-identical exit hooks; vary the tactical obstacle, arena, and outcome so scenes escalate instead of looping.`
+                );
+            }
+        }
+    }
+
+    // 4b. Continuous transitions must not teleport between unrelated settings without a departure/travel cue.
     for (let i = 0; i < scenes.length - 1; i++) {
         const scA = scenes[i];
         const scB = scenes[i + 1];
-        const hookA = contentTokens(scA?.exit_hook);
-        const hookB = contentTokens(scB?.exit_hook);
-        const dup = overlap(hookA, hookB);
-        if (dup.minSize >= 5 && dup.ratio >= 0.78) {
-            issues.push(
-                `Scene ${currentSeqNum}.${i + 1} and Scene ${currentSeqNum}.${i + 2} end on near-identical exit hooks; vary the tactical obstacle, arena, and outcome so adjacent scenes escalate instead of looping.`
-            );
-        }
-
         const transB = String(scB?.transition_from_prev || '').trim();
         if (CONTINUOUS_TRANSITION_RE.test(transB)) {
             const setA = contentTokens(scA?.setting);

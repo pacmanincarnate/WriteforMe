@@ -33,6 +33,17 @@ export interface SceneValidationInput {
     errors: string[];
 }
 
+/** Premise keywords indicating an intentional single-location / bottle story. */
+const SINGLE_LOCATION_PREMISE_RE =
+    /\b(?:bottle\s+(?:episode|story|novel|thriller)|locked[- ]room|single[- ]room|trapped\s+in\s+(?:an?\s+)?(?:elevator|room|cell|bunker|cabin|car|vault|submarine)|confined\s+to\s+(?:one|a\s+single)\s+(?:room|cell|space))\b/i;
+
+/** Direct face-to-face interaction verbs followed by a capitalized character name (excluding possessives like "Brandon's"). */
+const DIRECT_GOAL_TARGET_RE =
+    /\b(?:convince|persuade|confront|interrogate|question|press|grill|corner|apologize\s+to|reconcile\s+with|argue\s+with|negotiate\s+with|meet\s+with|talk\s+to|speak\s+(?:with|to))\s+([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)(?!['’]s\b)/g;
+
+const REMOTE_COMM_RE =
+    /\b(?:phone|call|text|email|radio|message|letter|voicemail|remotely|over\s+the\s+(?:radio|phone|comms?))\b/i;
+
 /** Normalizes a stakes/value state label by stripping parenthetical or hedging qualifiers so cosmetic rewrites cannot disguise flat shifts. */
 function normalizeValueState(raw: unknown): string {
     return String(raw || '')
@@ -234,6 +245,42 @@ export function validateSceneStructuralOutput({
                     );
                 }
             }
+
+            // Direct-interaction goal alignment: if <goal> targets face-to-face interaction with a named
+            // cast member (e.g. "convince Brandon") who is absent from <characters_present>, flag the mismatch.
+            const goalText = String(sc.goal || sc.objective || '').trim();
+            if (tierName === 'Scene Agent' && enforceRich && goalText && !REMOTE_COMM_RE.test(goalText)) {
+                const presentIds = new Set<string>();
+                const presentNames = new Set<string>();
+                for (const cid of presentList) {
+                    const cleanCid = String(cid || '').trim();
+                    if (!cleanCid) continue;
+                    presentNames.add(cleanCid.toLowerCase());
+                    const resolvedPresent = resolveCharacter(cleanCid, allCastForValidation);
+                    if (resolvedPresent?.id) presentIds.add(String(resolvedPresent.id).trim().toLowerCase());
+                    if (resolvedPresent?.name) presentNames.add(String(resolvedPresent.name).trim().toLowerCase());
+                }
+                const flaggedTargets = new Set<string>();
+                for (const m of goalText.matchAll(DIRECT_GOAL_TARGET_RE)) {
+                    const rawTarget = String(m[1] || '').trim();
+                    if (!rawTarget) continue;
+                    const resolvedTarget = resolveCharacter(rawTarget, context.cast || []);
+                    if (!resolvedTarget?.name) continue;
+                    const targetIdLower = String(resolvedTarget.id || '').trim().toLowerCase();
+                    const targetNameLower = String(resolvedTarget.name).trim().toLowerCase();
+                    const targetFirst = targetNameLower.split(/\s+/)[0] || '';
+                    const isPresent =
+                        (targetIdLower && presentIds.has(targetIdLower)) ||
+                        presentNames.has(targetNameLower) ||
+                        (targetFirst.length >= 2 && presentNames.has(targetFirst));
+                    if (!isPresent && !flaggedTargets.has(targetNameLower)) {
+                        flaggedTargets.add(targetNameLower);
+                        errors.push(
+                            `${tierName}: Scene ${scLabel} <goal> targets direct interaction with "${resolvedTarget.name}", who is missing from <characters_present>; add "${resolvedTarget.name}" to <characters_present> or align the scene's goal and setting with the characters actually on stage.`
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -271,23 +318,28 @@ export function validateSceneStructuralOutput({
         }
     }
 
-    // Adaptive Act 1 breadth: when Sequence 1 has 3+ scenes, 3+ cast, and a multi-location status quo,
-    // avoid locking every scene into the exact same single room/setting.
+    // Adaptive location breadth: avoid locking an entire multi-scene sequence into the exact same single room/setting.
     const statusQuoText = String(storyObj.status_quo || '').trim();
+    const premiseBlob = `${String(storyObj.concept || '')} ${statusQuoText}`;
     if (
         tierName === 'Scene Agent' &&
         enforceRich &&
-        seqNum === 1 &&
-        scenes.length >= 3 &&
         (context.cast || []).length >= 3 &&
-        statusQuoText.length >= 200
+        !SINGLE_LOCATION_PREMISE_RE.test(premiseBlob)
     ) {
         const distinctSettings = new Set(
-            scenes.map((sc) => String(sc.setting || '').trim().toLowerCase()).filter(Boolean)
+            scenes
+                .map((sc) => String(sc.setting || '').trim().toLowerCase().replace(/[.\s]+$/, ''))
+                .filter(Boolean)
         );
-        if (distinctSettings.size === 1) {
+        if (seqNum === 1 && scenes.length >= 3 && statusQuoText.length >= 200 && distinctSettings.size === 1) {
             errors.push(
                 `${tierName}: All ${scenes.length} Sequence 1 scenes occur in the exact same setting; vary scenes across the named anchor locations established in <status_quo> to ground the opening world.`
+            );
+        } else if (seqNum !== 1 && scenes.length >= 4 && distinctSettings.size === 1) {
+            const repeatedSetting = String(scenes[0]?.setting || '').trim();
+            errors.push(
+                `${tierName}: All ${scenes.length} scenes in Sequence ${seqNum || '?'} occur in the exact same setting ("${repeatedSetting}"); vary locations across the sequence so the story advances spatially instead of stalling in one room.`
             );
         }
     }
