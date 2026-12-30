@@ -36,8 +36,9 @@ describe('Concept fidelity, name-bank preservation, and cross-form Sequence 1 mi
         expect(block).toContain('Preserve every character name already given in <concept>, <author_note>');
         expect(block).toContain('borrow a family name from below while keeping their given name intact');
         expect(PROMPTS.conceptualDevelopment).toContain('Exact Name Fidelity');
-        expect(PROMPTS.conceptualDevelopment).toContain('Supporting Cast (C5–C6)');
-        expect(PROMPTS.conceptualDevelopment).toContain('premise-true alliance');
+        expect(PROMPTS.conceptEnsembleTask).toContain('Exact Name Fidelity');
+        expect(PROMPTS.conceptEnsembleTask).toContain('Supporting Cast (C5–C6)');
+        expect(PROMPTS.conceptEnsembleTask).toContain('premise-true alliance');
     });
 
     it('frames Sequence 1 as an active setup mini-arc for standard forms while preserving non-conflict Kishōtenketsu', () => {

@@ -183,6 +183,15 @@ function makeMockCtx(story: PipelineStory) {
         logPipelineDelay: () => {},
         callAI: vi.fn(async (prompt: string, system: string, _j: boolean, name: string) => {
             captured.push({ prompt, system, name });
+            if (name.includes('Conceptual Development (1/3')) {
+                return '<response><genre_classification><primary_engine>Mystery</primary_engine></genre_classification><heart_of_the_dilemma>Loyalty vs truth.</heart_of_the_dilemma></response>';
+            }
+            if (name.includes('Conceptual Development (2/3')) {
+                return '<response><character_briefs><brief><id>C1</id><name>Mara Vance</name><role>Protagonist</role></brief><brief><id>C2</id><name>Tomas Hale</name><role>Foil</role></brief></character_briefs></response>';
+            }
+            if (name.includes('Conceptual Development (3/3')) {
+                return '<response><status_quo>Pier Four opens at dawn with brass calipers on the inspection bench.</status_quo></response>';
+            }
             if (name.includes('Form Chooser')) {
                 return '<response><form_id>eight_sequence</form_id><reason>Fits an escalating mystery.</reason></response>';
             }
@@ -261,6 +270,9 @@ describe('Audit invariants: jargon, audio drama isolation, schema & downstream w
 
         const standardNovelTexts = [
             PROMPTS.conceptualDevelopment,
+            PROMPTS.conceptDirectionTask,
+            PROMPTS.conceptEnsembleTask,
+            PROMPTS.conceptWorldAndWebTask,
             PROMPTS.characterDevelopment,
             PROMPTS.storyArc,
             PROMPTS.arcReview,

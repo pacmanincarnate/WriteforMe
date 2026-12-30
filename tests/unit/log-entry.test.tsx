@@ -68,6 +68,9 @@ describe('what the log says about an entry', () => {
     it('names an entry without the numbering of the code', () => {
         const names: Array<[string | undefined, string]> = [
             ['Conceptual Development (0.1)', 'Conceptual Development'],
+            ['Conceptual Development (1/3 - Voice & Premise)', 'Conceptual Development (1 of 3 - Voice & Premise)'],
+            ['Conceptual Development (2/3 - Core Ensemble)', 'Conceptual Development (2 of 3 - Core Ensemble)'],
+            ['Conceptual Development (3/3 - World & Ties)', 'Conceptual Development (3 of 3 - World & Ties)'],
             ['Character Developer (Tier 0.2)', 'Character Developer'],
             ['Style & Sensory Polish Agent (Phase 4B)', 'Style & Sensory Polish Agent'],
             ['Style & Sensory Polish Pass (Sequence 1, Scene 2)', 'Style & Sensory Polish Pass (Scene 1.2)'],

@@ -17,6 +17,10 @@ const CALLS: Record<string, string[]> = {
     ],
     Concept: [
         'Conceptual Development (0.1)',
+        'Conceptual Development (1/3 - Voice & Premise)',
+        'Conceptual Development (2/3 - Core Ensemble)',
+        'Conceptual Development (3/3 - World & Ties)',
+        'Conceptual Development (2/3 - Series Lead Retry)',
         'Conceptual Development (0.1) - Cast Recovery',
         'Series Architect'
     ],
