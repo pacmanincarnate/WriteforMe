@@ -49,15 +49,25 @@ function makeMinimalConceptCtx(callAI: ReturnType<typeof vi.fn>) {
 
 describe('Tonal calibration & anti-dread pipeline guards', () => {
     it('PR 1: Tier 0.1 prompts balance pacing contrast, full-spectrum physicality, and romantic pairing fidelity without banning rest', async () => {
-        expect(requiredTagsOf(PROMPTS.conceptualDevelopment)).toEqual([]);
+        expect(requiredTagsOf(PROMPTS.conceptualDevelopment)).toEqual([
+            'core_mandate',
+            'output_contract',
+            'system_role'
+        ]);
         expect(PROMPTS.conceptualDevelopment).toContain('full human register');
-        expect(PROMPTS.conceptualDevelopment).toContain('relationally available');
-        expect(PROMPTS.conceptualDevelopment).toContain('artificial menace into moments of rest');
+        expect(PROMPTS.conceptEnsembleTask).toContain('relationally available');
+        expect(PROMPTS.conceptDirectionTask).toContain('artificial menace into moments of rest');
 
-        let capturedPrompt = '';
-        const callAI = vi.fn(async (prompt: string) => {
-            capturedPrompt = prompt;
-            return '<response><character_briefs></character_briefs></response>';
+        const capturedPrompts: string[] = [];
+        const callAI = vi.fn(async (prompt: string, _sys: string, _j: boolean, logName: string) => {
+            capturedPrompts.push(prompt);
+            if (logName.includes('1/3')) {
+                return '<response><genre_classification><primary_engine>Romantic Space Opera</primary_engine></genre_classification><heart_of_the_dilemma>Caution vs wonder.</heart_of_the_dilemma></response>';
+            }
+            if (logName.includes('2/3')) {
+                return '<response><character_briefs><brief><id>C1</id><name>A</name><role>Protagonist</role></brief><brief><id>C2</id><name>B</name><role>Love Interest</role></brief></character_briefs></response>';
+            }
+            return '<response><status_quo>Observatory deck hums gently at orbital dawn.</status_quo></response>';
         });
         const { ctx, story } = makeMinimalConceptCtx(callAI);
         await runTier01ConceptCall({
@@ -70,10 +80,12 @@ describe('Tonal calibration & anti-dread pipeline guards', () => {
             loreTextToUse: ''
         });
 
-        expect(capturedPrompt).not.toContain('never add pacing cool-downs');
-        expect(capturedPrompt).toContain('earned moments of wonder, warmth, humor, or breathing room');
-        expect(capturedPrompt).toContain('ROMANCE & PAIRING FIDELITY');
-        expect(capturedPrompt).toContain('full-spectrum emotional physicality');
+        expect(capturedPrompts).toHaveLength(3);
+        const combined = capturedPrompts.join('\n');
+        expect(combined).not.toContain('never add pacing cool-downs');
+        expect(capturedPrompts[0]).toContain('earned moments of wonder, warmth, humor, or breathing room');
+        expect(capturedPrompts[0]).toContain('full-spectrum emotional physicality');
+        expect(capturedPrompts[1]).toContain('ROMANCE & PAIRING FIDELITY');
     });
 
     it('PR 2: preserves dual desires (lasting + immediate pursuit) across prose, scene planner, and character lines while scrubbing secrets', () => {

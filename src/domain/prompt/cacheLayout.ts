@@ -118,6 +118,32 @@ export const PROSE_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     user_directive: 'call'
 };
 
+/** The sections of the 3-round Conceptual Development prompts, by opening tag, in cache-friendly order. */
+export const CONCEPT_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
+    story_scale: 'story',
+    narration_lock: 'story',
+    tone_lock: 'story',
+    audio_drama_format: 'story',
+    series_context: 'story',
+    serial_cast_plan: 'story',
+    series_rules: 'story',
+    concept: 'story',
+    author_direction: 'story',
+    story_form: 'story',
+    world_primer: 'story',
+    relevant_lore: 'story',
+    author_lore_notes: 'story',
+    established_story_direction: 'cast',
+    established_ensemble: 'cast',
+    name_bank: 'call',
+    available_tracking_slots: 'call',
+    task_scope: 'call',
+    input_schema: 'call',
+    guidelines: 'call',
+    output_schema: 'call',
+    format_schema_adaptation: 'call'
+};
+
 /** The sections of the Story Arc Agent prompt, by opening tag, in cache-friendly order. */
 export const ARC_SECTION_TIERS: Readonly<Record<string, CacheTier>> = {
     overall_story_information: 'story',
@@ -209,11 +235,15 @@ export function cacheOrderProblems(
     prompt: string,
     tiers: Readonly<Record<string, CacheTier>> = PROSE_SECTION_TIERS
 ): string[] {
+    // Ignore tag-name mentions inside instructional <input_schema>/<guidelines> blocks while keeping their own positions.
+    const scannable = prompt
+        .replace(/<input_schema>[\s\S]*?<\/input_schema>/g, '<input_schema></input_schema>')
+        .replace(/<guidelines>[\s\S]*?<\/guidelines>/g, '<guidelines></guidelines>');
     const found = Object.entries(tiers)
         .map(([tag, tier]) => ({
             tag,
             tier,
-            at: new RegExp(`<${tag}(?=[\\s>])`).exec(prompt)?.index ?? -1
+            at: new RegExp(`<${tag}(?=[\\s>])`).exec(scannable)?.index ?? -1
         }))
         .filter((section) => section.at >= 0)
         .sort((a, b) => a.at - b.at);

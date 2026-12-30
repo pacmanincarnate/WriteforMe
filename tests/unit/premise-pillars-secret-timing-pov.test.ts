@@ -37,7 +37,7 @@ describe('PR 4: premise pillars, secret activation timing, value-shift & multi-P
         });
         expect(arcShared).toContain('<premise_pillars>');
         expect(arcShared).toContain('ordinary florist bluffing');
-        expect(PROMPTS.conceptualDevelopment).toContain('<premise_pillars>');
+        expect(PROMPTS.conceptDirectionTask).toContain('<premise_pillars>');
         expect(STORY_FORM_PROMPTS.storyFormChooser).toContain("Reserve the 'mystery' form strictly");
     });
 

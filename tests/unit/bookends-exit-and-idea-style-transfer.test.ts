@@ -231,9 +231,9 @@ describe('RNG Story Idea style & narration transfer into Tone and Prose style', 
             getEnableNarrativeLenses: () => true,
             getFeedbackLedger: () => ({}),
             setFeedbackLedger: () => {},
-            callAI: vi.fn(async (prompt: string) => {
+            callAI: vi.fn(async (prompt: string, _sys: string, _j: boolean, logName: string) => {
                 promptsSeen.push(prompt);
-                if (prompt.includes('BEGIN DEVELOPING CONCEPTUAL FOUNDATION')) {
+                if (logName.includes('Conceptual Development')) {
                     return `<response>
   <synthesized_authorial_persona>Warm satirical mythic voice.</synthesized_authorial_persona>
   <genre_pacing_and_dialogue_rules>Balance wit with quiet empathy.</genre_pacing_and_dialogue_rules>

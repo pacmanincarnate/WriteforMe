@@ -13,8 +13,8 @@
  */
 (function installGoldenMockLlm() {
     const lastFormatTemplate = (text) => {
-        const matches = [...String(text || '').matchAll(/<output_format_description>([\s\S]*?)<\/output_format_description>/g)];
-        return matches.length ? matches[matches.length - 1][1].trim() : '';
+        const matches = [...String(text || '').matchAll(/<(output_format_description|output_schema)>([\s\S]*?)<\/\1>/g)];
+        return matches.length ? matches[matches.length - 1][2].trim() : '';
     };
 
     const seededRandom = (text) => {

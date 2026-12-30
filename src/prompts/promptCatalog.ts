@@ -40,8 +40,23 @@ export const PROMPT_CATALOG: readonly PromptCatalogGroup[] = [
             ],
             [
                 'conceptualDevelopment',
-                step(1),
-                'Turns your idea into a premise, a genre, a style, a setting and a cast.'
+                `${step(1)}, shared rules`,
+                'Holds for the voice, the cast and the opening world.'
+            ],
+            [
+                'conceptDirectionTask',
+                `${step(1)}, voice and premise`,
+                'Sets the voice, genre, style, premise facts and central dilemma.'
+            ],
+            [
+                'conceptEnsembleTask',
+                `${step(1)}, cast`,
+                'Creates the main characters and everyday supporting cast around the dilemma.'
+            ],
+            [
+                'conceptWorldAndWebTask',
+                `${step(1)}, world and ties`,
+                'Grounds the opening world, maps character ties and seeds starting places.'
             ],
             ['storyFormChooser', STORY_FORM_TITLE, 'Picks the shape of the story when you leave it open.'],
             [

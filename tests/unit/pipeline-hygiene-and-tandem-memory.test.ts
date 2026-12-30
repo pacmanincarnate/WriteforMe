@@ -20,10 +20,16 @@ import { makeRuntimeContext } from './helpers/promptSingleInjectionFixtures';
 
 describe('Workstream 1: System A Static Prefix Hygiene', () => {
     it('passes <narration_lock> in Tier 0.1 and strips conflicting tense & duplicate neighbor addresses', async () => {
-        let capturedPrompt = '';
-        const ctx = makeRuntimeContext({}, vi.fn(async (prompt: string) => {
-            capturedPrompt = prompt;
-            return '<response></response>';
+        const capturedPrompts: string[] = [];
+        const ctx = makeRuntimeContext({}, vi.fn(async (prompt: string, _sys: string, _j: boolean, logName: string) => {
+            capturedPrompts.push(prompt);
+            if (logName.includes('1/3')) {
+                return '<response><genre_classification><primary_engine>Drama</primary_engine></genre_classification><heart_of_the_dilemma>Truth vs calm.</heart_of_the_dilemma></response>';
+            }
+            if (logName.includes('2/3')) {
+                return '<response><character_briefs><brief><id>C1</id><name>A</name><role>Protagonist</role></brief><brief><id>C2</id><name>B</name><role>Foil</role></brief></character_briefs></response>';
+            }
+            return '<response><status_quo>22 Kirk Street sits quiet before dawn.</status_quo></response>';
         }) as never);
 
         await runTier01ConceptCall({
@@ -35,7 +41,10 @@ describe('Workstream 1: System A Static Prefix Hygiene', () => {
             authorNoteToUse: 'Keep scenes direct.',
             loreTextToUse: ''
         });
-        expect(capturedPrompt).toContain('<narration_lock>POV: Third Person, Close | Tense: Present Tense</narration_lock>');
+        expect(capturedPrompts).toHaveLength(3);
+        for (const p of capturedPrompts) {
+            expect(p).toContain('<narration_lock>POV: Third Person, Close | Tense: Present Tense</narration_lock>');
+        }
 
         const cleanedTense = sanitizeConflictingTenseInDirective(
             'Base configuration: close third limited on Darren, past tense, with the grammar tightening.',
