@@ -128,6 +128,7 @@ export interface LlmCallOptions {
     top_p?: number;
     top_k?: number;
     min_p?: number;
+    rep_pen?: number;
     repetition_penalty?: number;
     presence_penalty?: number;
     frequency_penalty?: number;
@@ -142,10 +143,15 @@ export interface LlmCallOptions {
     dry_multiplier?: number;
     dry_base?: number;
     dry_allowed_length?: number;
+    dry_penalty_last_n?: number;
+    /** Deprecated alias mapped to KoboldCPP's `dry_penalty_last_n`. */
     dry_range?: number;
     dry_sequence_breakers?: string[];
     xtc_probability?: number;
     xtc_threshold?: number;
+    adaptive_target?: number;
+    adaptive_decay?: number;
+    /** Deprecated aliases mapped to KoboldCPP's `adaptive_target` / `adaptive_decay`. */
     adaptive_p?: number;
     adaptive_p_decay?: number;
     sampler_order?: number[];

@@ -9,97 +9,15 @@ import {
     type LlmCallOptions,
     type LlmChatMessage
 } from './llmTypes';
+import { buildKoboldSamplerSettings } from './localSamplerProfiles';
 
-export interface BasaltSamplerSummary {
-    profile: string;
-    temperature: number;
-    top_p: number;
-    top_k: number;
-    min_p: number;
-    xtc_probability: number;
-    repetition_penalty?: number;
-    presence_penalty?: number;
-    frequency_penalty?: number;
-}
-
-/**
- * Resolves effective Basalt sampling parameters matching `buildKoboldRequestPayload`
- * so prompt-log telemetry stays in exact sync with the wire payload.
- */
-export function buildBasaltSamplerSummary(input: {
-    isWritingAgent: boolean;
-    isCreativeArchitecture: boolean;
-    isSurgicalOrExtraction: boolean;
-    temperature?: number;
-    top_p?: number;
-    top_k?: number;
-    min_p?: number;
-    xtc_probability?: number;
-    repetition_penalty?: number;
-    presence_penalty?: number;
-    frequency_penalty?: number;
-}): BasaltSamplerSummary {
-    const { isWritingAgent, isCreativeArchitecture, isSurgicalOrExtraction } = input;
-    const temperature =
-        input.temperature !== undefined
-            ? input.temperature
-            : isWritingAgent
-              ? 0.75
-              : isCreativeArchitecture
-                ? 0.72
-                : isSurgicalOrExtraction
-                  ? 0.25
-                  : 0.6;
-    const top_p = input.top_p !== undefined ? input.top_p : 0.95;
-    const top_k = input.top_k !== undefined ? input.top_k : 64;
-    const min_p =
-        input.min_p !== undefined
-            ? input.min_p
-            : isWritingAgent
-              ? 0.05
-              : isCreativeArchitecture
-                ? 0.06
-                : 0.08;
-    const xtc_probability = input.xtc_probability !== undefined ? input.xtc_probability : 0.0;
-    const needsNeutralPenalties =
-        temperature > 0 && (isSurgicalOrExtraction || temperature <= 0.3);
-    const repetition_penalty =
-        input.repetition_penalty !== undefined
-            ? input.repetition_penalty
-            : needsNeutralPenalties
-              ? 1.0
-              : undefined;
-    const presence_penalty =
-        input.presence_penalty !== undefined
-            ? input.presence_penalty
-            : needsNeutralPenalties
-              ? 0
-              : undefined;
-    const frequency_penalty =
-        input.frequency_penalty !== undefined
-            ? input.frequency_penalty
-            : needsNeutralPenalties
-              ? 0
-              : undefined;
-
-    return {
-        profile: isWritingAgent
-            ? 'basalt_writing'
-            : isCreativeArchitecture
-              ? 'basalt_architecture'
-              : isSurgicalOrExtraction
-                ? 'basalt_precision'
-                : 'basalt_structured',
-        temperature,
-        top_p,
-        top_k,
-        min_p,
-        xtc_probability,
-        ...(repetition_penalty !== undefined ? { repetition_penalty } : {}),
-        ...(presence_penalty !== undefined ? { presence_penalty } : {}),
-        ...(frequency_penalty !== undefined ? { frequency_penalty } : {})
-    };
-}
+export {
+    buildBasaltSamplerSummary,
+    buildKoboldSamplerSettings,
+    type BasaltSamplerSummary,
+    type KoboldSamplerInput,
+    type KoboldSamplerSettings
+} from './localSamplerProfiles';
 
 export function buildKoboldRequestPayload(input: {
     opts: LlmCallOptions;
@@ -184,81 +102,31 @@ export function buildKoboldRequestPayload(input: {
                 isJson
         );
 
-    const temperature =
-        opts.temperature !== undefined
-            ? opts.temperature
-            : isWriting
-              ? 0.75
-              : isCreativeArchitecture
-                ? 0.72
-                : isSurgicalOrExtraction
-                  ? 0.25
-                  : 0.6;
-    const topP =
-        opts.top_p !== undefined
-            ? opts.top_p
-            : isBasalt
-              ? 0.95
-              : isWriting
-                ? 1.0
-                : isCreativeArchitecture
-                  ? 0.98
-                  : 0.95;
-    const minP =
-        opts.min_p !== undefined
-            ? opts.min_p
-            : isWriting
-              ? 0.05
-              : isCreativeArchitecture
-                ? 0.06
-                : 0.08;
-    const dryMultiplier =
-        opts.dry_multiplier !== undefined
-            ? opts.dry_multiplier
-            : isWriting
-              ? isAudioDrama
-                  ? 0.5
-                  : 0.8
-              : isCreativeArchitecture
-                ? 0.6
-                : 0.5;
-    const dryBase = opts.dry_base !== undefined ? opts.dry_base : 1.75;
-    const dryAllowedLength =
-        opts.dry_allowed_length !== undefined
-            ? opts.dry_allowed_length
-            : isWriting
-              ? isAudioDrama
-                  ? 3
-                  : 2
-              : isCreativeArchitecture
-                ? 2
-                : 3;
-    const dryRange = opts.dry_range !== undefined ? opts.dry_range : 2048;
-    const drySequenceBreakers =
-        opts.dry_sequence_breakers ||
-        (isWriting
-            ? isAudioDrama
-                ? ['\r\n\r\n', '\n\n', '\n', ':', '[', ']', '(', ')', '---', '***', '###']
-                : ['\r\n\r\n', '\n\n', '---', '***', '###']
-            : isCreativeArchitecture
-              ? ['</', '/>', '<', '>', '/', '_', '\n', '\n\n', '```']
-              : ['\n', ',', ':', '{', '}', '[', ']', '<', '>', '/', '_', '"']);
-    // On Basalt, keep XTC off by default: XTC drops high-probability subwords (which
-    // causes spelling/contraction glitches on SentencePiece models like Gemma 4) and
-    // requires `--more-samplers on`. Callers can still opt in via `opts.xtc_probability`.
-    const xtcProbability =
-        opts.xtc_probability !== undefined
-            ? opts.xtc_probability
-            : !isBasalt && isWriting && !isAudioDrama
-              ? 0.3
-              : 0.0;
-    const xtcThreshold = opts.xtc_threshold !== undefined ? opts.xtc_threshold : 0.15;
-
-    const adaptiveP = opts.adaptive_p !== undefined ? opts.adaptive_p : 0.0;
-    const adaptivePDecay = opts.adaptive_p_decay !== undefined ? opts.adaptive_p_decay : 0.9;
-
-    const topK = opts.top_k !== undefined ? opts.top_k : isBasalt ? 64 : undefined;
-    const samplerOrder = opts.sampler_order || [0, 1, 3, 4, 2, 5];
+    const koboldSampler = buildKoboldSamplerSettings({
+        isWritingAgent: isWriting,
+        isCreativeArchitecture,
+        isAudioDramaMode: isAudioDrama,
+        isSurgicalOrExtraction,
+        temperature: opts.temperature,
+        top_p: opts.top_p,
+        top_k: opts.top_k,
+        min_p: opts.min_p,
+        rep_pen: opts.rep_pen ?? opts.repetition_penalty,
+        sampler_order: opts.sampler_order,
+        dry_multiplier: opts.dry_multiplier,
+        dry_base: opts.dry_base,
+        dry_allowed_length: opts.dry_allowed_length,
+        dry_penalty_last_n: opts.dry_penalty_last_n ?? opts.dry_range,
+        dry_sequence_breakers: opts.dry_sequence_breakers,
+        xtc_probability: opts.xtc_probability,
+        xtc_threshold: opts.xtc_threshold,
+        adaptive_target: opts.adaptive_target ?? opts.adaptive_p,
+        adaptive_decay: opts.adaptive_decay ?? opts.adaptive_p_decay
+    });
+    const temperature = koboldSampler.temperature;
+    const topP = koboldSampler.top_p;
+    const topK = koboldSampler.top_k;
+    const minP = koboldSampler.min_p;
 
     const needsBasaltNeutralPenalties =
         isBasalt && temperature > 0 && (isSurgicalOrExtraction || temperature <= 0.3);
@@ -287,7 +155,7 @@ export function buildKoboldRequestPayload(input: {
         max_tokens: targetMaxTokens,
         temperature,
         top_p: topP,
-        ...(topK !== undefined ? { top_k: topK } : {}),
+        top_k: topK,
         min_p: minP,
         ...(isBasalt && basaltRepetitionPenalty !== undefined
             ? { repetition_penalty: basaltRepetitionPenalty }
@@ -300,31 +168,33 @@ export function buildKoboldRequestPayload(input: {
             : {}),
         ...(!isBasalt
             ? {
-                  sampler_order: samplerOrder,
-                  order: samplerOrder,
-                  dry_multiplier: dryMultiplier,
-                  dry_base: dryBase,
-                  dry_allowed_length: dryAllowedLength,
-                  dry_range: dryRange,
-                  dry_sequence_breakers: drySequenceBreakers
+                  rep_pen: koboldSampler.rep_pen,
+                  sampler_order: koboldSampler.sampler_order,
+                  dry_multiplier: koboldSampler.dry_multiplier,
+                  ...(koboldSampler.dry_multiplier > 0
+                      ? {
+                            dry_base: koboldSampler.dry_base,
+                            dry_allowed_length: koboldSampler.dry_allowed_length,
+                            dry_penalty_last_n: koboldSampler.dry_penalty_last_n,
+                            dry_sequence_breakers: koboldSampler.dry_sequence_breakers
+                        }
+                      : {})
               }
             : {})
     };
 
-    if (xtcProbability > 0) {
-        payload.xtc_probability = xtcProbability;
-        payload.xtc_threshold = xtcThreshold;
+    if (koboldSampler.xtc_probability > 0) {
+        payload.xtc_probability = koboldSampler.xtc_probability;
+        payload.xtc_threshold = koboldSampler.xtc_threshold;
     }
 
     if (opts.stop && Array.isArray(opts.stop)) {
         payload.stop = opts.stop;
-    } else if (!isBasalt) {
-        payload.stop = ['<|im_end|>', '<|endoftext|>', '<|im_start|>'];
     }
 
-    if (!isBasalt && adaptiveP > 0) {
-        payload.adaptive_p = adaptiveP;
-        payload.adaptive_p_decay = adaptivePDecay;
+    if (!isBasalt && koboldSampler.adaptive_target > 0) {
+        payload.adaptive_target = koboldSampler.adaptive_target;
+        payload.adaptive_decay = koboldSampler.adaptive_decay;
     }
 
     const hasTools = Boolean(opts.tools && Array.isArray(opts.tools) && opts.tools.length > 0);
@@ -367,8 +237,6 @@ export function buildKoboldRequestPayload(input: {
             if (budget > 0) {
                 payload.reasoning_budget_tokens = budget;
             }
-        } else {
-            payload.enable_reasoning = true;
         }
     }
     return payload;
@@ -385,11 +253,15 @@ const BASALT_EXTENDED_SAMPLER_GROUPS: ReadonlyArray<{
             'dry_multiplier',
             'dry_base',
             'dry_allowed_length',
+            'dry_penalty_last_n',
             'dry_range',
             'dry_sequence_breakers'
         ]
     },
-    { pattern: /\badaptive_p/i, keys: ['adaptive_p', 'adaptive_p_decay'] },
+    {
+        pattern: /\badaptive_(?:p|target|decay)\b/i,
+        keys: ['adaptive_target', 'adaptive_decay', 'adaptive_p', 'adaptive_p_decay']
+    },
     { pattern: /\bsampler_order\b/i, keys: ['sampler_order', 'order'] }
 ];
 
