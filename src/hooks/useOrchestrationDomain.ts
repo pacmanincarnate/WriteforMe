@@ -400,7 +400,7 @@ export function useOrchestrationDomain(params: UseOrchestrationDomainParams) {
     // TIER 3.1 & 3.2: SEQUENCE AGENT (LARGE)
     // Associated Prompts: PROMPTS.sequenceAgent, PROMPTS.sequenceReview
     // ============================================================================
-    const generateSequences = (currentStory: CtxArgs<typeof orchestrateGenerateSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateSequences>[1] = false) => orchestrateGenerateSequences(getPipelineCtx(), currentStory, isAutopilot);
+    const generateSequences = (currentStory: CtxArgs<typeof orchestrateGenerateSequences>[0] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateSequences>[1] = false, options?: CtxArgs<typeof orchestrateGenerateSequences>[2]) => orchestrateGenerateSequences(getPipelineCtx(), currentStory, isAutopilot, options);
 
     const generateScenes = (sequenceIndex: CtxArgs<typeof orchestrateGenerateScenes>[0], currentStory: CtxArgs<typeof orchestrateGenerateScenes>[1] = story, isAutopilot: CtxArgs<typeof orchestrateGenerateScenes>[2] = false, isPrefetch: CtxArgs<typeof orchestrateGenerateScenes>[3] = false) => orchestrateGenerateScenes(getPipelineCtx(), sequenceIndex, currentStory, isAutopilot, isPrefetch);
 

@@ -324,12 +324,19 @@ describe('sequence batches', () => {
     const block = (n: number) =>
         `<sequence><number>${n}</number><title>Seq ${n}</title><description>Body ${n}</description></sequence>`;
 
-    it('plans a short form in one call and a long one act by act', () => {
-        expect(formSequenceBatches(DEFAULT_STORY_FORM)).toEqual([{ from: 1, to: 8 }]);
+    it('plans multi-act forms in balanced <=3-sequence act/sub-act batches', () => {
+        expect(formSequenceBatches(DEFAULT_STORY_FORM)).toEqual([
+            { from: 1, to: 2, actNumber: 1 },
+            { from: 3, to: 4, actNumber: 2, subActIndex: 1, subActCount: 2 },
+            { from: 5, to: 6, actNumber: 2, subActIndex: 2, subActCount: 2 },
+            { from: 7, to: 8, actNumber: 3 }
+        ]);
         expect(formSequenceBatches(twelve)).toEqual([
-            { from: 1, to: 5 },
-            { from: 6, to: 9 },
-            { from: 10, to: 12 }
+            { from: 1, to: 3, actNumber: 1, subActIndex: 1, subActCount: 2 },
+            { from: 4, to: 5, actNumber: 1, subActIndex: 2, subActCount: 2 },
+            { from: 6, to: 7, actNumber: 2, subActIndex: 1, subActCount: 2 },
+            { from: 8, to: 9, actNumber: 2, subActIndex: 2, subActCount: 2 },
+            { from: 10, to: 12, actNumber: 3 }
         ]);
         expect(sequenceBatchOf({ sequence_batch: { from: 6, to: 9 } })).toEqual({ from: 6, to: 9 });
         expect(sequenceBatchOf({})).toBeNull();

@@ -336,8 +336,8 @@ describe('bookends safeguards', () => {
         expect(storyBookends(story())?.spine).toHaveLength(7);
 
         expect(shiftStoryForShape({ bookends: bookends() }, { insertedAt: 2 }).bookends).toBeNull();
-        expect(SEQUENCE_SECTION_TIERS.bookends_directive).toBe('story');
-        expect(SEQUENCE_SECTION_TIERS.status_quo_directive).toBe('story');
+        expect(SEQUENCE_SECTION_TIERS.bookends_directive).toBe('scene');
+        expect(SEQUENCE_SECTION_TIERS.status_quo_directive).toBe('scene');
     });
 
     it('updates act_number when reconcileSecretVaultWithBookends crosses an act boundary', () => {

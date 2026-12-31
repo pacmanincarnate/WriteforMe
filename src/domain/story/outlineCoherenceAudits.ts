@@ -47,6 +47,11 @@ function overlap(a: Set<string>, b: Set<string>): { ratio: number; minSize: numb
     return { ratio: shared / minSize, minSize };
 }
 
+export interface SequenceCoherenceAuditOptions {
+    /** Earlier planned sequences from prior batches for cross-act duplication, rewind, and seam checks. */
+    plannedBefore?: ReadonlyArray<Record<string, unknown>>;
+}
+
 /**
  * Deterministic coherence audit for parsed Sequence Agent output.
  * Returns an array of actionable violation strings (empty when clean).
@@ -54,7 +59,8 @@ function overlap(a: Set<string>, b: Set<string>): { ratio: number; minSize: numb
 export function auditSequencePlanCoherence(
     sequences: ReadonlyArray<Record<string, unknown>>,
     story: Record<string, unknown> | null | undefined,
-    explicitForm?: StoryForm
+    explicitForm?: StoryForm,
+    options: SequenceCoherenceAuditOptions = {}
 ): string[] {
     if (!Array.isArray(sequences) || sequences.length === 0) return [];
     const form = explicitForm || formOf(story as object);
@@ -118,8 +124,22 @@ export function auditSequencePlanCoherence(
         }
     }
 
-    // 4. Cross-sequence duplication check within the batch (ending_hook, sequence_climax, starting_state).
-    const sorted = [...sequences].sort((a, b) => Number(a?.number || 0) - Number(b?.number || 0));
+    // 4. Cross-sequence duplication & rewind checks within the batch AND against plannedBefore.
+    const plannedBefore = Array.isArray(options.plannedBefore) ? options.plannedBefore : [];
+    const activeNums = new Set(sequences.map((s) => Number(s?.number || 0)).filter((n) => n > 0));
+    const combinedByNum = new Map<number, Record<string, unknown>>();
+    for (const prev of plannedBefore) {
+        const n = Number(prev?.number || 0);
+        if (n > 0) combinedByNum.set(n, prev);
+    }
+    for (const cur of sequences) {
+        const n = Number(cur?.number || 0);
+        if (n > 0) combinedByNum.set(n, cur);
+    }
+    const sorted = [...combinedByNum.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, seq]) => seq);
+
     for (let i = 0; i < sorted.length; i++) {
         const a = sorted[i];
         const numA = Number(a?.number || 0);
@@ -131,6 +151,8 @@ export function auditSequencePlanCoherence(
             const b = sorted[j];
             const numB = Number(b?.number || 0);
             if (!numB || numB === numA) continue;
+            // Never re-flag historical pairs wholly inside earlier accepted batches.
+            if (!activeNums.has(numA) && !activeNums.has(numB)) continue;
 
             const endDup = overlap(endA, contentTokens(b.ending_hook));
             if (endDup.minSize >= 5 && endDup.ratio >= 0.72) {
@@ -167,6 +189,24 @@ export function auditSequencePlanCoherence(
                         `Sequence ${numB} starting_state rewinds to non-adjacent Sequence ${numA}'s ending_hook; open Sequence ${numB} in the immediate aftermath of Sequence ${numB - 1}'s ending_hook instead.`
                     );
                 }
+            }
+        }
+    }
+
+    // 6. Cross-batch seam check: active batch's opening sequence must not replay the prior sequence's starting_state.
+    if (plannedBefore.length > 0 && activeNums.size > 0) {
+        const firstActiveNum = Math.min(...activeNums);
+        const firstActive = combinedByNum.get(firstActiveNum);
+        const prevSeq = combinedByNum.get(firstActiveNum - 1);
+        if (firstActive && prevSeq && !activeNums.has(firstActiveNum - 1)) {
+            const seamStartDup = overlap(
+                contentTokens(prevSeq.starting_state),
+                contentTokens(firstActive.starting_state)
+            );
+            if (seamStartDup.minSize >= 5 && seamStartDup.ratio >= 0.72) {
+                issues.push(
+                    `Sequence ${firstActiveNum} starting_state repeats Sequence ${firstActiveNum - 1}'s starting_state instead of advancing from Sequence ${firstActiveNum - 1}'s ending_hook.`
+                );
             }
         }
     }

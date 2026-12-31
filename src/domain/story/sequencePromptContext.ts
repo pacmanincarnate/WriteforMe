@@ -6,7 +6,7 @@
  */
 
 import { formatSequenceFormGuideXml } from '@/config/storyFormSequenceGuides';
-import { SEQUENCES_PER_PLANNER_CALL } from '@/config/storyForms';
+import { MAX_SEQUENCES_PER_BATCH, SHORT_FORM_SINGLE_PASS_MAX } from '@/config/storyForms';
 import { CACHE_POINT } from '@/domain/prompt/cacheLayout';
 import { formatSeriesPlanningBlock, isHiddenThisBook } from '@/domain/series';
 import type { CastMember, Sequence, Story, StoryForm } from '@/types';
@@ -24,6 +24,8 @@ import {
     formOf,
     formSequenceCount,
     formSequenceWeights,
+    reindexSubActBatches,
+    splitActIntoSubBatches,
     type SequenceBatch
 } from './form';
 import { formatStoryFormXml } from './formPrompt';
@@ -67,9 +69,10 @@ function humanizeCornerRole(raw: unknown): string {
 }
 
 /**
- * Plans Sequence Agent batches. Short forms with zero active secrets run in one pass.
- * Longer forms or stories with active unrevealed secrets run act-by-act and split any
- * act right before a secret's reveal sequence so pre-reveal batches never see `<truth>`.
+ * Plans Sequence Agent batches. Compact short forms (`<= 5` sequences) with zero active secrets
+ * run in one pass. All other forms run act-by-act with Midpoint-aware sub-act splits capped at
+ * `MAX_SEQUENCES_PER_BATCH` (3), and split right before any secret reveal sequence so pre-reveal
+ * batches never see `<truth>`.
  */
 export function planSequenceBatches(
     form: StoryForm,
@@ -81,28 +84,27 @@ export function planSequenceBatches(
         (a, b) => a - b
     );
 
-    if (total <= SEQUENCES_PER_PLANNER_CALL && revealSeqs.length === 0) {
+    if (total <= SHORT_FORM_SINGLE_PASS_MAX && revealSeqs.length === 0) {
         return [{ from: 1, to: total }];
     }
 
-    let batches: SequenceBatch[] = form.acts.map((act) => ({
-        from: act.sequences[0].number,
-        to: act.sequences[act.sequences.length - 1].number
-    }));
+    let batches: SequenceBatch[] = form.acts.flatMap((act) =>
+        splitActIntoSubBatches(act, MAX_SEQUENCES_PER_BATCH)
+    );
 
     for (const r of revealSeqs) {
         const next: SequenceBatch[] = [];
         for (const b of batches) {
             if (b.from < r && r <= b.to) {
-                next.push({ from: b.from, to: r - 1 });
-                next.push({ from: r, to: b.to });
+                next.push({ from: b.from, to: r - 1, ...(b.actNumber !== undefined ? { actNumber: b.actNumber } : {}) });
+                next.push({ from: r, to: b.to, ...(b.actNumber !== undefined ? { actNumber: b.actNumber } : {}) });
             } else {
                 next.push(b);
             }
         }
         batches = next;
     }
-    return batches;
+    return reindexSubActBatches(batches);
 }
 
 function runwayLabel(idealScenes: number, weight: number, evenWeight: number): string {
@@ -224,11 +226,14 @@ export function buildSequenceSharedContext({
         return getRevealSeq(sec, form) > batch.to;
     });
 
-    // Stage 1: Story identity, scale, boundaries, genre, tone
+    // Stage 1: Immutable story identity, static book scale, boundaries, genre, tone
+    const wordTarget = storyTargetWords(story);
+    const bookKey = str(story.book_type) || 'popular';
+    const bookSpec = LENGTH_CONTROL.BOOK_TYPES[bookKey] || LENGTH_CONTROL.BOOK_TYPES.popular;
     const overallInfo = `<overall_story_information>
 <concept>${str(story.concept)}</concept>
 ${str(story.heart_of_the_dilemma) ? `<heart_of_the_dilemma>${str(story.heart_of_the_dilemma)}</heart_of_the_dilemma>\n` : ''}<status_quo>${str(story.status_quo)}</status_quo>
-${formatSequenceStoryScale(story, form, batch)}
+<book_scale>${bookSpec.label} book (~${wordTarget.toLocaleString()} words) structured across ${form.acts.length} acts and ${total} sequences.</book_scale>
 </overall_story_information>`;
     const audioDramaBlock = formatAudioDramaPlanningBlock(story, 'sequence');
 
@@ -384,7 +389,19 @@ ${buildCharacterArcsBlock(arcStory, { includeCornerRole: false })}
         })
         .join('\n')}\n</narrative_threads>`;
 
-    // Stage 4: Batch-scoped Acts, Secret Briefing, Per-Form Sequence Guide, Planned Sequences
+    // Stage 4: Batch-scoped scale, Bookends, focused Acts, Secret Briefing, Per-Form Guide, Planned Sequences
+    const batchScaleBlock = formatSequenceStoryScale(story, form, batch);
+    const isSubsetBatch = batch.from > 1 || batch.to < total;
+    const activeActNum = isSubsetBatch
+        ? (batch.actNumber ??
+              form.acts.find(
+                  (a) =>
+                      a.sequences.length > 0 &&
+                      batch.from >= a.sequences[0].number &&
+                      batch.to <= a.sequences[a.sequences.length - 1].number
+              )?.number)
+        : undefined;
+
     const actsBlock = `<act_descriptions>\n${acts
         .map((a) => {
             const actNum = Number(a.number || 1);
@@ -406,7 +423,18 @@ ${buildCharacterArcsBlock(arcStory, { includeCornerRole: false })}
                 );
                 return revSeq > batch.to || revAct > actNum;
             });
-            return formatActForSequencePlanner(a, form, actSecretsToScrub, castNames);
+            const focus =
+                activeActNum !== undefined
+                    ? actNum === activeActNum
+                        ? 'active'
+                        : actNum < activeActNum
+                          ? 'completed'
+                          : 'horizon'
+                    : undefined;
+            return formatActForSequencePlanner(a, form, actSecretsToScrub, castNames, {
+                focus,
+                batch: activeActNum === actNum ? batch : null
+            });
         })
         .join('\n\n')}\n</act_descriptions>`;
 
@@ -422,13 +450,14 @@ ${buildCharacterArcsBlock(arcStory, { includeCornerRole: false })}
         toneBlock,
         loreText,
         seriesBlock,
-        bookendsBlock,
         lockedBlock,
         formXml,
         castBlock,
         relsBlock,
         arcBlock,
         threadsBlock,
+        batchScaleBlock,
+        bookendsBlock,
         actsBlock,
         secretBriefing,
         formGuide,

@@ -127,7 +127,7 @@ export interface StructureViewProps {
     stopAllAudioPlayback: () => void;
     requestConfirm: (opts: StructureRequestConfirmOptions) => unknown;
     requestSceneWeaving: (seqIdx: number) => void | Promise<void>;
-    requestSequenceWeaving: () => void | Promise<void>;
+    requestSequenceWeaving: (actNumber?: number) => void | Promise<void>;
     updateSceneBlueprint: (
         seqIdx: number,
         sceneIdx: number,
