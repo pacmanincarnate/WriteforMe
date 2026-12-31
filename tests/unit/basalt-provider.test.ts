@@ -104,6 +104,7 @@ describe('Basalt / local OpenAI-compatible provider', () => {
         expect(sent[0].body.dry_multiplier).toBeUndefined();
         expect(sent[0].body.dry_base).toBeUndefined();
         expect(sent[0].body.dry_allowed_length).toBeUndefined();
+        expect(sent[0].body.dry_penalty_last_n).toBeUndefined();
         expect(sent[0].body.dry_range).toBeUndefined();
         expect(sent[0].body.dry_sequence_breakers).toBeUndefined();
         expect(sent[0].body.xtc_probability).toBeUndefined();
@@ -135,9 +136,10 @@ describe('Basalt / local OpenAI-compatible provider', () => {
             isJson: false,
             modelId: 'qwen4'
         });
-        expect(koboldThinking.enable_reasoning).toBe(true);
-        expect(koboldThinking.dry_multiplier).toBe(0.5);
-        expect(koboldThinking.sampler_order).toEqual([0, 1, 3, 4, 2, 5]);
+        expect(koboldThinking.enable_reasoning).toBeUndefined();
+        expect(koboldThinking.reasoning_effort).toBe('medium');
+        expect(koboldThinking.dry_multiplier).toBe(0.4);
+        expect(koboldThinking.sampler_order).toEqual([6, 0, 1, 3, 4, 2, 5]);
     });
 
     it('dispatches a pipeline call to Basalt and marks usage as local', async () => {

@@ -148,12 +148,6 @@ export async function dispatchAI(
             (typeof prompt === 'string' && prompt.includes('ACOUSTIC SCRIPT CADENCE RULE:'))
     );
 
-    const koboldSamplerSettings = buildKoboldSamplerSettings({
-        isWritingAgent,
-        isCreativeArchitecture,
-        isAudioDramaMode
-    });
-
     const apiTimeoutSec = settings.apiTimeout ?? DEFAULT_API_TIMEOUT_SEC;
     const timeoutMs =
         isLocalProvider(targetProvider)
@@ -180,6 +174,14 @@ export async function dispatchAI(
               : isSurgicalEditor
                 ? 0.25
                 : undefined;
+
+    const koboldSamplerSettings = buildKoboldSamplerSettings({
+        isWritingAgent,
+        isCreativeArchitecture,
+        isAudioDramaMode,
+        isSurgicalOrExtraction,
+        ...(resolvedTemperature !== undefined ? { temperature: resolvedTemperature } : {})
+    });
 
     const requestParameters = buildDispatchRequestParameters({
         targetProvider,

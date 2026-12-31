@@ -48,22 +48,11 @@ export interface ThinkingBudgetSettings {
     thinkingBudgetWriting?: number;
 }
 
-export interface KoboldSamplerSettings {
-    profile: string;
-    temperature: number;
-    top_p: number;
-    min_p: number;
-    sampler_order: number[];
-    dry_multiplier: number;
-    dry_base: number;
-    dry_allowed_length: number;
-    dry_range: number;
-    dry_sequence_breakers: string[];
-    xtc_probability: number;
-    xtc_threshold: number;
-    adaptive_p: number;
-    adaptive_p_decay: number;
-}
+export {
+    buildKoboldSamplerSettings,
+    type KoboldSamplerInput,
+    type KoboldSamplerSettings
+} from './koboldcppRequestBuilder';
 
 function getGlobalKoboldLoadedModel(): string {
     return getKoboldLoadedModelName();
@@ -398,58 +387,6 @@ export function resolveAgentMaxTokens({
     if (isHeavyAgent) return 32768;
     if (logName.includes('Beat Agent')) return 16384;
     return 8192;
-}
-
-/** Builds 3-tier KoboldCPP sampler parameters for prose, architecture, or structured tasks. */
-export function buildKoboldSamplerSettings({
-    isWritingAgent,
-    isCreativeArchitecture,
-    isAudioDramaMode
-}: {
-    isWritingAgent: boolean;
-    isCreativeArchitecture: boolean;
-    isAudioDramaMode: boolean;
-}): KoboldSamplerSettings {
-    return {
-        profile: isWritingAgent
-            ? isAudioDramaMode
-                ? 'creative_writing_audio_drama'
-                : 'creative_writing'
-            : isCreativeArchitecture
-              ? 'creative_architecture'
-              : 'structured_agents',
-        temperature: isWritingAgent ? 0.75 : isCreativeArchitecture ? 0.72 : 0.6,
-        top_p: isWritingAgent ? 1.0 : isCreativeArchitecture ? 0.98 : 0.95,
-        min_p: isWritingAgent ? 0.05 : isCreativeArchitecture ? 0.06 : 0.08,
-        sampler_order: [0, 1, 3, 4, 2, 5],
-        dry_multiplier: isWritingAgent
-            ? isAudioDramaMode
-                ? 0.5
-                : 0.8
-            : isCreativeArchitecture
-              ? 0.6
-              : 0.5,
-        dry_base: 1.75,
-        dry_allowed_length: isWritingAgent
-            ? isAudioDramaMode
-                ? 3
-                : 2
-            : isCreativeArchitecture
-              ? 2
-              : 3,
-        dry_range: 2048,
-        dry_sequence_breakers: isWritingAgent
-            ? isAudioDramaMode
-                ? ['\r\n\r\n', '\n\n', '\n', ':', '[', ']', '(', ')', '---', '***', '###']
-                : ['\r\n\r\n', '\n\n', '---', '***', '###']
-            : isCreativeArchitecture
-              ? ['</', '/>', '\n\n', '```']
-              : ['\n', ',', ':', '{', '}', '[', ']', '<', '>', '"'],
-        xtc_probability: isWritingAgent && !isAudioDramaMode ? 0.3 : 0.0,
-        xtc_threshold: 0.15,
-        adaptive_p: 0.0,
-        adaptive_p_decay: 0.9
-    };
 }
 
 /** Whether any of the three roles runs on a service that charges, and not on this computer. */
