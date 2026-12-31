@@ -13,11 +13,14 @@ export const DEFAULT_STORY_FORM_ID = 'eight_sequence';
 /** The most acts and sequences a form may have, and the fewest sequences. */
 export const STORY_FORM_LIMITS = { maxActs: 5, minSequences: 3, maxSequences: 16 } as const;
 
-/**
- * The most sequences the sequence planner writes in one reply. A longer form is planned one act
- * per call, so no reply has to hold more than a model can finish.
- */
-export const SEQUENCES_PER_PLANNER_CALL = 8;
+/** Short forms with this many sequences or fewer (and no active secrets) plan in a single pass. */
+export const SHORT_FORM_SINGLE_PASS_MAX = 5;
+
+/** Maximum sequences planned in any act or sub-act batch on multi-act stories. */
+export const MAX_SEQUENCES_PER_BATCH = 3;
+
+/** The most sequences any single sequence-planner call may emit (5 for compact short forms, <=3 when batched). */
+export const SEQUENCES_PER_PLANNER_CALL = SHORT_FORM_SINGLE_PASS_MAX;
 
 /**
  * Three acts and eight sequences, split 2-4-2. The functions and length shares are the ones the

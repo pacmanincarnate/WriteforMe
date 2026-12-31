@@ -6,6 +6,7 @@
  */
 import {
     actSequenceRange,
+    formatSequenceBatchLabel,
     formSequenceCount,
     type SequenceBatch
 } from '@/domain/story';
@@ -289,8 +290,17 @@ export function sequencePlannerFormat(
         ? `, numbered ${from} to ${to}`
         : ` across all ${plural(form.acts.length, 'Act')}`;
     const span = batch ? plural(acts.length, 'act') : actsPhrase(form);
+    const batchLabel = batch ? formatSequenceBatchLabel(batch) : '';
+    const isSubAct = Boolean(batch?.subActCount && batch.subActCount > 1 && batch.subActIndex);
+    const isFinalSubAct = isSubAct ? batch!.subActIndex === batch!.subActCount : true;
+    const subActNote =
+        isSubAct && !isFinalSubAct && batch?.actNumber !== undefined
+            ? ` Sub-Act Scope: Part ${batch.subActIndex} of ${batch.subActCount} for Act ${batch.actNumber} — deliver this stretch's share of Act ${batch.actNumber}'s architecture and reserve Act ${batch.actNumber}'s closing Point of No Return for the final part of Act ${batch.actNumber}.`
+            : isSubAct && isFinalSubAct && batch?.actNumber !== undefined
+              ? ` Sub-Act Scope: Final part (Part ${batch.subActIndex} of ${batch.subActCount}) for Act ${batch.actNumber} — finish every remaining Act ${batch.actNumber} obligation not yet landed in <sequences_already_planned> and land Sequence ${to}'s <ending_hook> on Act ${batch.actNumber}'s Point of No Return.`
+              : '';
     const batchNote = batch
-        ? `\nBATCH DIRECTIVE: This story has ${total} sequences and is planned in focused stretches. This reply holds Sequences ${from} to ${to} ONLY.${from > 1 ? ` Sequences 1 to ${from - 1} are already planned in <sequences_already_planned>: continue directly from where Sequence ${from - 1} ends without returning them again.` : ''}${to < total ? ` Sequences ${to + 1} to ${total} are planned next: leave their events to them.` : ''}\n`
+        ? `\nBATCH DIRECTIVE: This story has ${total} sequences and is planned in focused stretches. This reply holds ${batchLabel} ONLY.${from > 1 ? ` Sequences 1 to ${from - 1} are already planned in <sequences_already_planned>: continue directly from where Sequence ${from - 1} ends without returning them again.` : ''}${to < total ? ` Sequences ${to + 1} to ${total} are planned next: leave their events to them.` : ''}${subActNote}\n`
         : '';
     const firstThread = threads[0]?.id || 'T1';
     const leadName = castNames[0] || 'Lead Character';
@@ -375,8 +385,17 @@ export function sequenceReviewFormat(
         ? `exactly ${count} sequences, numbered ${from} to ${to}, are required in this batch.`
         : `exactly ${count} sequences across ${actsPhrase(form)} are required.`;
     const threadList = threads.map((t) => t.id).filter(Boolean).join(', ') || 'T1';
+    const batchLabel = batch ? formatSequenceBatchLabel(batch) : '';
+    const isSubAct = Boolean(batch?.subActCount && batch.subActCount > 1 && batch.subActIndex);
+    const isFinalSubAct = isSubAct ? batch!.subActIndex === batch!.subActCount : true;
+    const subActReviewNote =
+        isSubAct && !isFinalSubAct && batch?.actNumber !== undefined
+            ? ` Part ${batch.subActIndex} of ${batch.subActCount} for Act ${batch.actNumber}: do NOT fail this batch for reserving Act ${batch.actNumber}'s closing Point of No Return or remaining knots/shifts for later parts of Act ${batch.actNumber}.`
+            : isSubAct && isFinalSubAct && batch?.actNumber !== undefined
+              ? ` Final part (Part ${batch.subActIndex} of ${batch.subActCount}) for Act ${batch.actNumber}: verify earlier Act ${batch.actNumber} sequences plus this batch together fulfill Act ${batch.actNumber} and land its Point of No Return.`
+              : '';
     const batchNote = batch
-        ? `\n\nBATCH NOTE: Only Sequences ${from} to ${to} are under review here; other sequences of the story are absent on purpose.${from > 1 ? ` Check that Sequence ${from} picks up cleanly from Sequence ${from - 1} in <sequences_already_planned>.` : ''}`
+        ? `\n\nBATCH NOTE: Only ${batchLabel} is under review here; other sequences of the story are absent on purpose.${from > 1 ? ` Check that Sequence ${from} picks up cleanly from Sequence ${from - 1} in <sequences_already_planned>.` : ''}${subActReviewNote}`
         : '';
     return `<output_format_description>
 FORMATTING DIRECTIVE: Return your evaluation strictly as XML tags. Do not use YAML or markdown blocks.

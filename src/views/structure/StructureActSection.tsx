@@ -21,6 +21,8 @@ type StructureActSectionProps = Pick<
     sequenceIndices: number[];
     isAllExpanded: boolean;
     editing: OutlineEditing;
+    loading?: boolean;
+    onReweaveAct?: () => void;
     children: React.ReactNode;
 };
 
@@ -35,6 +37,8 @@ export function StructureActSection({
     sequenceIndices,
     isAllExpanded,
     editing,
+    loading = false,
+    onReweaveAct,
     children
 }: StructureActSectionProps) {
     const text = readablePlan(actText(act), editing.names.threads);
@@ -70,20 +74,34 @@ export function StructureActSection({
                     />
                 </div>
             </div>
-            {sequenceIndices.length > 1 && (
-                <div className="px-4 sm:px-5 border-b border-edge bg-inset flex justify-end">
-                    <button
-                        type="button"
-                        aria-expanded={isAllExpanded}
-                        onClick={() => toggleAllSequencesInAct(idx, !isAllExpanded, sequenceIndices)}
-                        className="min-h-11 flex items-center gap-1.5 text-xs font-semibold text-ink-600 hover:text-ink-900 transition-colors cursor-pointer"
-                    >
-                        <ChevronDown
-                            size={14}
-                            className={`transition-transform ${isAllExpanded ? 'rotate-180' : ''}`}
-                        />
-                        {isAllExpanded ? 'Collapse all' : 'Expand all'}
-                    </button>
+            {(sequenceIndices.length > 1 || Boolean(onReweaveAct)) && (
+                <div className="px-4 sm:px-5 border-b border-edge bg-inset flex flex-wrap items-center justify-between gap-2">
+                    {onReweaveAct ? (
+                        <button
+                            type="button"
+                            disabled={loading}
+                            onClick={onReweaveAct}
+                            className="min-h-11 text-xs font-semibold text-ink-600 hover:text-ink-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                            {`Re-weave Act ${actNum} sequences`}
+                        </button>
+                    ) : (
+                        <span />
+                    )}
+                    {sequenceIndices.length > 1 && (
+                        <button
+                            type="button"
+                            aria-expanded={isAllExpanded}
+                            onClick={() => toggleAllSequencesInAct(idx, !isAllExpanded, sequenceIndices)}
+                            className="min-h-11 flex items-center gap-1.5 text-xs font-semibold text-ink-600 hover:text-ink-900 transition-colors cursor-pointer"
+                        >
+                            <ChevronDown
+                                size={14}
+                                className={`transition-transform ${isAllExpanded ? 'rotate-180' : ''}`}
+                            />
+                            {isAllExpanded ? 'Collapse all' : 'Expand all'}
+                        </button>
+                    )}
                 </div>
             )}
             <div className="divide-y divide-edge">{children}</div>

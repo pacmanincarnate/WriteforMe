@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
     DEFAULT_STORY_FORM_ID,
+    MAX_SEQUENCES_PER_BATCH,
     SEQUENCES_PER_PLANNER_CALL,
+    SHORT_FORM_SINGLE_PASS_MAX,
     STORY_FORM_BANK,
     STORY_FORM_LIMITS,
     bankStoryForm
@@ -95,9 +97,11 @@ describe('story form bank', () => {
             }
             expect(formatStoryFormXml(form)).toContain(`sequences="${count}"`);
 
-            // No planner call is asked for more sequences than one reply holds.
-            for (const batch of formSequenceBatches(form)) {
-                expect(batch.to - batch.from + 1).toBeLessThanOrEqual(SEQUENCES_PER_PLANNER_CALL);
+            // Multi-act batches stay <= MAX_SEQUENCES_PER_BATCH (3); compact short forms stay <= SHORT_FORM_SINGLE_PASS_MAX (5).
+            const formBatches = formSequenceBatches(form);
+            const cap = count <= SHORT_FORM_SINGLE_PASS_MAX ? SEQUENCES_PER_PLANNER_CALL : MAX_SEQUENCES_PER_BATCH;
+            for (const batch of formBatches) {
+                expect(batch.to - batch.from + 1).toBeLessThanOrEqual(cap);
             }
         }
     );

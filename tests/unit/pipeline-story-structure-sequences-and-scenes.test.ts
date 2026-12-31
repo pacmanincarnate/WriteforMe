@@ -20,8 +20,8 @@ describe('pipeline story structure orchestrators: sequences & scenes', () => {
         vi.spyOn(logStore, 'saveLogs').mockResolvedValue(undefined);
     });
 
-    it('generateSequences plans a long form one act per call, each call shown what came before', async () => {
-        // Three acts of four sequences: more than one reply is asked to hold.
+    it('generateSequences plans a long form in balanced sub-act batches, each call shown what came before', async () => {
+        // Three acts of four sequences: planned in 6 balanced 2-sequence sub-act calls.
         const form = {
             id: 'custom',
             name: 'Twelve',
@@ -49,8 +49,10 @@ describe('pipeline story structure orchestrators: sequences & scenes', () => {
             }
             if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
             plannerPrompts.push(String(prompt));
-            const first = plannerPrompts.length * 4 - 3;
-            return `<response><sequences>${[0, 1, 2, 3].map((i) => sequenceXml(first + i)).join('')}</sequences></response>`;
+            const match = /This reply holds .*?Sequences (\d+)(?:–| to )(\d+)/.exec(String(prompt));
+            const first = Number(match?.[1]);
+            const last = Number(match?.[2]);
+            return `<response><sequences>${Array.from({ length: last - first + 1 }, (_, i) => sequenceXml(first + i)).join('')}</sequences></response>`;
         });
         const initial: PipelineStory = {
             id: 'story_seq_long',
@@ -72,15 +74,16 @@ describe('pipeline story structure orchestrators: sequences & scenes', () => {
         expect(sequences.map((seq) => seq.title)).toEqual(
             sequences.map((seq) => `Woven ${seq.number}`)
         );
-        expect(plannerPrompts.length).toBe(3);
-        expect(plannerPrompts[0]).toContain('This reply holds Sequences 1 to 4 ONLY');
+        expect(plannerPrompts.length).toBe(6);
+        expect(plannerPrompts[0]).toContain('This reply holds Act 1A (Sequences 1–2) ONLY');
         expect(plannerPrompts[0]).not.toContain('<sequences_already_planned>');
-        expect(plannerPrompts[1]).toContain('This reply holds Sequences 5 to 8 ONLY');
-        expect(plannerPrompts[1]).toContain('<ending_hook>Hook out of 4.</ending_hook>');
-        expect(plannerPrompts[2]).toContain('<ending_hook>Hook out of 8.</ending_hook>');
-        expect(plannerPrompts[2]).toContain('<number>9</number>');
+        expect(plannerPrompts[1]).toContain('This reply holds Act 1B (Sequences 3–4) ONLY');
+        expect(plannerPrompts[1]).toContain('<ending_hook>Hook out of 2.</ending_hook>');
+        expect(plannerPrompts[2]).toContain('<ending_hook>Hook out of 4.</ending_hook>');
+        expect(plannerPrompts[4]).toContain('<ending_hook>Hook out of 8.</ending_hook>');
+        expect(plannerPrompts[4]).toContain('<number>9</number>');
         // The critic is told the rest of the story is absent on purpose.
-        expect(reviewerPrompts[1]).toContain('Only Sequences 5 to 8 are under review here');
+        expect(reviewerPrompts[1]).toContain('Only Act 1B (Sequences 3–4) is under review here');
         expect(reviewerPrompts[1]).not.toContain('Auto-synthesized');
     });
 

@@ -38,7 +38,7 @@ export interface AppViewRouterProps {
     handleRunHarnessInspectorTool: () => void;
     loreInputRef: RefObject<HTMLInputElement>;
     requestSceneWeaving: (seqIdx?: unknown) => void;
-    requestSequenceWeaving: () => void;
+    requestSequenceWeaving: (actNumber?: number) => void;
 }
 
 export function AppViewRouter(props: AppViewRouterProps) {

@@ -51,9 +51,36 @@ export function useWeavingRequests(params: UseWeavingRequestsParams) {
         setEditorialToolOutput(result);
     };
 
-    const requestSequenceWeaving = () => {
+    const requestSequenceWeaving = (actNumber?: number) => {
         if (!story.acts || story.acts.length === 0) {
             generateActsAndSequences();
+            return;
+        }
+        if (typeof actNumber === 'number' && Number.isInteger(actNumber) && actNumber >= 1) {
+            const form = formOf(story);
+            const targetAct = form.acts.find((a) => a.number === actNumber);
+            if (!targetAct) return;
+            const firstSeqIdx = targetAct.sequences[0].number - 1;
+            const hasAffectedWork =
+                Object.entries(story.scenes || {}).some(([k, list]) => {
+                    const idx = parseInt(k, 10);
+                    return Number.isFinite(idx) && idx >= firstSeqIdx && Array.isArray(list) && list.length > 0;
+                }) ||
+                Object.keys(story.prose || {}).some((k) => {
+                    const m = /^(\d+)(?:$|-)/.exec(k);
+                    return Boolean(m && parseInt(m[1], 10) >= firstSeqIdx);
+                });
+            if (hasAffectedWork) {
+                requestConfirm({
+                    title: `Re-weave Act ${actNumber} sequences?`,
+                    message: `Act ${actNumber}'s sequences are planned again, and scenes or text from Act ${actNumber} onward are deleted. Earlier acts stay untouched, and History keeps a restore point.`,
+                    confirmLabel: `Re-weave Act ${actNumber}`,
+                    danger: true,
+                    onConfirm: () => generateSequences(undefined, false, { onlyActNumber: actNumber })
+                });
+            } else {
+                generateSequences(undefined, false, { onlyActNumber: actNumber });
+            }
             return;
         }
         if (story.sequences && story.sequences.length > 0 && story.sequences.length < storySequenceCount(story)) {

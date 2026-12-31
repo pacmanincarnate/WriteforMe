@@ -19,7 +19,7 @@ export interface StructureAreaViewProps {
     generation: UseGenerationStatusResult;
     /** App-local weaving entry points (documented 7a residue) — passed in from App. */
     requestSceneWeaving: (seqIdx?: unknown) => void;
-    requestSequenceWeaving: () => void;
+    requestSequenceWeaving: (actNumber?: number) => void;
 }
 
 export function StructureAreaView(props: StructureAreaViewProps) {

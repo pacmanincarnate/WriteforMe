@@ -171,13 +171,15 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
 
     it('splits batches at mid-act reveal boundaries and keeps pre-reveal batches blind without pink-elephant brackets', () => {
         const story = makeSequenceFixtureStory();
-        // Default 8-sequence form (2-4-2) with reveal at Sequence 4 -> Act 2 [3..6] splits into [3..3] and [4..6]!
+        // Default 8-sequence form (2-4-2) with Midpoint split -> [1..2], [3..4], [5..6], [7..8]
+        // Secret reveal at Sequence 4 further isolates pre-reveal Seq 3 from reveal Seq 4!
         const batches = planSequenceBatches(DEFAULT_STORY_FORM, story as never);
         expect(batches).toEqual([
-            { from: 1, to: 2 },
-            { from: 3, to: 3 },
-            { from: 4, to: 6 },
-            { from: 7, to: 8 }
+            { from: 1, to: 2, actNumber: 1 },
+            { from: 3, to: 3, actNumber: 2, subActIndex: 1, subActCount: 3 },
+            { from: 4, to: 4, actNumber: 2, subActIndex: 2, subActCount: 3 },
+            { from: 5, to: 6, actNumber: 2, subActIndex: 3, subActCount: 3 },
+            { from: 7, to: 8, actNumber: 3 }
         ]);
 
         // Pre-reveal batch 1..2: NO truth, NO pink-elephant brackets, YES cover + due seed
@@ -194,7 +196,7 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
         expect(prePrompt).toContain('CLUE_SEQ2_PAINT_SCRAPE');
         expect(prePrompt).toContain('COVER_FLAW_BY_THE_BOOK');
 
-        // Reveal batch 4..6: YES truth, YES unmasked flaw, YES seeds already planted from earlier batch
+        // Reveal batch 4..4 (contains reveal at Seq 4): YES truth, YES unmasked flaw, YES seeds already planted from earlier batch
         const revealPrompt = buildSequenceSharedContext({
             story: story as never,
             form: DEFAULT_STORY_FORM,
@@ -297,7 +299,7 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
         });
 
         const batches = planSequenceBatches(DEFAULT_STORY_FORM, seriesStory as never);
-        expect(batches).toContainEqual({ from: 7, to: 8 });
+        expect(batches).toContainEqual({ from: 7, to: 8, actNumber: 3 });
 
         const preRevealPrompt = buildSequenceSharedContext({
             story: seriesStory as never,
@@ -339,7 +341,13 @@ describe('Sequence Agent 5-stage context, blind-until-reveal batching & downstre
         expect(prompt).toContain('<status_quo_directive>');
         expect(prompt).toContain('takes precedence over any default disruption cue');
 
-        expect(requiredTagsOf(PROMPTS.sequenceAgent)).toEqual([]);
+        expect(requiredTagsOf(PROMPTS.sequenceAgent)).toEqual([
+            'core_mandate',
+            'craft_principles',
+            'input_schema',
+            'output_contract',
+            'system_role'
+        ]);
         expect(PROMPTS.sequenceAgent).toContain('<secret_briefing>');
         expect(PROMPTS.sequenceAgent).toContain('<sequence_form_guide>');
         expect(PROMPTS.sequenceAgent).toContain('<story_boundaries>');

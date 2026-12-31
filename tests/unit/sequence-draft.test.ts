@@ -12,7 +12,7 @@ const REVIEW_PASS =
 const sequenceXml = (n: number) =>
     `<sequence><number>${n}</number><parent_act>${Math.ceil(n / 4)}</parent_act><title>Woven ${n}</title><sequence_function>Beat ${n}</sequence_function><dramatic_question>Question ${n}?</dramatic_question><starting_state>Start ${n}.</starting_state><canonical_locations><location>Sector ${n}</location></canonical_locations><description>Sequence ${n} advances the coastal prison confrontation under rising tides and tests Hannah's resolve across active threads.</description><sequence_objective>Objective ${n}.</sequence_objective><thread_storylines><thread_storyline><thread_id>T1</thread_id><storyline_advancement>Thread ${n} advances.</storyline_advancement><weaving_interaction>Tightens pressure on adjacent stakes.</weaving_interaction></thread_storyline></thread_storylines><opposition_move>Warden adapts patrol routes off-stage.</opposition_move><characters_in_focus><character>Hannah Mercer</character></characters_in_focus><sequence_climax>Climax ${n}.</sequence_climax><ending_hook>Hook out of ${n}.</ending_hook><next_sequence_boundary_guard>Guard ${n}.</next_sequence_boundary_guard></sequence>`;
 
-/** Three acts of four sequences: planned in three calls. */
+/** Three acts of four sequences: planned in 6 balanced 2-sequence sub-act calls. */
 const story = (): PipelineStory => ({
     id: 'story_draft',
     concept: 'Sinking coastal prison.',
@@ -47,16 +47,19 @@ function planner(failFrom = Infinity) {
     const callAI = vi.fn(async (prompt: unknown, _s: unknown, _j: unknown, logName: unknown) => {
         if (String(logName).includes('Reviewer')) return REVIEW_PASS;
         if (String(logName).includes('Lore Extraction')) return '<extracted_lore>NONE</extracted_lore>';
-        const first = Number(/This reply holds Sequences (\d+) to/.exec(String(prompt))?.[1]);
+        const match = /This reply holds .*?Sequences (\d+)(?:–| to )(\d+)/.exec(String(prompt));
+        const first = Number(match?.[1]);
+        const last = Number(match?.[2]);
         if (firsts.length >= failFrom - 1) throw new Error('The connection was lost');
         firsts.push(first);
-        return `<response><sequences>${[0, 1, 2, 3].map((i) => sequenceXml(first + i)).join('')}</sequences></response>`;
+        const count = last - first + 1;
+        return `<response><sequences>${Array.from({ length: count }, (_, i) => sequenceXml(first + i)).join('')}</sequences></response>`;
     });
     return { callAI, firsts };
 }
 
 async function planUntilItBreaks(): Promise<PipelineStory> {
-    const { ctx, getStorySnapshot } = makeStructureTestContext(story(), planner(3).callAI as never);
+    const { ctx, getStorySnapshot } = makeStructureTestContext(story(), planner(5).callAI as never);
     await expect(generateSequences(ctx, story(), true)).rejects.toThrow();
     return getStorySnapshot();
 }
@@ -88,7 +91,7 @@ describe('sequences planned before a run was cut short', () => {
         const { callAI, firsts } = planner();
         const { ctx, getStorySnapshot } = makeStructureTestContext(cut, callAI as never);
         await generateSequences(ctx, cut, true);
-        expect(firsts).toEqual([9]);
+        expect(firsts).toEqual([9, 11]);
         const done = getStorySnapshot();
         expect((done.sequences as Array<{ title: string }>).map((seq) => seq.title)).toEqual(
             Array.from({ length: 12 }, (_, i) => `Woven ${i + 1}`)
@@ -102,7 +105,7 @@ describe('sequences planned before a run was cut short', () => {
         const { callAI, firsts } = planner();
         const { ctx } = makeStructureTestContext(changed, callAI as never);
         await generateSequences(ctx, changed, true);
-        expect(firsts).toEqual([1, 5, 9]);
+        expect(firsts).toEqual([1, 3, 5, 7, 9, 11]);
     });
 
     it('are dropped when the author resets the sequences', async () => {

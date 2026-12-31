@@ -1,9 +1,11 @@
 /**
  * @module pipeline/sequencePlanning
- * The Sequence Agent and its critic, called for the story form in hand. Runs blind-until-reveal
- * batching via `planSequenceBatches`, shares a cache-ordered 5-stage prefix across Generator,
- * Reviewer, and Surgical Editor, and routes failed drafts through surgical repair.
- * A run that was cut short goes on after the last finished batch (`sequenceDraft`).
+ * The Sequence Agent and its critic, called for the story form in hand. Runs act-by-act and
+ * Midpoint-aware sub-act batching (`<= 3` sequences per batch on multi-act stories, blind-until-reveal
+ * for active secrets), shares a cache-ordered prefix across batches and Generator/Reviewer/Surgical,
+ * attaches role-specific `<batch_mission>` / `<review_mission>` focus blocks post-CACHE_POINT, and
+ * supports per-act re-weaving via `onlyActNumber`.
+ * A full run that was cut short goes on after the last finished batch (`sequenceDraft`).
  * See `docs/STORY_FORMS.md` and `docs/SECRET_KEEPING.md`.
  */
 import {
@@ -11,6 +13,7 @@ import {
     buildSequenceSharedContext,
     formOf,
     formSequenceCount,
+    formatSequenceBatchLabel,
     lockedSequencePlans,
     parseSequencesXML,
     planSequenceBatches,
@@ -27,6 +30,7 @@ import {
 } from './context';
 import { runAgentWithEscalation } from './escalation';
 import { sequencePlannerFormat, sequenceReviewFormat } from './plannerFormats';
+import { buildSequenceBatchMission, buildSequenceReviewMission } from './sequenceBatchMission';
 import { keepSequences, keptSequences } from './sequenceDraft';
 import { auditTextAgainstContract } from './seriesPipeline';
 
@@ -38,6 +42,8 @@ export interface PlanSequencesOptions {
     isAutopilot: boolean;
     /** Pre-formatted `<world_primer>` and `<relevant_lore>` blocks for the sequence run. */
     loreBlocks?: string;
+    /** Optional act number to re-weave in isolation while preserving earlier and later act plans. */
+    onlyActNumber?: number;
     /** Optional fallback override when a caller supplies custom context directly. */
     getSequenceContext?: (batch: SequenceBatch, planned: NormalizedSequence[]) => string;
 }
@@ -48,24 +54,57 @@ function finalSequenceBlocks(genOutput: string): string {
     return blocks.slice(-2).join('\n');
 }
 
-/** Runs the Sequence Agent for every sequence of the story's form and returns them in order. */
+/** Runs the Sequence Agent for every sequence (or one act when `onlyActNumber` is set) and returns them in order. */
 export async function planFormSequences(
     ctx: PipelineRuntimeContext,
-    { context, isAutopilot, loreBlocks = '', getSequenceContext }: PlanSequencesOptions
+    { context, isAutopilot, loreBlocks = '', onlyActNumber, getSequenceContext }: PlanSequencesOptions
 ): Promise<NormalizedSequence[]> {
     const liveInitial = ctx.getStory() || context;
-    const batches = planSequenceBatches(
-        formOf(liveInitial),
+    const initialForm = formOf(liveInitial);
+    const allBatches = planSequenceBatches(
+        initialForm,
         liveInitial as Partial<Story> & Record<string, unknown>
     );
     // Sequences the writer locked keep the plan they have; the model plans around them.
-    const locked = lockedSequencePlans<NormalizedSequence>(liveInitial, formOf(liveInitial));
+    const locked = lockedSequencePlans<NormalizedSequence>(liveInitial, initialForm);
     const lockedList = [...locked.values()];
     const lockedNumbers = [...locked.keys()];
-    const planned = keptSequences(liveInitial, batches).map((seq) => locked.get(seq.number) ?? seq);
 
-    for (const scope of batches.filter((batch) => batch.to > planned.length)) {
-        const batch: SequenceBatch | null = batches.length > 1 ? scope : null;
+    const targetAct =
+        onlyActNumber !== undefined
+            ? initialForm.acts.find((a) => a.number === onlyActNumber)
+            : undefined;
+    const actFrom = targetAct?.sequences[0]?.number;
+    const actTo = targetAct?.sequences[targetAct.sequences.length - 1]?.number;
+    const existingSeqs = asArray<NormalizedSequence>(liveInitial.sequences);
+
+    const batchesToRun =
+        targetAct && actFrom !== undefined && actTo !== undefined
+            ? allBatches.filter((b) => b.from >= actFrom && b.to <= actTo)
+            : allBatches;
+
+    const planned: NormalizedSequence[] =
+        targetAct && actFrom !== undefined
+            ? existingSeqs
+                  .filter((seq) => Number(seq.number) < actFrom)
+                  .sort((a, b) => Number(a.number) - Number(b.number))
+                  .map((seq) => locked.get(seq.number) ?? seq)
+            : keptSequences(liveInitial, allBatches).map((seq) => locked.get(seq.number) ?? seq);
+
+    const trailingExisting: NormalizedSequence[] =
+        targetAct && actTo !== undefined
+            ? existingSeqs
+                  .filter((seq) => Number(seq.number) > actTo)
+                  .sort((a, b) => Number(a.number) - Number(b.number))
+                  .map((seq) => locked.get(seq.number) ?? seq)
+            : [];
+
+    const pendingBatches = targetAct
+        ? batchesToRun
+        : batchesToRun.filter((batch) => batch.to > planned.length);
+
+    for (const scope of pendingBatches) {
+        const batch: SequenceBatch | null = allBatches.length > 1 || Boolean(targetAct) ? scope : null;
         const form = () => formOf(ctx.getStory() || context);
         const liveStory = () => (ctx.getStory() || context) as Partial<Story> & Record<string, unknown>;
         const threads = asArray<Record<string, unknown>>(liveStory().threads).map((t) => ({
@@ -89,7 +128,7 @@ export async function planFormSequences(
                   });
 
         if (batch) {
-            ctx.setLoadingStep(`Sequences ${batch.from} to ${batch.to}`);
+            ctx.setLoadingStep(`Planning ${formatSequenceBatchLabel(scope)}`);
         }
 
         const result = await runAgentWithEscalation<{ sequences: NormalizedSequence[] }>(ctx, {
@@ -103,12 +142,16 @@ export async function planFormSequences(
             },
             generatorPromptFn: () => `${sharedContext()}
 
+${buildSequenceBatchMission(form(), batch, liveStory())}
+
 ${sequencePlannerFormat(form(), batch, threads, castNames)}
 
 BEGIN DEVELOPING STORY SEQUENCES`,
             systemPrompt: PROMPTS.sequenceAgent,
             reviewerSystemPrompt: PROMPTS.sequenceReview,
             reviewerPromptFn: (genOutput) => `${sharedContext()}
+
+${buildSequenceReviewMission(form(), batch, liveStory())}
 
 ${sequenceReviewFormat(form(), batch, threads)}
 
@@ -119,13 +162,16 @@ ${genOutput}
 BEGIN SEQUENCE CRITIQUE REVIEW`,
             surgicalContextFn: () => `${sharedContext()}
 
+${buildSequenceBatchMission(form(), batch, liveStory())}
+
 ${sequencePlannerFormat(form(), batch, threads, castNames)}`,
             parserFn: (text) => ({ sequences: parseSequencesXML(text, form(), batch) }),
             gateFn: async (genOutput, parsedData) => {
                 const errors = auditSequencePlanCoherence(
                     (parsedData?.sequences || []) as unknown as Array<Record<string, unknown>>,
                     ctx.getStory() || context,
-                    form()
+                    form(),
+                    { plannedBefore: planned as unknown as Array<Record<string, unknown>> }
                 );
                 if (scope.to === formSequenceCount(form())) {
                     const contractErrors = await auditTextAgainstContract(
@@ -150,7 +196,9 @@ ${sequencePlannerFormat(form(), batch, threads, castNames)}`,
         planned.push(
             ...result.parsedData.sequences.map((seq) => locked.get(seq.number) ?? seq)
         );
-        if (scope !== batches[batches.length - 1]) await keepSequences(ctx, batches, planned);
+        if (!targetAct && scope !== allBatches[allBatches.length - 1]) {
+            await keepSequences(ctx, allBatches, planned);
+        }
     }
-    return planned;
+    return [...planned, ...trailingExisting];
 }

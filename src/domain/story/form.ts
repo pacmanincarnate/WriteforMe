@@ -6,7 +6,8 @@
 import type { FormAct, FormSequence, FormSequenceRole, StoryForm } from '@/types';
 import {
     DEFAULT_STORY_FORM,
-    SEQUENCES_PER_PLANNER_CALL,
+    MAX_SEQUENCES_PER_BATCH,
+    SHORT_FORM_SINGLE_PASS_MAX,
     STORY_FORM_LIMITS
 } from '@/config/storyForms';
 
@@ -222,19 +223,104 @@ export function formSecretDefaults(form: StoryForm): {
 export interface SequenceBatch {
     from: number;
     to: number;
+    /** Parent act number when this batch belongs to a single act. */
+    actNumber?: number;
+    /** 1-based sub-act index when an act is split (e.g. Act 2A -> 1, Act 2B -> 2). */
+    subActIndex?: number;
+    /** Total sub-batches for this parent act when split (e.g. 2 for Act 2A / 2B). */
+    subActCount?: number;
 }
 
 /**
- * How the sequence planner is called for a form: once for the whole story when it is short
- * enough, else once per act, in order.
+ * Splits an act's sequences into contiguous chunks of at most `maxPerBatch`, preferring a clean
+ * pivot right after an interior `midpoint` role whenever both sides hold at least 2 sequences
+ * (avoiding 1-sequence orphan splits).
+ */
+export function splitActIntoSubBatches(
+    act: FormAct,
+    maxPerBatch = MAX_SEQUENCES_PER_BATCH
+): SequenceBatch[] {
+    const seqs = act.sequences;
+    if (seqs.length === 0) return [];
+    const cap = Math.max(1, Math.trunc(maxPerBatch));
+    const sliceRange = (sub: FormSequence[]): Array<[number, number]> => {
+        const k = sub.length;
+        if (k <= cap) return [[sub[0].number, sub[k - 1].number]];
+        const midIdx = sub.findIndex((s) => s.role === 'midpoint');
+        if (midIdx >= 1 && k - (midIdx + 1) >= 2) {
+            return [
+                ...sliceRange(sub.slice(0, midIdx + 1)),
+                ...sliceRange(sub.slice(midIdx + 1))
+            ];
+        }
+        const parts = Math.ceil(k / cap);
+        const base = Math.floor(k / parts);
+        const rem = k % parts;
+        const out: Array<[number, number]> = [];
+        let cursor = 0;
+        for (let i = 0; i < parts; i++) {
+            const size = base + (i < rem ? 1 : 0);
+            out.push([sub[cursor].number, sub[cursor + size - 1].number]);
+            cursor += size;
+        }
+        return out;
+    };
+    const ranges = sliceRange(seqs);
+    return ranges.map(([from, to], idx) => ({
+        from,
+        to,
+        actNumber: act.number,
+        ...(ranges.length > 1 ? { subActIndex: idx + 1, subActCount: ranges.length } : {})
+    }));
+}
+
+/** Re-indexes `subActIndex` and `subActCount` per parent act after reveal-boundary splitting. */
+export function reindexSubActBatches(batches: SequenceBatch[]): SequenceBatch[] {
+    const counts = new Map<number, number>();
+    for (const b of batches) {
+        if (b.actNumber !== undefined) {
+            counts.set(b.actNumber, (counts.get(b.actNumber) || 0) + 1);
+        }
+    }
+    const seen = new Map<number, number>();
+    return batches.map((b) => {
+        if (b.actNumber === undefined) return b;
+        const total = counts.get(b.actNumber) || 1;
+        if (total <= 1) {
+            return { from: b.from, to: b.to, actNumber: b.actNumber };
+        }
+        const idx = (seen.get(b.actNumber) || 0) + 1;
+        seen.set(b.actNumber, idx);
+        return {
+            from: b.from,
+            to: b.to,
+            actNumber: b.actNumber,
+            subActIndex: idx,
+            subActCount: total
+        };
+    });
+}
+
+/** Human-readable label such as "Act 2A (Sequences 3–4)" or "Act 1 (Sequences 1–2)". */
+export function formatSequenceBatchLabel(batch: SequenceBatch): string {
+    const seqs =
+        batch.from === batch.to ? `Sequence ${batch.from}` : `Sequences ${batch.from}–${batch.to}`;
+    if (batch.actNumber === undefined) return seqs;
+    const suffix =
+        batch.subActCount && batch.subActCount > 1 && batch.subActIndex
+            ? String.fromCharCode(64 + batch.subActIndex)
+            : '';
+    return `Act ${batch.actNumber}${suffix} (${seqs})`;
+}
+
+/**
+ * How the sequence planner is called for a form: once for compact short forms (`<= 5` sequences),
+ * else act-by-act with Midpoint-aware sub-act splits capped at `MAX_SEQUENCES_PER_BATCH` (3).
  */
 export function formSequenceBatches(form: StoryForm): SequenceBatch[] {
     const count = formSequenceCount(form);
-    if (count <= SEQUENCES_PER_PLANNER_CALL) return [{ from: 1, to: count }];
-    return form.acts.map((act) => ({
-        from: act.sequences[0].number,
-        to: act.sequences[act.sequences.length - 1].number
-    }));
+    if (count <= SHORT_FORM_SINGLE_PASS_MAX) return [{ from: 1, to: count }];
+    return form.acts.flatMap((act) => splitActIntoSubBatches(act, MAX_SEQUENCES_PER_BATCH));
 }
 
 /** The batch a planning context is limited to (`sequence_batch`), or null for the whole form. */
@@ -243,9 +329,19 @@ export function sequenceBatchOf(context: StoryLike): SequenceBatch | null {
         ?.sequence_batch;
     const from = Number(batch?.from);
     const to = Number(batch?.to);
-    return Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from
-        ? { from, to }
-        : null;
+    if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from)) {
+        return null;
+    }
+    const actNumber = Number(batch?.actNumber);
+    const subActIndex = Number(batch?.subActIndex);
+    const subActCount = Number(batch?.subActCount);
+    return {
+        from,
+        to,
+        ...(Number.isInteger(actNumber) && actNumber >= 1 ? { actNumber } : {}),
+        ...(Number.isInteger(subActIndex) && subActIndex >= 1 ? { subActIndex } : {}),
+        ...(Number.isInteger(subActCount) && subActCount >= 1 ? { subActCount } : {})
+    };
 }
 
 /** Each sequence's share of the story's length, in reading order. */

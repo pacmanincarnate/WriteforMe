@@ -179,12 +179,33 @@ ${coverBlocks.length > 0 ? `<active_cover_realities>\n${coverBlocks.join('\n')}\
 </secret_briefing>`;
 }
 
-/** Formats one Act cleanly for the Sequence Agent, labeling its assigned sequences and scrubbing future-batch secrets. */
+export type ActFocusRole = 'active' | 'completed' | 'horizon';
+
+export interface FormatActOptions {
+    focus?: ActFocusRole;
+    batch?: SequenceBatch | null;
+}
+
+function summarizeMandateGist(mandate: string, maxChars = 240): string {
+    const clean = mandate.replace(/\s+/g, ' ').trim();
+    if (!clean || clean.length <= maxChars) return clean;
+    const cut = clean.slice(0, maxChars);
+    const sentenceEnd = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    if (sentenceEnd >= 80) return cut.slice(0, sentenceEnd + 1).trim();
+    const space = cut.lastIndexOf(' ');
+    return `${(space > 80 ? cut.slice(0, space) : cut).trim()}…`;
+}
+
+/**
+ * Formats one Act cleanly for the Sequence Agent, scrubbing future-batch secrets and
+ * focusing detail by batch role (`active` full, `completed` handoff+plants, `horizon` payoffs+PNR).
+ */
 export function formatActForSequencePlanner(
     act: Record<string, unknown>,
     form: StoryForm,
     futureSecrets: ReadonlyArray<ScrubbableSecret> = [],
-    castNames: readonly string[] = []
+    castNames: readonly string[] = [],
+    options: FormatActOptions = {}
 ): string {
     const scrub = (s: string) =>
         futureSecrets.length > 0 ? scrubSecretCleanly(s, futureSecrets, castNames) : s;
@@ -192,7 +213,78 @@ export function formatActForSequencePlanner(
     const formAct = form.acts.find((a) => a.number === num);
     const seqRange = formAct ? actSequenceRange(formAct) : `Act ${num}`;
     const title = scrub(str(act.title || `Act ${num}`));
-    const lines: string[] = [`<act number="${num}" sequences="${seqRange}" title="${escapeXml(title)}">`];
+    const focus = options.focus;
+    const focusAttr = focus ? ` focus="${focus}"` : '';
+    const lines: string[] = [
+        `<act number="${num}" sequences="${seqRange}" title="${escapeXml(title)}"${focusAttr}>`
+    ];
+
+    const handoff = act.act_end_handoff as
+        | { point_of_no_return?: string; thread_positions?: ActThreadPosition[] }
+        | undefined;
+    const setups = Array.isArray(act.setups_and_payoffs)
+        ? (act.setups_and_payoffs as ActSetupPayoffItem[])
+        : [];
+
+    if (focus === 'completed') {
+        const plantLines = setups
+            .filter((sp) => sp && sp.kind !== 'payoff')
+            .map((sp) => {
+                const target = str(sp.target_id) ? ` (${str(sp.target_id)})` : '';
+                const detail = scrub(str(sp.detail));
+                return detail ? `  - Plant${target}: ${detail}` : '';
+            })
+            .filter(Boolean);
+        if (plantLines.length > 0) lines.push(`  Earlier Plants:\n${plantLines.join('\n')}`);
+        if (handoff) {
+            const pnr = scrub(str(handoff.point_of_no_return));
+            const tPos = Array.isArray(handoff.thread_positions) ? handoff.thread_positions : [];
+            const posText = tPos
+                .map((tp) => `${str(tp.thread_id)}: ${scrub(str(tp.state))}`)
+                .filter(Boolean)
+                .join(' | ');
+            if (pnr || posText) {
+                lines.push(
+                    `  End-of-Act Handoff:${pnr ? `\n  - Point of No Return: ${pnr}` : ''}${posText ? `\n  - Thread Positions: ${posText}` : ''}`
+                );
+            }
+        }
+        lines.push('</act>');
+        return lines.join('\n');
+    }
+
+    if (focus === 'horizon') {
+        const gist = summarizeMandateGist(scrub(str(act.act_mandate || act.description)));
+        if (gist) lines.push(`  Upcoming Arc Gist: ${gist}`);
+        const payoffLines = setups
+            .filter((sp) => sp && sp.kind === 'payoff')
+            .map((sp) => {
+                const target = str(sp.target_id) ? ` (${str(sp.target_id)})` : '';
+                const detail = scrub(str(sp.detail));
+                return detail ? `  - Future Payoff${target}: ${detail}` : '';
+            })
+            .filter(Boolean);
+        if (payoffLines.length > 0) lines.push(`  Upcoming Payoffs to Seed Early:\n${payoffLines.join('\n')}`);
+        if (handoff) {
+            const pnr = scrub(str(handoff.point_of_no_return));
+            if (pnr) lines.push(`  Future Point of No Return: ${pnr}`);
+        }
+        lines.push('  Horizon Guard: Upcoming act — plant subtle setups now while holding these events strictly for later.');
+        lines.push('</act>');
+        return lines.join('\n');
+    }
+
+    const batch = options.batch;
+    if (batch && batch.subActCount && batch.subActCount > 1 && batch.subActIndex) {
+        const isFinalPart = batch.subActIndex === batch.subActCount;
+        const partRange =
+            batch.from === batch.to ? `Sequence ${batch.from}` : `Sequences ${batch.from}–${batch.to}`;
+        lines.push(
+            isFinalPart
+                ? `  Sub-Act Scope: Final part (Part ${batch.subActIndex} of ${batch.subActCount}) — ${partRange} of ${seqRange}. Fulfill every remaining Act ${num} knot, setup/payoff, and relationship shift not yet landed in earlier parts, and land Sequence ${batch.to}'s ending_hook squarely on Act ${num}'s Point of No Return.`
+                : `  Sub-Act Scope: Part ${batch.subActIndex} of ${batch.subActCount} — ${partRange} of ${seqRange}. Build this stretch's share of Act ${num}'s knots, plants, and relationship movement (landing the Midpoint if assigned here); reserve Act ${num}'s closing Point of No Return for the final part of Act ${num}.`
+        );
+    }
 
     const mandate = scrub(str(act.act_mandate || act.description));
     if (mandate) lines.push(`  Mandate:\n  ${mandate}`);
@@ -216,9 +308,6 @@ export function formatActForSequencePlanner(
         if (knotLines.length > 0) lines.push(`  Thread Knots:\n${knotLines.join('\n')}`);
     }
 
-    const setups = Array.isArray(act.setups_and_payoffs)
-        ? (act.setups_and_payoffs as ActSetupPayoffItem[])
-        : [];
     if (setups.length > 0) {
         const setupLines = setups
             .map((sp) => {
@@ -250,9 +339,6 @@ export function formatActForSequencePlanner(
         }
     }
 
-    const handoff = act.act_end_handoff as
-        | { point_of_no_return?: string; thread_positions?: ActThreadPosition[] }
-        | undefined;
     if (handoff) {
         const pnr = scrub(str(handoff.point_of_no_return));
         const tPos = Array.isArray(handoff.thread_positions) ? handoff.thread_positions : [];
@@ -276,8 +362,9 @@ export function formatPlannedSequencesXml(
     sequences: ReadonlyArray<Partial<Sequence> & Record<string, unknown>>
 ): string {
     if (!sequences || sequences.length === 0) return '';
+    const lastIdx = sequences.length - 1;
     const body = sequences
-        .map((seq) => {
+        .map((seq, idx) => {
             const line = (tag: string, value: unknown) =>
                 value ? `\n    <${tag}>${escapeXml(String(value))}</${tag}>` : '';
             const locs = Array.isArray(seq.canonical_locations)
@@ -286,6 +373,10 @@ export function formatPlannedSequencesXml(
             const threads = Array.isArray(seq.threads_advanced)
                 ? seq.threads_advanced.filter(Boolean).join(', ')
                 : '';
+            const castFocus =
+                idx === lastIdx && Array.isArray(seq.characters_in_focus)
+                    ? seq.characters_in_focus.filter(Boolean).join(', ')
+                    : '';
             const setups = Array.isArray(seq.setups_and_payoffs)
                 ? (seq.setups_and_payoffs as ActSetupPayoffItem[])
                       .map(
@@ -299,7 +390,8 @@ export function formatPlannedSequencesXml(
                       .map((rs) => `${rs.from} -> ${rs.to}: ${rs.target_dynamic}`)
                       .join('; ')
                 : '';
-            return `  <sequence number="${seq.number}" act="${seq.parent_act}">${line('title', seq.title)}${line('dramatic_question', seq.dramatic_question)}${line('sequence_objective', seq.sequence_objective)}${line('canonical_locations', locs)}${line('threads_advanced', threads)}${line('opposition_move', seq.opposition_move)}${line('setups_and_payoffs', setups)}${line('relationship_shifts', shifts)}${line('sequence_climax', seq.sequence_climax)}${line('ending_hook', seq.ending_hook)}${line('next_sequence_boundary_guard', seq.next_sequence_boundary_guard)}
+            const isPrevSeam = idx === lastIdx;
+            return `  <sequence number="${seq.number}" act="${seq.parent_act}">${line('title', seq.title)}${isPrevSeam ? line('starting_state', seq.starting_state) : ''}${line('dramatic_question', seq.dramatic_question)}${line('sequence_objective', seq.sequence_objective)}${line('canonical_locations', locs)}${line('characters_in_focus', castFocus)}${line('threads_advanced', threads)}${line('opposition_move', seq.opposition_move)}${line('setups_and_payoffs', setups)}${line('relationship_shifts', shifts)}${line('sequence_climax', seq.sequence_climax)}${line('ending_hook', seq.ending_hook)}${line('next_sequence_boundary_guard', seq.next_sequence_boundary_guard)}
   </sequence>`;
         })
         .join('\n');

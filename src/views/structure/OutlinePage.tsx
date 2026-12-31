@@ -97,6 +97,12 @@ export function OutlinePage(props: StructureViewProps) {
                     sequenceIndices={inAct}
                     isAllExpanded={inAct.every((index) => Boolean(props.expandedSequences[index]))}
                     editing={editing}
+                    loading={props.loading}
+                    onReweaveAct={
+                        acts.length > 1 && inAct.length > 0
+                            ? () => void props.requestSequenceWeaving(actNum)
+                            : undefined
+                    }
                     toggleAllSequencesInAct={props.toggleAllSequencesInAct}
                     openEditModal={props.openEditModal}
                     openFormModal={props.openFormModal}
